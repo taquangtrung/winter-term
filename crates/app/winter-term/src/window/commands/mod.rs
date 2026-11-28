@@ -10,7 +10,6 @@
 //! ([`Run::Action`]).
 
 use crate::config::ThemeSetting;
-use crate::window::picker::sources::IconRow;
 use crate::window::runtime::diagnostics::Capture;
 use misty::picker::{MatchOn, PreviewKind, Row, RowKey};
 use winter_field::Field;
@@ -20,7 +19,6 @@ use winter_model::input::{self, KeyContext, Keymap, WhenMap, format_key, window_
 use winter_model::layout::{BottomPanelKind, Direction, Edge, FocusDir, Panel, SidebarKind, TabId};
 
 use winter_model::mode::Mode;
-use winter_model::paint::IconKind;
 
 use super::App;
 use super::editor::compile::TRUST_TASKS_TITLE;
@@ -1129,7 +1127,8 @@ pub(crate) fn window_commands(keymap: &Keymap) -> Vec<crate::editors::keys::Wind
 
 /// The command palette: every built-in command, then the extensions',
 /// each under its title with the chord that runs it in `context` at its
-/// right, matched on the title alone, ranked by use.
+/// right, matched on the title alone, ranked by use. No row has an icon:
+/// a title's category (`Terminal:`, `Git:`) already says what it acts on.
 fn command_listing(keymap: &Keymap, when_keys: &WhenMap, context: &KeyContext) -> Listing {
     let mut listing = Listing::new(COMMANDS_PICKER, COMMANDS_TITLE)
         .placeholder("Command name")
@@ -1141,19 +1140,13 @@ fn command_listing(keymap: &Keymap, when_keys: &WhenMap, context: &KeyContext) -
             "" => palette_hint(keymap, when_keys, context, builtin.id),
             hint => hint.to_string(),
         };
-        let mut row = Row::new(RowKey(0), builtin.title).with_hint(shortcut);
-        if let Some(icon) = command_icon(builtin.id) {
-            row = row.with_icon_kind(icon);
-        }
+        let row = Row::new(RowKey(0), builtin.title).with_hint(shortcut);
         let run = WindowOutcome::RunCommand(builtin.id.to_string());
         listing.push(Entry::new(row, run).with_recency(builtin.id));
     }
     for command in crate::extensions::registry().commands() {
         let hint = palette_hint(keymap, when_keys, context, &command.id);
-        let mut row = Row::new(RowKey(0), command.title.as_str()).with_hint(hint);
-        if let Some(icon) = &command.icon {
-            row = row.with_icon_kind(crate::icons::extension_icon(icon));
-        }
+        let row = Row::new(RowKey(0), command.title.as_str()).with_hint(hint);
         let run = WindowOutcome::RunCommand(command.id.clone());
         listing.push(Entry::new(row, run).with_recency(command.id.as_str()));
     }
@@ -1180,39 +1173,6 @@ fn palette_hint(
     when_keys
         .key_for(command, context)
         .map_or_else(|| keymap.chord_hint(command), |key| format_key(&key))
-}
-
-/// The icon for a command that opens something with an icon of its own: a
-/// folder, an editor, a terminal. Every other command is drawn without one, since
-/// an icon shared by them all would say nothing a row does not.
-fn command_icon(action: &str) -> Option<IconKind> {
-    match action {
-        "cd_recent"
-        | "copy_cwd"
-        | "file_browser"
-        | "file_browser_root"
-        | "file_browser_docker"
-        | "file_browser_ssh"
-        | "find_file"
-        | "project_files"
-        | "workspace_add_folder"
-        | "workspace_mark"
-        | "workspace_remove"
-        | "workspace_recent"
-        | "workspace_rename"
-        | "workspace_switch" => Some(IconKind::Dir {
-            expanded: false,
-            name: String::new(),
-        }),
-        "dir" => Some(IconKind::Editor { kind: "dir" }),
-        "git_status" => Some(IconKind::Editor { kind: "git" }),
-        "todo" => Some(IconKind::Editor { kind: "todo" }),
-        "new_terminal"
-        | "reveal_terminal"
-        | "split_horizontal_terminal"
-        | "split_vertical_terminal" => Some(IconKind::Terminal),
-        _ => None,
-    }
 }
 
 /// What the palette calls the command `action`, Winter's own (by its id or

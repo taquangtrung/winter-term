@@ -94,36 +94,6 @@ fn test_a_command_answers_to_its_id_alone() {
 }
 
 #[test]
-fn test_every_command_icon_names_an_editor_with_artwork() {
-    // The command table names editors by string, apart from the kinds the
-    // icons are keyed by: a misspelt one would draw the generic file icon
-    // beside the command rather than fail anywhere.
-    let editors: Vec<&str> = BUILTIN
-        .iter()
-        .filter_map(|builtin| match command_icon(builtin.id)? {
-            IconKind::Editor { kind } => Some(kind),
-            IconKind::Dir { .. }
-            | IconKind::File { .. }
-            | IconKind::Git { .. }
-            | IconKind::Gutter { .. }
-            | IconKind::Named { .. }
-            | IconKind::Program { .. }
-            | IconKind::Spinner
-            | IconKind::Symbol { .. }
-            | IconKind::Terminal => None,
-        })
-        .collect();
-    assert!(!editors.is_empty());
-    for kind in editors {
-        assert_ne!(
-            crate::icons::name_for(&IconKind::Editor { kind }),
-            crate::icons::name_for(&IconKind::Editor { kind: "" }),
-            "{kind} draws the generic file icon"
-        );
-    }
-}
-
-#[test]
 fn test_an_outline_with_nothing_in_it_opens_no_picker_and_says_so() {
     let dir = std::env::temp_dir().join(format!("winter-outline-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("dir");
