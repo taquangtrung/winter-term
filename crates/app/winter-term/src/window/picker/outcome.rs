@@ -38,6 +38,10 @@ pub(in crate::window) enum AgentRequest {
     Act(crate::window::agents::AgentAction, Agent),
     /// End an agent's session whose worktree is gone.
     EndSession(String),
+    /// Ask, then end, a mux session no tab shows, by its name.
+    AskEndSession(String),
+    /// Attach a mux session no tab shows in a tab of its own, by its name.
+    AttachSession(String),
     /// Show this terminal, an agent's started by hand or one running none,
     /// going to the workspace put aside it is in first.
     ShowTab(TabId),

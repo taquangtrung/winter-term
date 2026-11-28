@@ -11,8 +11,10 @@ use serde::{Deserialize, Serialize};
 // Constants
 // ========================================================================
 
-/// The definitions' file name in the state directory.
-const DEFS_FILE_NAME: &str = "mux-sessions.json";
+/// The definitions' file name in the state directory: written whenever a
+/// session starts, ends, or changes how it respawns, so a client can watch
+/// it to hear that the set of sessions changed.
+pub const DEFS_FILE_NAME: &str = "mux-sessions.json";
 
 // ========================================================================
 // Data Structures

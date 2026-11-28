@@ -16,9 +16,17 @@ use winter_terminal::session::Terminal;
 
 use super::super::App;
 use super::super::notice::WindowNotice;
-use super::super::panels::views::sessions::{Ran, TerminalEntry};
+use super::super::panels::views::sessions::{BackgroundEntry, Ran, TerminalEntry};
 use super::record;
 use crate::control::AgentState;
+
+// ========================================================================
+// Constants
+// ========================================================================
+
+/// The shells the mux server runs a session's command line through, by
+/// name.
+const SHELLS: [&str; 6] = ["bash", "dash", "fish", "ksh", "sh", "zsh"];
 
 // ========================================================================
 // App: the terminals
@@ -49,6 +57,28 @@ impl App {
             );
         }
         entries
+    }
+
+    /// The mux server's sessions no terminal of the window is attached to,
+    /// shown, buried, or in a workspace put aside, as the Sessions view's
+    /// Background section lists them; an agent's are in its Agents section.
+    pub(in crate::window) fn background_entries(&self) -> Vec<BackgroundEntry> {
+        let attached: Vec<&str> = self
+            .open_tabs
+            .terminals()
+            .filter_map(|(_, terminal)| terminal.mux_session())
+            .collect();
+        self.runtime
+            .agents
+            .sessions
+            .iter()
+            .filter(|info| !attached.contains(&info.name.as_str()))
+            .filter(|info| record::branch_of_session(&info.name).is_none())
+            .map(|info| BackgroundEntry {
+                command: shown_command(&info.command).to_string(),
+                name: info.name.clone(),
+            })
+            .collect()
     }
 
     /// Show `tab`, going first to the workspace put aside it is in.
@@ -138,6 +168,22 @@ impl App {
 // Functions
 // ========================================================================
 
+/// What a session runs, as the server lists it, without the shell the
+/// server runs a command line through: `npm run dev` of
+/// `/usr/bin/zsh -c npm run dev`.
+fn shown_command(command: &str) -> &str {
+    let is_shell = |program: &str| {
+        let name = Path::new(program)
+            .file_name()
+            .and_then(|name| name.to_str());
+        name.is_some_and(|name| SHELLS.contains(&name))
+    };
+    command
+        .split_once(" -c ")
+        .filter(|(program, _)| is_shell(program))
+        .map_or(command, |(_, line)| line)
+}
+
 /// The name of the shell `terminal` started, `zsh` of `/usr/bin/zsh -l`:
 /// what a terminal that has run nothing is called. A mux terminal's shell
 /// is the server's to say, so it has none here.
@@ -148,4 +194,54 @@ fn shell_name(terminal: &Terminal) -> Option<String> {
     let program = terminal.shell_command().split_whitespace().next()?;
     let name = Path::new(program).file_name()?;
     Some(name.to_string_lossy().into_owned())
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use winter_mux::protocol::SessionInfo;
+
+    use super::*;
+
+    fn session(name: &str) -> SessionInfo {
+        SessionInfo {
+            attach_count: 0,
+            cols: 80,
+            command: "/usr/bin/zsh -c make watch".to_string(),
+            created: 0,
+            name: name.to_string(),
+            rows: 24,
+        }
+    }
+
+    #[test]
+    fn test_the_background_lists_sessions_no_tab_shows_and_leaves_agents_to_their_section() {
+        let mut app = App::new();
+        app.runtime
+            .agents
+            .set_sessions(vec![session("build"), session("agent-claude-1")]);
+        let entries = app.background_entries();
+        assert_eq!(
+            entries
+                .iter()
+                .map(|entry| (entry.name.as_str(), entry.command.as_str()))
+                .collect::<Vec<_>>(),
+            [("build", "make watch")],
+            "an agent's session is in the Agents section"
+        );
+    }
+
+    #[test]
+    fn test_a_session_s_command_is_shown_without_the_shell_it_runs_through() {
+        assert_eq!(shown_command("/usr/bin/zsh -c npm run dev"), "npm run dev");
+        assert_eq!(shown_command("(default shell)"), "(default shell)");
+        assert_eq!(
+            shown_command("vim -c q notes"),
+            "vim -c q notes",
+            "not a shell's -c"
+        );
+    }
 }

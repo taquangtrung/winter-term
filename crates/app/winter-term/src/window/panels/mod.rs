@@ -21,6 +21,7 @@ use winter_model::layout::{
     BottomPanelKind, DockSnapshot, Edge, Panel, PanelState, Panels, Region, SidebarKind, TabId,
 };
 use winter_model::paint::DiagnosticLevel;
+use winter_mux::protocol::SessionInfo;
 
 use crate::config::PanelSizes;
 use crate::editors::compile::{CompileEditor, Problem};
@@ -423,20 +424,27 @@ impl App {
         }
     }
 
-    /// Fill the Sessions view with `agents`, the managed agents found, and
-    /// open terminals.
-    pub(in crate::window) fn fill_agents_view(&mut self, agents: Vec<Agent>) {
+    /// Fill the Sessions view with `agents`, the managed agents found, open
+    /// terminals, and the mux server's `sessions` no tab shows.
+    pub(in crate::window) fn fill_agents_view(
+        &mut self,
+        agents: Vec<Agent>,
+        sessions: Vec<SessionInfo>,
+    ) {
         let Some(tab) = self.sidebar_view(SidebarKind::Sessions) else {
             return;
         };
+        self.runtime.agents.set_sessions(sessions);
         let managed = self.managed_in_view(agents);
         self.take_in_running_agents();
         let detected = self.detected_agents();
         let entries = self.terminal_entries();
+        let background = self.background_entries();
         self.view_mut(tab, |view: &mut SessionsView| {
             view.set_agents(managed);
             view.set_detected(detected);
             view.set_terminals(entries);
+            view.set_background(background);
         });
         self.dirty = true;
     }
@@ -464,12 +472,14 @@ impl App {
         let managed = agents.map(|agents| self.managed_in_view(agents));
         let detected = self.detected_agents();
         let entries = self.terminal_entries();
+        let background = self.background_entries();
         self.view_mut(tab, |view: &mut SessionsView| {
             if let Some(managed) = managed {
                 view.set_agents(managed);
             }
             view.set_detected(detected);
             view.set_terminals(entries);
+            view.set_background(background);
         });
         self.dirty = true;
     }

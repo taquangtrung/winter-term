@@ -28,6 +28,7 @@ use std::time::Duration;
 use misty::picker::{Row, RowKey};
 use winter_base::wake::wake_window;
 use winter_model::layout::TabId;
+use winter_mux::protocol::SessionInfo;
 
 pub(in crate::window) use land::{AgentAction, Allowed};
 pub(in crate::window) use record::Agent;
@@ -115,8 +116,9 @@ pub(in crate::window) enum Done {
     /// The agents found, for `Agent: List`, and the agents' sessions whose
     /// worktrees are gone, left to end.
     Listed(Vec<Agent>, Vec<String>),
-    /// The agents found, for the Agents view.
-    Viewed(Vec<Agent>),
+    /// The agents found, for the Agents view, and every session of the mux
+    /// server, for its Background section.
+    Viewed(Vec<Agent>, Vec<SessionInfo>),
     /// The mux server answering is of another version of Winter, as the
     /// handshake said: ask to restart it.
     Outdated(String),
@@ -167,6 +169,9 @@ pub(in crate::window) struct Inbox {
     /// The action waiting on the user's answer, with its agent.
     asked: Option<land::Asked>,
     rx: Receiver<Done>,
+    /// Every session of the mux server, as the Sessions view last found
+    /// them: its Background section shows those no tab shows.
+    sessions: Vec<SessionInfo>,
     tx: Sender<Done>,
 }
 
@@ -196,12 +201,20 @@ impl From<Halt> for Done {
     }
 }
 
+impl Inbox {
+    /// Keep `sessions`, the mux server's sessions as just found.
+    pub(in crate::window) fn set_sessions(&mut self, sessions: Vec<SessionInfo>) {
+        self.sessions = sessions;
+    }
+}
+
 impl Default for Inbox {
     fn default() -> Self {
         let (tx, rx) = mpsc::channel();
         Self {
             asked: None,
             rx,
+            sessions: Vec::new(),
             tx,
         }
     }
@@ -256,6 +269,11 @@ impl App {
                 self.act_on_agent(action, agent, Allowed::default())
             }
             AgentRequest::EndSession(session) => self.end_agent_session(session),
+            AgentRequest::AskEndSession(session) => self.ask_to_end_session(session),
+            AgentRequest::AttachSession(session) => {
+                self.new_mux_tab(&session);
+                self.sync_live_views();
+            }
             AgentRequest::ShowTab(tab) => self.reveal_tab(tab),
         }
     }
@@ -279,7 +297,7 @@ impl App {
                 Done::Listed(agents, left) => self.show_agent_list(agents, left),
                 Done::Outdated(why) => self.ask_to_restart_server(why),
                 Done::Resume(agents, resumed) => self.resume_agents(agents, &resumed, focused),
-                Done::Viewed(agents) => self.fill_agents_view(agents),
+                Done::Viewed(agents, sessions) => self.fill_agents_view(agents, sessions),
                 Done::ServerStarted(pid) => self.runtime.strays.push(pid),
                 Done::Start(start) => self.start_agent(start, focused),
             }
@@ -304,11 +322,13 @@ impl App {
     pub(in crate::window) fn look_for_agents_view(&mut self) {
         let dir = self.focused_start_dir();
         self.on_agent_thread(move |_| {
-            let sessions = mux_sessions().unwrap_or_default();
+            let sessions = mux_session_infos().unwrap_or_default();
+            let names: Vec<String> = sessions.iter().map(|info| info.name.clone()).collect();
             // Outside a repository there are no managed agents, which is
             // nothing to say: the view still lists the terminals.
             Ok(Done::Viewed(
-                list_agents(&dir, &sessions).unwrap_or_default(),
+                list_agents(&dir, &names).unwrap_or_default(),
+                sessions,
             ))
         });
     }
@@ -603,13 +623,18 @@ fn keep_resume_line(session: &str, line: &str) {
 
 /// The names of the mux server's sessions.
 fn mux_sessions() -> Result<Vec<String>, String> {
+    let sessions = mux_session_infos()?;
+    Ok(sessions.into_iter().map(|session| session.name).collect())
+}
+
+/// The mux server's sessions, as it lists them.
+fn mux_session_infos() -> Result<Vec<SessionInfo>, String> {
     let socket = winter_mux::server::default_socket_path();
     let mut client =
         winter_mux::client::MuxClient::connect(&socket).map_err(|error| error.to_string())?;
-    let sessions = client
+    client
         .query_sessions(MUX_WAIT)
-        .map_err(|error| error.to_string())?;
-    Ok(sessions.into_iter().map(|session| session.name).collect())
+        .map_err(|error| error.to_string())
 }
 
 // ========================================================================

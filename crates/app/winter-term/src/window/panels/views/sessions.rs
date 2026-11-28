@@ -5,6 +5,8 @@
 use std::collections::HashSet;
 use std::time::Instant;
 
+use winter_base::watch::FileWatch;
+
 use misty::view::{Press, row, text};
 use misty::{Element, HostedView, IconSet, ThemeToken};
 
@@ -44,6 +46,10 @@ const SUBTITLE_PAD_CELLS: usize = 2;
 /// Section headings for managed agents and open terminals.
 const AGENTS_HEADING: &str = "Agents";
 const TERMINALS_HEADING: &str = "Terminals";
+const BACKGROUND_HEADING: &str = "Background";
+
+/// What a session in the Background section's tooltip says it is.
+const BACKGROUND_NOTE: &str = "Runs on with no tab: open to attach it, x to end it";
 
 /// Bundled symbol icons for sections, fallback avatars, details, states, and
 /// inline card actions.
@@ -126,12 +132,15 @@ pub(super) const KEYS: KeyTable<AgentAction> = KeyTable {
 // Data Structures
 // ========================================================================
 
-/// The managed and hand-started agents of the project and ordinary terminals
-/// open in the window, along with any pending user request.
+/// The managed and hand-started agents of the project, ordinary terminals
+/// open in the window, and the mux sessions no tab shows, along with any
+/// pending user request.
 #[derive(Debug, Default)]
 pub(in crate::window) struct SessionsView {
     /// Managed agents found, in row order; `None` before the first fill.
     agents: Option<Vec<Managed>>,
+    /// The mux server's sessions no tab of the window shows, in row order.
+    background: Vec<BackgroundEntry>,
     /// Width of the panel in cells, used to shorten paths; 0 before first draw.
     cols: usize,
     /// Hand-started agents running in open terminals, in row order.
@@ -147,6 +156,18 @@ pub(in crate::window) struct SessionsView {
     shown: bool,
     /// Whether the view wants the window to refresh its data.
     stale: bool,
+    /// The watch on the mux server's list of sessions while the view is
+    /// shown, which says when one started or ended.
+    watch: Option<FileWatch>,
+}
+
+/// A mux session no tab of the window shows, as the view lists it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(in crate::window) struct BackgroundEntry {
+    /// What it runs, without the shell it runs through.
+    pub(in crate::window) command: String,
+    /// Its name on the server.
+    pub(in crate::window) name: String,
 }
 
 /// A managed agent, as the view shows it.
@@ -252,6 +273,14 @@ impl SessionsView {
         }
     }
 
+    /// Show `entries`, the mux sessions no tab of the window shows.
+    pub(in crate::window) fn set_background(&mut self, entries: Vec<BackgroundEntry>) {
+        if entries != self.background {
+            self.background = entries;
+            self.build_rows();
+        }
+    }
+
     /// The managed agents currently held, or `None` before the first fill.
     pub(in crate::window) fn managed_agents(&self) -> Option<Vec<Agent>> {
         let agents = self.agents.as_ref()?;
@@ -351,6 +380,17 @@ impl SessionsView {
             }
             at = end;
         }
+        let first_background = self.first_background_key();
+        if !self.background.is_empty() {
+            rows.push(section_row(
+                first_background,
+                BACKGROUND_HEADING,
+                self.background.len(),
+            ));
+        }
+        for (at, entry) in self.background.iter().enumerate() {
+            rows.push(background_row(first_background + at, entry));
+        }
         self.list.set_rows(rows);
         self.list.ensure_symbol_icons(CARD_SYMBOL_ICONS);
     }
@@ -402,6 +442,23 @@ impl SessionsView {
     fn terminal_at(&self, key: usize) -> Option<&TerminalEntry> {
         let at = key.checked_sub(self.first_terminal_key())?;
         self.entries().get(at)
+    }
+
+    /// First key reserved for the Background section's rows.
+    fn first_background_key(&self) -> usize {
+        self.first_terminal_key() + self.entries().len()
+    }
+
+    /// Background session corresponding to `key`.
+    fn background_at(&self, key: usize) -> Option<&BackgroundEntry> {
+        let at = key.checked_sub(self.first_background_key())?;
+        self.background.get(at)
+    }
+
+    /// Select the background session at `key` and attach it.
+    fn click_background(&mut self, key: usize, session: String) {
+        self.list.select_key(key, false);
+        self.request = Some(AgentRequest::AttachSession(session));
     }
 
     /// Fold identity for the agent row (or detail row) at `key`.
@@ -487,8 +544,11 @@ impl SessionsView {
         if let Some(detected) = self.detected_at(key) {
             return Some(AgentRequest::ShowTab(detected.tab));
         }
-        self.terminal_at(key)
-            .map(|entry| AgentRequest::ShowTab(entry.tab))
+        if let Some(entry) = self.terminal_at(key) {
+            return Some(AgentRequest::ShowTab(entry.tab));
+        }
+        self.background_at(key)
+            .map(|entry| AgentRequest::AttachSession(entry.name.clone()))
     }
 }
 
@@ -534,17 +594,29 @@ impl PanelView for SessionsView {
 
     fn own_key(&mut self, key: &Key) -> Option<EditorOutcome> {
         let action = table::find(&KEYS, key)?;
-        self.request = self
-            .selected_managed()
-            .cloned()
-            .map(|agent| AgentRequest::Act(action, agent));
+        // On a background session, the key that throws an agent away ends
+        // it, after asking; the agents' other keys do nothing there.
+        let background = self
+            .selected_key()
+            .and_then(|key| self.background_at(key))
+            .filter(|_| action == AgentAction::Discard)
+            .map(|entry| AgentRequest::AskEndSession(entry.name.clone()));
+        self.request = background.or_else(|| {
+            self.selected_managed()
+                .cloned()
+                .map(|agent| AgentRequest::Act(action, agent))
+        });
         Some(EditorOutcome::Consumed)
     }
 
     fn opens_on_click(&self, key: usize) -> bool {
         match self.managed_at(key) {
             Some(managed) => managed.standing != Standing::Stopped,
-            None => self.detected_at(key).is_some() || self.terminal_at(key).is_some(),
+            None => {
+                self.detected_at(key).is_some()
+                    || self.terminal_at(key).is_some()
+                    || self.background_at(key).is_some()
+            }
         }
     }
 
@@ -556,12 +628,40 @@ impl PanelView for SessionsView {
     }
 
     fn next_tick(&self) -> Option<Instant> {
-        self.list.next_spinner_tick(self.shown)
+        let watch = self
+            .watch
+            .as_ref()
+            .and_then(|watch| watch.next_look(Instant::now()));
+        [self.list.next_spinner_tick(self.shown), watch]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
+    fn on_tick(&mut self) -> EditorOutcome {
+        // A session started or ended somewhere: the window lists them again.
+        if self
+            .watch
+            .as_mut()
+            .is_some_and(|watch| watch.changed(Instant::now()))
+        {
+            self.stale = true;
+        }
+        EditorOutcome::Consumed
+    }
+
+    /// Shown, it watches the mux server's list of sessions, and catches up
+    /// once; out of sight it watches nothing.
     fn set_shown(&mut self, shown: bool) -> EditorOutcome {
         self.shown = shown;
         self.stale |= shown;
+        self.watch = match shown {
+            true => self.watch.take().or_else(|| {
+                crate::config::state_file(winter_mux::persist::DEFS_FILE_NAME)
+                    .and_then(|path| FileWatch::start(&path))
+            }),
+            false => None,
+        };
         EditorOutcome::Consumed
     }
 }
@@ -572,7 +672,7 @@ impl HostedView for SessionsView {
         let managed = self.managed();
         let entries = self.entries();
         let agent_count = managed.len() + self.detected.len();
-        if agent_count == 0 && entries.is_empty() {
+        if agent_count == 0 && entries.is_empty() && self.background.is_empty() {
             let empty = match (self.agents.as_ref(), self.entries.as_ref()) {
                 (None, None) => LOOKING,
                 _ => NONE,
@@ -654,6 +754,32 @@ impl HostedView for SessionsView {
             }
             items.push(cards::card_group(terminal_cards));
             at = end;
+        }
+        if !self.background.is_empty() {
+            let separated = agent_count > 0 || !entries.is_empty();
+            items.push(cards::section_bar(
+                BACKGROUND_HEADING,
+                self.background.len(),
+                separated,
+            ));
+            let first_background = self.first_background_key();
+            let background_cards = self
+                .background
+                .iter()
+                .enumerate()
+                .filter_map(|(at, entry)| {
+                    let key = first_background + at;
+                    let row = self.list.row_for(key)?;
+                    Some(background_card(
+                        icons,
+                        key,
+                        entry,
+                        row,
+                        selected_key == Some(key),
+                    ))
+                })
+                .collect();
+            items.push(cards::card_group(background_cards));
         }
         cards::card_list(items)
     }
@@ -861,6 +987,54 @@ fn terminal_card<'a>(
         lines,
         move |view: &mut SessionsView, _| view.click_terminal(key, tab),
     )
+}
+
+/// Card view for a mux session no tab shows: its name, and what it runs
+/// under it; a press attaches it.
+fn background_card<'a>(
+    icons: &'a IconSet,
+    key: usize,
+    entry: &'a BackgroundEntry,
+    list_row: &'a ListRow,
+    selected: bool,
+) -> Element<'a, SessionsView> {
+    let mut header: Vec<Element<'a, SessionsView>> = Vec::new();
+    if let Some(icon) = list_row.icon.as_ref()
+        && let Some(drawn) = cards::leading_icon(icons, icon)
+    {
+        header.push(drawn);
+    }
+    header.push(Element::from(text(entry.name.as_str())).grow(1.0));
+    let lines = vec![
+        row(header).gap(cards::inline_gap()),
+        Element::from(text(entry.command.as_str()).muted()),
+    ];
+    let session = entry.name.clone();
+    cards::card_shell(
+        format!("session-background/{}", entry.name),
+        selected,
+        list_row.tooltip.as_deref(),
+        lines,
+        move |view: &mut SessionsView, _| view.click_background(key, session.clone()),
+    )
+}
+
+/// The row for a mux session no tab shows.
+fn background_row(key: usize, entry: &BackgroundEntry) -> ListRow {
+    ListRow {
+        icon: Some(RowIcon::new(
+            IconKind::Symbol {
+                name: TERMINAL_ICON,
+            },
+            "Background session",
+            ThemeToken::Muted,
+        )),
+        key,
+        label: entry.name.clone(),
+        subtitle: Some(entry.command.clone()),
+        tooltip: Some(BACKGROUND_NOTE.to_string()),
+        ..ListRow::default()
+    }
 }
 
 /// A section header row with a title and item count badge.
@@ -1180,6 +1354,60 @@ mod tests {
             .iter()
             .map(|row| (row.label.clone(), row.heading, row.depth))
             .collect()
+    }
+
+    fn background(name: &str) -> BackgroundEntry {
+        BackgroundEntry {
+            command: "npm run dev".to_string(),
+            name: name.to_string(),
+        }
+    }
+
+    #[test]
+    fn test_a_session_no_tab_shows_is_listed_last_attached_on_open_and_ended_by_x() {
+        let mut view = filled();
+        view.set_background(vec![background("term-1-0"), background("build")]);
+        let rows = labels(&view);
+        let heading = rows
+            .iter()
+            .position(|(label, heading, _)| *heading && label == BACKGROUND_HEADING)
+            .expect("its own section");
+        assert_eq!(
+            rows[heading + 1..]
+                .iter()
+                .map(|(label, _, _)| label.as_str())
+                .collect::<Vec<_>>(),
+            ["term-1-0", "build"],
+            "after the terminals, in order"
+        );
+        let first_background = view.first_background_key();
+        view.list.select_key(first_background + 1, false);
+        view.act(ListAct::Open);
+        assert_eq!(
+            view.take_request(),
+            Some(AgentRequest::AttachSession("build".to_string()))
+        );
+        view.own_key(&Key::plain(KeyCode::Char('x')));
+        assert_eq!(
+            view.take_request(),
+            Some(AgentRequest::AskEndSession("build".to_string())),
+            "x ends it, once asked"
+        );
+        view.own_key(&Key::plain(KeyCode::Char('m')));
+        assert_eq!(
+            view.take_request(),
+            None,
+            "an agent's other keys do nothing"
+        );
+    }
+
+    #[test]
+    fn test_out_of_sight_it_watches_and_ticks_for_nothing() {
+        let mut view = SessionsView::default();
+        view.set_shown(true);
+        view.set_shown(false);
+        assert!(view.watch.is_none());
+        assert_eq!(view.next_tick(), None);
     }
 
     #[test]

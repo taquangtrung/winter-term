@@ -50,6 +50,8 @@ pub(in crate::window) enum AgentAction {
 pub(in crate::window) enum Asked {
     /// An action, with the agent it is for.
     Act(AgentAction, Agent),
+    /// Ending the mux session of this name, which no tab shows.
+    EndSession(String),
     /// Restarting a mux server of another version, then opening again the
     /// agents of the repository this directory is in.
     Restart(PathBuf),
@@ -172,6 +174,19 @@ impl App {
             .show(cx, |_| crate::window::WindowMessage::Nothing);
     }
 
+    /// Ask whether to end the mux session `session`, which no tab shows,
+    /// and end it on a yes: what the Sessions view's Background section
+    /// offers. What runs in it ends too, so the question warns.
+    pub(in crate::window) fn ask_to_end_session(&mut self, session: String) {
+        let asked = Confirmation::destructive(
+            "End Session?",
+            format!("{session} ends, and everything running in it with it."),
+            "End Session",
+        );
+        self.runtime.agents.asked = Some(Asked::EndSession(session));
+        self.confirm_for_window(asked, PendingClose::Agent);
+    }
+
     /// End the mux session `session`, whose agent's worktree is gone: what
     /// `Agent: List` offers for a session left behind.
     pub(in crate::window) fn end_agent_session(&mut self, session: String) {
@@ -212,6 +227,7 @@ impl App {
                 };
                 self.act_on_agent(action, agent, allowed);
             }
+            Some(Asked::EndSession(session)) => self.end_agent_session(session),
             Some(Asked::Restart(dir)) => self.restart_mux_server(dir),
             None => {}
         }
