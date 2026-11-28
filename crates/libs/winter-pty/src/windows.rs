@@ -6,6 +6,10 @@
 //! there (WezTerm's, for one) deadlocks closing a console whose reader is
 //! still reading, which hung Winter on every launch.
 
+// TODO: run on real Windows. All of this is compile-checked from Linux only:
+// ConPTY, the pipes, the quoting, and the `PATHEXT` lookup have never run.
+// CI's manual windows job (`gh workflow run ci.yml`) or a Wine runner would.
+
 use std::ffi::{OsStr, OsString, c_void};
 use std::io::{self, PipeReader, PipeWriter, Read, Write};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};

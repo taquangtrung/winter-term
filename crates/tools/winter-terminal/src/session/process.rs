@@ -151,6 +151,9 @@ mod os {
 // macOS
 // ========================================================================
 
+// TODO: run on macOS. Compile-checked from Linux only: the foreground group
+// from `tcgetpgrp`, `proc_listchildpids`, and the `KERN_PROCARGS2` reading.
+
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod os {
@@ -274,6 +277,9 @@ mod os {
 // ========================================================================
 // Windows
 // ========================================================================
+
+// TODO: run on Windows. Compile-checked from Linux only: the process
+// snapshot, and the shell's newest child taken for its foreground.
 
 #[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
