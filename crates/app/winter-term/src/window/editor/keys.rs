@@ -507,6 +507,12 @@ impl App {
                 self.run_command(&action, tab_id);
                 true
             }
+            EditorOutcome::RunActionInPlace(action) => {
+                self.run_command(&action, tab_id);
+                let shown = self.layout().focused();
+                self.take_place_of(shown, tab_id);
+                true
+            }
             EditorOutcome::Macro(step) => {
                 self.run_macro_step(step);
                 true

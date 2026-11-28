@@ -523,6 +523,18 @@ impl App {
         }
     }
 
+    /// Put `tab` where `gone` sits, in its pane and its place on the strip,
+    /// and close `gone`: a page moving to a sibling page in the same tab.
+    /// Nothing happens where they are one tab, or `gone` has closed already.
+    pub(in crate::window) fn take_place_of(&mut self, tab: TabId, gone: TabId) {
+        if tab == gone || !self.layout().members().contains(&gone) {
+            return;
+        }
+        self.move_tab_to(tab, gone);
+        self.close_tab_now(gone, Closing::Keep);
+        self.show_tab(tab);
+    }
+
     /// Move `tab` into the pane holding `target_pane_tab`, at the end of that pane.
     pub(in crate::window) fn move_tab_to_pane(&mut self, tab: TabId, target_pane_tab: TabId) {
         if self.layout_mut().move_tab_to_pane(tab, target_pane_tab) {

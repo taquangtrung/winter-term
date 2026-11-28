@@ -118,7 +118,10 @@ pub fn monitor_page<'a, A: 'static, C: 'static>(
     go: fn(&mut A, EditorOutcome),
 ) -> Page<'a, A> {
     let pressed = move |monitor: &mut A, action: u16| match place_command(action) {
-        Some(command) => go(monitor, EditorOutcome::RunActionHere(command.to_string())),
+        Some(command) => go(
+            monitor,
+            EditorOutcome::RunActionInPlace(command.to_string()),
+        ),
         None => {
             if let Some(act) = summary_act(summary(monitor), action) {
                 run(monitor, act);

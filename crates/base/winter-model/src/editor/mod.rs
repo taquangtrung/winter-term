@@ -158,6 +158,11 @@ pub enum EditorOutcome {
     /// stays open: a file's editor opening its preview or building its
     /// document.
     RunActionHere(String),
+    /// The editor asks the host to run one of its own commands and to put
+    /// what the command shows in its place: the tab the command opens or
+    /// goes to takes this one's place in its pane, and this one closes, as a
+    /// page's path moves among its sibling pages without a tab for each.
+    RunActionInPlace(String),
     /// The editor asks the host to record or replay a keyboard macro.
     Macro(MacroStep),
     /// The editor asks the host to run a command in a pane of its own, for work

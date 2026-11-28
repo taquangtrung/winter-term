@@ -447,7 +447,7 @@ fn test_choosing_another_system_page_in_the_path_asks_the_window_for_it() {
     }
     assert_eq!(
         asked,
-        Some(EditorOutcome::RunActionHere("ports_monitor".to_string()))
+        Some(EditorOutcome::RunActionInPlace("ports_monitor".to_string()))
     );
 }
 

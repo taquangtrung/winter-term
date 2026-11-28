@@ -9,7 +9,7 @@ Four pages show what the machine is doing, each from a `System:` command in the 
 | `System: Port Monitor` | Every socket and the process holding it |
 | `System: Startup Programs` | What starts on its own at boot or login |
 
-Each reads only while it is shown, and catches up when you come back to it. Each one's header starts with where it is, such as `System › Port Monitor`; click either part to list the four pages and go to another.
+Each reads only while it is shown, and catches up when you come back to it. Each one's header starts with where it is, such as `System › Port Monitor`; click either part to list the four pages and choose another, which takes the page's place in its tab.
 
 ## Process Monitor
 

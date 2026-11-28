@@ -770,6 +770,58 @@ fn test_a_window_command_a_file_s_editor_asks_for_leaves_it_open() {
 }
 
 #[test]
+fn test_a_page_s_path_shows_a_sibling_page_in_its_own_tab() {
+    let mut app = App::new();
+    app.open_proc_editor();
+    let processes = app.page_tab(EditorKind::Proc).expect("the Process Monitor");
+    let place = app
+        .layout()
+        .members()
+        .iter()
+        .position(|tab| *tab == processes);
+    let tabs = app.layout().members().len();
+    app.act_on_editor_outcome(
+        processes,
+        EditorOutcome::RunActionInPlace("ports_monitor".to_string()),
+    );
+    let ports = app.page_tab(EditorKind::Ports).expect("the Port Monitor");
+    assert_eq!(
+        app.page_tab(EditorKind::Proc),
+        None,
+        "the one it came from closed"
+    );
+    assert_eq!(app.layout().members().len(), tabs, "no tab more");
+    assert_eq!(
+        app.layout().members().iter().position(|tab| *tab == ports),
+        place,
+        "in its place"
+    );
+    assert_eq!(app.layout().focused(), ports);
+}
+
+#[test]
+fn test_a_sibling_page_open_elsewhere_comes_into_the_tab_its_path_left() {
+    let mut app = App::new();
+    app.open_ports_editor();
+    let ports = app.page_tab(EditorKind::Ports).expect("the Port Monitor");
+    app.open_proc_editor();
+    let processes = app.page_tab(EditorKind::Proc).expect("the Process Monitor");
+    let tabs = app.layout().members().len();
+    app.act_on_editor_outcome(
+        processes,
+        EditorOutcome::RunActionInPlace("ports_monitor".to_string()),
+    );
+    assert_eq!(
+        app.page_tab(EditorKind::Ports),
+        Some(ports),
+        "the same tab, no copy"
+    );
+    assert_eq!(app.page_tab(EditorKind::Proc), None);
+    assert_eq!(app.layout().members().len(), tabs - 1);
+    assert_eq!(app.layout().focused(), ports, "shown where the user was");
+}
+
+#[test]
 fn test_a_dialog_stays_up_when_another_editor_asks_something() {
     let mut app = App::new();
     let tab = app.show_editor(EditorKind::Text, Box::new(UnsavedEditor("main.rs")));
