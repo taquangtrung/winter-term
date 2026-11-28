@@ -17,6 +17,7 @@ use crate::render::Theme;
 use winter_model::editor::ScrollPosition;
 use winter_model::paint::Point;
 use winter_model::picture::{Content, Tile};
+use winter_model::vim::motion::CursorMove;
 
 use super::preview::WebPage;
 
@@ -168,6 +169,26 @@ impl PageView {
     /// Scroll the page `rows` of the pane's rows up.
     pub(super) fn scroll_rows(&mut self, rows: isize) {
         self.scroll_by(rows as f32 * self.row_height());
+    }
+
+    /// Scroll as `motion` asks, a row, half the pane, the pane less a row,
+    /// or to an end of the page. Whether it is a motion that scrolls.
+    pub(super) fn apply_motion(&mut self, motion: CursorMove) -> bool {
+        let row = self.row_height();
+        let screen = self.pane.1;
+        let by = match motion {
+            CursorMove::Down => row,
+            CursorMove::Up => -row,
+            CursorMove::HalfPageDown => screen / 2.0,
+            CursorMove::HalfPageUp => -screen / 2.0,
+            CursorMove::PageDown => screen - row,
+            CursorMove::PageUp => row - screen,
+            CursorMove::Top => -self.scroll,
+            CursorMove::Bottom => self.max_scroll() - self.scroll,
+            _ => return false,
+        };
+        self.scroll_to(self.scroll + by);
+        true
     }
 
     /// Scroll the pane's top to `scroll`, kept on the page, and paint what
@@ -331,6 +352,25 @@ mod tests {
                 format!("<div style=\"height: 40px\"{marked}>row {at}</div>")
             })
             .collect()
+    }
+
+    #[test]
+    fn test_the_vim_motions_scroll_the_page_and_stop_at_its_ends() {
+        let mut view = PageView::default();
+        view.set_appearance(&Theme::dark(), 1.0);
+        view.set_pane_size((400.0, 300.0));
+        view.show(rows_page(30, 0), (10, 40));
+        assert!(view.apply_motion(CursorMove::PageDown));
+        assert_eq!(view.scroll, 270.0, "the pane less a row");
+        assert!(view.apply_motion(CursorMove::HalfPageUp));
+        assert_eq!(view.scroll, 120.0);
+        assert!(view.apply_motion(CursorMove::Bottom));
+        assert_eq!(view.scroll, view.max_scroll());
+        assert!(view.apply_motion(CursorMove::PageDown));
+        assert_eq!(view.scroll, view.max_scroll(), "no further than the end");
+        assert!(view.apply_motion(CursorMove::Top));
+        assert_eq!(view.scroll, 0.0);
+        assert!(!view.apply_motion(CursorMove::Right), "a motion along a line is not a scroll");
     }
 
     #[test]

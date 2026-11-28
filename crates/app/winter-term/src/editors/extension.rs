@@ -24,6 +24,7 @@ use winter_model::input::Key;
 use winter_model::input::table::{self, KeyHelp, KeyTable, TableMatch};
 use winter_model::paint::{DiagnosticLevel, Frame, IconKind, Point, Span, Style};
 use winter_model::picture::Tile;
+use winter_model::vim::nav::{VimKey, VimNav};
 
 use winter_model::paint::Row;
 
@@ -59,6 +60,8 @@ pub struct ExtensionEditor {
     icon: Option<&'static Icon>,
     /// The actions the view's kind declared, and the keys they run on.
     keys: &'static KeyTable<&'static str>,
+    /// The Vim keys that scroll the page, for the keys the view leaves.
+    nav: VimNav,
     /// What to tell the user, once the window asks.
     notice: Option<ExtensionViewNotice>,
     /// What the tab is called.
@@ -97,11 +100,29 @@ impl ExtensionEditor {
             failed,
             icon: kind.icon.as_ref(),
             keys: crate::extensions::keys::view_table(&kind.id).unwrap_or(&NO_KEYS),
+            nav: VimNav::default(),
             notice: failed.then(|| ExtensionViewNotice::Stopped(kind.extension.to_string())),
             title: kind.title.as_str(),
             typed: Vec::new(),
             page: PageView::default(),
             view: opened.unwrap_or_else(|_| Box::new(Unopened)),
+        }
+    }
+
+    /// A key the view left, as a Vim motion scrolling its page (`C-f`,
+    /// `C-b`, `C-d`, `C-u`, `g g`, `G`, …); Winter's while the view shows
+    /// lines, which it scrolls itself.
+    fn nav_key(&mut self, key: &Key) -> EditorOutcome {
+        if !self.page.is_shown() {
+            return EditorOutcome::Ignored;
+        }
+        match self.nav.row_key(key) {
+            VimKey::Motion(motion) => match self.page.apply_motion(motion) {
+                true => EditorOutcome::Consumed,
+                false => EditorOutcome::Ignored,
+            },
+            VimKey::Pending => EditorOutcome::Consumed,
+            VimKey::Unhandled => EditorOutcome::Ignored,
         }
     }
 
@@ -168,18 +189,22 @@ impl Page for ExtensionEditor {
         if self.failed {
             return EditorOutcome::Ignored;
         }
+        if self.nav.in_sequence() {
+            return self.nav_key(key);
+        }
         self.typed.push(*key);
         let action = match table::lookup(self.keys, &self.typed) {
             TableMatch::Exact(action) => action,
             TableMatch::Prefix => return EditorOutcome::Consumed,
-            // A key the view did not declare is Winter's; one that ends a
-            // sequence the view started is spent with it.
+            // A key the view did not declare scrolls its page as in Vim, or
+            // else is Winter's; one that ends a sequence the view started is
+            // spent with it.
             TableMatch::Miss => {
                 let ended = self.typed.len() > 1;
                 self.typed.clear();
                 return match ended {
                     true => EditorOutcome::Consumed,
-                    false => EditorOutcome::Ignored,
+                    false => self.nav_key(key),
                 };
             }
         };
@@ -191,7 +216,11 @@ impl Page for ExtensionEditor {
     }
 
     fn keys(&self) -> Vec<KeyHelp> {
-        table::help(self.keys)
+        let mut rows = table::help(self.keys);
+        if self.page.is_shown() {
+            rows.extend(VimNav::help());
+        }
+        rows
     }
 
     fn on_mouse(&mut self, at: Point) -> EditorOutcome {

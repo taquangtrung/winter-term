@@ -21,6 +21,10 @@ Winter runs only the exact file you approved. A file changed since, or copied in
 
 Each row also has a button for its action, and the selected permission, or one the pointer rests on, says what it allows. Changes take effect when Winter next starts.
 
+## An extension's tabs
+
+A tab an extension draws answers the keys it declares, listed with the rest on the [Keyboard Shortcuts](keyboard-shortcuts.md) page. A tab drawn as a page also scrolls with the Vim keys it leaves free: `C-f` `C-b`, `C-d` `C-u`, `gg` `G`, and the wheel.
+
 ## From a shell
 
 | Command | What it does |
