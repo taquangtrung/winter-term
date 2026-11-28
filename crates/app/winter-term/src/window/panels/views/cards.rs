@@ -2,14 +2,15 @@
 //! counts (Sessions): rounded cards, section headers with count badges, and
 //! compact icon action buttons.
 
-use misty::layout::Align;
-use misty::view::{Corners, Extent, Press, Space, column, divider, row, text};
+use misty::layout::{Align, Justify};
+use misty::view::{Corners, Extent, Press, Space, column, row, section_header, text};
 use misty::{Element, IconSet, ThemeToken};
 
 use winter_model::paint::IconKind;
 
 use super::{
-    CLOSED_MARK, FOLD_PX, FOLD_TIP, OPEN_MARK, PanelView, RowIcon, UNFOLD_TIP, art_name, icon_view,
+    CLOSED_MARK, FOLD_TIP, ICON_PX, OPEN_MARK, PanelView, RowIcon, UNFOLD_TIP, art_name, icon_view,
+    section_band,
 };
 
 // ========================================================================
@@ -26,10 +27,6 @@ const CARD_PAD_PX: (f32, f32) = (10.0, 8.0);
 /// Vertical gap between elements stacked inside a card, in logical pixels.
 const CARD_ROW_GAP_PX: f32 = 4.0;
 
-/// Horizontal and vertical padding inside a section count chip, in logical
-/// pixels.
-const COUNT_PAD_PX: (f32, f32) = (5.0, 1.0);
-
 /// Padding around an empty-state placeholder, in logical pixels.
 const EMPTY_PAD_PX: (f32, f32) = (12.0, 16.0);
 
@@ -42,29 +39,20 @@ const LIST_GAP_PX: f32 = 8.0;
 /// Outer padding around a scrolling card list, in logical pixels.
 const LIST_PAD_PX: (f32, f32) = (8.0, 8.0);
 
-/// Horizontal gap between a section label and its count chip, in logical
-/// pixels.
-const SECTION_GAP_PX: f32 = 6.0;
-
-/// Relative font scale for section header labels and counts.
-const SECTION_LABEL_SCALE: f32 = 0.85;
-
-/// Horizontal and vertical padding around a section header, in logical pixels.
-const SECTION_PAD_PX: (f32, f32) = (2.0, 0.0);
-
-/// Extra vertical space above a following section header, in logical pixels.
-const SECTION_SPACE_ABOVE_PX: f32 = 8.0;
-
 // ========================================================================
 // Functions
 // ========================================================================
 
-/// A scrolling vertical container for card-based sidebar views.
-pub(super) fn card_list<'a, S: PanelView>(items: Vec<Element<'a, S>>) -> Element<'a, S> {
-    column(items)
+/// A full-bleed scrolling vertical container for card-based sidebar views.
+pub(super) fn card_list<'a, S: PanelView>(sections: Vec<Element<'a, S>>) -> Element<'a, S> {
+    column(sections).gap(Space::Px(0.0)).scroll()
+}
+
+/// A padded vertical group of cards beneath an edge-to-edge section header.
+pub(super) fn card_group<'a, S: PanelView>(cards: Vec<Element<'a, S>>) -> Element<'a, S> {
+    column(cards)
         .gap(Space::Px(LIST_GAP_PX))
         .padding_px(LIST_PAD_PX.0, LIST_PAD_PX.1)
-        .scroll()
 }
 
 /// An empty-state message with a leading icon.
@@ -85,34 +73,19 @@ pub(super) fn empty_state<'a, S: PanelView>(
         .padding_px(EMPTY_PAD_PX.0, EMPTY_PAD_PX.1)
 }
 
-/// A flush section header with a muted label, soft count chip, and clean
-/// spacing above subsequent sections.
+/// A full-width section header band with an uppercase label and count pill.
 pub(super) fn section_bar<'a, S: PanelView>(
     label: &'a str,
     count: usize,
     separated: bool,
 ) -> Element<'a, S> {
-    let title = Element::from(text(label).muted().emphasized().scale(SECTION_LABEL_SCALE));
-    let badge = row([Element::from(
-        text(count.to_string()).muted().scale(SECTION_LABEL_SCALE),
-    )])
-    .width(Extent::Auto)
-    .padding_px(COUNT_PAD_PX.0, COUNT_PAD_PX.1)
-    .corners(Corners::Control)
-    .background(ThemeToken::Surface);
-    let bar = row([title, badge])
-        .align(Align::Center)
-        .gap(Space::Px(SECTION_GAP_PX))
-        .padding_px(SECTION_PAD_PX.0, SECTION_PAD_PX.1);
-    let header = match separated {
-        true => {
-            let spacer =
-                column(Vec::<Element<'a, S>>::new()).height(Extent::Px(SECTION_SPACE_ABOVE_PX));
-            column([spacer, bar]).gap(Space::Px(0.0))
-        }
-        false => bar,
-    };
-    header.id(format!("section/{label}"))
+    section_band(
+        section_header(label),
+        Some(count.to_string().into()),
+        false,
+        separated,
+    )
+    .id(format!("section/{label}"))
 }
 
 /// A rounded card container with selection highlight, hover feedback, and
@@ -156,7 +129,7 @@ pub(super) fn leading_icon<'a, S: PanelView>(
 }
 
 /// A compact fold chevron button for expanding or collapsing a card's details.
-pub(super) fn card_fold_button<'a, S: PanelView>(
+fn card_fold_button<'a, S: PanelView>(
     open: bool,
     on_press: impl Fn(&mut S, Press) + 'static,
 ) -> Element<'a, S> {
@@ -165,7 +138,8 @@ pub(super) fn card_fold_button<'a, S: PanelView>(
         false => (CLOSED_MARK, UNFOLD_TIP),
     };
     row([Element::from(text(glyph).muted())])
-        .width(Extent::Px(FOLD_PX))
+        .justify(Justify::Center)
+        .width(Extent::Px(ICON_PX))
         .corners(Corners::Control)
         .hover_background(ThemeToken::Hover)
         .hover_border(ThemeToken::Border)
@@ -173,14 +147,18 @@ pub(super) fn card_fold_button<'a, S: PanelView>(
         .on_pointer_press(on_press)
 }
 
-/// The line that opens a card's details, the fold arrow at its left and a
-/// rule across the rest: in the card's content under its header, so the
-/// header's icon and name stand flush whether the card is open or not.
-pub(super) fn fold_rule<'a, S: PanelView>(
+/// A muted subtitle paired with a trailing fold toggle, aligned under the
+/// header's trailing mark.
+pub(super) fn subtitle_row<'a, S: PanelView>(
+    subtitle: Option<&'a str>,
     open: bool,
     on_press: impl Fn(&mut S, Press) + 'static,
 ) -> Element<'a, S> {
-    row([card_fold_button(open, on_press), divider().grow(1.0)])
+    let label = match subtitle {
+        Some(path) => Element::from(text(path).muted()).grow(1.0),
+        None => Element::from(text("")).grow(1.0),
+    };
+    row([label, card_fold_button(open, on_press)])
         .gap(inline_gap())
         .align(Align::Center)
 }

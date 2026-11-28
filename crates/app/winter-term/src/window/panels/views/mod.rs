@@ -21,12 +21,13 @@ pub(in crate::window) mod search;
 pub(in crate::window) mod sessions;
 pub(in crate::window) mod todo;
 
+use std::borrow::Cow;
 use std::time::{Duration, Instant};
 
 use misty::layout::Justify;
 use misty::view::{
-    Corners, Extent, LazySource, Press, Space, canvas, column, lazy_column, row, section_header,
-    text,
+    Corners, Extent, LazySource, Press, SectionHeader, Space, canvas, column, divider, lazy_column,
+    row, section_header, text,
 };
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, IconSet, Input};
 use misty::{Rect, Svg, Theme, ThemeToken};
@@ -123,6 +124,18 @@ pub(crate) const KEY_TABLES: &[&dyn Listed] = &[
 
 /// The space around a row's words, in logical pixels across and down.
 const ROW_PADDING_PX: (f32, f32) = (8.0, 3.0);
+
+/// Horizontal and vertical padding inside a section header's count pill.
+const SECTION_COUNT_PAD_PX: (f32, f32) = (6.0, 1.0);
+
+/// Horizontal and vertical padding inside an edge-to-edge section header.
+const SECTION_HEADER_PADDING_PX: (f32, f32) = (8.0, 5.0);
+
+/// Font scale for section header titles and count pills relative to UI text.
+const SECTION_HEADER_SCALE: f32 = 0.88;
+
+/// Vertical gap above a separated list section header, in logical pixels.
+const SECTION_TOP_GAP_PX: f32 = 8.0;
 
 /// Vertical gap between a two-line row's label and its muted subtitle.
 const SUBTITLE_GAP_PX: f32 = 2.0;
@@ -910,10 +923,10 @@ fn row_view<S: PanelView>(list: &PanelList, at: usize) -> Element<'_, S> {
     }
 }
 
-/// A section header row at `at` of `list`, rendered with misty's section header.
+/// A section header row at `at` of `list`, spanning the full panel width.
 fn heading_view<S: PanelView>(list: &PanelList, at: usize) -> Element<'_, S> {
     let shown = &list.rows[at];
-    let mut header = section_header(shown.label.as_str()).separated(at > 0);
+    let mut header = section_header(shown.label.as_str());
     if let Some(open) = shown.fold {
         header = header
             .open(open)
@@ -924,16 +937,57 @@ fn heading_view<S: PanelView>(list: &PanelList, at: usize) -> Element<'_, S> {
     {
         header = header.leading(icon_view(&list.icons, art, icon.color, &icon.name));
     }
-    if let Some(detail) = &shown.detail {
-        header = header.count(detail.as_str());
-    }
     if let Some(mark) = &shown.mark {
         header = header.trailing(mark_view(&list.icons, list.spinner_epoch, mark));
     }
     if let Some(tooltip) = &shown.tooltip {
         header = header.tooltip(tooltip.as_str());
     }
-    header.into()
+    section_band(
+        header,
+        shown.detail.as_deref().map(Cow::Borrowed),
+        at > 0,
+        at > 0,
+    )
+}
+
+/// A full-width, square-cornered section header framed by hairline dividers.
+pub(super) fn section_band<'a, S: PanelView>(
+    mut header: SectionHeader<'a, S>,
+    count: Option<Cow<'a, str>>,
+    top_gap: bool,
+    top_rule: bool,
+) -> Element<'a, S> {
+    header = header
+        .background(ThemeToken::Surface)
+        .corners(Corners::Square)
+        .title_color(ThemeToken::Muted)
+        .scale(SECTION_HEADER_SCALE)
+        .padding_px(SECTION_HEADER_PADDING_PX.0, SECTION_HEADER_PADDING_PX.1)
+        .separated(false);
+    if let Some(count) = count {
+        header = header.trailing(count_pill(count));
+    }
+    let mut parts: Vec<Element<'a, S>> = Vec::new();
+    if top_gap {
+        parts.push(column(Vec::new()).height(Extent::Px(SECTION_TOP_GAP_PX)));
+    }
+    if top_rule {
+        parts.push(divider());
+    }
+    parts.push(Element::from(header));
+    parts.push(divider());
+    column(parts).gap(Space::Px(0.0))
+}
+
+/// Compact recessed pill displaying a section's item count.
+fn count_pill<'a, S: PanelView>(count: Cow<'a, str>) -> Element<'a, S> {
+    row([Element::from(text(count).muted().scale(SECTION_HEADER_SCALE))])
+        .width(Extent::Auto)
+        .background(ThemeToken::Background)
+        .border(ThemeToken::Border)
+        .corners(Corners::Control)
+        .padding_px(SECTION_COUNT_PAD_PX.0, SECTION_COUNT_PAD_PX.1)
 }
 
 /// Clickable fold chevron for the row at `at`, separate from the row's own

@@ -35,6 +35,9 @@ const NONE: &str = "No sessions: start an agent with Agent: New…";
 /// What an agent started by hand says on hover, after its folder.
 const BY_HAND_NOTE: &str = "Agent: Manage gives it a branch of its own";
 
+/// Extra cells reserved on a foldable subtitle row for its trailing toggle.
+const SUBTITLE_FOLD_CELLS: usize = 3;
+
 /// Horizontal padding cells reserved around a flush-left subtitle path.
 const SUBTITLE_PAD_CELLS: usize = 2;
 
@@ -586,6 +589,7 @@ impl HostedView for SessionsView {
         let mut items: Vec<Element<'_, Self>> = Vec::new();
         if agent_count > 0 {
             items.push(cards::section_bar(AGENTS_HEADING, agent_count, false));
+            let mut agent_cards: Vec<Element<'_, Self>> = Vec::with_capacity(agent_count);
             for (at, entry) in managed.iter().enumerate() {
                 let key = at * KEYS_PER_AGENT;
                 let Some(row) = self.list.row_for(key) else {
@@ -594,7 +598,7 @@ impl HostedView for SessionsView {
                 let open = !self
                     .folded
                     .contains(&Folded::Branch(entry.agent.branch.clone()));
-                items.push(managed_card(
+                agent_cards.push(managed_card(
                     icons,
                     spinner_epoch,
                     key,
@@ -610,7 +614,7 @@ impl HostedView for SessionsView {
                     continue;
                 };
                 let open = !self.folded.contains(&Folded::Tab(entry.tab));
-                items.push(detected_card(
+                agent_cards.push(detected_card(
                     icons,
                     spinner_epoch,
                     key,
@@ -620,6 +624,7 @@ impl HostedView for SessionsView {
                     open,
                 ));
             }
+            items.push(cards::card_group(agent_cards));
         }
         let mut at = 0;
         while at < entries.len() {
@@ -632,12 +637,13 @@ impl HostedView for SessionsView {
             let separated = at > 0 || agent_count > 0;
             let label = workspace.as_deref().unwrap_or(TERMINALS_HEADING);
             items.push(cards::section_bar(label, count, separated));
+            let mut terminal_cards: Vec<Element<'_, Self>> = Vec::with_capacity(count);
             for (offset, entry) in entries[at..end].iter().enumerate() {
                 let key = first_terminal + at + offset;
                 let Some(row) = self.list.row_for(key) else {
                     continue;
                 };
-                items.push(terminal_card(
+                terminal_cards.push(terminal_card(
                     icons,
                     spinner_epoch,
                     key,
@@ -646,6 +652,7 @@ impl HostedView for SessionsView {
                     selected_key == Some(key),
                 ));
             }
+            items.push(cards::card_group(terminal_cards));
             at = end;
         }
         cards::card_list(items)
@@ -681,14 +688,17 @@ fn managed_card<'a>(
     }
 
     let mut lines: Vec<Element<'a, SessionsView>> = vec![row(header).gap(cards::inline_gap())];
-    if let Some(subtitle) = list_row.subtitle.as_deref() {
-        lines.push(Element::from(text(subtitle).muted()));
-    }
     if has_details {
         let branch = agent.branch.clone();
-        lines.push(cards::fold_rule(open, move |view: &mut SessionsView, _| {
-            view.toggle_fold(Folded::Branch(branch.clone()), key);
-        }));
+        lines.push(cards::subtitle_row(
+            list_row.subtitle.as_deref(),
+            open,
+            move |view: &mut SessionsView, _| {
+                view.toggle_fold(Folded::Branch(branch.clone()), key);
+            },
+        ));
+    } else if let Some(subtitle) = list_row.subtitle.as_deref() {
+        lines.push(Element::from(text(subtitle).muted()));
     }
     if open {
         if let Some(task) = managed.task.as_deref() {
@@ -792,14 +802,17 @@ fn detected_card<'a>(
     }
 
     let mut lines: Vec<Element<'a, SessionsView>> = vec![row(header).gap(cards::inline_gap())];
-    if let Some(subtitle) = list_row.subtitle.as_deref() {
-        lines.push(Element::from(text(subtitle).muted()));
-    }
     if has_details {
         let tab = detected.tab;
-        lines.push(cards::fold_rule(open, move |view: &mut SessionsView, _| {
-            view.toggle_fold(Folded::Tab(tab), key);
-        }));
+        lines.push(cards::subtitle_row(
+            list_row.subtitle.as_deref(),
+            open,
+            move |view: &mut SessionsView, _| {
+                view.toggle_fold(Folded::Tab(tab), key);
+            },
+        ));
+    } else if let Some(subtitle) = list_row.subtitle.as_deref() {
+        lines.push(Element::from(text(subtitle).muted()));
     }
     if open && let Some(task) = detected.task.as_deref() {
         lines.push(cards::detail_line(
@@ -916,6 +929,10 @@ fn managed_row(key: usize, managed: &Managed, open: bool, width: usize) -> ListR
     let agent = &managed.agent;
     let folder = abbreviate_home(&agent.worktree);
     let has_details = managed.task.is_some() || agent.base.is_some();
+    let path_width = match has_details {
+        true => width.saturating_sub(SUBTITLE_FOLD_CELLS),
+        false => width,
+    };
     let tooltip = match &agent.base {
         Some(base) => format!("Started from {base}, in {folder}"),
         None => folder.clone(),
@@ -926,7 +943,7 @@ fn managed_row(key: usize, managed: &Managed, open: bool, width: usize) -> ListR
         key,
         label: agent.branch.clone(),
         mark: Some(agent_mark(managed.standing)),
-        subtitle: Some(fit_path(&folder, width)),
+        subtitle: Some(fit_path(&folder, path_width)),
         tooltip: Some(tooltip),
         ..ListRow::default()
     }
@@ -935,6 +952,10 @@ fn managed_row(key: usize, managed: &Managed, open: bool, width: usize) -> ListR
 /// Backing row for a hand-started agent under `key`.
 fn detected_row(key: usize, detected: &Detected, open: bool, width: usize) -> ListRow {
     let has_details = detected.task.is_some();
+    let path_width = match has_details {
+        true => width.saturating_sub(SUBTITLE_FOLD_CELLS),
+        false => width,
+    };
     ListRow {
         fold: has_details.then_some(open),
         icon: Some(agent_icon(&detected.agent, detected.standing)),
@@ -944,7 +965,7 @@ fn detected_row(key: usize, detected: &Detected, open: bool, width: usize) -> Li
         subtitle: detected
             .folder
             .as_deref()
-            .map(|folder| fit_path(folder, width)),
+            .map(|folder| fit_path(folder, path_width)),
         tooltip: Some(match &detected.folder {
             Some(folder) => format!("Started by hand in {folder}: {BY_HAND_NOTE}"),
             None => format!("Started by hand: {BY_HAND_NOTE}"),
@@ -1253,6 +1274,20 @@ mod tests {
         assert!(
             unnamed.is_empty() && unlit.is_empty(),
             "{unnamed:?} {unlit:?}"
+        );
+    }
+
+    #[test]
+    fn test_detected_agent_without_folder_still_draws_fold_arrow() {
+        let mut view = SessionsView::default();
+        view.set_shown(true);
+        let mut detected = by_hand(TabId(5));
+        detected.folder = None;
+        view.set_detected(vec![detected]);
+        let drawn = misty::testing::drawn_text(&super::super::tests::drawn_view(view));
+        assert!(
+            drawn.iter().any(|line| line == super::super::OPEN_MARK),
+            "fold arrow drawn even without a folder: {drawn:?}"
         );
     }
 
