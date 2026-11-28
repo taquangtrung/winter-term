@@ -185,7 +185,7 @@ fn test_a_buried_terminal_whose_shell_exits_goes() {
     let mut terminal = winter_terminal::session::Terminal::with_command(
         20,
         4,
-        portable_pty::CommandBuilder::new("true"),
+        winter_pty::CommandBuilder::new("true"),
         winter_emulator::MAX_SCROLLBACK,
     )
     .expect("test pane spawn");

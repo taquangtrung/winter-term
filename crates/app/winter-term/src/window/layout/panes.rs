@@ -708,7 +708,7 @@ mod tests {
         let mut terminal = Terminal::with_command(
             40,
             8,
-            portable_pty::CommandBuilder::new("cat"),
+            winter_pty::CommandBuilder::new("cat"),
             winter_emulator::MAX_SCROLLBACK,
         )
         .expect("test pane spawn");
@@ -761,7 +761,7 @@ mod tests {
             60,
             6,
             {
-                let mut command = portable_pty::CommandBuilder::new("sh");
+                let mut command = winter_pty::CommandBuilder::new("sh");
                 command.args(["-c", "echo CONFLICT in notes.md; exit 3"]);
                 command
             },

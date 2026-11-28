@@ -708,9 +708,9 @@ mod tests {
 mod bench {
     use std::time::{Duration, Instant};
 
-    use portable_pty::CommandBuilder;
     use winter_emulator::MAX_SCROLLBACK;
     use winter_model::layout::Direction;
+    use winter_pty::CommandBuilder;
     use winter_terminal::session::Terminal;
 
     use crate::render::renderer::{FontConfig, GpuRenderer};

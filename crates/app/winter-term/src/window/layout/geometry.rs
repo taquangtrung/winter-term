@@ -577,7 +577,7 @@ mod tests {
         // row holds a known, distinguishable number instead of depending on
         // PTY timing.
         let mut terminal =
-            Terminal::with_command(10, 3, portable_pty::CommandBuilder::new("true"), 1000)
+            Terminal::with_command(10, 3, winter_pty::CommandBuilder::new("true"), 1000)
                 .expect("test terminal spawn");
         {
             let grid = terminal.grid_mut();
@@ -779,7 +779,7 @@ mod tests {
             Terminal::with_command(
                 40,
                 10,
-                portable_pty::CommandBuilder::new("true"),
+                winter_pty::CommandBuilder::new("true"),
                 winter_emulator::MAX_SCROLLBACK,
             )
             .expect("test pane spawn"),

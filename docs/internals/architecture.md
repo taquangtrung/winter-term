@@ -57,7 +57,7 @@ crates/ext       extensions shipped with Winter, on the sdk alone
 | `ext` | `winter-claude`, `winter-antigravity`, `winter-zai` | The AI quota segments. |
 | `ext` | `winter-simple-ext` | An example extension. |
 
-A crate's directory is named for its package, such as `crates/base/winter-emulator`. The exception is `winter-client`, in `clients/client-rs` beside the Python and shell clients. `vendor/portable-pty` carries one Windows fix.
+A crate's directory is named for its package, such as `crates/base/winter-emulator`. The exception is `winter-client`, in `clients/client-rs` beside the Python and shell clients. Pseudo-terminals are Winter's own, in `crates/libs/winter-pty`: Unix PTYs and Windows' ConPTY, and the hand-over of a terminal across `exec` that reloading in place uses.
 
 The protocol, emulator, keys, theme, spell, lsp, and client crates forbid `unsafe`. The app denies it, allowing it only around a few system calls and the environment `main` sets up before any other thread starts, each with a `SAFETY` comment. Every crate outside `sdk` and `ext` denies missing docs, except `winter-dir`, `winter-monitor`, `winter-synctex`, `winter-vcs`, and `winter-wasm`.
 

@@ -1,6 +1,6 @@
 //! End-to-end check that the PTY runtime drives the parser over a real child.
 
-use portable_pty::CommandBuilder;
+use winter_pty::CommandBuilder;
 use winter_terminal::headless::run_to_completion;
 
 #[test]

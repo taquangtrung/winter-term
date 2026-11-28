@@ -258,7 +258,7 @@ impl App {
         let (program, args) = command
             .split_first()
             .expect("an install command has a program");
-        let mut builder = portable_pty::CommandBuilder::new(program);
+        let mut builder = winter_pty::CommandBuilder::new(program);
         builder.args(args);
         builder.cwd(&dir);
         builder.env_remove(RUSTUP_TOOLCHAIN);

@@ -3,8 +3,8 @@
 
 use std::time::{Duration, Instant};
 
-use portable_pty::CommandBuilder;
 use winter_emulator::MAX_SCROLLBACK;
+use winter_pty::CommandBuilder;
 
 use winter_model::input::Keymap;
 use winter_model::layout::TabId;
@@ -45,9 +45,8 @@ pub(in crate::window) fn app_with_tabs(n: usize) -> App {
 /// it as dead. Waits for the child process to actually terminate rather
 /// than assuming immediate exit.
 pub(in crate::window) fn insert_dead_pane(app: &mut App, id: TabId) {
-    let mut terminal =
-        Terminal::with_command(20, 5, portable_pty::CommandBuilder::new("true"), 1000)
-            .expect("test pane spawn");
+    let mut terminal = Terminal::with_command(20, 5, winter_pty::CommandBuilder::new("true"), 1000)
+        .expect("test pane spawn");
     let deadline = Instant::now() + PTY_WAIT;
     while Instant::now() < deadline {
         if !terminal.is_alive() {
@@ -61,7 +60,7 @@ pub(in crate::window) fn insert_dead_pane(app: &mut App, id: TabId) {
 /// A terminal running a program that exits at once, for a tab whose mode
 /// is all a test is about.
 pub(in crate::window) fn idle_terminal() -> Terminal {
-    Terminal::with_command(20, 5, portable_pty::CommandBuilder::new("true"), 1000)
+    Terminal::with_command(20, 5, winter_pty::CommandBuilder::new("true"), 1000)
         .expect("test terminal spawn")
 }
 
@@ -82,7 +81,7 @@ pub(in crate::window) fn pane_with_scrollback() -> Terminal {
     let mut terminal = Terminal::with_command(
         40,
         10,
-        portable_pty::CommandBuilder::new("cat"),
+        winter_pty::CommandBuilder::new("cat"),
         winter_emulator::MAX_SCROLLBACK,
     )
     .expect("test pane spawn");

@@ -31,7 +31,7 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use portable_pty::{CommandBuilder, NativePtySystem, PtySize, PtySystem};
+use winter_pty::{CommandBuilder, NativePtySystem, PtySize, PtySystem};
 
 #[cfg(test)]
 use winter_emulator::MAX_SCROLLBACK;
@@ -255,31 +255,26 @@ struct SyncHold {
 #[derive(Debug)]
 struct EndedChild;
 
-impl portable_pty::ChildKiller for EndedChild {
+impl winter_pty::ChildKiller for EndedChild {
     fn kill(&mut self) -> std::io::Result<()> {
         Ok(())
     }
 
-    fn clone_killer(&self) -> Box<dyn portable_pty::ChildKiller + Send + Sync> {
+    fn clone_killer(&self) -> Box<dyn winter_pty::ChildKiller + Send + Sync> {
         Box::new(EndedChild)
     }
 }
 
-impl portable_pty::Child for EndedChild {
-    fn try_wait(&mut self) -> std::io::Result<Option<portable_pty::ExitStatus>> {
-        Ok(Some(portable_pty::ExitStatus::with_exit_code(0)))
+impl winter_pty::Child for EndedChild {
+    fn try_wait(&mut self) -> std::io::Result<Option<winter_pty::ExitStatus>> {
+        Ok(Some(winter_pty::ExitStatus::with_exit_code(0)))
     }
 
-    fn wait(&mut self) -> std::io::Result<portable_pty::ExitStatus> {
-        Ok(portable_pty::ExitStatus::with_exit_code(0))
+    fn wait(&mut self) -> std::io::Result<winter_pty::ExitStatus> {
+        Ok(winter_pty::ExitStatus::with_exit_code(0))
     }
 
     fn process_id(&self) -> Option<u32> {
-        None
-    }
-
-    #[cfg(windows)]
-    fn as_raw_handle(&self) -> Option<std::os::windows::io::RawHandle> {
         None
     }
 }
@@ -288,8 +283,8 @@ impl portable_pty::Child for EndedChild {
 /// child, or a named session owned by an external mux server.
 enum TerminalTransport {
     Local {
-        child: Box<dyn portable_pty::Child + Send>,
-        master: Box<dyn portable_pty::MasterPty + Send>,
+        child: Box<dyn winter_pty::Child + Send>,
+        master: Box<dyn winter_pty::MasterPty + Send>,
         rx: mpsc::Receiver<Vec<u8>>,
         /// Whether the read thread has woken the window for output not yet
         /// drained: it wakes it once per drain, however much arrives.
@@ -439,8 +434,8 @@ impl Terminal {
     fn from_pty(
         cols: usize,
         rows: usize,
-        child: Box<dyn portable_pty::Child + Send>,
-        master: Box<dyn portable_pty::MasterPty + Send>,
+        child: Box<dyn winter_pty::Child + Send>,
+        master: Box<dyn winter_pty::MasterPty + Send>,
         max_scrollback: usize,
         command_str: String,
     ) -> anyhow::Result<Self> {
@@ -518,8 +513,8 @@ impl Terminal {
         max_scrollback: usize,
         command: String,
     ) -> anyhow::Result<Self> {
-        let master = portable_pty::unix::adopt_master(fd)?;
-        let child = Box::new(portable_pty::unix::AdoptedChild::new(pid));
+        let master = winter_pty::unix::adopt_master(fd)?;
+        let child = Box::new(winter_pty::unix::AdoptedChild::new(pid));
         Self::from_pty(cols, rows, child, master, max_scrollback, command)
     }
 
@@ -532,7 +527,7 @@ impl Terminal {
             return None;
         };
         let fd = master.as_raw_fd()?;
-        portable_pty::unix::keep_across_exec(fd).ok()?;
+        winter_pty::unix::keep_across_exec(fd).ok()?;
         Some((fd, child.process_id()?))
     }
 
@@ -543,7 +538,7 @@ impl Terminal {
         if let TerminalTransport::Local { master, .. } = &self.transport
             && let Some(fd) = master.as_raw_fd()
         {
-            let _ = portable_pty::unix::close_on_exec(fd);
+            let _ = winter_pty::unix::close_on_exec(fd);
         }
     }
 
@@ -2236,7 +2231,7 @@ mod tests {
         let mut terminal = Terminal::with_command(
             40,
             10,
-            portable_pty::CommandBuilder::new("cat"),
+            winter_pty::CommandBuilder::new("cat"),
             winter_emulator::MAX_SCROLLBACK,
         )
         .expect("test pane spawn");
@@ -2266,7 +2261,7 @@ mod tests {
         let mut terminal = Terminal::with_command(
             40,
             10,
-            portable_pty::CommandBuilder::new("cat"),
+            winter_pty::CommandBuilder::new("cat"),
             winter_emulator::MAX_SCROLLBACK,
         )
         .expect("test pane spawn");
@@ -2311,7 +2306,7 @@ mod tests {
         Terminal::with_command(
             cols,
             rows,
-            portable_pty::CommandBuilder::new("cat"),
+            winter_pty::CommandBuilder::new("cat"),
             winter_emulator::MAX_SCROLLBACK,
         )
         .expect("test pane spawn")
@@ -2685,7 +2680,7 @@ mod tests {
     fn test_a_large_paste_into_a_program_not_reading_does_not_block() {
         // `sleep` never reads its input: the kernel's buffer fills after a
         // few KiB, and a write on the caller's thread would wait for it.
-        let mut sleep = portable_pty::CommandBuilder::new("sleep");
+        let mut sleep = winter_pty::CommandBuilder::new("sleep");
         sleep.arg("30");
         let mut terminal = Terminal::with_command(20, 5, sleep, 100).expect("spawn");
         let started = Instant::now();
@@ -2720,7 +2715,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("winter-reap-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");
         let pid_file = dir.join("pid");
-        let mut command = portable_pty::CommandBuilder::new("sh");
+        let mut command = winter_pty::CommandBuilder::new("sh");
         command.args([
             "-c",
             &format!(

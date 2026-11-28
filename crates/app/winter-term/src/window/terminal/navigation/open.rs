@@ -531,7 +531,7 @@ impl App {
     /// Run a command in a new tab with a real PTY, for work that needs a
     /// terminal: an editor, or a git command that prompts.
     pub(in crate::window) fn spawn_in_tab(&mut self, request: winter_model::editor::SpawnRequest) {
-        let mut command = portable_pty::CommandBuilder::new(&request.program);
+        let mut command = winter_pty::CommandBuilder::new(&request.program);
         for arg in &request.args {
             command.arg(arg);
         }
@@ -547,7 +547,7 @@ impl App {
         let editor = std::env::var("VISUAL")
             .or_else(|_| std::env::var("EDITOR"))
             .unwrap_or_else(|_| "vi".to_string());
-        let mut command = portable_pty::CommandBuilder::new(&editor);
+        let mut command = winter_pty::CommandBuilder::new(&editor);
         if let Some(line) = line {
             command.arg(format!("+{line}"));
         }
@@ -562,7 +562,7 @@ impl App {
     /// when it cannot be started.
     pub(in crate::window) fn spawn_command_tab(
         &mut self,
-        command: portable_pty::CommandBuilder,
+        command: winter_pty::CommandBuilder,
         name: &str,
     ) {
         let id = self.alloc_tab_id();

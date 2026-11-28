@@ -356,7 +356,7 @@ mod tests {
             winter_terminal::session::Terminal::with_command(
                 40,
                 10,
-                portable_pty::CommandBuilder::new("true"),
+                winter_pty::CommandBuilder::new("true"),
                 winter_emulator::MAX_SCROLLBACK,
             )
             .expect("test pane spawn"),

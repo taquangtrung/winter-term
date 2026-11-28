@@ -186,7 +186,7 @@ fn test_the_git_view_opens_new_view_for_different_project() {
     let term_a = winter_terminal::session::Terminal::with_command(
         20,
         4,
-        portable_pty::CommandBuilder::new("cat"),
+        winter_pty::CommandBuilder::new("cat"),
         winter_emulator::MAX_SCROLLBACK,
     )
     .expect("term a");
@@ -218,7 +218,7 @@ fn test_the_git_view_opens_new_view_for_different_project() {
     let term_b = winter_terminal::session::Terminal::with_command(
         20,
         4,
-        portable_pty::CommandBuilder::new("cat"),
+        winter_pty::CommandBuilder::new("cat"),
         winter_emulator::MAX_SCROLLBACK,
     )
     .expect("term b");

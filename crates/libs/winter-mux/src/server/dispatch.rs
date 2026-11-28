@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use portable_pty::CommandBuilder;
+use winter_pty::CommandBuilder;
 
 use super::super::persist::SessionDef;
 use super::super::protocol::{

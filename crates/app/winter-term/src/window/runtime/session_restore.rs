@@ -1,6 +1,6 @@
 //! Restore a saved session: rebuild the split layout and respawn PTYs.
 
-use portable_pty::CommandBuilder;
+use winter_pty::CommandBuilder;
 
 use crate::session::Session;
 use winter_model::layout::{Layout, Panel, PanelState, TabId};

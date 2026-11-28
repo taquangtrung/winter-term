@@ -1349,7 +1349,7 @@ mod tests {
         let mut terminal = Terminal::with_command(
             40,
             10,
-            portable_pty::CommandBuilder::new("cat"),
+            winter_pty::CommandBuilder::new("cat"),
             winter_emulator::MAX_SCROLLBACK,
         )
         .expect("test pane spawn");
@@ -1386,7 +1386,7 @@ mod tests {
         let mut terminal = Terminal::with_command(
             40,
             10,
-            portable_pty::CommandBuilder::new("cat"),
+            winter_pty::CommandBuilder::new("cat"),
             winter_emulator::MAX_SCROLLBACK,
         )
         .expect("test pane spawn");
@@ -1879,7 +1879,7 @@ mod tests {
         let right_term = Terminal::with_command(
             40,
             10,
-            portable_pty::CommandBuilder::new("cat"),
+            winter_pty::CommandBuilder::new("cat"),
             winter_emulator::MAX_SCROLLBACK,
         )
         .expect("test pane spawn");
@@ -1957,7 +1957,7 @@ mod tests {
         let mut left_term = Terminal::with_command(
             40,
             10,
-            portable_pty::CommandBuilder::new("cat"),
+            winter_pty::CommandBuilder::new("cat"),
             winter_emulator::MAX_SCROLLBACK,
         )
         .expect("test pane spawn");
@@ -1973,7 +1973,7 @@ mod tests {
         let right_term = Terminal::with_command(
             40,
             10,
-            portable_pty::CommandBuilder::new("cat"),
+            winter_pty::CommandBuilder::new("cat"),
             winter_emulator::MAX_SCROLLBACK,
         )
         .expect("test pane spawn");

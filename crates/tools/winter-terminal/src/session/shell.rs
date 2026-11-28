@@ -11,7 +11,7 @@ use base64::Engine;
 /// separator or when no match is found. This lets users write `shell-linux
 /// "zsh"` instead of `shell-linux "/usr/bin/zsh"` in their config.
 ///
-/// `portable_pty`'s own `search_path` runs inside `spawn_command` and can
+/// `winter_pty`'s own `search_path` runs inside `spawn_command` and can
 /// silently fall through in some graphical environments where `PATH` is
 /// narrower than the user's login environment. Resolving here, at spawn time,
 /// uses the process's live `$PATH` and surfaces the failure early.

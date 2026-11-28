@@ -28,7 +28,7 @@ fn pane_with_lines(lines: &[&str]) -> winter_terminal::session::Terminal {
     let mut terminal = winter_terminal::session::Terminal::with_command(
         cols,
         rows,
-        portable_pty::CommandBuilder::new("cat"),
+        winter_pty::CommandBuilder::new("cat"),
         winter_emulator::MAX_SCROLLBACK,
     )
     .expect("test pane spawn");
@@ -294,7 +294,7 @@ fn pane_with_history(lines: &[&str]) -> winter_terminal::session::Terminal {
     let mut terminal = winter_terminal::session::Terminal::with_command(
         20,
         4,
-        portable_pty::CommandBuilder::new("cat"),
+        winter_pty::CommandBuilder::new("cat"),
         winter_emulator::MAX_SCROLLBACK,
     )
     .expect("test pane spawn");
@@ -536,7 +536,7 @@ fn test_paragraph_motion_scrolls_past_the_viewport_edge() {
     let mut terminal = winter_terminal::session::Terminal::with_command(
         20,
         4,
-        portable_pty::CommandBuilder::new("cat"),
+        winter_pty::CommandBuilder::new("cat"),
         winter_emulator::MAX_SCROLLBACK,
     )
     .expect("test pane spawn");

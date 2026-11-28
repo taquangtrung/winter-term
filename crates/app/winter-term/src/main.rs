@@ -17,10 +17,10 @@
 use std::env;
 use std::process::ExitCode;
 
-use portable_pty::CommandBuilder;
 use winter_app::control::WorkspaceCommand;
 use winter_emulator::Screen;
 use winter_mux::transport::MuxTransport;
+use winter_pty::CommandBuilder;
 use winter_terminal::headless::run_to_completion;
 
 // ============================================================================

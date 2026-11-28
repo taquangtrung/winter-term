@@ -807,7 +807,7 @@ mod tests {
         let terminal = winter_terminal::session::Terminal::with_command(
             40,
             8,
-            portable_pty::CommandBuilder::new("cat"),
+            winter_pty::CommandBuilder::new("cat"),
             winter_emulator::MAX_SCROLLBACK,
         )
         .expect("test pane spawn");
@@ -914,7 +914,7 @@ mod tests {
         let mut terminal = winter_terminal::session::Terminal::with_command(
             20,
             8,
-            portable_pty::CommandBuilder::new("cat"),
+            winter_pty::CommandBuilder::new("cat"),
             winter_emulator::MAX_SCROLLBACK,
         )
         .expect("test pane spawn");

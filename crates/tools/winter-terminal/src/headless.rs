@@ -5,7 +5,7 @@
 use std::io::Read;
 
 use anyhow::Result;
-use portable_pty::{CommandBuilder, NativePtySystem, PtySize, PtySystem};
+use winter_pty::{CommandBuilder, NativePtySystem, PtySize, PtySystem};
 
 use winter_emulator::Terminal;
 

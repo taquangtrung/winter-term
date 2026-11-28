@@ -18,7 +18,7 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use winter_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 #[cfg(unix)]
 use winter_base::process::signal_group;

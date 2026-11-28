@@ -142,7 +142,7 @@ fn test_closing_an_editor_leaves_the_terminal_as_it_was() {
     let shell = winter_terminal::session::Terminal::with_command(
         20,
         5,
-        portable_pty::CommandBuilder::new("true"),
+        winter_pty::CommandBuilder::new("true"),
         1000,
     )
     .expect("test terminal spawn");

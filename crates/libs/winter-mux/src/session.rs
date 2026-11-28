@@ -11,7 +11,7 @@ use std::io::Read;
 use std::sync::{Arc, mpsc};
 use std::thread;
 
-use portable_pty::{CommandBuilder, NativePtySystem, PtySize, PtySystem};
+use winter_pty::{CommandBuilder, NativePtySystem, PtySize, PtySystem};
 
 use super::persist::SessionDef;
 use super::protocol::{CellPixels, Geometry, SessionInfo};
@@ -101,7 +101,7 @@ struct Session {
     /// Which incarnation of the name this is.
     generation: u64,
     history: ScrollbackRing,
-    master: Box<dyn portable_pty::MasterPty + Send>,
+    master: Box<dyn winter_pty::MasterPty + Send>,
     /// The process id of the program the session started, while the
     /// system says it.
     pid: Option<u32>,
@@ -113,7 +113,7 @@ struct Session {
     rows: u16,
     /// Signals the session's program; dropping the PTY alone does not end it,
     /// since the reader thread holds a copy of the master.
-    killer: Box<dyn portable_pty::ChildKiller + Send + Sync>,
+    killer: Box<dyn winter_pty::ChildKiller + Send + Sync>,
     /// Input for the program, written by a thread of its own (see
     /// [`spawn_pty_writer`]): the server has one thread for every client and
     /// session, and one program not reading must not stall them all.
@@ -473,7 +473,7 @@ impl ScrollbackRing {
 /// zombie is left, and reports the real code instead of a hardcoded 0.
 fn pump_session_output(
     mut reader: Box<dyn Read + Send>,
-    mut child: Box<dyn portable_pty::Child + Send + Sync>,
+    mut child: Box<dyn winter_pty::Child + Send + Sync>,
     id: SessionId,
     sink: EventSink,
 ) {

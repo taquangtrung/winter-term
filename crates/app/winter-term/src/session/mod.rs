@@ -915,7 +915,7 @@ mod tests {
             let mut terminal = Terminal::with_command(
                 30,
                 6,
-                portable_pty::CommandBuilder::new("cat"),
+                winter_pty::CommandBuilder::new("cat"),
                 winter_emulator::MAX_SCROLLBACK,
             )
             .expect("spawn");

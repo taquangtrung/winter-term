@@ -6,7 +6,7 @@
 use std::env;
 use std::process::ExitCode;
 
-use portable_pty::CommandBuilder;
+use winter_pty::CommandBuilder;
 use winter_terminal::headless::run_to_completion;
 
 fn main() -> ExitCode {

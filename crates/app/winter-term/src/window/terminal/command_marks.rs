@@ -151,7 +151,7 @@ mod tests {
         let mut terminal = Terminal::with_command(
             COLS,
             ROWS,
-            portable_pty::CommandBuilder::new("cat"),
+            winter_pty::CommandBuilder::new("cat"),
             winter_emulator::MAX_SCROLLBACK,
         )
         .expect("test pane spawn");

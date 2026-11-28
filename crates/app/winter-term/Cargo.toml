@@ -83,7 +83,7 @@ winter-simple-ext = { workspace = true, optional = true }
 # Extensions installed as WebAssembly components, sandboxed.
 winter-wasm = { workspace = true, optional = true }
 pollster.workspace = true
-portable-pty.workspace = true
+winter-pty.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2 = { workspace = true, optional = true }
