@@ -244,7 +244,7 @@ impl HeaderPart {
     ) -> Self {
         let tone = match chosen {
             true => ToolbarTone::Accent,
-            false => ToolbarTone::Dim,
+            false => ToolbarTone::Normal,
         };
         Self {
             action,
@@ -403,7 +403,6 @@ fn choice_group<'a, A: 'static>(
             let toggle = button(part.text.clone())
                 .variant(ButtonVariant::Ghost)
                 .compact()
-                .tone(ThemeToken::Muted)
                 .toggle(is_chosen)
                 .on_click(move |page: &mut A| {
                     if let Some(action) = action {
