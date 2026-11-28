@@ -151,26 +151,28 @@ fn monitor_header<A>(shown: &str, parts: &[SummaryPart<A>]) -> Header {
         PathPart::listing(SYSTEM, places.clone()),
         PathPart::listing(shown, places),
     ];
-    let summary = parts
-        .iter()
-        .zip(0u16..)
-        .map(|(part, at)| {
-            let action = part.act.as_ref().map(|_| at);
-            let tooltip = part.tooltip.clone().unwrap_or_default();
-            match part.chosen {
-                Some(chosen) => HeaderPart::choice(part.text.clone(), chosen, action, tooltip),
-                None => match action {
-                    Some(action) => {
-                        HeaderPart::button(part.text.clone(), part.tone, action, tooltip)
-                    }
-                    None => HeaderPart::label(part.text.clone(), part.tone),
-                },
+    // Each part is told back by its place in `parts`, wherever it goes: a
+    // choice of how the page lays out with the controls, at the right end,
+    // and every other part, a fact or one to clear, with the summary before.
+    let mut summary = Vec::new();
+    let mut controls = Vec::new();
+    for (part, at) in parts.iter().zip(0u16..) {
+        let action = part.act.as_ref().map(|_| at);
+        let tooltip = part.tooltip.clone().unwrap_or_default();
+        match part.chosen {
+            Some(chosen) => {
+                controls.push(HeaderPart::choice(part.text.clone(), chosen, action, tooltip));
             }
-        })
-        .collect();
+            None => summary.push(match action {
+                Some(action) => HeaderPart::button(part.text.clone(), part.tone, action, tooltip),
+                None => HeaderPart::label(part.text.clone(), part.tone),
+            }),
+        }
+    }
     Header::new(vec![
         HeaderSegment::Path(path),
         HeaderSegment::Summary(summary),
+        HeaderSegment::Controls(controls),
     ])
 }
 
@@ -227,7 +229,7 @@ mod tests {
             SummaryPart::choice("Tree", false, 't', "List as a tree".to_string()),
         ];
         let header = monitor_header(PROCESS_MONITOR, &parts);
-        let actions: Vec<Option<u16>> = header.summary().map(|part| part.action).collect();
+        let actions: Vec<Option<u16>> = header.trailing().map(|part| part.action).collect();
         assert_eq!(
             actions,
             [None, None, Some(2)],

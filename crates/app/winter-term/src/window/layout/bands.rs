@@ -178,7 +178,7 @@ pub(in crate::window) fn header_bar(
         });
     }
     let right = header
-        .summary()
+        .trailing()
         .map(|part| ToolbarItem {
             button: part
                 .action

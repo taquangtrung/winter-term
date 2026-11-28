@@ -6,7 +6,7 @@
 use std::rc::Rc;
 
 use misty::layout::Align;
-use misty::view::{Space, Text, button, column, menu, row, text};
+use misty::view::{Space, Text, bar, button, menu, row, text};
 use misty::widgets::{ButtonVariant, MenuEntry, MenuItem};
 use misty::{Element, ThemeToken};
 
@@ -56,12 +56,16 @@ pub enum HeaderSegment {
     /// The names of the tab's columns, each over the content columns it
     /// names, kept in place as the rows scroll.
     Columns(Vec<ColumnName>),
+    /// What changes how the tab lays out what it shows, such as `Flat` or
+    /// `Tree`: at the right end, after the summary, so it stays in place as
+    /// the summary's facts come and go.
+    Controls(Vec<HeaderPart>),
     /// Where the tab is, outermost first (a directory's path, one part to a
     /// folder, or `System > Port Monitor`), each part a press away and the
     /// last in the tab's icon: at the left.
     Path(Vec<PathPart>),
     /// Short facts about what the tab shows, such as a count, a sort, or a
-    /// filter: at the right.
+    /// filter: at the right, before the controls.
     Summary(Vec<HeaderPart>),
 }
 
@@ -154,9 +158,26 @@ impl Header {
             .flatten()
     }
 
-    /// The part of its summary a press tells back as `action`.
+    /// The parts of its controls, in order.
+    pub fn controls(&self) -> impl Iterator<Item = &HeaderPart> {
+        self.segments
+            .iter()
+            .filter_map(|segment| match segment {
+                HeaderSegment::Controls(parts) => Some(parts),
+                _ => None,
+            })
+            .flatten()
+    }
+
+    /// What is at its right: its summary, then its controls, at the end.
+    pub fn trailing(&self) -> impl Iterator<Item = &HeaderPart> {
+        self.summary().chain(self.controls())
+    }
+
+    /// The part of its summary or its controls a press tells back as
+    /// `action`.
     pub fn part(&self, action: u16) -> Option<&HeaderPart> {
-        self.summary().find(|part| part.action == Some(action))
+        self.trailing().find(|part| part.action == Some(action))
     }
 }
 
@@ -170,7 +191,7 @@ impl HeaderSegment {
         match self {
             Self::Columns(names) => names.is_empty(),
             Self::Path(parts) => parts.is_empty(),
-            Self::Summary(parts) => parts.is_empty(),
+            Self::Controls(parts) | Self::Summary(parts) => parts.is_empty(),
         }
     }
 }
@@ -261,10 +282,11 @@ impl PathPart {
 // Functions
 // ========================================================================
 
-/// `header` as misty draws it in a page's header: its path trail at the
-/// left and its summary at the right, as misty's compact buttons, so the
-/// page's header stands as tall as a bar of them and as the window's header
-/// over an editor.
+/// `header` as misty draws it in a page's header: a bar of misty's compact
+/// buttons with its path trail at the left edge, and its summary then its
+/// controls at the right, the controls at the edge, so the page's header
+/// stands as tall as a bar of them and as the window's header over an
+/// editor.
 pub fn header_view<'a, A: 'static>(
     header: &Header,
     on_path: impl Fn(&mut A, usize) + 'static,
@@ -272,19 +294,21 @@ pub fn header_view<'a, A: 'static>(
 ) -> Element<'a, A> {
     let on_path: PathCallback<A> = Rc::new(on_path);
     let on_part: PartCallback<A> = Rc::new(on_part);
-    let mut sections: Vec<Element<'a, A>> = Vec::new();
+    let mut start: Vec<Element<'a, A>> = Vec::new();
     let path = header.path();
     if !path.is_empty() {
-        sections.push(path_trail(path, Rc::clone(&on_path), Rc::clone(&on_part)));
+        start.push(path_trail(path, on_path, Rc::clone(&on_part)));
     }
-    sections.push(column(Vec::new()).grow(1.0));
-    let summary: Vec<&HeaderPart> = header.summary().collect();
-    if !summary.is_empty() {
-        sections.push(summary_strip(&summary, on_part));
+    let mut end: Vec<Element<'a, A>> = Vec::new();
+    for parts in [
+        header.summary().collect::<Vec<_>>(),
+        header.controls().collect::<Vec<_>>(),
+    ] {
+        if !parts.is_empty() {
+            end.push(summary_strip(&parts, Rc::clone(&on_part)));
+        }
     }
-    row(sections)
-        .gap(Space::Px(SUMMARY_GAP_PX))
-        .align(Align::Center)
+    bar(start, end).gap(Space::Px(SUMMARY_GAP_PX))
 }
 
 /// The left-side path trail: compact ghost crumbs separated by muted chevrons,
@@ -452,6 +476,7 @@ fn tinted(words: &str, tone: ToolbarTone) -> Text<'static> {
 #[cfg(test)]
 mod tests {
     use misty::accesskit::Role;
+    use misty::view::column;
 
     use super::*;
 
@@ -556,5 +581,43 @@ mod tests {
         assert_eq!(header.path(), [PathPart::new("home")]);
         assert_eq!(header.part(7).map(|part| part.text.as_str()), Some("tree"));
         assert_eq!(header.part(0), None, "a label is told back as nothing");
+    }
+
+    #[test]
+    fn test_the_controls_stay_at_the_right_edge_as_the_summary_s_facts_come_and_go() {
+        let tree_right = |facts: &[&str]| {
+            let summary = facts
+                .iter()
+                .map(|fact| HeaderPart::label(*fact, ToolbarTone::Normal))
+                .collect();
+            let shown = Shown {
+                header: Header::new(vec![
+                    HeaderSegment::Path(vec![PathPart::new("Process Monitor")]),
+                    HeaderSegment::Summary(summary),
+                    HeaderSegment::Controls(vec![
+                        HeaderPart::choice("Flat", true, None, "Listed flat"),
+                        HeaderPart::choice("Tree", false, Some(7), "List as a tree"),
+                    ]),
+                ]),
+                paths: Vec::new(),
+                parts: Vec::new(),
+                theme: misty::Theme::dark(),
+            };
+            let window = misty::testing::TreeWindow::new(shown, "header", 600, 200);
+            let tree = misty::testing::access_tree(window.frame(), "header");
+            let (_, node) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == Role::Button && node.label() == Some("Tree"))
+                .expect("the Tree choice");
+            node.bounds().expect("bounds").x1 as f32
+        };
+        let alone = tree_right(&["12 processes"]);
+        assert!(alone > 540.0, "at the right edge of 600: {alone}");
+        assert_eq!(
+            tree_right(&["12 processes", "filter: vim", "paused"]),
+            alone,
+            "facts that come do not move it"
+        );
     }
 }
