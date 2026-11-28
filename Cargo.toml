@@ -128,6 +128,13 @@ wgpu = "30"
 windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
 winresource = "0.1"
 
+# winit 0.30.13 with one X11 fix: a keyboard grab (a desktop's volume keys,
+# a key it binds) is no focus change, so the window no longer flashes as
+# unfocused, nor gets fake key releases, each time one happens. Drop this once
+# winit releases the fix.
+[patch.crates-io]
+winit = { git = "https://github.com/taquangtrung/winit", branch = "x11-ignore-grab-focus-0.30" }
+
 # Dependencies built optimized even in a debug build: text shaping and the GPU
 # layer run every frame, and unoptimized they make `make dev` lag on every
 # key. Winter's own crates stay unoptimized, so rebuilding them stays fast.
