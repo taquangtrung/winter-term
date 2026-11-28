@@ -140,21 +140,29 @@ pub enum ClientMessage {
         /// Name of the session to terminate.
         session: String,
     },
-    /// Create a session running `command` (a missing/empty command means
-    /// the default shell) in `cwd`, then attach to it. Errors when a
-    /// session with this name already exists.
-    Spawn {
-        /// Name for the new session.
-        session: String,
-        /// Initial column count.
-        cols: u16,
-        /// Initial row count.
-        rows: u16,
-        /// Directory to start in.
-        cwd: Option<String>,
-        /// Command to run; `None` means the default shell.
-        command: Option<String>,
-    },
+    /// Create a session as [`Spawn`] says, then attach to it. Errors when a
+    /// session with its name already exists.
+    Spawn(Spawn),
+}
+
+/// A session to create: what [`ClientMessage::Spawn`] asks for.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Spawn {
+    /// Initial column count.
+    pub cols: u16,
+    /// Command to run; `None` (or an empty one) means the default shell.
+    pub command: Option<String>,
+    /// Directory to start in.
+    pub cwd: Option<String>,
+    /// Variables set in the program's environment, over the server's own,
+    /// and kept for its respawns: a terminal's `TERM`, or the editor git
+    /// opens. Absent from older clients.
+    #[serde(default)]
+    pub env: Vec<(String, String)>,
+    /// Initial row count.
+    pub rows: u16,
+    /// Name for the new session.
+    pub session: String,
 }
 
 /// How an agent in a session stands, as its hook reports it.
@@ -207,6 +215,12 @@ pub enum ServerMessage {
         cols: u16,
         /// The session's current row count.
         rows: u16,
+        /// The process id of the program the session started (its shell),
+        /// on the server's machine, so a client on the same machine reads
+        /// what runs in it (the foreground program, its directory) as it
+        /// does for a terminal of its own. Absent from older servers.
+        #[serde(default)]
+        pid: Option<u32>,
     },
     /// Session output buffered before this client attached; sent once
     /// right after `Attached` so a fresh client rebuilds its screen and

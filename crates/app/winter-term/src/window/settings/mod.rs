@@ -277,6 +277,8 @@ impl App {
                 0,
             )
             .with_note("Applied to new panes"),
+            SettingsField::toggle("mux_terminals", "Keep terminals running", self.config.mux_terminals)
+                .with_note("New terminals run in mux sessions, which outlive the window"),
             SettingsField::toggle("rainbow_parens", "Rainbow Parentheses", self.config.rainbow_parens)
                 .in_section("Terminal")
                 .with_note("Depth-color matching bracket pairs and highlight unmatched closers"),
@@ -750,6 +752,10 @@ impl App {
             }
             "gutter_side" => {
                 self.config.gutter_side = GutterSide::from_value(value);
+                self.dirty = true;
+            }
+            "mux_terminals" => {
+                self.config.mux_terminals = value == "true";
                 self.dirty = true;
             }
             "terminal_gutter" => {

@@ -40,6 +40,24 @@ const SERVER_POLL: Duration = Duration::from_millis(50);
 // ========================================================================
 
 impl App {
+    /// Whether a mux server this window can speak with serves, one started
+    /// when none does: what a terminal run as a session needs. Waits only
+    /// while a new server starts listening. A server of another version
+    /// cannot be used: the user is asked whether to restart it.
+    pub(in crate::window) fn mux_server_ready(&mut self) -> bool {
+        match ensure_mux_server(&self.runtime.agents.tx) {
+            Ok(()) => true,
+            Err(Halt::Outdated(why)) => {
+                self.ask_to_restart_server(why);
+                false
+            }
+            Err(Halt::Failed(why)) => {
+                self.notify(WindowNotice::MuxTerminalLocal(why));
+                false
+            }
+        }
+    }
+
     /// The mux server answering is of another version of Winter, as `why`
     /// says: ask whether to restart it. Only the user can tell whether an
     /// agent under it is at work, since this window cannot ask the server.
@@ -131,11 +149,18 @@ pub(super) fn ensure_mux_server(inbox: &Sender<Done>) -> Result<(), Halt> {
     }
     let program = std::env::current_exe()
         .map_err(|error| format!("cannot find Winter to start the mux server: {error}"))?;
-    let server = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(["mux", "serve"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::null());
+    // A process group of its own, so what signals the window's group (the
+    // terminal it was started from closing) leaves the server and the
+    // sessions it holds running.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let server = command
         .spawn()
         .map_err(|error| format!("could not start the mux server: {error}"))?;
     let _ = inbox.send(Done::ServerStarted(server.id()));

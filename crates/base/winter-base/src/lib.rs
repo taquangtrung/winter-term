@@ -24,6 +24,10 @@ pub mod paths;
 pub mod persist;
 pub mod process;
 pub mod project;
+#[cfg(unix)]
+pub mod readable;
 pub mod remote;
+#[cfg(unix)]
+pub mod tty;
 pub mod wake;
 pub mod watch;

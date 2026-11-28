@@ -42,6 +42,11 @@ impl App {
         scrollback: usize,
         cwd: Option<&str>,
     ) -> Option<Terminal> {
+        if self.config.mux_terminals
+            && let Some(terminal) = self.spawn_mux_terminal(cols, rows, shell, scrollback, cwd)
+        {
+            return Some(terminal);
+        }
         match Terminal::new_with_cwd(cols, rows, shell, scrollback, cwd) {
             Ok(terminal) => Some(terminal),
             Err(e) => {

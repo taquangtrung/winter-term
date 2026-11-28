@@ -159,8 +159,12 @@ impl App {
             || (cwd_override.is_none() && self.config.restore_session))
             .then(Session::load)
             .flatten();
-        let pane_handle = session.is_none().then(|| {
+        // A terminal run as a mux session is started once the window is,
+        // as every later one is: the server may have to be started first.
+        let mux_terminal = session.is_none() && self.config.mux_terminals;
+        let pane_handle = (session.is_none() && !mux_terminal).then(|| {
             let cwd_override = cwd_override.clone();
+            let configured_shell = configured_shell.clone();
             std::thread::spawn(move || {
                 Terminal::new_with_cwd(
                     pane_init_cols,
@@ -254,6 +258,22 @@ impl App {
             if cols != pane_init_cols || want_rows != pane_init_rows {
                 terminal.resize(cols, want_rows);
             }
+            terminal.set_presentation(terminal_presentation(&renderer));
+            let focused = self.layout().focused();
+            self.open_tabs.insert_terminal(focused, terminal);
+        }
+        if mux_terminal {
+            let Some(mut terminal) = self.spawn_terminal_or_notify(
+                cols.max(1),
+                want_rows.max(1),
+                configured_shell.as_deref(),
+                max_scrollback,
+                cwd_override.as_deref(),
+            ) else {
+                eprintln!("winter: could not start a shell");
+                cx.exit();
+                return;
+            };
             terminal.set_presentation(terminal_presentation(&renderer));
             let focused = self.layout().focused();
             self.open_tabs.insert_terminal(focused, terminal);

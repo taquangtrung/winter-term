@@ -742,6 +742,7 @@ impl App {
             .commit_companions
             .retain(|_, companion| *companion != tab);
         self.hide_tab_state(tab);
+        self.end_terminal_session(tab);
         self.open_tabs.remove(&tab);
         self.tabs.labels.remove(&tab);
         self.retain_image_blocks(|img| img.tab_id != tab);
@@ -950,14 +951,15 @@ impl App {
                 )
             })
             .unwrap_or((80, 24));
-        match client.spawn_confirmed(
-            name,
+        let spawn = winter_mux::protocol::Spawn {
             cols,
+            command: command.map(str::to_string),
+            cwd: cwd.map(str::to_string),
+            env: winter_terminal::session::program_env(winter_terminal::session::Reach::AnyWindow),
             rows,
-            cwd,
-            command,
-            std::time::Duration::from_millis(200),
-        ) {
+            session: name.to_string(),
+        };
+        match client.spawn_confirmed(spawn, std::time::Duration::from_millis(200)) {
             Ok((cols, rows)) => {
                 self.new_mux_tab_at(path, name);
                 self.notify(WindowNotice::MuxStarted(MuxStarted {
@@ -1202,6 +1204,7 @@ mod tests {
                     session: "work".into(),
                     cols: 80,
                     rows: 24,
+                    pid: None,
                 }),
                 protocol::encode(&ServerMessage::Output {
                     session: "work".into(),

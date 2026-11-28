@@ -96,10 +96,15 @@ struct Session {
     created: u64,
     /// Working directory the session was spawned in, for restart survival.
     cwd: Option<String>,
+    /// Variables set in the program's environment, for restart survival.
+    env: Vec<(String, String)>,
     /// Which incarnation of the name this is.
     generation: u64,
     history: ScrollbackRing,
     master: Box<dyn portable_pty::MasterPty + Send>,
+    /// The process id of the program the session started, while the
+    /// system says it.
+    pid: Option<u32>,
     /// Unwrapped command line the session runs, for restart survival, as
     /// given by the caller, before shell-wrapping, unlike `command`.
     raw_command: Option<String>,
@@ -187,6 +192,7 @@ impl SessionManager {
         command.env(crate::protocol::SESSION_ENV, name);
         let child = pair.slave.spawn_command(command)?;
         let killer = child.clone_killer();
+        let pid = child.process_id();
 
         let reader = pair.master.try_clone_reader()?;
         let writer = spawn_pty_writer(pair.master.take_writer()?)?;
@@ -217,8 +223,10 @@ impl SessionManager {
                 generation: id.generation,
                 history: ScrollbackRing::new(SCROLLBACK_CAPACITY_BYTES),
                 master: pair.master,
+                pid,
                 raw_command: raw_command.map(str::to_string),
                 resume: None,
+                env: Vec::new(),
                 rows,
                 killer,
                 writer,
@@ -242,6 +250,17 @@ impl SessionManager {
         self.sessions
             .get(&id.name)
             .is_some_and(|session| session.generation == id.generation)
+    }
+
+    /// Keep `env` as the variables session `name` was started with, so a
+    /// respawn after a restart sets them again; `false`, and nothing kept,
+    /// when there is no such session.
+    pub fn set_env(&mut self, name: &str, env: Vec<(String, String)>) -> bool {
+        let Some(session) = self.sessions.get_mut(name) else {
+            return false;
+        };
+        session.env = env;
+        true
     }
 
     /// Keep `line` to type into `name`'s shell when it is respawned;
@@ -317,6 +336,12 @@ impl SessionManager {
         self.sessions.get(name).map(|s| (s.cols, s.rows))
     }
 
+    /// The process id of the program session `name` started, if the
+    /// session exists and the system said.
+    pub fn pid(&self, name: &str) -> Option<u32> {
+        self.sessions.get(name).and_then(|s| s.pid)
+    }
+
     /// Real geometry and creation time per session, sorted by name so
     /// listings are stable across queries (HashMap iteration is not).
     pub fn session_info(&self) -> Vec<SessionInfo> {
@@ -348,6 +373,7 @@ impl SessionManager {
                 name: name.clone(),
                 command: s.raw_command.clone(),
                 cwd: s.cwd.clone(),
+                env: s.env.clone(),
                 resume: s.resume.clone(),
             })
             .collect();

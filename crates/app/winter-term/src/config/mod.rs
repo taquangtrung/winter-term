@@ -407,6 +407,10 @@ pub struct Config {
     pub ligatures: bool,
     /// Tabbar menu presentation: a modern hamburger dropdown or a classic menubar.
     pub menu_style: MenuStyle,
+    /// Whether every new terminal runs as a session of the mux server, so it
+    /// keeps running when Winter closes, and comes back when it opens
+    /// again. Default: off.
+    pub mux_terminals: bool,
     /// How notices are shown.
     pub notifications: NotificationsConfig,
     /// How the Compile tab builds LaTeX.
@@ -783,6 +787,7 @@ impl Config {
             ligatures: false,
             clipboard_read: false,
             menu_style: MenuStyle::default(),
+            mux_terminals: false,
             notifications: NotificationsConfig { toasts: false },
             compile: CompileConfig {
                 jump_to_error: false,

@@ -25,6 +25,9 @@ pub struct SessionDef {
     pub command: Option<String>,
     /// Directory the session starts in.
     pub cwd: Option<String>,
+    /// Variables set in the program's environment. Absent from older files.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub env: Vec<(String, String)>,
     /// The session's name, unique on this server.
     pub name: String,
     /// A line typed into the session's shell when it is respawned, starting
@@ -104,6 +107,7 @@ mod tests {
                 name: "work".to_string(),
                 command: Some("bash".to_string()),
                 cwd: Some("/tmp".to_string()),
+                env: vec![("TERM".to_string(), "xterm-256color".to_string())],
                 resume: None,
             }],
         };
@@ -111,6 +115,10 @@ mod tests {
         let loaded = load_defs_from(&path);
         assert_eq!(loaded.sessions.len(), 1);
         assert_eq!(loaded.sessions[0].name, "work");
+        assert_eq!(
+            loaded.sessions[0].env, defs.sessions[0].env,
+            "its environment kept"
+        );
         assert_eq!(loaded.sessions[0].command.as_deref(), Some("bash"));
         assert_eq!(loaded.sessions[0].cwd.as_deref(), Some("/tmp"));
 

@@ -141,6 +141,14 @@ fn test_parse_scrollback_lines() {
 }
 
 #[test]
+fn test_terminals_run_in_mux_sessions_only_when_asked_and_the_choice_is_kept() {
+    assert!(!Config::parse("").mux_terminals, "off by default");
+    let config = Config::parse("mux-terminals #true");
+    assert!(config.mux_terminals);
+    assert!(Config::parse(&config.to_kdl()).mux_terminals);
+}
+
+#[test]
 fn test_scrollback_lines_zero_is_ignored() {
     let config = Config::parse("scrollback-lines 0");
     assert_eq!(config.scrollback_lines, None);

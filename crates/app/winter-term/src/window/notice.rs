@@ -108,6 +108,9 @@ pub(in crate::window) enum WindowNotice {
     MuxKilled(String),
     /// A mux session started.
     MuxStarted(MuxStarted),
+    /// A terminal `mux-terminals` asked to run in a mux session runs in the
+    /// window instead, for the reason given.
+    MuxTerminalLocal(String),
     /// The mux daemon could not be reached.
     MuxUnreachable,
     /// A new window could not be started, with the system's error.
@@ -466,6 +469,9 @@ impl From<WindowNotice> for Notice {
                 Some(command) => format!("started '{name}' ({cols}x{rows}): {command}"),
                 None => format!("started '{name}' ({cols}x{rows})"),
             }),
+            MuxTerminalLocal(why) => Notice::warning(format!(
+                "mux: {why}; this terminal runs in the window and ends with it"
+            )),
             MuxUnreachable => Notice::error("could not connect to mux daemon"),
             NewWindowFailed(error) => Notice::error(format!("failed to spawn new window: {error}")),
             NewWindowNoBinary => Notice::error("new_window: could not determine binary path"),

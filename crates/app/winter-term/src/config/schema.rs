@@ -46,6 +46,7 @@ pub(super) struct KdlConfig {
     pub(crate) ui_font_size: Option<f32>,
     pub(crate) lsp: Option<KdlLsp>,
     pub(crate) menu_style: Option<String>,
+    pub(crate) mux_terminals: Option<bool>,
     pub(crate) scroll_margin: Option<u64>,
     pub(crate) screen_row_motions: Option<bool>,
     pub(crate) scrollback_lines: Option<u64>,

@@ -313,6 +313,7 @@ fn read_settings(
                 "classic" => MenuStyle::Classic,
                 _ => MenuStyle::Modern,
             }),
+        mux_terminals: kdl.mux_terminals.unwrap_or(base.mux_terminals),
         completion,
         extension_settings: base.extension_settings.clone(),
         agents,

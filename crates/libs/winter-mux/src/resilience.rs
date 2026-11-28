@@ -1,7 +1,9 @@
 //! Resilience: automatic reconnection with exponential backoff.
 //!
 //! Wraps a mux transport, local Unix socket or SSH bridge, and
-//! reconnects transparently when the connection drops.
+//! reconnects transparently when the connection drops. A connection to the
+//! local server wakes the window when the server writes to it (see
+//! [`crate::ready`]); one over ssh is read on a timer.
 
 use std::time::{Duration, Instant};
 
@@ -34,8 +36,20 @@ pub struct ResilientClient {
     last_resize: Option<Geometry>,
     last_attempt: Option<Instant>,
     max_backoff: Duration,
+    /// The watch that wakes the window when the local server writes to
+    /// `inner`; `None` over ssh, or when it could not be started.
+    #[cfg(unix)]
+    ready: Option<crate::ready::ReadyWatch>,
     retries: u32,
     session: String,
+}
+
+/// One connection an endpoint made: its transport, and the watch that
+/// wakes the window when it has output, where there is one.
+struct Connection {
+    #[cfg(unix)]
+    ready: Option<crate::ready::ReadyWatch>,
+    transport: Box<dyn MuxTransport + Send>,
 }
 
 /// Where a resilient client's transport connects: the local mux server's
@@ -53,16 +67,24 @@ impl Endpoint {
     /// Connect and attach to `session`, replaying its buffered output when
     /// `replay` is set. The remote endpoint attaches through the proxy
     /// invocation on the far side.
-    fn connect(&self, session: &str, replay: bool) -> anyhow::Result<Box<dyn MuxTransport + Send>> {
+    fn connect(&self, session: &str, replay: bool) -> anyhow::Result<Connection> {
         match self {
             Endpoint::Local { path } => {
                 let mut client = MuxClient::connect(path)?;
+                #[cfg(unix)]
+                let ready = client.watch_ready().ok();
                 client.attach(session, replay)?;
-                Ok(Box::new(client))
+                Ok(Connection {
+                    #[cfg(unix)]
+                    ready,
+                    transport: Box::new(client),
+                })
             }
-            Endpoint::Remote { host } => {
-                Ok(Box::new(RemoteClient::connect(host, session, replay)?))
-            }
+            Endpoint::Remote { host } => Ok(Connection {
+                #[cfg(unix)]
+                ready: None,
+                transport: Box::new(RemoteClient::connect(host, session, replay)?),
+            }),
         }
     }
 }
@@ -104,18 +126,57 @@ impl ResilientClient {
     }
 
     fn build(endpoint: Endpoint, session: &str) -> Self {
-        let inner = endpoint.connect(session, true).ok();
-        let connected = inner.is_some();
-        ResilientClient {
+        let connection = endpoint.connect(session, true).ok();
+        let mut client = ResilientClient {
             backoff: INITIAL_BACKOFF,
-            connected,
+            connected: false,
             endpoint,
-            inner,
+            inner: None,
             last_resize: None,
             last_attempt: None,
             max_backoff: MAX_BACKOFF,
+            #[cfg(unix)]
+            ready: None,
             retries: 0,
             session: session.to_string(),
+        };
+        if let Some(connection) = connection {
+            client.take(connection);
+        }
+        client
+    }
+
+    /// Uses `connection` from now on.
+    fn take(&mut self, connection: Connection) {
+        self.inner = Some(connection.transport);
+        #[cfg(unix)]
+        {
+            self.ready = connection.ready;
+        }
+        self.connected = true;
+    }
+
+    /// Whether the window is woken when the server writes, so the client
+    /// need only be read then: a live connection to the local server. One
+    /// over ssh, or one that is down and must be retried, is read on a
+    /// timer.
+    pub fn wakes_on_output(&self) -> bool {
+        #[cfg(unix)]
+        {
+            self.connected && self.ready.as_ref().is_some_and(|ready| ready.is_watching())
+        }
+        #[cfg(not(unix))]
+        {
+            false
+        }
+    }
+
+    /// Says everything the server sent has been read, so its next output
+    /// wakes the window again.
+    pub fn drained(&self) {
+        #[cfg(unix)]
+        if let Some(ready) = &self.ready {
+            ready.drained();
         }
     }
 
@@ -202,12 +263,11 @@ impl ResilientClient {
 
         // The pane already shows the session's history, so the new
         // connection asks for no replay of it.
-        if let Ok(mut client) = self.endpoint.connect(&self.session, false) {
+        if let Ok(mut connection) = self.endpoint.connect(&self.session, false) {
             if let Some(geometry) = self.last_resize {
-                let _ = client.resize(&self.session, geometry);
+                let _ = connection.transport.resize(&self.session, geometry);
             }
-            self.inner = Some(client);
-            self.connected = true;
+            self.take(connection);
         }
     }
 }
@@ -355,6 +415,7 @@ mod tests {
                     session: "s".into(),
                     cols: 80,
                     rows: 24,
+                    pid: None,
                 }),
                 crate::protocol::encode(&ServerMessage::Output {
                     session: "s".into(),

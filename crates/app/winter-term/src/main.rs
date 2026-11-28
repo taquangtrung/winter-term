@@ -587,11 +587,14 @@ fn run_mux_new(args: &[String]) -> anyhow::Result<ExitCode> {
     // with a deadline rather than a single nonblocking read.
     let (cols, rows) = connect_local()?
         .spawn_confirmed(
-            name,
-            NEW_SESSION_COLS,
-            NEW_SESSION_ROWS,
-            cwd,
-            command,
+            winter_mux::protocol::Spawn {
+                cols: NEW_SESSION_COLS,
+                command: command.map(str::to_string),
+                cwd: cwd.map(str::to_string),
+                rows: NEW_SESSION_ROWS,
+                session: name.to_string(),
+                ..winter_mux::protocol::Spawn::default()
+            },
             MUX_REPLY_TIMEOUT,
         )
         .map_err(anyhow::Error::msg)?;
@@ -646,13 +649,13 @@ fn run_mux_attach(args: &[String]) -> anyhow::Result<ExitCode> {
             let mut client = winter_mux::remote::RemoteClient::connect(host, name, true)
                 .map_err(|e| anyhow::anyhow!("could not reach '{host}' over ssh: {e}"))?;
             eprintln!("attached to '{host}:{name}'");
-            stream_session(&mut client, name)
+            run_attached(&mut client, name)
         }
         None => {
             let mut client = connect_local()?;
             client.attach(name, true)?;
             eprintln!("attached to session: {name}");
-            stream_session(&mut client, name)
+            run_attached(&mut client, name)
         }
     }
 }
@@ -687,6 +690,28 @@ fn connect_local() -> anyhow::Result<winter_mux::client::MuxClient> {
             "cannot connect to the server at {path}: {e}; start one with 'winter mux serve'"
         )
     })
+}
+
+/// Run `session`, attached on `client`: in this terminal, every key handed
+/// on as typed until `C-\` detaches, where standard input and output are
+/// a terminal; a line at a time otherwise, for a script or a pipe.
+fn run_attached(client: &mut impl MuxTransport, session: &str) -> anyhow::Result<ExitCode> {
+    #[cfg(unix)]
+    {
+        use std::io::IsTerminal;
+        use winter_mux::attach::{Ended, attach_terminal};
+
+        if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+            eprintln!("detach with C-\\");
+            match attach_terminal(client, session)? {
+                Ended::Closed => eprintln!("winter mux: the connection closed"),
+                Ended::Detached => eprintln!("detached from {session}"),
+                Ended::Exited(code) => eprintln!("session exited (code: {code:?})"),
+            }
+            return Ok(ExitCode::SUCCESS);
+        }
+    }
+    stream_session(client, session)
 }
 
 /// Print `session`'s output and send it each line read from stdin, until

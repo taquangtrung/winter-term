@@ -44,6 +44,7 @@ The page is in Normal mode until `i`, `RET`, or `/`, so letters never type into 
 | `scroll-margin` | Rows kept above and below the cursor (5) |
 | `screen-row-motions` | `j` and `k` step through a wrapped line's screen rows in every editor, as Vim's `gj` and `gk` do (on) |
 | `scrollback-lines` | How much scrollback to keep |
+| `mux-terminals` | Run every new terminal in a [mux session](terminal.md#multiplexer), so it outlives the window |
 | `shell`, `shell-linux`, `shell-macos`, `shell-windows` | The shell to run |
 | `window-title-template` | The window title, such as `"Winter Term - {{ name }}"` |
 | `rainbow-parens` | Color brackets by depth |

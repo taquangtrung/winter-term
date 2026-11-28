@@ -26,6 +26,11 @@ theme "dark"
 // Maximum scrollback lines per pane. Applied to new panes (default: 10000).
 // scrollback-lines 10000
 
+// Whether every new terminal runs in a mux session, so what runs in it keeps
+// running when Winter closes, and its tab comes back when Winter opens again
+// (default off).
+mux-terminals #false
+
 // ── Font ──────────────────────────────────────────────────────────────────────
 // Font family. Falls back to the system monospace font when not set.
 // font "FiraCode Nerd Font"

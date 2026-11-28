@@ -25,8 +25,8 @@ use crate::window::{App, CURSOR_BLINK_PERIOD};
 // Constants
 // ========================================================================
 
-/// How often the loop reads mux terminals while one is open, since their
-/// server's writes wake nothing (see `prepare_wait`).
+/// How often the loop reads a mux terminal whose server's writes wake
+/// nothing, one over ssh or one being reconnected (see `prepare_wait`).
 const MUX_POLL_INTERVAL: Duration = Duration::from_millis(16);
 
 /// How many panics the window carries on from within [`PANIC_WINDOW`]
@@ -604,12 +604,13 @@ impl App {
             .terminals()
             .filter_map(|(_, terminal)| terminal.sync_hold_deadline())
             .min();
-        // A mux terminal's socket is read on this thread, and nothing wakes
-        // the loop when its server writes: the one source still polled.
+        // A mux terminal reached over ssh, or one being reconnected, is read
+        // on this thread and nothing wakes the loop when its server writes:
+        // the one source still polled. One on the local server wakes it.
         let mux = self
             .open_tabs
             .terminals()
-            .any(|(_, terminal)| terminal.mux_session().is_some())
+            .any(|(_, terminal)| terminal.polls_for_output())
             .then(|| now + MUX_POLL_INTERVAL);
         [
             blink,

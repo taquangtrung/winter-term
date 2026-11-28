@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 #[cfg(windows)]
 use uds_windows::UnixStream;
 
-use super::protocol::{self, AgentState, ClientMessage, FrameBuffer, ServerMessage, SessionInfo};
+use super::protocol::{
+    self, AgentState, ClientMessage, FrameBuffer, ServerMessage, SessionInfo, Spawn,
+};
 use super::transport::{self, MuxTransport};
 
 // ========================================================================
@@ -111,6 +113,14 @@ impl MuxClient {
         }
     }
 
+    /// A watch that wakes the window whenever the server writes to this
+    /// connection, which [`ResilientClient`](crate::resilience::ResilientClient)
+    /// reads on the window's thread.
+    #[cfg(unix)]
+    pub(crate) fn watch_ready(&self) -> std::io::Result<crate::ready::ReadyWatch> {
+        crate::ready::ReadyWatch::spawn(self.stream.try_clone()?)
+    }
+
     /// Attach to a session, which the server creates if it is absent.
     /// `replay` asks for the session's buffered output; a client that
     /// already shows it (one reconnecting) asks for none.
@@ -157,23 +167,9 @@ impl MuxClient {
         })
     }
 
-    /// Create a session running `command` (the default shell when `None`)
-    /// and attach to it.
-    pub fn spawn(
-        &mut self,
-        session: &str,
-        cols: u16,
-        rows: u16,
-        cwd: Option<&str>,
-        command: Option<&str>,
-    ) -> anyhow::Result<()> {
-        self.send(&ClientMessage::Spawn {
-            session: session.to_string(),
-            cols,
-            rows,
-            cwd: cwd.map(str::to_string),
-            command: command.map(str::to_string),
-        })
+    /// Create the session `spawn` describes and attach to it.
+    pub fn spawn(&mut self, spawn: Spawn) -> anyhow::Result<()> {
+        self.send(&ClientMessage::Spawn(spawn))
     }
 
     /// One buffered `ServerMessage` per call, oldest first. A single
@@ -258,15 +254,10 @@ impl MuxClient {
     /// the confirmed geometry.
     pub fn spawn_confirmed(
         &mut self,
-        session: &str,
-        cols: u16,
-        rows: u16,
-        cwd: Option<&str>,
-        command: Option<&str>,
+        spawn: Spawn,
         timeout: Duration,
     ) -> Result<(u16, u16), String> {
-        self.spawn(session, cols, rows, cwd, command)
-            .map_err(|e| e.to_string())?;
+        self.spawn(spawn).map_err(|e| e.to_string())?;
         let deadline = Instant::now() + timeout;
         loop {
             while let Some(msg) = self.recv().map_err(|e| e.to_string())? {
@@ -339,6 +330,15 @@ fn is_hang_up(error: &std::io::Error) -> bool {
             | std::io::ErrorKind::NotConnected
             | std::io::ErrorKind::WriteZero
     )
+}
+
+impl Drop for MuxClient {
+    /// Closes the connection for every handle on it, so a watch on a
+    /// second one ([`MuxClient::watch_ready`]) cannot keep it open after the
+    /// client is gone: the server sees the client leave.
+    fn drop(&mut self) {
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
+    }
 }
 
 impl MuxTransport for MuxClient {

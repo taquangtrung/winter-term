@@ -33,6 +33,7 @@ impl Config {
         if let Some(n) = self.scrollback_lines {
             out.push_str(&format!("scrollback-lines {n}\n"));
         }
+        out.push_str(&format!("mux-terminals {}\n", kdl_bool(self.mux_terminals)));
         if let Some(shell) = &self.shell {
             out.push_str(&format!("shell {}\n", kdl_string(shell)));
         }

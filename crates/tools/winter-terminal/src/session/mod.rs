@@ -310,6 +310,12 @@ enum TerminalTransport {
         agent: Option<AgentState>,
         /// Set once the server reports the session's process exited.
         exited: bool,
+        /// Whether the server runs on this machine, so the session's
+        /// processes can be read here.
+        local: bool,
+        /// The process id of the program the session started, as a server
+        /// on this machine says when the terminal attaches.
+        pid: Option<u32>,
         session: String,
     },
 }
@@ -410,26 +416,8 @@ impl Terminal {
         max_scrollback: usize,
         command_str: String,
     ) -> anyhow::Result<Self> {
-        // Advertise Winter to the child so capability-detecting editors emit rich
-        // blocks instead of the plain-text fallback.
-        command.env("TERM_PROGRAM", "winter");
-        command.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
-        command.env("WINTER", "1");
-        command.env("TERM", TERM_NAME);
-        command.env("COLORTERM", "truecolor");
-        // Which window the shell is in, so `winter workspace` run in it acts
-        // on this window rather than on whichever was launched first.
-        command.env(CONTROL_SOCKET_ENV, own_control_socket_path());
-        if let Some(editor) = git_editor_command() {
-            command.env("GIT_EDITOR", editor);
-            // Git announces that it is waiting for an editor it does not know
-            // to be a terminal one. Winter's is in a tab of its own, so the
-            // line only tells a reader what the tabs already show.
-            for (name, value) in
-                quiet_editor_config(std::env::var("GIT_CONFIG_COUNT").ok().as_deref())
-            {
-                command.env(name, value);
-            }
+        for (name, value) in program_env(Reach::ThisWindow) {
+            command.env(name, value);
         }
 
         let pty_system = NativePtySystem::default();
@@ -610,6 +598,8 @@ impl Terminal {
                 agent: None,
                 client: Box::new(client),
                 exited: false,
+                local: true,
+                pid: None,
                 session: session.to_string(),
             },
         };
@@ -655,6 +645,8 @@ impl Terminal {
                 agent: None,
                 client: Box::new(client),
                 exited: false,
+                local: false,
+                pid: None,
                 session: session.to_string(),
             },
         };
@@ -703,6 +695,8 @@ impl Terminal {
                 agent,
                 client,
                 exited,
+                local,
+                pid,
                 ..
             } => {
                 while let Some(msg) = client.recv() {
@@ -715,13 +709,25 @@ impl Terminal {
                         // smallest among attached clients. Snap the grid to
                         // it (letterboxing within the layout) so a stream
                         // wrapped for a smaller session doesn't double-wrap.
-                        ServerMessage::Attached { cols, rows, .. }
-                        | ServerMessage::Resized { cols, rows, .. } => {
+                        ServerMessage::Attached {
+                            cols,
+                            rows,
+                            pid: shell,
+                            ..
+                        } => {
+                            if *local {
+                                *pid = shell;
+                            }
+                            session_geometry = Some((cols as usize, rows as usize));
+                        }
+                        ServerMessage::Resized { cols, rows, .. } => {
                             session_geometry = Some((cols as usize, rows as usize));
                         }
                         _ => {}
                     }
                 }
+                // All read: the server's next write wakes the window again.
+                client.drained();
             }
         }
         let stale_released = self.release_stale_sync_hold();
@@ -1354,11 +1360,13 @@ impl Terminal {
         }
     }
 
-    /// The program's process id, where it runs on this machine.
+    /// The program's process id, where it runs on this machine: the
+    /// terminal's own child, or the program a mux session on this machine
+    /// started, as its server said.
     pub fn child_pid(&self) -> Option<u32> {
         match &self.transport {
             TerminalTransport::Local { child, .. } => child.process_id(),
-            _ => None,
+            TerminalTransport::Mux { pid, .. } => *pid,
         }
     }
 
@@ -1379,6 +1387,17 @@ impl Terminal {
         &self.command
     }
 
+    /// Whether the window must read this terminal on a timer, since
+    /// nothing wakes it when output comes: a mux terminal reached over ssh,
+    /// or one whose connection is down and is being retried. A terminal of
+    /// its own, and one attached to the local server, wake the window.
+    pub fn polls_for_output(&self) -> bool {
+        match &self.transport {
+            TerminalTransport::Local { .. } => false,
+            TerminalTransport::Mux { client, .. } => !client.wakes_on_output(),
+        }
+    }
+
     /// The mux session this terminal is attached to, if any.
     pub fn mux_session(&self) -> Option<&str> {
         match &self.transport {
@@ -1389,8 +1408,8 @@ impl Terminal {
 
     /// Working directory of the foreground process running in this terminal.
     /// On Linux this reads `/proc/{pid}/cwd`; returns `None` on other
-    /// platforms, for a mux terminal (the process runs on the server's
-    /// machine), or when the PID is not available.
+    /// platforms, for a mux terminal whose server runs elsewhere, or when
+    /// the PID is not available.
     pub fn cwd(&self) -> Option<String> {
         if let Some(cwd) = self.combined.cwd() {
             return Some(cwd);
@@ -1405,10 +1424,7 @@ impl Terminal {
         }
         #[cfg(target_os = "linux")]
         {
-            let TerminalTransport::Local { child, .. } = &self.transport else {
-                return None;
-            };
-            let pid = child.process_id()?;
+            let pid = self.child_pid()?;
             std::fs::read_link(format!("/proc/{pid}/cwd"))
                 .ok()
                 .and_then(|p| p.into_os_string().into_string().ok())
@@ -1422,7 +1438,8 @@ impl Terminal {
     /// Name of the foreground process running in this terminal, if any: the
     /// program its command line runs, past a wrapper such as `sudo`, or the
     /// script an interpreter runs (see `program::program_name`). A mux
-    /// terminal has no local foreground process, so it reports none.
+    /// terminal whose server runs elsewhere has no local foreground
+    /// process, so it reports none.
     pub fn foreground_process_name(&self) -> Option<String> {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
@@ -1440,8 +1457,8 @@ impl Terminal {
 
     /// The program in this terminal's foreground and what it started under
     /// it, nearest first, by name: `make`, `cargo`, then the agent a
-    /// `make dev` runs. Empty at the prompt, and for a mux terminal, whose
-    /// processes are the server's.
+    /// `make dev` runs. Empty at the prompt, and for a mux terminal whose
+    /// server runs elsewhere.
     pub fn foreground_programs(&self) -> Vec<String> {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
@@ -1485,14 +1502,11 @@ impl Terminal {
 
     /// The process group of the program in this terminal's foreground, its
     /// leader's process id, while one other than the shell owns it. Only
-    /// Linux says; a mux terminal's processes are the server's.
+    /// Linux says, and not for a mux terminal whose server runs elsewhere.
     pub fn foreground_group(&self) -> Option<i32> {
         #[cfg(target_os = "linux")]
         {
-            let TerminalTransport::Local { child, .. } = &self.transport else {
-                return None;
-            };
-            let shell_pid = child.process_id()?;
+            let shell_pid = self.child_pid()?;
             let stat = std::fs::read_to_string(format!("/proc/{shell_pid}/stat")).ok()?;
             parse_foreground_process(&stat)
         }
@@ -1579,14 +1593,12 @@ impl Terminal {
     /// Names of every process in this terminal's foreground process group:
     /// the leader [`Self::foreground_process_name`] reports, and what it
     /// started in the same group, such as the program a `make dev` runs under
-    /// `make`. Empty for a terminal at its prompt, or a mux terminal.
+    /// `make`. Empty for a terminal at its prompt, or a mux terminal whose
+    /// server runs elsewhere.
     pub fn foreground_group_names(&self) -> Vec<String> {
         #[cfg(target_os = "linux")]
         {
-            let TerminalTransport::Local { child, .. } = &self.transport else {
-                return Vec::new();
-            };
-            let Some(shell_pid) = child.process_id() else {
+            let Some(shell_pid) = self.child_pid() else {
                 return Vec::new();
             };
             let Some(tpgid) = std::fs::read_to_string(format!("/proc/{shell_pid}/stat"))
@@ -1623,9 +1635,12 @@ impl Terminal {
     /// enters, or else this machine.
     pub fn host(&self) -> Host {
         match &self.transport {
-            TerminalTransport::Mux { client, .. } => client
-                .remote_host()
-                .map_or(Host::Local, |host| Host::Ssh(host.to_string())),
+            TerminalTransport::Mux { client, pid, .. } => match client.remote_host() {
+                Some(host) => Host::Ssh(host.to_string()),
+                None => pid
+                    .and_then(foreground_command)
+                    .map_or(Host::Local, |argv| host::host_of_command(&argv)),
+            },
             TerminalTransport::Local { child, .. } => child
                 .process_id()
                 .and_then(foreground_command)
@@ -1736,6 +1751,17 @@ impl Drop for Terminal {
 // GIT_EDITOR
 // ========================================================================
 
+/// Which window a command run in a terminal reaches (`winter workspace`,
+/// the editor git opens).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Reach {
+    /// Whichever window holds the shared control socket: for a mux session,
+    /// which outlives the window that started it.
+    AnyWindow,
+    /// The window the terminal is in.
+    ThisWindow,
+}
+
 /// What Linux appends to the path of a running binary whose file was removed
 /// or replaced.
 const DELETED_EXE_NOTE: &str = " (deleted)";
@@ -1746,12 +1772,52 @@ const DELETED_EXE_NOTE: &str = " (deleted)";
 /// in, quoted for the shell git runs it through. `None` when the binary's path
 /// is not known.
 pub fn git_editor_command() -> Option<String> {
-    let exe = runnable_current_exe()?;
-    Some(format!(
-        "{} --edit-wait --socket {}",
-        shell_quote(&exe.to_string_lossy()),
-        shell_quote(&own_control_socket_path())
-    ))
+    git_editor_reaching(Reach::ThisWindow)
+}
+
+/// The `GIT_EDITOR` that opens the message in the window `reach` says.
+fn git_editor_reaching(reach: Reach) -> Option<String> {
+    let exe = shell_quote(&runnable_current_exe()?.to_string_lossy());
+    Some(match reach {
+        Reach::AnyWindow => format!("{exe} --edit-wait"),
+        Reach::ThisWindow => format!(
+            "{exe} --edit-wait --socket {}",
+            shell_quote(&own_control_socket_path())
+        ),
+    })
+}
+
+/// The environment a program in one of Winter's terminals runs with, over
+/// the one Winter was started with: what tells it it runs in Winter (so a
+/// capability-detecting editor draws rich blocks rather than the plain-text
+/// fallback), the terminal it talks to, and the editor git opens. Which
+/// window a command run in it reaches is `reach`'s.
+pub fn program_env(reach: Reach) -> Vec<(String, String)> {
+    let mut env = vec![
+        ("TERM_PROGRAM".to_string(), "winter".to_string()),
+        (
+            "TERM_PROGRAM_VERSION".to_string(),
+            env!("CARGO_PKG_VERSION").to_string(),
+        ),
+        ("WINTER".to_string(), "1".to_string()),
+        ("TERM".to_string(), TERM_NAME.to_string()),
+        ("COLORTERM".to_string(), "truecolor".to_string()),
+    ];
+    // Which window the shell is in, so `winter workspace` run in it acts on
+    // this window rather than on whichever was launched first.
+    if reach == Reach::ThisWindow {
+        env.push((CONTROL_SOCKET_ENV.to_string(), own_control_socket_path()));
+    }
+    if let Some(editor) = git_editor_reaching(reach) {
+        env.push(("GIT_EDITOR".to_string(), editor));
+        // Git announces that it is waiting for an editor it does not know
+        // to be a terminal one. Winter's is in a tab of its own, so the
+        // line only tells a reader what the tabs already show.
+        env.extend(quiet_editor_config(
+            std::env::var("GIT_CONFIG_COUNT").ok().as_deref(),
+        ));
+    }
+    env
 }
 
 /// The environment that tells git not to print its "waiting for your editor"
@@ -2362,6 +2428,7 @@ mod tests {
                     session: session.into(),
                     cols: 80,
                     rows: 24,
+                    pid: None,
                 }),
                 protocol::encode(&ServerMessage::Scrollback {
                     session: session.into(),
@@ -2472,6 +2539,7 @@ mod tests {
                     session: "s".into(),
                     cols: 20,
                     rows: 5,
+                    pid: Some(std::process::id()),
                 }),
                 protocol::encode(&ServerMessage::Output {
                     session: "s".into(),
@@ -2508,6 +2576,17 @@ mod tests {
             "the grid must follow the server-arbitrated session geometry"
         );
         assert!(terminal.grid().to_text().contains("hello"));
+        // A server on this machine says which process the session runs, so
+        // it is read here as a terminal's own child is, and its writes wake
+        // the window: nothing need read it on a timer.
+        assert_eq!(terminal.child_pid(), Some(std::process::id()));
+        #[cfg(unix)]
+        assert!(!terminal.polls_for_output());
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            terminal.cwd().map(std::path::PathBuf::from),
+            std::env::current_dir().ok()
+        );
 
         let _ = server.join();
         let _ = std::fs::remove_file(&path);

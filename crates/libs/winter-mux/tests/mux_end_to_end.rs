@@ -11,7 +11,7 @@
 use std::time::{Duration, Instant};
 
 use winter_mux::client::MuxClient;
-use winter_mux::protocol::{MUX_PROTOCOL_VERSION, ServerMessage};
+use winter_mux::protocol::{MUX_PROTOCOL_VERSION, ServerMessage, Spawn};
 use winter_mux::server::MuxServer;
 
 // ========================================================================
@@ -127,14 +127,19 @@ fn test_session_spawns_and_streams_its_output_back_over_the_socket() {
 
     let (cols, rows) = client
         .spawn_confirmed(
-            "e2e",
-            100,
-            30,
-            None,
-            // Prints, then stays alive: a command that exits immediately
-            // takes its session down with it, and the listing below would
-            // race the teardown.
-            Some("echo winter-e2e-marker; sleep 30"),
+            Spawn {
+                cols: 100,
+                // Prints, then stays alive: a command that exits immediately
+                // takes its session down with it, and the listing below would
+                // race the teardown.
+                // The marker's end comes from the environment the spawn
+                // asked for, so it shows only when that reached the program.
+                command: Some("echo winter-e2e-marker-$WINTER_E2E; sleep 30".to_string()),
+                env: vec![("WINTER_E2E".to_string(), "env-arrived".to_string())],
+                rows: 30,
+                session: "e2e".to_string(),
+                ..Spawn::default()
+            },
             REPLY_TIMEOUT,
         )
         .expect("session should start");
@@ -148,7 +153,7 @@ fn test_session_spawns_and_streams_its_output_back_over_the_socket() {
     wait_for(&mut client, "the session's output", |msg| match msg {
         ServerMessage::Output { bytes, .. } | ServerMessage::Scrollback { bytes, .. } => {
             seen.extend_from_slice(bytes);
-            String::from_utf8_lossy(&seen).contains("winter-e2e-marker")
+            String::from_utf8_lossy(&seen).contains("winter-e2e-marker-env-arrived")
         }
         _ => false,
     });

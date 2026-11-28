@@ -12,6 +12,7 @@ use misty::Confirmation;
 use winter_model::layout::TabId;
 
 use crate::window::App;
+use crate::window::layout::mux_terminals::is_terminal_session;
 
 use crate::window::EditorHost;
 
@@ -28,6 +29,14 @@ const LISTED: usize = 5;
 // ========================================================================
 // Data Structures
 // ========================================================================
+
+/// What is going: some tabs, which ends the mux sessions `mux-terminals`
+/// started in them, or the whole window, which ends no mux session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Going {
+    Tabs,
+    Window,
+}
 
 /// Something a close would lose, naming what it is lost in: the question's
 /// title is chosen by which kinds there are, and how many.
@@ -141,7 +150,10 @@ impl App {
             return;
         }
         let Some(slot) = self.open_tabs.page(&tab) else {
-            let lost = self.running_reason(&[tab]).into_iter().collect();
+            let lost = self
+                .running_reason(&[tab], Going::Tabs)
+                .into_iter()
+                .collect();
             if !self.ask_close(lost, "terminal", PendingClose::Kill(tab)) {
                 self.kill_buffer_now(tab);
             }
@@ -289,7 +301,7 @@ impl App {
         let mut everything = self.every_open_tab();
         everything.extend(self.buried_tabs());
         let mut lost = self.unsaved_reasons(&everything);
-        lost.extend(self.running_reason(&everything));
+        lost.extend(self.running_reason(&everything, Going::Window));
         lost
     }
 
@@ -318,14 +330,14 @@ impl App {
             false => everything,
         };
         ended.extend(self.buried_tabs());
-        lost.extend(self.running_reason(&ended));
+        lost.extend(self.running_reason(&ended, Going::Window));
         self.ask_close(lost, "window for the reload", PendingClose::Reload)
     }
 
     /// Put the question, if there is anything to ask about.
     fn ask_before_closing(&mut self, panes: &[TabId], what: &str, pending: PendingClose) -> bool {
         let mut lost = self.unsaved_reasons(panes);
-        lost.extend(self.running_reason(panes));
+        lost.extend(self.running_reason(panes, Going::Tabs));
         self.ask_close(lost, what, pending)
     }
 
@@ -361,18 +373,25 @@ impl App {
         }
     }
 
-    /// What closing `panes` would end of the programs running in them.
-    fn running_reason(&self, panes: &[TabId]) -> Option<Loss> {
-        let running = self.running_in(panes);
+    /// What closing `panes` would end of the programs running in them, as
+    /// `going` says what goes.
+    fn running_reason(&self, panes: &[TabId], going: Going) -> Option<Loss> {
+        let running = self.running_in(panes, going);
         (!running.is_empty()).then_some(Loss::Running(running))
     }
 
     /// The program running in each terminal among `panes` that has one beyond
-    /// its shell, named as the system names it.
-    fn running_in(&self, panes: &[TabId]) -> Vec<String> {
+    /// its shell, named as the system names it. A program in a mux session
+    /// runs on past the window, and past its tab unless `mux-terminals`
+    /// started the session: it is not counted.
+    fn running_in(&self, panes: &[TabId], going: Going) -> Vec<String> {
         panes
             .iter()
             .filter_map(|pane| self.open_tabs.terminal(pane))
+            .filter(|terminal| match terminal.mux_session() {
+                None => true,
+                Some(session) => going == Going::Tabs && is_terminal_session(session),
+            })
             .filter(|terminal| terminal.has_foreground_process())
             .map(|terminal| {
                 terminal
@@ -440,7 +459,7 @@ impl App {
                     let mut elsewhere = self.parked_tabs();
                     elsewhere.extend(self.buried_tabs());
                     let mut lost = self.unsaved_reasons(&elsewhere);
-                    lost.extend(self.running_reason(&elsewhere));
+                    lost.extend(self.running_reason(&elsewhere, Going::Window));
                     !lost.is_empty()
                 }
             };

@@ -14,10 +14,14 @@
 #![deny(unsafe_code)]
 #![deny(missing_docs)]
 
+#[cfg(unix)]
+pub mod attach;
 pub mod client;
 pub mod persist;
 pub mod protocol;
 pub mod proxy;
+#[cfg(unix)]
+mod ready;
 pub mod remote;
 pub mod resilience;
 pub mod server;

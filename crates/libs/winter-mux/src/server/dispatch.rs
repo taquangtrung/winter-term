@@ -9,7 +9,7 @@ use portable_pty::CommandBuilder;
 
 use super::super::persist::SessionDef;
 use super::super::protocol::{
-    self, AgentState, ClientMessage, Geometry, MUX_PROTOCOL_VERSION, ServerMessage,
+    self, AgentState, ClientMessage, Geometry, MUX_PROTOCOL_VERSION, ServerMessage, Spawn,
 };
 use super::super::session::{SessionEvent, SessionExit, SessionId, SessionManager, SessionOutput};
 use super::connection::Outbox;
@@ -206,7 +206,7 @@ impl Dispatcher {
                 self.sessions_changed = true;
                 continue;
             }
-            let builder = build_spawn_command(def.command.as_deref(), def.cwd.as_deref());
+            let builder = build_spawn_command(def.command.as_deref(), def.cwd.as_deref(), &def.env);
             if let Err(e) = self.manager.create_with(
                 &def.name,
                 DEFAULT_COLS,
@@ -219,6 +219,7 @@ impl Dispatcher {
                 self.sessions_changed = true;
                 continue;
             }
+            self.manager.set_env(&def.name, def.env);
             // The shell reads the line once it starts, as if typed, and
             // keeps it for the next restart.
             if let Some(line) = def.resume {
@@ -272,20 +273,7 @@ impl Dispatcher {
                     rows,
                 },
             ),
-            ClientMessage::Spawn {
-                command,
-                cols,
-                cwd,
-                rows,
-                session,
-            } => self.spawn(
-                cid,
-                &session,
-                cols,
-                rows,
-                cwd.as_deref(),
-                command.as_deref(),
-            ),
+            ClientMessage::Spawn(spawn) => self.spawn(cid, spawn),
         }
     }
 
@@ -415,22 +403,24 @@ impl Dispatcher {
     /// Create `name` running `command` (the default shell when `None`) in
     /// `cwd`, then attach the creator to it. An existing name is an error,
     /// not a clobber.
-    fn spawn(
-        &mut self,
-        cid: u64,
-        name: &str,
-        cols: u16,
-        rows: u16,
-        cwd: Option<&str>,
-        command: Option<&str>,
-    ) {
+    fn spawn(&mut self, cid: u64, spawn: Spawn) {
+        let Spawn {
+            cols,
+            command,
+            cwd,
+            env,
+            rows,
+            session,
+        } = spawn;
+        let name = session.as_str();
         if let Err(e) = protocol::validate_session_name(name) {
             return self.reply_error(cid, e);
         }
         if self.manager.has(name) {
             return self.reply_error(cid, format!("session '{name}' already exists"));
         }
-        let builder = build_spawn_command(command, cwd);
+        let (command, cwd) = (command.as_deref(), cwd.as_deref());
+        let builder = build_spawn_command(command, cwd, &env);
         let id = match self
             .manager
             .create_with(name, cols, rows, builder, command, cwd)
@@ -438,6 +428,7 @@ impl Dispatcher {
             Ok(id) => id,
             Err(e) => return self.reply_error(cid, e.to_string()),
         };
+        self.manager.set_env(name, env);
         self.sessions_changed = true;
         let replies = attach_replies(&self.manager, name, true);
         if let Some(client) = self.clients.get_mut(&cid) {
@@ -534,6 +525,7 @@ fn attach_replies(manager: &SessionManager, name: &str, replay: bool) -> Vec<Ser
         session: name.to_string(),
         cols,
         rows,
+        pid: manager.pid(name),
     }];
     if !replay {
         return replies;
@@ -551,8 +543,13 @@ fn attach_replies(manager: &SessionManager, name: &str, replay: bool) -> Vec<Ser
 
 /// The command a Spawn runs: the given command line through the user's
 /// shell (so it can carry arguments, pipes, and env), or the default shell
-/// when none was given; `cwd` overrides the working directory.
-fn build_spawn_command(command: Option<&str>, cwd: Option<&str>) -> CommandBuilder {
+/// when none was given; `cwd` overrides the working directory, and `env`
+/// is set over the server's own.
+fn build_spawn_command(
+    command: Option<&str>,
+    cwd: Option<&str>,
+    env: &[(String, String)],
+) -> CommandBuilder {
     let mut builder = match command {
         Some(cmd) if !cmd.trim().is_empty() => {
             let shell = std::env::var("SHELL").unwrap_or_else(|_| FALLBACK_SHELL.to_string());
@@ -565,6 +562,9 @@ fn build_spawn_command(command: Option<&str>, cwd: Option<&str>) -> CommandBuild
     };
     if let Some(dir) = cwd {
         builder.cwd(dir);
+    }
+    for (name, value) in env {
+        builder.env(name, value);
     }
     builder
 }
@@ -626,13 +626,13 @@ mod tests {
     }
 
     fn spawn(name: &str, cols: u16, rows: u16, command: Option<&str>) -> ClientMessage {
-        ClientMessage::Spawn {
+        ClientMessage::Spawn(Spawn {
             command: command.map(str::to_string),
             cols,
-            cwd: None,
             rows,
             session: name.into(),
-        }
+            ..Spawn::default()
+        })
     }
 
     #[test]
@@ -897,16 +897,23 @@ mod tests {
                 name: "work".into(),
                 command: Some("sleep 5".into()),
                 cwd: None,
+                env: vec![("WINTER".into(), "1".into())],
                 resume: None,
             },
             SessionDef {
                 name: "bad name".into(),
                 command: None,
                 cwd: None,
+                env: Vec::new(),
                 resume: None,
             },
         ]);
         assert_eq!(d.manager.session_names(), vec!["work".to_string()]);
+        assert_eq!(
+            d.manager.session_defs()[0].env,
+            [("WINTER".to_string(), "1".to_string())],
+            "its environment is kept for the next restart"
+        );
         assert!(d.manager.session_info()[0].command.ends_with("sleep 5"));
         assert!(
             d.take_sessions_changed(),
