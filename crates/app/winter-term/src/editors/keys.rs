@@ -770,7 +770,8 @@ impl Keys {
     /// A key in Insert mode, typed into the filter, the list narrowed to
     /// match: `RET` runs the selected command, and `Esc` goes back to Normal
     /// mode over the list, keeping what is typed. Nothing else leaves Insert
-    /// mode.
+    /// mode. A key the filter has no use for, such as a window's `C-]`, is
+    /// left to the window.
     fn filter_key(&mut self, key: &Key) -> EditorOutcome {
         if table::find(&KEYS, key) == Some(Command::Record) {
             self.toggle_recording();
@@ -788,6 +789,7 @@ impl Keys {
                 self.filter = Field::line(&before);
                 self.focus = Focus::List;
             }
+            EditOutcome::Ignored => return EditorOutcome::Ignored,
             _ => {}
         }
         if self.filter.text() != before {
@@ -1508,6 +1510,22 @@ mod tests {
         assert_eq!(editor.focus, Focus::List);
         assert_eq!(editor.filter.text(), "tab");
         assert_eq!(editor.status().mode, Some(EditMode::Normal));
+    }
+
+    #[test]
+    fn test_the_filter_leaves_the_window_s_tab_keys_to_the_window() {
+        let mut editor = filtering();
+        type_filter(&mut editor, "tab");
+        for c in ['[', ']'] {
+            let key = Key {
+                ctrl: true,
+                ..press(KeyCode::Char(c))
+            };
+            let outcome = editor.on_key(&key);
+            assert!(matches!(outcome, EditorOutcome::Ignored), "C-{c} is the window's");
+            assert_eq!(editor.filter.text(), "tab", "C-{c} types nothing");
+            assert_eq!(editor.focus, Focus::Filter, "C-{c} stays in the filter");
+        }
     }
 
     #[test]
