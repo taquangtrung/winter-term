@@ -1,5 +1,6 @@
 //! Completion from the language server serving a document, as one of
-//! Cherry's completion providers. Cherry asks while a key is being handled,
+//! Cherry's completion providers, put among the editor's own back-ends
+//! where the settings ask (see [`sources`](super::sources)). Cherry asks while a key is being handled,
 //! when the server cannot be: the provider only notes the ask, and the tab
 //! sends it once the key is done (the text handed over first), answering
 //! Cherry's ticket when the server answers.
@@ -71,13 +72,8 @@ impl Session {
             return;
         }
         file.completing = Some(port.id());
-        let provider = ServerCompletion {
-            asks: Arc::clone(&file.asks),
-            name: port.name().to_owned(),
-            triggers: port.trigger_characters(),
-        };
-        self.editor
-            .set_completion_providers(document, vec![Box::new(provider)]);
+        file.server = Some((port.name().to_owned(), port.trigger_characters()));
+        self.install_providers(document);
     }
 
     /// Sends the asks `document`'s provider noted to `port`, keeping the
@@ -135,6 +131,20 @@ impl Session {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// The server named `name` as a completion provider, noting its asks in
+/// `asks`, asked at once when one of `triggers` is typed.
+pub(crate) fn server_provider(
+    asks: &Asks,
+    name: &str,
+    triggers: &[char],
+) -> Box<dyn CompletionProvider> {
+    Box::new(ServerCompletion {
+        asks: Arc::clone(asks),
+        name: name.to_owned(),
+        triggers: triggers.to_vec(),
+    })
+}
 
 /// What a server offered, as Cherry's menu shows it.
 fn item_of(entry: &CompletionEntry) -> CompletionItem {

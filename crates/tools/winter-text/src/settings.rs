@@ -51,6 +51,9 @@ pub struct EditorSettings {
     /// The keywords colored as todos: in comments in code, and anywhere in
     /// Markdown's prose.
     pub todo_keywords: Vec<String>,
+    /// The folder of the user's snippets, a folder a language beside
+    /// `settings.kdl`, or `None` for none.
+    pub snippets_dir: Option<std::path::PathBuf>,
     /// Whether `j` and `k` go by screen rows through a wrapped line, and
     /// `gj` and `gk` by lines: the window's `screen-row-motions`.
     pub screen_row_motions: bool,

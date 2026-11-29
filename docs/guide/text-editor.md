@@ -120,7 +120,17 @@ While a server serves the file:
 
 The completion popup opens with `C-SPC`, or by itself after three letters or a `\`, `/`, `{`, or `#`. `C-n` and `C-p` move through the list without typing anything. `Tab` or `RET` takes the highlighted entry, or the first when none is; `Esc` closes it. To have `RET` break the line instead, put `insert_newline "RET" in="editor" when="completion"` in `keybindings.kdl`.
 
-Entries come from the language server, nearby words, file paths, snippets, keywords, and LaTeX and Markdown helpers. Choose which a language uses with `completion { backends { rust "snippets" "keywords" "words" } }`, and turn off the automatic popup with `completion { auto #false }`. Your own snippets go in `snippets/<language>/` beside `settings.kdl`, one file per snippet.
+Entries come from the language server, file paths, your snippets, the words of your open files, and in LaTeX and Markdown from the project itself:
+
+| Where | What it offers |
+|---|---|
+| `\cite{…}` | The keys of the project's `.bib` files, each with its title |
+| `\ref{…}`, `\eqref{…}` | The project's `\label`s |
+| `\begin{…}` | Environments, common ones and the project's own |
+| After `\` | Commands, common ones and those the project defines |
+| `[text](…)` in Markdown | Files beside the document, or after `#` its headings |
+
+None of these needs a language server. Choose which a language uses, in order, with `completion { backends { rust "lsp" "snippets" } }`, and turn off the automatic popup with `completion { auto #false }`. Your own snippets go in `snippets/<language>/` beside `settings.kdl`, one file per snippet, named for what you type to get it.
 
 ## GitHub Copilot
 

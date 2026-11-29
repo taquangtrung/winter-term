@@ -22,6 +22,7 @@ use super::conflict::{self, Conflicts};
 use super::git_changes::GitBase;
 use super::git_files;
 use super::servers::{Servers, Synced};
+use super::sources::Sources;
 use super::spelling::Spelling;
 use super::swatch::Swatched;
 
@@ -97,8 +98,14 @@ pub(crate) struct OpenFile {
     noted: Option<Option<FileStamp>>,
     /// What its checkers last found wrong in it, as laid on its text.
     pub(crate) problems: Vec<Diagnostic>,
+    /// The name of the server completing it and what typed asks it at
+    /// once, once one does.
+    pub(crate) server: Option<(String, Vec<char>)>,
     /// The layout a write keeps.
     shape: FileShape,
+    /// What its completion providers are made from, once the settings
+    /// said; until then it completes from its server alone.
+    pub(crate) sources: Option<Sources>,
     /// What the file was when last read or written.
     stamp: FileStamp,
     /// The document's version its summary was marked past its width in,
@@ -348,7 +355,9 @@ impl Session {
                 noted: None,
                 path: path.to_path_buf(),
                 problems: Vec::new(),
+                server: None,
                 shape,
+                sources: None,
                 stamp,
                 summary_marked: None,
                 swatched: None,

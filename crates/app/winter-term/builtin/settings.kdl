@@ -294,15 +294,16 @@ completion {
     // The back-ends each language asks, in order: the first with anything to
     // offer decides where the completed text starts, and the later ones
     // answering there are merged in under it. A language not named here asks
-    // its defaults: latex "latex" "lsp" "snippets" "paths" "words", markdown
-    // "markdown" "lsp" "snippets" "paths" "words", and every other one "lsp"
-    // "snippets" "keywords" "paths" "words". The back-ends are words (the open buffers),
-    // paths (files, after a `/`), snippets (each language's own and the files
-    // in snippets/<language>/ beside this one), keywords, latex (commands,
-    // environments, \ref labels, \cite keys), markdown (link targets and
-    // heading anchors), and lsp (a language server, once one is started).
+    // its defaults: latex "latex" "lsp" "snippets" "paths", markdown
+    // "markdown" "lsp" "snippets" "paths", and every other one "lsp"
+    // "snippets" "paths". The back-ends are paths (files, after a `/`),
+    // snippets (the files in snippets/<language>/ beside this one, one a
+    // snippet), latex (\cite keys from the project's .bib files, \ref labels,
+    // environments, commands), markdown (link targets and heading anchors),
+    // and lsp (a language server, once one is started). The words of the
+    // open files always come last.
     // backends {
-    //     rust "snippets" "keywords" "words"
+    //     rust "lsp" "snippets"
     // }
 }
 

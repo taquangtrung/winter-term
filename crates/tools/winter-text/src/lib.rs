@@ -58,6 +58,7 @@ mod requests;
 mod servers;
 mod session;
 pub mod settings;
+mod sources;
 mod spelling;
 mod swatch;
 mod symbols;
@@ -385,6 +386,12 @@ impl TextEditor {
         });
         syntax::set_todo_keywords(&settings.todo_keywords);
         self.languages.clone_from(&settings.languages);
+        let sources = sources::Sources::for_language(
+            &self.language(),
+            &settings.completion,
+            settings.snippets_dir.as_deref(),
+        );
+        session::with(|session| session.complete_from(self.document, sources));
         self.format_on_save = settings.format_on_save;
         self.configure_inline(settings);
     }
@@ -1417,6 +1424,62 @@ mod tests {
     use winter_model::input::KeyCode;
 
     use super::*;
+
+    /// A repository of its own for the test `name`, holding `files`, each
+    /// its path and its text.
+    fn repository(name: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("winter-text-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (path, text) in files {
+            let path = dir.join(path);
+            std::fs::create_dir_all(path.parent().expect("a folder")).expect("made");
+            std::fs::write(path, text).expect("written");
+        }
+        let init = winter_base::process::command("git")
+            .args(["init", "-q"])
+            .current_dir(&dir)
+            .status();
+        assert!(init.is_ok_and(|status| status.success()), "git init");
+        dir
+    }
+
+    #[test]
+    fn test_inside_a_citation_the_project_s_keys_complete_with_no_server() {
+        let dir = repository(
+            "cite",
+            &[
+                ("paper.tex", "see \\cite{sm}\n"),
+                (
+                    "refs.bib",
+                    "@article{smith-2020:x, title = {Things}}\n@book{lee21,}\n",
+                ),
+            ],
+        );
+        let mut editor = TextEditor::new(dir.join("paper.tex"), None).expect("opens");
+        editor.configure(&settings::EditorSettings::default());
+        editor.move_to(0, 12);
+        let ctrl = |c| Key {
+            alt: false,
+            code: KeyCode::Char(c),
+            ctrl: true,
+            shift: false,
+            sup: false,
+        };
+        for key in [Key::plain(KeyCode::Char('i')), ctrl('x'), ctrl('o')] {
+            editor.on_key(&key);
+        }
+        let view = editor.view_id();
+        let document = editor.document;
+        session::with(|session| {
+            let menu = session.editor.view(view).and_then(cherry::View::completion);
+            let labels: Vec<_> = menu
+                .map(|menu| menu.items().iter().map(|item| item.label.clone()).collect())
+                .unwrap_or_default();
+            assert_eq!(labels, ["smith-2020:x"], "only the key that fits");
+            assert_eq!(session.lines(document), ["see \\cite{smith-2020:x}"]);
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn test_focus_puts_a_file_in_normal_mode_and_a_message_after_its_first() {

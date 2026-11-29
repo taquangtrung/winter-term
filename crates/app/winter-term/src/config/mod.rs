@@ -132,10 +132,14 @@ use winter_text::settings::EditorSettings;
 // ========================================================================
 
 /// Every built-in completion back-end a setting may name. `lsp` is answered
-/// by a language server once one is started for the project.
-pub(crate) const COMPLETION_BACKENDS: &[&str] = &[
-    "keywords", "latex", "lsp", "markdown", "paths", "snippets", "words",
-];
+/// by a language server once one is started for the project; `words` are
+/// Cherry's own, always offered last.
+pub(crate) const COMPLETION_BACKENDS: &[&str] =
+    &["latex", "lsp", "markdown", "paths", "snippets", "words"];
+
+/// The folder beside `settings.kdl` the user's snippets are kept in, a
+/// folder a language.
+const SNIPPETS_DIR: &str = "snippets";
 
 /// How many screen rows an editor keeps above and below its cursor's as the
 /// view follows it, unless `scroll-margin` says otherwise.
@@ -700,6 +704,7 @@ impl Config {
             languages: servers::extension_languages(&self.lsp.servers),
             markup_markers: self.editor_markup_markers,
             screen_row_motions: self.screen_row_motions,
+            snippets_dir: Some(config_dir().join(SNIPPETS_DIR)),
             todo_keywords: self.todo_keywords.clone(),
             wrap_indent: self.editor_wrap_indent,
             wrap_words: self.editor_wrap_words,
