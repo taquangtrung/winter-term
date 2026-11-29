@@ -1,11 +1,13 @@
 //! The calendar view: a span of days around the selected one, from a week
-//! to a year, and the selected day's agenda under it.
+//! to a year, and the selected day's agenda under it. Its header says the
+//! span, with the steps back and on, the way back to today, and the spans
+//! to choose from.
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use chrono::{Datelike, Duration, Months, NaiveDate};
-use winter_ext_api::{Host, Line, Styled, Tone, View, ViewKey};
+use winter_ext_api::{HeaderItem, Host, Line, Styled, Tone, View, ViewHeader, ViewKey};
 
 use super::model::{AgendaItem, CalendarEvent};
 use super::store::CalendarStore;
@@ -16,24 +18,12 @@ use super::store::CalendarStore;
 
 /// The calendar page's own look, in the theme's colors Winter hands it.
 /// The page is the pane's height whatever the span, never scrolling: the
-/// header (its spans on a row of their own when the pane is too narrow for
-/// them beside the title) and the footer keep their heights, and the span's grid shares
-/// the rest evenly, every day of a week or a month the same size and every
+/// footer keeps its height, and the span's grid shares the rest evenly, every day of a week or a month the same size and every
 /// month of several the same size. What a day or the footer lists past its
 /// room is cut off, said by a count.
 const STYLE: &str = "<style>
 body { box-sizing: border-box; height: 100vh; overflow: hidden; display: flex;
   flex-direction: column; gap: 10px; }
-.head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  min-height: 30px; }
-.title { flex: 1 0 auto; font-size: 1.25em; font-weight: 600; margin-left: 6px;
-  white-space: nowrap; }
-.btn { padding: 3px 10px; border-radius: 6px; border: 1px solid var(--border); color: var(--fg); }
-.btn.arrow { padding: 3px 9px; color: var(--muted); }
-.spans { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--tint); }
-.span { padding: 2px 10px; border-radius: 6px; border: 1px solid transparent; color: var(--muted);
-  white-space: nowrap; }
-.span.chosen { color: var(--fg); background: var(--bg); border-color: var(--accent); }
 .days { flex: 1 1 0; min-height: 0; display: grid; gap: 4px;
   grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .wd { color: var(--muted); font-size: 0.8em; padding: 0 8px; }
@@ -94,6 +84,11 @@ const WEEK_DAYS: i64 = 7;
 const FOOTER_ITEMS: usize = 8;
 
 /// The spans the page can show, in the order its buttons list them.
+/// The keys that go back to today, and step back and on a span.
+const TODAY_KEY: &str = "t";
+const PREVIOUS_KEY: &str = "H";
+const NEXT_KEY: &str = "L";
+
 const SPANS: [Span; 6] = [
     Span::Week,
     Span::Weeks2,
@@ -154,6 +149,18 @@ impl Span {
             Self::Week => "span_week",
             Self::Weeks2 => "span_2_weeks",
             Self::Year => "span_year",
+        }
+    }
+
+    /// The key that shows it, as its tooltip names it.
+    fn key(self) -> &'static str {
+        match self {
+            Self::Month => "m",
+            Self::Months3 => "3",
+            Self::Months6 => "6",
+            Self::Week => "w",
+            Self::Weeks2 => "2",
+            Self::Year => "y",
         }
     }
 
@@ -218,16 +225,27 @@ impl CalendarView {
             ViewKey::new("right", "Next day", &["l", "<right>"]),
             ViewKey::new("down", "Next week", &["j", "<down>"]),
             ViewKey::new("up", "Previous week", &["k", "<up>"]),
-            ViewKey::new("today", "Today", &["t"]),
-            ViewKey::new("previous", "Previous span", &["H"]),
-            ViewKey::new("next", "Next span", &["L"]),
-            ViewKey::new(Span::Week.action(), "Show a week", &["w"]),
-            ViewKey::new(Span::Weeks2.action(), "Show 2 weeks", &["2"]),
-            ViewKey::new(Span::Month.action(), "Show a month", &["m"]),
-            ViewKey::new(Span::Months3.action(), "Show 3 months", &["3"]),
-            ViewKey::new(Span::Months6.action(), "Show 6 months", &["6"]),
-            ViewKey::new(Span::Year.action(), "Show a year", &["y"]),
+            ViewKey::new("today", "Today", &[TODAY_KEY]),
+            ViewKey::new("previous", "Previous span", &[PREVIOUS_KEY]),
+            ViewKey::new("next", "Next span", &[NEXT_KEY]),
+            ViewKey::new(Span::Week.action(), "Show a week", &[Span::Week.key()]),
+            ViewKey::new(Span::Weeks2.action(), "Show 2 weeks", &[Span::Weeks2.key()]),
+            ViewKey::new(Span::Month.action(), "Show a month", &[Span::Month.key()]),
+            ViewKey::new(
+                Span::Months3.action(),
+                "Show 3 months",
+                &[Span::Months3.key()],
+            ),
+            ViewKey::new(
+                Span::Months6.action(),
+                "Show 6 months",
+                &[Span::Months6.key()],
+            ),
+            ViewKey::new(Span::Year.action(), "Show a year", &[Span::Year.key()]),
         ]
+        .into_iter()
+        .chain(crate::places::keys())
+        .collect()
     }
 
     /// A calendar of what `store` keeps, `today` selected.
@@ -246,7 +264,6 @@ impl CalendarView {
         let (first, last) = self.shown_range();
         let events = self.events_between(first, last);
         let mut html = String::from(STYLE);
-        self.header(&mut html);
         match self.span {
             Span::Week => self.day_grid(&mut html, &events, first, 1, None),
             Span::Weeks2 => self.day_grid(&mut html, &events, first, 2, None),
@@ -258,31 +275,6 @@ impl CalendarView {
         }
         self.footer(&mut html);
         html
-    }
-
-    /// The header: the steps back and on, the span's title, the way back
-    /// to today, and the spans to choose from at its right end.
-    fn header(&self, html: &mut String) {
-        let _ = write!(
-            html,
-            "<div class=\"head\">\
-             <span class=\"btn arrow\" data-action=\"previous\">‹</span>\
-             <span class=\"btn arrow\" data-action=\"next\">›</span>\
-             <span class=\"title\">{}</span>\
-             <span class=\"btn\" data-action=\"today\">Today</span>\
-             <div class=\"spans\">",
-            escape(&self.title())
-        );
-        for span in SPANS {
-            let chosen = if span == self.span { " chosen" } else { "" };
-            let _ = write!(
-                html,
-                "<span class=\"span{chosen}\" data-action=\"{}\">{}</span>",
-                span.action(),
-                span.label()
-            );
-        }
-        html.push_str("</div></div>");
     }
 
     /// What the header says for the span shown.
@@ -667,6 +659,9 @@ impl View for CalendarView {
 
     fn on_action(&mut self, host: &mut dyn Host, action: &str) {
         crate::learn_offset(host);
+        if crate::places::go(host, action) {
+            return;
+        }
         match action {
             "left" => self.move_days(-1),
             "right" => self.move_days(1),
@@ -685,6 +680,21 @@ impl View for CalendarView {
 
     fn page(&mut self) -> Option<String> {
         Some(self.calendar_page())
+    }
+
+    fn header(&mut self) -> Option<ViewHeader> {
+        let mut controls = vec![
+            HeaderItem::button("‹", "previous", format!("Previous Span ({PREVIOUS_KEY})")),
+            HeaderItem::button("›", "next", format!("Next Span ({NEXT_KEY})")),
+            HeaderItem::button("Today", "today", format!("Today ({TODAY_KEY})")),
+        ];
+        controls.extend(SPANS.map(|span| {
+            let tooltip = format!("{} ({})", span.label(), span.key());
+            HeaderItem::choice(span.label(), span == self.span, span.action(), tooltip)
+        }));
+        let title = HeaderItem::label(self.title(), Tone::Heading);
+        let path = crate::places::path(crate::places::CALENDAR_VIEW);
+        Some(ViewHeader::new(path, vec![title], controls))
     }
 }
 
@@ -760,12 +770,19 @@ mod tests {
     }
 
     #[test]
-    fn test_every_span_marks_one_day_and_lights_its_button() {
+    fn test_every_span_marks_one_day_and_lights_its_choice() {
         for span in SPANS {
-            let page = spanning(span).calendar_page();
+            let mut view = spanning(span);
+            let page = view.calendar_page();
             assert_eq!(page.matches("data-current").count(), 1, "{span:?}");
-            let chosen = format!("span chosen\" data-action=\"{}\"", span.action());
-            assert!(page.contains(&chosen), "{span:?}");
+            let header = view.header().expect("a header");
+            let chosen: Vec<&str> = header
+                .controls
+                .iter()
+                .filter(|item| item.chosen == Some(true))
+                .filter_map(|item| item.action.as_deref())
+                .collect();
+            assert_eq!(chosen, [span.action()], "{span:?}");
         }
     }
 

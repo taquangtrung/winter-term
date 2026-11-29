@@ -6,6 +6,7 @@
 //! - [`calendar`]: the events, and the calendar view.
 //! - [`gtd`]: the tasks, and their lists' view.
 //! - [`today`]: what the day holds, overdue tasks to what is due.
+//! - [`places`]: the path each view's header starts with, to go to another.
 //!
 //! Both are kept in one folder the user chooses, which Winter asks for the
 //! first time Agenda is used and keeps as the `folder` setting of the
@@ -14,6 +15,7 @@
 
 pub mod calendar;
 pub mod gtd;
+pub mod places;
 pub mod today;
 
 use std::path::{Path, PathBuf};
@@ -26,6 +28,7 @@ use winter_ext_api::{Event, Extension, Host, Icon, Registry, SettingValue};
 
 use self::calendar::{CalendarStore, CalendarView};
 use self::gtd::{GtdStore, GtdView};
+use self::places::{CALENDAR_TITLE, CALENDAR_VIEW, GTD_TITLE, GTD_VIEW, TODAY_TITLE, TODAY_VIEW};
 use self::today::TodayView;
 
 // ========================================================================
@@ -35,16 +38,9 @@ use self::today::TodayView;
 /// The extension's id.
 const ID: &str = "agenda";
 
-/// The views' names among the extension's, what their tabs are called, and
-/// their icons.
-const CALENDAR_VIEW: &str = "calendar";
-const CALENDAR_TITLE: &str = "Calendar";
+/// The views' icons.
 const CALENDAR_ICON: &str = "symbols/calendar";
-const GTD_VIEW: &str = "gtd";
-const GTD_TITLE: &str = "GTD Tasks";
 const GTD_ICON: &str = "symbols/checklist";
-const TODAY_VIEW: &str = "today";
-const TODAY_TITLE: &str = "Today";
 
 /// The setting naming the folder Agenda keeps its files in, and the
 /// folders of the events and of the tasks inside it.

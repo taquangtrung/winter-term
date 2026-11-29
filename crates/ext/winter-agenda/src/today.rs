@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use chrono::{Datelike, NaiveDate};
-use winter_ext_api::{Host, Line, Styled, Tone, View, ViewKey};
+use winter_ext_api::{HeaderItem, Host, Line, Styled, Tone, View, ViewHeader, ViewKey};
 
 use crate::calendar::CalendarStore;
 use crate::gtd::page::{ListPage, badge, span};
@@ -71,7 +71,9 @@ pub struct TodayView {
 impl TodayView {
     /// The keys the view answers, each an action it does.
     pub fn keys() -> Vec<ViewKey> {
-        list_keys("Open where it is written")
+        let mut keys = list_keys("Open where it is written");
+        keys.extend(crate::places::keys());
+        keys
     }
 
     /// Today's list for `today`, of the events `calendar` keeps and the
@@ -234,18 +236,25 @@ impl View for TodayView {
 
     fn page(&mut self) -> Option<String> {
         self.load();
-        let detail = self.today.format("%A, %B %-d, %Y").to_string();
-        let page = ListPage::new("Today", &detail).rows(
-            &self.items,
-            self.selection.selected,
-            NOTHING,
-            row_of,
-        );
+        let page = ListPage::new().rows(&self.items, self.selection.selected, NOTHING, row_of);
         Some(page.finish())
+    }
+
+    fn header(&mut self) -> Option<ViewHeader> {
+        let date = self.today.format("%A, %B %-d, %Y").to_string();
+        let path = crate::places::path(crate::places::TODAY_VIEW);
+        Some(ViewHeader::new(
+            path,
+            vec![HeaderItem::label(date, Tone::Dim)],
+            Vec::new(),
+        ))
     }
 
     fn on_action(&mut self, host: &mut dyn Host, action: &str) {
         crate::learn_offset(host);
+        if crate::places::go(host, action) {
+            return;
+        }
         match action {
             "down" => self.selection.move_down(self.items.len()),
             "up" => self.selection.move_up(),

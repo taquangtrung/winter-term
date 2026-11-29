@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use winter_ext_api::{Host, Line, Styled, Tone, View, ViewKey};
+use winter_ext_api::{HeaderItem, Host, Line, Styled, Tone, View, ViewHeader, ViewKey};
 
 use super::model::{GtdKeyword, GtdList, GtdPriority, GtdTask};
 use super::page::{ListPage, badge, span};
@@ -51,6 +51,7 @@ impl GtdView {
             ViewKey::new("previous_list", "Previous list", &["S-TAB"]),
             ViewKey::new("toggle", "Mark done or not", &["SPC"]),
         ]);
+        keys.extend(crate::places::keys());
         keys
     }
 
@@ -227,11 +228,12 @@ impl View for GtdView {
             .map(|(i, list)| (list.title(), i == self.active_list_index))
             .collect();
         let current = self.current_tasks();
-        let detail = format!("{} tasks", self.tasks.len());
         let selected = self.selection.selected;
-        let page = ListPage::new("GTD Tasks", &detail)
-            .tabs(&tabs, "next_list")
-            .rows(&current, selected, "No tasks in this list.", |task| {
+        let page = ListPage::new().tabs(&tabs, "next_list").rows(
+            &current,
+            selected,
+            "No tasks in this list.",
+            |task| {
                 let mut row = span("muted", if task.checked { "☑" } else { "☐" });
                 let keyword = match task.keyword {
                     GtdKeyword::Next => "accent",
@@ -264,11 +266,21 @@ impl View for GtdView {
                     row.push_str(&span("muted", &format!("{done}/{}", task.subtasks.len())));
                 }
                 row
-            });
+            },
+        );
         Some(page.finish())
     }
 
+    fn header(&mut self) -> Option<ViewHeader> {
+        let count = HeaderItem::label(format!("{} tasks", self.tasks.len()), Tone::Dim);
+        let path = crate::places::path(crate::places::GTD_VIEW);
+        Some(ViewHeader::new(path, vec![count], Vec::new()))
+    }
+
     fn on_action(&mut self, host: &mut dyn Host, action: &str) {
+        if crate::places::go(host, action) {
+            return;
+        }
         let current = self.current_tasks();
         let count = current.len();
 

@@ -1,4 +1,5 @@
-//! The pieces every view's page is built of: a header, tabs, a list of rows
+//! The pieces every view's page is built of, under the header Winter draws
+//! for it: tabs, a list of rows
 //! with the selected one lit (a thin accent border, as every active item
 //! on a page has) and kept in view, badges, and an empty state, in one look drawn
 //! from the theme Winter hands every page (`--fg`, `--accent`, `--muted`,
@@ -12,9 +13,6 @@ use std::fmt::Write;
 
 /// The look every list page shares.
 const LIST_STYLE: &str = "<style>
-.head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
-.head .title { font-size: 1.35em; font-weight: 600; }
-.head .detail { color: var(--muted); }
 .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
 .tab { padding: 3px 12px; border-radius: 12px; color: var(--muted); border: 1px solid var(--border); }
 .tab.on { color: var(--bg); background: var(--accent); border-color: var(--accent); }
@@ -38,7 +36,7 @@ const LIST_STYLE: &str = "<style>
 // Data Structures
 // ========================================================================
 
-/// A list page being built: its header, then its tabs, then its rows.
+/// A list page being built: its tabs, then its rows.
 pub struct ListPage {
     html: String,
 }
@@ -48,17 +46,11 @@ pub struct ListPage {
 // ========================================================================
 
 impl ListPage {
-    /// A page headed by `title`, `detail` dim beside it.
-    pub fn new(title: &str, detail: &str) -> Self {
-        let mut html = String::from(LIST_STYLE);
-        let _ = write!(
-            html,
-            "<div class=\"head\"><span class=\"title\">{}</span>\
-             <span class=\"detail\">{}</span></div>",
-            escape(title),
-            escape(detail)
-        );
-        Self { html }
+    /// An empty page.
+    pub fn new() -> Self {
+        Self {
+            html: String::from(LIST_STYLE),
+        }
     }
 
     /// The same, with `tabs` under the header, the one on lit; a click on
@@ -143,7 +135,7 @@ mod tests {
     #[test]
     fn test_a_list_page_shows_every_row_and_marks_the_selected_one_current() {
         let items: Vec<usize> = (0..40).collect();
-        let page = ListPage::new("Items", "40")
+        let page = ListPage::new()
             .rows(&items, 21, "none", |item| format!("item {item}"))
             .finish();
         assert!(page.contains(">item 0<") && page.contains(">item 39<"));
@@ -153,7 +145,9 @@ mod tests {
 
     #[test]
     fn test_text_from_the_files_is_never_read_as_markup() {
-        let page = ListPage::new("<b>bold</b>", "").finish();
+        let page = ListPage::new()
+            .rows(&["<b>bold</b>"], 0, "none", |text| escape(text))
+            .finish();
         assert!(page.contains("&lt;b&gt;bold&lt;/b&gt;"));
         assert_eq!(
             span("muted", "a & b"),
@@ -163,7 +157,7 @@ mod tests {
 
     #[test]
     fn test_an_empty_list_says_so() {
-        let page = ListPage::new("Items", "")
+        let page = ListPage::new()
             .rows::<usize>(&[], 0, "Nothing here", |_| String::new())
             .finish();
         assert!(page.contains("Nothing here"));

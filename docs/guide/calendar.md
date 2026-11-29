@@ -11,7 +11,7 @@ Calendar (`Agenda: Calendar`) shows the events you keep in Markdown files, from 
 | `w` / `2` / `m` | Show a week, 2 weeks, a month |
 | `3` / `6` / `y` | Show 3 months, 6 months, a year |
 
-The buttons in the header do the same. The page always fits the tab: when a day holds more events than its box has room for, it says how many more, and so does the footer.
+The buttons in the header do the same, and `Agenda` at its left goes to [GTD Tasks](gtd.md) or Today. The page always fits the tab: when a day holds more events than its box has room for, it says how many more, and so does the footer.
 
 Events live in one file a year, `<year>.md`, with a `## ` heading a day and a `- ` line an event:
 
