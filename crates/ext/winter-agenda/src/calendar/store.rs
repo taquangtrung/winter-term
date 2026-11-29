@@ -1,0 +1,271 @@
+//! Store and parser for Calendar files (`<year>.md`).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::gtd::GtdStore;
+use chrono::{Datelike, NaiveDate};
+
+use super::model::{AgendaItem, CalendarEvent};
+
+// ========================================================================
+// Data Structures
+// ========================================================================
+
+pub struct CalendarStore {
+    base_dir: PathBuf,
+    gtd_store: Option<GtdStore>,
+}
+
+// ========================================================================
+// CalendarStore
+// ========================================================================
+
+impl CalendarStore {
+    pub fn new(base_dir: PathBuf, gtd_store: Option<GtdStore>) -> Self {
+        Self {
+            base_dir,
+            gtd_store,
+        }
+    }
+
+    /// Loads events for a specific year from `<year>.md`.
+    pub fn load_year_events(&self, year: i32) -> Vec<CalendarEvent> {
+        let file_path = self.base_dir.join(format!("{year}.md"));
+        if !file_path.exists() {
+            return Vec::new();
+        }
+
+        let content = match fs::read_to_string(&file_path) {
+            Ok(c) => c,
+            Err(_) => return Vec::new(),
+        };
+
+        parse_calendar_markdown(&content, &file_path)
+    }
+
+    /// Loads the combined agenda (events + due GTD tasks) for a given date (`YYYY-MM-DD`).
+    pub fn load_agenda_for_date(&self, date_str: &str, year: i32) -> Vec<AgendaItem> {
+        let mut items = Vec::new();
+
+        // 1. Calendar events
+        for event in self.load_year_events(year) {
+            if event.date == date_str {
+                items.push(AgendaItem::Event(event));
+            }
+        }
+
+        // 2. GTD tasks due on this date
+        if let Some(ref gtd) = self.gtd_store {
+            let tasks = gtd.load_all_tasks();
+            for task in tasks {
+                if let Some(ref due) = task.due
+                    && due == date_str
+                {
+                    items.push(AgendaItem::GtdTask {
+                        checked: task.checked,
+                        priority: task.priority.map(|p| p.as_str().to_string()),
+                        title: task.title,
+                    });
+                }
+            }
+        }
+
+        items
+    }
+
+    /// Ensures `today`'s heading exists in `<year>.md` and returns `(file_path, line_number)`.
+    pub fn ensure_today_heading(
+        &self,
+        today: NaiveDate,
+    ) -> Result<(PathBuf, usize), std::io::Error> {
+        let year = today.year();
+        let file_path = self.base_dir.join(format!("{year}.md"));
+
+        if !self.base_dir.exists() {
+            fs::create_dir_all(&self.base_dir)?;
+        }
+
+        let full_heading = today.format("%A, %B %d, %Y").to_string();
+        let iso_heading = today.format("%Y-%m-%d").to_string();
+
+        let content = if file_path.exists() {
+            fs::read_to_string(&file_path)?
+        } else {
+            format!("# {year}\n\n")
+        };
+
+        for (idx, line) in content.lines().enumerate() {
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed.strip_prefix("## ") {
+                let h = rest.trim();
+                if h.contains(&full_heading) || h.contains(&iso_heading) {
+                    return Ok((file_path, idx + 1));
+                }
+            }
+        }
+
+        let mut updated = content;
+        if !updated.ends_with('\n') && !updated.is_empty() {
+            updated.push('\n');
+        }
+
+        let new_entry = format!("\n## {full_heading}\n- \n");
+        let start_line = updated.lines().count() + 2;
+        updated.push_str(&new_entry);
+
+        fs::write(&file_path, updated)?;
+        Ok((file_path, start_line))
+    }
+}
+
+// ========================================================================
+// Functions
+// ========================================================================
+
+/// Parses calendar events from `<year>.md` content.
+pub fn parse_calendar_markdown(content: &str, file_path: &Path) -> Vec<CalendarEvent> {
+    let mut events = Vec::new();
+    let mut current_date: Option<String> = None;
+
+    for (index, line) in content.lines().enumerate() {
+        let line_num = index + 1;
+        let trimmed = line.trim();
+
+        if let Some(stripped) = trimmed.strip_prefix("## ") {
+            // E.g. "## 2026-11-02" or "## Saturday, August 08, 2026"
+            let heading = stripped.trim();
+            current_date = parse_date_heading(heading);
+        } else if let Some(stripped) = trimmed.strip_prefix("- ")
+            && let Some(ref date) = current_date
+            && let Some(event) = parse_event_line(stripped, date, file_path, line_num)
+        {
+            events.push(event);
+        }
+    }
+
+    events
+}
+
+fn parse_date_heading(heading: &str) -> Option<String> {
+    // Check if heading contains a direct ISO date: "YYYY-MM-DD"
+    for word in heading.split_whitespace() {
+        let cleaned = word.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '-');
+        if cleaned.len() == 10
+            && cleaned.chars().nth(4) == Some('-')
+            && cleaned.chars().nth(7) == Some('-')
+        {
+            return Some(cleaned.to_string());
+        }
+    }
+
+    // Try parsing "Month dd, yyyy"
+    let comma_parts: Vec<&str> = heading.split(',').collect();
+    if comma_parts.len() >= 2 {
+        let date_part = comma_parts[1..].join(",").trim().to_string();
+        if let Ok(parsed) = chrono::NaiveDate::parse_from_str(&date_part, "%B %d, %Y") {
+            return Some(parsed.format("%Y-%m-%d").to_string());
+        }
+    }
+
+    None
+}
+
+fn parse_event_line(
+    text: &str,
+    date: &str,
+    file_path: &Path,
+    line_num: usize,
+) -> Option<CalendarEvent> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    // Check for "HH:MM-HH:MM Title"
+    if trimmed.len() > 11
+        && trimmed.chars().nth(5) == Some('-')
+        && trimmed.chars().nth(2) == Some(':')
+    {
+        let start = trimmed[..5].to_string();
+        let end = trimmed[6..11].to_string();
+        let title = trimmed[11..].trim().to_string();
+        return Some(CalendarEvent {
+            date: date.to_string(),
+            end_time: Some(end),
+            file_path: file_path.to_path_buf(),
+            line_number: line_num,
+            start_time: Some(start),
+            title,
+        });
+    }
+
+    // Check for "HH:MM Title"
+    if trimmed.len() > 5 && trimmed.chars().nth(2) == Some(':') {
+        let start = trimmed[..5].to_string();
+        let title = trimmed[5..].trim().to_string();
+        return Some(CalendarEvent {
+            date: date.to_string(),
+            end_time: None,
+            file_path: file_path.to_path_buf(),
+            line_number: line_num,
+            start_time: Some(start),
+            title,
+        });
+    }
+
+    // All day event
+    Some(CalendarEvent {
+        date: date.to_string(),
+        end_time: None,
+        file_path: file_path.to_path_buf(),
+        line_number: line_num,
+        start_time: None,
+        title: trimmed.to_string(),
+    })
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_calendar_events() {
+        let content = "# 2026\n\n## Monday, November 02, 2026\n- 09:00-09:30 Team Standup\n- 14:00 Dentist\n- All day note\n";
+        let events = parse_calendar_markdown(content, Path::new("2026.md"));
+        assert_eq!(events.len(), 3);
+        assert_eq!(events[0].title, "Team Standup");
+        assert_eq!(events[0].start_time.as_deref(), Some("09:00"));
+        assert_eq!(events[0].end_time.as_deref(), Some("09:30"));
+        assert_eq!(events[1].title, "Dentist");
+        assert_eq!(events[2].title, "All day note");
+    }
+
+    #[test]
+    fn test_ensure_today_heading_creates_or_finds_heading() {
+        let temp_dir = std::env::temp_dir().join(format!("cal-today-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp_dir);
+        let store = CalendarStore::new(temp_dir.clone(), None);
+
+        let today = NaiveDate::from_ymd_opt(2026, 11, 2).expect("a date");
+        let (path, line) = store.ensure_today_heading(today).expect("ensure heading");
+        assert!(path.exists());
+        assert!(line >= 1);
+
+        let content = fs::read_to_string(&path).expect("read calendar");
+        assert!(content.contains("## Monday, November 02, 2026"));
+
+        // Calling again should return the existing heading line
+        let (path2, line2) = store
+            .ensure_today_heading(today)
+            .expect("ensure heading again");
+        assert_eq!(path, path2);
+        assert_eq!(line, line2);
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+}

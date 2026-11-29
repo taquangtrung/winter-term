@@ -376,6 +376,7 @@ package id="magic" name="Magic Winter" version="0.1.0" {
         // Read from the workspace: the files are the extension crates'.
         let ext = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ext");
         for (dir, id) in [
+            ("winter-agenda", "agenda"),
             ("winter-antigravity", "antigravity"),
             ("winter-claude", "claude"),
             ("winter-copilot", "copilot"),

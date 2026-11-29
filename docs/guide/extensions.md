@@ -38,7 +38,7 @@ A tab an extension draws answers the keys it declares, listed with the rest on t
 
 ## Shipped with Winter
 
-Winter ships Copilot, [Docker](docker.md), and three AI quota extensions: `claude`, `antigravity`, and `zai`, each a status bar segment (see [the status bar](basics.md#the-status-bar)). Docker and the quotas run only while their tab or segment is shown.
+Winter ships Copilot, [Docker](docker.md), Agenda ([Calendar](calendar.md) and [GTD](gtd.md)), and three AI quota extensions: `claude`, `antigravity`, and `zai`, each a status bar segment (see [the status bar](basics.md#the-status-bar)). Docker and the quotas run only while their tab or segment is shown.
 
 ## Settings
 

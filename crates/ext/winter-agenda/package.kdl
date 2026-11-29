@@ -1,0 +1,20 @@
+// The agenda extension Winter ships: what it may reach beyond its own
+// directory, and its commands.
+package id="agenda" name="Agenda" {
+    description "A calendar of your events, a week to a year at a time, and GTD tasks, both kept in Markdown files."
+
+    permissions {
+        // The event and task files live under ~/Notes, where the
+        // `calendar` and `gtd` settings name.
+        write "~/Notes"
+    }
+
+    commands {
+        "agenda.calendar.open" title="Agenda: Calendar"
+        "agenda.calendar.edit_today" title="Agenda: Edit Today's Events"
+        "agenda.gtd.open" title="Agenda: GTD Tasks"
+        "agenda.gtd.open_inbox" title="Agenda: Open GTD Inbox"
+        "agenda.gtd.new_task" title="Agenda: New GTD Task"
+        "agenda.gtd.archive_done" title="Agenda: Archive Done GTD Tasks"
+    }
+}

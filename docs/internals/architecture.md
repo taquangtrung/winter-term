@@ -52,6 +52,7 @@ crates/ext       extensions shipped with Winter, on the sdk alone
 | `base` | `winter-theme` | The theme, theme files, and the syntax scopes they color. |
 | `sdk` | `winter-ext-api` | The API extensions are written against. |
 | `sdk` | `winter-ext-guest` | Builds an extension as a WebAssembly component. |
+| `ext` | `winter-agenda` | The Calendar and GTD views. |
 | `ext` | `winter-copilot` | GitHub Copilot. |
 | `ext` | `winter-docker` | The Docker view. |
 | `ext` | `winter-claude`, `winter-antigravity`, `winter-zai` | The AI quota segments. |

@@ -21,6 +21,8 @@ How to use Winter day to day, one page per tool. For what Winter is and how to i
 - [Todo](todo.md): the TODO comments across the project.
 - [System](system.md): the process, resource, and port monitors, and startup programs.
 - [Docker](docker.md): containers, images, volumes, and networks.
+- [Calendar](calendar.md): your events a week to a year at a time, with each day's agenda.
+- [GTD](gtd.md): tasks in Markdown files, sorted into Getting Things Done lists.
 - [Files](files.md): the file browser, and files as root, in containers, and over SSH.
 - [PDF](pdf.md): reading PDFs, with SyncTeX for LaTeX.
 - [Viewers](viewers.md): images, hex, the Markdown preview, and Open With.

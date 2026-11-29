@@ -132,6 +132,7 @@ assets = [
     ["target/release/winter", "usr/bin/winter", "755"],
     # The extensions Winter ships (`make extensions-release`), where it looks
     # for them from usr/bin.
+    ["../../../target/release/extensions/agenda/agenda.wasm", "usr/lib/winter/extensions/agenda/agenda.wasm", "644"],
     ["../../../target/release/extensions/antigravity/antigravity.wasm", "usr/lib/winter/extensions/antigravity/antigravity.wasm", "644"],
     ["../../../target/release/extensions/claude/claude.wasm", "usr/lib/winter/extensions/claude/claude.wasm", "644"],
     ["../../../target/release/extensions/copilot/copilot.wasm", "usr/lib/winter/extensions/copilot/copilot.wasm", "644"],

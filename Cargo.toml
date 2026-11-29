@@ -21,6 +21,7 @@ members = [
     "crates/libs/winter-spell",
     "crates/libs/winter-lsp",
     "crates/sdk/winter-ext-api",
+    "crates/ext/winter-agenda",
     "crates/ext/winter-antigravity",
     "crates/ext/winter-claude",
     "crates/ext/winter-copilot",
@@ -56,6 +57,9 @@ rust-version = "1.100"
 # to standard error by the app's logger.
 log = "0.4"
 anyhow = "1"
+# Dates for the agenda extension's calendar; the clock is the host's, since a
+# component cannot read the local time zone.
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 base64 = "0.22"
 # Each crate turns on the formats it decodes.
 image = { version = "0.25", default-features = false }

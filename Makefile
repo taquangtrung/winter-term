@@ -74,7 +74,7 @@ release package install: CRATE_FLAGS = $(if $(filter local,$(CRATES)),$(LOCAL_FL
 # built as a WebAssembly component and laid out beside the binary as
 # `extensions/<id>/<id>.wasm`, its package embedded, where Winter looks for
 # them (see `crates/app/winter-term/src/extensions/wasm.rs`).
-BUNDLED_EXTENSIONS := antigravity claude copilot docker zai
+BUNDLED_EXTENSIONS := agenda antigravity claude copilot docker zai
 WASM_TARGET := wasm32-wasip2
 
 # $(1): an extension's id; $(2): the profile directory it goes beside.

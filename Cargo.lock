@@ -7234,6 +7234,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "winter-agenda"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "winter-ext-api",
+ "winter-ext-guest",
+]
+
+[[package]]
 name = "winter-antigravity"
 version = "0.1.0"
 dependencies = [

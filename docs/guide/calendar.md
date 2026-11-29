@@ -1,0 +1,35 @@
+# Calendar
+
+Calendar (`Agenda: Calendar`) shows the events you keep in Markdown files, from a week to a year at a time, with the selected day's events and due tasks in the footer. It is part of Agenda, an extension Winter ships, with [GTD](gtd.md). `Agenda: Edit Today's Events` opens this year's file at today's heading, adding the heading if it is missing.
+
+| Key | Action |
+|---|---|
+| `h` / `l` | Previous, next day |
+| `k` / `j` | Previous, next week |
+| `H` / `L` | Previous, next span |
+| `t` | Today |
+| `w` / `2` / `m` | Show a week, 2 weeks, a month |
+| `3` / `6` / `y` | Show 3 months, 6 months, a year |
+
+The buttons in the header do the same. The page always fits the tab: when a day holds more events than its box has room for, it says how many more, and so does the footer.
+
+Events live in one file a year, `<year>.md`, with a `## ` heading a day and a `- ` line an event:
+
+```markdown
+## Monday, November 02, 2026
+- 09:00-09:30 Team standup
+- 14:00 Dentist
+- Pay rent
+```
+
+A heading may also be an ISO date (`## 2026-11-02`). A line with no time is an all-day event.
+
+Set the folder in the `agenda` block of `settings.kdl`. It must be under `~/Notes`, the only folder Agenda may reach:
+
+```kdl
+agenda {
+    calendar "~/Notes/Calendar"
+}
+```
+
+A [GTD task](gtd.md) with a due date shows in the footer on that day. The keys are rebound in the `agenda.calendar` block of `keybindings.kdl`.
