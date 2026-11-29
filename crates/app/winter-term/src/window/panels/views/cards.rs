@@ -82,7 +82,7 @@ pub(super) fn section_bar<'a, S: PanelView>(
     section_band(
         section_header(label),
         Some(count.to_string().into()),
-        false,
+        separated,
         separated,
     )
     .id(format!("section/{label}"))
