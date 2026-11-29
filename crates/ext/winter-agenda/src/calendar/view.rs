@@ -16,16 +16,18 @@ use super::store::CalendarStore;
 
 /// The calendar page's own look, in the theme's colors Winter hands it.
 /// The page is the pane's height whatever the span, never scrolling: the
-/// header and the footer keep their heights, and the span's grid shares
+/// header (its spans on a row of their own when the pane is too narrow for
+/// them beside the title) and the footer keep their heights, and the span's grid shares
 /// the rest evenly, every day of a week or a month the same size and every
 /// month of several the same size. What a day or the footer lists past its
 /// room is cut off, said by a count.
 const STYLE: &str = "<style>
 body { box-sizing: border-box; height: 100vh; overflow: hidden; display: flex;
   flex-direction: column; gap: 10px; }
-.head { flex: none; display: flex; align-items: center; gap: 6px; min-height: 30px; }
-.title { flex: 1; font-size: 1.25em; font-weight: 600; margin-left: 6px; white-space: nowrap;
-  overflow: hidden; }
+.head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  min-height: 30px; }
+.title { flex: 1 0 auto; font-size: 1.25em; font-weight: 600; margin-left: 6px;
+  white-space: nowrap; }
 .btn { padding: 3px 10px; border-radius: 6px; border: 1px solid var(--border); color: var(--fg); }
 .btn.arrow { padding: 3px 9px; color: var(--muted); }
 .spans { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--tint); }
@@ -46,7 +48,7 @@ body { box-sizing: border-box; height: 100vh; overflow: hidden; display: flex;
 .ev { flex: none; font-size: 0.8em; line-height: 1.35; padding: 1px 6px; border-radius: 4px;
   border-left: 2px solid var(--info); background: var(--bg); white-space: nowrap;
   overflow: hidden; }
-.ev .at { color: var(--muted); margin-right: 4px; }
+.ev .at { color: var(--muted); }
 .more { flex: none; font-size: 0.75em; color: var(--muted); padding-left: 6px; }
 .months { flex: 1 1 0; min-height: 0; display: grid; gap: 10px; }
 .mini { min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 8px;
@@ -71,7 +73,7 @@ body { box-sizing: border-box; height: 100vh; overflow: hidden; display: flex;
 .item { padding: 2px 0; white-space: nowrap; overflow: hidden; }
 .when { display: inline-block; min-width: 104px; color: var(--muted); }
 .task.done { color: var(--muted); text-decoration: line-through; }
-.prio { color: var(--warning); margin-right: 6px; }
+.prio { color: var(--warning); }
 .none { color: var(--muted); }
 </style>";
 
@@ -189,7 +191,7 @@ impl Span {
         match self {
             Self::Week => 12,
             Self::Weeks2 => 6,
-            Self::Month | Self::Months3 | Self::Months6 | Self::Year => 3,
+            Self::Month | Self::Months3 | Self::Months6 | Self::Year => 2,
         }
     }
 
@@ -381,7 +383,7 @@ impl CalendarView {
         let day = events.get(&iso(date));
         for event in day.into_iter().flatten().take(shown) {
             let at = match (&event.start_time, timed) {
-                (Some(start), true) => format!("<span class=\"at\">{}</span>", escape(start)),
+                (Some(start), true) => format!("<span class=\"at\">{}</span> ", escape(start)),
                 _ => String::new(),
             };
             let _ = write!(html, "<div class=\"ev\">{at}{}</div>", escape(&event.title));
@@ -579,7 +581,7 @@ fn agenda_item(html: &mut String, item: &AgendaItem) {
             let mark = if *checked { "☑" } else { "☐" };
             let priority = priority
                 .as_ref()
-                .map(|p| format!("<span class=\"prio\">#{}</span>", escape(p)))
+                .map(|p| format!("<span class=\"prio\">#{}</span> ", escape(p)))
                 .unwrap_or_default();
             let done = if *checked { " done" } else { "" };
             let _ = write!(
@@ -798,8 +800,8 @@ mod tests {
         fs::write(dir.join("2026.md"), format!("## 2026-03-18\n{events}")).expect("written");
         let page = spanning_in(dir.clone(), Span::Month).calendar_page();
         assert!(
-            page.contains("+7 more"),
-            "three of ten fit a day of a month"
+            page.contains("+8 more"),
+            "two of ten fit a day of a month"
         );
         assert!(page.contains("+3 more"), "seven of ten fit the footer");
         assert!(page.contains("10 events"));
