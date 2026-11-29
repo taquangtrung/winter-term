@@ -160,6 +160,9 @@ impl TextEditor {
                 "implementationProvider",
                 "implementation",
             ),
+            LSP_REFERENCES | LSP_PEEK_REFERENCES if self.port().is_none() => {
+                self.references_from_index()
+            }
             LSP_REFERENCES | LSP_PEEK_REFERENCES => {
                 let mut params = self.here_params();
                 params["context"] = json!({"includeDeclaration": name == LSP_REFERENCES});
@@ -657,6 +660,28 @@ impl TextEditor {
             [only] => self.go_to(only.clone(), true),
             _ => self.pick_place("definitions", places),
         }
+    }
+
+    /// Where the name at the cursor is written across the project, by name,
+    /// for a file no language server serves: listed to pick from.
+    fn references_from_index(&mut self) -> EditorOutcome {
+        let found = self.name_here().map_or_else(Vec::new, |name| {
+            let folder = self.path.parent().unwrap_or(Path::new("."));
+            Index::of(&winter_base::project::root(folder)).mentions(&name)
+        });
+        if found.is_empty() {
+            self.notice = Some(TextNotice::NoReferences);
+            return EditorOutcome::Consumed;
+        }
+        let places = found
+            .into_iter()
+            .map(|at| OpenTarget {
+                column: Some(at.column),
+                line: Some(at.line),
+                path: at.path,
+            })
+            .collect();
+        self.pick_place("references", places)
     }
 
     /// The name the cursor is on or just after: its letters, digits, and

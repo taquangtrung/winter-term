@@ -28,9 +28,28 @@ const LARGEST_FILE: u64 = 1024 * 1024;
 /// of the kind shown.
 const KIND_PREFIX: &str = "entity.name.";
 
+/// The kind every definition in a file of these extensions is, where its
+/// grammar's scope would mislead: a BibTeX key is scoped as a type.
+const KINDS_BY_EXTENSION: [(&str, &str); 1] = [("bib", "entry")];
+
+/// The most places a name's mentions list, so a common one fills no
+/// picker.
+const MENTION_LIMIT: usize = 500;
+
 // ========================================================================
 // Data Structures
 // ========================================================================
+
+/// One place a name is written: where, as a mention of it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Mention {
+    /// Its char column, from 1.
+    pub column: usize,
+    /// Its line, from 1.
+    pub line: usize,
+    /// The file it is in.
+    pub path: PathBuf,
+}
 
 /// What a file defines, and when it was changed as read.
 type Read = (SystemTime, Arc<Vec<DefinedName>>);
@@ -110,6 +129,32 @@ impl Index {
             .collect()
     }
 
+    /// Where `name` is written as a whole word across the project, at most
+    /// [`MENTION_LIMIT`] places: every use, by name rather than by meaning,
+    /// as a search finds them.
+    pub fn mentions(&self, name: &str) -> Vec<Mention> {
+        let mut found = Vec::new();
+        for relative in project::files_naming(&self.root, name) {
+            let path = self.root.join(&relative);
+            let Ok(text) = fs::read_to_string(&path) else {
+                continue;
+            };
+            for (line, row) in text.lines().enumerate() {
+                for column in word_columns(row, name) {
+                    if found.len() == MENTION_LIMIT {
+                        return found;
+                    }
+                    found.push(Mention {
+                        column: column + 1,
+                        line: line + 1,
+                        path: path.clone(),
+                    });
+                }
+            }
+        }
+        found
+    }
+
     /// What the file at `relative` defines, read again only once changed.
     fn symbols_of(&self, relative: &str) -> Vec<Symbol> {
         let path = self.root.join(relative);
@@ -136,14 +181,22 @@ impl Index {
                 .insert(relative.to_string(), (changed, Arc::clone(&names)));
             names
         });
+        let file_kind = path.extension().and_then(|extension| {
+            KINDS_BY_EXTENSION
+                .iter()
+                .find(|(known, _)| extension == *known)
+                .map(|(_, kind)| *kind)
+        });
         names
             .iter()
             .map(|defined| Symbol {
                 column: defined.column + 1,
-                kind: defined
-                    .kind
-                    .strip_prefix(KIND_PREFIX)
-                    .unwrap_or(defined.kind),
+                kind: file_kind.unwrap_or_else(|| {
+                    defined
+                        .kind
+                        .strip_prefix(KIND_PREFIX)
+                        .unwrap_or(defined.kind)
+                }),
                 line: defined.line + 1,
                 name: defined.name.clone(),
                 path: path.clone(),
@@ -161,6 +214,20 @@ impl Index {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// The char columns, from 0, where `name` stands as a whole word in `row`:
+/// no letter, digit, or underscore on either side.
+fn word_columns(row: &str, name: &str) -> Vec<usize> {
+    let named = |c: char| c.is_alphanumeric() || c == '_';
+    row.match_indices(name)
+        .filter(|(at, _)| {
+            let before = row[..*at].chars().next_back();
+            let after = row[at + name.len()..].chars().next();
+            !before.is_some_and(named) && !after.is_some_and(named)
+        })
+        .map(|(at, _)| row[..at].chars().count())
+        .collect()
+}
 
 /// What the file at `path` defines; nothing for one that is not text, or
 /// in no language with a grammar.
@@ -201,6 +268,16 @@ mod tests {
     }
 
     #[test]
+    fn test_a_name_s_mentions_are_its_whole_words_only() {
+        assert_eq!(word_columns("parse(parser, é parse)", "parse"), [0, 16]);
+        let dir = project("mentions", &[("a.rs", "fn parse() {}\nlet x = parse();\n")]);
+        let found = Index::of(&dir).mentions("parse");
+        let places: Vec<(usize, usize)> = found.iter().map(|at| (at.line, at.column)).collect();
+        assert_eq!(places, [(1, 4), (2, 9)]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn test_a_name_is_found_where_it_is_defined_not_where_it_is_used() {
         let dir = project(
             "defining",
@@ -208,6 +285,7 @@ mod tests {
                 ("src/a.rs", "pub fn parse() {}\n"),
                 ("src/b.rs", "fn other() {\n    parse();\n}\n"),
                 ("notes.md", "# Parse\n"),
+                ("refs.bib", "@article{parse-2020,}\n"),
             ],
         );
         let index = Index::of(&dir);
@@ -225,6 +303,8 @@ mod tests {
             names.contains(&"other") && names.contains(&"parse"),
             "{names:?}"
         );
+        let entry = all.iter().find(|symbol| symbol.name == "parse-2020");
+        assert_eq!(entry.map(|symbol| symbol.kind), Some("entry"));
         let _ = fs::remove_dir_all(&dir);
     }
 }

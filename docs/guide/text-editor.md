@@ -102,7 +102,7 @@ While a server serves the file:
 
 | Key | Action |
 |---|---|
-| `M-.`, `F12`, or `gd` | Go to the definition |
+| `M-.` or `F12` | Go to the definition |
 | `M-<left>` / `M-<right>` | Back, forward over jumps |
 | `C-c C-/` or `gr` | List the references |
 | `M-F12` / `S-M-F12` | Peek at the definition, the references, in a card |
@@ -114,7 +114,7 @@ While a server serves the file:
 | `C-S-M-i` | Format the file |
 | `S-M-n` / `S-M-p`, or `]d` / `[d` | Next, previous problem |
 
-With no server, `M-.` still goes to a definition: it looks the name up among what the project's files define, by name, and lists them when there are several. `C-M-o` picks from all of them (see [Pickers](pickers.md)).
+With no server, `M-.` still goes to a definition: it looks the name up among what the project's files define, by name, and lists them when there are several. `C-M-o` picks from all of them (see [Pickers](pickers.md)). `LSP: Find References` lists every place the name is written.
 
 `editor-format-on-save #true` formats on every save. Problems are underlined and marked in the gutter; the status bar counts them. `Editor: Toggle Inlay Hints` hides or shows the dim type and parameter hints.
 

@@ -261,7 +261,7 @@ commands {
     open_under_cursor "M-."
     // In the text editor, the definition of the name under the cursor: its
     // language server's answer, else what the project's files define.
-    lsp_definition "M-." when="editor && normal"
+    lsp_definition "M-." "F12" when="editor && normal"
     open_with "C-M-S-e"
 
     // Keyboard macros.

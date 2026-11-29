@@ -41,9 +41,10 @@ const OPEN_BESIDE: ActionId = ActionId("open_beside");
 
 /// Each kind of definition's icon, by the kind the index names; any other
 /// kind takes [`OTHER_ICON`].
-const KIND_ICONS: [(&str, &str); 12] = [
+const KIND_ICONS: [(&str, &str); 13] = [
     ("class", "symbol-class"),
     ("constant", "symbol-constant"),
+    ("entry", "symbol-key"),
     ("enum", "symbol-enum"),
     ("function", "symbol-method"),
     ("interface", "symbol-interface"),

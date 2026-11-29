@@ -496,16 +496,22 @@ mod tests {
     }
 
     #[test]
-    fn test_m_dot_goes_to_a_definition_only_in_the_text_editor_s_normal_mode() {
+    fn test_m_dot_and_f12_go_to_a_definition_only_in_the_text_editor_s_normal_mode() {
         let map = WhenMap::new(default_when_bindings(), Vec::new());
-        let key = parse_chord_sequence("M-.").expect("a chord")[0];
-        let found = |focus: &str, mode: &str| {
-            map.lookup(&key, &context(focus, mode))
-                .map(|binding| binding.command.clone())
-        };
-        assert_eq!(found("editor", "normal").as_deref(), Some("lsp_definition"));
-        assert_eq!(found("editor", "insert"), None);
-        assert_eq!(found("terminal", "insert"), None, "the window's open_under_cursor");
+        for spec in ["M-.", "F12"] {
+            let key = parse_chord_sequence(spec).expect("a chord")[0];
+            let found = |focus: &str, mode: &str| {
+                map.lookup(&key, &context(focus, mode))
+                    .map(|binding| binding.command.clone())
+            };
+            assert_eq!(
+                found("editor", "normal").as_deref(),
+                Some("lsp_definition"),
+                "{spec}"
+            );
+            assert_eq!(found("editor", "insert"), None, "{spec}");
+            assert_eq!(found("terminal", "insert"), None, "{spec} elsewhere");
+        }
     }
 
     #[test]
