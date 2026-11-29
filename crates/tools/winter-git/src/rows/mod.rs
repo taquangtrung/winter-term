@@ -1251,7 +1251,7 @@ fn commit_rows_decorated(
         spans.push(Span::plain(subject));
     }
     spans.push(Span::new(
-        Style::Dim,
+        Style::Detail,
         format!("{}{}", " ".repeat(padding), right_text),
     ));
 

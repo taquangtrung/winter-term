@@ -200,7 +200,7 @@ pub fn entry_row(
             });
         }
         spans.push(Span::new(
-            Style::Dim,
+            Style::Detail,
             format!("{}{}", " ".repeat(gap), trailing),
         ));
     }

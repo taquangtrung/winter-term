@@ -1,7 +1,7 @@
 //! Painting an editor's styled rows into a cell grid: each span's semantic
 //! style resolved against the theme, rows folded or clipped to the pane.
 
-use crate::render::{PAGE_DIM_MIX, SCOPE_RULES, Theme, ThemeRgb};
+use crate::render::{PAGE_DETAIL_MIX, PAGE_DIM_MIX, SCOPE_RULES, Theme, ThemeRgb};
 use unicode_width::UnicodeWidthChar;
 use winter_emulator::{Color, Grid, RgbColor, Style, UnderlineStyle};
 use winter_model::paint::{
@@ -408,6 +408,10 @@ pub(in crate::window) fn span_style(style: paint::Style, theme: &Theme) -> Style
             bold: true,
             foreground: theme_rgb(theme.ansi[diagnostic_ansi(level)]),
             underline: UnderlineStyle::Single,
+            ..Style::default()
+        },
+        paint::Style::Detail => Style {
+            foreground: mix_rgb(theme.foreground, theme.background, PAGE_DETAIL_MIX),
             ..Style::default()
         },
         paint::Style::Dim => Style {

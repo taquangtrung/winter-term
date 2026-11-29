@@ -10,7 +10,7 @@ mod theme;
 mod theme_file;
 
 pub use syntax::{SCOPE_COUNT, SCOPE_RULES, ScopeRule, SyntaxColors};
-pub use theme::{GitColors, PAGE_DIM_MIX, Rgb, Theme};
+pub use theme::{GitColors, PAGE_DETAIL_MIX, PAGE_DIM_MIX, Rgb, Theme};
 pub use theme_file::{
     ColorOverrides, KdlColors, SCALAR_COLORS, ScalarColor, kdl_string, parse_theme_file, theme_kdl,
 };

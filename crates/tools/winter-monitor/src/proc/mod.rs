@@ -1159,7 +1159,7 @@ impl ProcEditor {
         for column in self.columns() {
             let width = Some(column.width);
             cells.push(match column.label {
-                PID_LABEL => cell(text(process.pid.to_string()).muted(), width, true),
+                PID_LABEL => cell(text(process.pid.to_string()), width, true),
                 NAME_LABEL => cell(
                     text(prefix.clone()).muted().then(name.clone()),
                     width,
@@ -1180,11 +1180,7 @@ impl ProcEditor {
                     false,
                 )
                 .tooltip(state_name(process.state)),
-                _ => cell(
-                    text(process.user.as_deref().unwrap_or("-")).muted(),
-                    width,
-                    false,
-                ),
+                _ => cell(text(process.user.as_deref().unwrap_or("-")), width, false),
             });
         }
         // A command that only repeats the name (a kernel thread's) says

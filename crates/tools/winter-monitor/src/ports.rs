@@ -621,7 +621,7 @@ impl PortsEditor {
         };
         let line = table_row(vec![
             cell(
-                text(protocol_name(socket.protocol)).muted(),
+                text(protocol_name(socket.protocol)),
                 Some(PROTO_WIDTH),
                 false,
             ),
@@ -633,13 +633,13 @@ impl PortsEditor {
             )
             .tooltip(socket.local.clone()),
             cell(
-                text(fit(socket.remote.as_deref().unwrap_or(""), ADDRESS_WIDTH)).muted(),
+                text(fit(socket.remote.as_deref().unwrap_or(""), ADDRESS_WIDTH)),
                 Some(ADDRESS_WIDTH),
                 false,
             ),
             cell(state, Some(STATE_WIDTH), false),
             cell(
-                text(socket.pid.map_or_else(String::new, |pid| pid.to_string())).muted(),
+                text(socket.pid.map_or_else(String::new, |pid| pid.to_string())),
                 Some(PID_WIDTH),
                 true,
             ),

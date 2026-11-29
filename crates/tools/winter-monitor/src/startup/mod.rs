@@ -419,14 +419,10 @@ impl StartupEditor {
         };
         let line = table_row(vec![
             cell(state, Some(STATE_WIDTH), false),
-            cell(text(kind_name(entry.kind)).muted(), Some(KIND_WIDTH), false),
-            cell(
-                text(scope_name(entry.scope)).muted(),
-                Some(SCOPE_WIDTH),
-                false,
-            ),
+            cell(text(kind_name(entry.kind)), Some(KIND_WIDTH), false),
+            cell(text(scope_name(entry.scope)), Some(SCOPE_WIDTH), false),
             cell(text(fit(&entry.name, NAME_WIDTH)), Some(NAME_WIDTH), false),
-            cell(text(entry.command.as_str()).muted(), None, false),
+            cell(text(entry.command.as_str()), None, false),
         ])
         .on_pointer_press(move |editor: &mut Self, _| {
             editor.list.view_mut().release();

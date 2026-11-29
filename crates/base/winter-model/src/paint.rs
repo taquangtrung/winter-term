@@ -359,6 +359,10 @@ pub enum Style {
     /// A cursor besides the one the window draws, one of several editing
     /// at once: the cell under it in the text's colors reversed.
     Cursor,
+    /// A detail column the user turned on (a file's size, mode, and date, a
+    /// commit's author and age): readable, a step behind the names beside it.
+    /// Never [`Style::Dim`], which is for hints and inactive text.
+    Detail,
     /// Where a program reported a problem, in the hue of how bad it said
     /// the problem was.
     Diagnostic(DiagnosticLevel),

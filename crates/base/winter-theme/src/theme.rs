@@ -19,6 +19,11 @@ use crate::theme_file::{DARK_THEME_KDL, LIGHT_THEME_KDL, builtin_theme};
 /// the foreground toward the background.
 pub const PAGE_DIM_MIX: f32 = 0.45;
 
+/// How far a detail column the user turned on (a file's size, mode, and
+/// date, a commit's author and age) is blended from the foreground toward
+/// the background: easy to read, a step behind the names beside it.
+pub const PAGE_DETAIL_MIX: f32 = 0.2;
+
 const BAND_SHADE_DARK: f32 = 0.2;
 const BAND_SHADE_LIGHT: f32 = 0.08;
 
