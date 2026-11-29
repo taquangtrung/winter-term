@@ -1134,12 +1134,13 @@ pub(crate) fn window_commands(keymap: &Keymap) -> Vec<crate::editors::keys::Wind
 
 /// The command palette: every built-in command, then the extensions',
 /// each under its title with the chord that runs it in `context` at its
-/// right, matched on the title alone, ranked by use. No row has an icon:
+/// right, matched on the title and the chord (`C-S-n` finds what it runs),
+/// ranked by use. No row has an icon:
 /// a title's category (`Terminal:`, `Git:`) already says what it acts on.
 fn command_listing(keymap: &Keymap, when_keys: &WhenMap, context: &KeyContext) -> Listing {
     let mut listing = Listing::new(COMMANDS_PICKER, COMMANDS_TITLE)
         .placeholder("Command name")
-        .match_on(MatchOn::LABEL)
+        .match_on(MatchOn::LABEL | MatchOn::HINT)
         .ranks_recent()
         .preview(PreviewKind::None);
     for builtin in BUILTIN {

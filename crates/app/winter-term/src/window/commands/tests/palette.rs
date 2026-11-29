@@ -28,16 +28,13 @@ fn test_the_palette_lists_every_command_with_its_chord() {
 }
 
 #[test]
-fn test_a_query_matches_a_commands_title_never_its_chord() {
+fn test_a_query_finds_a_command_by_its_chord_too() {
     let mut app = palette();
     app.press_in_picker("C - S - n");
     let view = app.parts.picker().expect("open").view();
-    assert!(
-        view.rows
-            .iter()
-            .all(|row| !row.row.hint.contains("C-S-n") || row.row.label.contains('-')),
-        "no row matched only by its chord"
-    );
+    let first = view.rows.first().expect("a row");
+    assert_eq!(first.row.hint, "C-S-n", "{}", first.row.label);
+    assert_eq!(first.row.label, "Tab: New Terminal");
 }
 
 #[test]

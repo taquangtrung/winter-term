@@ -38,6 +38,8 @@ The query is words separated by spaces, matched in any order: `pick rs` finds `s
 | `C-S-o` | The file's outline (see [Text editor](text-editor.md#outline)) |
 | `C-M-o` | The functions, types, and sections the project defines |
 
+The **command palette** (`M-x`) finds a command by its name or by its key: typing `C-S-n` lists what that key runs.
+
 A **project** is the nearest folder at or above the tab's directory that holds a `.winter` folder or a git repository. Its files are the ones git lists, minus ignored ones.
 
 **Project search** (`C-M-g`) runs ripgrep once you pause on two or more characters.
