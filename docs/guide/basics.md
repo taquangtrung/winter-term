@@ -80,6 +80,8 @@ The status bar runs along the bottom of the window:
 
 The AI quotas come from extensions Winter ships: Claude Code, Antigravity, and Z.ai usage, each read the way its own tools read it. Click one to refresh it. Z.ai needs a key: `Z.ai: Set API Key` stores it in the system's secret store. A provider that cannot be reached is hidden. In `status-bar { segments … }` they are `claude.quota`, `antigravity.quota`, and `zai.quota`.
 
+Name `agents` among the segments for a summary of the agents in your terminals: each kind of agent by its icon, with how many work and how many wait for you (`2 working, 1 waiting`); pointing at it names them. It shows only while an agent runs; click it to open [Sidebar: Sessions](agents.md#the-sessions-sidebar).
+
 ## Notifications
 
 - A confirmation shows in the status bar for three seconds.

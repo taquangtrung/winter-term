@@ -272,7 +272,7 @@ impl App {
     /// The first of `programs`, a terminal's foreground program and what it
     /// started under it, nearest first, that is an agent `settings.kdl`
     /// offers: the agent a `make dev` runs under `make` and `cargo`.
-    pub(super) fn agent_kind_in(&self, programs: &[String]) -> Option<&AgentKind> {
+    pub(in crate::window) fn agent_kind_in(&self, programs: &[String]) -> Option<&AgentKind> {
         programs
             .iter()
             .find_map(|program| self.agent_kind_of_program(program))

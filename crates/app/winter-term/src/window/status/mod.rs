@@ -9,7 +9,7 @@
 mod view;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -26,8 +26,10 @@ use winter_model::editor::EditorStatus;
 use winter_model::layout::TabId;
 use winter_model::modal::EditMode;
 use winter_model::mode::Mode;
+use winter_model::paint::IconKind;
 use winter_terminal::session::Host;
 
+use crate::control::AgentState;
 use crate::window::App;
 
 // ========================================================================
@@ -44,6 +46,14 @@ const CONTAINER_HOST_ICON: char = '\u{f0868}';
 
 /// The icon drawn before the project's name: the project symbol icon.
 const PROJECT_ICON: &str = "symbols/project";
+
+/// The agents segment's icon, what it calls an agent of no kind it knows,
+/// and its words.
+const AGENTS_ICON: &str = "symbols/hubot";
+const UNKNOWN_AGENT: &str = "agent";
+const WORKING: &str = "working";
+const WAITING: &str = "waiting";
+const AGENTS_CLICK_NOTE: &str = "Click to show them in Sidebar: Sessions";
 
 /// What stands before the branch: the codicon `git-branch`.
 const BRANCH_GLYPH: char = '\u{ea68}';
@@ -101,6 +111,18 @@ struct SegmentSources<'a> {
     extension_icons: &'a HashMap<&'static str, Arc<[u8]>>,
     /// What each extension segment shows, by its full id.
     extensions: &'a HashMap<&'static str, Status>,
+    /// How the agents stand, when the agents segment is named.
+    agents: Option<AgentSummary>,
+}
+
+/// How the agents in the window's terminals stand, for the agents segment:
+/// how many work and how many wait for you, and the same by kind.
+#[derive(Debug, Default, Eq, PartialEq)]
+pub(in crate::window) struct AgentSummary {
+    /// Working and waiting, by the kind `settings.kdl` names.
+    by_kind: BTreeMap<String, (usize, usize)>,
+    waiting: usize,
+    working: usize,
 }
 
 /// What the focused editor gives the status bar: the glyph for its kind, and
@@ -255,6 +277,7 @@ impl App {
             StatusSegment::progress().with_details(self.config.status_bar.progress_details);
         line = line.with_after_primary(progress);
         let sources = SegmentSources {
+            agents: self.named_agent_summary(),
             editor,
             extension_icons: self.host.extensions.segment_icons(),
             extensions: self.host.extensions.segments(),
@@ -268,7 +291,16 @@ impl App {
         // named, for their tooltips.
         for (index, (kind, segment)) in segments.into_iter().enumerate() {
             line = line.with_segment(match SEGMENT_IDS.get(index) {
-                Some(id) if matches!(kind, StatusSegmentKind::Extension(_)) => segment.with_id(id),
+                // An extension's segment is told of a click, and the
+                // agents segment opens the Sessions sidebar.
+                Some(id)
+                    if matches!(
+                        kind,
+                        StatusSegmentKind::Extension(_) | StatusSegmentKind::Agents
+                    ) =>
+                {
+                    segment.with_id(id)
+                }
                 Some(id) => segment.with_name(id),
                 None => segment,
             });
@@ -334,15 +366,59 @@ impl App {
             StatusSegmentKind::Extension(id) => {
                 self.host.extensions.segment_tip(id).map(str::to_owned)
             }
+            StatusSegmentKind::Agents => Some(self.agent_summary().tooltip()),
         }
     }
 
     /// Tell the extension whose segment is segment `idx` of the status bar's
     /// right side that it was clicked.
     pub(in crate::window) fn click_status_segment(&mut self, idx: usize) {
-        if let Some((StatusSegmentKind::Extension(id), _)) = self.status_segment_at(idx) {
-            self.click_extension_segment(id);
+        match self.status_segment_at(idx) {
+            Some((StatusSegmentKind::Extension(id), _)) => self.click_extension_segment(id),
+            Some((StatusSegmentKind::Agents, _)) => {
+                self.open_sidebar_view(winter_model::layout::SidebarKind::Sessions);
+            }
+            Some((StatusSegmentKind::Editor, _)) | None => {}
         }
+    }
+
+    /// How the agents stand, when `settings.kdl` names the agents segment:
+    /// counted only then, as the bar is built every frame.
+    fn named_agent_summary(&self) -> Option<AgentSummary> {
+        let named = self
+            .config
+            .status_bar
+            .segments
+            .contains(&StatusSegmentKind::Agents);
+        named.then(|| self.agent_summary())
+    }
+
+    /// How the agents in the window's terminals stand: each working or
+    /// waiting, by the kind its programs say it is.
+    pub(in crate::window) fn agent_summary(&self) -> AgentSummary {
+        let mut summary = AgentSummary::default();
+        for (tab, terminal) in self.open_tabs.terminals() {
+            let working = match self.tabs.agents.of(*tab) {
+                Some(AgentState::Working) => true,
+                Some(AgentState::Waiting) => false,
+                Some(AgentState::Stopped) | None => continue,
+            };
+            let kind = self
+                .agent_kind_in(&terminal.title_facts().programs)
+                .map_or_else(|| UNKNOWN_AGENT.to_string(), |kind| kind.name.clone());
+            let counts = summary.by_kind.entry(kind).or_default();
+            match working {
+                true => {
+                    counts.0 += 1;
+                    summary.working += 1;
+                }
+                false => {
+                    counts.1 += 1;
+                    summary.waiting += 1;
+                }
+            }
+        }
+        summary
     }
 
     /// Segment `idx` of the status bar's right side, as the bar numbers them
@@ -356,6 +432,7 @@ impl App {
             status: slot.page.status(),
         });
         let sources = SegmentSources {
+            agents: self.named_agent_summary(),
             editor,
             extension_icons: self.host.extensions.segment_icons(),
             extensions: self.host.extensions.segments(),
@@ -367,6 +444,41 @@ impl App {
         )
         .into_iter()
         .nth(idx)
+    }
+}
+
+// ========================================================================
+// AgentSummary
+// ========================================================================
+
+impl AgentSummary {
+    /// Each kind of agent with what its part of the segment says: how many
+    /// of it work and how many wait, a count of none left out (`2 working,
+    /// 1 waiting`). Empty while no agent runs.
+    fn kinds(&self) -> Vec<(&str, String)> {
+        self.by_kind
+            .iter()
+            .map(|(kind, (working, waiting))| {
+                let counts = [(*working, WORKING), (*waiting, WAITING)]
+                    .into_iter()
+                    .filter(|(count, _)| *count > 0)
+                    .map(|(count, words)| format!("{count} {words}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                (kind.as_str(), counts)
+            })
+            .collect()
+    }
+
+    /// What its segment says on hover: each kind by name with its counts,
+    /// a line each, and what a click does.
+    fn tooltip(&self) -> String {
+        self.kinds()
+            .into_iter()
+            .map(|(kind, counts)| format!("{kind}: {counts}"))
+            .chain([AGENTS_CLICK_NOTE.to_string()])
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 }
 
@@ -479,6 +591,7 @@ fn segments_of(
                 .map_or(0, |at| (priority.len() - at) as u32);
             let segments = match kind {
                 StatusSegmentKind::Editor => editor_segments(sources),
+                StatusSegmentKind::Agents => agents_segment(sources),
                 StatusSegmentKind::Extension(id) => extension_segment(sources, id),
             };
             segments
@@ -500,6 +613,32 @@ fn editor_segments(sources: &SegmentSources) -> Vec<StatusSegment> {
         .segments
         .iter()
         .map(|text| StatusSegment::new(segment_text(&widened(text))))
+        .collect()
+}
+
+/// The agents segment: a part for each kind of agent, its own icon (or an
+/// agent's, for a kind with none bundled) then how many of it work and
+/// wait; nothing while no agent runs.
+fn agents_segment(sources: &SegmentSources) -> Vec<StatusSegment> {
+    let Some(summary) = &sources.agents else {
+        return Vec::new();
+    };
+    summary
+        .kinds()
+        .into_iter()
+        .map(|(kind, counts)| {
+            let icon = match crate::icons::has_program_icon(kind) {
+                true => crate::icons::name_for(&IconKind::Program {
+                    name: kind.to_string(),
+                }),
+                false => None,
+            };
+            let icon = icon.as_deref().unwrap_or(AGENTS_ICON);
+            with_icon(
+                StatusSegment::new(segment_text(&counts)),
+                crate::icons::named_svg(icon),
+            )
+        })
         .collect()
 }
 
@@ -647,6 +786,34 @@ fn resolve_git_branch(dot_git: &Path, repo_root: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_the_agents_segment_counts_each_kind_and_names_them_on_hover() {
+        let mut summary = AgentSummary::default();
+        assert!(summary.kinds().is_empty(), "no agent runs: no segment");
+        summary.by_kind.insert("claude".to_string(), (2, 1));
+        summary.by_kind.insert("codex".to_string(), (0, 1));
+        assert_eq!(
+            summary.kinds(),
+            [
+                ("claude", "2 working, 1 waiting".to_string()),
+                ("codex", "1 waiting".to_string())
+            ],
+            "a count of none left out"
+        );
+        assert_eq!(
+            summary.tooltip(),
+            format!("claude: 2 working, 1 waiting\ncodex: 1 waiting\n{AGENTS_CLICK_NOTE}")
+        );
+        assert_eq!(
+            StatusSegmentKind::from_name("agents"),
+            Some(StatusSegmentKind::Agents)
+        );
+        assert!(
+            !StatusSegmentKind::ALL.contains(&StatusSegmentKind::Agents),
+            "only when named"
+        );
+    }
 
     #[test]
     fn test_the_project_icon_is_one_the_icon_set_has() {
@@ -799,6 +966,7 @@ mod tests {
         let extensions = HashMap::from([("probe.said", Status::new("said"))]);
         let icons = HashMap::new();
         let sources = SegmentSources {
+            agents: None,
             editor: Some(FocusedEditor {
                 status: EditorStatus {
                     mode: None,
@@ -859,6 +1027,7 @@ mod tests {
         let icon: Arc<[u8]> = Arc::from(&b"<svg/>"[..]);
         let icons = HashMap::from([("probe.quiet", icon)]);
         let sources = SegmentSources {
+            agents: None,
             editor: None,
             extension_icons: &icons,
             extensions: &extensions,

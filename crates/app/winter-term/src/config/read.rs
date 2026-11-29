@@ -509,6 +509,7 @@ pub(super) fn unknown_segment_warning(names: &[String]) -> Option<String> {
     let first = names.first()?;
     let known: Vec<&str> = StatusSegmentKind::defaults()
         .into_iter()
+        .chain([StatusSegmentKind::Agents])
         .map(StatusSegmentKind::name)
         .collect();
     Some(format!(

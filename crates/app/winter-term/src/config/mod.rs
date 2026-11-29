@@ -187,6 +187,9 @@ pub enum StatusSegmentKind {
     /// What the editor that has the keyboard says about where its keys stand
     /// (`12:5`, `340 lines`), then its icon.
     Editor,
+    /// How many agents work and how many wait for you, by kind on hover;
+    /// shown only when named, and only while an agent runs.
+    Agents,
     /// What an extension's segment, by its full id, was last told to show.
     Extension(&'static str),
 }
@@ -195,6 +198,10 @@ impl StatusSegmentKind {
     /// Every built-in segment, in the order the right side shows them when
     /// `settings.kdl` names none.
     pub const ALL: [Self; 1] = [Self::Editor];
+
+    /// Every built-in segment `settings.kdl` may name: those shown by
+    /// default, and those shown only when named.
+    pub const NAMED: [Self; 2] = [Self::Editor, Self::Agents];
 
     /// Every segment, in the order the right side shows them when
     /// `settings.kdl` names none: the extensions', then the built-in ones.
@@ -211,6 +218,7 @@ impl StatusSegmentKind {
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "tool" => Some(Self::Editor),
+            "agents" => Some(Self::Agents),
             other => crate::extensions::segment(other).map(Self::Extension),
         }
     }
@@ -219,6 +227,7 @@ impl StatusSegmentKind {
     pub fn name(self) -> &'static str {
         match self {
             Self::Editor => "tool",
+            Self::Agents => "agents",
             Self::Extension(id) => id,
         }
     }
