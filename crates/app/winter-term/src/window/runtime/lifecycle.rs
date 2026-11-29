@@ -213,6 +213,7 @@ impl App {
                 ),
                 exit: ExitState::default(),
                 geometry_save_due: None,
+                seen_panes: Vec::new(),
                 seen_programs: HashMap::new(),
                 last_frame_at: None,
                 strays: Vec::new(),

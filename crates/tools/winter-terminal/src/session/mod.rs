@@ -148,6 +148,10 @@ pub struct TitleFacts {
     /// `make`, `cargo`, then the agent a `make dev` runs. Empty while the
     /// shell is in the foreground.
     pub programs: Vec<String>,
+    /// What each shell Claude Code started among them runs: those it keeps
+    /// running in the background, and while it works, the one it runs now.
+    /// Linux and macOS only.
+    pub shells: Vec<String>,
 }
 
 /// When a terminal's program last printed, as [`Terminal::drain_output`]
@@ -1457,9 +1461,7 @@ impl Terminal {
     pub fn foreground_programs(&self) -> Vec<String> {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
-            self.foreground_leader()
-                .map(process::programs_under)
-                .unwrap_or_default()
+            self.foreground_processes().programs
         }
         #[cfg(target_os = "windows")]
         {
@@ -1474,6 +1476,24 @@ impl Terminal {
         #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
         {
             Vec::new()
+        }
+    }
+
+    /// What runs in this terminal's foreground: its programs, nearest first,
+    /// and the commands Claude Code's shells among them run.
+    fn foreground_processes(&self) -> process::Under {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            self.foreground_leader()
+                .map(process::read_under)
+                .unwrap_or_default()
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        {
+            process::Under {
+                programs: self.foreground_programs(),
+                shells: Vec::new(),
+            }
         }
     }
 
@@ -1528,12 +1548,13 @@ impl Terminal {
             facts.cwd = self.combined.cwd().or(facts.cwd);
             return facts;
         }
-        let programs = self.foreground_programs();
+        let under = self.foreground_processes();
         let facts = TitleFacts {
             cwd: self.cwd(),
             host: self.host(),
-            program: programs.first().cloned(),
-            programs,
+            program: under.programs.first().cloned(),
+            programs: under.programs,
+            shells: under.shells,
         };
         *self.title_facts.borrow_mut() = Some(ReadFacts {
             facts: facts.clone(),

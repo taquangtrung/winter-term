@@ -1,7 +1,9 @@
 //! The programs in a terminal's foreground, read from the system: the one
 //! the shell handed the terminal to, and what that started under it,
 //! nearest first, so an agent run as `make dev` (`make`, `cargo`, then the
-//! agent) is found under the programs it runs through. Linux reads `/proc`,
+//! agent) is found under the programs it runs through. The same walk finds
+//! the shells Claude Code started to run commands in, by the snapshot of the
+//! user's shell each sources first, and what each runs. Linux reads `/proc`,
 //! macOS asks `libproc` and `sysctl`, and Windows takes one snapshot of its
 //! processes for each walk.
 
@@ -17,19 +19,76 @@ use super::program::program_name;
 /// spawning hundreds costs little.
 const MAX_PROGRAMS: usize = 32;
 
+/// What marks a shell Claude Code started to run a command in: the snapshot
+/// of the user's shell its script sources first.
+const CLAUDE_SHELL_MARK: &str = "/.claude/shell-snapshots/";
+
+/// What leads the command in such a shell's script, which it then hands to
+/// `eval` as one quoted word: `… && eval 'npm run dev' && pwd -P …`.
+const EVAL_MARK: &str = " && eval ";
+
+/// What a shell of Claude Code's is said to run when its command cannot be
+/// read out of its script.
+const UNREAD_COMMAND: &str = "a command";
+
+// ========================================================================
+// Data Structures
+// ========================================================================
+
+/// What runs under a terminal's foreground program.
+#[derive(Debug, Default)]
+pub(super) struct Under {
+    /// The programs, nearest first, by name.
+    pub(super) programs: Vec<String>,
+    /// What each shell Claude Code started among them runs.
+    pub(super) shells: Vec<String>,
+}
+
 // ========================================================================
 // Functions
 // ========================================================================
 
-/// The programs from `leader` down, nearest first: `leader`, then what it
-/// started, breadth first, each by name ([`program_name`] where the command
-/// line is known), up to [`MAX_PROGRAMS`].
+/// What runs from `leader` down: its programs, nearest first, `leader`
+/// then what it started, breadth first, each by name ([`program_name`]
+/// where the command line is known), up to [`MAX_PROGRAMS`]; and the
+/// commands Claude Code's shells among them run.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-pub(super) fn programs_under(leader: u32) -> Vec<String> {
-    walk(leader, os::children)
-        .into_iter()
-        .filter_map(os::name)
-        .collect()
+pub(super) fn read_under(leader: u32) -> Under {
+    let pids = walk(leader, os::children);
+    Under {
+        programs: pids.iter().filter_map(|pid| os::name(*pid)).collect(),
+        shells: pids
+            .iter()
+            .filter_map(|pid| agent_command(&os::argv(*pid)))
+            .collect(),
+    }
+}
+
+/// What a shell Claude Code started runs, from its command line `argv`: the
+/// word its script hands to `eval`, unquoted. `None` for any other process.
+fn agent_command(argv: &[String]) -> Option<String> {
+    let script = argv.iter().find(|arg| arg.contains(CLAUDE_SHELL_MARK))?;
+    let command = script
+        .rsplit_once(EVAL_MARK)
+        .and_then(|(_, rest)| unquoted_word(rest))
+        .unwrap_or_else(|| UNREAD_COMMAND.to_string());
+    Some(command)
+}
+
+/// The shell word `text` starts with, its quotes taken off: `'it'"'"'s'`
+/// is `it's`. `None` for none.
+fn unquoted_word(text: &str) -> Option<String> {
+    let mut word = String::new();
+    let mut chars = text.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\'' => word.extend(chars.by_ref().take_while(|ch| *ch != '\'')),
+            '"' => word.extend(chars.by_ref().take_while(|ch| *ch != '"')),
+            ch if ch.is_whitespace() => break,
+            ch => word.push(ch),
+        }
+    }
+    (!word.is_empty()).then_some(word)
 }
 
 /// What to call the program `pid`, from its command line where the system
@@ -133,7 +192,13 @@ mod os {
 
     /// What to call `pid`, from its command line and its name.
     pub(super) fn name(pid: u32) -> Option<String> {
-        let argv: Vec<String> = std::fs::read(format!("/proc/{pid}/cmdline"))
+        let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
+        program_name(&argv(pid), &comm)
+    }
+
+    /// The command line `pid` was started with.
+    pub(super) fn argv(pid: u32) -> Vec<String> {
+        std::fs::read(format!("/proc/{pid}/cmdline"))
             .map(|cmdline| {
                 cmdline
                     .split(|byte| *byte == 0)
@@ -141,9 +206,7 @@ mod os {
                     .map(|arg| String::from_utf8_lossy(arg).into_owned())
                     .collect()
             })
-            .unwrap_or_default();
-        let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
-        program_name(&argv, &comm)
+            .unwrap_or_default()
     }
 }
 
@@ -216,10 +279,10 @@ mod os {
 
     /// What to call `pid`, from its command line and its name.
     pub(super) fn name(pid: u32) -> Option<String> {
-        let pid = i32::try_from(pid).ok()?;
+        let id = i32::try_from(pid).ok()?;
         let mut comm = [0u8; NAME_BYTES];
         // SAFETY: the buffer is as long as the size given.
-        let written = unsafe { proc_name(pid, comm.as_mut_ptr().cast(), NAME_BYTES as u32) };
+        let written = unsafe { proc_name(id, comm.as_mut_ptr().cast(), NAME_BYTES as u32) };
         let comm = match usize::try_from(written) {
             Ok(length) => String::from_utf8_lossy(&comm[..length.min(NAME_BYTES)]).into_owned(),
             Err(_) => String::new(),
@@ -228,8 +291,8 @@ mod os {
     }
 
     /// The command line `pid` was started with, from `KERN_PROCARGS2`.
-    fn argv(pid: i32) -> Vec<String> {
-        let Some(room) = arg_max() else {
+    pub(super) fn argv(pid: u32) -> Vec<String> {
+        let (Some(room), Ok(pid)) = (arg_max(), i32::try_from(pid)) else {
             return Vec::new();
         };
         let mut reply = vec![0u8; room];
@@ -401,6 +464,38 @@ mod tests {
         assert!(procargs_argv(b"\x01").is_empty(), "too short");
     }
 
+    #[test]
+    fn test_a_claude_code_shell_says_the_command_it_evaluates() {
+        let script = |command: &str| {
+            vec![
+                "/usr/bin/zsh".to_string(),
+                "-c".to_string(),
+                format!(
+                    "source /home/u/.claude/shell-snapshots/snapshot-zsh-1.sh 2>/dev/null || \
+                     true && eval {command} && pwd -P >| /tmp/claude-cwd"
+                ),
+            ]
+        };
+        assert_eq!(
+            agent_command(&script("'npm run dev'")).as_deref(),
+            Some("npm run dev")
+        );
+        let quoted = script(r#"'echo '"'"'hi there'"'"''"#);
+        assert_eq!(agent_command(&quoted).as_deref(), Some("echo 'hi there'"));
+        let unread = vec![
+            "sh".into(),
+            "-c".into(),
+            "source ~/.claude/shell-snapshots/x".into(),
+        ];
+        assert_eq!(agent_command(&unread).as_deref(), Some(UNREAD_COMMAND));
+        let other = vec![
+            "sh".to_string(),
+            "-c".to_string(),
+            "npm run dev".to_string(),
+        ];
+        assert_eq!(agent_command(&other), None, "not one of Claude Code's");
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn test_the_programs_under_a_process_are_read_down_its_tree() {
@@ -414,7 +509,7 @@ mod tests {
         let programs = (0..50)
             .map(|_| {
                 std::thread::sleep(std::time::Duration::from_millis(20));
-                programs_under(pid)
+                read_under(pid).programs
             })
             .find(|programs| programs.len() > 1)
             .unwrap_or_default();

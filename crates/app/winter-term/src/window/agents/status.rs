@@ -212,13 +212,16 @@ impl App {
                     AgentState::Working => Standing::Working,
                 };
                 let facts = self.open_tabs.terminal(tab)?.title_facts();
+                let background = Background::of(standing, facts.shells);
                 let folder = facts.cwd.map(|cwd| abbreviate_home(Path::new(&cwd)));
                 let agent = self
                     .agent_kind_in(&facts.programs)
                     .map_or_else(|| self.tab_full_name(*tab), |kind| kind.name.clone());
                 Some(Detected {
                     agent,
+                    background,
                     folder,
+                    place: self.tab_place(*tab),
                     standing,
                     tab: *tab,
                     task: self.agent_task(*tab),

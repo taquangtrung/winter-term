@@ -38,7 +38,7 @@ use views::outline::OutlineView;
 use views::output::{OutputView, Run};
 use views::problems::{ProblemsView, Source};
 use views::search::{ResultSet, SearchView};
-use views::sessions::{Managed, SessionsView};
+use views::sessions::{Background, Managed, SessionsView, TabPlace};
 use views::todo::TodoView;
 use views::{PanelPage, PanelView};
 
@@ -462,21 +462,30 @@ impl App {
     /// changed since the last frame, while the view is shown: a command
     /// started or ended with no title or shell report to say so. What is read
     /// is what the tab strip reads every frame, kept for a moment, so it costs
-    /// no extra look at the processes. Called once a frame.
+    /// no extra look at the processes. A shell an agent keeps running in the
+    /// background starting or ending, read in the same look, and a tab
+    /// moved, which renumbers the cards, do the same. Called once a frame.
     pub(in crate::window) fn follow_terminal_programs(&mut self) {
         let shown = self
             .sidebar_view(SidebarKind::Sessions)
             .and_then(|tab| self.view_mut(tab, |view: &mut SessionsView| view.is_shown()));
         if shown != Some(true) {
             self.runtime.seen_programs.clear();
+            self.runtime.seen_panes.clear();
             return;
         }
-        let programs: HashMap<TabId, Option<String>> = self
+        let panes = self.layout().pane_members();
+        let moved = panes != self.runtime.seen_panes;
+        self.runtime.seen_panes = panes;
+        let programs: HashMap<TabId, (Option<String>, usize)> = self
             .open_tabs
             .terminals()
-            .map(|(tab, terminal)| (*tab, terminal.title_facts().program))
+            .map(|(tab, terminal)| {
+                let facts = terminal.title_facts();
+                (*tab, (facts.program, facts.shells.len()))
+            })
             .collect();
-        if programs != self.runtime.seen_programs {
+        if programs != self.runtime.seen_programs || moved {
             self.runtime.seen_programs = programs;
             self.sync_sessions_view();
         }
@@ -515,12 +524,36 @@ impl App {
     pub(in crate::window) fn managed_in_view(&self, agents: Vec<Agent>) -> Vec<Managed> {
         agents
             .into_iter()
-            .map(|agent| Managed {
-                standing: self.agent_standing(&agent),
-                task: self.agent_tab(&agent).and_then(|tab| self.agent_task(tab)),
-                agent,
+            .map(|agent| {
+                let tab = self.agent_tab(&agent);
+                let standing = self.agent_standing(&agent);
+                let shells = tab
+                    .and_then(|tab| self.open_tabs.terminal(&tab))
+                    .map(|terminal| terminal.title_facts().shells)
+                    .unwrap_or_default();
+                Managed {
+                    background: Background::of(standing, shells),
+                    place: tab.and_then(|tab| self.tab_place(tab)),
+                    standing,
+                    task: tab.and_then(|tab| self.agent_task(tab)),
+                    agent,
+                }
             })
             .collect()
+    }
+
+    /// Where `tab` is in the main area, as the Sessions view says it: its
+    /// pane in tree order, and its place on that pane's strip, both from 1;
+    /// `None` for a tab not in the main area.
+    pub(in crate::window) fn tab_place(&self, tab: TabId) -> Option<TabPlace> {
+        let panes = self.layout().pane_members();
+        panes.iter().enumerate().find_map(|(pane, members)| {
+            let at = members.iter().position(|member| *member == tab)?;
+            Some(TabPlace {
+                pane: pane + 1,
+                tab: at + 1,
+            })
+        })
     }
 
     /// Have the Sessions view and the Agents page look again, when in
@@ -946,6 +979,22 @@ fn problem_of(path: &Path, diagnostic: &Diagnostic) -> Problem {
 mod tests {
     use super::*;
     use crate::window::test_support::app_with_tabs;
+    use winter_model::layout::Direction;
+
+    #[test]
+    fn test_a_tab_s_place_is_its_pane_then_its_spot_on_the_strip() {
+        let mut app = app_with_tabs(2);
+        app.layout_mut().focus(TabId(1));
+        app.layout_mut().split(Direction::Vertical, 0.5, TabId(9));
+        let place = |tab| {
+            app.tab_place(TabId(tab))
+                .map(|place| (place.pane, place.tab))
+        };
+        assert_eq!(place(0), Some((1, 1)));
+        assert_eq!(place(1), Some((1, 2)));
+        assert_eq!(place(9), Some((2, 1)));
+        assert_eq!(place(42), None, "in no pane");
+    }
 
     #[test]
     fn test_an_empty_sidebar_opens_with_sessions_on_the_left_and_outline_on_the_right() {
@@ -982,7 +1031,7 @@ mod tests {
         app.open_tabs.insert_terminal(tab, terminal);
         app.follow_terminal_programs();
         assert!(
-            app.runtime.seen_programs.is_empty(),
+            app.runtime.seen_programs.is_empty() && app.runtime.seen_panes.is_empty(),
             "nothing read with the view out of sight"
         );
         app.open_sidebar_view(SidebarKind::Sessions);
@@ -992,6 +1041,7 @@ mod tests {
             app.runtime.seen_programs.contains_key(&tab),
             "each terminal's program, once shown"
         );
+        assert_eq!(app.runtime.seen_panes, [vec![tab]], "and each pane's tabs");
     }
 
     #[test]

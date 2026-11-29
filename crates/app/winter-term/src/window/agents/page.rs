@@ -640,8 +640,11 @@ mod tests {
     }
 
     fn managed(branch: &str, standing: Standing) -> Managed {
+        use crate::window::panels::views::sessions::Background;
         Managed {
             agent: agent(branch),
+            background: Background::default(),
+            place: None,
             standing,
             task: None,
         }

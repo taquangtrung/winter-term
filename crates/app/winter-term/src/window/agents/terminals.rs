@@ -159,6 +159,7 @@ impl App {
         Some(TerminalEntry {
             folder: facts.cwd.map(|cwd| abbreviate_home(Path::new(&cwd))),
             last,
+            place: self.tab_place(tab),
             program: facts.program,
             ran,
             tab,

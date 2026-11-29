@@ -13,6 +13,13 @@ use crate::process;
 /// file in a worktree or a submodule.
 const REPOSITORY_MARKER: &str = ".git";
 
+/// What a worktree's `.git` file starts with, before the path of its
+/// directory in the main repository's `.git`.
+const GITDIR_PREFIX: &str = "gitdir:";
+
+/// The directory in a repository's `.git` holding its other worktrees'.
+const WORKTREES_DIR: &str = "worktrees";
+
 /// What a project's root holds, nearest first: a task list of Winter's
 /// own, else a repository.
 const ROOT_MARKERS: [&str; 2] = [".winter", REPOSITORY_MARKER];
@@ -50,6 +57,32 @@ pub fn repository(start: &Path) -> PathBuf {
         .find(|dir| dir.join(REPOSITORY_MARKER).exists())
         .unwrap_or(start)
         .to_path_buf()
+}
+
+/// What the repository `start` is in is called: its working tree's folder,
+/// or for another worktree of it (whose `.git` is a file naming a folder
+/// under the main repository's `.git/worktrees`), the main working tree's,
+/// so an agent's worktree is named for its project. `None` outside one.
+pub fn repository_name(start: &Path) -> Option<String> {
+    let root = start
+        .ancestors()
+        .find(|dir| dir.join(REPOSITORY_MARKER).exists())?;
+    let main = main_working_tree(root).unwrap_or_else(|| root.to_path_buf());
+    Some(main.file_name()?.to_string_lossy().into_owned())
+}
+
+/// The main working tree of the worktree at `root`, whose `.git` is a file
+/// saying `gitdir: <main>/.git/worktrees/<name>`; `None` for a main working
+/// tree, and for a submodule, whose `.git` names somewhere else.
+fn main_working_tree(root: &Path) -> Option<PathBuf> {
+    let marker = std::fs::read_to_string(root.join(REPOSITORY_MARKER)).ok()?;
+    let gitdir = root.join(marker.strip_prefix(GITDIR_PREFIX)?.trim());
+    let worktrees = gitdir.parent()?;
+    let git = worktrees.parent()?;
+    let named = |dir: &Path, name: &str| dir.file_name().is_some_and(|own| own == name);
+    (named(worktrees, WORKTREES_DIR) && named(git, REPOSITORY_MARKER))
+        .then(|| git.parent().map(Path::to_path_buf))
+        .flatten()
 }
 
 /// The files under `root`, as `/`-separated paths from it, sorted: git's
@@ -182,5 +215,30 @@ mod tests {
         fs::create_dir_all(tree.0.join(".winter")).expect("creates .winter");
         assert_eq!(repository(&inner.join("src")), inner);
         assert_eq!(repository(&tree.0.join("work")), tree.0);
+    }
+
+    #[test]
+    fn test_a_worktree_is_named_for_its_main_repository_and_a_submodule_for_itself() {
+        let tree = Scratch::new("named");
+        let main = tree.0.join("app");
+        let worktree = tree.0.join("app.worktrees").join("agent-1");
+        let module = main.join("vendor").join("lib");
+        fs::create_dir_all(main.join(".git").join("worktrees").join("agent-1")).expect("main");
+        fs::create_dir_all(worktree.join("src")).expect("worktree");
+        fs::create_dir_all(&module).expect("submodule");
+        let gitdir = main.join(".git/worktrees/agent-1");
+        fs::write(
+            worktree.join(".git"),
+            format!("gitdir: {}\n", gitdir.display()),
+        )
+        .expect("file");
+        fs::write(module.join(".git"), "gitdir: ../../.git/modules/lib\n").expect("file");
+        assert_eq!(repository_name(&main.join("src")).as_deref(), Some("app"));
+        assert_eq!(
+            repository_name(&worktree.join("src")).as_deref(),
+            Some("app")
+        );
+        assert_eq!(repository_name(&module).as_deref(), Some("lib"));
+        assert_eq!(repository_name(&tree.0), None, "in no repository");
     }
 }

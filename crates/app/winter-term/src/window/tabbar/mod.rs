@@ -556,6 +556,7 @@ mod tests {
             host: winter_terminal::session::Host::Local,
             program: program.map(str::to_string),
             programs: program.map(str::to_string).into_iter().collect(),
+            shells: Vec::new(),
         };
         let short_place = clean_cwd("/srv/dev/winter-term");
         assert_eq!(
