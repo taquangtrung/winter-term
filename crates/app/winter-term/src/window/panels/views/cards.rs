@@ -2,16 +2,12 @@
 //! counts (Sessions): rounded cards, section headers with count badges, and
 //! compact icon action buttons.
 
-use misty::layout::{Align, Justify};
 use misty::view::{Corners, Extent, Press, Space, column, row, section_header, text};
 use misty::{Element, IconSet, ThemeToken};
 
 use winter_model::paint::IconKind;
 
-use super::{
-    CLOSED_MARK, FOLD_TIP, ICON_PX, OPEN_MARK, PanelView, RowIcon, UNFOLD_TIP, art_name, icon_view,
-    section_band,
-};
+use super::{PanelView, RowIcon, art_name, icon_view, section_band};
 
 // ========================================================================
 // Constants
@@ -73,19 +69,9 @@ pub(super) fn empty_state<'a, S: PanelView>(
         .padding_px(EMPTY_PAD_PX.0, EMPTY_PAD_PX.1)
 }
 
-/// A full-width section header band with an uppercase label and count pill.
-pub(super) fn section_bar<'a, S: PanelView>(
-    label: &'a str,
-    count: usize,
-    separated: bool,
-) -> Element<'a, S> {
-    section_band(
-        section_header(label),
-        Some(count.to_string().into()),
-        separated,
-        separated,
-    )
-    .id(format!("section/{label}"))
+/// A full-width section header band with an uppercase label.
+pub(super) fn section_bar<'a, S: PanelView>(label: &'a str, separated: bool) -> Element<'a, S> {
+    section_band(section_header(label), None, separated, separated).id(format!("section/{label}"))
 }
 
 /// A rounded card container with selection highlight, hover feedback, and
@@ -106,7 +92,7 @@ pub(super) fn card_shell<'a, S: PanelView>(
     card = match selected {
         true => card
             .background(ThemeToken::SelectedRow)
-            .border(ThemeToken::Accent)
+            .border(ThemeToken::SelectedBorder)
             .keep_in_view(),
         false => card
             .background(ThemeToken::Surface)
@@ -126,41 +112,6 @@ pub(super) fn leading_icon<'a, S: PanelView>(
 ) -> Option<Element<'a, S>> {
     let art = art_name(icons, &icon.kind)?;
     Some(icon_view(icons, art, icon.color, &icon.name))
-}
-
-/// A compact fold chevron button for expanding or collapsing a card's details.
-fn card_fold_button<'a, S: PanelView>(
-    open: bool,
-    on_press: impl Fn(&mut S, Press) + 'static,
-) -> Element<'a, S> {
-    let (glyph, tip) = match open {
-        true => (OPEN_MARK, FOLD_TIP),
-        false => (CLOSED_MARK, UNFOLD_TIP),
-    };
-    row([Element::from(text(glyph).muted())])
-        .justify(Justify::Center)
-        .width(Extent::Px(ICON_PX))
-        .corners(Corners::Control)
-        .hover_background(ThemeToken::Hover)
-        .hover_border(ThemeToken::Border)
-        .tooltip(tip)
-        .on_pointer_press(on_press)
-}
-
-/// A muted subtitle paired with a trailing fold toggle, aligned under the
-/// header's trailing mark.
-pub(super) fn subtitle_row<'a, S: PanelView>(
-    subtitle: Option<&'a str>,
-    open: bool,
-    on_press: impl Fn(&mut S, Press) + 'static,
-) -> Element<'a, S> {
-    let label = match subtitle {
-        Some(path) => Element::from(text(path).muted()).grow(1.0),
-        None => Element::from(text("")).grow(1.0),
-    };
-    row([label, card_fold_button(open, on_press)])
-        .gap(inline_gap())
-        .align(Align::Center)
 }
 
 /// A compact icon button for an inline card action, with a key-hint tooltip.

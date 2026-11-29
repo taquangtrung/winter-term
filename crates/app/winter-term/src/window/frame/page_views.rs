@@ -52,10 +52,18 @@ impl App {
             .collect()
     }
 
-    /// Draw every view page a pane shows over `frame`, in its pane's body.
+    /// Draw every view page a pane shows over `frame`, in its pane's body:
+    /// the one with the keyboard in the theme, the rest in it unfocused, so
+    /// their selections dim and say the keys go elsewhere.
     pub(in crate::window) fn draw_page_views(&mut self, frame: &mut Frame) {
         let theme = ui_theme(self.renderer.as_ref());
+        let unfocused = theme.unfocused();
+        let keyboard = self.active_pane().filter(|_| self.input.focus.window);
         for (tab, body) in self.shown_page_views() {
+            let theme = match keyboard == Some(tab) {
+                true => theme,
+                false => &unfocused,
+            };
             if let Some(slot) = self.open_tabs.page_mut(&tab) {
                 // Named while it draws, for a hang's report.
                 crate::watchdog::drawing(Some(slot.page.type_name()));

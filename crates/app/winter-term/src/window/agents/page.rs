@@ -645,6 +645,7 @@ mod tests {
             agent: agent(branch),
             background: Background::default(),
             place: None,
+            subagents: crate::window::panels::views::sessions::Subagents::default(),
             standing,
             task: None,
         }

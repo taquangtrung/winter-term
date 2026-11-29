@@ -38,7 +38,7 @@ use views::outline::OutlineView;
 use views::output::{OutputView, Run};
 use views::problems::{ProblemsView, Source};
 use views::search::{ResultSet, SearchView};
-use views::sessions::{Background, Managed, SessionsView, TabPlace};
+use views::sessions::{Background, Managed, SessionsView, Subagents, TabPlace};
 use views::todo::TodoView;
 use views::{PanelPage, PanelView};
 
@@ -531,8 +531,10 @@ impl App {
                     .and_then(|tab| self.open_tabs.terminal(&tab))
                     .map(|terminal| terminal.title_facts().shells)
                     .unwrap_or_default();
+                let subagents = self.subagents_of(&agent.kind, Some(&agent.worktree));
                 Managed {
                     background: Background::of(standing, shells),
+                    subagents,
                     place: tab.and_then(|tab| self.tab_place(tab)),
                     standing,
                     task: tab.and_then(|tab| self.agent_task(tab)),
@@ -540,6 +542,21 @@ impl App {
                 }
             })
             .collect()
+    }
+
+    /// The subagents Claude Code runs in the background for the agent of
+    /// kind `kind` working in `folder`: none for another kind of agent.
+    pub(in crate::window) fn subagents_of(&self, kind: &str, folder: Option<&Path>) -> Subagents {
+        use crate::window::agents::subagents;
+        let project = folder
+            .filter(|_| kind == subagents::CLAUDE)
+            .zip(subagents::home())
+            .map(|(folder, home)| subagents::project_dir(&home, folder));
+        let Some(project) = project else {
+            return Subagents::default();
+        };
+        let running = subagents::running_in(&project, std::time::SystemTime::now());
+        Subagents::new(Some(project), running.descriptions, running.quiet_at)
     }
 
     /// Where `tab` is in the main area, as the Sessions view says it: its

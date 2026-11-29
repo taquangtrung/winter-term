@@ -213,6 +213,13 @@ impl App {
                 };
                 let facts = self.open_tabs.terminal(tab)?.title_facts();
                 let background = Background::of(standing, facts.shells);
+                let kind = self
+                    .agent_kind_in(&facts.programs)
+                    .map(|kind| kind.name.clone());
+                let subagents = self.subagents_of(
+                    kind.as_deref().unwrap_or_default(),
+                    facts.cwd.as_deref().map(Path::new),
+                );
                 let folder = facts.cwd.map(|cwd| abbreviate_home(Path::new(&cwd)));
                 let agent = self
                     .agent_kind_in(&facts.programs)
@@ -220,6 +227,7 @@ impl App {
                 Some(Detected {
                     agent,
                     background,
+                    subagents,
                     folder,
                     place: self.tab_place(*tab),
                     standing,

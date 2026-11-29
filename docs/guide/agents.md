@@ -89,15 +89,14 @@ Both ask first if the agent is still working.
 
 ## The Sessions sidebar
 
-`Sidebar: Sessions` groups sessions into three sections: **Agents** (managed agents and agents you started by hand in a terminal), **Terminals** (ordinary open terminals, including those in parked workspaces), and **Background** ([mux sessions](terminal.md#multiplexer) no tab shows, such as one left running after a quit; choosing one attaches it in a tab, and `x` ends it after asking). Agents and terminals each have an icon for how they stand: working, waiting for you, running, or stopped (pointing at the icon says which). An agent is found even when it runs under other programs, as `make dev` runs one under `make` and `cargo`, on Linux, macOS, and Windows; a running terminal's spinner means only that a program runs in it. Under its name is the folder it works in, shortened from the left a folder at a time when the sidebar is narrow (`~/W/apps/winter-term`, then `~/W/a/winter-term`); pointing at the row shows it in full.
+`Sidebar: Sessions` groups sessions into three sections: **Agents** (managed agents and agents you started by hand in a terminal), **Terminals** (ordinary open terminals, including those in parked workspaces), and **Background** ([mux sessions](terminal.md#multiplexer) no tab shows, such as one left running after a quit; choosing one attaches it in a tab, and `x` ends it after asking). Agents and terminals each have an icon for how they stand: working, waiting for you, running, or stopped (pointing at the icon says which). An agent is found even when it runs under other programs, as `make dev` runs one under `make` and `cargo`, on Linux, macOS, and Windows; a running terminal's spinner means only that a program runs in it. Each card shows its name and the git project it works in, and its number before its status. Under its name is the folder it works in, shortened from the left a folder at a time when the sidebar is narrow (`~/W/apps/winter-term`, then `~/W/a/winter-term`); pointing at the row shows it in full. The cards go in the order of their tabs, pane by pane. An agent waiting for you that keeps shells running in the background says how many under its folder, and Claude Code says how many subagents it runs in the background; pointing at either line lists them.
 
-Each managed agent opens on a few lines about it: what it is doing, as its terminal's title says, and the branch it started from. Click the arrow beside an agent, or press `TAB` on any of its lines, to fold it shut or open it again; `h` and `l` fold it and open it. Click a running agent or terminal to show it; a stopped agent takes a double click, since that starts it again.
+A managed agent's card also says what it is doing, as its terminal's title says, and the branch it started from. Click a card to select it, the keyboard staying in the sidebar; double-click it, or press `Enter`, to show it, which starts a stopped agent again.
 
 | Key | Action |
 |---|---|
 | `Enter` | Show the agent's terminal, or open a stopped one again |
-| `TAB` | Fold the agent shut, or open it again |
-| `h` / `l` | Fold the agent shut, or open |
+| `1`–`9` / `0` | Select the card of that number, or the last |
 | `r` | Review its work |
 | `m` | Merge it |
 | `x` | Discard it |

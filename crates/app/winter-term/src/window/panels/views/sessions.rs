@@ -1,17 +1,17 @@
 //! The Sessions sidebar view: managed agents of the project on top and open
 //! terminals across workspaces below, each with live status icons and quick
 //! actions. Each card names the git project it works in beside its name,
-//! and says where its terminal is at its right (`2:1`: the first tab of the
-//! second pane), the cards of a section in that order.
+//! the cards of a section in the order of their tabs, pane by pane. Its
+//! number, the digit that opens it, stands before its status.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use winter_base::project;
 use winter_base::watch::FileWatch;
 
-use misty::view::{Press, Space, row, text};
+use misty::view::{row, text};
 use misty::{Element, HostedView, IconSet, ThemeToken};
 
 use winter_model::editor::EditorOutcome;
@@ -33,9 +33,20 @@ use crate::window::picker::AgentRequest;
 // Constants
 // ========================================================================
 
-/// The space between a background mark's terminal and its count, in
-/// logical pixels.
-const BACKGROUND_GAP_PX: f32 = 2.0;
+/// What a card's number says on hover.
+const PICK_NOTE: &str = "Press its number to select it, 0 for the last";
+
+/// How an agent's line of background shells counts them: `2 shells
+/// running in the background`.
+const SHELL: &str = "shell";
+const SHELLS: &str = "shells";
+const SHELLS_WHERE: &str = "running in the background";
+
+/// How an agent's line of background subagents counts them, and what it
+/// says on hover before what they were asked to do.
+const SUBAGENT: &str = "agent";
+const SUBAGENTS: &str = "agents";
+const SUBAGENTS_NOTE: &str = "Claude's subagents at work in the background";
 
 /// What an agent's background shells say on hover, before their commands.
 const SHELLS_NOTE: &str = "Running in the background";
@@ -52,9 +63,6 @@ const NONE: &str = "No sessions: start an agent with Agent: New…";
 
 /// What an agent started by hand says on hover, after its folder.
 const BY_HAND_NOTE: &str = "Agent: Manage gives it a branch of its own";
-
-/// Extra cells reserved on a foldable subtitle row for its trailing toggle.
-const SUBTITLE_FOLD_CELLS: usize = 3;
 
 /// Horizontal padding cells reserved around a flush-left subtitle path.
 const SUBTITLE_PAD_CELLS: usize = 2;
@@ -81,6 +89,7 @@ const RUNNING_ICON: &str = "circle-filled";
 const STOPPED_ICON: &str = "circle-outline";
 const TASK_ICON: &str = "comment";
 const TERMINAL_ICON: &str = "terminal";
+const SUBAGENT_ICON: &str = "hubot";
 const WAITING_ICON: &str = "bell-dot";
 
 /// Symbol icons always kept loaded for card action buttons and empty state.
@@ -90,6 +99,7 @@ const CARD_SYMBOL_ICONS: &[&str] = &[
     ACTION_REVIEW_ICON,
     ACTION_STOP_ICON,
     AGENT_FALLBACK_ICON,
+    SUBAGENT_ICON,
     TERMINAL_ICON,
 ];
 
@@ -163,8 +173,6 @@ pub(in crate::window) struct SessionsView {
     detected: Vec<Detected>,
     /// Ordinary open terminals, in row order; `None` before the first fill.
     entries: Option<Vec<TerminalEntry>>,
-    /// Agents currently folded shut.
-    folded: HashSet<Folded>,
     list: PanelList,
     /// The git project each folder a card works in is in, by the folder,
     /// as found; forgotten each time the view is shown again.
@@ -178,6 +186,12 @@ pub(in crate::window) struct SessionsView {
     /// The watch on the mux server's list of sessions while the view is
     /// shown, which says when one started or ended.
     watch: Option<FileWatch>,
+    /// The watch on each folder Claude keeps an agent's subagents in, while
+    /// the view is shown, which says when one starts, works, or ends.
+    subagent_watches: HashMap<PathBuf, FileWatch>,
+    /// When the next subagent at work counts as finished unless written to
+    /// again, for the cards to be looked at again then.
+    subagents_quiet_at: Option<Instant>,
 }
 
 /// A mux session no tab of the window shows, as the view lists it.
@@ -205,12 +219,30 @@ pub(in crate::window) struct TabPlace {
 pub(in crate::window) struct Background {
     commands: Vec<String>,
     note: String,
+    /// What its line in the card says: how many there are.
+    summary: String,
+}
+
+/// The subagents Claude Code runs in the background for an agent: what
+/// they were asked to do, how its card's line counts them, what that line
+/// says on hover, the folder Claude keeps their transcripts in, watched
+/// while the view is shown, and when the last counts as finished unless
+/// written to again.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(in crate::window) struct Subagents {
+    descriptions: Vec<String>,
+    note: String,
+    pub(in crate::window) project: Option<PathBuf>,
+    pub(in crate::window) quiet_at: Option<SystemTime>,
+    summary: String,
 }
 
 /// A managed agent, as the view shows it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::window) struct Managed {
     pub(in crate::window) agent: Agent,
+    /// The subagents it runs in the background.
+    pub(in crate::window) subagents: Subagents,
     /// What it keeps running in the background, while it does not work.
     pub(in crate::window) background: Background,
     /// Where its tab is, while it has one in the main area.
@@ -227,6 +259,8 @@ pub(in crate::window) struct Detected {
     pub(in crate::window) agent: String,
     /// What it keeps running in the background, while it does not work.
     pub(in crate::window) background: Background,
+    /// The subagents it runs in the background.
+    pub(in crate::window) subagents: Subagents,
     /// Where it works.
     pub(in crate::window) folder: Option<String>,
     /// Where its tab is, while it is in the main area.
@@ -236,15 +270,6 @@ pub(in crate::window) struct Detected {
     pub(in crate::window) tab: TabId,
     /// What it is doing, as its terminal's title says.
     pub(in crate::window) task: Option<String>,
-}
-
-/// Which agent's fold state is tracked across refills.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-enum Folded {
-    /// A managed agent, by its branch.
-    Branch(String),
-    /// A hand-started agent, by its terminal tab.
-    Tab(TabId),
 }
 
 /// How an agent stands, as the view shows it.
@@ -333,7 +358,16 @@ impl Background {
             Standing::Running | Standing::Stopped | Standing::Waiting => commands,
         };
         let note = format!("{SHELLS_NOTE}: {}", commands.join(", "));
-        Self { commands, note }
+        let shells = match commands.len() {
+            1 => SHELL,
+            _ => SHELLS,
+        };
+        let summary = format!("{} {shells} {SHELLS_WHERE}", commands.len());
+        Self {
+            commands,
+            note,
+            summary,
+        }
     }
 
     /// Whether it keeps nothing running.
@@ -343,17 +377,75 @@ impl Background {
 }
 
 // ========================================================================
+// Subagents Implementations
+// ========================================================================
+
+impl Subagents {
+    /// The subagents `descriptions` names, at work in the background in
+    /// Claude's `project` folder until `quiet_at`.
+    pub(in crate::window) fn new(
+        project: Option<PathBuf>,
+        descriptions: Vec<String>,
+        quiet_at: Option<SystemTime>,
+    ) -> Self {
+        let agents = match descriptions.len() {
+            1 => SUBAGENT,
+            _ => SUBAGENTS,
+        };
+        let summary = format!("{} {agents} {SHELLS_WHERE}", descriptions.len());
+        let note = format!("{SUBAGENTS_NOTE}: {}", descriptions.join("; "));
+        Self {
+            descriptions,
+            note,
+            project,
+            quiet_at,
+            summary,
+        }
+    }
+}
+
+// ========================================================================
 // SessionsView Implementations
 // ========================================================================
 
 impl SessionsView {
     /// Show `agents`, the managed agents found.
+    /// Watch the folder of each agent's subagents while shown, and nothing
+    /// else, and note when the next one at work counts as finished.
+    fn follow_subagents(&mut self) {
+        let all = || {
+            let managed = self.managed().iter().map(|managed| &managed.subagents);
+            managed.chain(self.detected.iter().map(|detected| &detected.subagents))
+        };
+        let wanted: HashSet<PathBuf> = match self.shown {
+            true => all()
+                .filter_map(|subagents| subagents.project.clone())
+                .collect(),
+            false => HashSet::new(),
+        };
+        let quiet = all().filter_map(|subagents| subagents.quiet_at).min();
+        self.subagents_quiet_at = quiet.map(|at| {
+            let left = at.duration_since(SystemTime::now()).unwrap_or_default();
+            Instant::now() + left
+        });
+        self.subagent_watches
+            .retain(|project, _| wanted.contains(project));
+        for project in wanted {
+            if !self.subagent_watches.contains_key(&project)
+                && let Some(watch) = FileWatch::tree(&project)
+            {
+                self.subagent_watches.insert(project, watch);
+            }
+        }
+    }
+
     pub(in crate::window) fn set_agents(&mut self, mut agents: Vec<Managed>) {
         agents.sort_by_key(|managed| by_place(managed.place));
         if self.agents.as_ref() != Some(&agents) {
             self.agents = Some(agents);
             self.build_rows();
         }
+        self.follow_subagents();
     }
 
     /// Show `detected`, the agents started by hand in open terminals.
@@ -363,6 +455,7 @@ impl SessionsView {
             self.detected = detected;
             self.build_rows();
         }
+        self.follow_subagents();
     }
 
     /// Show `entries`, the window's ordinary open terminals.
@@ -428,21 +521,17 @@ impl SessionsView {
         }
         for (at, entry) in managed.iter().enumerate() {
             let key = at * KEYS_PER_AGENT;
-            let open = !self
-                .folded
-                .contains(&Folded::Branch(entry.agent.branch.clone()));
             let project = project(&entry.agent.worktree);
-            rows.push(managed_row(key, entry, open, width, project));
+            rows.push(managed_row(key, entry, width, project));
         }
         let first_detected = self.first_detected_key();
         for (at, detected) in self.detected.iter().enumerate() {
             let key = first_detected + at * KEYS_PER_AGENT;
-            let open = !self.folded.contains(&Folded::Tab(detected.tab));
             let project = detected
                 .folder
                 .as_deref()
                 .and_then(|folder| project(&expand_home(folder)));
-            rows.push(detected_row(key, detected, open, width, project));
+            rows.push(detected_row(key, detected, width, project));
         }
         let first_terminal = self.first_terminal_key();
         let entries = self.entries();
@@ -550,18 +639,10 @@ impl SessionsView {
     }
 
     /// Select the background session at `key` and attach it.
-    fn click_background(&mut self, key: usize, session: String) {
+    fn click_background(&mut self, key: usize, session: String, clicks: u8) {
         self.list.select_key(key, false);
-        self.request = Some(AgentRequest::AttachSession(session));
-    }
-
-    /// Fold identity for the agent row (or detail row) at `key`.
-    fn folded_at(&self, key: usize) -> Option<Folded> {
-        match self.managed_at(key) {
-            Some(managed) => Some(Folded::Branch(managed.agent.branch.clone())),
-            None => self
-                .detected_at(key)
-                .map(|detected| Folded::Tab(detected.tab)),
+        if clicks >= DOUBLE_CLICK {
+            self.request = Some(AgentRequest::AttachSession(session));
         }
     }
 
@@ -583,44 +664,22 @@ impl SessionsView {
     // Interaction handlers
     // --------------------------------------------------------------------
 
-    /// Fold or unfold the selected agent and return the cursor to its card row.
-    fn fold(&mut self, shut: bool) {
-        let Some(key) = self.selected_key() else {
-            return;
-        };
-        let Some(folded) = self.folded_at(key) else {
-            return;
-        };
-        match shut {
-            true => self.folded.insert(folded),
-            false => self.folded.remove(&folded),
-        };
-        self.build_rows();
-        self.list.select_key(key - key % KEYS_PER_AGENT, false);
-    }
-
-    /// Toggle the folded state of `folded` from a card chevron click.
-    fn toggle_fold(&mut self, folded: Folded, key: usize) {
-        if !self.folded.remove(&folded) {
-            self.folded.insert(folded);
-        }
-        self.build_rows();
-        self.list.select_key(key, false);
-    }
-
     /// Select an agent card at `key` and open it on single click (or double
     /// click when a managed agent is stopped).
-    fn click_agent(&mut self, key: usize, press: Press) {
+    fn click_agent(&mut self, key: usize, clicks: u8) {
         self.list.select_key(key, false);
-        if self.opens_on_click(key) || press.clicks >= DOUBLE_CLICK {
+        if clicks >= DOUBLE_CLICK {
             self.request = self.open_request();
         }
     }
 
-    /// Select and open the terminal card at `key`.
-    fn click_terminal(&mut self, key: usize, tab: TabId) {
+    /// Select the terminal card at `key`, and show its tab on a double
+    /// click.
+    fn click_terminal(&mut self, key: usize, tab: TabId, clicks: u8) {
         self.list.select_key(key, false);
-        self.request = Some(AgentRequest::ShowTab(tab));
+        if clicks >= DOUBLE_CLICK {
+            self.request = Some(AgentRequest::ShowTab(tab));
+        }
     }
 
     /// Dispatch an inline card action for a managed agent.
@@ -630,6 +689,36 @@ impl SessionsView {
     }
 
     /// Request to open whatever row is currently selected.
+    /// The number of the card under `key`: its place among the cards, from
+    /// 1, as its digit key picks it.
+    fn number_of(&self, key: usize) -> Option<usize> {
+        let cards = self.list.rows.iter().filter(|row| !row.heading);
+        cards
+            .map(|row| row.key)
+            .position(|at| at == key)
+            .map(|at| at + 1)
+    }
+
+    /// Pick the card numbered `number`, the last for 0: select it, the
+    /// keyboard staying here, as a click does. Nothing for a number no card
+    /// has.
+    fn pick(&mut self, number: u32) {
+        let keys: Vec<usize> = self
+            .list
+            .rows
+            .iter()
+            .filter(|row| !row.heading)
+            .map(|row| row.key)
+            .collect();
+        let chosen = match number {
+            0 => keys.last(),
+            number => keys.get(number as usize - 1),
+        };
+        if let Some(&key) = chosen {
+            self.list.select_key(key, false);
+        }
+    }
+
     fn open_request(&self) -> Option<AgentRequest> {
         let key = self.selected_key()?;
         if let Some(managed) = self.managed_at(key) {
@@ -662,10 +751,11 @@ impl PanelView for SessionsView {
     fn act(&mut self, act: ListAct) -> EditorOutcome {
         match act {
             ListAct::Open => self.request = self.open_request(),
-            ListAct::Collapse => self.fold(true),
-            ListAct::Expand => self.fold(false),
             ListAct::Refresh => self.stale = true,
-            ListAct::Down
+            // A card shows all it has, so nothing folds.
+            ListAct::Collapse
+            | ListAct::Expand
+            | ListAct::Down
             | ListAct::First
             | ListAct::Last
             | ListAct::OpenTool
@@ -675,18 +765,12 @@ impl PanelView for SessionsView {
         EditorOutcome::Consumed
     }
 
-    /// Fold the agent the cursor is in, on its card or any row of it, or
-    /// unfold it if it is folded.
-    fn toggle(&mut self) -> EditorOutcome {
-        let folded = self.selected_key().and_then(|key| self.folded_at(key));
-        if let Some(folded) = folded {
-            let shut = !self.folded.contains(&folded);
-            self.fold(shut);
-        }
-        EditorOutcome::Consumed
-    }
-
     fn own_key(&mut self, key: &Key) -> Option<EditorOutcome> {
+        // A digit picks the card it numbers, 0 the last.
+        if let Some(number) = key.typed_char().and_then(|ch| ch.to_digit(10)) {
+            self.pick(number);
+            return Some(EditorOutcome::Consumed);
+        }
         let action = table::find(&KEYS, key)?;
         // On a background session, the key that throws an agent away ends
         // it, after asking; the agents' other keys do nothing there.
@@ -703,17 +787,6 @@ impl PanelView for SessionsView {
         Some(EditorOutcome::Consumed)
     }
 
-    fn opens_on_click(&self, key: usize) -> bool {
-        match self.managed_at(key) {
-            Some(managed) => managed.standing != Standing::Stopped,
-            None => {
-                self.detected_at(key).is_some()
-                    || self.terminal_at(key).is_some()
-                    || self.background_at(key).is_some()
-            }
-        }
-    }
-
     fn fit(&mut self, _rows: usize, cols: usize) {
         if cols != self.cols {
             self.cols = cols;
@@ -722,14 +795,23 @@ impl PanelView for SessionsView {
     }
 
     fn next_tick(&self) -> Option<Instant> {
-        let watch = self
-            .watch
-            .as_ref()
-            .and_then(|watch| watch.next_look(Instant::now()));
-        [self.list.next_spinner_tick(self.shown), watch]
-            .into_iter()
-            .flatten()
-            .min()
+        let now = Instant::now();
+        let watch = self.watch.as_ref().and_then(|watch| watch.next_look(now));
+        let subagents = self
+            .subagent_watches
+            .values()
+            .filter_map(|watch| watch.next_look(now))
+            .min();
+        let quiet = self.subagents_quiet_at.filter(|_| self.shown);
+        [
+            self.list.next_spinner_tick(self.shown),
+            watch,
+            subagents,
+            quiet,
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     fn on_tick(&mut self) -> EditorOutcome {
@@ -739,6 +821,18 @@ impl PanelView for SessionsView {
             .as_mut()
             .is_some_and(|watch| watch.changed(Instant::now()))
         {
+            self.stale = true;
+        }
+        // A subagent started, worked, or ended, or one went quiet: the
+        // window looks at the agents again.
+        let now = Instant::now();
+        let mut written = false;
+        for watch in self.subagent_watches.values_mut() {
+            written |= watch.changed(now);
+        }
+        let quiet = self.subagents_quiet_at.is_some_and(|at| at <= now);
+        if written || quiet {
+            self.subagents_quiet_at = None;
             self.stale = true;
         }
         EditorOutcome::Consumed
@@ -759,6 +853,7 @@ impl PanelView for SessionsView {
             }),
             false => None,
         };
+        self.follow_subagents();
         EditorOutcome::Consumed
     }
 }
@@ -777,6 +872,7 @@ impl HostedView for SessionsView {
             return cards::empty_state(icons, TERMINAL_ICON, empty);
         }
         let spinner_epoch = self.list.spinner_epoch();
+        let number = |key| self.number_of(key);
         let first_detected = self.first_detected_key();
         let first_terminal = self.first_terminal_key();
         let selected_key = self.selected_key();
@@ -785,24 +881,21 @@ impl HostedView for SessionsView {
             .map(|key| key - key % KEYS_PER_AGENT);
         let mut items: Vec<Element<'_, Self>> = Vec::new();
         if agent_count > 0 {
-            items.push(cards::section_bar(AGENTS_HEADING, agent_count, false));
+            items.push(cards::section_bar(AGENTS_HEADING, false));
             let mut agent_cards: Vec<Element<'_, Self>> = Vec::with_capacity(agent_count);
             for (at, entry) in managed.iter().enumerate() {
                 let key = at * KEYS_PER_AGENT;
                 let Some(row) = self.list.row_for(key) else {
                     continue;
                 };
-                let open = !self
-                    .folded
-                    .contains(&Folded::Branch(entry.agent.branch.clone()));
                 agent_cards.push(managed_card(
                     icons,
                     spinner_epoch,
                     key,
                     entry,
                     row,
+                    number(key),
                     selected_agent == Some(key),
-                    open,
                 ));
             }
             for (at, entry) in self.detected.iter().enumerate() {
@@ -810,15 +903,14 @@ impl HostedView for SessionsView {
                 let Some(row) = self.list.row_for(key) else {
                     continue;
                 };
-                let open = !self.folded.contains(&Folded::Tab(entry.tab));
                 agent_cards.push(detected_card(
                     icons,
                     spinner_epoch,
                     key,
                     entry,
                     row,
+                    number(key),
                     selected_agent == Some(key),
-                    open,
                 ));
             }
             items.push(cards::card_group(agent_cards));
@@ -833,7 +925,7 @@ impl HostedView for SessionsView {
             let count = end - at;
             let separated = at > 0 || agent_count > 0;
             let label = workspace.as_deref().unwrap_or(TERMINALS_HEADING);
-            items.push(cards::section_bar(label, count, separated));
+            items.push(cards::section_bar(label, separated));
             let mut terminal_cards: Vec<Element<'_, Self>> = Vec::with_capacity(count);
             for (offset, entry) in entries[at..end].iter().enumerate() {
                 let key = first_terminal + at + offset;
@@ -846,6 +938,7 @@ impl HostedView for SessionsView {
                     key,
                     entry,
                     row,
+                    number(key),
                     selected_key == Some(key),
                 ));
             }
@@ -854,11 +947,7 @@ impl HostedView for SessionsView {
         }
         if !self.background.is_empty() {
             let separated = agent_count > 0 || !entries.is_empty();
-            items.push(cards::section_bar(
-                BACKGROUND_HEADING,
-                self.background.len(),
-                separated,
-            ));
+            items.push(cards::section_bar(BACKGROUND_HEADING, separated));
             let first_background = self.first_background_key();
             let background_cards = self
                 .background
@@ -872,6 +961,7 @@ impl HostedView for SessionsView {
                         key,
                         entry,
                         row,
+                        number(key),
                         selected_key == Some(key),
                     ))
                 })
@@ -894,11 +984,10 @@ fn managed_card<'a>(
     key: usize,
     managed: &'a Managed,
     list_row: &'a ListRow,
+    number: Option<usize>,
     selected: bool,
-    open: bool,
 ) -> Element<'a, SessionsView> {
     let agent = &managed.agent;
-    let has_details = managed.task.is_some() || agent.base.is_some();
     let mut header: Vec<Element<'a, SessionsView>> = Vec::new();
     if let Some(icon) = list_row.icon.as_ref()
         && let Some(drawn) = cards::leading_icon(icons, icon)
@@ -906,106 +995,91 @@ fn managed_card<'a>(
         header.push(drawn);
     }
     let id = |part: &str| format!("session-agent/{}/{part}", agent.branch);
-    header.extend(name_parts(
-        &agent.branch,
-        list_row.detail.as_deref(),
-        managed.place,
-        id,
-    ));
-    header.extend(background_view(icons, &managed.background));
+    header.extend(name_parts(&agent.branch, list_row.detail.as_deref(), id));
+    header.extend(number_view(key, number));
     if let Some(mark) = list_row.mark.as_ref() {
         header.push(mark_view(icons, spinner_epoch, mark));
     }
 
     let mut lines: Vec<Element<'a, SessionsView>> = vec![row(header).gap(cards::inline_gap())];
-    if has_details {
-        let branch = agent.branch.clone();
-        lines.push(cards::subtitle_row(
-            list_row.subtitle.as_deref(),
-            open,
-            move |view: &mut SessionsView, _| {
-                view.toggle_fold(Folded::Branch(branch.clone()), key);
-            },
+    let id = |part: &str| format!("session-card/{key}/{part}");
+    lines.extend(folder_line(list_row.subtitle.as_deref(), id));
+    lines.extend(background_view(icons, &managed.background));
+    lines.extend(subagents_view(icons, &managed.subagents));
+    if let Some(task) = managed.task.as_deref() {
+        lines.push(cards::detail_line(
+            icons, TASK_ICON, "Task", task, TASK_NOTE,
         ));
-    } else if let Some(subtitle) = list_row.subtitle.as_deref() {
-        lines.push(Element::from(text(subtitle).muted()));
     }
-    if open {
-        if let Some(task) = managed.task.as_deref() {
-            lines.push(cards::detail_line(
-                icons, TASK_ICON, "Task", task, TASK_NOTE,
-            ));
-        }
-        if let Some(base) = agent.base.as_deref() {
-            lines.push(cards::detail_line(
-                icons,
-                BASE_ICON,
-                "Base branch",
-                base,
-                BASE_NOTE,
-            ));
-        }
-        let mut actions: Vec<Element<'a, SessionsView>> = Vec::new();
-        let review_agent = agent.clone();
+    if let Some(base) = agent.base.as_deref() {
+        lines.push(cards::detail_line(
+            icons,
+            BASE_ICON,
+            "Base branch",
+            base,
+            BASE_NOTE,
+        ));
+    }
+    let mut actions: Vec<Element<'a, SessionsView>> = Vec::new();
+    let review_agent = agent.clone();
+    if let Some(btn) = cards::action_button(
+        icons,
+        ACTION_REVIEW_ICON,
+        "Review (r)",
+        ThemeToken::Muted,
+        move |view: &mut SessionsView, _| {
+            view.run_card_action(key, AgentAction::Review, review_agent.clone())
+        },
+    ) {
+        actions.push(btn);
+    }
+    let merge_agent = agent.clone();
+    if let Some(btn) = cards::action_button(
+        icons,
+        ACTION_MERGE_ICON,
+        "Merge (m)",
+        ThemeToken::Muted,
+        move |view: &mut SessionsView, _| {
+            view.run_card_action(key, AgentAction::Merge, merge_agent.clone())
+        },
+    ) {
+        actions.push(btn);
+    }
+    if managed.standing != Standing::Stopped {
+        let stop_agent = agent.clone();
         if let Some(btn) = cards::action_button(
             icons,
-            ACTION_REVIEW_ICON,
-            "Review (r)",
+            ACTION_STOP_ICON,
+            "Stop (s)",
             ThemeToken::Muted,
             move |view: &mut SessionsView, _| {
-                view.run_card_action(key, AgentAction::Review, review_agent.clone())
+                view.run_card_action(key, AgentAction::Stop, stop_agent.clone())
             },
         ) {
             actions.push(btn);
         }
-        let merge_agent = agent.clone();
-        if let Some(btn) = cards::action_button(
-            icons,
-            ACTION_MERGE_ICON,
-            "Merge (m)",
-            ThemeToken::Muted,
-            move |view: &mut SessionsView, _| {
-                view.run_card_action(key, AgentAction::Merge, merge_agent.clone())
-            },
-        ) {
-            actions.push(btn);
-        }
-        if managed.standing != Standing::Stopped {
-            let stop_agent = agent.clone();
-            if let Some(btn) = cards::action_button(
-                icons,
-                ACTION_STOP_ICON,
-                "Stop (s)",
-                ThemeToken::Muted,
-                move |view: &mut SessionsView, _| {
-                    view.run_card_action(key, AgentAction::Stop, stop_agent.clone())
-                },
-            ) {
-                actions.push(btn);
-            }
-        }
-        let discard_agent = agent.clone();
-        if let Some(btn) = cards::action_button(
-            icons,
-            ACTION_DISCARD_ICON,
-            "Discard (x)",
-            ThemeToken::Danger,
-            move |view: &mut SessionsView, _| {
-                view.run_card_action(key, AgentAction::Discard, discard_agent.clone())
-            },
-        ) {
-            actions.push(btn);
-        }
-        if !actions.is_empty() {
-            lines.push(row(actions).gap(cards::inline_gap()));
-        }
+    }
+    let discard_agent = agent.clone();
+    if let Some(btn) = cards::action_button(
+        icons,
+        ACTION_DISCARD_ICON,
+        "Discard (x)",
+        ThemeToken::Danger,
+        move |view: &mut SessionsView, _| {
+            view.run_card_action(key, AgentAction::Discard, discard_agent.clone())
+        },
+    ) {
+        actions.push(btn);
+    }
+    if !actions.is_empty() {
+        lines.push(row(actions).gap(cards::inline_gap()));
     }
     cards::card_shell(
         format!("session-agent/{}", agent.branch),
         selected,
         list_row.tooltip.as_deref(),
         lines,
-        move |view: &mut SessionsView, press| view.click_agent(key, press),
+        move |view: &mut SessionsView, press| view.click_agent(key, press.clicks),
     )
 }
 
@@ -1016,10 +1090,9 @@ fn detected_card<'a>(
     key: usize,
     detected: &'a Detected,
     list_row: &'a ListRow,
+    number: Option<usize>,
     selected: bool,
-    open: bool,
 ) -> Element<'a, SessionsView> {
-    let has_details = detected.task.is_some();
     let mut header: Vec<Element<'a, SessionsView>> = Vec::new();
     if let Some(icon) = list_row.icon.as_ref()
         && let Some(drawn) = cards::leading_icon(icons, icon)
@@ -1027,31 +1100,18 @@ fn detected_card<'a>(
         header.push(drawn);
     }
     let id = |part: &str| format!("session-detected/{}/{part}", detected.tab.0);
-    header.extend(name_parts(
-        &detected.agent,
-        list_row.detail.as_deref(),
-        detected.place,
-        id,
-    ));
-    header.extend(background_view(icons, &detected.background));
+    header.extend(name_parts(&detected.agent, list_row.detail.as_deref(), id));
+    header.extend(number_view(key, number));
     if let Some(mark) = list_row.mark.as_ref() {
         header.push(mark_view(icons, spinner_epoch, mark));
     }
 
     let mut lines: Vec<Element<'a, SessionsView>> = vec![row(header).gap(cards::inline_gap())];
-    if has_details {
-        let tab = detected.tab;
-        lines.push(cards::subtitle_row(
-            list_row.subtitle.as_deref(),
-            open,
-            move |view: &mut SessionsView, _| {
-                view.toggle_fold(Folded::Tab(tab), key);
-            },
-        ));
-    } else if let Some(subtitle) = list_row.subtitle.as_deref() {
-        lines.push(Element::from(text(subtitle).muted()));
-    }
-    if open && let Some(task) = detected.task.as_deref() {
+    let id = |part: &str| format!("session-card/{key}/{part}");
+    lines.extend(folder_line(list_row.subtitle.as_deref(), id));
+    lines.extend(background_view(icons, &detected.background));
+    lines.extend(subagents_view(icons, &detected.subagents));
+    if let Some(task) = detected.task.as_deref() {
         lines.push(cards::detail_line(
             icons, TASK_ICON, "Task", task, TASK_NOTE,
         ));
@@ -1061,7 +1121,7 @@ fn detected_card<'a>(
         selected,
         list_row.tooltip.as_deref(),
         lines,
-        move |view: &mut SessionsView, press| view.click_agent(key, press),
+        move |view: &mut SessionsView, press| view.click_agent(key, press.clicks),
     )
 }
 
@@ -1073,6 +1133,7 @@ fn terminal_card<'a>(
     key: usize,
     entry: &'a TerminalEntry,
     list_row: &'a ListRow,
+    number: Option<usize>,
     selected: bool,
 ) -> Element<'a, SessionsView> {
     // Its parts come and go (a folder, a last command, a mark moving under
@@ -1085,12 +1146,8 @@ fn terminal_card<'a>(
     {
         header.push(drawn.id(id("icon")));
     }
-    header.extend(name_parts(
-        &entry.task,
-        list_row.detail.as_deref(),
-        entry.place,
-        id,
-    ));
+    header.extend(name_parts(&entry.task, list_row.detail.as_deref(), id));
+    header.extend(number_view(key, number));
     // How the last command went sits beside it, under the name; a command
     // running says so beside the name.
     let mark = list_row
@@ -1112,9 +1169,7 @@ fn terminal_card<'a>(
 
     let mut lines: Vec<Element<'a, SessionsView>> =
         vec![row(header).gap(cards::inline_gap()).id(id("name"))];
-    if let Some(subtitle) = list_row.subtitle.as_deref() {
-        lines.push(Element::from(text(subtitle).muted()).id(id("folder")));
-    }
+    lines.extend(folder_line(list_row.subtitle.as_deref(), id));
     if let Some(last) = last {
         lines.push(row(last).gap(cards::inline_gap()).id(id("last")));
     }
@@ -1123,7 +1178,7 @@ fn terminal_card<'a>(
         selected,
         list_row.tooltip.as_deref(),
         lines,
-        move |view: &mut SessionsView, _| view.click_terminal(key, tab),
+        move |view: &mut SessionsView, press| view.click_terminal(key, tab, press.clicks),
     )
 }
 
@@ -1134,6 +1189,7 @@ fn background_card<'a>(
     key: usize,
     entry: &'a BackgroundEntry,
     list_row: &'a ListRow,
+    number: Option<usize>,
     selected: bool,
 ) -> Element<'a, SessionsView> {
     let mut header: Vec<Element<'a, SessionsView>> = Vec::new();
@@ -1143,6 +1199,7 @@ fn background_card<'a>(
         header.push(drawn);
     }
     header.push(Element::from(text(entry.name.as_str())).grow(1.0));
+    header.extend(number_view(key, number));
     let lines = vec![
         row(header).gap(cards::inline_gap()),
         Element::from(text(entry.command.as_str()).muted()),
@@ -1153,7 +1210,9 @@ fn background_card<'a>(
         selected,
         list_row.tooltip.as_deref(),
         lines,
-        move |view: &mut SessionsView, _| view.click_background(key, session.clone()),
+        move |view: &mut SessionsView, press| {
+            view.click_background(key, session.clone(), press.clicks)
+        },
     )
 }
 
@@ -1237,53 +1296,35 @@ fn terminal_icon(program: Option<&str>, ran: Ran) -> RowIcon {
 }
 
 /// Backing row for a managed agent under `key`.
-fn managed_row(
-    key: usize,
-    managed: &Managed,
-    open: bool,
-    width: usize,
-    project: Option<String>,
-) -> ListRow {
+fn managed_row(key: usize, managed: &Managed, width: usize, project: Option<String>) -> ListRow {
     let agent = &managed.agent;
     let folder = abbreviate_home(&agent.worktree);
-    let has_details = managed.task.is_some() || agent.base.is_some();
-    let path_width = match has_details {
-        true => width.saturating_sub(SUBTITLE_FOLD_CELLS),
-        false => width,
-    };
-    let tooltip = match &agent.base {
-        Some(base) => format!("Started from {base}, in {folder}"),
-        None => folder.clone(),
-    };
+    let started = agent
+        .base
+        .as_ref()
+        .map(|base| format!("Started from {base}"));
+    let tooltip = card_tooltip(
+        &agent.branch,
+        project.as_deref(),
+        Some(&folder),
+        managed.place,
+        started,
+    );
     ListRow {
         detail: project,
-        fold: has_details.then_some(open),
         icon: Some(agent_icon(&agent.kind, managed.standing)),
         key,
         label: agent.branch.clone(),
         mark: Some(agent_mark(managed.standing)),
-        subtitle: Some(fit_path(&folder, path_width)),
+        subtitle: Some(fit_path(&folder, width)),
         tooltip: Some(tooltip),
         ..ListRow::default()
     }
 }
 
 /// Backing row for a hand-started agent under `key`.
-fn detected_row(
-    key: usize,
-    detected: &Detected,
-    open: bool,
-    width: usize,
-    project: Option<String>,
-) -> ListRow {
-    let has_details = detected.task.is_some();
-    let path_width = match has_details {
-        true => width.saturating_sub(SUBTITLE_FOLD_CELLS),
-        false => width,
-    };
+fn detected_row(key: usize, detected: &Detected, width: usize, project: Option<String>) -> ListRow {
     ListRow {
-        detail: project,
-        fold: has_details.then_some(open),
         icon: Some(agent_icon(&detected.agent, detected.standing)),
         key,
         label: detected.agent.clone(),
@@ -1291,11 +1332,15 @@ fn detected_row(
         subtitle: detected
             .folder
             .as_deref()
-            .map(|folder| fit_path(folder, path_width)),
-        tooltip: Some(match &detected.folder {
-            Some(folder) => format!("Started by hand in {folder}: {BY_HAND_NOTE}"),
-            None => format!("Started by hand: {BY_HAND_NOTE}"),
-        }),
+            .map(|folder| fit_path(folder, width)),
+        tooltip: Some(card_tooltip(
+            &detected.agent,
+            project.as_deref(),
+            detected.folder.as_deref(),
+            detected.place,
+            Some(format!("Started by hand: {BY_HAND_NOTE}")),
+        )),
+        detail: project,
         ..ListRow::default()
     }
 }
@@ -1308,6 +1353,13 @@ fn terminal_row(
     project: Option<String>,
 ) -> ListRow {
     ListRow {
+        tooltip: Some(card_tooltip(
+            &entry.task,
+            project.as_deref(),
+            entry.folder.as_deref(),
+            entry.place,
+            None,
+        )),
         detail: project,
         icon: Some(terminal_icon(entry.program.as_deref(), entry.ran)),
         key,
@@ -1317,23 +1369,39 @@ fn terminal_row(
             .folder
             .as_deref()
             .map(|folder| fit_path(folder, width)),
-        tooltip: entry.folder.clone(),
         ..ListRow::default()
     }
 }
 
+/// What pointing at a card says, a line each: its name and project, the
+/// folder it works in in full, where its tab is (`Pane 1, tab 2`), and
+/// `more` of its own.
+fn card_tooltip(
+    name: &str,
+    project: Option<&str>,
+    folder: Option<&str>,
+    place: Option<TabPlace>,
+    more: Option<String>,
+) -> String {
+    let title = match project {
+        Some(project) => format!("{name} {PROJECT_SEPARATOR} {project}"),
+        None => name.to_string(),
+    };
+    let place = place.map(|place| format!("Pane {}, tab {}", place.pane, place.tab));
+    let lines = [Some(title), folder.map(str::to_string), place, more];
+    lines.into_iter().flatten().collect::<Vec<_>>().join("\n")
+}
+
 /// A card's name line before its mark: `name`, then the git `project` it
-/// works in after a dot, both dimmed, the last of them taking the room left, so `place`
-/// (`1:2`, dimmed, said in words on hover) stands at the right. Each part
-/// keeps its own id, made by `id`, as parts come and go.
+/// works in after a dot, both dimmed, the last of them taking the room
+/// left. Each part keeps its own id, made by `id`, as parts come and go.
 fn name_parts<'a>(
     name: &'a str,
     project: Option<&'a str>,
-    place: Option<TabPlace>,
     id: impl Fn(&str) -> String,
 ) -> Vec<Element<'a, SessionsView>> {
     let name = Element::from(text(name)).id(id("title"));
-    let mut parts = match project {
+    match project {
         Some(project) => vec![
             name,
             Element::from(text(PROJECT_SEPARATOR).muted()).id(id("separator")),
@@ -1342,18 +1410,32 @@ fn name_parts<'a>(
                 .grow(1.0),
         ],
         None => vec![name.grow(1.0)],
-    };
-    if let Some(place) = place {
-        let words = format!("Pane {}, tab {}", place.pane, place.tab);
-        let shown = text(format!("{}:{}", place.pane, place.tab)).muted();
-        parts.push(Element::from(shown).tooltip(words).id(id("place")));
     }
-    parts
 }
 
-/// The mark of the shells an agent keeps running in the background: a
-/// terminal and how many, dimmed, saying what they run on hover; `None`
-/// for none.
+/// A card's folder line: where it works, dimmed; `None` for none.
+fn folder_line<'a>(
+    folder: Option<&'a str>,
+    id: impl Fn(&str) -> String,
+) -> Option<Element<'a, SessionsView>> {
+    Some(Element::from(text(folder?).muted()).id(id("folder")))
+}
+
+/// A card's number, at the right of its first line before its status,
+/// dimmed: the digit key that picks it, `0` the last card.
+fn number_view<'a>(key: usize, number: Option<usize>) -> Option<Element<'a, SessionsView>> {
+    let number = number?;
+    let shown = text(number.to_string()).muted();
+    Some(
+        Element::from(shown)
+            .tooltip(PICK_NOTE)
+            .id(format!("session-number/{key}")),
+    )
+}
+
+/// The line of a card saying how many shells its agent keeps running in
+/// the background, a terminal before it, dimmed, saying what they run on
+/// hover; `None` for none.
 fn background_view<'a>(
     icons: &'a IconSet,
     background: &'a Background,
@@ -1370,9 +1452,39 @@ fn background_view<'a>(
     ) {
         parts.push(icon_view(icons, art, ThemeToken::Muted, &background.note));
     }
-    let count = text(background.commands.len().to_string()).muted();
-    parts.push(Element::from(count).tooltip(background.note.as_str()));
-    Some(row(parts).gap(Space::Px(BACKGROUND_GAP_PX)))
+    parts.push(Element::from(text(background.summary.as_str()).muted()).grow(1.0));
+    Some(
+        row(parts)
+            .gap(cards::inline_gap())
+            .tooltip(background.note.as_str()),
+    )
+}
+
+/// The line of a card saying how many subagents its agent runs in the
+/// background, dimmed, saying what each was asked to do on hover; `None`
+/// for none.
+fn subagents_view<'a>(
+    icons: &'a IconSet,
+    subagents: &'a Subagents,
+) -> Option<Element<'a, SessionsView>> {
+    if subagents.descriptions.is_empty() {
+        return None;
+    }
+    let mut parts: Vec<Element<'a, SessionsView>> = Vec::new();
+    if let Some(art) = art_name(
+        icons,
+        &IconKind::Symbol {
+            name: SUBAGENT_ICON,
+        },
+    ) {
+        parts.push(icon_view(icons, art, ThemeToken::Muted, &subagents.note));
+    }
+    parts.push(Element::from(text(subagents.summary.as_str()).muted()).grow(1.0));
+    Some(
+        row(parts)
+            .gap(cards::inline_gap())
+            .tooltip(subagents.note.as_str()),
+    )
 }
 
 /// How a card with `place` sorts: by where its tab is, one with none after.
@@ -1416,8 +1528,9 @@ fn fit_path(folder: &str, width: usize) -> String {
 /// Status mark for a managed agent.
 fn agent_mark(standing: Standing) -> Mark {
     let (icon, color) = match standing {
-        // Lit in the accent, so a card at work stands out from those at rest.
-        Standing::Working => (IconKind::Spinner, ThemeToken::Accent),
+        // In the theme's busy color, so a card at work stands out from those
+        // at rest, as a busy tab does.
+        Standing::Working => (IconKind::Spinner, ThemeToken::Busy),
         Standing::Waiting => (
             IconKind::Symbol { name: WAITING_ICON },
             ThemeToken::Foreground,
@@ -1452,7 +1565,7 @@ fn terminal_mark(ran: Ran) -> Option<Mark> {
         Ran::Running => (
             IconKind::Spinner,
             RUNNING.to_string(),
-            ThemeToken::Accent,
+            ThemeToken::Busy,
             "Running".to_string(),
         ),
     };
@@ -1491,6 +1604,7 @@ mod tests {
             agent: agent(branch),
             background: Background::default(),
             place: None,
+            subagents: Subagents::default(),
             standing,
             task: None,
         }
@@ -1513,6 +1627,7 @@ mod tests {
         Detected {
             agent: "claude".to_string(),
             background: Background::default(),
+            subagents: Subagents::default(),
             folder: Some("/src/app".to_string()),
             place: None,
             standing: Standing::Waiting,
@@ -1648,16 +1763,16 @@ mod tests {
     }
 
     #[test]
-    fn test_a_spinner_at_work_is_lit_in_the_accent_and_a_card_at_rest_is_not() {
-        assert_eq!(agent_mark(Standing::Working).color, ThemeToken::Accent);
+    fn test_a_spinner_at_work_is_lit_in_the_busy_color_and_a_card_at_rest_is_not() {
+        assert_eq!(agent_mark(Standing::Working).color, ThemeToken::Busy);
         assert_eq!(
             terminal_mark(Ran::Running).map(|mark| mark.color),
-            Some(ThemeToken::Accent)
+            Some(ThemeToken::Busy)
         );
-        assert_ne!(agent_mark(Standing::Running).color, ThemeToken::Accent);
+        assert_ne!(agent_mark(Standing::Running).color, ThemeToken::Busy);
         assert_ne!(
             terminal_mark(Ran::Finished).map(|mark| mark.color),
-            Some(ThemeToken::Accent)
+            Some(ThemeToken::Busy)
         );
     }
 
@@ -1670,10 +1785,94 @@ mod tests {
             waiting.note,
             format!("{SHELLS_NOTE}: npm run dev, cargo watch")
         );
+        assert_eq!(waiting.summary, format!("2 {SHELLS} {SHELLS_WHERE}"));
+        let one = Background::of(Standing::Waiting, vec!["npm run dev".to_string()]);
+        assert_eq!(one.summary, format!("1 {SHELL} {SHELLS_WHERE}"));
         assert!(
             Background::of(Standing::Working, commands()).is_empty(),
             "its own command looks the same while it works"
         );
+    }
+
+    #[test]
+    fn test_a_digit_selects_the_card_it_numbers_and_0_the_last() {
+        let mut view = SessionsView::default();
+        view.set_shown(true);
+        view.set_terminals(vec![
+            terminal(3, "zsh", Ran::Idle, None),
+            terminal(4, "make dev", Ran::Running, None),
+            terminal(5, "htop", Ran::Running, None),
+        ]);
+        let first = view.first_terminal_key();
+        assert_eq!(view.number_of(first + 1), Some(2), "headings go unnumbered");
+        let digit = |view: &mut SessionsView, ch| {
+            view.own_key(&Key::plain(KeyCode::Char(ch)));
+            assert_eq!(
+                view.take_request(),
+                None,
+                "selected, the keyboard staying here"
+            );
+            view.selected_key()
+        };
+        assert_eq!(digit(&mut view, '2'), Some(first + 1));
+        assert_eq!(digit(&mut view, '0'), Some(first + 2), "the last");
+        assert_eq!(
+            digit(&mut view, '9'),
+            Some(first + 2),
+            "no ninth card: left where it was"
+        );
+    }
+
+    #[test]
+    fn test_a_card_s_tooltip_says_where_its_tab_is() {
+        let mut entry = terminal(3, "cargo test", Ran::Running, None);
+        entry.place = Some(TabPlace { pane: 2, tab: 1 });
+        let row = terminal_row(0, &entry, 80, Some("winter-term".to_string()));
+        assert_eq!(
+            row.tooltip.as_deref(),
+            Some("cargo test \u{00b7} winter-term\n/src/app\nPane 2, tab 1")
+        );
+    }
+
+    #[test]
+    fn test_background_subagents_are_watched_only_while_shown_and_said_on_the_card() {
+        let project = std::env::temp_dir().join(format!("winter-claude-{}", std::process::id()));
+        std::fs::create_dir_all(&project).expect("a project folder");
+        let mut detected = by_hand(TabId(5));
+        detected.subagents = Subagents::new(
+            Some(project.clone()),
+            vec!["Draft the spec".to_string()],
+            Some(SystemTime::now() + std::time::Duration::from_secs(60)),
+        );
+        let mut view = SessionsView::default();
+        view.set_detected(vec![detected.clone()]);
+        assert!(
+            view.subagent_watches.is_empty(),
+            "out of sight, nothing watched"
+        );
+        assert_eq!(view.next_tick(), None, "nor ticked");
+
+        view.set_shown(true);
+        view.set_detected(vec![detected]);
+        assert!(view.subagent_watches.contains_key(&project));
+        assert!(
+            view.next_tick().is_some(),
+            "looked at again once it goes quiet"
+        );
+        let drawn = misty::testing::drawn_text(&super::super::tests::drawn_view(view));
+        assert!(
+            drawn
+                .iter()
+                .any(|line| line == "1 agent running in the background"),
+            "{drawn:?}"
+        );
+
+        let mut hidden = SessionsView::default();
+        hidden.set_shown(true);
+        hidden.set_shown(false);
+        assert!(hidden.subagent_watches.is_empty());
+        assert_eq!(hidden.next_tick(), None);
+        let _ = std::fs::remove_dir_all(project);
     }
 
     #[test]
@@ -1750,7 +1949,7 @@ mod tests {
     }
 
     #[test]
-    fn test_the_cursor_steps_from_agent_to_agent_and_a_fold_holds_across_refill() {
+    fn test_the_cursor_steps_from_agent_to_agent_and_nothing_folds() {
         let mut view = SessionsView::default();
         view.set_shown(true);
         view.set_agents(vec![
@@ -1765,29 +1964,34 @@ mod tests {
         );
         view.list.select_key(0, false);
         view.act(ListAct::Collapse);
-        view.set_agents(vec![
-            managed("agent/claude-1", Standing::Waiting),
-            managed("agent/codex-1", Standing::Waiting),
-        ]);
-        let folded = Folded::Branch("agent/claude-1".to_string());
-        assert!(view.folded.contains(&folded), "folded across the refill");
-        view.act(ListAct::Expand);
-        assert!(view.folded.is_empty());
+        assert_eq!(labels(&view).len(), shown.len(), "h folds nothing away");
     }
 
     #[test]
-    fn test_an_agent_s_fold_arrow_sits_under_its_name_not_beside_it() {
+    fn test_a_card_shows_its_details_with_nothing_to_fold() {
         let shown = || {
             let mut view = SessionsView::default();
             view.set_shown(true);
             view.set_agents(vec![managed("agent/claude-1", Standing::Working)]);
+            let mut detected = by_hand(TabId(5));
+            detected.folder = None;
+            view.set_detected(vec![detected]);
             view
         };
         let drawn = misty::testing::drawn_text(&super::super::tests::drawn_view(shown()));
-        let at = |words: &str| drawn.iter().position(|line| line == words);
-        let name = at("agent/claude-1").expect("its name");
-        let arrow = at(super::super::OPEN_MARK).expect("its fold arrow");
-        assert!(arrow > name + 1, "under its name and folder: {drawn:?}");
+        assert!(
+            drawn.iter().any(|line| line == "main"),
+            "its base branch: {drawn:?}"
+        );
+        assert!(
+            drawn.iter().any(|line| line == "Refactor the parser"),
+            "a hand-started agent's task, with no folder: {drawn:?}"
+        );
+        let arrows = [super::super::OPEN_MARK, super::super::CLOSED_MARK];
+        assert!(
+            !drawn.iter().any(|line| arrows.contains(&line.as_str())),
+            "{drawn:?}"
+        );
         let (unnamed, unlit) = super::super::tests::control_faults_in(shown());
         assert!(
             unnamed.is_empty() && unlit.is_empty(),
@@ -1810,9 +2014,10 @@ mod tests {
                 .unwrap_or_else(|| panic!("{words:?} in {drawn:?}"))
         };
         assert_eq!(
-            [at("zsh") + 1, at("zsh") + 2],
-            [at("/src/app"), at("cargo test")],
-            "its folder, then what it ran last, under its name: {drawn:?}"
+            [at("zsh") + 1, at("zsh") + 2, at("zsh") + 3],
+            [at("1"), at("/src/app"), at("cargo test")],
+            "its number beside its name, then its folder and what it ran last under it: \
+             {drawn:?}"
         );
         assert_ne!(
             drawn.get(at("make dev") + 1).map(String::as_str),
@@ -1842,51 +2047,20 @@ mod tests {
     }
 
     #[test]
-    fn test_detected_agent_without_folder_still_draws_fold_arrow() {
+    fn test_one_click_selects_a_card_and_a_double_click_opens_it() {
         let mut view = SessionsView::default();
         view.set_shown(true);
-        let mut detected = by_hand(TabId(5));
-        detected.folder = None;
-        view.set_detected(vec![detected]);
-        let drawn = misty::testing::drawn_text(&super::super::tests::drawn_view(view));
-        assert!(
-            drawn.iter().any(|line| line == super::super::OPEN_MARK),
-            "fold arrow drawn even without a folder: {drawn:?}"
-        );
-    }
-
-    #[test]
-    fn test_tab_folds_the_agent_the_cursor_is_in_and_unfolds_it_again() {
-        let mut view = SessionsView::default();
-        view.set_shown(true);
-        view.set_agents(vec![managed("agent/claude-1", Standing::Working)]);
-        let folded = Folded::Branch("agent/claude-1".to_string());
-        view.list.select_key(0, false);
-        view.toggle();
-        assert!(view.folded.contains(&folded), "folded");
-        assert_eq!(
-            view.list.selected_row().map(|row| row.key),
-            Some(0),
-            "the cursor on its card"
-        );
-        view.toggle();
-        assert!(!view.folded.contains(&folded), "unfolded");
-    }
-
-    #[test]
-    fn test_one_click_shows_running_agent_or_terminal_and_never_starts_stopped_agent() {
-        let mut view = SessionsView::default();
-        view.set_shown(true);
-        view.set_agents(vec![
-            managed("agent/claude-1", Standing::Running),
-            managed("agent/claude-2", Standing::Stopped),
-        ]);
         view.set_terminals(vec![terminal(7, "cargo test", Ran::Running, None)]);
-        let at_once: Vec<bool> = [0, 1, KEYS_PER_AGENT, KEYS_PER_AGENT + 1, 2 * KEYS_PER_AGENT]
-            .into_iter()
-            .map(|key| view.opens_on_click(key))
-            .collect();
-        assert_eq!(at_once, [true, true, false, false, true]);
+        let key = view.first_terminal_key();
+        view.click_terminal(key, TabId(7), 1);
+        assert_eq!(view.selected_key(), Some(key));
+        assert_eq!(
+            view.take_request(),
+            None,
+            "the keyboard stays in the sidebar"
+        );
+        view.click_terminal(key, TabId(7), DOUBLE_CLICK);
+        assert_eq!(view.take_request(), Some(AgentRequest::ShowTab(TabId(7))));
     }
 
     #[test]

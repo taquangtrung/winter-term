@@ -18,6 +18,7 @@ mod page;
 mod record;
 mod server;
 mod status;
+pub(in crate::window) mod subagents;
 mod terminals;
 
 use std::collections::HashMap;

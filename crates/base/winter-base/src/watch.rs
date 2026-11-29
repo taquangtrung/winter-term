@@ -1,7 +1,8 @@
 //! What the file watchers share: telling a change from a look, and waiting
 //! a burst of changes out so it is read twice at most, once just after it
 //! starts and once after it has gone quiet; and [`FileWatch`], the watch on
-//! one file an editor or a viewer keeps while it is shown.
+//! one file, or on every file under a folder, that an editor or a view keeps
+//! while it is shown.
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -177,6 +178,27 @@ impl FileWatch {
             .parent()
             .filter(|folder| !folder.as_os_str().is_empty())?;
         let name: OsString = path.file_name()?.to_os_string();
+        let about = move |changed: &Path| changed.file_name() == Some(name.as_os_str());
+        Self::watching(folder, RecursiveMode::NonRecursive, about)
+    }
+
+    /// Watch every file under the folder `folder`, at any depth, those made
+    /// after it started too: a change to any of them is a change. `None` as
+    /// for [`Self::start`], and for a folder not there.
+    pub fn tree(folder: &Path) -> Option<Self> {
+        if crate::remote::parse(folder).is_some() || !folder.is_dir() {
+            return None;
+        }
+        Self::watching(folder, RecursiveMode::Recursive, |_: &Path| true)
+    }
+
+    /// Watch `folder` as `mode` says, a change to a path `about` takes in
+    /// being one.
+    fn watching(
+        folder: &Path,
+        mode: RecursiveMode,
+        about: impl Fn(&Path) -> bool + Send + 'static,
+    ) -> Option<Self> {
         let (tx, events) = mpsc::channel();
         let news = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&news);
@@ -185,17 +207,14 @@ impl FileWatch {
                 let Ok(event) = result else {
                     return;
                 };
-                let about_it = event
-                    .paths
-                    .iter()
-                    .any(|changed| changed.file_name() == Some(name.as_os_str()));
+                let about_it = event.paths.iter().any(|changed| about(changed));
                 if about_it && is_content_change(&event.kind) && tx.send(()).is_ok() {
                     flag.store(true, Ordering::Release);
                     wake_window();
                 }
             })
             .ok()?;
-        watcher.watch(folder, RecursiveMode::NonRecursive).ok()?;
+        watcher.watch(folder, mode).ok()?;
         Some(Self {
             changes: Debounce::new(FILE_PACE),
             events,
