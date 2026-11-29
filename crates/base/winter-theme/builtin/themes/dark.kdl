@@ -8,6 +8,7 @@
 
 colors {
     background "#262a32"
+    busy "#4a8ce1"
     active-indicator "#1a75e8"
     active-pane-border "#b8641e"
     foreground "#bbc2cf"

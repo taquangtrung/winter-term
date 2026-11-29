@@ -19,6 +19,10 @@ use crate::theme_file::{DARK_THEME_KDL, LIGHT_THEME_KDL, builtin_theme};
 /// the foreground toward the background.
 pub const PAGE_DIM_MIX: f32 = 0.45;
 
+/// How far the accent is brightened toward the foreground for the spinner of
+/// work under way, where a theme names no color for it.
+const BUSY_MIX: f32 = 0.3;
+
 /// How far a detail column the user turned on (a file's size, mode, and
 /// date, a commit's author and age) is blended from the foreground toward
 /// the background: easy to read, a step behind the names beside it.
@@ -156,6 +160,10 @@ pub struct Theme {
     pub menu_bg: Rgb,
     /// Highlight behind a hovered dropdown menu item.
     pub menu_hover_bg: Rgb,
+    /// The spinner of work under way (a busy tab, an agent at work), or
+    /// `None` for [`Self::active_indicator`] brightened toward the
+    /// foreground: see [`Self::busy`].
+    pub busy: Option<Rgb>,
     /// Color of the scrollbar thumb (the active pane's; inactive panes dim it).
     pub scrollbar: Rgb,
     /// Color of the scrollbar thumb when hovered or dragged. Falls back to
@@ -456,6 +464,7 @@ impl Theme {
             line_number_active: None,
             menu_bg: none,
             menu_hover_bg: none,
+            busy: None,
             scrollbar: none,
             scrollbar_hover: None,
             search_current_bg: none,
@@ -508,6 +517,14 @@ impl Theme {
     pub fn line_number_active_fg(&self) -> Rgb {
         self.line_number_active
             .unwrap_or_else(|| self.foreground.mix(self.background, PAGE_DIM_MIX))
+    }
+
+    /// The spinner of work under way: the theme's own, else the accent
+    /// brightened toward the foreground, so it stands out from the accent's
+    /// other marks.
+    pub fn busy(&self) -> Rgb {
+        self.busy
+            .unwrap_or_else(|| self.active_indicator.mix(self.foreground, BUSY_MIX))
     }
 
     /// Color of the scrollbar thumb when hovered or dragged: the theme's own,
