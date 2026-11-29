@@ -610,6 +610,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("project_files", "Project: Find File", |app, _| {
         app.open_project_files()
     }),
+    window("workspace_symbols", "Project: Go to Symbol…", |app, _| {
+        app.open_workspace_symbols()
+    }),
     window(
         "workspace_mark",
         "Workspace: Mark Folder as Workspace…",

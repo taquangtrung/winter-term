@@ -25,6 +25,7 @@ use winter_model::editor::{
 };
 
 use super::{TextEditor, file_edit, session};
+use crate::index::Index;
 use crate::notice::{TextNotice, Unanswered};
 
 // ========================================================================
@@ -132,6 +133,9 @@ impl TextEditor {
             this.ask(method, capability, params, Asked::Goto(what))
         };
         Some(match name {
+            LSP_DEFINITION | LSP_PEEK_DEFINITION if self.port().is_none() => {
+                self.definition_from_index()
+            }
             LSP_DEFINITION | LSP_PEEK_DEFINITION => goto(
                 self,
                 "textDocument/definition",
@@ -629,6 +633,53 @@ impl TextEditor {
         EditorOutcome::Consumed
     }
 
+    /// Where the name at the cursor is defined, from the project's index
+    /// of definitions (see [`Index`]), for a file no language server
+    /// serves: the one place gone to, several listed to pick from.
+    fn definition_from_index(&mut self) -> EditorOutcome {
+        let found = self.name_here().map_or_else(Vec::new, |name| {
+            let folder = self.path.parent().unwrap_or(Path::new("."));
+            Index::of(&winter_base::project::root(folder)).defining(&name)
+        });
+        let places: Vec<OpenTarget> = found
+            .into_iter()
+            .map(|symbol| OpenTarget {
+                column: Some(symbol.column),
+                line: Some(symbol.line),
+                path: symbol.path,
+            })
+            .collect();
+        match places.as_slice() {
+            [] => {
+                self.notice = Some(TextNotice::NoneFound("definition"));
+                EditorOutcome::Consumed
+            }
+            [only] => self.go_to(only.clone(), true),
+            _ => self.pick_place("definitions", places),
+        }
+    }
+
+    /// The name the cursor is on or just after: its letters, digits, and
+    /// underscores.
+    fn name_here(&self) -> Option<String> {
+        session::with(|session| {
+            let cursor = session.editor.view(self.view_id())?.cursor();
+            let text = session.editor.document(self.document)?;
+            let position = text.char_to_position(cursor)?;
+            let line: Vec<char> = text.line_text(position.line)?.chars().collect();
+            let named = |c: &char| c.is_alphanumeric() || *c == '_';
+            let mut start = position.column.min(line.len());
+            while start > 0 && named(&line[start - 1]) {
+                start -= 1;
+            }
+            let mut end = position.column.min(line.len());
+            while end < line.len() && named(&line[end]) {
+                end += 1;
+            }
+            (start < end).then(|| line[start..end].iter().collect())
+        })
+    }
+
     /// Back over the last jump, or forward again over one gone back over.
     fn navigate(&mut self, back: bool) -> EditorOutcome {
         let taken = JUMPS.with(|jumps| {
@@ -656,16 +707,25 @@ impl TextEditor {
     /// `found`, the places a list is of, to pick one from, each labelled
     /// with its file, line, column, and the line's text.
     fn list_places(&mut self, what: &str, found: &[Location]) -> EditorOutcome {
+        let places = found
+            .iter()
+            .map(|location| self.place_of(location))
+            .collect();
+        self.pick_place(what, places)
+    }
+
+    /// Lists `found` to pick one to go to, each by its path, line, and
+    /// column, and the text there; `what` they are heads the list.
+    fn pick_place(&mut self, what: &str, found: Vec<OpenTarget>) -> EditorOutcome {
         let mut files: HashMap<PathBuf, Vec<String>> = HashMap::new();
         let mut places = Vec::new();
-        for (at, location) in found.iter().enumerate() {
-            let place = self.place_of(location);
+        for (at, place) in found.into_iter().enumerate() {
             let lines = files
-                .entry(location.path.clone())
-                .or_insert_with(|| self.lines_of(&location.path));
+                .entry(place.path.clone())
+                .or_insert_with(|| self.lines_of(&place.path));
             let line = place.line.unwrap_or(1);
             let text = lines.get(line - 1).map_or("", |text| text.trim());
-            let shown = winter_model::path::abbreviate_home(&location.path);
+            let shown = winter_model::path::abbreviate_home(&place.path);
             let column = place.column.unwrap_or(1);
             let mut label = format!("{shown}:{line}:{column}  {text}");
             // Two places reading the same are told apart by their order.

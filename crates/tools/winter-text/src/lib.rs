@@ -48,6 +48,7 @@ pub mod diff;
 mod git_changes;
 mod git_files;
 mod hints;
+pub mod index;
 mod inline;
 mod jumps;
 mod keys;
@@ -1441,6 +1442,26 @@ mod tests {
             .status();
         assert!(init.is_ok_and(|status| status.success()), "git init");
         dir
+    }
+
+    #[test]
+    fn test_with_no_server_a_definition_is_found_in_the_project_s_index() {
+        let dir = repository(
+            "index",
+            &[
+                ("src/a.rs", "pub fn parse() {}\n"),
+                ("src/b.rs", "fn other() {\n    parse();\n}\n"),
+            ],
+        );
+        let mut editor = TextEditor::new(dir.join("src/b.rs"), None).expect("opens");
+        editor.move_to(1, 6);
+        let outcome = editor.run_lsp_command(winter_model::editor::LSP_DEFINITION);
+        let Some(EditorOutcome::OpenPath(target)) = outcome else {
+            panic!("the other file opens: {outcome:?}");
+        };
+        assert_eq!(target.path, dir.join("src/a.rs"));
+        assert_eq!((target.line, target.column), (Some(1), Some(8)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

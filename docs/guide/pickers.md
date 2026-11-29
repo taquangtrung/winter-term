@@ -36,6 +36,7 @@ The query is words separated by spaces, matched in any order: `pick rs` finds `s
 | `C-S-z` | Recent tabs, buried buffers, files, and directories |
 | `C-S-f` | Browse files (see [Files](files.md)) |
 | `C-S-o` | The file's outline (see [Text editor](text-editor.md#outline)) |
+| `C-M-o` | The functions, types, and sections the project defines |
 
 A **project** is the nearest folder at or above the tab's directory that holds a `.winter` folder or a git repository. Its files are the ones git lists, minus ignored ones.
 

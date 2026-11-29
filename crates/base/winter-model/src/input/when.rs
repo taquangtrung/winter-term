@@ -496,6 +496,19 @@ mod tests {
     }
 
     #[test]
+    fn test_m_dot_goes_to_a_definition_only_in_the_text_editor_s_normal_mode() {
+        let map = WhenMap::new(default_when_bindings(), Vec::new());
+        let key = parse_chord_sequence("M-.").expect("a chord")[0];
+        let found = |focus: &str, mode: &str| {
+            map.lookup(&key, &context(focus, mode))
+                .map(|binding| binding.command.clone())
+        };
+        assert_eq!(found("editor", "normal").as_deref(), Some("lsp_definition"));
+        assert_eq!(found("editor", "insert"), None);
+        assert_eq!(found("terminal", "insert"), None, "the window's open_under_cursor");
+    }
+
+    #[test]
     fn test_a_file_s_lines_with_a_condition_are_read_and_the_rest_left_to_the_blocks() {
         let document: KdlDocument = r#"commands {
     new_terminal "C-t"

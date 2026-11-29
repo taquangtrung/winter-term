@@ -10,8 +10,8 @@ use winter_base::project;
 use super::WindowOutcome;
 use super::outcome::{MuxNew, MuxRemote, MuxRequest, SaveHits, WorkspaceRequest};
 use super::sources::{
-    BrowserSource, Entry, FileSource, Listing, LocateSource, PdfSearch, ProjectSearch, TodoSearch,
-    Typed,
+    BrowserSource, Entry, FileSource, Listing, LocateSource, PdfSearch, ProjectSearch,
+    SYMBOLS_PICKER, SymbolSource, TodoSearch, Typed,
 };
 use crate::editors::list::place_line;
 use crate::window::App;
@@ -49,6 +49,12 @@ impl App {
     pub(in crate::window) fn open_find_file(&mut self) {
         let root = self.focused_start_dir();
         self.toggle_picker("find_file", |_| Some(Box::new(FileSource::under(root))));
+    }
+
+    /// The definitions across the focused tab's project (`C-M-o`).
+    pub(in crate::window) fn open_workspace_symbols(&mut self) {
+        let root = project::root(&self.focused_start_dir());
+        self.toggle_picker(SYMBOLS_PICKER, |_| Some(Box::new(SymbolSource::new(root))));
     }
 
     /// Project search (`C-M-g`).

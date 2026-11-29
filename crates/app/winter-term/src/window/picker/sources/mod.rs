@@ -10,6 +10,7 @@
 //! - `scout`: the live pickers, Scout and the outline.
 //! - `search`: project search and the Todo picker.
 //! - `stream`: rows streamed from a program's output.
+//! - `symbols`: the definitions across a project.
 //! - `typed`: a picker whose query is the answer.
 //!
 //! A source's actions have a key table of their own, under the picker's
@@ -25,6 +26,7 @@ mod locate;
 mod scout;
 mod search;
 mod stream;
+mod symbols;
 pub(in crate::window) mod typed;
 
 #[cfg(feature = "wasm-extensions")]
@@ -36,6 +38,7 @@ pub(in crate::window) use listing::{Entry, Listing};
 pub(in crate::window) use locate::LocateSource;
 pub(in crate::window) use scout::{SCOUT_PICKER, ScoutLines, color_scout_rows};
 pub(in crate::window) use search::{PdfSearch, ProjectSearch, TodoSearch, pattern_regex};
+pub(in crate::window) use symbols::{SYMBOLS_PICKER, SymbolSource};
 pub(in crate::window) use typed::Typed;
 
 use misty::picker::{ActionId, Row, Source};

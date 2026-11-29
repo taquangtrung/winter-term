@@ -6,14 +6,14 @@
 //! else what `rg --files` lists, which honours the same ignore files. They
 //! are listed on a thread of their own, so the picker opens at once.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 
 use misty::picker::{
     Action, ActionId, Batch, Feed, MatchOn, Matching, PreviewKind, Resume, Row, RowKey, Source,
 };
-use winter_base::process;
+use winter_base::project;
 use winter_base::wake::wake_window;
 use winter_model::editor::OpenTarget;
 use winter_model::paint::IconKind;
@@ -141,7 +141,7 @@ impl Source<WindowOutcome, Preview> for FileSource {
         let spawned = thread::Builder::new()
             .name(THREAD_NAME.to_string())
             .spawn(move || {
-                let Some(files) = list_files(&root) else {
+                let Some(files) = project::files(&root) else {
                     let _ = send.send(Batch {
                         done: true,
                         error: Some(NO_FILES.to_string()),
@@ -231,48 +231,6 @@ fn file_row(key: RowKey, path: &str) -> Row {
     Row::new(key, path).with_icon_kind(IconKind::File { name })
 }
 
-/// The files under `root`, as `/`-separated paths from it, sorted: git's
-/// list where `root` is a repository, else ripgrep's. `None` when neither
-/// could list it.
-fn list_files(root: &Path) -> Option<Vec<String>> {
-    let git = [
-        "ls-files",
-        "-z",
-        "--cached",
-        "--others",
-        "--exclude-standard",
-    ];
-    let rg = ["--files", "--null"];
-    let listing = output_in(root, "git", &git).or_else(|| output_in(root, "rg", &rg))?;
-    Some(parse_listing(&listing))
-}
-
-/// The paths in a NUL-separated listing, once each, sorted.
-fn parse_listing(listing: &str) -> Vec<String> {
-    let mut files: Vec<String> = listing
-        .split('\0')
-        .filter(|path| !path.is_empty())
-        .map(|path| path.replace('\\', "/"))
-        .collect();
-    files.sort();
-    // A file both tracked and changed is listed twice by `git ls-files`.
-    files.dedup();
-    files
-}
-
-/// What `program` prints when run in `dir`, when it succeeds.
-fn output_in(dir: &Path, program: &str, args: &[&str]) -> Option<String> {
-    let output = process::command(program)
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .ok()?;
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
-}
-
 // ========================================================================
 // Tests
 // ========================================================================
@@ -280,12 +238,6 @@ fn output_in(dir: &Path, program: &str, args: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_a_listing_is_read_once_each_in_path_order() {
-        let files = parse_listing("b.rs\0a.rs\0b.rs\0src\\c.rs\0");
-        assert_eq!(files, ["a.rs", "b.rs", "src/c.rs"]);
-    }
 
     #[test]
     fn test_this_repository_is_listed_in_batches_ending_done() {

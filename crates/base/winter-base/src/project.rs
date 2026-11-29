@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::process;
+
 // ========================================================================
 // Constants
 // ========================================================================
@@ -50,6 +52,71 @@ pub fn repository(start: &Path) -> PathBuf {
         .to_path_buf()
 }
 
+/// The files under `root`, as `/`-separated paths from it, sorted: git's
+/// list where `root` is a repository, else ripgrep's. `None` when neither
+/// could list it.
+pub fn files(root: &Path) -> Option<Vec<String>> {
+    let git = [
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+    ];
+    let rg = ["--files", "--null"];
+    let listing = output_in(root, "git", &git).or_else(|| output_in(root, "rg", &rg))?;
+    Some(parse_listing(&listing))
+}
+
+/// The paths in a NUL-separated listing, once each, sorted.
+fn parse_listing(listing: &str) -> Vec<String> {
+    let mut files: Vec<String> = listing
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(|path| path.replace('\\', "/"))
+        .collect();
+    files.sort();
+    // A file both tracked and changed is listed twice by `git ls-files`.
+    files.dedup();
+    files
+}
+
+/// The files under `root` that hold `word` as a whole word, as
+/// `/`-separated paths from it, sorted: git's search where `root` is a
+/// repository, its ignored files left out, else ripgrep's. Empty where none
+/// does, or neither could search.
+pub fn files_naming(root: &Path, word: &str) -> Vec<String> {
+    let git = [
+        "grep",
+        "-l",
+        "-z",
+        "-w",
+        "-F",
+        "--untracked",
+        "--exclude-standard",
+        "-e",
+        word,
+    ];
+    let rg = ["-l", "-w", "-F", "--null", "-e", word];
+    output_in(root, "git", &git)
+        .or_else(|| output_in(root, "rg", &rg))
+        .map(|listing| parse_listing(&listing))
+        .unwrap_or_default()
+}
+
+/// What `program` prints when run in `dir`, when it succeeds.
+fn output_in(dir: &Path, program: &str, args: &[&str]) -> Option<String> {
+    let output = process::command(program)
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
 // ========================================================================
 // Tests
 // ========================================================================
@@ -57,6 +124,12 @@ pub fn repository(start: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_a_listing_is_read_once_each_in_path_order() {
+        let files = parse_listing("b.rs\0a.rs\0b.rs\0src\\c.rs\0");
+        assert_eq!(files, ["a.rs", "b.rs", "src/c.rs"]);
+    }
 
     use std::fs;
 

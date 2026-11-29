@@ -179,6 +179,7 @@ These work in every mode.
 | `C-M-'` | Scratch |
 | `C-j` | Scout this tab |
 | `C-S-o` | Outline of the file |
+| `C-M-o` | Go to a symbol the project defines |
 | `C-S-h` / `C-S-l` / `C-S-j` | Left sidebar, right sidebar, bottom panel (see [Panels](basics.md#panels)) |
 | `C-S-z` | Recent tabs, buffers, files, and directories |
 | `C-M-z` / `M-S-z` | Find a file in the project, in the working directory |
