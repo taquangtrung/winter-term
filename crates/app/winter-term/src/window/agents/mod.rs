@@ -20,6 +20,7 @@ mod server;
 mod status;
 mod terminals;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -32,6 +33,7 @@ use winter_model::layout::TabId;
 use winter_mux::protocol::SessionInfo;
 
 pub(in crate::window) use land::{AgentAction, Allowed};
+use page::Work;
 pub(in crate::window) use page::{AgentsPage, KEY_TABLES};
 pub(in crate::window) use record::Agent;
 use record::DEFAULT_WORKTREES;
@@ -118,8 +120,9 @@ pub(in crate::window) enum Done {
     /// The agents found, for `Agent: List`, and the agents' sessions whose
     /// worktrees are gone, left to end.
     Listed(Vec<Agent>, Vec<String>),
-    /// The agents found, for the Agents page.
-    Paged(Vec<Agent>),
+    /// The agents found, for the Agents page, with what each did by its
+    /// branch.
+    Paged(Vec<Agent>, HashMap<String, Work>),
     /// The agents found, for the Agents view, and every session of the mux
     /// server, for its Background section.
     Viewed(Vec<Agent>, Vec<SessionInfo>),
@@ -301,7 +304,7 @@ impl App {
                 Done::Listed(agents, left) => self.show_agent_list(agents, left),
                 Done::Outdated(why) => self.ask_to_restart_server(why),
                 Done::Resume(agents, resumed) => self.resume_agents(agents, &resumed, focused),
-                Done::Paged(agents) => self.fill_agents_page(agents),
+                Done::Paged(agents, work) => self.fill_agents_page(agents, work),
                 Done::Viewed(agents, sessions) => self.fill_agents_view(agents, sessions),
                 Done::ServerStarted(pid) => self.runtime.strays.push(pid),
                 Done::Start(start) => self.start_agent(start, focused),

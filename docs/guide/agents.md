@@ -104,7 +104,7 @@ Each managed agent opens on a few lines about it: what it is doing, as its termi
 
 ## The Agents page
 
-`Agent: Show All` opens a page listing every agent of the repository, running or stopped, one row each: its branch, how it stands, which agent it is, and under it what it is doing and the branch it started from. The footer shows the selected agent's folder and mux session. Double click a row to show its agent.
+`Agent: Show All` opens a page listing every agent of the repository, running or stopped, one row each: its branch, how it stands, which agent it is, and under it what it is doing, the branch it started from, and what it did since: its commits and the files it changed, what it has not committed included (`2 commits, 5 files`). The footer shows the selected agent's folder and mux session. Double click a row to show its agent.
 
 | Key | Action |
 |---|---|

@@ -1,7 +1,9 @@
 //! The Agents page: every managed agent of the repository, running or
 //! stopped, one row each, with how it stands and what it is doing, and the
 //! keys that show, review, merge, discard, and stop it. The footer shows the
-//! selected agent's folder and mux session.
+//! selected agent's folder and mux session. Under each agent is what it did
+//! since its branch left the one it started from: its commits, and the files
+//! it changed, what it has not committed included, as `Agent: Review` shows.
 //!
 //! The window fills it from the same look the Sessions view takes, when it
 //! comes into sight, when an agent starts or ends, and when the mux server's
@@ -9,6 +11,7 @@
 //! reads nothing. What a key asks of an agent waits in the page until the
 //! window takes it, once a frame.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -24,7 +27,7 @@ use winter_model::list::{ListView, Viewport};
 use winter_model::paint::{Frame, Row};
 use winter_model::vim::nav::{VimKey, VimNav};
 
-use super::{Agent, AgentAction, Done, list_agents, mux_sessions};
+use super::{Agent, AgentAction, Done, git, list_agents, mux_sessions};
 use crate::window::App;
 use crate::window::panels::views::sessions::{Managed, Standing};
 use crate::window::picker::AgentRequest;
@@ -45,6 +48,9 @@ const NO_AGENTS_DETAIL: &str = "Agent: New… starts one on a branch and in a fo
 
 /// What the base column shows for an agent made before Winter kept it.
 const NO_BASE: &str = "an unknown branch";
+
+/// What an agent that has done nothing yet shows for its work.
+const NO_CHANGES: &str = "no changes";
 
 /// The clicks in a row that show its agent.
 const DOUBLE_CLICK: u8 = 2;
@@ -124,6 +130,15 @@ enum Act {
     Refresh,
 }
 
+/// What an agent did since its branch left the one it started from.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::window) struct Work {
+    /// Its commits.
+    commits: usize,
+    /// The files it changed, committed or not, and the new ones it made.
+    files: usize,
+}
+
 /// The Agents page.
 pub(in crate::window) struct AgentsPage {
     /// The page's view and what it shows.
@@ -148,6 +163,8 @@ struct Agents {
     stale: bool,
     /// The watch on the mux server's list of sessions while shown.
     watch: Option<FileWatch>,
+    /// What each agent did, by its branch, as the last look found.
+    work: HashMap<String, Work>,
 }
 
 // ========================================================================
@@ -168,6 +185,7 @@ impl AgentsPage {
                 shown: false,
                 stale: false,
                 watch: None,
+                work: HashMap::new(),
             }),
         }
     }
@@ -182,6 +200,11 @@ impl AgentsPage {
                 .collect(),
         );
         agents_view.agents = Some(agents);
+    }
+
+    /// Show `work`, what each agent did by its branch, as a look found it.
+    pub(in crate::window) fn set_work(&mut self, work: HashMap<String, Work>) {
+        self.view.state_mut().work = work;
     }
 
     /// The agents held, to be stood again as their tabs say now; `None`
@@ -343,15 +366,29 @@ impl App {
                 let sessions = mux_sessions().unwrap_or_default();
                 // Outside a repository there are no managed agents, which
                 // the page says.
-                Ok(Done::Paged(
-                    list_agents(&dir, &sessions).unwrap_or_default(),
-                ))
+                let agents = list_agents(&dir, &sessions).unwrap_or_default();
+                let work = agents
+                    .iter()
+                    .filter_map(|agent| Some((agent.branch.clone(), work_of(agent)?)))
+                    .collect();
+                Ok(Done::Paged(agents, work))
             });
         }
     }
 
-    /// Fill the Agents page with `agents`, each standing as its tab says.
-    pub(in crate::window) fn fill_agents_page(&mut self, agents: Vec<Agent>) {
+    /// Fill the Agents page with `agents`, each standing as its tab says,
+    /// and `work`, what each did.
+    pub(in crate::window) fn fill_agents_page(
+        &mut self,
+        agents: Vec<Agent>,
+        work: HashMap<String, Work>,
+    ) {
+        self.stand_agents_page(agents);
+        self.with_agents_page(|page| page.set_work(work));
+    }
+
+    /// Show `agents` on the Agents page, each standing as its tab says.
+    fn stand_agents_page(&mut self, agents: Vec<Agent>) {
         let managed = self.managed_in_view(agents);
         self.with_agents_page(|page| page.set_agents(managed));
         self.dirty = true;
@@ -364,7 +401,7 @@ impl App {
             .with_agents_page(|page| page.is_shown().then(|| page.agents()).flatten())
             .flatten();
         if let Some(agents) = agents {
-            self.fill_agents_page(agents);
+            self.stand_agents_page(agents);
         }
     }
 
@@ -456,11 +493,13 @@ impl Agents {
     /// under it what it is doing and the branch it started from.
     fn row_view<'a>(&'a self, at: usize, managed: &'a Managed) -> Element<'a, Self> {
         let agent = &managed.agent;
-        let base = agent.base.as_deref().unwrap_or(NO_BASE);
-        let detail = match &managed.task {
-            Some(task) => format!("{task} · from {base}"),
-            None => format!("from {base}"),
-        };
+        let base = format!("from {}", agent.base.as_deref().unwrap_or(NO_BASE));
+        let work = self.work.get(&agent.branch).map(|work| work.said());
+        let detail = [managed.task.clone(), Some(base), work]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
         let row: Item<'a, Self> = item(agent.branch.as_str())
             .selected(at == self.list.cursor())
             .description(detail)
@@ -520,8 +559,52 @@ impl HostedView for Agents {
 }
 
 // ========================================================================
+// Work
+// ========================================================================
+
+impl Work {
+    /// How a row says it: `3 commits, 7 files`.
+    fn said(self) -> String {
+        let count = |count: usize, one: &str| match count {
+            1 => format!("1 {one}"),
+            count => format!("{count} {one}s"),
+        };
+        match (self.commits, self.files) {
+            (0, 0) => NO_CHANGES.to_string(),
+            (0, files) => count(files, "file"),
+            (commits, files) => format!("{}, {}", count(commits, "commit"), count(files, "file")),
+        }
+    }
+}
+
+// ========================================================================
 // Functions
 // ========================================================================
+
+/// What `agent` did since its branch left the one it started from, read in
+/// its folder; `None` for one whose base Winter did not keep, or whose
+/// folder git cannot read.
+fn work_of(agent: &Agent) -> Option<Work> {
+    let base = agent.base.as_deref()?;
+    let fork = git(&agent.worktree, &["merge-base", base, "HEAD"]).ok()?;
+    let fork = fork.trim();
+    let commits = git(
+        &agent.worktree,
+        &["rev-list", "--count", &format!("{fork}..HEAD")],
+    )
+    .ok()?;
+    // The folder against the fork: what it committed and what it has not.
+    let changed = git(&agent.worktree, &["diff", "--name-only", fork]).ok()?;
+    let made = git(
+        &agent.worktree,
+        &["ls-files", "--others", "--exclude-standard"],
+    )
+    .ok()?;
+    Some(Work {
+        commits: commits.trim().parse().ok()?,
+        files: changed.lines().count() + made.lines().count(),
+    })
+}
 
 /// The badge color of how an agent stands: the accent while it works, a
 /// warning while it waits for you.
@@ -575,7 +658,24 @@ mod tests {
     fn sample() -> AgentsPage {
         let mut working = managed("agent/claude-1", Standing::Working);
         working.task = Some("Fix the parser".to_string());
-        page_with(vec![working, managed("agent/codex-1", Standing::Waiting)])
+        let mut page = page_with(vec![working, managed("agent/codex-1", Standing::Waiting)]);
+        page.set_work(HashMap::from([
+            (
+                "agent/claude-1".to_string(),
+                Work {
+                    commits: 2,
+                    files: 3,
+                },
+            ),
+            (
+                "agent/codex-1".to_string(),
+                Work {
+                    commits: 0,
+                    files: 0,
+                },
+            ),
+        ]));
+        page
     }
 
     fn press(page: &mut AgentsPage, ch: char) -> EditorOutcome {
@@ -589,7 +689,8 @@ mod tests {
         for expected in [
             "agent/claude-1",
             "working",
-            "Fix the parser · from main",
+            "Fix the parser · from main · 2 commits, 3 files",
+            "from main · no changes",
             "agent/codex-1",
             "waiting",
             "claude",
@@ -683,10 +784,56 @@ mod tests {
     }
 
     #[test]
+    fn test_an_agents_work_counts_its_commits_and_every_file_it_changed() {
+        let repo = super::super::tests::repository("work");
+        let start = super::super::make_agent(
+            &repo,
+            &super::super::tests::claude(),
+            super::super::DEFAULT_WORKTREES,
+        )
+        .expect("made");
+        let found = list_agents(&repo, &[]).expect("listed");
+        let made = found.first().expect("the agent");
+        assert_eq!(work_of(made).map(Work::said).as_deref(), Some(NO_CHANGES));
+        let tree = &start.worktree;
+        std::fs::write(tree.join("kept.txt"), "kept").expect("written");
+        for args in [
+            &["add", "kept.txt"][..],
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "-m",
+                "keep",
+            ],
+        ] {
+            git(tree, args).expect("git");
+        }
+        std::fs::write(tree.join("kept.txt"), "changed, not committed").expect("written");
+        std::fs::write(tree.join("new.txt"), "new").expect("written");
+        assert_eq!(
+            work_of(made),
+            Some(Work {
+                commits: 1,
+                files: 2
+            }),
+            "kept.txt once, though committed and changed again, and new.txt"
+        );
+        let unknown = Agent {
+            base: None,
+            ..made.clone()
+        };
+        assert_eq!(work_of(&unknown), None, "no base to count from");
+    }
+
+    #[test]
     fn test_the_window_fills_its_agents_page_and_looks_again_when_one_ends() {
         let mut app = App::new();
         app.open_built_page(EditorKind::Agents);
-        app.fill_agents_page(vec![agent("agent/claude-1")]);
+        app.fill_agents_page(vec![agent("agent/claude-1")], HashMap::new());
         assert_eq!(
             app.with_agents_page(|page| page.agents()).flatten(),
             Some(vec![agent("agent/claude-1")])
