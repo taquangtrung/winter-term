@@ -50,11 +50,11 @@ const LANGUAGE_SERVER: &str = "Language server";
 
 /// Every sidebar view, in the order each sidebar lists those it starts with.
 const SIDEBAR_KINDS: [SidebarKind; 5] = [
+    SidebarKind::Sessions,
     SidebarKind::Files,
     SidebarKind::Git,
     SidebarKind::Outline,
     SidebarKind::Todo,
-    SidebarKind::Sessions,
 ];
 
 /// Every bottom panel view, in the order the bottom panel lists them.
@@ -921,12 +921,12 @@ mod tests {
     use crate::window::test_support::app_with_tabs;
 
     #[test]
-    fn test_an_empty_sidebar_opens_with_files_on_the_left_and_outline_on_the_right() {
+    fn test_an_empty_sidebar_opens_with_sessions_on_the_left_and_outline_on_the_right() {
         let mut app = app_with_tabs(1);
         app.toggle_panel(Panel::Sidebar(Edge::Left));
         assert_eq!(
             app.layout().sidebar(Edge::Left).active_kind(),
-            Some(SidebarKind::Files)
+            Some(SidebarKind::Sessions)
         );
         app.toggle_panel(Panel::Sidebar(Edge::Right));
         assert_eq!(
@@ -984,8 +984,13 @@ mod tests {
         app.toggle_panel(Panel::Sidebar(Edge::Left));
         assert_eq!(
             app.layout().sidebar(Edge::Left).active_kind(),
-            Some(SidebarKind::Git),
+            Some(SidebarKind::Sessions),
             "Files is on the right"
+        );
+        assert_eq!(
+            app.layout().sidebar(Edge::Left).kinds(),
+            [SidebarKind::Sessions, SidebarKind::Git, SidebarKind::Todo],
+            "Files left the left sidebar"
         );
     }
 
@@ -1093,10 +1098,10 @@ mod tests {
         assert_eq!(
             app.layout().sidebar(Edge::Left).kinds(),
             [
+                SidebarKind::Sessions,
                 SidebarKind::Files,
                 SidebarKind::Git,
-                SidebarKind::Todo,
-                SidebarKind::Sessions
+                SidebarKind::Todo
             ]
         );
         assert_eq!(
@@ -1129,7 +1134,7 @@ mod tests {
         );
         assert_eq!(
             app.layout().sidebar(Edge::Left).kinds(),
-            [SidebarKind::Git, SidebarKind::Todo, SidebarKind::Sessions]
+            [SidebarKind::Sessions, SidebarKind::Git, SidebarKind::Todo]
         );
         assert_eq!(
             app.layout().sidebar(Edge::Right).active_kind(),
