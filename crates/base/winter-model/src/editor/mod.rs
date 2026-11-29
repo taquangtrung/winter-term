@@ -864,7 +864,8 @@ pub trait Page: AsAny {
         })
     }
 
-    /// A press on the part of the header's summary told back as `action`.
+    /// A press on the part of the header's summary, or the column name,
+    /// told back as `action`.
     fn on_header_part(&mut self, _action: u16) -> EditorOutcome {
         EditorOutcome::Ignored
     }

@@ -295,6 +295,9 @@ pub enum ColumnAlign {
 pub struct ToolbarColumn {
     /// Which edge of the column it stands against.
     pub align: ColumnAlign,
+    /// What pressing the name is told back as; `None` for a name with
+    /// nothing to press.
+    pub button: Option<u16>,
     /// The column's left edge, in surface pixels.
     pub left: f32,
     /// The column's right edge, in surface pixels.

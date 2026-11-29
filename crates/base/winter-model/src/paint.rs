@@ -160,12 +160,19 @@ pub enum IconKind {
 /// [`HeaderSegment::Columns`]: crate::editor::HeaderSegment::Columns
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ColumnName {
+    /// What a press on the name is told back as, through
+    /// [`Page::on_header_part`](crate::editor::Page::on_header_part), as a
+    /// summary part's is, and in the same numbers; `None` for a name with
+    /// nothing to press.
+    pub action: Option<u16>,
     /// Which edge of the column it stands against.
     pub align: ColumnAlign,
     /// The content columns the column takes.
     pub cols: Range<usize>,
     /// The name.
     pub text: String,
+    /// What a press on it does, with its key: `Sort by Size`.
+    pub tooltip: Option<String>,
 }
 
 /// One rendered line: styled runs laid out left to right from column zero.

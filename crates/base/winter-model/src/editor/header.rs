@@ -179,6 +179,22 @@ impl Header {
     pub fn part(&self, action: u16) -> Option<&HeaderPart> {
         self.trailing().find(|part| part.action == Some(action))
     }
+
+    /// The column name a press tells back as `action`.
+    pub fn column(&self, action: u16) -> Option<&ColumnName> {
+        self.columns()
+            .iter()
+            .find(|name| name.action == Some(action))
+    }
+
+    /// What a press told back as `action` does, as the part or the column
+    /// name pressed says.
+    pub fn tooltip(&self, action: u16) -> Option<&str> {
+        match self.part(action) {
+            Some(part) => part.tooltip.as_deref(),
+            None => self.column(action)?.tooltip.as_deref(),
+        }
+    }
 }
 
 // ========================================================================

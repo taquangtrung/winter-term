@@ -9,6 +9,7 @@ use winter_model::paint::{
 use winter_model::units::format_size;
 
 use super::entry::{Entry, EntryKind, Meta};
+use super::listing::SortKey;
 use super::tree::Row;
 use super::vcs::GitStatus;
 
@@ -63,6 +64,15 @@ const DETAIL_AGE_WIDTH: usize = 5;
 /// Gap between detail columns.
 const DETAIL_GAP: &str = "  ";
 
+/// What follows the name of the column the listing is sorted by.
+const SORTED_MARK: &str = " \u{2193}";
+
+/// What a press on the Size column's name is told back as.
+pub const SORT_SIZE_ACTION: u16 = 0;
+
+/// What a press on the Age column's name is told back as.
+pub const SORT_AGE_ACTION: u16 = 1;
+
 // ========================================================================
 // Data Structures
 // ========================================================================
@@ -74,6 +84,8 @@ pub struct HeaderFlags {
     pub show_details: bool,
     /// Whether directory sizes are being walked and shown.
     pub show_sizes: bool,
+    /// What the listing is sorted by, whose column's name is marked.
+    pub sort: SortKey,
     /// How many columns the pane shows, which the detail columns end at.
     pub width: usize,
 }
@@ -88,27 +100,43 @@ pub fn column_names(flags: HeaderFlags) -> Vec<ColumnName> {
     let HeaderFlags {
         show_details,
         show_sizes,
+        sort,
         width,
     } = flags;
     let start = width.saturating_sub(trailing_width(show_details));
     let name = |align, start: usize, width: usize, text: &str| ColumnName {
+        action: None,
         align,
         cols: start..start + width,
         text: text.to_string(),
+        tooltip: None,
+    };
+    // Size and Age sort by themselves when pressed, and by name again when
+    // the listing is sorted by them already; the one it is sorted by is
+    // marked.
+    let sorting = |column: ColumnName, by: SortKey, action: u16| {
+        let what = column.text.clone();
+        let (text, tooltip) = match sort == by {
+            true => (format!("{what}{SORTED_MARK}"), "Sort by Name".to_string()),
+            false => (what.clone(), format!("Sort by {what}")),
+        };
+        ColumnName {
+            action: Some(action),
+            text,
+            tooltip: Some(tooltip),
+            ..column
+        }
     };
     let mut names = Vec::new();
     if show_details || show_sizes {
-        names.push(name(
-            ColumnAlign::Right,
-            start,
-            DETAIL_SIZE_WIDTH,
-            HEADER_SIZE,
-        ));
+        let size = name(ColumnAlign::Right, start, DETAIL_SIZE_WIDTH, HEADER_SIZE);
+        names.push(sorting(size, SortKey::Size, SORT_SIZE_ACTION));
     }
     if show_details {
-        let age = start + DETAIL_SIZE_WIDTH + DETAIL_GAP.len();
-        names.push(name(ColumnAlign::Right, age, DETAIL_AGE_WIDTH, HEADER_AGE));
-        let permissions = age + DETAIL_AGE_WIDTH + DETAIL_GAP.len();
+        let at = start + DETAIL_SIZE_WIDTH + DETAIL_GAP.len();
+        let age = name(ColumnAlign::Right, at, DETAIL_AGE_WIDTH, HEADER_AGE);
+        names.push(sorting(age, SortKey::Modified, SORT_AGE_ACTION));
+        let permissions = at + DETAIL_AGE_WIDTH + DETAIL_GAP.len();
         names.push(name(
             ColumnAlign::Left,
             permissions,

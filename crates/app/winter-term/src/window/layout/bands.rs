@@ -180,10 +180,7 @@ pub(in crate::window) fn header_bar(
     let right = header
         .trailing()
         .map(|part| ToolbarItem {
-            button: part
-                .action
-                .filter(|action| *action <= HeaderPart::MAX_ACTION)
-                .map(|action| PART_BUTTON_BASE + action),
+            button: part.action.and_then(part_button),
             icon: None,
             shrinks: false,
             text: part.text.clone(),
@@ -197,6 +194,12 @@ pub(in crate::window) fn header_bar(
         rect: (rect.x, rect.y, rect.width, rect.height),
         right,
     }
+}
+
+/// The toolbar button a header part or column name told back as `action`
+/// is drawn as; `None` for one past [`HeaderPart::MAX_ACTION`].
+pub(in crate::window) fn part_button(action: u16) -> Option<u16> {
+    (action <= HeaderPart::MAX_ACTION).then(|| PART_BUTTON_BASE + action)
 }
 
 /// Which part of a header toolbar button `button` is, or `None` for a

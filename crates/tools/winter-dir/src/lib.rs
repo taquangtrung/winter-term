@@ -1233,12 +1233,29 @@ impl Page for DirEditor {
         let columns = rows::column_names(rows::HeaderFlags {
             show_details: self.show_details,
             show_sizes: self.show_sizes,
+            sort: self.sort,
             width: self.width,
         });
         Header::new(vec![
             HeaderSegment::Path(path),
             HeaderSegment::Columns(columns),
         ])
+    }
+
+    /// A press on a column's name: Size or Age sorts by it, or by name
+    /// again when the listing is sorted by it already.
+    fn on_header_part(&mut self, action: u16) -> EditorOutcome {
+        let by = match action {
+            rows::SORT_SIZE_ACTION => SortKey::Size,
+            rows::SORT_AGE_ACTION => SortKey::Modified,
+            _ => return EditorOutcome::Ignored,
+        };
+        self.sort = match self.sort == by {
+            true => SortKey::Name,
+            false => by,
+        };
+        self.reload();
+        EditorOutcome::Consumed
     }
 
     fn on_path_part(&mut self, index: usize) -> EditorOutcome {

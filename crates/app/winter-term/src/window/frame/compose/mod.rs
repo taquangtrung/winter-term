@@ -28,7 +28,7 @@ use super::popups::{PickerLook, card_runs, key_hint_title, session_view, which_k
 use crate::window::editor::buffers::ScreenSkip;
 use crate::window::frame::pane_popups::PanePopups;
 use crate::window::input::sequence::WHICH_KEY_DELAY;
-use crate::window::layout::bands::{PaneBands, header_bar};
+use crate::window::layout::bands::{PaneBands, header_bar, part_button};
 use crate::window::layout::open_tabs::OpenTabs;
 use crate::window::picker::sources::{SCOUT_PICKER, color_scout_rows};
 use crate::window::terminal::blocks::native::{image_placements, refresh_block_textures};
@@ -221,6 +221,7 @@ fn paint_editors(
                     .iter()
                     .map(|name| ToolbarColumn {
                         align: name.align,
+                        button: name.action.and_then(part_button),
                         left: col_x(name.cols.start),
                         right: col_x(name.cols.end),
                         text: name.text.clone(),

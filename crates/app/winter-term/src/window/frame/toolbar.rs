@@ -248,10 +248,19 @@ fn draw_toolbar(
     }
 
     // The column names over their columns, as near their edge as the band
-    // lets them, which the left items then stop short of.
+    // lets them, which the left items then stop short of. A name a press
+    // sorts by lights under the pointer as the bar's buttons do.
     let mut left_end = right_start;
+    let mut column_buttons = Vec::new();
     for column in &bar.columns {
-        let styled = StyledText::plain(column.text.as_str(), TextColor::Token(ThemeToken::Muted));
+        let is_hovered = column
+            .button
+            .is_some_and(|button| hovered == Some((bar.owner, button)));
+        let tone = match is_hovered {
+            true => ThemeToken::Foreground,
+            false => ThemeToken::Muted,
+        };
+        let styled = StyledText::plain(column.text.as_str(), TextColor::Token(tone));
         let name_w = styled_label_width(frame, theme, &styled);
         let start = match column.align {
             ColumnAlign::Left => column.left - x,
@@ -261,6 +270,18 @@ fn draw_toolbar(
             metrics.edge_pad,
             (width - metrics.edge_pad - name_w).max(metrics.edge_pad),
         );
+        if let Some(button) = column.button {
+            let pill = Rect::new(
+                x + start - metrics.pill_h_pad,
+                metrics.pill_top,
+                (name_w + 2.0 * metrics.pill_h_pad).ceil(),
+                metrics.pill_h,
+            );
+            if is_hovered {
+                fill(frame, pill, Rgba::from(theme.hover), metrics.pill_radius);
+            }
+            column_buttons.push((pill.x, pill.x + pill.width, button));
+        }
         draw_styled_label(
             frame,
             theme,
@@ -294,6 +315,7 @@ fn draw_toolbar(
         at += draw_item(frame, item, text, at, clip) + metrics.gap;
     }
 
+    buttons.extend(column_buttons);
     ToolbarHits {
         band: (y, y + height),
         buttons,

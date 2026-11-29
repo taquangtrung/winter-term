@@ -41,6 +41,7 @@ Dir (`C-S-d`, or `Dir: Open Working Directory`) lists a directory as a foldable 
 - An operation acts on the marked entries, or on the entry under the cursor when nothing is marked.
 - Copy and move offer the directory shown in another pane first.
 - The gutter shows a check on a marked entry, else its git state.
+- Click **Size** or **Age** over the columns to sort by it; click it again to sort by name. An arrow marks the column the listing is sorted by.
 - The **actions menu** (`a`) lists every action for the targets, each with one letter: `o` open, `e` open in its application, `h` open in Hex, `r` `c` `m` rename, copy, move, `d` `D` trash, delete, `p` permissions, `u` `z` extract, compress, and in a repository `M` `git mv` and `a` `git add -f`.
 - **Renaming in place** (`C-x C-q`) makes every name editable text with the editor's keys. `ZZ`, `C-s`, or `Enter` applies the renames (asking first for more than one); `ZQ`, `q`, or `C-x C-q` again throws them away. Swapping two names works.
 - `Dir: Open Two-Pane File Manager` opens two listings side by side: copy and move go to the other one, and `=` compares the two directories.

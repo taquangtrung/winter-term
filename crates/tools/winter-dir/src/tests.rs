@@ -2092,6 +2092,49 @@ fn test_the_column_names_follow_the_columns_shown() {
 }
 
 #[test]
+fn test_a_press_on_size_or_age_sorts_by_it_and_again_sorts_by_name() {
+    let tree = TempTree::new("dir-column-sort");
+    tree.touch("a.txt");
+    let mut editor = DirEditor::new(tree.0.clone());
+    editor.show_details = true;
+    editor.content(10, 80, false);
+    let names = |editor: &DirEditor| -> Vec<(String, Option<u16>, Option<String>)> {
+        editor
+            .header()
+            .columns()
+            .iter()
+            .map(|name| (name.text.clone(), name.action, name.tooltip.clone()))
+            .collect()
+    };
+    let shown = names(&editor);
+    assert_eq!(
+        shown[0],
+        (
+            "Size".to_string(),
+            Some(rows::SORT_SIZE_ACTION),
+            Some("Sort by Size".to_string())
+        )
+    );
+    assert_eq!(shown[1].1, Some(rows::SORT_AGE_ACTION));
+    assert_eq!(shown[2].1, None, "permissions sort nothing");
+
+    assert_eq!(
+        editor.on_header_part(rows::SORT_SIZE_ACTION),
+        EditorOutcome::Consumed
+    );
+    assert_eq!(editor.sort, SortKey::Size);
+    let sorted = names(&editor);
+    assert_eq!(sorted[0].0, "Size \u{2193}", "the sort's column marked");
+    assert_eq!(sorted[0].2.as_deref(), Some("Sort by Name"));
+
+    editor.on_header_part(rows::SORT_AGE_ACTION);
+    assert_eq!(editor.sort, SortKey::Modified, "another column sorts by it");
+    editor.on_header_part(rows::SORT_AGE_ACTION);
+    assert_eq!(editor.sort, SortKey::Name, "the same one again, by name");
+    assert_eq!(editor.on_header_part(9), EditorOutcome::Ignored);
+}
+
+#[test]
 fn test_dir_editor_reads_entries_even_with_leading_slash_on_windows_path() {
     let tree = TempTree::new("dir-osc7-path");
     tree.touch("file.txt");

@@ -481,7 +481,7 @@ impl App {
                     .collect();
                 Some(trail.join(PATH_TRAIL))
             }
-            Some(HeaderButton::Part(action)) => editor.page.header().part(action)?.tooltip.clone(),
+            Some(HeaderButton::Part(action)) => editor.page.header().tooltip(action).map(str::to_string),
             None => editor.page.toolbar_tooltip(button),
         }
     }
