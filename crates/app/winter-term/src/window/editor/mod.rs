@@ -63,6 +63,7 @@ use winter_text::TextEditor;
 pub(in crate::window) use self::closing::{Closing, PendingClose};
 pub(in crate::window) use self::prompt::{ActivePick, ActivePrompt};
 
+use super::agents::AgentsPage;
 use super::commands::window_commands;
 use super::notices::now_seconds;
 use super::panels::ViewKind;
@@ -85,6 +86,8 @@ const SCRATCH_FILE: &str = "scratch.md";
 /// chord.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::window) enum EditorKind {
+    /// The managed agents of a repository, a page of their own.
+    Agents,
     /// A build, its output, and the places it points at.
     Compile,
     Dir,
@@ -153,7 +156,8 @@ type Reopen = fn(PathBuf, Option<usize>, &Config) -> Option<Box<dyn Editor>>;
 
 impl EditorKind {
     /// Every kind, for reading a stored name back.
-    const ALL: [EditorKind; 20] = [
+    const ALL: [EditorKind; 21] = [
+        EditorKind::Agents,
         EditorKind::Compile,
         EditorKind::Dir,
         EditorKind::Diff,
@@ -209,6 +213,7 @@ impl EditorKind {
     /// extension describes.
     fn info(self) -> Option<KindInfo> {
         let info = match self {
+            EditorKind::Agents => KindInfo::new("agents", "Agents"),
             EditorKind::Compile => KindInfo::new("compile", "Compile"),
             EditorKind::Dir => KindInfo::new("dir", "Dir")
                 .with_reopen(|path, _, _| path.is_dir().then(|| boxed(DirEditor::new(path)))),
@@ -1257,6 +1262,9 @@ impl App {
     /// extension can build.
     pub(in crate::window) fn built_page(&self, kind: EditorKind) -> Option<Box<dyn Page>> {
         let page: Box<dyn Page> = match kind {
+            EditorKind::Agents => {
+                Box::new(AgentsPage::new(project::root(&self.focused_start_dir())))
+            }
             #[cfg(feature = "wasm-extensions")]
             EditorKind::Extensions => Box::new(crate::editors::extensions::ExtensionsPage::new(
                 crate::extensions::manage::Places::user()?,

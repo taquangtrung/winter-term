@@ -170,6 +170,7 @@ const KEY_TABLE_GROUPS: &[&[&dyn Listed]] = &[
     winter_monitor::startup::KEY_TABLES,
     winter_monitor::sys::KEY_TABLES,
     notifications::KEY_TABLES,
+    crate::window::AGENTS_KEY_TABLES,
     crate::window::PANEL_KEY_TABLES,
     list::KEY_TABLES,
     EXTENSIONS_KEY_TABLES,

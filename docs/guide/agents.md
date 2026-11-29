@@ -6,6 +6,7 @@ Winter runs AI coding agents (Claude Code, Codex, Gemini, or any other command-l
 |---|---|
 | `Agent: New…` | Start an agent in the repository you are in |
 | `Agent: List` | Every agent of the repository, running or stopped; `Enter` shows one |
+| `Agent: Show All` | Open the [Agents page](#the-agents-page): every agent of the repository, with keys to act on each |
 | `Agent: Review` | Show the agent's work against the branch it started from |
 | `Agent: Merge` | Put the agent's work on the branch it started from, then remove the agent |
 | `Agent: Discard` | Remove the agent and its work |
@@ -100,6 +101,22 @@ Each managed agent opens on a few lines about it: what it is doing, as its termi
 | `m` | Merge it |
 | `x` | Discard it |
 | `s` | Stop it |
+
+## The Agents page
+
+`Agent: Show All` opens a page listing every agent of the repository, running or stopped, one row each: its branch, how it stands, which agent it is, and under it what it is doing and the branch it started from. The footer shows the selected agent's folder and mux session. Double click a row to show its agent.
+
+| Key | Action |
+|---|---|
+| `Enter` | Show the agent's terminal, or open a stopped one again |
+| `d` | Review its work |
+| `m` | Merge it |
+| `x` | Discard it |
+| `s` | Stop it |
+| `y` / `Y` | Copy its branch, or its folder |
+| `r` | Look again |
+
+The page keeps up by itself while it is shown: an agent started, ended, or changing how it stands shows at once.
 
 ## When Winter quits
 

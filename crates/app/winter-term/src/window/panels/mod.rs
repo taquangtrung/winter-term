@@ -454,6 +454,7 @@ impl App {
     /// retitled, ran something, opened, or closed.
     pub(in crate::window) fn sync_live_views(&mut self) {
         self.sync_sessions_view();
+        self.sync_agents_page();
     }
 
     /// Bring the Sessions view up to date, when it is in sight.
@@ -486,7 +487,7 @@ impl App {
 
     /// `agents` as the Sessions view shows them: each standing as its tab
     /// last said, or as its session is, and doing what its tab's title says.
-    fn managed_in_view(&self, agents: Vec<Agent>) -> Vec<Managed> {
+    pub(in crate::window) fn managed_in_view(&self, agents: Vec<Agent>) -> Vec<Managed> {
         agents
             .into_iter()
             .map(|agent| Managed {
@@ -497,12 +498,13 @@ impl App {
             .collect()
     }
 
-    /// Have the Sessions view look again, when it is in sight: an agent was
-    /// started, or ended.
+    /// Have the Sessions view and the Agents page look again, when in
+    /// sight: an agent was started, or ended.
     pub(in crate::window) fn refresh_agents_view(&mut self) {
         if let Some(tab) = self.sidebar_view(SidebarKind::Sessions) {
             self.view_mut(tab, SessionsView::mark_stale);
         }
+        self.refresh_agents_page();
     }
 
     /// Show the build of tab `tab` in the main area, where its tab is or,

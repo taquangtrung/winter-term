@@ -98,6 +98,9 @@ pub(crate) const PICKER_KEY_TABLES: &[&dyn winter_model::input::table::Listed] =
 pub(crate) const PICKER_FRAMEWORK_KEY_TABLES: &[&dyn winter_model::input::table::Listed] =
     picker::keys::KEY_TABLES;
 
+/// The keys the Agents page answers, for the Keys editor's one list.
+pub(crate) const AGENTS_KEY_TABLES: &[&dyn winter_model::input::table::Listed] = agents::KEY_TABLES;
+
 /// The keys the panels' views answer, for the Keys editor's one list.
 pub(crate) const PANEL_KEY_TABLES: &[&dyn winter_model::input::table::Listed] =
     panels::views::KEY_TABLES;

@@ -245,6 +245,32 @@ pub(in crate::window) enum Ran {
 }
 
 // ========================================================================
+// Standing Implementations
+// ========================================================================
+
+impl Standing {
+    /// The word for it: `working`.
+    pub(in crate::window) fn label(self) -> &'static str {
+        match self {
+            Standing::Running => RUNNING,
+            Standing::Stopped => STOPPED,
+            Standing::Waiting => WAITING,
+            Standing::Working => WORKING,
+        }
+    }
+
+    /// What it means, for a tooltip.
+    pub(in crate::window) fn meaning(self) -> &'static str {
+        match self {
+            Standing::Running => "Running",
+            Standing::Stopped => "Stopped: Enter opens it again",
+            Standing::Waiting => "Waiting for you",
+            Standing::Working => "Working on a request",
+        }
+    }
+}
+
+// ========================================================================
 // SessionsView Implementations
 // ========================================================================
 
@@ -1216,37 +1242,20 @@ fn fit_path(folder: &str, width: usize) -> String {
 
 /// Status mark for a managed agent.
 fn agent_mark(standing: Standing) -> Mark {
-    let (icon, text, color, meaning) = match standing {
-        Standing::Working => (
-            IconKind::Spinner,
-            WORKING,
-            ThemeToken::Muted,
-            "Working on a request",
-        ),
+    let (icon, color) = match standing {
+        Standing::Working => (IconKind::Spinner, ThemeToken::Muted),
         Standing::Waiting => (
             IconKind::Symbol { name: WAITING_ICON },
-            WAITING,
             ThemeToken::Foreground,
-            "Waiting for you",
         ),
-        Standing::Running => (
-            IconKind::Symbol { name: RUNNING_ICON },
-            RUNNING,
-            ThemeToken::Muted,
-            "Running",
-        ),
-        Standing::Stopped => (
-            IconKind::Symbol { name: STOPPED_ICON },
-            STOPPED,
-            ThemeToken::Muted,
-            "Stopped: Enter opens it again",
-        ),
+        Standing::Running => (IconKind::Symbol { name: RUNNING_ICON }, ThemeToken::Muted),
+        Standing::Stopped => (IconKind::Symbol { name: STOPPED_ICON }, ThemeToken::Muted),
     };
     Mark {
         color,
         icon: Some(icon),
-        meaning: meaning.to_string(),
-        text: text.to_string(),
+        meaning: standing.meaning().to_string(),
+        text: standing.label().to_string(),
     }
 }
 

@@ -54,7 +54,8 @@ const STABLE_SETS: [&str; 2] = ["apps", SYMBOL_SET];
 
 /// Editor kind to the packed icon naming it. A kind not listed gets
 /// [`FALLBACK_EDITOR_ICON`].
-const EDITOR_ICONS: [(&str, &str); 34] = [
+const EDITOR_ICONS: [(&str, &str); 35] = [
+    ("agents", "symbols/hubot"),
     ("bib", "file/file_bibtex"),
     ("bibliography", "file/file_bibtex"),
     ("bookmarks", "symbols/bookmark"),
