@@ -161,7 +161,12 @@ fn monitor_header<A>(shown: &str, parts: &[SummaryPart<A>]) -> Header {
         let tooltip = part.tooltip.clone().unwrap_or_default();
         match part.chosen {
             Some(chosen) => {
-                controls.push(HeaderPart::choice(part.text.clone(), chosen, action, tooltip));
+                controls.push(HeaderPart::choice(
+                    part.text.clone(),
+                    chosen,
+                    action,
+                    tooltip,
+                ));
             }
             None => summary.push(match action {
                 Some(action) => HeaderPart::button(part.text.clone(), part.tone, action, tooltip),

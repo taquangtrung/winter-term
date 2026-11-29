@@ -436,8 +436,12 @@ fn ignored_names(root: &Path, entries: &[(OsString, bool)]) -> HashSet<OsString>
         }
         input.push(0);
     }
-    let answer =
-        git_output(root, &["check-ignore", "--no-index", "-z", "--stdin"], Some(&input)).unwrap_or_default();
+    let answer = git_output(
+        root,
+        &["check-ignore", "--no-index", "-z", "--stdin"],
+        Some(&input),
+    )
+    .unwrap_or_default();
     nul_separated(&answer)
         .map(|name| {
             let bytes = name_bytes(&name);

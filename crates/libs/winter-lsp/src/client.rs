@@ -1155,7 +1155,10 @@ mod tests {
             [Event::Diagnostics(PathBuf::from("/lsp-client-test/a.rs"))]
         );
         let path = Path::new("/lsp-client-test/a.rs");
-        assert_eq!(diagnostics::of(Backend::Lsp(DIAGNOSING_SERVER), path).len(), 1);
+        assert_eq!(
+            diagnostics::of(Backend::Lsp(DIAGNOSING_SERVER), path).len(),
+            1
+        );
         let cleared = json!({"method": "textDocument/publishDiagnostics",
             "params": {"uri": "file:///lsp-client-test/a.rs", "diagnostics": []}});
         read(&cleared, &port, &to, &mut BTreeMap::new());

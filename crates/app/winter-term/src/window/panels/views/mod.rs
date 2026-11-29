@@ -982,12 +982,14 @@ pub(super) fn section_band<'a, S: PanelView>(
 
 /// Compact recessed pill displaying a section's item count.
 fn count_pill<'a, S: PanelView>(count: Cow<'a, str>) -> Element<'a, S> {
-    row([Element::from(text(count).muted().scale(SECTION_HEADER_SCALE))])
-        .width(Extent::Auto)
-        .background(ThemeToken::Background)
-        .border(ThemeToken::Border)
-        .corners(Corners::Control)
-        .padding_px(SECTION_COUNT_PAD_PX.0, SECTION_COUNT_PAD_PX.1)
+    row([Element::from(
+        text(count).muted().scale(SECTION_HEADER_SCALE),
+    )])
+    .width(Extent::Auto)
+    .background(ThemeToken::Background)
+    .border(ThemeToken::Border)
+    .corners(Corners::Control)
+    .padding_px(SECTION_COUNT_PAD_PX.0, SECTION_COUNT_PAD_PX.1)
 }
 
 /// Clickable fold chevron for the row at `at`, separate from the row's own
