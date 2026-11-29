@@ -5,12 +5,14 @@
 //!
 //! - [`calendar`]: the events, and the calendar view.
 //! - [`gtd`]: the tasks, and their lists' view.
+//! - [`today`]: what the day holds, overdue tasks to what is due.
 //!
 //! The folders are the `calendar` and `gtd` settings of the `agenda`
 //! block of `settings.kdl`.
 
 pub mod calendar;
 pub mod gtd;
+pub mod today;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -22,6 +24,7 @@ use winter_ext_api::{Event, Extension, Host, Icon, Registry, SettingValue};
 
 use self::calendar::{CalendarStore, CalendarView};
 use self::gtd::{GtdStore, GtdView};
+use self::today::TodayView;
 
 // ========================================================================
 // Constants
@@ -38,6 +41,8 @@ const CALENDAR_ICON: &str = "symbols/calendar";
 const GTD_VIEW: &str = "gtd";
 const GTD_TITLE: &str = "GTD Tasks";
 const GTD_ICON: &str = "symbols/checklist";
+const TODAY_VIEW: &str = "today";
+const TODAY_TITLE: &str = "Today";
 
 /// The settings naming the folders of the events and of the tasks, and
 /// where they are when `settings.kdl` leaves them out.
@@ -135,6 +140,27 @@ impl Extension for Agenda {
         registry.view_with_icon(GTD_VIEW, GTD_TITLE, GtdView::keys(), gtd_icon(), || {
             Box::new(GtdView::new(gtd_dir()))
         });
+        registry.command_with_icon("today.open", "Agenda: Today", calendar_icon(), |host| {
+            learn_offset(host);
+            host.open_view(TODAY_VIEW);
+        });
+        registry.view_with_icon(
+            TODAY_VIEW,
+            TODAY_TITLE,
+            TodayView::keys(),
+            calendar_icon(),
+            || {
+                let calendar = {
+                    let dirs = DIRS.lock().unwrap_or_else(PoisonError::into_inner);
+                    dir(&dirs.calendar, DEFAULT_CALENDAR_DIR)
+                };
+                Box::new(TodayView::new(
+                    CalendarStore::new(calendar, None),
+                    GtdStore::new(gtd_dir()),
+                    today(),
+                ))
+            },
+        );
         registry.on_event(hear);
     }
 }
@@ -292,6 +318,6 @@ mod tests {
                 command.id
             );
         }
-        assert_eq!(registry.views().len(), 2);
+        assert_eq!(registry.views().len(), 3);
     }
 }

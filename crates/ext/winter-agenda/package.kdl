@@ -16,5 +16,6 @@ package id="agenda" name="Agenda" {
         "agenda.gtd.open_inbox" title="Agenda: Open GTD Inbox"
         "agenda.gtd.new_task" title="Agenda: New GTD Task"
         "agenda.gtd.archive_done" title="Agenda: Archive Done GTD Tasks"
+        "agenda.today.open" title="Agenda: Today"
     }
 }

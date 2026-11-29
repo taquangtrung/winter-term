@@ -3,9 +3,9 @@
 
 pub mod capture;
 pub mod model;
-mod page;
+pub(crate) mod page;
 pub mod parser;
-mod selection;
+pub(crate) mod selection;
 pub mod store;
 pub mod view;
 

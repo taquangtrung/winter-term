@@ -799,10 +799,7 @@ mod tests {
             .collect();
         fs::write(dir.join("2026.md"), format!("## 2026-03-18\n{events}")).expect("written");
         let page = spanning_in(dir.clone(), Span::Month).calendar_page();
-        assert!(
-            page.contains("+8 more"),
-            "two of ten fit a day of a month"
-        );
+        assert!(page.contains("+8 more"), "two of ten fit a day of a month");
         assert!(page.contains("+3 more"), "seven of ten fit the footer");
         assert!(page.contains("10 events"));
         let _ = fs::remove_dir_all(&dir);

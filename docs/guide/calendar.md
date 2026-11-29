@@ -1,6 +1,6 @@
 # Calendar
 
-Calendar (`Agenda: Calendar`) shows the events you keep in Markdown files, from a week to a year at a time, with the selected day's events and due tasks in the footer. It is part of Agenda, an extension Winter ships, with [GTD](gtd.md). `Agenda: Edit Today's Events` opens this year's file at today's heading, adding the heading if it is missing.
+Calendar (`Agenda: Calendar`) shows the events you keep in Markdown files, from a week to a year at a time, with the selected day's events and due tasks in the footer. It is part of Agenda, an extension Winter ships, with [GTD](gtd.md). `Agenda: Edit Today's Events` opens this year's file at today's heading, adding the heading if it is missing. `Agenda: Today` lists what the day holds: tasks past their due date, then today's events, then the tasks due today; `Enter` opens one where it is written.
 
 | Key | Action |
 |---|---|
