@@ -14,12 +14,12 @@
 //! target) comes from the grammar's scopes, which Cherry hands each
 //! request.
 
-mod bib;
+pub(crate) mod bib;
 mod extension;
 mod latex;
 mod markdown;
 mod paths;
-mod project;
+pub(crate) mod project;
 mod snippets;
 
 use std::path::{Path, PathBuf};

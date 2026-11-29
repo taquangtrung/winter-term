@@ -482,6 +482,9 @@ mod tests {
             ("F7", "bibtex", Some("synctex_forward_beside")),
             ("F7", "markdown", Some("markdown_preview")),
             ("F7", "rust", None),
+            ("M-S-c", "latex", Some("latex_find_citation")),
+            ("M-S-c", "bibtex", None),
+            ("M-S-c", "rust", None),
         ];
         for (spec, lang, expected) in cases {
             let key = parse_chord_sequence(spec).expect("a chord")[0];

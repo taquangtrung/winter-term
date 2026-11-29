@@ -293,6 +293,9 @@ pub const WRITING_INSERT_SYMBOL: &str = "editor_insert_symbol";
 /// Look the word under the cursor up in the dictionary.
 pub const DICTIONARY_LOOKUP: &str = "dictionary_lookup";
 
+/// Pick a citation from the project's bibliographies and insert it.
+pub const LATEX_FIND_CITATION: &str = "latex_find_citation";
+
 /// Sort a BibTeX file's entries by citation key, A to Z.
 pub const BIBTEX_SORT_KEY_ASC: &str = "bibtex_sort_key_ascending";
 
@@ -499,6 +502,7 @@ pub const FORWARDED_COMMANDS: &[&str] = &[
     CURSOR_REMOVE_LAST,
     CURSOR_CLEAR,
     WRITING_INSERT_SYMBOL,
+    LATEX_FIND_CITATION,
     DICTIONARY_LOOKUP,
     BIBTEX_SORT_KEY_ASC,
     BIBTEX_SORT_KEY_DESC,

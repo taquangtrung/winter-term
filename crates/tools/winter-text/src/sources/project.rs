@@ -85,7 +85,7 @@ impl<T> Cache<T> {
 /// The root of the project the file at `path` is in: the nearest folder
 /// above it holding a repository or a LaTeX build's settings, else the
 /// file's own folder.
-pub(super) fn root_of(path: &Path) -> PathBuf {
+pub(crate) fn root_of(path: &Path) -> PathBuf {
     let folder = path.parent().unwrap_or(Path::new("."));
     folder
         .ancestors()
@@ -97,7 +97,7 @@ pub(super) fn root_of(path: &Path) -> PathBuf {
 
 /// The files under `root` whose extension is `extension`, in name order,
 /// leaving out hidden folders and built ones.
-pub(super) fn files_with(root: &Path, extension: &str) -> Vec<PathBuf> {
+pub(crate) fn files_with(root: &Path, extension: &str) -> Vec<PathBuf> {
     let mut found = Vec::new();
     walk(root, extension, SCAN_DEPTH, &mut found);
     found.sort();

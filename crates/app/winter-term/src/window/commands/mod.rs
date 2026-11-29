@@ -344,6 +344,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Merge: Resolve Conflicts in a 3-Way Merge",
     ),
     editor("editor_insert_symbol", "Edit: Insert Math or Greek Symbol…"),
+    editor("latex_find_citation", "LaTeX: Find Citation…"),
     editor("dictionary_lookup", "Dictionary: Look Up Word at Cursor"),
     editor(
         "bibtex_sort_key_ascending",

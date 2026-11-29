@@ -163,6 +163,7 @@ Copilot ships as an extension and is on by default (`copilot { enable }`).
 | `C-c b` / `C-c i` | `\textbf`, `\textit` |
 | `C-c C-f` then a letter | `\textbf`, `\textit`, `\emph`, `\texttt`, `\textsf`, `\textsc` |
 | `C-c w` | Count the words with `texcount` |
+| `M-S-c` | Find a citation in the project's `.bib` files by key, title, author, or year, and insert it |
 
 Markup markers (`**`, `\textbf{`, a heading's `#`s) are hidden and their text drawn as it reads. `editor-markup-markers "show-on-cursor"` shows them on the cursor's line, and `"visible"` always.
 

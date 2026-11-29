@@ -33,8 +33,8 @@ use winter_lsp::{Event, Incoming, Port};
 use winter_model::editor::EditPoint;
 use winter_model::editor::{
     Editor, EditorCommand, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, FILE_REVERT,
-    FileEdit, JobReply, JumpStep, JumpTarget, Notice, OpenTarget, Page, PromptReply, SAVE_ALL,
-    ScrollPosition, SharedText, TOGGLE_SWATCHES, TargetStyles, menu_groups,
+    FileEdit, JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Notice, OpenTarget, Page,
+    PromptReply, SAVE_ALL, ScrollPosition, SharedText, TOGGLE_SWATCHES, TargetStyles, menu_groups,
 };
 use winter_model::input::{Key, KeyContext};
 use winter_model::modal::EditMode;
@@ -42,6 +42,7 @@ use winter_model::paint::{Frame as PaintFrame, IconKind, Row, WrapIndent};
 
 use session::DiskChange;
 
+mod citations;
 mod completing;
 mod conflict;
 pub mod diff;
@@ -111,6 +112,9 @@ const CHANGE_MODIFIED: &str = "Changed since the last commit";
 /// A text tab: one view of a file open in the shared editor.
 #[derive(Debug)]
 pub struct TextEditor {
+    /// The citations `LaTeX: Find Citation` listed, by how each reads in
+    /// the list, with its key; empty while none is asked for.
+    citations: Vec<(String, String)>,
     /// Whether the tab is to look at its file on disk on its next tick: shown
     /// again, it may have changed meanwhile.
     disk_due: bool,
@@ -226,6 +230,7 @@ impl TextEditor {
             disk_due: false,
             disk_watch: None,
             document,
+            citations: Vec::new(),
             format_on_save: false,
             jump_origin: None,
             hints: hints::Hints::default(),
@@ -845,6 +850,9 @@ impl Page for TextEditor {
         if name == FILE_REVERT {
             return Some(self.ask_revert());
         }
+        if name == LATEX_FIND_CITATION {
+            return Some(self.find_citation());
+        }
         if name == TOGGLE_SWATCHES {
             let on = session::with(|session| session.toggle_swatches());
             self.notice = Some(TextNotice::Swatches(on));
@@ -1093,6 +1101,7 @@ impl Page for TextEditor {
     fn on_prompt(&mut self, reply: PromptReply) -> EditorOutcome {
         self.on_conflict_prompt(&reply)
             .or_else(|| self.on_lsp_prompt(&reply))
+            .or_else(|| self.on_citation_prompt(&reply))
             .unwrap_or(EditorOutcome::Ignored)
     }
 
@@ -1508,6 +1517,45 @@ mod tests {
         }
         let document = editor.document;
         session::with(|session| assert_eq!(session.lines(document), ["say TODO"]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_citation_picked_goes_in_at_the_cursor_inside_one_or_as_one() {
+        let dir = repository(
+            "find-cite",
+            &[
+                ("paper.tex", "See .\n\\cite{}\n"),
+                (
+                    "refs.bib",
+                    "@article{lee21, title = {Short Paths}, year = 2021}\n",
+                ),
+            ],
+        );
+        let mut editor = TextEditor::new(dir.join("paper.tex"), None).expect("opens");
+        let pick = |editor: &mut TextEditor| {
+            let Some(EditorOutcome::Pick(request)) = editor.run_command(LATEX_FIND_CITATION) else {
+                panic!("a list to pick from");
+            };
+            assert_eq!(request.items, ["lee21  Short Paths, 2021"]);
+            let reply = PromptReply {
+                answer: Some(request.items[0].clone()),
+                tag: request.tag,
+            };
+            editor.on_prompt(reply);
+        };
+        editor.move_to(0, 4);
+        pick(&mut editor);
+        editor.move_to(1, 6);
+        pick(&mut editor);
+        let document = editor.document;
+        session::with(|session| {
+            assert_eq!(
+                session.lines(document),
+                ["See \\cite{lee21}.", "\\cite{lee21}"],
+                "in a citation, the key alone"
+            );
+        });
         let _ = std::fs::remove_dir_all(&dir);
     }
 

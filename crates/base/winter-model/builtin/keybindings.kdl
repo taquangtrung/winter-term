@@ -128,6 +128,9 @@ commands {
     synctex_forward "F6" when="lang == latex|bibtex"
     synctex_forward_beside "S-F6" "F7" when="lang == latex|bibtex"
     markdown_preview "F6" "S-F6" "F7" when="lang == markdown"
+    // A citation from the project's .bib files, searched by its key, title,
+    // authors, or year, inserted at the cursor.
+    latex_find_citation "M-S-c" when="lang == latex"
 
     // Focus pane N.
     focus_pane_1 "M-1"
