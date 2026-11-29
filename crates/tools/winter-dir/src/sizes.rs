@@ -1,10 +1,14 @@
 //! Directory sizes: each directory on screen walked for its total, one at a
 //! time, the walks stopped when sizes are turned off. Totals are kept when the
-//! root changes, so a directory stepped back into shows its sizes at once. A
-//! total is walked again only when something says it changed (the watch, or a
-//! reload), and shows its old value meanwhile.
+//! root changes, so a directory stepped back into shows its sizes at once, and
+//! are shared by every Dir tab in the program, so a tab opened after another
+//! closed shows the totals it walked. A total is walked again only when
+//! something says it changed (the watch, or a reload), and shows its old
+//! value meanwhile.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use winter_model::editor::{DirTotal, EditorOutcome, JobRequest};
 
@@ -32,6 +36,34 @@ pub(super) struct SizeEntry {
     pub(super) changed: bool,
 }
 
+/// Walked totals, by directory, shared by every Dir tab holding the same
+/// handle: by default ([`SharedSizes::program`]) every tab in the program.
+#[derive(Clone, Debug, Default)]
+pub(super) struct SharedSizes(Arc<Mutex<HashMap<PathBuf, SizeEntry>>>);
+
+// ========================================================================
+// SharedSizes
+// ========================================================================
+
+impl SharedSizes {
+    /// The totals every Dir tab in the program shares, so one walked in a
+    /// tab since closed shows at once. A test of this crate gets totals of
+    /// its own instead, so tests running side by side see only theirs.
+    pub(super) fn program() -> Self {
+        static PROGRAM: OnceLock<SharedSizes> = OnceLock::new();
+        match cfg!(test) {
+            true => Self::default(),
+            false => PROGRAM.get_or_init(Self::default).clone(),
+        }
+    }
+
+    /// The totals, for a look or a change. A tab that panicked holding them
+    /// left whole entries behind, which are still good to read.
+    pub(super) fn lock(&self) -> MutexGuard<'_, HashMap<PathBuf, SizeEntry>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 // ========================================================================
 // DirEditor: sizes
 // ========================================================================
@@ -44,7 +76,10 @@ impl DirEditor {
         if !self.show_sizes || !row.entry.is_dir() {
             return None;
         }
-        self.sizes.get(&row.entry.path).map(|entry| entry.bytes)
+        self.sizes
+            .lock()
+            .get(&row.entry.path)
+            .map(|entry| entry.bytes)
     }
 
     /// Whether `row` is the directory whose walk is under way, which wears
@@ -93,9 +128,14 @@ impl DirEditor {
                 .map(|row| &row.entry.path)
         };
         dirs()
-            .find(|path| !self.sizes.contains_key(*path))
+            .find(|path| !self.sizes.lock().contains_key(*path))
             .or_else(|| {
-                dirs().find(|path| self.sizes.get(*path).is_some_and(|entry| entry.changed))
+                dirs().find(|path| {
+                    self.sizes
+                        .lock()
+                        .get(*path)
+                        .is_some_and(|entry| entry.changed)
+                })
             })
             .cloned()
     }
@@ -107,13 +147,13 @@ impl DirEditor {
             bytes,
             changed: false,
         };
-        self.sizes.insert(path, entry);
+        self.sizes.lock().insert(path, entry);
         for total in inner {
             let entry = SizeEntry {
                 bytes: total.bytes,
                 changed: false,
             };
-            self.sizes.insert(total.path, entry);
+            self.sizes.lock().insert(total.path, entry);
         }
     }
 
@@ -123,7 +163,7 @@ impl DirEditor {
     pub(super) fn mark_sizes_changed(&mut self, paths: &[PathBuf]) {
         for path in paths {
             for dir in path.ancestors() {
-                if let Some(entry) = self.sizes.get_mut(dir) {
+                if let Some(entry) = self.sizes.lock().get_mut(dir) {
                     entry.changed = true;
                 }
             }
@@ -137,7 +177,7 @@ impl DirEditor {
     pub(super) fn mark_listed_sizes_changed(&mut self) {
         let listed: Vec<PathBuf> = self.entries().map(|row| row.entry.path.clone()).collect();
         for path in listed {
-            if let Some(entry) = self.sizes.get_mut(&path) {
+            if let Some(entry) = self.sizes.lock().get_mut(&path) {
                 entry.changed = true;
             }
         }
@@ -148,10 +188,11 @@ impl DirEditor {
     /// those under it, and the rows of each directory above it, the way back
     /// up.
     pub(super) fn trim_sizes_around(&mut self, root: &Path) {
-        if self.sizes.len() <= MAX_KEPT_SIZES {
+        let mut sizes = self.sizes.lock();
+        if sizes.len() <= MAX_KEPT_SIZES {
             return;
         }
-        self.sizes.retain(|path, _| {
+        sizes.retain(|path, _| {
             path.starts_with(root) || path.parent().is_some_and(|parent| root.starts_with(parent))
         });
     }

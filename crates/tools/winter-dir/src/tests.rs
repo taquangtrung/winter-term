@@ -3,7 +3,7 @@
 use super::*;
 use keys::{Act, EDIT_KEYS, KEYS};
 use notice::DirNotice;
-use sizes::{MAX_KEPT_SIZES, SizeEntry};
+use sizes::{MAX_KEPT_SIZES, SharedSizes, SizeEntry};
 use std::fs;
 use winter_model::editor::{DirTotal, FileOps};
 use winter_model::input::KeyCode;
@@ -1027,7 +1027,7 @@ fn test_a_walked_total_survives_a_reload_and_a_round_trip_through_another_root()
     });
 
     editor.on_key(&ctrl(KeyCode::Char('r')));
-    assert_eq!(editor.sizes.get(&nested).map(|entry| entry.bytes), Some(64));
+    assert_eq!(editor.sizes.lock().get(&nested).map(|entry| entry.bytes), Some(64));
     // A reload is how a folder shown closed, which no watch reaches, catches up.
     assert_eq!(editor.next_unsized(), Some(nested.clone()), "walked again");
     editor.on_job(JobReply::DirSize {
@@ -1075,6 +1075,33 @@ fn test_entering_a_walked_directory_shows_its_children_s_totals_at_once() {
 }
 
 #[test]
+fn test_a_tab_opened_after_another_closed_shows_the_totals_it_walked() {
+    // Walking a large tree again for every new Dir tab is the waste the
+    // shared totals save.
+    let tree = TempTree::new("sizes-shared");
+    let walked = tree.dir("aaa");
+    let shared = SharedSizes::default();
+    let mut first = DirEditor::new(tree.0.clone());
+    first.sizes = shared.clone();
+    first.record_sizes(walked.clone(), 42, Vec::new());
+    drop(first);
+
+    let mut second = DirEditor::new(tree.0.clone());
+    second.sizes = shared;
+    second.on_key(&alt_shift(KeyCode::Char('s')));
+    let row = second
+        .entries()
+        .find(|row| row.entry.path == walked)
+        .expect("listed");
+    assert_eq!(second.dir_size(row), Some(42), "shown at once");
+    assert_ne!(
+        second.next_unsized(),
+        Some(walked),
+        "not walked again until something says it changed"
+    );
+}
+
+#[test]
 fn test_a_changed_total_is_walked_again_after_the_unwalked_ones() {
     // A blank row is worse than an old number: the directories never walked
     // fill in first, and an old total shows until its new walk lands.
@@ -1082,7 +1109,7 @@ fn test_a_changed_total_is_walked_again_after_the_unwalked_ones() {
     let old = tree.dir("aaa");
     let unwalked = tree.dir("bbb");
     let mut editor = DirEditor::new(tree.0.clone());
-    editor.sizes.insert(
+    editor.sizes.lock().insert(
         old.clone(),
         SizeEntry {
             bytes: 5,
@@ -1112,9 +1139,9 @@ fn test_a_settled_change_re_walks_only_the_directories_holding_it() {
     editor.sizing = None;
 
     editor.mark_sizes_changed(&[changed.join("inner").join("file.txt")]);
-    assert!(editor.sizes[&changed].changed);
-    assert!(editor.sizes[&tree.0].changed, "the root holds it too");
-    assert!(!editor.sizes[&untouched].changed);
+    assert!(editor.sizes.lock()[&changed].changed);
+    assert!(editor.sizes.lock()[&tree.0].changed, "the root holds it too");
+    assert!(!editor.sizes.lock()[&untouched].changed);
     assert_eq!(editor.next_unsized(), Some(changed.clone()));
     assert_eq!(
         editor.request_next_size(),
@@ -1143,10 +1170,10 @@ fn test_past_the_cap_a_new_root_keeps_only_the_totals_on_its_way() {
     }
 
     editor.trim_sizes_around(&nested);
-    assert!(editor.sizes.contains_key(&nested), "the root itself");
-    assert!(editor.sizes.contains_key(&sibling), "a row of its parent");
-    assert!(!editor.sizes.contains_key(&far), "a directory elsewhere");
-    assert_eq!(editor.sizes.len(), 2);
+    assert!(editor.sizes.lock().contains_key(&nested), "the root itself");
+    assert!(editor.sizes.lock().contains_key(&sibling), "a row of its parent");
+    assert!(!editor.sizes.lock().contains_key(&far), "a directory elsewhere");
+    assert_eq!(editor.sizes.lock().len(), 2);
 }
 
 #[test]

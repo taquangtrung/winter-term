@@ -36,7 +36,6 @@ pub use keys::KEY_TABLES;
 pub use watch::DirWatch;
 
 use notice::{DirConfirmation, DirNotice};
-use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -68,7 +67,7 @@ use winter_vcs::watch::TreeWatch;
 use entry::{Entry, EntryKind, Meta};
 use listing::SortKey;
 use marks::Marks;
-use sizes::SizeEntry;
+use sizes::SharedSizes;
 use source::{Listing, Opening, ReadPlan};
 use tree::{Folds, Row};
 use vcs::GitMarks;
@@ -223,10 +222,11 @@ pub struct DirEditor {
     show_hidden: bool,
     /// Whether directory sizes are shown, which each one has to be walked for.
     show_sizes: bool,
-    /// Totals already walked, kept across reloads and root changes since they
-    /// rarely change: re-walking on every keystroke, or on every step back
-    /// into a directory, would be the expensive mistake.
-    sizes: HashMap<PathBuf, SizeEntry>,
+    /// Totals already walked, kept across reloads, root changes, and tabs
+    /// since they rarely change: re-walking on every keystroke, on every step
+    /// back into a directory, or in every new tab, would be the expensive
+    /// mistake.
+    sizes: SharedSizes,
     /// Whether a listing has landed whose directories the next tick should
     /// ask sizes for: a read lands inside whatever asked for it, which has
     /// no way to answer with a walk of its own.
@@ -292,7 +292,7 @@ impl DirEditor {
             show_details: false,
             show_hidden: false,
             show_sizes: false,
-            sizes: HashMap::new(),
+            sizes: SharedSizes::program(),
             sizes_due: false,
             sizing: None,
             sort: SortKey::default(),
