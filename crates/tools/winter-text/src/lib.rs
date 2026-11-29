@@ -72,6 +72,7 @@ pub use language::known_languages;
 use notice::{FileFailure, TextConfirmation, TextNotice};
 pub use session::save_through;
 pub use settings::history_dir;
+pub use sources::ExtensionCompleter;
 
 // ========================================================================
 // Constants
@@ -370,6 +371,8 @@ impl TextEditor {
             let options = session.editor.options();
             let wanted = cherry::EditorOptions {
                 auto_complete: settings.completion.auto,
+                auto_complete_delay: settings.completion.delay,
+                auto_complete_min_chars: settings.completion.min_chars,
                 conceal: markup::conceal_mode(settings.markup_markers),
                 indent_guides: settings.indent_guides,
                 screen_row_motions: settings.screen_row_motions,
@@ -391,6 +394,7 @@ impl TextEditor {
             &self.language(),
             &settings.completion,
             settings.snippets_dir.as_deref(),
+            &settings.completers,
         );
         session::with(|session| session.complete_from(self.document, sources));
         self.format_on_save = settings.format_on_save;
@@ -1461,6 +1465,49 @@ mod tests {
         };
         assert_eq!(target.path, dir.join("src/a.rs"));
         assert_eq!((target.line, target.column), (Some(1), Some(8)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_an_extension_s_back_end_named_for_a_language_completes_its_files() {
+        use winter_ext_api::{Completer, CompletionItem, Completions};
+
+        let dir = std::env::temp_dir().join(format!("winter-text-ext-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let file = dir.join("notes.rs");
+        std::fs::write(&file, "say TO\n").expect("written");
+        let markers: Completer = Box::new(|asked| {
+            let start = asked.column.checked_sub(2)?;
+            let todo = CompletionItem::new("TODO", "TODO");
+            Some(Completions::new(start, vec![todo]))
+        });
+        let complete: &'static Completer = Box::leak(Box::new(markers));
+        let completers = vec![ExtensionCompleter {
+            complete,
+            id: "example.markers".to_string(),
+        }];
+        let mut completion = settings::CompletionConfig::default();
+        completion
+            .backends
+            .insert("rust".to_string(), vec!["example.markers".to_string()]);
+        let mut editor = TextEditor::new(file, None).expect("opens");
+        editor.configure(&settings::EditorSettings {
+            completers,
+            completion,
+            ..settings::EditorSettings::default()
+        });
+        let ctrl = |c| Key {
+            alt: false,
+            code: KeyCode::Char(c),
+            ctrl: true,
+            shift: false,
+            sup: false,
+        };
+        for key in [Key::plain(KeyCode::Char('A')), ctrl('x'), ctrl('o')] {
+            editor.on_key(&key);
+        }
+        let document = editor.document;
+        session::with(|session| assert_eq!(session.lines(document), ["say TODO"]));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

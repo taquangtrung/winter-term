@@ -7,6 +7,7 @@
 //! - [`snippets`]: the user's snippets for the language.
 //! - [`latex`]: citation keys, labels, environments, and commands.
 //! - [`markdown`]: a link's target, a file or a heading's anchor.
+//! - [`extension`]: an extension's back-end, named by its full id.
 //!
 //! The words of the open documents are Cherry's own, offered after every
 //! back-end's matches. Where the cursor is (inside a citation, a link's
@@ -14,6 +15,7 @@
 //! request.
 
 mod bib;
+mod extension;
 mod latex;
 mod markdown;
 mod paths;
@@ -27,6 +29,8 @@ use cherry::{CompletionProvider, DocumentId};
 use super::completing;
 use super::session::Session;
 use super::settings::CompletionConfig;
+
+pub use self::extension::ExtensionCompleter;
 
 // ========================================================================
 // Constants
@@ -59,6 +63,9 @@ const MARKDOWN_LANGUAGE: &str = "markdown";
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Sources {
     backends: Vec<String>,
+    /// The extensions' back-ends the language asks, of those running.
+    extensions: Vec<ExtensionCompleter>,
+    language: String,
     snippets: Option<PathBuf>,
 }
 
@@ -68,11 +75,13 @@ pub(crate) struct Sources {
 
 impl Sources {
     /// The back-ends `config` asks for `language`, its defaults where it
-    /// names none, the snippets in `language`'s folder of `snippets_dir`.
+    /// names none, the snippets in `language`'s folder of `snippets_dir`,
+    /// and those of `completers`, the extensions', it names.
     pub(crate) fn for_language(
         language: &str,
         config: &CompletionConfig,
         snippets_dir: Option<&Path>,
+        completers: &[ExtensionCompleter],
     ) -> Self {
         let defaults: &[&str] = match language {
             _ if LATEX_LANGUAGES.contains(&language) => &LATEX_DEFAULTS,
@@ -83,8 +92,15 @@ impl Sources {
             Some(named) => named.clone(),
             None => defaults.iter().map(|name| name.to_string()).collect(),
         };
+        let extensions = completers
+            .iter()
+            .filter(|completer| backends.contains(&completer.id))
+            .cloned()
+            .collect();
         Self {
             backends,
+            extensions,
+            language: language.to_string(),
             snippets: snippets_dir.map(|dir| dir.join(language)),
         }
     }
@@ -116,7 +132,7 @@ impl Session {
         };
         let only_server = Sources {
             backends: vec![LSP.to_string()],
-            snippets: None,
+            ..Sources::default()
         };
         let sources = file.sources.as_ref().unwrap_or(&only_server);
         let folder = file.path.parent().unwrap_or(Path::new(".")).to_path_buf();
@@ -137,8 +153,20 @@ impl Session {
                     folder: folder.clone(),
                 })),
                 // The open documents' words are Cherry's, always last; a
-                // name the editor has no back-end of offers nothing.
-                _ => {}
+                // name no back-end answers to offers nothing.
+                id => providers.extend(
+                    sources
+                        .extensions
+                        .iter()
+                        .find(|completer| completer.id == id)
+                        .map(|completer| {
+                            Box::new(extension::Extension {
+                                completer: completer.clone(),
+                                language: sources.language.clone(),
+                                path: file.path.clone(),
+                            }) as Box<dyn CompletionProvider>
+                        }),
+                ),
             }
         }
         self.editor.set_completion_providers(document, providers);
@@ -162,16 +190,16 @@ mod tests {
             ..CompletionConfig::default()
         };
         let dir = Path::new("/config/snippets");
-        let rust = Sources::for_language("rust", &config, Some(dir));
+        let rust = Sources::for_language("rust", &config, Some(dir), &[]);
         assert_eq!(rust.backends, ["words"]);
         assert_eq!(
             rust.snippets.as_deref(),
             Some(Path::new("/config/snippets/rust"))
         );
-        let latex = Sources::for_language("latex", &config, None);
+        let latex = Sources::for_language("latex", &config, None, &[]);
         assert_eq!(latex.backends, LATEX_DEFAULTS);
         assert_eq!(
-            Sources::for_language("python", &config, None).backends,
+            Sources::for_language("python", &config, None, &[]).backends,
             DEFAULTS
         );
     }

@@ -692,6 +692,14 @@ impl Config {
     /// each paint.
     pub fn editor_settings(&self) -> EditorSettings {
         EditorSettings {
+            completers: crate::extensions::registry()
+                .completions()
+                .iter()
+                .map(|source| winter_text::ExtensionCompleter {
+                    complete: &source.complete,
+                    id: source.id.clone(),
+                })
+                .collect(),
             completion: self.completion.clone(),
             format_on_save: self.editor_format_on_save,
             // A test's saves are of scratch files, kept out of the history.

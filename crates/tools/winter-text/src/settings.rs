@@ -51,6 +51,9 @@ pub struct EditorSettings {
     /// The keywords colored as todos: in comments in code, and anywhere in
     /// Markdown's prose.
     pub todo_keywords: Vec<String>,
+    /// The extensions' completion back-ends, for the languages that name
+    /// them among their back-ends.
+    pub completers: Vec<crate::ExtensionCompleter>,
     /// The folder of the user's snippets, a folder a language beside
     /// `settings.kdl`, or `None` for none.
     pub snippets_dir: Option<std::path::PathBuf>,

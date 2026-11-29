@@ -132,7 +132,7 @@ Entries come from the language server, file paths, your snippets, the words of y
 | After `\` | Commands, common ones and those the project defines |
 | `[text](…)` in Markdown | Files beside the document, or after `#` its headings |
 
-None of these needs a language server. Choose which a language uses, in order, with `completion { backends { rust "lsp" "snippets" } }`, and turn off the automatic popup with `completion { auto #false }`. Your own snippets go in `snippets/<language>/` beside `settings.kdl`, one file per snippet, named for what you type to get it.
+None of these needs a language server. Choose which a language uses, in order, with `completion { backends { rust "lsp" "snippets" } }`, naming an extension's by its full id (`example.markers`), and turn off the automatic popup with `completion { auto #false }`. Your own snippets go in `snippets/<language>/` beside `settings.kdl`, one file per snippet, named for what you type to get it.
 
 ## GitHub Copilot
 
