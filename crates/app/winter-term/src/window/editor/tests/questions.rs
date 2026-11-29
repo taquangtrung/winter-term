@@ -83,7 +83,7 @@ fn test_quitting_asks_about_unsaved_text_in_a_buried_buffer() {
 }
 
 #[test]
-fn test_closing_a_tab_with_a_program_running_buries_it_and_killing_it_asks_first() {
+fn test_closing_a_tab_with_a_program_running_asks_first_and_yes_ends_it() {
     let mut idle = App::new();
     let tab = terminal_tab(&mut idle, false);
     assert!(
@@ -92,14 +92,32 @@ fn test_closing_a_tab_with_a_program_running_buries_it_and_killing_it_asks_first
     );
     assert!(!idle.buries(tab, Closing::Keep), "having nothing to keep");
 
+    let (mut app, _, other) = two_panes();
+    let tab = terminal_tab(&mut app, true);
+    assert!(
+        !app.buries(tab, Closing::Keep),
+        "a program in no mux session of its own ends with its tab"
+    );
+    app.close_tab(tab);
+    assert!(app.layout().contains(tab), "asked, not closed");
+    let asked = app.parts.confirm_prompt().expect("asked");
+    assert!(
+        asked.asked.message().starts_with("Still running: "),
+        "naming the program: {}",
+        asked.asked.message()
+    );
+    assert_eq!(asked.then, Asker::Window(PendingClose::Tab(tab)));
+    app.handle_confirm_key(&press(KeyCode::Char('n')));
+    assert!(app.layout().contains(tab), "no leaves it be");
+
+    app.close_tab(tab);
+    app.handle_confirm_key(&press(KeyCode::Char('y')));
+    assert!(app.open_tabs.terminal(&tab).is_none(), "yes ends it");
+    assert!(app.open_tabs.buried().is_empty(), "rather than burying it");
+    assert_eq!(app.layout().members(), [other]);
+
     let mut busy = App::new();
     let tab = terminal_tab(&mut busy, true);
-    assert!(
-        !busy.ask_before_closing_tab(tab),
-        "burying the program loses nothing, so asks nothing"
-    );
-    assert!(busy.buries(tab, Closing::Keep));
-
     busy.kill_buffer(tab);
     let label = busy
         .parts
@@ -147,7 +165,8 @@ fn test_a_buried_program_runs_on_comes_back_and_is_killed_from_burial() {
     let (mut app, _, other) = two_panes();
     let tab = terminal_tab(&mut app, true);
 
-    app.close_tab(tab);
+    // Put aside as a workspace switch puts it.
+    app.close_tab_now(tab, Closing::Park);
     assert!(!app.layout().contains(tab), "the tab closed");
     assert_eq!(app.open_tabs.buried(), [tab]);
     assert!(
@@ -161,14 +180,7 @@ fn test_a_buried_program_runs_on_comes_back_and_is_killed_from_burial() {
     assert!(app.layout().contains(tab), "back from the buffer list");
     assert!(app.open_tabs.buried().is_empty());
 
-    app.close_tab(tab);
-    app.reopen_closed_tab();
-    assert!(
-        app.layout().contains(tab),
-        "reopening brings back the same terminal, not a new shell"
-    );
-
-    app.close_tab(tab);
+    app.close_tab_now(tab, Closing::Park);
     app.kill_buffer(tab);
     app.handle_confirm_key(&Key::plain(KeyCode::Char('y')));
     assert!(app.open_tabs.terminal(&tab).is_none(), "killed");
@@ -191,7 +203,7 @@ fn test_a_buried_terminal_whose_shell_exits_goes() {
     .expect("test pane spawn");
     terminal.feed_program_output(b"\x1b[?1049h");
     app.open_tabs.insert_terminal(tab, terminal);
-    app.close_tab(tab);
+    app.close_tab_now(tab, Closing::Park);
     assert_eq!(app.open_tabs.buried(), [tab]);
 
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);

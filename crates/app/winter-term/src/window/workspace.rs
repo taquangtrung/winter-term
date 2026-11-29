@@ -271,7 +271,7 @@ impl App {
     /// outright, clean editors were lost where every other close keeps them.
     fn close_everything(&mut self) {
         for tab in self.layout().members() {
-            match self.buries(tab, Closing::Keep) {
+            match self.buries(tab, Closing::Park) {
                 true => self.bury_tab(tab),
                 false => self.drop_tab_state(tab),
             }

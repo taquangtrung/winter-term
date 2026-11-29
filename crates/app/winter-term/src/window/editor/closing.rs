@@ -93,9 +93,13 @@ pub(in crate::window) enum PendingClose {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::window) enum Closing {
     /// The buffer is buried: an editor closed with `q`, a pane merged away, a
-    /// tab closed. A terminal is buried while a program runs in it, and its
-    /// shell ends otherwise.
+    /// tab closed. A terminal is buried only while its program runs on in a
+    /// mux session of its own, an agent's; any other ends with its tab, after
+    /// asking when a program runs in it.
     Keep,
+    /// The window's tabs put aside by a workspace switch: buried as `Keep`
+    /// buries them, and a terminal with any program running in it too.
+    Park,
     /// The buffer is killed with its tab: a commit message's companion diff,
     /// a terminal whose shell exited on its own.
     Forget,
@@ -196,15 +200,23 @@ impl App {
     }
 
     /// Whether closing tab `tab` with `closing` buries it rather than letting
-    /// go of what it holds: a terminal with a program running in it, and an
-    /// editor's last view, when the editor says it is worth keeping (see
+    /// go of what it holds: a terminal with a program running in it, as
+    /// `closing` says, and an editor's last view, when the editor says it is worth keeping (see
     /// [`winter_model::editor::Editor::is_kept_when_closed`]). Closing one of
     /// several views of a buffer only closes the view.
     pub(in crate::window) fn buries(&self, tab: TabId, closing: Closing) -> bool {
         if let Some(terminal) = self.open_tabs.terminal(&tab) {
-            return closing == Closing::Keep && terminal.has_foreground_process();
+            let runs_on = terminal
+                .mux_session()
+                .is_some_and(|session| !is_terminal_session(session));
+            return terminal.has_foreground_process()
+                && match closing {
+                    Closing::Keep => runs_on,
+                    Closing::Park => true,
+                    Closing::Forget => false,
+                };
         }
-        closing == Closing::Keep
+        matches!(closing, Closing::Keep | Closing::Park)
             && self.open_tabs.views_of(&tab).len() == 1
             && self.open_tabs.page(&tab).is_some_and(|slot| {
                 slot.page
@@ -227,13 +239,13 @@ impl App {
     /// prompt has nothing to lose, but a program in the way (an agent, an
     /// editor, a build) is ended with the pane.
     pub(in crate::window) fn ask_before_closing_pane(&mut self, tab_id: TabId) -> bool {
-        let tabs = self.let_go(self.layout().tabs_in_pane(tab_id));
+        let tabs = self.let_go(self.layout().tabs_in_pane(tab_id), Closing::Keep);
         self.ask_before_closing(&tabs, "pane", PendingClose::Terminal(tab_id))
     }
 
     /// The same, for every pane but the one holding `keep`.
     pub(in crate::window) fn ask_before_closing_others(&mut self, keep: TabId) -> bool {
-        let others = self.let_go(self.other_panes_tabs(keep));
+        let others = self.let_go(self.other_panes_tabs(keep), Closing::Keep);
         self.ask_before_closing(&others, "other panes", PendingClose::OtherPanes(keep))
     }
 
@@ -245,7 +257,7 @@ impl App {
             .into_iter()
             .filter(|tab| *tab != keep)
             .collect();
-        let others = self.let_go(others);
+        let others = self.let_go(others, Closing::Keep);
         self.ask_before_closing(&others, "other tabs", PendingClose::OtherTabs(keep))
     }
 
@@ -255,7 +267,7 @@ impl App {
         let Some(pos) = tabs.iter().position(|&tab| tab == keep) else {
             return false;
         };
-        let to_close = self.let_go(tabs[..pos].to_vec());
+        let to_close = self.let_go(tabs[..pos].to_vec(), Closing::Keep);
         self.ask_before_closing(
             &to_close,
             "tabs to the left",
@@ -269,7 +281,7 @@ impl App {
         let Some(pos) = tabs.iter().position(|&tab| tab == keep) else {
             return false;
         };
-        let to_close = self.let_go(tabs[pos + 1..].to_vec());
+        let to_close = self.let_go(tabs[pos + 1..].to_vec(), Closing::Keep);
         self.ask_before_closing(
             &to_close,
             "tabs to the right",
@@ -279,7 +291,7 @@ impl App {
 
     /// The same, for one tab.
     pub(in crate::window) fn ask_before_closing_tab(&mut self, tab_id: TabId) -> bool {
-        let tabs = self.let_go(vec![tab_id]);
+        let tabs = self.let_go(vec![tab_id], Closing::Keep);
         self.ask_before_closing(&tabs, "tab", PendingClose::Tab(tab_id))
     }
 
@@ -308,7 +320,7 @@ impl App {
     /// The same, for everything in the window, before a switch to another
     /// workspace closes it.
     pub(in crate::window) fn ask_before_switching(&mut self) -> bool {
-        let everything = self.let_go(self.layout().members());
+        let everything = self.let_go(self.layout().members(), Closing::Park);
         self.ask_before_closing(&everything, "window's tabs", PendingClose::Switch)
     }
 
@@ -341,14 +353,13 @@ impl App {
         self.ask_close(lost, what, pending)
     }
 
-    /// The tabs among `tabs` that closing lets go of: an editor tab whose
-    /// buffer is buried, or another tab still shows, and a terminal buried
-    /// with its program lose nothing, so are nothing to ask about.
-    fn let_go(&self, tabs: Vec<TabId>) -> Vec<TabId> {
+    /// The tabs among `tabs` that closing as `closing` says lets go of: an
+    /// editor tab whose buffer is buried, or another tab still shows, and a
+    /// terminal buried with its program lose nothing, so are nothing to ask
+    /// about.
+    fn let_go(&self, tabs: Vec<TabId>, closing: Closing) -> Vec<TabId> {
         tabs.into_iter()
-            .filter(|tab| {
-                !self.buries(*tab, Closing::Keep) && self.open_tabs.views_of(tab).len() <= 1
-            })
+            .filter(|tab| !self.buries(*tab, closing) && self.open_tabs.views_of(tab).len() <= 1)
             .collect()
     }
 
