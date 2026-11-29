@@ -417,21 +417,21 @@ impl App {
                                 None => slot.page.on_toolbar(button),
                             };
                             self.act_on_editor_outcome(tab_id, outcome);
-                            self.input.pointer.press_cell = None;
+                            self.end_header_press();
                             self.dirty = true;
                             return;
                         }
                         // A terminal's one button is its sticky header.
                         if self.open_tabs.terminal(&tab_id).is_some() {
                             self.jump_to_sticky_prompt(tab_id);
-                            self.input.pointer.press_cell = None;
+                            self.end_header_press();
                             return;
                         }
                     }
                     // A press on an editor's header between its parts is on
                     // none of its rows.
                     if y < pane_rect.y {
-                        self.input.pointer.press_cell = None;
+                        self.end_header_press();
                         return;
                     }
                     let (row, col) = self.pixel_to_cell(x, y, pane_rect);
@@ -492,6 +492,14 @@ impl App {
             // Any other button, misty's later ones included, does nothing here.
             _ => {}
         }
+    }
+
+    /// End a press the header took, so the pointer moving before the button
+    /// comes up drags nothing: a drag from the header would put the cursor
+    /// on the first row, under the pointer, as if a row had been pressed.
+    fn end_header_press(&mut self) {
+        self.input.pointer.press_cell = None;
+        self.input.pointer.mouse_down = false;
     }
 
     /// Tell the editor under the pointer the cell it rests on, and the one
@@ -1333,6 +1341,32 @@ mod tests {
 
         app.track_nav_cursor_to_mouse(id, 4, 2);
         assert_eq!(app.nav_cursor(id), Some((4, 2)), "a drag moves it");
+    }
+
+    #[test]
+    fn test_a_press_on_an_editor_s_header_drags_nothing() {
+        // Regression: a sort click on Dir's column names left the block
+        // cursor on the first row under the pointer, the press dragging on.
+        let mut app = App::new();
+        let tab = app.show_editor(
+            crate::window::editor::EditorKind::Dir,
+            Box::new(winter_dir::DirEditor::new(std::env::temp_dir())),
+        );
+        let (_, bounds) = app
+            .pane_bounds()
+            .into_iter()
+            .find(|(id, _)| *id == tab)
+            .expect("shown");
+        let pane = App::layout_rect_to_pane(bounds);
+        let content = App::layout_rect_to_pane(app.pane_bands(tab, bounds).content);
+        assert!(content.y > pane.y + 1.0, "a header above the rows");
+        app.on_cursor_moved(Point::new(pane.x + pane.width / 2.0, pane.y + 1.0));
+        app.handle_mouse_input(true, PointerButton::Left);
+        assert!(
+            !app.input.pointer.mouse_down,
+            "the header's press, ended so a move drags nothing"
+        );
+        assert_eq!(app.input.pointer.press_cell, None);
     }
 
     #[test]
