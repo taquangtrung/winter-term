@@ -33,6 +33,14 @@ use crate::control::{AgentReport, AgentState};
 const SPINNER_FIRST: char = '\u{2800}';
 const SPINNER_LAST: char = '\u{28ff}';
 
+/// The glyphs Claude Code's spinner cycles through on its screen
+/// (`✻ Thinking…`), `✳` on macOS and a plain `*` elsewhere, and what ends
+/// the word after one only while it works: done, the line says
+/// `✻ Worked for 12s`. A frame missing here reads as waiting each time it
+/// comes round, so the agent flickers between the two.
+const STAR_SPINNER: [char; 7] = ['·', '✢', '*', '✳', '✶', '✻', '✽'];
+const WORKING_MARK: char = '…';
+
 /// The box-drawing characters, which a spinner set in a border (`── ⠋
 /// Working ──`, as pi draws) comes after.
 const BOX_FIRST: char = '\u{2500}';
@@ -329,8 +337,10 @@ impl App {
 
 /// Whether `grid`'s screen has a line led by a spinner: a braille pattern
 /// first, past blanks and a border's lines, then a space and a word
-/// (`⣽  Generating...`, `── ⠋ Working ──`), as agents draw while they work.
-/// Braille art and graphs, with no word after, are not one.
+/// (`⣽  Generating...`, `── ⠋ Working ──`), as Antigravity and pi draw while
+/// they work; or one of Claude Code's star glyphs, then a word ending in `…`
+/// (`✻ Thinking…`), which its line keeps only while it works. Braille art
+/// and graphs, with no word after, are not one.
 fn screen_spinning(grid: &Grid) -> bool {
     (0..grid.rows()).any(|row| {
         let mut chars = (0..grid.cols())
@@ -340,10 +350,16 @@ fn screen_spinning(grid: &Grid) -> bool {
         let Some(glyph) = chars.next() else {
             return false;
         };
-        let spinner = glyph != SPINNER_BLANK && (SPINNER_FIRST..=SPINNER_LAST).contains(&glyph);
-        spinner
-            && chars.next() == Some(' ')
-            && chars.find(|ch| *ch != ' ').is_some_and(char::is_alphabetic)
+        if chars.next() != Some(' ') {
+            return false;
+        }
+        let word: String = chars
+            .skip_while(|ch| *ch == ' ')
+            .take_while(|ch| *ch != ' ')
+            .collect();
+        let braille = glyph != SPINNER_BLANK && (SPINNER_FIRST..=SPINNER_LAST).contains(&glyph);
+        let star = STAR_SPINNER.contains(&glyph) && word.ends_with(WORKING_MARK);
+        word.starts_with(char::is_alphabetic) && (braille || star)
     })
 }
 
@@ -439,6 +455,24 @@ mod tests {
         assert!(!screen("\u{2800} Blank"), "the blank pattern");
         assert!(screen("── ⠋ Working ──────"), "set in a border, as pi does");
         assert!(!screen("── ⠋ ──────"), "a border's spinner alone, no word");
+        assert!(
+            screen("> fix it\n✻ Thinking… (esc to interrupt)"),
+            "Claude Code at work"
+        );
+        assert!(
+            screen("✢ Germinating… (3s · esc to interrupt)"),
+            "any of its frames"
+        );
+        for frame in STAR_SPINNER {
+            let line = format!("{frame} Thinking… (esc to interrupt)");
+            assert!(screen(&line), "every frame, so it never flickers: {frame}");
+        }
+        assert!(!screen("* a bullet"), "a bullet with no working word");
+        assert!(!screen("> fix it\n✻ Worked for 12s"), "Claude Code done");
+        assert!(
+            !screen("· a list item"),
+            "a star glyph with no working word"
+        );
     }
 
     #[test]
