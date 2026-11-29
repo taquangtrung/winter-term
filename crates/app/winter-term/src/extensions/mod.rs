@@ -27,7 +27,8 @@ pub(crate) mod secret;
 #[cfg(feature = "wasm-extensions")]
 mod wasm;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -55,6 +56,50 @@ static UNAVAILABLE: OnceLock<HashSet<String>> = OnceLock::new();
 /// looked.
 static REPAINT_ASKED: AtomicBool = AtomicBool::new(false);
 
+/// The folder of the user's each extension keeping one keeps its files in,
+/// by the extension's id, set as they load.
+static USER_FOLDERS: OnceLock<HashMap<&'static str, UserFolder>> = OnceLock::new();
+
+// ========================================================================
+// Data Structures
+// ========================================================================
+
+/// What lets an extension reach a folder, or says why it cannot.
+type Grant = dyn Fn(&Path) -> Result<(), String> + Send + Sync;
+
+/// The folder an extension keeps the user's files in, chosen by the user:
+/// what Winter asks for it, the extension's setting the answer is kept in,
+/// and what lets the extension reach the folder once chosen.
+pub(crate) struct UserFolder {
+    /// The question, as the extension's package words it.
+    pub(crate) ask: String,
+    grant: Box<Grant>,
+    /// The name of the extension's setting naming the folder.
+    pub(crate) setting: String,
+}
+
+impl UserFolder {
+    /// The folder the extension asks for with `ask`, kept as its setting
+    /// `setting`, reached once `grant` has been given it.
+    pub(crate) fn new(
+        ask: String,
+        setting: String,
+        grant: impl Fn(&Path) -> Result<(), String> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            ask,
+            grant: Box::new(grant),
+            setting,
+        }
+    }
+
+    /// Let the extension read and write `dir`, which must be there, from
+    /// now on.
+    pub(crate) fn grant(&self, dir: &Path) -> Result<(), String> {
+        (self.grant)(dir)
+    }
+}
+
 // ========================================================================
 // Functions
 // ========================================================================
@@ -66,6 +111,8 @@ fn compiled_in() -> Vec<Box<dyn Extension>> {
         Box::new(winter_simple_ext::Example),
         #[cfg(test)]
         Box::new(tests::Probe),
+        #[cfg(test)]
+        Box::new(tests::Keeper),
     ]
 }
 
@@ -104,11 +151,20 @@ pub(crate) fn registry() -> &'static Registry {
         #[cfg(feature = "wasm-extensions")]
         let wasm::Installed {
             extensions,
+            folders,
             problems,
             unavailable,
         } = installed();
         #[cfg(not(feature = "wasm-extensions"))]
         let (extensions, problems, unavailable) = installed();
+        #[cfg(not(feature = "wasm-extensions"))]
+        let folders = Vec::new();
+        #[cfg(test)]
+        let folders = folders
+            .into_iter()
+            .chain([tests::keeper_folder()])
+            .collect::<Vec<_>>();
+        let _ = USER_FOLDERS.set(folders.into_iter().collect());
         let _ = LOAD_PROBLEMS.set(problems);
         let _ = UNAVAILABLE.set(unavailable.into_iter().collect());
         Registry::activate_all(extensions.iter().map(Box::as_ref))
@@ -163,6 +219,13 @@ pub(crate) fn view(id: &str) -> Option<&'static ViewKind> {
     registry().find_view(id)
 }
 
+/// The folder of the user's the extension `extension` keeps its files in,
+/// if it keeps one.
+pub(crate) fn user_folder(extension: &str) -> Option<&'static UserFolder> {
+    registry();
+    USER_FOLDERS.get()?.get(extension)
+}
+
 // ========================================================================
 // Tests
 // ========================================================================
@@ -196,6 +259,48 @@ pub(crate) mod tests {
 
     /// The probe's one setting.
     pub(crate) const LOUD: &str = "loud";
+
+    /// An extension keeping the user's files in a folder they choose:
+    /// `keeper.note` says [`NOTED`], once its folder, asked for with
+    /// [`WHERE`] and kept as its setting [`FOLDER`], is chosen.
+    pub(crate) struct Keeper;
+
+    pub(crate) const FOLDER: &str = "folder";
+    pub(crate) const NOTED: &str = "noted";
+    pub(crate) const WHERE: &str = "Where should Keeper keep its notes?";
+
+    /// The folders the keeper was granted, newest last.
+    pub(crate) static GRANTED: std::sync::Mutex<Vec<std::path::PathBuf>> =
+        std::sync::Mutex::new(Vec::new());
+
+    /// The keeper's folder, its grants kept in [`GRANTED`].
+    pub(crate) fn keeper_folder() -> (&'static str, UserFolder) {
+        let folder = UserFolder::new(WHERE.to_string(), FOLDER.to_string(), |dir| {
+            GRANTED
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(dir.to_path_buf());
+            Ok(())
+        });
+        ("keeper", folder)
+    }
+
+    impl Extension for Keeper {
+        fn id(&self) -> &'static str {
+            "keeper"
+        }
+
+        fn activate(&self, registry: &mut Registry) {
+            registry.command("note", "Keeper: Note", |host: &mut dyn Host| {
+                host.notify(NOTED)
+            });
+            registry.setting(
+                FOLDER,
+                SettingValue::Text(String::new()),
+                "Where its notes are.",
+            );
+        }
+    }
 
     /// The probe's inline source, and the ghost text it offers.
     pub(crate) const GHOST: &str = "ghost";

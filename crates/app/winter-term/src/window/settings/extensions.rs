@@ -46,6 +46,11 @@ impl App {
         fields
     }
 
+    /// The key the settings page's row for `extension`'s setting `name` has.
+    pub(in crate::window) fn extension_setting_key(extension: &str, name: &str) -> String {
+        format!("{KEY_PREFIX}{extension}.{name}")
+    }
+
     /// Take the settings page's `value` for the row `key`, where it is an
     /// extension setting's. Says whether it was one.
     pub(super) fn apply_extension_setting(&mut self, key: &str, value: &str) -> bool {

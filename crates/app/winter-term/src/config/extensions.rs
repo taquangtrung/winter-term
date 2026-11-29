@@ -72,6 +72,15 @@ impl ExtensionSettings {
         Settings::new(values)
     }
 
+    /// The text `settings.kdl` sets `extension`'s setting `name` to, if it
+    /// sets it to any but an empty one: its default left out.
+    pub(crate) fn text(&self, extension: &str, name: &str) -> Option<&str> {
+        match self.blocks.get(extension)?.get(name)? {
+            SettingValue::Text(text) if !text.is_empty() => Some(text),
+            _ => None,
+        }
+    }
+
     /// Set `extension`'s setting `name` to `value`.
     pub(crate) fn set(&mut self, extension: &str, name: &str, value: SettingValue) {
         let values = self.blocks.entry(extension.to_string()).or_default();

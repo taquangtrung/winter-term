@@ -80,6 +80,13 @@ pub(in crate::window) enum WindowNotice {
     ExtensionSaid(String),
     /// An extension panicked and was stopped, by the extension.
     ExtensionStopped(String),
+    /// The folder chosen for an extension's files could not be made.
+    FolderFailed(FileFailure),
+    /// The folder chosen for an extension's files is in Winter's
+    /// configuration folder, which no extension may write.
+    FolderInConfig(PathBuf),
+    /// An extension could not be let reach the folder chosen for its files.
+    FolderNotGranted(FileFailure),
     /// Reading the window's threads could not start, with why.
     GatherFailed(String),
     /// Reading the window's threads has begun.
@@ -425,6 +432,18 @@ impl From<WindowNotice> for Notice {
             }
             ExtensionSaid(message) => Notice::info(message),
             ExtensionStopped(extension) => Notice::info(failure(&extension)),
+            FolderFailed(FileFailure { error, path }) => Notice::error(format!(
+                "could not make {} for the extension's files: {error}",
+                abbreviate_home(&path)
+            )),
+            FolderInConfig(path) => Notice::refusal(format!(
+                "{} is in Winter's configuration folder: choose another for the extension's files",
+                abbreviate_home(&path)
+            )),
+            FolderNotGranted(FileFailure { error, path }) => Notice::error(format!(
+                "the extension could not be let reach {}: {error}",
+                abbreviate_home(&path)
+            )),
             GatherFailed(error) => {
                 Notice::error(format!("could not start reading the threads: {error}"))
             }

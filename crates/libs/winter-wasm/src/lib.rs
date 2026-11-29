@@ -10,7 +10,7 @@ mod convert;
 mod plugin;
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -74,6 +74,7 @@ const TICKER_NAME: &str = "winter-wasm-clock";
 
 /// What runs extensions built as components: compiles them, caching what
 /// it compiled, and times every call into them.
+#[derive(Clone)]
 pub struct Runtime {
     engine: Engine,
     linker: Linker<State>,
@@ -97,6 +98,28 @@ pub struct Sandbox {
     pub run: Vec<String>,
     /// Directories it may read and write.
     pub write: Vec<PathBuf>,
+}
+
+/// An extension loaded from a component: the extension, and the way to
+/// grant it more while it runs.
+pub struct Loaded {
+    pub access: Access,
+    pub extension: Box<dyn Extension>,
+}
+
+/// What widens a loaded extension's sandbox while it runs, by loading its
+/// component again with more granted and running that in its place.
+pub struct Access {
+    plugin: Arc<Plugin>,
+    reload: Mutex<Reload>,
+}
+
+/// What loads an extension's component again: the component, compiled
+/// once, what runs it, and the sandbox it runs in now.
+struct Reload {
+    component: Component,
+    runtime: Runtime,
+    sandbox: Sandbox,
 }
 
 /// An extension built as a component, activated, standing for it among
@@ -132,7 +155,7 @@ impl Runtime {
     /// Load and activate the extension in the component `bytes`, whose id
     /// must be `id`, sandboxed as `sandbox` says. The bytes are those read
     /// once, so what runs is what was checked, not a file since replaced.
-    pub fn load(&self, id: &str, bytes: &[u8], sandbox: &Sandbox) -> Result<Box<dyn Extension>> {
+    pub fn load(&self, id: &str, bytes: &[u8], sandbox: &Sandbox) -> Result<Loaded> {
         let component = Component::new(&self.engine, bytes)?;
         let imported = component
             .component_type()
@@ -145,19 +168,42 @@ impl Runtime {
                  Winter's winter-ext-guest"
             );
         }
-        let mut store = Store::new(&self.engine, State::new(sandbox_wasi(sandbox)?));
-        store.data_mut().limits = StoreLimitsBuilder::new().memory_size(MEMORY_LIMIT).build();
-        store.limiter(|state| &mut state.limits);
-        store.set_epoch_deadline(ticks(ACTIVATE_BUDGET));
-        let bindings = bindings::Extension::instantiate(&mut store, &component, &self.linker)?;
-        let manifest = bindings
-            .winter_extension_guest()
-            .call_activate(&mut store)
-            .context("activating it")?;
+        let (manifest, instance, grants) = self.instantiate(&component, sandbox)?;
         if manifest.id != id {
             bail!("its id is {}, but it was installed as {id}", manifest.id);
         }
         let id: &'static str = Box::leak(manifest.id.clone().into_boxed_str());
+        let plugin = Plugin::new(id, instance, grants);
+        let reload = Reload {
+            component,
+            runtime: self.clone(),
+            sandbox: sandbox.clone(),
+        };
+        Ok(Loaded {
+            access: Access {
+                plugin: Arc::clone(&plugin),
+                reload: Mutex::new(reload),
+            },
+            extension: Box::new(WasmExtension { manifest, plugin }),
+        })
+    }
+
+    /// Run `component` in `sandbox` and activate it: what it says it is,
+    /// the instance, and what it may have Winter do.
+    fn instantiate(
+        &self,
+        component: &Component,
+        sandbox: &Sandbox,
+    ) -> Result<(types::Manifest, Instance, Grants)> {
+        let mut store = Store::new(&self.engine, State::new(sandbox_wasi(sandbox)?));
+        store.data_mut().limits = StoreLimitsBuilder::new().memory_size(MEMORY_LIMIT).build();
+        store.limiter(|state| &mut state.limits);
+        store.set_epoch_deadline(ticks(ACTIVATE_BUDGET));
+        let bindings = bindings::Extension::instantiate(&mut store, component, &self.linker)?;
+        let manifest = bindings
+            .winter_extension_guest()
+            .call_activate(&mut store)
+            .context("activating it")?;
         let programs = manifest
             .servers
             .iter()
@@ -179,8 +225,39 @@ impl Runtime {
             run: sandbox.run.clone(),
             writable,
         };
-        let plugin = Plugin::new(id, Instance::new(store, bindings), grants);
-        Ok(Box::new(WasmExtension { manifest, plugin }))
+        Ok((manifest, Instance::new(store, bindings), grants))
+    }
+}
+
+// ========================================================================
+// Access
+// ========================================================================
+
+impl Access {
+    /// Let the extension read and write `dir` too, from now on: its
+    /// component loaded again with `dir` granted, run in place of the one
+    /// running, its views opening again in it. `dir` must be there, since a
+    /// granted directory not there is left out. Nothing changes when `dir`
+    /// is granted already, or the new instance fails to load.
+    pub fn grant_write(&self, dir: &Path) -> Result<()> {
+        let mut reload = self.reload.lock().unwrap_or_else(|e| e.into_inner());
+        if reload.sandbox.write.iter().any(|granted| granted == dir) {
+            return Ok(());
+        }
+        let mut sandbox = reload.sandbox.clone();
+        sandbox.write.push(dir.to_path_buf());
+        let (manifest, instance, grants) =
+            reload.runtime.instantiate(&reload.component, &sandbox)?;
+        if manifest.id != self.plugin.id {
+            bail!(
+                "loaded again, its id is {}, not {}",
+                manifest.id,
+                self.plugin.id
+            );
+        }
+        self.plugin.swap(instance, grants);
+        reload.sandbox = sandbox;
+        Ok(())
     }
 }
 

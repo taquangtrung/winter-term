@@ -1,13 +1,11 @@
-// The agenda extension Winter ships: what it may reach beyond its own
-// directory, and its commands.
+// The agenda extension Winter ships: the folder of the user's it keeps its
+// files in, and its commands.
 package id="agenda" name="Agenda" {
     description "A calendar of your events, a week to a year at a time, and GTD tasks, both kept in Markdown files."
 
-    permissions {
-        // The event and task files live under ~/Notes, where the
-        // `calendar` and `gtd` settings name.
-        write "~/Notes"
-    }
+    // The event and task files live in one folder the user chooses, asked
+    // for the first time Agenda is used and kept as its `folder` setting.
+    folder setting="folder" ask="Where should Agenda keep its calendar and tasks?"
 
     commands {
         "agenda.calendar.open" title="Agenda: Calendar"

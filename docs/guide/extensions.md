@@ -72,6 +72,8 @@ package id="<id>" name="<Name>" version="0.1.0" {
 }
 ```
 
+An extension that keeps the user's files in one folder of their choosing says so with `folder setting="folder" ask="Where should it keep its notes?"` in place of a `write` grant: Winter asks the first time one of its commands runs, keeps the answer as that setting, and lets it read and write the folder ([extension-api.md](../reference/extension-api.md#the-package-format) has the details).
+
 A segment, a view's tabs, a command, and a picker row can each have an icon (`winter_ext_api::Icon`): the icon Winter draws for a file of some name (`Icon::File("Dockerfile")`), one of Winter's bundled icons by name, or the extension's own SVG. Only two bundled sets keep their names from one Winter to the next, so only they may be named: `symbols/<codicon>` (`symbols/rocket`) and `apps/<tool>` (`apps/claude`). Any other name draws Winter's fallback icon.
 
 An extension built against version 0.1 of the API runs on every later Winter speaking 0.1; [extension-api.md](../reference/extension-api.md) says what is promised. The [architecture notes](../internals/architecture.md#extensions) describe how extensions run.

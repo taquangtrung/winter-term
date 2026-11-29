@@ -904,6 +904,20 @@ pub(crate) fn state_file(name: &str) -> Option<PathBuf> {
     }
 }
 
+/// The data directory, where the user's own files go when they name no
+/// other place: the user's own, except in this crate's tests, which keep a
+/// folder of their own as they do for the state.
+pub(crate) fn data_dir() -> Option<PathBuf> {
+    #[cfg(test)]
+    {
+        Some(std::env::temp_dir().join(format!("winter-term-test-data-{}", std::process::id())))
+    }
+    #[cfg(not(test))]
+    {
+        winter_base::paths::data_dir()
+    }
+}
+
 // ========================================================================
 // Tests
 // ========================================================================

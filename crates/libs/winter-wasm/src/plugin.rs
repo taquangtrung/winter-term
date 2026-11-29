@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::mem;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::Duration;
 
@@ -65,8 +65,11 @@ const VIEW_STOPPED: &str = "This extension has stopped.";
 pub(super) struct Plugin {
     /// What waits for the instance to be free, on Winter's thread.
     deferred: Mutex<Vec<Deferred>>,
-    /// The programs it may run as its servers.
-    grants: Grants,
+    /// How many times its instance was swapped for one granted more (see
+    /// [`Plugin::swap`]), so a view opened in an earlier one opens again.
+    generation: AtomicU64,
+    /// What it may have Winter do, swapped with its instance.
+    grants: Mutex<Grants>,
     /// The extension's id.
     pub(super) id: &'static str,
     instance: Mutex<Instance>,
@@ -80,6 +83,7 @@ pub(super) struct Plugin {
 /// What an extension may have Winter do for it: run the program each of
 /// its servers names and those it is granted, ask the hosts it is granted,
 /// and watch the files it may read.
+#[derive(Clone)]
 pub(super) struct Grants {
     /// The hosts it may make requests of, by name.
     pub(super) net: Vec<String>,
@@ -265,8 +269,9 @@ pub(super) struct WasmView {
     /// What it last drew, shown again while the extension is busy.
     drawn: Vec<Line>,
     name: String,
-    /// The view the extension made, once opened.
-    opened: Option<ResourceAny>,
+    /// The view the extension made, once opened, and the generation of the
+    /// instance it was made in.
+    opened: Option<(ResourceAny, u64)>,
     plugin: Arc<Plugin>,
 }
 
@@ -288,7 +293,8 @@ impl Plugin {
     pub(super) fn new(id: &'static str, instance: Instance, grants: Grants) -> Arc<Self> {
         Arc::new(Self {
             deferred: Mutex::new(Vec::new()),
-            grants,
+            generation: AtomicU64::new(0),
+            grants: Mutex::new(grants),
             id,
             instance: Mutex::new(instance),
             pickers: Mutex::default(),
@@ -469,7 +475,7 @@ impl Plugin {
                 }
                 Action::StartServer(start) => {
                     let program = start.program.map(PathBuf::from);
-                    match self.grants.may_run(&start.name, program.as_deref()) {
+                    match self.granted().may_run(&start.name, program.as_deref()) {
                         Ok(()) => host.start_server(&start.name, program),
                         Err(program) => host.notify(&format!(
                             "the {} extension {NOT_GRANTED} {program}: grant it with \
@@ -519,21 +525,21 @@ impl Plugin {
                     host.set_timer(&set.name, Duration::from_secs(set.seconds))
                 }
                 Action::AskSecret(ask) => host.ask_secret(&ask.key, &ask.label),
-                Action::Fetch(fetch) => match self.grants.may_fetch(&fetch.request.url) {
+                Action::Fetch(fetch) => match self.granted().may_fetch(&fetch.request.url) {
                     true => host.fetch(fetch.tag, convert::to_request(fetch.request)),
                     false => {
                         let refused = Fetched::new(fetch.tag, Err(FetchError::NotAllowed));
                         self.handle_event(host, &Event::Fetched(refused));
                     }
                 },
-                Action::Run(run) => match self.grants.may_run_program(&run.program.program) {
+                Action::Run(run) => match self.granted().may_run_program(&run.program.program) {
                     true => host.run(run.tag, &run.program.program, &run.program.args),
                     false => {
                         let refused = Ran::new(run.tag, Err(RunError::NotAllowed));
                         self.handle_event(host, &Event::Ran(refused));
                     }
                 },
-                Action::OpenTerminal(open) => match self.grants.may_run_program(&open.program) {
+                Action::OpenTerminal(open) => match self.granted().may_run_program(&open.program) {
                     true => host.open_terminal(&open.program, &open.args),
                     false => host.notify(&format!(
                         "the {} extension {NOT_GRANTED} {}: grant it with \
@@ -541,7 +547,7 @@ impl Plugin {
                         self.id, open.program, self.id, open.program
                     )),
                 },
-                Action::WatchFile(path) => match self.grants.may_read(Path::new(&path)) {
+                Action::WatchFile(path) => match self.granted().may_read(Path::new(&path)) {
                     true => host.watch_file(Path::new(&path)),
                     false => host.notify(&format!(
                         "the {} extension {NOT_READABLE} {path}: grant it with \
@@ -586,6 +592,39 @@ impl Plugin {
             .data_mut()
             .actions
             .push(Action::Notify(notice));
+    }
+
+    /// What it may have Winter do, as now granted: a copy, so no lock is
+    /// held while what it allows is done.
+    fn granted(&self) -> Grants {
+        self.grants
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// Run `instance` from now on, granted `grants`, in place of the one
+    /// running: the same component loaded again in a wider sandbox. What
+    /// waited for the old one, and the pickers it had open, are dropped,
+    /// since they name what only it knew; its views open again in the new
+    /// one when next drawn.
+    pub(super) fn swap(&self, instance: Instance, grants: Grants) {
+        *self.instance.lock().unwrap_or_else(|e| e.into_inner()) = instance;
+        *self.grants.lock().unwrap_or_else(|e| e.into_inner()) = grants;
+        self.deferred
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        self.pickers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        self.generation.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The generation of the instance running.
+    fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Relaxed)
     }
 
     fn defer(&self, deferred: Deferred) {
@@ -905,9 +944,11 @@ impl WasmView {
         view
     }
 
-    /// The view the extension made, opening it if it has not been yet.
+    /// The view the extension made, opening it if it has not been yet, or
+    /// was made in an instance since swapped.
     fn ensure_open(&mut self) -> Option<ResourceAny> {
-        if self.opened.is_none() {
+        let generation = self.plugin.generation();
+        if self.current().is_none() {
             let name = &self.name;
             self.opened = self
                 .plugin
@@ -915,9 +956,16 @@ impl WasmView {
                     let guest = instance.bindings.winter_extension_guest();
                     guest.call_open_view(&mut instance.store, name)
                 })
-                .ok();
+                .ok()
+                .map(|view| (view, generation));
         }
-        self.opened
+        self.current()
+    }
+
+    /// The view the extension made, if it was made in the instance running.
+    fn current(&self) -> Option<ResourceAny> {
+        let (view, generation) = self.opened?;
+        (generation == self.plugin.generation()).then_some(view)
     }
 
     /// What was last drawn, or, once the extension has stopped, a line
@@ -975,7 +1023,7 @@ impl View for WasmView {
     }
 
     fn cursor_line(&self) -> Option<usize> {
-        let view = self.opened?;
+        let view = self.current()?;
         let line = self.plugin.call(None, |instance| {
             let guest = instance.bindings.winter_extension_guest();
             guest.view().call_cursor_line(&mut instance.store, view)
@@ -1015,7 +1063,7 @@ impl View for WasmView {
 
 impl Drop for WasmView {
     fn drop(&mut self) {
-        let Some(view) = self.opened else {
+        let Some(view) = self.current() else {
             return;
         };
         let closed = self

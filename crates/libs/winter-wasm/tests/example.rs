@@ -11,7 +11,7 @@ use winter_ext_api::{
     Document, Event, Extension, InlineAnswer, InlineKind, InlineOffer, InlineRequest, Line,
     Registry, SettingValue, Settings, TextPosition, TextRange,
 };
-use winter_wasm::{FILE_EXTENSION, Runtime, Sandbox};
+use winter_wasm::{FILE_EXTENSION, Loaded, Runtime, Sandbox};
 
 // ========================================================================
 // Constants
@@ -142,7 +142,7 @@ fn load(
     file_name: &str,
     read: Vec<PathBuf>,
 ) -> winter_wasm::Result<Box<dyn Extension>> {
-    load_component(built(), scratch, file_name, read)
+    load_component(built(), scratch, file_name, read).map(|loaded| loaded.extension)
 }
 
 /// The component built at `built`, installed in `scratch` under
@@ -152,7 +152,7 @@ fn load_component(
     scratch: &Scratch,
     file_name: &str,
     read: Vec<PathBuf>,
-) -> winter_wasm::Result<Box<dyn Extension>> {
+) -> winter_wasm::Result<Loaded> {
     let installed = scratch.dir("extensions").join(file_name);
     std::fs::copy(built, &installed).expect("installed");
     let sandbox = Sandbox {
@@ -326,6 +326,32 @@ fn test_the_sandbox_lets_slow_work_read_only_what_was_granted() {
 }
 
 #[test]
+fn test_a_directory_granted_while_running_is_reached_from_then_on() {
+    let scratch = Scratch::new("regrant");
+    let granted = scratch.dir("granted");
+    std::fs::write(granted.join("a.md"), WITH_TODO).expect("written");
+    let loaded = load_component(built(), &scratch, &example_file(), Vec::new()).expect("loads");
+    let registry = Registry::activate_all([loaded.extension.as_ref()]);
+    let kind = registry.find_view("example.todo_board").expect("a view");
+    let mut board = (kind.open)();
+    let saved = Event::Saved(granted.join("a.md"));
+    let mut host = Recorder::default();
+    (registry.subscriptions()[0].handle)(&mut host, &saved);
+    assert!(host.published.is_empty(), "not granted yet");
+
+    loaded.access.grant_write(&granted).expect("loaded again");
+
+    (registry.subscriptions()[0].handle)(&mut host, &saved);
+    assert_eq!(host.published.len(), 1, "linted once granted");
+    let drawn = texts(&board.render(10, 80));
+    assert_eq!(
+        drawn[3].trim(),
+        "2  TODO: write the rest",
+        "the view opened again"
+    );
+}
+
+#[test]
 fn test_a_view_draws_what_the_extensions_work_found() {
     let scratch = Scratch::new("view");
     let granted = scratch.dir("granted");
@@ -378,7 +404,7 @@ fn test_a_call_that_never_returns_stops_its_extension_not_winter() {
     let file_name = format!("{RUNAWAY}.{FILE_EXTENSION}");
     let extension =
         load_component(built_runaway(), &scratch, &file_name, Vec::new()).expect("loads");
-    let registry = Registry::activate_all([extension.as_ref()]);
+    let registry = Registry::activate_all([extension.extension.as_ref()]);
     let run = |id: &str, host: &mut Recorder| (registry.find(id).expect("registered").run)(host);
     let mut host = Recorder::default();
     run("runaway.ping", &mut host);
@@ -406,7 +432,7 @@ fn test_a_panic_stops_its_extension_with_a_notice() {
     let file_name = format!("{RUNAWAY}.{FILE_EXTENSION}");
     let extension =
         load_component(built_runaway(), &scratch, &file_name, Vec::new()).expect("loads");
-    let registry = Registry::activate_all([extension.as_ref()]);
+    let registry = Registry::activate_all([extension.extension.as_ref()]);
     let mut host = Recorder::default();
     (registry.find("runaway.panic").expect("registered").run)(&mut host);
     let [stopped] = host.said.as_slice() else {

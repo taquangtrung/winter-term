@@ -24,12 +24,6 @@ A task is a checkbox line with a keyword (`TODO`, `NEXT`, `WAITING`, `SOMEDAY`, 
     + [ ] Read the diff
 ```
 
-The folder holds `Inbox.md`, `NextActions.md`, `WaitingFor.md`, `SomedayMaybe.md`, one file a project under `Projects/`, and `Archive/`. Set it in the `agenda` block of `settings.kdl`; it must be under `~/Notes`, the only folder Agenda may reach:
-
-```kdl
-agenda {
-    gtd "~/Notes/GTD"
-}
-```
+The folder holds `Inbox.md`, `NextActions.md`, `WaitingFor.md`, `SomedayMaybe.md`, one file a project under `Projects/`, and `Archive/`. It is the `GTD` folder inside the one Agenda keeps its files in, which Winter asks for the first time you use Agenda (see [Calendar](calendar.md)).
 
 A task with a due date also shows on that day in the [Calendar](calendar.md). The keys are rebound in the `agenda.gtd` block of `keybindings.kdl`.

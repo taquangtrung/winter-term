@@ -36,7 +36,9 @@ fn with_loaded(version: &str, bytes: &[u8], test: impl FnOnce(Box<dyn Extension>
     let loaded = Runtime::new(None)
         .expect("a runtime")
         .load(EXAMPLE, bytes, &sandbox);
-    let extension = loaded.unwrap_or_else(|error| panic!("{version} loads: {error:#}"));
+    let extension = loaded
+        .unwrap_or_else(|error| panic!("{version} loads: {error:#}"))
+        .extension;
     test(extension);
     let _ = std::fs::remove_dir_all(data_dir);
 }

@@ -24,11 +24,11 @@ Events live in one file a year, `<year>.md`, with a `## ` heading a day and a `-
 
 A heading may also be an ISO date (`## 2026-11-02`). A line with no time is an all-day event.
 
-Set the folder in the `agenda` block of `settings.kdl`. It must be under `~/Notes`, the only folder Agenda may reach:
+The first time you use Agenda, Winter asks where to keep its files, with `~/.local/share/winter-term/agenda` typed in; `Enter` keeps what is typed. The events go in its `Calendar` folder, the [GTD tasks](gtd.md) in its `GTD` folder. To move them, change `folder` in the `agenda` block of `settings.kdl`:
 
 ```kdl
 agenda {
-    calendar "~/Notes/Calendar"
+    folder "~/Notes"
 }
 ```
 

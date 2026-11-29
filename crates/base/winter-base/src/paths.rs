@@ -1,7 +1,8 @@
 //! Where the app keeps its per-user files: the private runtime directory
 //! every IPC socket (mux, control channel) and side-channel directory lives
-//! in, so they agree on where to look, and the state directory its
-//! snapshots (session, mux definitions) are written to.
+//! in, so they agree on where to look, the state directory its
+//! snapshots (session, mux definitions) are written to, and the data
+//! directory the user's own files go to when they name no other place.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -43,6 +44,16 @@ const OTHERS_ANY: u32 = 0o077;
 /// The state directory under `$HOME` when `$XDG_STATE_HOME` is unset.
 #[cfg(not(windows))]
 const HOME_STATE_DIR: &str = ".local/state";
+
+/// The data directory under `$HOME` when `$XDG_DATA_HOME` is unset.
+#[cfg(not(windows))]
+const HOME_DATA_DIR: &str = ".local/share";
+
+/// The data directory's name under the state directory on Windows, where
+/// the configuration directory is the app's roaming one and so takes no
+/// data of its own.
+#[cfg(windows)]
+const WINDOWS_DATA_DIR: &str = "data";
 
 // ========================================================================
 // Home
@@ -262,19 +273,47 @@ fn state_dir() -> Option<PathBuf> {
 /// `$XDG_STATE_HOME/winter-term`, or `~/.local/state/winter-term`.
 #[cfg(not(windows))]
 fn state_dir() -> Option<PathBuf> {
-    resolve_state_dir(
+    resolve_dir(
         std::env::var("XDG_STATE_HOME").ok(),
         std::env::var("HOME").ok(),
+        HOME_STATE_DIR,
     )
 }
 
+/// The app's directory under `xdg`, the variable naming the platform's
+/// directory of that kind, or under `under_home` in `home` when it is unset
+/// or empty.
 #[cfg(not(windows))]
-fn resolve_state_dir(xdg: Option<String>, home: Option<String>) -> Option<PathBuf> {
+fn resolve_dir(xdg: Option<String>, home: Option<String>, under_home: &str) -> Option<PathBuf> {
     let base = xdg
         .filter(|xdg| !xdg.is_empty())
         .map(PathBuf::from)
-        .or_else(|| home.map(|home| PathBuf::from(home).join(HOME_STATE_DIR)))?;
+        .or_else(|| home.map(|home| PathBuf::from(home).join(under_home)))?;
     Some(base.join(APP_DIR_NAME))
+}
+
+// ========================================================================
+// Data directory
+// ========================================================================
+
+/// Where the user's own files go when they name no other place, such as an
+/// extension's notes: never the configuration directory, which holds only
+/// what the user writes to configure Winter. `None` when there is no home
+/// to put it in.
+// TODO(windows): untested; the state directory's `data` folder.
+#[cfg(windows)]
+pub fn data_dir() -> Option<PathBuf> {
+    state_dir().map(|dir| dir.join(WINDOWS_DATA_DIR))
+}
+
+/// `$XDG_DATA_HOME/winter-term`, or `~/.local/share/winter-term`.
+#[cfg(not(windows))]
+pub fn data_dir() -> Option<PathBuf> {
+    resolve_dir(
+        std::env::var("XDG_DATA_HOME").ok(),
+        std::env::var("HOME").ok(),
+        HOME_DATA_DIR,
+    )
 }
 
 // ========================================================================
@@ -358,14 +397,30 @@ mod tests {
 
     #[test]
     fn test_the_state_dir_never_falls_back_to_the_working_directory() {
-        assert_eq!(resolve_state_dir(None, None), None);
+        assert_eq!(resolve_dir(None, None, HOME_STATE_DIR), None);
         assert_eq!(
-            resolve_state_dir(Some(String::new()), Some("/home/u".into())),
+            resolve_dir(Some(String::new()), Some("/home/u".into()), HOME_STATE_DIR),
             Some(PathBuf::from("/home/u/.local/state/winter-term"))
         );
         assert_eq!(
-            resolve_state_dir(Some("/state".into()), Some("/home/u".into())),
+            resolve_dir(
+                Some("/state".into()),
+                Some("/home/u".into()),
+                HOME_STATE_DIR
+            ),
             Some(PathBuf::from("/state/winter-term"))
+        );
+    }
+
+    #[test]
+    fn test_the_data_dir_is_under_its_own_xdg_variable() {
+        assert_eq!(
+            resolve_dir(Some(String::new()), Some("/home/u".into()), HOME_DATA_DIR),
+            Some(PathBuf::from("/home/u/.local/share/winter-term"))
+        );
+        assert_eq!(
+            resolve_dir(Some("/data".into()), Some("/home/u".into()), HOME_DATA_DIR),
+            Some(PathBuf::from("/data/winter-term"))
         );
     }
 }

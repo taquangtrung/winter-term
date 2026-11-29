@@ -15,8 +15,9 @@ use std::path::{Path, PathBuf};
 
 use winter_ext_api::{Extension, Registry};
 use winter_model::path::expand_home;
-use winter_wasm::{FILE_EXTENSION, Runtime, Sandbox};
+use winter_wasm::{FILE_EXTENSION, Loaded, Runtime, Sandbox};
 
+use super::UserFolder;
 use super::approvals::Approvals;
 use super::manage::{self, Places};
 use super::package::{Grants, Package};
@@ -49,6 +50,9 @@ const CACHE_DIR: &str = "wasm-cache";
 /// what went wrong loading them, and the commands of those that failed.
 pub(super) struct Installed {
     pub(super) extensions: Vec<Box<dyn Extension>>,
+    /// The folder of the user's each keeping one keeps its files in, by its
+    /// id.
+    pub(super) folders: Vec<(&'static str, UserFolder)>,
     pub(super) problems: Vec<String>,
     /// The commands the packages of extensions that did not load name: a
     /// binding to one is known, its extension's failure said already.
@@ -116,6 +120,7 @@ impl Extension for TitledExtension {
 /// whose id another has, and what went wrong loading them.
 pub(super) fn with_installed(compiled: Vec<Box<dyn Extension>>) -> Installed {
     let mut extensions = compiled;
+    let mut folders = Vec::new();
     let mut problems = Vec::new();
     let mut unavailable = Vec::new();
     let (installed, mut found) = user_installed();
@@ -143,6 +148,7 @@ pub(super) fn with_installed(compiled: Vec<Box<dyn Extension>>) -> Installed {
     if components.is_empty() {
         return Installed {
             extensions,
+            folders,
             problems,
             unavailable,
         };
@@ -160,6 +166,7 @@ pub(super) fn with_installed(compiled: Vec<Box<dyn Extension>>) -> Installed {
             );
             return Installed {
                 extensions,
+                folders,
                 problems,
                 unavailable,
             };
@@ -169,12 +176,12 @@ pub(super) fn with_installed(compiled: Vec<Box<dyn Extension>>) -> Installed {
         let id = component.id.clone();
         let commands: Vec<String> = component.package.titles.keys().cloned().collect();
         match load(&runtime, component) {
-            Ok(extension) if extensions.iter().any(|other| other.id() == extension.id()) => {
+            Ok((extension, _)) if extensions.iter().any(|other| other.id() == extension.id()) => {
                 problems.push(format!(
                     "the extension {id} was not loaded: one named {id} already is"
                 ))
             }
-            Ok(extension) => match namespace_owner(&extensions, extension.namespace()) {
+            Ok((extension, folder)) => match namespace_owner(&extensions, extension.namespace()) {
                 Some(owner) => {
                     let namespace = extension.namespace();
                     problems.push(format!(
@@ -183,7 +190,10 @@ pub(super) fn with_installed(compiled: Vec<Box<dyn Extension>>) -> Installed {
                     ));
                     unavailable.extend(commands);
                 }
-                None => extensions.push(extension),
+                None => {
+                    folders.extend(folder.map(|folder| (extension.id(), folder)));
+                    extensions.push(extension);
+                }
             },
             Err(why) => {
                 problems.push(format!("the extension {id} did not load: {why}"));
@@ -193,6 +203,7 @@ pub(super) fn with_installed(compiled: Vec<Box<dyn Extension>>) -> Installed {
     }
     Installed {
         extensions,
+        folders,
         problems,
         unavailable,
     }
@@ -285,8 +296,12 @@ fn id_of(path: &Path) -> Option<&str> {
     path.file_stem()?.to_str()
 }
 
-/// Run `component`, sandboxed to what it is granted.
-fn load(runtime: &Runtime, component: ToLoad) -> Result<Box<dyn Extension>, String> {
+/// Run `component`, sandboxed to what it is granted, and the folder of the
+/// user's it keeps its files in, if its package names one.
+fn load(
+    runtime: &Runtime,
+    component: ToLoad,
+) -> Result<(Box<dyn Extension>, Option<UserFolder>), String> {
     let data_dir = crate::config::state_file(DATA_DIR)
         .ok_or("there is no state directory to keep its files in")?
         .join(&component.id);
@@ -299,14 +314,22 @@ fn load(runtime: &Runtime, component: ToLoad) -> Result<Box<dyn Extension>, Stri
         run: granted.run,
         write: expand_all(&granted.write),
     };
-    let extension = runtime
+    let Loaded { access, extension } = runtime
         .load(&component.id, &component.bytes, &sandbox)
         .map_err(|error| format!("{error:#}"))?;
-    Ok(Box::new(TitledExtension {
+    let folder = component.package.folder.map(|asked| {
+        UserFolder::new(asked.ask, asked.setting, move |dir| {
+            access
+                .grant_write(dir)
+                .map_err(|error| format!("{error:#}"))
+        })
+    });
+    let titled = TitledExtension {
         inner: extension,
         namespace: Box::leak(component.package.namespace.into_boxed_str()),
         titles: component.package.titles,
-    }))
+    };
+    Ok((Box::new(titled), folder))
 }
 
 /// The extension among `loaded` whose namespace is `namespace`, by id.

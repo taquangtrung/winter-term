@@ -64,6 +64,9 @@ pub(in crate::window) enum WindowOutcome {
     Extension(ExtensionRequest),
     /// Tell the extension whose picker it is what was chosen in it.
     ExtensionChosen(ExtensionChoice),
+    /// Keep the folder typed as the one the extension asking keeps its
+    /// files in.
+    ExtensionFolder(String),
     /// Go to a tab where it is.
     FocusTab(TabId),
     /// Put a language server first for its languages and install it, by
@@ -173,6 +176,7 @@ impl App {
             #[cfg(feature = "wasm-extensions")]
             WindowOutcome::Extension(asked) => self.carry_out_extension(asked),
             WindowOutcome::ExtensionChosen(choice) => self.tell_extension_choice(choice, focused),
+            WindowOutcome::ExtensionFolder(typed) => self.choose_extension_folder(&typed),
             WindowOutcome::FocusTab(tab) => self.switch_to_tab(tab),
             WindowOutcome::InstallServer(name) => self.install_server(&name),
             WindowOutcome::Jump(target) => self.confirm_jump(target, focused),

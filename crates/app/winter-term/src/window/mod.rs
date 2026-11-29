@@ -33,6 +33,7 @@ pub(in crate::window) mod agents;
 mod appearance;
 pub(crate) mod commands;
 mod editor;
+mod extension_folder;
 mod extension_host;
 #[cfg(feature = "wasm-extensions")]
 mod extension_installs;

@@ -51,6 +51,7 @@ use winter_model::modal::EditOutcome;
 
 use super::App;
 use super::editor::EditorKind;
+use super::extension_folder::FolderQuestion;
 use super::input::overlay::{Overlay, SecretInput};
 use super::picker::sources::{ExtensionChoice, ExtensionSource, PickerLink};
 use crate::window::notice::{
@@ -94,8 +95,14 @@ struct ExtensionPicker {
 /// What the window keeps for its extensions.
 #[derive(Default)]
 pub(in crate::window) struct Extensions {
+    /// The command waiting for its extension's folder to be chosen, while
+    /// the question is asked.
+    pub(in crate::window) asking: Option<FolderQuestion>,
     /// The settings each extension was last told it has, by its id.
     configured: HashMap<&'static str, Settings>,
+    /// The folder of the user's each extension keeping one was let reach,
+    /// by its id.
+    pub(in crate::window) granted_folders: HashMap<&'static str, PathBuf>,
     /// The pickers they have open, by id.
     pickers: HashMap<PickerId, ExtensionPicker>,
     /// What their slow work and their requests have handed back, waiting
@@ -176,8 +183,16 @@ struct Seen {
 // ========================================================================
 
 impl App {
-    /// Run the extension command `command`, with the tab `focused` in front.
-    pub(in crate::window) fn run_extension_command(&mut self, command: &Command, focused: TabId) {
+    /// Run the extension command `command`, with the tab `focused` in front:
+    /// once its extension's folder is chosen, where it keeps one.
+    pub(in crate::window) fn run_extension_command(
+        &mut self,
+        command: &'static Command,
+        focused: TabId,
+    ) {
+        if self.ask_extension_folder(command, focused) {
+            return;
+        }
         self.as_extension(command.extension, focused, |host| (command.run)(host));
     }
 
@@ -192,8 +207,9 @@ impl App {
     }
 
     /// Tell each extension its settings where they are not what it was last
-    /// told: once as the window starts, and after any change to them.
-    fn tell_extension_settings(&mut self) {
+    /// told: once as the window starts, and after any change to them, the
+    /// folder they name for its files granted to it first.
+    pub(in crate::window) fn tell_extension_settings(&mut self) {
         let registry = crate::extensions::registry();
         let mut extensions: Vec<&'static str> = registry
             .settings()
@@ -210,6 +226,7 @@ impl App {
                 .extensions
                 .configured
                 .insert(extension, settings.clone());
+            self.grant_extension_folder(extension);
             self.tell_extension(extension, &Event::Configured(settings));
         }
     }

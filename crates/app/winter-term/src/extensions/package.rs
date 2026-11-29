@@ -12,11 +12,18 @@
 //!         run "some-language-server"
 //!         net "api.example.com"
 //!     }
+//!     folder setting="folder" ask="Where should Example keep its notes?"
 //!     commands {
 //!         "magic.gtd" title="Magic: Open GTD Tasks"
 //!     }
 //! }
 //! ```
+//!
+//! `folder` says the extension keeps the user's files in one folder the
+//! user chooses: Winter asks `ask` the first time the extension is used,
+//! keeps the answer as its setting `setting`, and lets it read and write
+//! that folder. The answer is the user's approval, so it is never asked of
+//! the user again, nor kept with the approvals.
 //!
 //! `api` is the version of this format the package is written in, 1 where
 //! it is left out; a later one names what this Winter has no place for, so
@@ -56,6 +63,8 @@ pub(crate) struct Package {
     /// What it asks to reach.
     pub(crate) asks: Grants,
     pub(crate) description: Option<String>,
+    /// The folder of the user's it keeps its files in, if it keeps any.
+    pub(crate) folder: Option<FolderAsk>,
     pub(crate) id: String,
     pub(crate) name: Option<String>,
     /// What the full id of everything it adds starts with: its id, unless
@@ -76,6 +85,15 @@ pub(crate) struct Grants {
     pub(crate) read: Vec<String>,
     pub(crate) run: Vec<String>,
     pub(crate) write: Vec<String>,
+}
+
+/// The folder an extension keeps the user's files in: the question Winter
+/// asks for it, and the setting the answer is kept in.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FolderAsk {
+    pub(crate) ask: String,
+    pub(crate) setting: String,
 }
 
 /// One kind of grant.
@@ -103,6 +121,8 @@ struct KdlPackage {
     commands: Option<HashMap<String, KdlCommand>>,
     #[serde(default)]
     description: Option<String>,
+    #[serde(default)]
+    folder: Option<FolderAsk>,
     id: String,
     #[serde(default)]
     name: Option<String>,
@@ -178,6 +198,7 @@ impl Package {
                 write: asks.write.unwrap_or_default(),
             },
             description: package.description,
+            folder: package.folder,
             id: package.id,
             name: package.name,
             namespace,
@@ -368,6 +389,25 @@ package id="magic" name="Magic Winter" version="0.1.0" {
         assert_eq!(
             package.titles.get("magic.gtd").map(String::as_str),
             Some("Magic: Open GTD Tasks")
+        );
+    }
+
+    #[test]
+    fn test_a_package_may_keep_its_files_in_a_folder_the_user_chooses() {
+        let text = r#"package id="a" { folder setting="folder" ask="Where?" }"#;
+        let package = Package::parse(text).expect("reads");
+        let folder = package.folder.expect("a folder");
+        assert_eq!(
+            (folder.setting.as_str(), folder.ask.as_str()),
+            ("folder", "Where?")
+        );
+        assert_eq!(
+            Package::parse("package id=\"a\"").expect("reads").folder,
+            None
+        );
+        assert!(
+            Package::parse(r#"package id="a" { folder setting="f" }"#).is_err(),
+            "no ask"
         );
     }
 

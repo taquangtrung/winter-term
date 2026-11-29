@@ -7,8 +7,10 @@
 //! - [`gtd`]: the tasks, and their lists' view.
 //! - [`today`]: what the day holds, overdue tasks to what is due.
 //!
-//! The folders are the `calendar` and `gtd` settings of the `agenda`
-//! block of `settings.kdl`.
+//! Both are kept in one folder the user chooses, which Winter asks for the
+//! first time Agenda is used and keeps as the `folder` setting of the
+//! `agenda` block of `settings.kdl`: the events in its `Calendar` folder,
+//! the tasks in its `GTD` folder.
 
 pub mod calendar;
 pub mod gtd;
@@ -44,12 +46,16 @@ const GTD_ICON: &str = "symbols/checklist";
 const TODAY_VIEW: &str = "today";
 const TODAY_TITLE: &str = "Today";
 
-/// The settings naming the folders of the events and of the tasks, and
-/// where they are when `settings.kdl` leaves them out.
-const CALENDAR_SETTING: &str = "calendar";
-const DEFAULT_CALENDAR_DIR: &str = "~/Notes/Calendar";
-const GTD_SETTING: &str = "gtd";
-const DEFAULT_GTD_DIR: &str = "~/Notes/GTD";
+/// The setting naming the folder Agenda keeps its files in, and the
+/// folders of the events and of the tasks inside it.
+const FOLDER_SETTING: &str = "folder";
+const CALENDAR_DIR: &str = "Calendar";
+const GTD_DIR: &str = "GTD";
+
+/// The variable a component finds its own directory in, where its files go
+/// while no folder is chosen: Winter asks for one before any command runs,
+/// so only a host that does not ask leaves it so.
+const DATA_DIR_VARIABLE: &str = "WINTER_DATA_DIR";
 
 /// What a path written with it starts at the home directory.
 const HOME_MARK: &str = "~";
@@ -57,11 +63,8 @@ const HOME_MARK: &str = "~";
 /// The variable a component finds the home directory in.
 const HOME_VARIABLE: &str = "HOME";
 
-/// The folders the settings name.
-static DIRS: Mutex<Dirs> = Mutex::new(Dirs {
-    calendar: String::new(),
-    gtd: String::new(),
-});
+/// The folder the settings name, empty before Winter tells it.
+static FOLDER: Mutex<String> = Mutex::new(String::new());
 
 /// How far the local time is ahead of UTC, in seconds, as Winter last said.
 static UTC_OFFSET: AtomicI32 = AtomicI32::new(0);
@@ -76,12 +79,6 @@ pub struct Agenda;
 #[cfg(feature = "wasm")]
 winter_ext_guest::export!(Agenda);
 
-/// The folders the settings name, empty before Winter tells them.
-struct Dirs {
-    calendar: String,
-    gtd: String,
-}
-
 // ========================================================================
 // Agenda
 // ========================================================================
@@ -93,14 +90,9 @@ impl Extension for Agenda {
 
     fn activate(&self, registry: &mut Registry) {
         registry.setting(
-            CALENDAR_SETTING,
-            SettingValue::Text(DEFAULT_CALENDAR_DIR.to_string()),
-            "The folder the year files of events are kept in, under ~/Notes",
-        );
-        registry.setting(
-            GTD_SETTING,
-            SettingValue::Text(DEFAULT_GTD_DIR.to_string()),
-            "The folder the GTD task files are kept in, under ~/Notes",
+            FOLDER_SETTING,
+            SettingValue::Text(String::new()),
+            "The folder the events (in Calendar) and the GTD tasks (in GTD) are kept in",
         );
         let calendar_icon = || Icon::Named(CALENDAR_ICON.to_string());
         let gtd_icon = || Icon::Named(GTD_ICON.to_string());
@@ -150,12 +142,8 @@ impl Extension for Agenda {
             TodayView::keys(),
             calendar_icon(),
             || {
-                let calendar = {
-                    let dirs = DIRS.lock().unwrap_or_else(PoisonError::into_inner);
-                    dir(&dirs.calendar, DEFAULT_CALENDAR_DIR)
-                };
                 Box::new(TodayView::new(
-                    CalendarStore::new(calendar, None),
+                    CalendarStore::new(calendar_dir(), None),
                     GtdStore::new(gtd_dir()),
                     today(),
                 ))
@@ -169,16 +157,16 @@ impl Extension for Agenda {
 // Functions
 // ========================================================================
 
-/// Take the folders the settings name, and the time zone whenever a view
-/// is shown again.
+/// Take the folder the settings name, and the time zone whenever a view is
+/// shown again.
 fn hear(host: &mut dyn Host, event: &Event) {
     match event {
         Event::Configured(settings) => {
-            let named = |name, default| settings.text(name).unwrap_or(default).to_string();
-            *DIRS.lock().unwrap_or_else(PoisonError::into_inner) = Dirs {
-                calendar: named(CALENDAR_SETTING, DEFAULT_CALENDAR_DIR),
-                gtd: named(GTD_SETTING, DEFAULT_GTD_DIR),
-            };
+            let named = settings
+                .text(FOLDER_SETTING)
+                .unwrap_or_default()
+                .to_string();
+            *FOLDER.lock().unwrap_or_else(PoisonError::into_inner) = named;
             learn_offset(host);
         }
         Event::Shown => learn_offset(host),
@@ -186,24 +174,30 @@ fn hear(host: &mut dyn Host, event: &Event) {
     }
 }
 
-/// The folder a setting names, `default` before Winter tells it.
-fn dir(named: &str, default: &str) -> PathBuf {
-    expand_home(if named.is_empty() { default } else { named })
+/// The folder Agenda keeps its files in: the one the settings name, or its
+/// own directory while none is (the temporary one, for a host that gives
+/// it none), never wherever Winter happened to start.
+fn folder() -> PathBuf {
+    let named = FOLDER.lock().unwrap_or_else(PoisonError::into_inner);
+    match named.is_empty() {
+        true => std::env::var_os(DATA_DIR_VARIABLE).map_or_else(std::env::temp_dir, PathBuf::from),
+        false => expand_home(&named),
+    }
+}
+
+/// The folder the events are kept in.
+fn calendar_dir() -> PathBuf {
+    folder().join(CALENDAR_DIR)
 }
 
 /// The folder the tasks are kept in.
 fn gtd_dir() -> PathBuf {
-    let dirs = DIRS.lock().unwrap_or_else(PoisonError::into_inner);
-    dir(&dirs.gtd, DEFAULT_GTD_DIR)
+    folder().join(GTD_DIR)
 }
 
-/// The events, and the tasks due, as the settings name their folders.
+/// The events, and the tasks due, in the folder the settings name.
 fn calendar_store() -> CalendarStore {
-    let events = {
-        let dirs = DIRS.lock().unwrap_or_else(PoisonError::into_inner);
-        dir(&dirs.calendar, DEFAULT_CALENDAR_DIR)
-    };
-    CalendarStore::new(events, Some(GtdStore::new(gtd_dir())))
+    CalendarStore::new(calendar_dir(), Some(GtdStore::new(gtd_dir())))
 }
 
 /// Ask Winter how far the local time is from UTC now, which a component
