@@ -98,13 +98,13 @@ lsp {
 }
 ```
 
-While a server serves the file:
+While a server serves the file, in Normal mode:
 
 | Key | Action |
 |---|---|
-| `M-.` or `F12` | Go to the definition |
+| `M-.` | Go to the definition |
 | `M-<left>` / `M-<right>` | Back, forward over jumps |
-| `C-c C-/` or `gr` | List the references |
+| `C-c C-/` | List the references |
 | `M-F12` / `S-M-F12` | Peek at the definition, the references, in a card |
 | `C-c C-[` / `C-c C-]` / `C-c C-\` | Type definition, implementation, declaration |
 | `M-,`, `M-0`, or `K` | Describe the name under the cursor |

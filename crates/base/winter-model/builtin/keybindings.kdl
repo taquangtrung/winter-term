@@ -264,7 +264,7 @@ commands {
     open_under_cursor "M-."
     // In the text editor, the definition of the name under the cursor: its
     // language server's answer, else what the project's files define.
-    lsp_definition "M-." "F12" when="editor && normal"
+    lsp_definition "M-." when="editor && normal"
     open_with "C-M-S-e"
 
     // Keyboard macros.
@@ -306,6 +306,25 @@ commands {
     // Binding a Cherry command replaces its own keys, so both are named.
     backward-kill-word "M-DEL" in="editor.insert"
     backward-kill-word "C-DEL" in="editor.insert"
+
+    // The text editor's language server keys, as VS Code has them: what a
+    // name is, renaming it, its references, peeking at its definition or
+    // references, its type, implementation, and declaration, the call's
+    // signature, the fixes there, formatting, and back and forward over
+    // the jumps made. M-. goes to the definition (above).
+    lsp_hover "M-," "M-0" "K" in="editor"
+    lsp_rename "C-c C-r" "F2" in="editor"
+    lsp_references "C-c C-/" in="editor"
+    lsp_peek_definition "M-F12" in="editor"
+    lsp_peek_references "S-M-F12" in="editor"
+    lsp_type_definition "C-c C-[" in="editor"
+    lsp_implementation "C-c C-]" in="editor"
+    lsp_declaration "C-c C-\\" in="editor"
+    lsp_signature_help "C-S-SPC" in="editor"
+    lsp_code_action "M-\\" "C-." in="editor"
+    lsp_format "C-S-M-i" in="editor"
+    navigate_back "M-<left>" in="editor"
+    navigate_forward "M-<right>" in="editor"
 
     // The text editor: the project's problems, offsets, and BibTeX.
     problem_first "M-e" in="editor"

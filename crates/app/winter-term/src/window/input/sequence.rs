@@ -13,9 +13,11 @@ use winter_model::input::{
     default_bindings_maps, default_when_bindings, format_sequence, table,
 };
 use winter_model::layout::TabId;
+use winter_model::modal::EditMode;
 
 use crate::window::App;
 use crate::window::InputState;
+use crate::window::editor::EditorKind;
 use crate::window::notice::{TitledCommand, WindowNotice};
 
 // ========================================================================
@@ -296,7 +298,16 @@ impl App {
 
     /// The `keybindings.kdl` block of the editor in `focused`, if it is an editor.
     fn focused_editor_block(&self, focused: TabId) -> Option<&'static str> {
-        self.open_tabs.page(&focused).map(|slot| slot.kind().name())
+        let slot = self.open_tabs.page(&focused)?;
+        // The text editor's block binds in Normal mode, as `in="editor"`
+        // says: typing (`K`, `C-c` leaving Insert) stays the editor's.
+        let typing = slot.kind() == EditorKind::Text
+            && slot
+                .page
+                .status()
+                .mode
+                .is_some_and(|mode| mode != EditMode::Normal);
+        (!typing).then(|| slot.kind().name())
     }
 }
 
@@ -600,6 +611,80 @@ mod tests {
             SequenceStep::Miss
         );
         assert_eq!(keymap.global_action(&key), None);
+    }
+
+    /// A text editor whose mode is what `mode` holds.
+    struct ModalEditor(Rc<std::cell::Cell<EditMode>>);
+
+    impl Page for ModalEditor {
+        fn title(&self) -> String {
+            "Modal".to_string()
+        }
+
+        fn content(&mut self, _rows: usize, _cols: usize, _wrap: bool) -> Frame {
+            Frame::new(vec![vec![Span::plain("modal")]])
+        }
+
+        fn on_key(&mut self, _key: &Key) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+
+        fn status(&self) -> winter_model::modal::EditorStatus {
+            winter_model::modal::EditorStatus {
+                mode: Some(self.0.get()),
+                ..Default::default()
+            }
+        }
+    }
+
+    impl Editor for ModalEditor {}
+
+    #[test]
+    fn test_the_text_editor_s_block_binds_in_normal_mode_and_leaves_typing_alone() {
+        let mut app = App::new();
+        app.keymap = keymap_from_blocks(&HashMap::new()).0;
+        let mode = Rc::new(std::cell::Cell::new(EditMode::Insert));
+        let tab = app.show_editor(EditorKind::Text, Box::new(ModalEditor(Rc::clone(&mode))));
+        let ctrl_c = input::table::keys("C-c").expect("a chord")[0];
+        assert_eq!(
+            app.route_sequence_key(tab, &ctrl_c),
+            None,
+            "Insert keeps C-c"
+        );
+        assert!(!app.input.is_sequence_pending());
+        mode.set(EditMode::Normal);
+        app.route_sequence_key(tab, &ctrl_c);
+        assert!(
+            app.input.is_sequence_pending(),
+            "C-c leads to C-c C-r in Normal"
+        );
+    }
+
+    #[test]
+    fn test_the_language_server_keys_run_in_the_text_editor_and_leave_c_c_alone() {
+        let (keymap, notice) = keymap_from_blocks(&HashMap::new());
+        assert_eq!(notice, None, "every name is one the text editor runs");
+        let keys = |spec: &str| input::table::keys(spec).expect("chords");
+        for (spec, command) in [
+            ("C-c C-r", "lsp_rename"),
+            ("C-c C-/", "lsp_references"),
+            ("M-,", "lsp_hover"),
+            ("M-\\", "lsp_code_action"),
+            ("M-<left>", "navigate_back"),
+        ] {
+            assert_eq!(
+                keymap.resolve_sequence(&keys(spec), Some("editor")),
+                SequenceStep::Editor(command.to_string()),
+                "{spec}"
+            );
+        }
+        let ctrl_c = keys("C-c");
+        assert_eq!(keymap.resolve_sequence(&ctrl_c, None), SequenceStep::Miss);
+        assert_eq!(
+            keymap.global_action(&ctrl_c[0]),
+            None,
+            "a terminal's interrupt"
+        );
     }
 
     #[test]

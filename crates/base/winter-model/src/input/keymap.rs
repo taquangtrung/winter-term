@@ -2038,6 +2038,34 @@ mod tests {
     }
 
     #[test]
+    fn test_the_language_server_keys_bind_in_the_text_editor_and_nowhere_else() {
+        let keymap = Keymap::from_blocks(&default_bindings_for("linux"));
+        let chords = |spec: &str| parse_chord_sequence(spec).expect("chords");
+        for (spec, command) in [
+            ("C-c C-r", "lsp_rename"),
+            ("F2", "lsp_rename"),
+            ("C-c C-/", "lsp_references"),
+            ("M-,", "lsp_hover"),
+            ("K", "lsp_hover"),
+            ("M-\\", "lsp_code_action"),
+            ("C-S-M-i", "lsp_format"),
+            ("M-<left>", "navigate_back"),
+        ] {
+            assert_eq!(
+                keymap.resolve_sequence(&chords(spec), Some("editor")),
+                SequenceStep::Editor(command.to_string()),
+                "{spec}"
+            );
+        }
+        let ctrl_c = chords("C-c");
+        assert_eq!(
+            keymap.resolve_sequence(&ctrl_c, None),
+            SequenceStep::Miss,
+            "C-c stays the terminal's"
+        );
+    }
+
+    #[test]
     fn test_a_user_editor_block_rebinds_an_editor_command() {
         let mut git = HashMap::new();
         git.insert("M-o".to_string(), "open_remote".to_string());
