@@ -2,15 +2,17 @@
 //! runs long enough to mention, one task for each tab it runs for, and the
 //! language servers' work. The status bar names the oldest; a click on it
 //! shows them as cards, where Cancel stops a tab's programs as its stop key
-//! does.
+//! does. A task that ends leaves its last words on the status bar for an
+//! info notice's while, so they do not vanish with it.
 
 use std::collections::HashMap;
 use std::time::Instant;
 
-use misty::{Progress, ProgressId};
+use misty::{Notice, Progress, ProgressId};
 use winter_model::layout::TabId;
 
 use crate::window::App;
+use crate::window::notice::{EndedTask, WindowNotice};
 
 // ========================================================================
 // Constants
@@ -54,7 +56,8 @@ impl App {
             .collect();
         for tab in ended {
             if let Some(task) = self.progress.jobs.remove(&tab) {
-                changed |= self.parts.notifier.finish(task, None, now, 0);
+                let words = self.last_words(task);
+                changed |= self.parts.notifier.finish(task, words, now, 0);
             }
         }
         for (tab, label) in long {
@@ -98,7 +101,8 @@ impl App {
         let mut changed = false;
         if let Some(task) = ended {
             self.progress.lsp = None;
-            changed |= self.parts.notifier.finish(task, None, now, 0);
+            let words = self.last_words(task);
+            changed |= self.parts.notifier.finish(task, words, now, 0);
         }
         let Some(busy) = busy else {
             return changed;
@@ -126,6 +130,23 @@ impl App {
             changed = true;
         }
         changed
+    }
+
+    /// What task `task` showed last, as the status bar showed it, for a
+    /// notice to keep up once it ends; `None` when it is not running.
+    fn last_words(&self, task: ProgressId) -> Option<Notice> {
+        let running = self
+            .parts
+            .notifier
+            .tasks()
+            .iter()
+            .find(|running| running.id() == task)?;
+        let shown = self.config.status_bar.progress_details;
+        let ended = EndedTask {
+            step: running.step().filter(|_| shown).map(str::to_owned),
+            title: running.title().to_owned(),
+        };
+        Some(Notice::from(WindowNotice::TaskEnded(ended)))
     }
 
     /// How far task `task` has come, as the notifier has it.
@@ -161,5 +182,35 @@ impl App {
             self.stop_tasks(tab);
             self.dirty = true;
         }
+    }
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_an_ended_task_leaves_its_last_words_on_the_status_bar() {
+        let mut app = App::new();
+        app.config.status_bar.progress_details = true;
+        let now = Instant::now();
+        let task = app.parts.notifier.start(Progress::new("Indexing"), now);
+        app.parts.notifier.set_step(task, Some("3/10".to_owned()));
+        app.progress.lsp = Some((task, "Indexing".to_owned()));
+
+        assert!(app.sync_progress(), "no server is busy, so the task ends");
+
+        assert!(app.parts.notifier.tasks().is_empty());
+        let message = app
+            .parts
+            .notifier
+            .status_message()
+            .map(|toast| toast.text());
+        assert_eq!(message, Some("Indexing \u{00b7} 3/10"));
+        assert_eq!(app.parts.notifier.log().iter().count(), 0, "not logged");
     }
 }

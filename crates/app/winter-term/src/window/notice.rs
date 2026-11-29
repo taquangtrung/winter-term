@@ -20,6 +20,14 @@ use super::picker::replace::{files_count, lines_count};
 use crate::editors::extension::failure;
 
 // ========================================================================
+// Constants
+// ========================================================================
+
+/// What stands between an ended task's title and its step, as on the status
+/// bar's progress item.
+const STEP_SEPARATOR: &str = " \u{00b7} ";
+
+// ========================================================================
 // Data Structures
 // ========================================================================
 
@@ -220,6 +228,8 @@ pub(in crate::window) enum WindowNotice {
     StageFailed(String),
     /// Tasks of the tab's are being stopped, by their names.
     Stopping(Vec<String>),
+    /// A task on the status bar ended, by what it showed last.
+    TaskEnded(EndedTask),
     /// The terminal gutter is shown (`true`) or hidden.
     TerminalGutter(bool),
     /// A theme name has characters a file name cannot take.
@@ -363,6 +373,15 @@ pub(in crate::window) struct Replaced {
     pub(in crate::window) refused: usize,
     /// Lines written.
     pub(in crate::window) written: usize,
+}
+
+/// What a task on the status bar showed when it ended.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(in crate::window) struct EndedTask {
+    /// The step it was on, when the status bar showed it.
+    pub(in crate::window) step: Option<String>,
+    /// What it was doing.
+    pub(in crate::window) title: String,
 }
 
 // ========================================================================
@@ -600,6 +619,12 @@ impl From<WindowNotice> for Notice {
             }
             StageFailed(said) => Notice::error(said),
             Stopping(names) => Notice::info(format!("stopping {}", names.join(", "))),
+            // Only what was on screen already, so it is not logged.
+            TaskEnded(EndedTask { step: None, title }) => Notice::info(title).unlogged(),
+            TaskEnded(EndedTask {
+                step: Some(step),
+                title,
+            }) => Notice::info(format!("{title}{STEP_SEPARATOR}{step}")).unlogged(),
             TerminalGutter(true) => Notice::info("Terminal gutter: shown"),
             TerminalGutter(false) => Notice::info("Terminal gutter: hidden"),
             ThemeBadName => Notice::refusal("a theme name uses only letters, numbers, - or _"),
