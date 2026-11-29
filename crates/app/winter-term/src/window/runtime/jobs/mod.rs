@@ -93,6 +93,8 @@ struct RunningJob {
     progress: Arc<Mutex<Option<String>>>,
     tab: TabId,
     started: Instant,
+    /// The paths file work changes, told to every page once it is done.
+    touched: Vec<PathBuf>,
 }
 
 /// A finished job: which job it was, and what came back. Which tab it goes
@@ -209,6 +211,7 @@ impl Jobs {
                 progress: Arc::clone(&progress),
                 tab,
                 started: Instant::now(),
+                touched: touched_paths(&request),
             },
         );
 
@@ -262,9 +265,13 @@ impl Jobs {
         }
     }
 
-    /// Every answer that has arrived since the last call.
-    pub(in crate::window) fn drain(&mut self) -> Vec<(TabId, JobReply)> {
-        let mut done = std::mem::take(&mut self.refused);
+    /// Every answer that has arrived since the last call, each with the
+    /// paths its file work changed.
+    pub(in crate::window) fn drain(&mut self) -> Vec<(TabId, JobReply, Vec<PathBuf>)> {
+        let mut done: Vec<_> = std::mem::take(&mut self.refused)
+            .into_iter()
+            .map(|(tab, reply)| (tab, reply, Vec::new()))
+            .collect();
         while let Ok(finished) = self.rx.try_recv() {
             // A job cancelled while it ran is no longer in the map, and its
             // answer is to a question nobody is asking any more.
@@ -272,7 +279,7 @@ impl Jobs {
                 continue;
             };
             // To the tab the job is for now, which a closed view hands on.
-            done.push((job.tab, finished.reply));
+            done.push((job.tab, finished.reply, job.touched));
         }
         done
     }
@@ -293,11 +300,15 @@ impl App {
         }
     }
 
-    /// Hand each finished job's answer to the editor that asked for it.
+    /// Hand each finished job's answer to the editor that asked for it,
+    /// every page first told the paths its file work changed.
     pub(in crate::window) fn deliver_finished_jobs(&mut self) -> bool {
         let finished = self.host.jobs.drain();
         let mut any = false;
-        for (tab_id, reply) in finished {
+        for (tab_id, reply, touched) in finished {
+            if !touched.is_empty() {
+                self.tell_paths_changed(&touched);
+            }
             let Some(slot) = self.open_tabs.page_mut(&tab_id) else {
                 continue;
             };
@@ -307,11 +318,38 @@ impl App {
         }
         any
     }
+
+    /// Tell every page and editor that Winter's file work changed `paths`.
+    fn tell_paths_changed(&mut self, paths: &[PathBuf]) {
+        for page in self.open_tabs.own_pages_mut() {
+            page.paths_changed(paths);
+        }
+        for buffer in self.open_tabs.buffers_mut() {
+            buffer.editor.paths_changed(paths);
+        }
+        self.dirty = true;
+    }
 }
 
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// The paths file work `request` changes: what it deletes or trashes,
+/// both ends of a move, and where a copy lands. None for other work.
+fn touched_paths(request: &JobRequest) -> Vec<PathBuf> {
+    let JobRequest::FileOps(work) = request else {
+        return Vec::new();
+    };
+    match work {
+        FileOps::Copy(pairs) => pairs.iter().map(|(_, to)| to.clone()).collect(),
+        FileOps::Move(pairs) => pairs
+            .iter()
+            .flat_map(|(from, to)| [from.clone(), to.clone()])
+            .collect(),
+        FileOps::Delete(paths) | FileOps::Trash(paths) => paths.clone(),
+    }
+}
 
 /// The answer a request gets when it is not run at all, saying `why` where
 /// the reply has room for it. Every kind gets one, so no editor is left waiting
@@ -565,7 +603,7 @@ mod tests {
         let deadline = Instant::now() + timeout;
         let mut collected = Vec::new();
         while collected.len() < count && Instant::now() < deadline {
-            collected.extend(jobs.drain());
+            collected.extend(jobs.drain().into_iter().map(|(tab, reply, _)| (tab, reply)));
             std::thread::sleep(POLL_STEP);
         }
         collected
@@ -972,11 +1010,24 @@ mod tests {
                     progress: Arc::default(),
                     started: Instant::now(),
                     tab: TabId(9),
+                    touched: Vec::new(),
                 },
             );
         }
         jobs.next_id = MAX_IN_FLIGHT as u64;
         jobs
+    }
+
+    #[test]
+    fn test_file_work_names_the_paths_it_changes() {
+        let path = |name: &str| PathBuf::from("/w").join(name);
+        let moved = JobRequest::FileOps(FileOps::Move(vec![(path("a"), path("b/a"))]));
+        assert_eq!(touched_paths(&moved), [path("a"), path("b/a")], "both ends");
+        let copied = JobRequest::FileOps(FileOps::Copy(vec![(path("a"), path("b/a"))]));
+        assert_eq!(touched_paths(&copied), [path("b/a")], "where it lands");
+        let trashed = JobRequest::FileOps(FileOps::Trash(vec![path("old")]));
+        assert_eq!(touched_paths(&trashed), [path("old")]);
+        assert!(touched_paths(&command("git", &["status"])).is_empty());
     }
 
     #[test]
@@ -988,8 +1039,8 @@ mod tests {
         jobs.spawn(TabId(2), JobRequest::ReadFiles(vec![PathBuf::from("x")]));
         match jobs.drain().as_slice() {
             [
-                (TabId(1), JobReply::Command(output)),
-                (TabId(2), JobReply::Files(files)),
+                (TabId(1), JobReply::Command(output), _),
+                (TabId(2), JobReply::Files(files), _),
             ] => {
                 assert_eq!(output.stderr, TOO_BUSY);
                 assert_eq!(output.tag, "test", "answered under the tag it asked with");

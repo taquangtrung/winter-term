@@ -799,6 +799,13 @@ pub trait Page: AsAny {
         EditorOutcome::Consumed
     }
 
+    /// Winter's own file work (a delete, a trash, a move, a copy, from any
+    /// tab) has just changed `paths`: a page showing what lies over
+    /// them, as a directory's size does, catches up, without waiting for a
+    /// watch to notice. Pages showing nothing of the kind never implement
+    /// it.
+    fn paths_changed(&mut self, _paths: &[PathBuf]) {}
+
     /// What to offer in a menu opened over the editor's rows, for the row the
     /// cursor is on: the host puts the cursor under the pointer before
     /// asking, so an editor answers for what was clicked.

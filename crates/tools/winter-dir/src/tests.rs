@@ -1027,7 +1027,10 @@ fn test_a_walked_total_survives_a_reload_and_a_round_trip_through_another_root()
     });
 
     editor.on_key(&ctrl(KeyCode::Char('r')));
-    assert_eq!(editor.sizes.lock().get(&nested).map(|entry| entry.bytes), Some(64));
+    assert_eq!(
+        editor.sizes.lock().get(&nested).map(|entry| entry.bytes),
+        Some(64)
+    );
     // A reload is how a folder shown closed, which no watch reaches, catches up.
     assert_eq!(editor.next_unsized(), Some(nested.clone()), "walked again");
     editor.on_job(JobReply::DirSize {
@@ -1125,6 +1128,29 @@ fn test_a_changed_total_is_walked_again_after_the_unwalked_ones() {
 }
 
 #[test]
+fn test_files_winter_deleted_re_walk_the_folders_over_them_at_once() {
+    // A delete from any tab reached the totals only once a watch settled,
+    // and never inside a folder shown closed.
+    let tree = TempTree::new("sizes-deleted");
+    let gone = tree.dir("aaa");
+    let mut editor = DirEditor::new(tree.0.clone());
+    editor.on_key(&alt_shift(KeyCode::Char('s')));
+    editor.record_sizes(gone.clone(), 1, Vec::new());
+    editor.record_sizes(tree.0.clone(), 1, Vec::new());
+    editor.sizing = None;
+    editor.sizes_due = false;
+
+    editor.paths_changed(&[gone.join("deep").join("old.bin")]);
+
+    assert!(editor.sizes.lock()[&gone].changed);
+    assert!(
+        editor.sizes.lock()[&tree.0].changed,
+        "and every folder above"
+    );
+    assert!(editor.sizes_due, "walked again at once");
+}
+
+#[test]
 fn test_a_settled_change_re_walks_only_the_directories_holding_it() {
     // Walking every directory on screen for one saved file is the waste;
     // leaving the one holding it unwalked keeps a wrong total for good.
@@ -1140,7 +1166,10 @@ fn test_a_settled_change_re_walks_only_the_directories_holding_it() {
 
     editor.mark_sizes_changed(&[changed.join("inner").join("file.txt")]);
     assert!(editor.sizes.lock()[&changed].changed);
-    assert!(editor.sizes.lock()[&tree.0].changed, "the root holds it too");
+    assert!(
+        editor.sizes.lock()[&tree.0].changed,
+        "the root holds it too"
+    );
     assert!(!editor.sizes.lock()[&untouched].changed);
     assert_eq!(editor.next_unsized(), Some(changed.clone()));
     assert_eq!(
@@ -1171,8 +1200,14 @@ fn test_past_the_cap_a_new_root_keeps_only_the_totals_on_its_way() {
 
     editor.trim_sizes_around(&nested);
     assert!(editor.sizes.lock().contains_key(&nested), "the root itself");
-    assert!(editor.sizes.lock().contains_key(&sibling), "a row of its parent");
-    assert!(!editor.sizes.lock().contains_key(&far), "a directory elsewhere");
+    assert!(
+        editor.sizes.lock().contains_key(&sibling),
+        "a row of its parent"
+    );
+    assert!(
+        !editor.sizes.lock().contains_key(&far),
+        "a directory elsewhere"
+    );
     assert_eq!(editor.sizes.lock().len(), 2);
 }
 

@@ -1027,6 +1027,13 @@ impl Page for DirEditor {
         EditorOutcome::Consumed
     }
 
+    fn paths_changed(&mut self, paths: &[PathBuf]) {
+        // The totals over what Winter just deleted, moved, or copied are
+        // walked again now, rather than once a watch has settled, which
+        // never sees inside a folder shown closed.
+        self.mark_sizes_changed(paths);
+    }
+
     fn on_job(&mut self, reply: JobReply) -> EditorOutcome {
         match reply {
             JobReply::Command(out) if out.tag == archive::TAG_ARCHIVE => {
