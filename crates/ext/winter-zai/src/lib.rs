@@ -130,7 +130,7 @@ impl Extension for Zai {
 
     fn activate(&self, registry: &mut Registry) {
         registry.status_segment_with_icon(SEGMENT, Icon::Svg(LOGO.to_string()));
-        registry.command("quota_refresh", "Z.ai: Refresh Quota", ask);
+        registry.command("refresh_quota", "Z.ai: Refresh Quota", ask);
         registry.command("set_api_key", "Z.ai: Set API Key", |host| {
             host.ask_secret(API_KEY, API_KEY_LABEL)
         });

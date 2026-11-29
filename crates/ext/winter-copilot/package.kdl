@@ -11,7 +11,7 @@ package id="copilot" name="Copilot" {
     commands {
         "copilot.sign_in" title="Copilot: Sign In"
         "copilot.sign_out" title="Copilot: Sign Out"
-        "copilot.status" title="Copilot: Show Status"
-        "copilot.install" title="Copilot: Install Language Server"
+        "copilot.show_status" title="Copilot: Show Status"
+        "copilot.install_server" title="Copilot: Install Language Server"
     }
 }

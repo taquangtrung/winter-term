@@ -9,7 +9,7 @@ package id="zai" name="Z.ai" {
     }
 
     commands {
-        "zai.quota_refresh" title="Z.ai: Refresh Quota"
+        "zai.refresh_quota" title="Z.ai: Refresh Quota"
         "zai.set_api_key" title="Z.ai: Set API Key"
     }
 }

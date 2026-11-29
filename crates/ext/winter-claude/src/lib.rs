@@ -130,7 +130,7 @@ impl Extension for Claude {
 
     fn activate(&self, registry: &mut Registry) {
         registry.status_segment_with_icon(SEGMENT, Icon::Named(LOGO.to_string()));
-        registry.command("quota_refresh", "Claude: Refresh Quota", ask);
+        registry.command("refresh_quota", "Claude: Refresh Quota", ask);
         registry.on_event(hear);
     }
 }

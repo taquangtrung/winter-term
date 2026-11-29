@@ -186,8 +186,12 @@ impl Extension for Copilot {
         registry.inline(SOURCE, TITLE, Suggestions);
         registry.command("sign_in", "Copilot: Sign In", sign_in);
         registry.command("sign_out", "Copilot: Sign Out", sign_out);
-        registry.command("status", "Copilot: Show Status", show_status);
-        registry.command("install", "Copilot: Install Language Server", install);
+        registry.command("show_status", "Copilot: Show Status", show_status);
+        registry.command(
+            "install_server",
+            "Copilot: Install Language Server",
+            install,
+        );
         registry.on_event(hear);
     }
 }

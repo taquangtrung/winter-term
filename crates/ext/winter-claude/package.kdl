@@ -11,6 +11,6 @@ package id="claude" name="Claude" {
     }
 
     commands {
-        "claude.quota_refresh" title="Claude: Refresh Quota"
+        "claude.refresh_quota" title="Claude: Refresh Quota"
     }
 }
