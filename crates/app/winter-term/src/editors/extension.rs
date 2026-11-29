@@ -8,6 +8,11 @@
 //! [`winter_model::editor::Page::take_extension_calls`]).
 //! A view that panics is stopped there, its tab saying so, and Winter goes
 //! on.
+//!
+//! The header a view says it has as it is drawn is the tab's header, as
+//! every tab's is drawn: a press on a part of it runs that part's action,
+//! and a press on a part of its path that lists places asks which, from a
+//! list.
 
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -15,15 +20,20 @@ use std::time::Duration;
 
 use chrono::{Local, TimeZone};
 use winter_ext_api::{
-    Diagnostic, Document, Host, Icon, InlineAnswer, InlineOffer, Line, PickerEvents, PickerId,
-    PickerRow, PickerSpec, Repaint, Reply, Request, Status, Tone, View, ViewKind, Work,
+    Diagnostic, Document, HeaderItem, Host, Icon, InlineAnswer, InlineOffer, Line, PickerEvents,
+    PickerId, PickerRow, PickerSpec, Repaint, Reply, Request, Status, Tone, View, ViewHeader,
+    ViewKind, Work,
 };
 
-use winter_model::editor::{Appearance, EditorOutcome, Notice, Page, ScrollPosition};
+use winter_model::editor::{
+    Appearance, EditorOutcome, Header, HeaderPart, HeaderPlace, HeaderSegment, Notice, Page,
+    PathPart, PickPlacement, PickRequest, PromptReply, ScrollPosition,
+};
 use winter_model::input::Key;
 use winter_model::input::table::{self, KeyHelp, KeyTable, TableMatch};
 use winter_model::paint::{DiagnosticLevel, Frame, IconKind, Point, Span, Style};
 use winter_model::picture::Tile;
+use winter_model::view::ToolbarTone;
 use winter_model::vim::nav::{VimKey, VimNav};
 
 use winter_model::paint::Row;
@@ -34,6 +44,10 @@ use super::web_page::PageView;
 // ========================================================================
 // Constants
 // ========================================================================
+
+/// The question a press on a part of the header's path that lists places
+/// asks, answered with the place's name.
+const PLACE_PICK: &str = "extension.header-place";
 
 /// The keys of a view whose kind has no table: one Winter did not build,
 /// which answers nothing.
@@ -54,6 +68,8 @@ pub struct ExtensionEditor {
     calls: Vec<Reply>,
     /// The extension the view is of.
     extension: &'static str,
+    /// The header the view said it has as it was last drawn.
+    header: Option<ViewHeader>,
     /// Whether the view panicked, and is no longer called.
     failed: bool,
     /// What its tab is drawn with, as its kind says.
@@ -98,6 +114,7 @@ impl ExtensionEditor {
             calls: Vec::new(),
             extension: kind.extension,
             failed,
+            header: None,
             icon: kind.icon.as_ref(),
             keys: crate::extensions::keys::view_table(&kind.id).unwrap_or(&NO_KEYS),
             nav: VimNav::default(),
@@ -124,6 +141,29 @@ impl ExtensionEditor {
             VimKey::Pending => EditorOutcome::Consumed,
             VimKey::Unhandled => EditorOutcome::Ignored,
         }
+    }
+
+    /// Run the action the view's kind declared under `id`, as a key bound
+    /// to it does; nothing for one it did not declare.
+    fn run_declared(&mut self, id: &str) {
+        let declared = self
+            .keys
+            .bindings
+            .iter()
+            .find(|binding| binding.id == id)
+            .map(|binding| binding.action);
+        if let Some(action) = declared {
+            let mut deferred = Deferred::default();
+            self.guarded(|view| view.on_action(&mut deferred, action));
+            self.calls.append(&mut deferred.calls);
+        }
+    }
+
+    /// The header's summary then its controls, each told back by its place
+    /// among them.
+    fn header_items(&self) -> impl Iterator<Item = &HeaderItem> {
+        let header = self.header.iter();
+        header.flat_map(|header| header.summary.iter().chain(&header.controls))
     }
 
     /// Call into the view with `call`; a panic stops it, and is named in a
@@ -155,12 +195,14 @@ impl Page for ExtensionEditor {
         // A view that offers a page is drawn as one, over every row.
         match self.guarded(|view| view.page()).flatten() {
             Some(markup) => {
+                self.header = self.guarded(|view| view.header()).flatten();
                 self.page.show(markup, (rows, cols));
                 return Frame::new(vec![Row::new()]);
             }
             None => self.page.hide(),
         }
         let lines = self.guarded(|view| (view.render(rows, cols), view.cursor_line()));
+        self.header = self.guarded(|view| view.header()).flatten();
         let Some((lines, cursor_line)) = lines else {
             let said = vec![Span::new(Style::Dim, failure(self.extension))];
             return Frame {
@@ -215,6 +257,73 @@ impl Page for ExtensionEditor {
         EditorOutcome::Consumed
     }
 
+    fn header(&self) -> Header {
+        let Some(header) = &self.header else {
+            return Header::default();
+        };
+        let mut actions = 0..=HeaderPart::MAX_ACTION;
+        let mut part = |item: &HeaderItem| {
+            let action = actions.next();
+            header_part(item, action.filter(|_| item.action.is_some()))
+        };
+        let summary = header.summary.iter().map(&mut part).collect();
+        let controls = header.controls.iter().map(&mut part).collect();
+        let path = header.path.iter().map(|step| {
+            let places = step.places.iter().map(|place| HeaderPlace {
+                action: 0,
+                current: place.current,
+                name: place.name.clone(),
+            });
+            PathPart::listing(step.name.clone(), places.collect())
+        });
+        Header::new(vec![
+            HeaderSegment::Path(path.collect()),
+            HeaderSegment::Summary(summary),
+            HeaderSegment::Controls(controls),
+        ])
+    }
+
+    fn on_header_part(&mut self, action: u16) -> EditorOutcome {
+        let chosen = self.header_items().nth(usize::from(action));
+        let Some(id) = chosen.and_then(|item| item.action.clone()) else {
+            return EditorOutcome::Ignored;
+        };
+        self.run_declared(&id);
+        EditorOutcome::Consumed
+    }
+
+    fn on_path_part(&mut self, index: usize) -> EditorOutcome {
+        let step = self
+            .header
+            .as_ref()
+            .and_then(|header| header.path.get(index));
+        let Some(step) = step.filter(|step| !step.places.is_empty()) else {
+            return EditorOutcome::Ignored;
+        };
+        EditorOutcome::Pick(PickRequest {
+            icons: Vec::new(),
+            items: step.places.iter().map(|place| place.name.clone()).collect(),
+            label: step.name.clone(),
+            placeholder: String::new(),
+            placement: PickPlacement::Centered,
+            tag: PLACE_PICK,
+        })
+    }
+
+    fn on_prompt(&mut self, reply: PromptReply) -> EditorOutcome {
+        let Some(name) = reply.answer.filter(|_| reply.tag == PLACE_PICK) else {
+            return EditorOutcome::Ignored;
+        };
+        let place = self.header.iter().flat_map(|header| &header.path);
+        let place = place
+            .flat_map(|step| &step.places)
+            .find(|place| place.name == name);
+        if let Some(action) = place.map(|place| place.action.clone()) {
+            self.run_declared(&action);
+        }
+        EditorOutcome::Consumed
+    }
+
     fn keys(&self) -> Vec<KeyHelp> {
         let mut rows = table::help(self.keys);
         if self.page.is_shown() {
@@ -231,18 +340,8 @@ impl Page for ExtensionEditor {
         if self.page.is_shown() {
             // A page's click is the action its element names, if the view
             // declared it; nothing else of the pointer reaches the view.
-            let named = self.page.action_at(at);
-            let declared = named.and_then(|named| {
-                self.keys
-                    .bindings
-                    .iter()
-                    .find(|binding| binding.id == named)
-                    .map(|binding| binding.action)
-            });
-            if let Some(action) = declared {
-                let mut deferred = Deferred::default();
-                self.guarded(|view| view.on_action(&mut deferred, action));
-                self.calls.append(&mut deferred.calls);
+            if let Some(named) = self.page.action_at(at) {
+                self.run_declared(&named);
             }
             return EditorOutcome::Consumed;
         }
@@ -475,6 +574,35 @@ fn outcome(taken: Option<bool>) -> EditorOutcome {
 }
 
 /// The theme's style for `tone`.
+/// `item` as a part of the tab's header, a press on it told back as
+/// `action`. The chosen one of a set of choices needs none.
+fn header_part(item: &HeaderItem, action: Option<u16>) -> HeaderPart {
+    let tooltip = item.tooltip.clone().unwrap_or_default();
+    match item.chosen {
+        Some(true) => HeaderPart::choice(item.text.clone(), true, None, tooltip),
+        Some(false) => HeaderPart::choice(item.text.clone(), false, action, tooltip),
+        None => HeaderPart {
+            action,
+            chosen: None,
+            text: item.text.clone(),
+            tone: toolbar_tone_of(item.tone),
+            tooltip: item.tooltip.clone(),
+        },
+    }
+}
+
+/// How a header part in `tone` is drawn.
+fn toolbar_tone_of(tone: Tone) -> ToolbarTone {
+    match tone {
+        Tone::Accent => ToolbarTone::Accent,
+        Tone::Dim => ToolbarTone::Dim,
+        Tone::Error => ToolbarTone::Danger,
+        Tone::Heading => ToolbarTone::Strong,
+        Tone::Warning => ToolbarTone::Warning,
+        _ => ToolbarTone::Normal,
+    }
+}
+
 fn style_of(tone: Tone) -> Style {
     match tone {
         Tone::Accent => Style::Accent,
@@ -527,6 +655,50 @@ mod tests {
         assert!(editor.failed);
         assert!(editor.notice.is_some(), "the tab says so");
         let _ = editor.content(5, 20, false);
+    }
+
+    #[test]
+    fn test_a_view_s_header_is_the_tab_s_and_its_presses_run_its_actions() {
+        use crate::extensions::tests::{AWAY, WENT};
+        let kind = crate::extensions::registry()
+            .find_view("probe.headed")
+            .expect("the probe's headed view");
+        let mut editor = ExtensionEditor::new(kind);
+        let _ = editor.content(5, 40, false);
+        let header = editor.header();
+        assert_eq!(header.path().len(), 2);
+        assert_eq!(header.path()[0].places[0].name, AWAY);
+        let texts: Vec<&str> = header.summary().map(|part| part.text.as_str()).collect();
+        assert_eq!(texts, ["0 presses"]);
+        let press = header.controls().next().expect("a control");
+        assert_eq!(press.tooltip.as_deref(), Some("Press (n)"));
+
+        let action = press.action.expect("pressable");
+        assert_eq!(editor.on_header_part(action), EditorOutcome::Consumed);
+        let _ = editor.content(5, 40, false);
+        let header = editor.header();
+        let texts: Vec<&str> = header.summary().map(|part| part.text.as_str()).collect();
+        assert_eq!(texts, ["1 presses"], "the press ran the view's action");
+
+        let EditorOutcome::Pick(asked) = editor.on_path_part(0) else {
+            panic!("a part listing places asks which");
+        };
+        assert_eq!(asked.items, [AWAY]);
+        assert_eq!(
+            editor.on_path_part(1),
+            EditorOutcome::Ignored,
+            "nothing listed"
+        );
+        let reply = PromptReply {
+            answer: Some(AWAY.to_string()),
+            tag: asked.tag,
+        };
+        editor.on_prompt(reply);
+        let mut host = winter_ext_api::testing::Recorder::default();
+        for (_, reply) in editor.take_extension_calls() {
+            reply(&mut host);
+        }
+        assert!(host.said.iter().any(|text| text == WENT), "{:?}", host.said);
     }
 
     #[test]

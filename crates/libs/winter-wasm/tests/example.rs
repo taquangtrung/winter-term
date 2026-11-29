@@ -352,6 +352,21 @@ fn test_a_directory_granted_while_running_is_reached_from_then_on() {
 }
 
 #[test]
+fn test_a_view_s_header_crosses_the_sandbox_as_it_is_drawn() {
+    let scratch = Scratch::new("header");
+    let extension = load(&scratch, &example_file(), Vec::new()).expect("loads");
+    let registry = Registry::activate_all([extension.as_ref()]);
+    let kind = registry.find_view("example.todo_board").expect("a view");
+    let mut board = (kind.open)();
+    assert_eq!(board.header(), None, "said only as it is drawn");
+    board.render(10, 80);
+    let header = board.header().expect("a header");
+    assert_eq!(header.path[0].name, "TODO Board");
+    assert_eq!(header.summary[0].text, "0 TODOs");
+    assert_eq!(header.controls[0].action.as_deref(), Some("next"));
+}
+
+#[test]
 fn test_a_view_draws_what_the_extensions_work_found() {
     let scratch = Scratch::new("view");
     let granted = scratch.dir("granted");

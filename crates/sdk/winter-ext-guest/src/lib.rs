@@ -29,7 +29,7 @@ use winter_ext_api::{
     Line, PickerChoice, PickerEvent, PickerEvents, PickerId, PickerRow, PickerSpec, Platform,
     ProgramOutput, Ran, Registry, Repaint, Reply, Request, Response, RunError, ServerAnswer,
     ServerEvent, ServerSaid, ServerSpec, ServerStatus, SettingValue, Settings, Severity, Status,
-    TextPosition, TextRange, Tone, View, Work,
+    TextPosition, TextRange, Tone, View, ViewHeader, Work,
 };
 
 use self::bindings::exports::winter::extension::guest::{self, Guest, GuestView};
@@ -347,7 +347,9 @@ impl<T: Plugin> Guest for T {
 
 impl GuestView for OpenView {
     fn render(&self, rows: u32, columns: u32) -> Vec<types::Line> {
-        let lines = self.borrow_mut().render(rows as usize, columns as usize);
+        let mut view = self.borrow_mut();
+        let lines = view.render(rows as usize, columns as usize);
+        say_header(&mut **view);
         lines.into_iter().map(to_wit_line).collect()
     }
 
@@ -357,7 +359,10 @@ impl GuestView for OpenView {
     }
 
     fn page(&self) -> Option<String> {
-        self.borrow_mut().page()
+        let mut view = self.borrow_mut();
+        let page = view.page();
+        say_header(&mut **view);
+        page
     }
 
     fn on_action(&self, action: String) {
@@ -731,6 +736,48 @@ fn to_wit_diagnostic(diagnostic: Diagnostic) -> types::Diagnostic {
             _ => types::Severity::Info,
         },
         start: diagnostic.start,
+    }
+}
+
+/// Tell Winter the header of `view`, being drawn.
+fn say_header(view: &mut dyn View) {
+    let header = view.header().map(to_wit_view_header);
+    host::set_view_header(header.as_ref());
+}
+
+fn to_wit_view_header(header: ViewHeader) -> types::ViewHeader {
+    let items = |items: Vec<winter_ext_api::HeaderItem>| {
+        items
+            .into_iter()
+            .map(|item| types::HeaderItem {
+                action: item.action,
+                chosen: item.chosen,
+                text: item.text,
+                tone: to_wit_tone(item.tone),
+                tooltip: item.tooltip,
+            })
+            .collect()
+    };
+    let path = header
+        .path
+        .into_iter()
+        .map(|step| types::PathStep {
+            name: step.name,
+            places: step
+                .places
+                .into_iter()
+                .map(|place| types::HeaderPlace {
+                    action: place.action,
+                    current: place.current,
+                    name: place.name,
+                })
+                .collect(),
+        })
+        .collect();
+    types::ViewHeader {
+        controls: items(header.controls),
+        path,
+        summary: items(header.summary),
     }
 }
 

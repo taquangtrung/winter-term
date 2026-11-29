@@ -20,7 +20,7 @@ use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 use winter_ext_api::{
     CompletionRequest, Completions, Diagnostic, Document, Event, FetchError, Fetched, Host,
     InlineAnswer, InlineKind, InlineOffer, InlineProvider, InlineRequest, Line, PickerEvent,
-    PickerEvents, PickerId, Ran, Repaint, RunError, Styled, Tone, View,
+    PickerEvents, PickerId, Ran, Repaint, RunError, Styled, Tone, View, ViewHeader,
 };
 
 use super::bindings::Extension;
@@ -111,6 +111,8 @@ pub(super) struct State {
     actions: Vec<Action>,
     /// The file in front as the call began.
     document: Option<Document>,
+    /// The header the view being drawn said it has, while it is drawn.
+    header: Option<types::ViewHeader>,
     pub(super) limits: StoreLimits,
     /// How it has Winter paint again, from any thread, once it has had one.
     repaint: Option<Repaint>,
@@ -268,6 +270,8 @@ pub(super) struct WasmInline {
 pub(super) struct WasmView {
     /// What it last drew, shown again while the extension is busy.
     drawn: Vec<Line>,
+    /// The header it said it has as it was last drawn.
+    header: Option<ViewHeader>,
     name: String,
     /// The view the extension made, once opened, and the generation of the
     /// instance it was made in.
@@ -727,6 +731,7 @@ impl State {
         Self {
             actions: Vec::new(),
             document: None,
+            header: None,
             limits: StoreLimits::default(),
             repaint: None,
             table: ResourceTable::new(),
@@ -747,6 +752,10 @@ impl WasiView for State {
 impl types::Host for State {}
 
 impl host::Host for State {
+    fn set_view_header(&mut self, header: Option<types::ViewHeader>) {
+        self.header = header;
+    }
+
     fn notify(&mut self, message: String) {
         self.actions.push(Action::Notify(message));
     }
@@ -936,6 +945,7 @@ impl WasmView {
     pub(super) fn open(plugin: Arc<Plugin>, name: String) -> Self {
         let mut view = Self {
             drawn: Vec::new(),
+            header: None,
             name,
             opened: None,
             plugin,
@@ -987,12 +997,15 @@ impl View for WasmView {
         let columns = u32::try_from(columns).unwrap_or(u32::MAX);
         let drawn = self.plugin.call(None, |instance| {
             let guest = instance.bindings.winter_extension_guest();
-            guest
+            instance.store.data_mut().header = None;
+            let lines = guest
                 .view()
-                .call_render(&mut instance.store, view, rows, columns)
+                .call_render(&mut instance.store, view, rows, columns)?;
+            Ok((lines, instance.store.data_mut().header.take()))
         });
         match drawn {
-            Ok(lines) => {
+            Ok((lines, header)) => {
+                self.header = header.map(convert::to_view_header);
                 self.drawn = lines.into_iter().map(convert::to_line).collect();
                 self.drawn.clone()
             }
@@ -1013,13 +1026,21 @@ impl View for WasmView {
         });
     }
 
+    fn header(&mut self) -> Option<ViewHeader> {
+        self.header.clone()
+    }
+
     fn page(&mut self) -> Option<String> {
         let view = self.ensure_open()?;
         let page = self.plugin.call(None, |instance| {
             let guest = instance.bindings.winter_extension_guest();
-            guest.view().call_page(&mut instance.store, view)
+            instance.store.data_mut().header = None;
+            let page = guest.view().call_page(&mut instance.store, view)?;
+            Ok((page, instance.store.data_mut().header.take()))
         });
-        page.ok().flatten()
+        let (page, header) = page.ok()?;
+        self.header = header.map(convert::to_view_header);
+        page
     }
 
     fn cursor_line(&self) -> Option<usize> {

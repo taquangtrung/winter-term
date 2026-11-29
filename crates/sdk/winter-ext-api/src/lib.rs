@@ -698,6 +698,64 @@ pub struct PickerChoice {
     pub row: usize,
 }
 
+/// The line across the top of a view's tab, as Winter draws every tab's
+/// header ([`View::header`]): its path, where it is, at the left; a
+/// summary of what it shows; and the controls that change how it lays out,
+/// at the right end. Each press runs one of the actions the view's kind
+/// declared ([`ViewKey`]), as a page's `data-action` does.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct ViewHeader {
+    /// The controls, at the right end.
+    pub controls: Vec<HeaderItem>,
+    /// Where the view is, left to right: `Agenda > Calendar`.
+    pub path: Vec<PathStep>,
+    /// What it shows, before the controls.
+    pub summary: Vec<HeaderItem>,
+}
+
+/// One part of a [`ViewHeader`]'s path.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct PathStep {
+    /// What it is called.
+    pub name: String,
+    /// The places a press on it lists to go to instead, such as the other
+    /// views of its group; none for a part with nothing to press.
+    pub places: Vec<HeaderPlace>,
+}
+
+/// A place a [`PathStep`] lists.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct HeaderPlace {
+    /// The action choosing it runs.
+    pub action: String,
+    /// Whether it is where the view is, marked in the list.
+    pub current: bool,
+    /// What it is called.
+    pub name: String,
+}
+
+/// One part of a [`ViewHeader`]'s summary or controls.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct HeaderItem {
+    /// The action a press runs; `None` for a part with nothing to press.
+    pub action: Option<String>,
+    /// For one of a set of choices of how the view lays out (`Week` or
+    /// `Month`), whether it is the one chosen, drawn lit; `None` for a part
+    /// that is no choice.
+    pub chosen: Option<bool>,
+    /// What it says.
+    pub text: String,
+    /// How it is drawn.
+    pub tone: Tone,
+    /// What it means, and the key that does what a press does: `Next
+    /// Month (])`. A part saying only a glyph needs one.
+    pub tooltip: Option<String>,
+}
+
 /// One item of a list offered with [`Host::pick_from`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -930,6 +988,13 @@ pub trait View {
     /// leaves it to Winter.
     fn on_scroll(&mut self, _lines: isize) -> bool {
         false
+    }
+
+    /// The header Winter draws across the top of the tab, asked each time
+    /// the view is drawn; `None`, the default, draws none. A view with a
+    /// header leaves the same out of its own page.
+    fn header(&mut self) -> Option<ViewHeader> {
+        None
     }
 }
 
@@ -1231,6 +1296,97 @@ impl PickerSpec {
         Self {
             hears_query: true,
             ..self
+        }
+    }
+}
+
+// ========================================================================
+// ViewHeader
+// ========================================================================
+
+impl ViewHeader {
+    /// A header of `path`, then `summary`, then `controls`.
+    pub fn new(path: Vec<PathStep>, summary: Vec<HeaderItem>, controls: Vec<HeaderItem>) -> Self {
+        Self {
+            controls,
+            path,
+            summary,
+        }
+    }
+}
+
+impl PathStep {
+    /// A part called `name`, with nothing to press.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            places: Vec::new(),
+        }
+    }
+
+    /// A part called `name` that a press lists `places` from.
+    pub fn listing(name: impl Into<String>, places: Vec<HeaderPlace>) -> Self {
+        Self {
+            name: name.into(),
+            places,
+        }
+    }
+}
+
+impl HeaderPlace {
+    /// A place called `name` choosing it runs `action`, marked when it is
+    /// `current`.
+    pub fn new(name: impl Into<String>, action: impl Into<String>, current: bool) -> Self {
+        Self {
+            action: action.into(),
+            current,
+            name: name.into(),
+        }
+    }
+}
+
+impl HeaderItem {
+    /// A part saying `text` in `tone`, with nothing to press.
+    pub fn label(text: impl Into<String>, tone: Tone) -> Self {
+        Self {
+            action: None,
+            chosen: None,
+            text: text.into(),
+            tone,
+            tooltip: None,
+        }
+    }
+
+    /// A part saying `text` that a press runs `action` with, its tooltip
+    /// `tooltip`.
+    pub fn button(
+        text: impl Into<String>,
+        action: impl Into<String>,
+        tooltip: impl Into<String>,
+    ) -> Self {
+        Self {
+            action: Some(action.into()),
+            chosen: None,
+            text: text.into(),
+            tone: Tone::Normal,
+            tooltip: Some(tooltip.into()),
+        }
+    }
+
+    /// One of a set of choices saying `text`, lit when `chosen`, a press
+    /// running `action`, its tooltip `tooltip`.
+    pub fn choice(
+        text: impl Into<String>,
+        chosen: bool,
+        action: impl Into<String>,
+        tooltip: impl Into<String>,
+    ) -> Self {
+        Self {
+            action: Some(action.into()),
+            chosen: Some(chosen),
+            text: text.into(),
+            tone: Tone::Normal,
+            tooltip: Some(tooltip.into()),
         }
     }
 }

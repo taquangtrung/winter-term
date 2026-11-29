@@ -2,9 +2,10 @@
 
 use winter_ext_api::{
     CompletionItem, CompletionRequest, Completions, Diagnostic, Document, Event, FetchError,
-    Fetched, Icon, InlineAnswer, InlineEdit, InlineKind, InlineOffer, InlineRequest, Install, Line,
-    PickerEvent, PickerRow, PickerSpec, Platform, Ran, Request, RunError, ServerSaid, ServerSpec,
-    SettingValue, Severity, Status, Styled, TextPosition, TextRange, Tone, ViewKey,
+    Fetched, HeaderItem, HeaderPlace, Icon, InlineAnswer, InlineEdit, InlineKind, InlineOffer,
+    InlineRequest, Install, Line, PathStep, PickerEvent, PickerRow, PickerSpec, Platform, Ran,
+    Request, RunError, ServerSaid, ServerSpec, SettingValue, Severity, Status, Styled,
+    TextPosition, TextRange, Tone, ViewHeader, ViewKey,
 };
 
 use super::bindings::winter::extension::types;
@@ -41,19 +42,43 @@ pub(super) fn to_diagnostic(diagnostic: types::Diagnostic) -> Diagnostic {
 
 pub(super) fn to_line(line: types::Line) -> Line {
     line.into_iter()
-        .map(|styled| {
-            let tone = match styled.tone {
-                types::Tone::Accent => Tone::Accent,
-                types::Tone::Dim => Tone::Dim,
-                types::Tone::Error => Tone::Error,
-                types::Tone::Heading => Tone::Heading,
-                types::Tone::Info => Tone::Info,
-                types::Tone::Normal => Tone::Normal,
-                types::Tone::Warning => Tone::Warning,
-            };
-            Styled::new(tone, styled.text)
-        })
+        .map(|styled| Styled::new(to_tone(styled.tone), styled.text))
         .collect()
+}
+
+fn to_tone(tone: types::Tone) -> Tone {
+    match tone {
+        types::Tone::Accent => Tone::Accent,
+        types::Tone::Dim => Tone::Dim,
+        types::Tone::Error => Tone::Error,
+        types::Tone::Heading => Tone::Heading,
+        types::Tone::Info => Tone::Info,
+        types::Tone::Normal => Tone::Normal,
+        types::Tone::Warning => Tone::Warning,
+    }
+}
+
+pub(super) fn to_view_header(header: types::ViewHeader) -> ViewHeader {
+    let items = |items: Vec<types::HeaderItem>| items.into_iter().map(to_header_item).collect();
+    let path = header.path.into_iter().map(to_path_step).collect();
+    ViewHeader::new(path, items(header.summary), items(header.controls))
+}
+
+fn to_path_step(step: types::PathStep) -> PathStep {
+    let places = step
+        .places
+        .into_iter()
+        .map(|place| HeaderPlace::new(place.name, place.action, place.current))
+        .collect();
+    PathStep::listing(step.name, places)
+}
+
+fn to_header_item(item: types::HeaderItem) -> HeaderItem {
+    let mut built = HeaderItem::label(item.text, to_tone(item.tone));
+    built.action = item.action;
+    built.chosen = item.chosen;
+    built.tooltip = item.tooltip;
+    built
 }
 
 pub(super) fn to_picker_spec(spec: types::PickerSpec) -> PickerSpec {

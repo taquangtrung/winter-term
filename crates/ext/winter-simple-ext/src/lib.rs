@@ -22,7 +22,8 @@
 //! - `example.todo`: ghost text finishing a `TODO` begun at the cursor,
 //!   `Tab` taking it.
 //! - `example.todo_board`: the `TODO`s in every file saved so far, in a tab
-//!   of their own; Up and Down choose one, Enter opens its file there.
+//!   of their own; Up and Down choose one, Enter opens its file there. Its
+//!   header says how many there are, and its Next button chooses the next.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -30,10 +31,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use winter_ext_api::{
-    CompletionItem, CompletionRequest, Completions, Diagnostic, Event, Extension, Host,
+    CompletionItem, CompletionRequest, Completions, Diagnostic, Event, Extension, HeaderItem, Host,
     InlineAnswer, InlineEdit, InlineKind, InlineOffer, InlineProvider, InlineRequest, Line,
-    PickerEvent, PickerRow, PickerSpec, Registry, SettingValue, Severity, Status, Styled,
-    TextPosition, TextRange, Tone, View, ViewKey, open_picker, spawn,
+    PathStep, PickerEvent, PickerRow, PickerSpec, Registry, SettingValue, Severity, Status, Styled,
+    TextPosition, TextRange, Tone, View, ViewHeader, ViewKey, open_picker, spawn,
 };
 
 // ========================================================================
@@ -113,6 +114,8 @@ struct Board {
     cursor: Option<usize>,
     /// Which `TODO` is chosen, counting across every file.
     selected: usize,
+    /// How many `TODO`s were found as it was last drawn.
+    total: usize,
 }
 
 // ========================================================================
@@ -235,9 +238,20 @@ impl View for Board {
         let found = FOUND.lock().unwrap_or_else(PoisonError::into_inner);
         let total = found.values().map(Vec::len).sum::<usize>();
         self.selected = self.selected.min(total.saturating_sub(1));
+        self.total = total;
         let (lines, cursor) = board_lines(&found, self.selected);
         self.cursor = cursor;
         lines
+    }
+
+    fn header(&mut self) -> Option<ViewHeader> {
+        let count = HeaderItem::label(format!("{} TODOs", self.total), Tone::Dim);
+        let next = HeaderItem::button("Next", "next", "Next TODO (Down)");
+        Some(ViewHeader::new(
+            vec![PathStep::new("TODO Board")],
+            vec![count],
+            vec![next],
+        ))
     }
 
     fn on_action(&mut self, host: &mut dyn Host, action: &str) {

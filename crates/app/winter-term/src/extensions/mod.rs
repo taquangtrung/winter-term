@@ -235,10 +235,11 @@ pub(crate) mod tests {
     use std::time::Duration;
 
     use winter_ext_api::{
-        CompletionItem, Completions, Diagnostic, Event, Host, Icon, InlineAnswer, InlineEdit,
-        InlineOffer, InlineProvider, InlineRequest, Line, PickItem, PickerEvent, PickerEvents,
-        PickerRow, PickerSpec, ServerSpec, SettingValue, Severity, Status, Styled, TextRange, Tone,
-        View, ViewKey, open_picker, pick, spawn,
+        CompletionItem, Completions, Diagnostic, Event, HeaderItem, HeaderPlace, Host, Icon,
+        InlineAnswer, InlineEdit, InlineOffer, InlineProvider, InlineRequest, Line, PathStep,
+        PickItem, PickerEvent, PickerEvents, PickerRow, PickerSpec, ServerSpec, SettingValue,
+        Severity, Status, Styled, TextRange, Tone, View, ViewHeader, ViewKey, open_picker, pick,
+        spawn,
     };
 
     use super::*;
@@ -436,6 +437,43 @@ pub(crate) mod tests {
         }
     }
 
+    /// The probe's view with a header: its path `Probe > Headed`, `Probe`
+    /// listing [`AWAY`] to go to; a summary saying how many presses; and a
+    /// `Press` control. Each action it runs is said.
+    #[derive(Default)]
+    pub(crate) struct Headed {
+        pressed: usize,
+    }
+
+    /// The place `Headed`'s path lists, and what choosing it says.
+    pub(crate) const AWAY: &str = "Away";
+    pub(crate) const WENT: &str = "probe went away";
+
+    impl View for Headed {
+        fn render(&mut self, _rows: usize, _columns: usize) -> Vec<Line> {
+            vec![vec![Styled::new(Tone::Normal, "headed".to_string())]]
+        }
+
+        fn header(&mut self) -> Option<ViewHeader> {
+            let places = vec![HeaderPlace::new(AWAY, "away", false)];
+            let path = vec![PathStep::listing("Probe", places), PathStep::new("Headed")];
+            let count = HeaderItem::label(format!("{} presses", self.pressed), Tone::Dim);
+            let press = HeaderItem::button("Press", "press", "Press (n)");
+            Some(ViewHeader::new(path, vec![count], vec![press]))
+        }
+
+        fn on_action(&mut self, host: &mut dyn Host, action: &str) {
+            match action {
+                "press" => {
+                    self.pressed += 1;
+                    host.notify(PRESSED);
+                }
+                "away" => host.notify(WENT),
+                _ => {}
+            }
+        }
+    }
+
     impl Extension for Probe {
         fn id(&self) -> &'static str {
             "probe"
@@ -465,6 +503,13 @@ pub(crate) mod tests {
             registry.view("board", BOARD, keys, || Box::new(Board::default()));
             let flip = vec![ViewKey::new("flip", "Flip", &["f"])];
             registry.view("sheet", "Probe Sheet", flip, || Box::new(Sheet::default()));
+            let headed = vec![
+                ViewKey::new("press", "Press", &["n"]),
+                ViewKey::new("away", "Go Away", &[]),
+            ];
+            registry.view("headed", "Probe Headed", headed, || {
+                Box::new(Headed::default())
+            });
             registry.command("board", "Probe: Open Board", |host: &mut dyn Host| {
                 host.open_view("board")
             });

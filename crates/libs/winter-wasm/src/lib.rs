@@ -51,7 +51,7 @@ pub const DATA_DIR_VARIABLE: &str = "WINTER_DATA_DIR";
 /// one; one built against a later version or another line would fail to,
 /// so it is named and refused before.
 const WIT_INTERFACE: &str = "winter:extension/host";
-const WIT_VERSION: &str = "0.1.0";
+const WIT_VERSION: &str = "0.1.1";
 
 /// The variable an extension finds the user's home directory in.
 pub const HOME_VARIABLE: &str = "HOME";

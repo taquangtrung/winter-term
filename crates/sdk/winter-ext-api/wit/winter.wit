@@ -12,7 +12,7 @@
 // within a line, so a component built against any 0.1.x runs on every
 // later 0.1.x Winter.
 
-package winter:extension@0.1.0;
+package winter:extension@0.1.1;
 
 interface types {
     /// How a run of text is colored, picked from the theme.
@@ -370,6 +370,41 @@ interface types {
         title: string,
     }
 
+    /// One part of a view header's summary or controls: a press runs its
+    /// action, one the view's kind declared.
+    @since(version = 0.1.1)
+    record header-item {
+        action: option<string>,
+        chosen: option<bool>,
+        text: string,
+        tone: tone,
+        tooltip: option<string>,
+    }
+
+    /// A place a view header's path part lists, choosing it running its
+    /// action.
+    @since(version = 0.1.1)
+    record header-place {
+        action: string,
+        current: bool,
+        name: string,
+    }
+
+    /// One part of a view header's path.
+    @since(version = 0.1.1)
+    record path-step {
+        name: string,
+        places: list<header-place>,
+    }
+
+    /// The header Winter draws across the top of a view's tab.
+    @since(version = 0.1.1)
+    record view-header {
+        controls: list<header-item>,
+        path: list<path-step>,
+        summary: list<header-item>,
+    }
+
     /// Everything an extension adds, as it activates.
     record manifest {
         commands: list<command-spec>,
@@ -386,7 +421,7 @@ interface types {
 
 /// What an extension may ask of Winter.
 interface host {
-    use types.{diagnostic, document, inline-answer, inline-offer, picker-row, picker-spec, request, status};
+    use types.{diagnostic, document, inline-answer, inline-offer, picker-row, picker-spec, request, status, view-header};
 
     notify: func(message: string);
     open-file: func(path: string, line: option<u32>);
@@ -430,6 +465,10 @@ interface host {
     open-picker: func(picker: u64, spec: picker-spec);
     /// Give the picker numbered `picker` more rows; `done` once no more come.
     push-rows: func(picker: u64, rows: list<picker-row>, done: bool);
+    /// Say the header of the view being drawn, while its `render` or `page`
+    /// runs; one not said has none.
+    @since(version = 0.1.1)
+    set-view-header: func(header: option<view-header>);
 }
 
 /// What Winter asks of an extension.
