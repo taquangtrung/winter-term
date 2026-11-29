@@ -115,15 +115,22 @@ impl App {
             return None;
         }
         let facts = terminal.title_facts();
-        // The last command the shell reported (OSC 133), by its first line.
+        // The last command the shell reported (OSC 133), by its first line:
+        // past the prompt waiting after it, which holds none yet.
         let last = terminal
             .scrollback()
             .blocks()
-            .last()
-            .and_then(|block| Some((block.command.lines().next()?.trim(), block.exit_code)))
-            .filter(|(command, _)| !command.is_empty());
+            .iter()
+            .rev()
+            .find_map(|block| {
+                let command = block.command.lines().next()?.trim();
+                (!command.is_empty()).then_some((command, block.exit_code))
+            });
         let running = terminal.command_running() || facts.program.is_some();
-        let (task, ran) = match (running, last) {
+        // Waiting at its prompt, it is named after its shell, as before it
+        // ran anything; what it ran last goes under the name.
+        let idle = || shell_name(terminal).unwrap_or_else(|| self.tab_full_name(tab));
+        let (task, last, ran) = match (running, last) {
             // The processes say what runs exactly; the shell's own word, as
             // it echoed the line being edited, can hold its redraws.
             (true, last) => (
@@ -134,10 +141,12 @@ impl App {
                     })
                     .or_else(|| facts.program.clone())
                     .unwrap_or_else(|| self.tab_full_name(tab)),
+                None,
                 Ran::Running,
             ),
             (false, Some((command, code))) => (
-                command.to_string(),
+                idle(),
+                Some(command.to_string()),
                 match code {
                     Some(0) => Ran::Finished,
                     Some(code) => Ran::Failed(code),
@@ -145,16 +154,11 @@ impl App {
                 },
             ),
             // What it last ran as its processes said, how it went unknown.
-            (false, None) => (
-                terminal
-                    .last_command()
-                    .or_else(|| shell_name(terminal))
-                    .unwrap_or_else(|| self.tab_full_name(tab)),
-                Ran::Idle,
-            ),
+            (false, None) => (idle(), terminal.last_command(), Ran::Idle),
         };
         Some(TerminalEntry {
             folder: facts.cwd.map(|cwd| abbreviate_home(Path::new(&cwd))),
+            last,
             program: facts.program,
             ran,
             tab,
@@ -232,6 +236,34 @@ mod tests {
             [("build", "make watch")],
             "an agent's session is in the Agents section"
         );
+    }
+
+    #[test]
+    fn test_a_terminal_back_at_its_prompt_is_named_after_its_shell_with_its_last_command_under() {
+        let mut app = App::new();
+        let tab = app.layout().focused();
+        let mut terminal = Terminal::with_command(
+            20,
+            4,
+            winter_pty::CommandBuilder::new("cat"),
+            winter_emulator::MAX_SCROLLBACK,
+        )
+        .expect("test pane spawn");
+        // Shell integration's marks of `cargo test` failing, then the next
+        // prompt waiting.
+        terminal.feed_program_output(
+            b"\x1b]133;A\x1b\\$ \x1b]133;B\x1b\\cargo test\x1b]133;C\x1b\\\r\n\
+              \x1b]133;D;1\x1b\\\x1b]133;A\x1b\\$ ",
+        );
+        app.open_tabs.insert_terminal(tab, terminal);
+        let entry = app
+            .terminal_entries()
+            .into_iter()
+            .find(|entry| entry.tab == tab)
+            .expect("listed");
+        assert_eq!(entry.task, "cat", "named after its shell, not the command");
+        assert_eq!(entry.last.as_deref(), Some("cargo test"));
+        assert_eq!(entry.ran, Ran::Failed(1));
     }
 
     #[test]

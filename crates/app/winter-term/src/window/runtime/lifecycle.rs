@@ -213,6 +213,7 @@ impl App {
                 ),
                 exit: ExitState::default(),
                 geometry_save_due: None,
+                seen_programs: HashMap::new(),
                 last_frame_at: None,
                 strays: Vec::new(),
                 agents: Default::default(),

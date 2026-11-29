@@ -220,12 +220,15 @@ pub(in crate::window) enum Standing {
 pub(in crate::window) struct TerminalEntry {
     /// Where its shell is.
     pub(in crate::window) folder: Option<String>,
+    /// The command it ran last, once nothing runs in it: shown under its
+    /// name, with how it went.
+    pub(in crate::window) last: Option<String>,
     /// Program currently running in the terminal, when known.
     pub(in crate::window) program: Option<String>,
     pub(in crate::window) ran: Ran,
     pub(in crate::window) tab: TabId,
-    /// What it runs, or last ran: the command line, else the program, else
-    /// its tab's name.
+    /// What it runs, the command line, else the program; at its prompt, its
+    /// shell; else its tab's name.
     pub(in crate::window) task: String,
     /// The parked workspace it belongs to; `None` for the active workspace.
     pub(in crate::window) workspace: Option<String>,
@@ -990,22 +993,48 @@ fn terminal_card<'a>(
     list_row: &'a ListRow,
     selected: bool,
 ) -> Element<'a, SessionsView> {
+    // Its parts come and go (a folder, a last command, a mark moving under
+    // the name), so each keeps its own id.
+    let tab = entry.tab;
+    let id = |part: &str| format!("session-term/{}/{part}", tab.0);
     let mut header: Vec<Element<'a, SessionsView>> = Vec::new();
     if let Some(icon) = list_row.icon.as_ref()
         && let Some(drawn) = cards::leading_icon(icons, icon)
     {
-        header.push(drawn);
+        header.push(drawn.id(id("icon")));
     }
-    header.push(Element::from(text(entry.task.as_str())).grow(1.0));
-    if let Some(mark) = list_row.mark.as_ref() {
-        header.push(mark_view(icons, spinner_epoch, mark));
+    header.push(
+        Element::from(text(entry.task.as_str()))
+            .grow(1.0)
+            .id(id("task")),
+    );
+    // How the last command went sits beside it, under the name; a command
+    // running says so beside the name.
+    let mark = list_row
+        .mark
+        .as_ref()
+        .map(|mark| mark_view(icons, spinner_epoch, mark).id(id("mark")));
+    let mut last = entry.last.as_deref().map(|command| {
+        vec![
+            Element::from(text(command).muted())
+                .grow(1.0)
+                .id(id("command")),
+        ]
+    });
+    match (&mut last, mark) {
+        (Some(last), Some(mark)) => last.push(mark),
+        (None, Some(mark)) => header.push(mark),
+        (_, None) => {}
     }
 
-    let mut lines: Vec<Element<'a, SessionsView>> = vec![row(header).gap(cards::inline_gap())];
+    let mut lines: Vec<Element<'a, SessionsView>> =
+        vec![row(header).gap(cards::inline_gap()).id(id("name"))];
     if let Some(subtitle) = list_row.subtitle.as_deref() {
-        lines.push(Element::from(text(subtitle).muted()));
+        lines.push(Element::from(text(subtitle).muted()).id(id("folder")));
     }
-    let tab = entry.tab;
+    if let Some(last) = last {
+        lines.push(row(last).gap(cards::inline_gap()).id(id("last")));
+    }
     cards::card_shell(
         format!("session-term/{}", tab.0),
         selected,
@@ -1323,6 +1352,7 @@ mod tests {
     fn terminal(tab: u64, task: &str, ran: Ran, workspace: Option<&str>) -> TerminalEntry {
         TerminalEntry {
             folder: Some("/src/app".to_string()),
+            last: None,
             program: None,
             ran,
             tab: TabId(tab),
@@ -1511,6 +1541,52 @@ mod tests {
         assert!(
             unnamed.is_empty() && unlit.is_empty(),
             "{unnamed:?} {unlit:?}"
+        );
+    }
+
+    #[test]
+    fn test_a_terminal_s_last_command_and_how_it_went_sit_under_its_name() {
+        let mut idle = terminal(3, "zsh", Ran::Failed(1), None);
+        idle.last = Some("cargo test".to_string());
+        let mut view = SessionsView::default();
+        view.set_shown(true);
+        view.set_terminals(vec![idle, terminal(4, "make dev", Ran::Running, None)]);
+        let drawn = misty::testing::drawn_text(&super::super::tests::drawn_view(view));
+        let at = |words: &str| {
+            drawn
+                .iter()
+                .position(|line| line == words)
+                .unwrap_or_else(|| panic!("{words:?} in {drawn:?}"))
+        };
+        assert_eq!(
+            [at("zsh") + 1, at("zsh") + 2],
+            [at("/src/app"), at("cargo test")],
+            "its folder, then what it ran last, under its name: {drawn:?}"
+        );
+        assert_ne!(
+            drawn.get(at("make dev") + 1).map(String::as_str),
+            Some("/src/app"),
+            "a command running is marked beside the name: {drawn:?}"
+        );
+    }
+
+    #[test]
+    fn test_a_terminal_card_gaining_its_last_command_draws_again() {
+        // Regression: the card's lines went from two to three, and misty
+        // stopped the view, its icon having no id to keep its state by.
+        let mut view = SessionsView::default();
+        view.set_shown(true);
+        view.set_terminals(vec![terminal(3, "sleep 4", Ran::Running, None)]);
+        let mut page = super::super::PanelPage::new(view);
+        let window = misty::testing::TestWindow::new(320, 600);
+        crate::editors::view_tests::drawn(&mut page, &window);
+        let mut done = terminal(3, "zsh", Ran::Finished, None);
+        done.last = Some("sleep 4".to_string());
+        page.state_mut().set_terminals(vec![done]);
+        let drawn = crate::editors::view_tests::drawn(&mut page, &window);
+        assert!(
+            misty::testing::drawn_text(&drawn).contains(&"sleep 4".to_string()),
+            "drawn again, with what it ran"
         );
     }
 

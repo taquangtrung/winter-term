@@ -460,6 +460,9 @@ impl App {
         let mut remapped: Vec<(TabId, winter_emulator::RowRemap)> = Vec::new();
         // What went wrong reading a terminal's output: its parse was reset.
         let mut failures: Vec<String> = Vec::new();
+        // Whether a command started or finished in any terminal, as its shell
+        // reported (OSC 133), which the Sessions view shows.
+        let mut turned = false;
         // How the window shows each terminal (its cell size and theme
         // colors, which programs may ask about) is set every pump: a font or
         // theme change reaches every pane on the next one, however it was
@@ -483,6 +486,7 @@ impl App {
                 remapped.push((*id, remap));
             }
             let prev_count = terminal.block_queue().entries().len();
+            let was_running = terminal.command_running();
             if terminal.drain_output() {
                 crate::diagnose::note_output(|| {
                     let program = terminal.title_facts().program;
@@ -496,6 +500,7 @@ impl App {
                 if terminal.take_program_exit() {
                     exited.push(*id);
                 }
+                turned |= terminal.command_running() != was_running;
             }
             if let Some(why) = terminal.take_failure() {
                 failures.push(why);
@@ -558,6 +563,9 @@ impl App {
             // What the agents are doing, as their titles now say.
             self.sync_live_views();
             self.update_window_title();
+        } else if turned {
+            // What the terminals run, where no title said it changed.
+            self.sync_live_views();
         }
         // An agent that sets no title says it works on its screen.
         for id in drained {

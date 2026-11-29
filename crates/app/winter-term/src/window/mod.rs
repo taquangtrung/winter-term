@@ -283,6 +283,9 @@ pub(in crate::window) struct RuntimeState {
     /// When the last frame was drawn, so a hint that fell due is given the
     /// one frame that shows it rather than one every tick.
     pub(in crate::window) last_frame_at: Option<Instant>,
+    /// The program in each terminal's foreground, as the last frame drawn
+    /// while the Sessions view was shown found it.
+    pub(in crate::window) seen_programs: HashMap<TabId, Option<String>>,
     /// Children a reload's previous process image left behind that no tab
     /// took over (a put-aside workspace's shells, language servers, jobs):
     /// their reapers went with that image, so they are reaped here as they

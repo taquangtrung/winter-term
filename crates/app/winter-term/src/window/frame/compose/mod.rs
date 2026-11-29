@@ -1133,6 +1133,7 @@ impl App {
         self.sync_shown();
         self.mark_agents_seen();
         self.sync_panel_views();
+        self.follow_terminal_programs();
         self.take_agents_page_requests();
         // A dialog held back while another was up opens once that one has
         // been answered, which every answer repaints after.

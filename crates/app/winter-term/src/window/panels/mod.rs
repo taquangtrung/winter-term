@@ -10,6 +10,7 @@
 
 pub(in crate::window) mod views;
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::time::Instant;
 
@@ -455,6 +456,30 @@ impl App {
     pub(in crate::window) fn sync_live_views(&mut self) {
         self.sync_sessions_view();
         self.sync_agents_page();
+    }
+
+    /// Bring the Sessions view up to date when a terminal's foreground program
+    /// changed since the last frame, while the view is shown: a command
+    /// started or ended with no title or shell report to say so. What is read
+    /// is what the tab strip reads every frame, kept for a moment, so it costs
+    /// no extra look at the processes. Called once a frame.
+    pub(in crate::window) fn follow_terminal_programs(&mut self) {
+        let shown = self
+            .sidebar_view(SidebarKind::Sessions)
+            .and_then(|tab| self.view_mut(tab, |view: &mut SessionsView| view.is_shown()));
+        if shown != Some(true) {
+            self.runtime.seen_programs.clear();
+            return;
+        }
+        let programs: HashMap<TabId, Option<String>> = self
+            .open_tabs
+            .terminals()
+            .map(|(tab, terminal)| (*tab, terminal.title_facts().program))
+            .collect();
+        if programs != self.runtime.seen_programs {
+            self.runtime.seen_programs = programs;
+            self.sync_sessions_view();
+        }
     }
 
     /// Bring the Sessions view up to date, when it is in sight.
@@ -940,6 +965,32 @@ mod tests {
             app.layout().panel_of(focused),
             Some(Panel::Sidebar(Edge::Right)),
             "the keyboard in the sidebar shown"
+        );
+    }
+
+    #[test]
+    fn test_terminals_programs_are_followed_only_while_the_sessions_view_is_shown() {
+        let mut app = app_with_tabs(1);
+        let tab = app.layout().focused();
+        let terminal = winter_terminal::session::Terminal::with_command(
+            20,
+            4,
+            winter_pty::CommandBuilder::new("cat"),
+            winter_emulator::MAX_SCROLLBACK,
+        )
+        .expect("test pane spawn");
+        app.open_tabs.insert_terminal(tab, terminal);
+        app.follow_terminal_programs();
+        assert!(
+            app.runtime.seen_programs.is_empty(),
+            "nothing read with the view out of sight"
+        );
+        app.open_sidebar_view(SidebarKind::Sessions);
+        app.sync_shown();
+        app.follow_terminal_programs();
+        assert!(
+            app.runtime.seen_programs.contains_key(&tab),
+            "each terminal's program, once shown"
         );
     }
 
