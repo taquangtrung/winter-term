@@ -370,7 +370,10 @@ mod tests {
         assert_eq!(view.scroll, view.max_scroll(), "no further than the end");
         assert!(view.apply_motion(CursorMove::Top));
         assert_eq!(view.scroll, 0.0);
-        assert!(!view.apply_motion(CursorMove::Right), "a motion along a line is not a scroll");
+        assert!(
+            !view.apply_motion(CursorMove::Right),
+            "a motion along a line is not a scroll"
+        );
     }
 
     #[test]

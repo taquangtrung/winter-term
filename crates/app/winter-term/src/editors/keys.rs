@@ -1522,7 +1522,10 @@ mod tests {
                 ..press(KeyCode::Char(c))
             };
             let outcome = editor.on_key(&key);
-            assert!(matches!(outcome, EditorOutcome::Ignored), "C-{c} is the window's");
+            assert!(
+                matches!(outcome, EditorOutcome::Ignored),
+                "C-{c} is the window's"
+            );
             assert_eq!(editor.filter.text(), "tab", "C-{c} types nothing");
             assert_eq!(editor.focus, Focus::Filter, "C-{c} stays in the filter");
         }
