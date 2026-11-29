@@ -59,7 +59,7 @@ pub use popup::{
     CompletionItem, CompletionPopup, DropList, InfoCard, Popups, TokenInspectData, Toolbar,
 };
 pub use prompt::{
-    PickPlacement, PickQuestion, PickRequest, PromptMode, PromptReply, PromptRequest,
+    FolderRequest, PickPlacement, PickQuestion, PickRequest, PromptMode, PromptReply, PromptRequest,
 };
 pub use search::{
     JumpStep, JumpTarget, SearchHit, SearchReport, SearchRequest, SearchResult, TargetStyle,
@@ -150,6 +150,11 @@ pub enum EditorOutcome {
     /// than type. The answer comes back as a [`PromptReply`] under the same
     /// tag, so a question asked either way is answered in one place.
     Pick(PickRequest),
+    /// The editor asks the host to have the user choose a folder in the
+    /// file browser; the folder chosen comes back as a [`PromptReply`] under
+    /// the request's tag, its answer the folder's whole path, as an answer
+    /// typed would.
+    ChooseFolder(FolderRequest),
     /// The editor asks the host to run one of its own commands, named the way the
     /// command palette names it, and is done: it closes first, as the
     /// command list does once a command is picked.

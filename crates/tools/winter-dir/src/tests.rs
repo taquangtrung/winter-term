@@ -622,8 +622,8 @@ fn test_o_hands_the_entry_to_the_system_handler() {
     );
 }
 
-/// Answer whichever way the question was asked: a destination is offered
-/// as a list of the directories in reach, everything else as a prompt,
+/// Answer whichever way the question was asked: a destination for several
+/// entries is a folder chosen in the browser, everything else a prompt,
 /// and both are answered under the same tag; a confirmation is answered
 /// yes.
 fn answer(editor: &mut DirEditor, outcome: EditorOutcome, text: &str) {
@@ -635,6 +635,7 @@ fn answer(editor: &mut DirEditor, outcome: EditorOutcome, text: &str) {
     let tag = match outcome {
         EditorOutcome::Prompt(request) => request.tag,
         EditorOutcome::Pick(request) => request.tag,
+        EditorOutcome::ChooseFolder(request) => request.tag,
         other => panic!("expected a question, got {other:?}"),
     };
     let outcome = editor.on_prompt(PromptReply {
@@ -817,10 +818,9 @@ fn test_a_new_directory_joins_the_listing() {
 }
 
 #[test]
-fn test_marked_entries_are_transferred_into_a_directory_chosen_from_a_list() {
-    // The same picker the Git view chooses a branch with, over what a
-    // destination may be here: a directory of this listing, by name,
-    // since a transfer refuses anything reaching outside it.
+fn test_marked_entries_are_transferred_into_a_folder_chosen_in_the_browser() {
+    // The browser every path is chosen in, opened where the entries are,
+    // with no listing beside this one to start in instead.
     let tree = TempTree::new("destinations");
     tree.touch("a.txt");
     tree.touch("b.txt");
@@ -831,15 +831,15 @@ fn test_marked_entries_are_transferred_into_a_directory_chosen_from_a_list() {
     editor.on_key(&press(KeyCode::Char('m')));
     editor.on_key(&press(KeyCode::Char('m')));
 
-    let EditorOutcome::Pick(request) = editor.on_key(&press(KeyCode::Char('C'))) else {
-        panic!("expected a list of directories");
+    let EditorOutcome::ChooseFolder(request) = editor.on_key(&press(KeyCode::Char('C'))) else {
+        panic!("expected a folder to choose");
     };
-    assert_eq!(request.label, "Copy 2 entries into");
-    assert_eq!(request.items, ["nested"], "by name, not by path");
+    assert_eq!(request.title, "Copy 2 entries into");
+    assert_eq!(request.start, tree.0, "where the entries are");
 
-    // The choice lands as the answer to the same question.
+    // The folder chosen, its whole path, lands as the answer.
     let outcome = editor.on_prompt(PromptReply {
-        answer: Some("nested".to_string()),
+        answer: Some(nested.display().to_string()),
         tag: request.tag,
     });
     settle(&mut editor, outcome);
@@ -1753,25 +1753,6 @@ fn test_a_copy_offers_the_listing_beside_it_and_lands_there() {
         "copied into it under its own name"
     );
     assert!(tree.path("report.txt").exists());
-}
-
-#[test]
-fn test_a_folder_inside_an_expanded_one_is_not_offered_by_its_bare_name() {
-    // Offered as `inner`, it resolved against the root: a copy there went
-    // to `root/inner`, a directory it was not.
-    let tree = TempTree::new("transfer-nested");
-    let top = tree.dir("top");
-    fs::create_dir(top.join("inner")).expect("inner");
-    let mut editor = DirEditor::new(tree.0.clone());
-    editor.on_key(&press(KeyCode::Tab));
-    assert!(
-        editor
-            .rows
-            .iter()
-            .any(|row| row.entry.path == top.join("inner")),
-        "it is listed"
-    );
-    assert_eq!(editor.directory_names(), ["top"]);
 }
 
 #[test]

@@ -29,9 +29,8 @@ mod stream;
 mod symbols;
 pub(in crate::window) mod typed;
 
-#[cfg(feature = "wasm-extensions")]
-pub(in crate::window) use browser::Chooser;
 pub(in crate::window) use browser::{BrowserSource, create_file};
+pub(in crate::window) use browser::{Chooser, Choosing};
 pub(in crate::window) use extension::{ExtensionChoice, ExtensionSource, PickerLink};
 pub(in crate::window) use files::FileSource;
 pub(in crate::window) use listing::{Entry, Listing};

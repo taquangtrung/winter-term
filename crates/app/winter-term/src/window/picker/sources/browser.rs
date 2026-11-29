@@ -5,8 +5,11 @@
 //! on `./`, the directory being browsed. A query that names no entry is
 //! offered as a new file after the matches, made empty when chosen.
 //!
-//! A browser opened to choose (see [`Chooser`]) hands back the file chosen
-//! in place of opening it: `Enter` on a directory steps into it.
+//! A browser opened to choose (see [`Chooser`]) hands back what is chosen
+//! in place of opening it: `Enter` on a directory steps into it. One
+//! choosing a folder lists only folders, chooses the one it is in on `./`,
+//! and offers a name typed that is none of them as a new folder, made as it
+//! is chosen: the way every path is chosen in Winter.
 //!
 //! A remote place (a host over SSH, a container) is browsed the same way,
 //! by its path; its directories are read on a thread of their own, so a slow
@@ -54,6 +57,14 @@ const OPEN: ActionId = ActionId("open");
 const NEW_FILE_ROW: RowKey = RowKey(u64::MAX);
 const CREATE: ActionId = ActionId("create");
 const NEW_FILE_HINT: &str = "new file";
+
+/// The row a browser choosing a folder offers the query on as a new one,
+/// and what it says at its right.
+const NEW_FOLDER_ROW: RowKey = RowKey(u64::MAX - 1);
+const NEW_FOLDER_HINT: &str = "new folder";
+
+/// What `./` says at its right in a browser choosing a folder.
+const CHOOSE_HINT: &str = "choose";
 
 /// Said when a remote file cannot be made before `sudo` has its password.
 const NEEDS_PASSWORD: &str = "sudo needs its password before the file can be made";
@@ -115,12 +126,20 @@ pub(in crate::window) struct BrowserSource {
     select: Option<PathBuf>,
 }
 
-/// What a browser opened to choose a file does with the choice, and what it
-/// is headed by.
+/// What a browser opened to choose does with the choice, whether it
+/// chooses a file or a folder, and what it is headed by.
 pub(in crate::window) struct Chooser {
-    /// What choosing a file does.
-    pub(in crate::window) file: Choose,
+    /// What choosing does, with the path chosen.
+    pub(in crate::window) choose: Choose,
+    pub(in crate::window) kind: Choosing,
     pub(in crate::window) title: String,
+}
+
+/// What a browser opened to choose chooses.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::window) enum Choosing {
+    File,
+    Folder,
 }
 
 /// What a choice becomes.
@@ -168,12 +187,29 @@ impl BrowserSource {
     }
 
     /// The browser at `dir`, opened to choose as `chooser` says.
-    #[cfg(feature = "wasm-extensions")]
     pub(in crate::window) fn choosing(dir: PathBuf, chooser: Chooser) -> Self {
         Self {
             chooser: Some(chooser),
             ..Self::new(dir)
         }
+    }
+
+    /// Whether it was opened to choose a folder.
+    fn chooses_folder(&self) -> bool {
+        self.chooser
+            .as_ref()
+            .is_some_and(|chooser| chooser.kind == Choosing::Folder)
+    }
+
+    /// The new folder `query` names, against the directory shown, made
+    /// only here: `None` for no name, a path, or a name an entry has.
+    fn new_folder_path(&self, query: &str) -> Option<PathBuf> {
+        let name = query.trim();
+        if name.is_empty() || name.contains(std::path::is_separator) {
+            return None;
+        }
+        let path = join(&self.dir, name);
+        (remote::parse(&path).is_none() && !path.exists()).then_some(path)
     }
 
     fn item(&self, row: RowKey) -> Option<DirItem> {
@@ -259,15 +295,16 @@ impl Source<WindowOutcome, Preview> for BrowserSource {
         let (send, batches) = mpsc::channel();
         let (dir, kept) = (self.dir.clone(), Arc::clone(&self.items));
         let select = self.select.take();
+        let folders = self.chooses_folder();
         let spawned = thread::Builder::new()
             .name(THREAD_NAME.to_string())
             .spawn(move || {
-                let batch = match listing(&dir) {
+                let batch = match listing(&dir, folders) {
                     Some(items) => {
                         let rows = items
                             .iter()
                             .zip(0..)
-                            .map(|(item, at)| item_row(RowKey(at), item));
+                            .map(|(item, at)| item_row(RowKey(at), item, folders));
                         let rows = rows.collect();
                         let start = select
                             .and_then(|place| items.iter().position(|item| item.path == place))
@@ -296,6 +333,19 @@ impl Source<WindowOutcome, Preview> for BrowserSource {
     }
 
     fn query_row(&self, query: &str) -> Option<Row> {
+        if self.chooses_folder() {
+            let name = self
+                .new_folder_path(query)?
+                .file_name()?
+                .to_string_lossy()
+                .into_owned();
+            let icon = IconKind::Dir {
+                expanded: false,
+                name,
+            };
+            let row = Row::new(NEW_FOLDER_ROW, query.trim()).with_icon_kind(icon);
+            return Some(row.with_hint(NEW_FOLDER_HINT));
+        }
         if self.chooser.is_some() {
             return None;
         }
@@ -309,10 +359,11 @@ impl Source<WindowOutcome, Preview> for BrowserSource {
     }
 
     fn actions(&self, row: RowKey) -> Vec<Action> {
-        let (id, title) = match (row == NEW_FILE_ROW, &self.chooser) {
-            (true, _) => (CREATE, "Create File"),
-            (false, Some(_)) => (OPEN, "Choose"),
-            (false, None) => (OPEN, "Open"),
+        let (id, title) = match (row, &self.chooser) {
+            (NEW_FILE_ROW, _) => (CREATE, "Create File"),
+            (NEW_FOLDER_ROW, _) => (CREATE, "Create Folder"),
+            (_, Some(_)) => (OPEN, "Choose"),
+            (_, None) => (OPEN, "Open"),
         };
         vec![Action {
             button: None,
@@ -325,9 +376,22 @@ impl Source<WindowOutcome, Preview> for BrowserSource {
         if row == NEW_FILE_ROW {
             return Some(WindowOutcome::CreateFile(self.new_file_path(query)?));
         }
+        if let Some(chooser) = &self.chooser
+            && row == NEW_FOLDER_ROW
+        {
+            let made = self.new_folder_path(query)?;
+            fs::create_dir_all(&made).ok()?;
+            return Some((chooser.choose)(made));
+        }
         let item = self.item(row)?;
         if let Some(chooser) = &self.chooser {
-            return (!item.is_dir).then(|| (chooser.file)(item.path));
+            // A folder is chosen on `./`, where the browser is; the rest are
+            // somewhere to go, stepped into by the key.
+            let chosen = match chooser.kind {
+                Choosing::File => !item.is_dir,
+                Choosing::Folder => item.label == CURRENT_LABEL,
+            };
+            return chosen.then(|| (chooser.choose)(item.path));
         }
         match item.is_dir {
             true => Some(WindowOutcome::OpenDir(item.path)),
@@ -407,8 +471,9 @@ pub(in crate::window) fn create_file(path: &Path) -> io::Result<()> {
 /// a list of hosts or containers), `../` where there is a parent to reach,
 /// then directories, then files, each by name, with the hidden ones after
 /// the rest of their kind. `None` when it cannot be read.
-fn listing(dir: &Path) -> Option<Vec<DirItem>> {
+fn listing(dir: &Path, folders: bool) -> Option<Vec<DirItem>> {
     let mut items = read_dir(dir)?;
+    items.retain(|item| item.is_dir || !folders);
     items.sort_by_key(|item| {
         (
             !item.is_dir,
@@ -437,7 +502,7 @@ fn listing(dir: &Path) -> Option<Vec<DirItem>> {
 
 /// An entry's row: its name, a directory's ended with `/`, with its icon;
 /// `./` and `../` say where they lead.
-fn item_row(key: RowKey, item: &DirItem) -> Row {
+fn item_row(key: RowKey, item: &DirItem, choosing_folder: bool) -> Row {
     // `./` stands for where the browser is, not for a folder of its own
     // name, so it takes the plain folder icon.
     let name = match item.label.as_str() {
@@ -457,6 +522,7 @@ fn item_row(key: RowKey, item: &DirItem) -> Row {
     };
     let row = Row::new(key, item.label.clone()).with_icon_kind(icon);
     match item.label.as_str() {
+        CURRENT_LABEL if choosing_folder => row.with_hint(CHOOSE_HINT),
         CURRENT_LABEL => row.with_hint(CURRENT_HINT),
         PARENT_LABEL => row.with_hint(PARENT_HINT),
         _ => row,
@@ -582,7 +648,7 @@ mod tests {
     #[test]
     fn test_a_listing_leads_here_and_up_then_directories_then_files_hidden_last() {
         let root = tree();
-        let labels: Vec<String> = listing(&root)
+        let labels: Vec<String> = listing(&root, false)
             .expect("readable")
             .into_iter()
             .map(|item| item.label)
@@ -593,8 +659,8 @@ mod tests {
     #[test]
     fn test_the_dot_row_takes_the_plain_folder_icon_and_others_their_own() {
         let root = tree();
-        let items = listing(&root).unwrap();
-        let icon = |at: usize| item_row(RowKey(at as u64), &items[at]).icon;
+        let items = listing(&root, false).unwrap();
+        let icon = |at: usize| item_row(RowKey(at as u64), &items[at], false).icon;
         let plain = IconKind::Dir {
             expanded: false,
             name: String::new(),
@@ -615,7 +681,7 @@ mod tests {
     fn test_enter_on_dot_opens_the_browsed_directory_and_tab_stays() {
         let root = tree();
         let mut browser = BrowserSource::new(root.clone());
-        *browser.items.lock().unwrap() = listing(&root).unwrap();
+        *browser.items.lock().unwrap() = listing(&root, false).unwrap();
         let here = RowKey(0);
         assert_eq!(
             browser.key(&misty_key(&Key::plain(KeyCode::Enter)), Some(here), ""),
@@ -638,7 +704,7 @@ mod tests {
     fn test_tab_steps_into_a_directory_and_left_steps_out() {
         let root = tree();
         let mut browser = BrowserSource::new(root.clone());
-        *browser.items.lock().unwrap() = listing(&root).unwrap();
+        *browser.items.lock().unwrap() = listing(&root, false).unwrap();
         let src = RowKey(2);
         assert_eq!(
             browser.key(&misty_key(&Key::plain(KeyCode::Tab)), Some(src), ""),
@@ -675,7 +741,7 @@ mod tests {
     fn test_a_query_naming_no_entry_is_offered_as_a_new_file() {
         let root = tree();
         let mut browser = BrowserSource::new(root.clone());
-        *browser.items.lock().unwrap() = listing(&root).unwrap();
+        *browser.items.lock().unwrap() = listing(&root, false).unwrap();
         let offered = |query: &str| browser.query_row(query).map(|row| row.label);
         assert_eq!(offered("a.r").as_deref(), Some("a.r"), "a part of a name");
         assert_eq!(offered("a.rs"), None, "a file's whole name");
@@ -702,16 +768,53 @@ mod tests {
         fs::remove_dir_all(root).expect("cleaned");
     }
 
+    #[test]
+    fn test_a_browser_choosing_a_folder_lists_folders_and_chooses_here_or_a_new_one() {
+        let root = std::env::temp_dir().join(format!("winter-folders-{}", std::process::id()));
+        fs::create_dir_all(root.join("src")).expect("temp tree");
+        fs::write(root.join("a.rs"), "").expect("temp file");
+        let chooser = Chooser {
+            choose: Box::new(WindowOutcome::OpenDir),
+            kind: Choosing::Folder,
+            title: "Where".to_string(),
+        };
+        let mut browser = BrowserSource::choosing(root.clone(), chooser);
+        let items = listing(&root, true).expect("readable");
+        let labels: Vec<&str> = items.iter().map(|item| item.label.as_str()).collect();
+        assert_eq!(labels, ["./", "../", "src/"], "folders only");
+        *browser.items.lock().unwrap() = items;
+        let (here, src) = (RowKey(0), RowKey(2));
+        assert_eq!(
+            browser.run(OPEN, here, ""),
+            Some(WindowOutcome::OpenDir(root.clone()))
+        );
+        assert_eq!(
+            browser.run(OPEN, src, ""),
+            None,
+            "another folder is stepped into"
+        );
+        assert!(browser.query_row("src").is_none(), "a folder there already");
+        let offered = browser.query_row("notes").expect("a new folder offered");
+        assert_eq!(offered.key, NEW_FOLDER_ROW);
+        assert_eq!(
+            browser.run(CREATE, NEW_FOLDER_ROW, "notes"),
+            Some(WindowOutcome::OpenDir(root.join("notes")))
+        );
+        assert!(root.join("notes").is_dir(), "made as it is chosen");
+        fs::remove_dir_all(root).expect("cleaned");
+    }
+
     #[cfg(feature = "wasm-extensions")]
     #[test]
     fn test_a_browser_choosing_hands_back_its_choice_and_steps_into_directories() {
         let root = tree();
         let chooser = Chooser {
-            file: Box::new(WindowOutcome::OpenDir),
+            choose: Box::new(WindowOutcome::OpenDir),
+            kind: Choosing::File,
             title: "Choose".to_string(),
         };
         let mut browser = BrowserSource::choosing(root.clone(), chooser);
-        *browser.items.lock().unwrap() = listing(&root).unwrap();
+        *browser.items.lock().unwrap() = listing(&root, false).unwrap();
         let (here, src, file) = (RowKey(0), RowKey(2), RowKey(4));
         assert_eq!(
             browser.run(OPEN, file, ""),

@@ -4,10 +4,11 @@
 //! the extension whenever the setting names a folder, as the window starts
 //! and after the setting changes.
 //!
-//! The question offers a folder of the extension's own under Winter's data
-//! directory, typed in already, so `Enter` alone keeps it. A folder inside
-//! the configuration directory is refused: an extension able to write
-//! there could rewrite the user's settings and keys.
+//! The question is the file browser, choosing a folder: it opens in Winter's
+//! data directory with the extension's id typed in, so `Enter` alone makes
+//! and keeps a folder of the extension's own there. A folder inside the
+//! configuration directory is refused: an extension able to write there
+//! could rewrite the user's settings and keys.
 
 use std::path::{Path, PathBuf};
 
@@ -19,17 +20,7 @@ use winter_model::settings_page::Scope;
 use super::App;
 use super::notice::{FileFailure, WindowNotice};
 use super::picker::WindowOutcome;
-use super::picker::sources::Typed;
-
-// ========================================================================
-// Constants
-// ========================================================================
-
-/// The picker asking for an extension's folder.
-const FOLDER_PICKER: &str = "extension_folder";
-
-/// What the picker's empty line says.
-const FOLDER_PLACEHOLDER: &str = "A folder";
+use super::picker::sources::{BrowserSource, Chooser, Choosing};
 
 // ========================================================================
 // Data Structures
@@ -64,14 +55,21 @@ impl App {
             return false;
         }
         self.host.extensions.asking = Some(FolderQuestion { command, focused });
-        let typed = Typed::new(FOLDER_PICKER, folder.ask.clone(), |typed| {
-            Some(WindowOutcome::ExtensionFolder(typed.to_string()))
-        })
-        .placeholder(FOLDER_PLACEHOLDER);
-        let offered = default_folder(extension)
-            .map(|dir| abbreviate_home(&dir))
-            .unwrap_or_default();
-        self.open_typed(typed, &offered);
+        // Winter's own data directory is made to open in, so the
+        // extension's folder is one `Enter` away; it is Winter's to make.
+        let start = crate::config::data_dir()
+            .filter(|dir| std::fs::create_dir_all(dir).is_ok())
+            .or_else(winter_base::paths::home_dir)
+            .unwrap_or_else(|| PathBuf::from("/"));
+        let chooser = Chooser {
+            choose: Box::new(|path| WindowOutcome::ExtensionFolder(path.display().to_string())),
+            kind: Choosing::Folder,
+            title: folder.ask.clone(),
+        };
+        self.open_picker(Box::new(BrowserSource::choosing(start, chooser)));
+        if let Some(picker) = self.parts.picker_mut() {
+            picker.paste(extension, std::time::Instant::now());
+        }
         true
     }
 
@@ -196,7 +194,8 @@ mod tests {
 
         assert_eq!(
             app.parts.picker().map(|picker| picker.id()),
-            Some(FOLDER_PICKER)
+            Some("browser"),
+            "the file browser, choosing a folder"
         );
         assert_ne!(app.parts.notice_text(), Some(NOTED), "waits for the folder");
 

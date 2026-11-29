@@ -1,4 +1,7 @@
-//! The questions an editor asks: a line typed in, or a pick from a list.
+//! The questions an editor asks: a line typed in, a pick from a list, or a
+//! folder chosen in the file browser.
+
+use std::path::PathBuf;
 
 use crate::paint::IconKind;
 
@@ -43,6 +46,19 @@ pub enum PickPlacement {
     Cursor,
     /// Anchored at the bottom of the editor pane so the editor content above is visible.
     EditorBottom,
+}
+
+/// A folder an editor asks the user to choose in the file browser: where the
+/// browser starts, what it is headed by, and the tag the folder chosen comes
+/// back under, as a [`PromptReply`] whose answer is its whole path.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FolderRequest {
+    /// The folder the browser opens in.
+    pub start: PathBuf,
+    /// Which question this answers, so the editor knows what came back.
+    pub tag: &'static str,
+    /// What the browser is headed by: what the folder is for.
+    pub title: String,
 }
 
 /// A question an editor answers from a list rather than from typing, held while

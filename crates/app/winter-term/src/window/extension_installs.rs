@@ -16,7 +16,7 @@ use crate::extensions::manage::{self, Places, Review};
 use super::App;
 use super::editor::EditorKind;
 use super::picker::WindowOutcome;
-use super::picker::sources::{BrowserSource, Chooser, Entry, Listing};
+use super::picker::sources::{BrowserSource, Chooser, Choosing, Entry, Listing};
 use crate::window::notice::WindowNotice;
 
 // ========================================================================
@@ -52,7 +52,8 @@ impl App {
     /// Open the file browser to choose a component to install.
     pub(in crate::window) fn open_extension_installer(&mut self) {
         let chooser = Chooser {
-            file: Box::new(|path| request(ExtensionRequest::Review(path))),
+            choose: Box::new(|path| request(ExtensionRequest::Review(path))),
+            kind: Choosing::File,
             title: INSTALL_TITLE.to_string(),
         };
         let source = BrowserSource::choosing(expand_home(INSTALL_FROM), chooser);

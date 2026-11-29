@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use winter_model::editor::{EditorOutcome, FileOps, JobRequest, OpenTarget, PickQuestion};
+use winter_model::editor::{EditorOutcome, FileOps, FolderRequest, JobRequest, OpenTarget};
 
 use super::notice::{DirConfirmation, DirNotice, Entries, PartFailure};
 use super::{
@@ -108,9 +108,10 @@ impl DirEditor {
         };
         let count = targets.len();
         self.pending_targets = Some(targets);
-        // One entry is transferred under a new name, which is nothing to
-        // list; several go into a directory, which is. Either way a listing
-        // open beside this one is where it most likely goes, so it is first.
+        // One entry is transferred under a new name, which is typed; several
+        // go into a folder, chosen in the file browser. Either way a listing
+        // open beside this one is where it most likely goes, so it starts
+        // there.
         if count == 1 {
             let initial = self
                 .neighbors
@@ -119,33 +120,15 @@ impl DirEditor {
                 .unwrap_or_default();
             return self.ask(tag, format!("{verb} {} to: ", name_of(&first)), initial);
         }
-        let label = format!("{verb} {count} entries into");
-        let mut choices: Vec<String> = self
-            .neighbors
-            .iter()
-            .map(|dir| dir.display().to_string())
-            .collect();
-        choices.extend(self.directory_names());
-        let question = PickQuestion::new(tag, &label).with_placeholder("Directory");
-        match question.over(choices) {
-            Some(request) => EditorOutcome::Pick(request),
-            None => self.ask(tag, format!("{label}: "), String::new()),
-        }
-    }
-
-    /// The directories directly in this one, by name. Names rather than
-    /// paths because that is all a destination may be: a transfer resolves
-    /// its answer against this directory and refuses anything that reaches
-    /// outside it (see [`ops::resolve_name`]). A directory under an expanded
-    /// one is left out: offered by its bare name, it resolved to a directory
-    /// of that name here instead, or to none.
-    pub(super) fn directory_names(&self) -> Vec<String> {
-        self.entries()
-            .filter(|row| {
-                row.entry.is_dir() && row.entry.path.parent() == Some(self.root.as_path())
-            })
-            .map(|row| name_of(&row.entry.path))
-            .collect()
+        EditorOutcome::ChooseFolder(FolderRequest {
+            start: self
+                .neighbors
+                .first()
+                .cloned()
+                .unwrap_or_else(|| self.root.clone()),
+            tag,
+            title: format!("{verb} {count} entries into"),
+        })
     }
 
     /// Carry out the answer to a question, and report what happened.

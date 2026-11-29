@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use misty::picker::{Resume, Row, RowKey};
-use winter_model::editor::{EditorOutcome, EditorRequest, FileEdit, PromptMode};
+use winter_model::editor::{EditorOutcome, EditorRequest, FileEdit, PickPlacement, PromptMode};
 use winter_model::input::{Key, KeyCode, Mods};
 use winter_model::layout::TabId;
 use winter_model::modal::EditMode;
@@ -15,7 +15,7 @@ use crate::window::App;
 use crate::window::input::overlay::Overlay;
 use crate::window::picker::WindowOutcome;
 use crate::window::picker::sources::IconRow;
-use crate::window::picker::sources::{Entry, Listing};
+use crate::window::picker::sources::{BrowserSource, Chooser, Choosing, Entry, Listing};
 use crate::window::runtime::jobs::STOP_TASKS_KEY;
 
 use super::EditorKind;
@@ -493,6 +493,26 @@ impl App {
                     tag: request.tag,
                 };
                 self.open_picker_answering(Box::new(listing), Some(pick));
+                true
+            }
+            EditorOutcome::ChooseFolder(request) => {
+                // The browser every path is chosen in, its choice the
+                // editor's answer, as a pick's is.
+                let chooser = Chooser {
+                    choose: Box::new(|path| {
+                        WindowOutcome::AnswerEditor(path.display().to_string())
+                    }),
+                    kind: Choosing::Folder,
+                    title: request.title,
+                };
+                let pick = ActivePick {
+                    origin: self.take_transient_card(tab_id),
+                    placement: PickPlacement::Centered,
+                    tab: tab_id,
+                    tag: request.tag,
+                };
+                let browser = BrowserSource::choosing(request.start, chooser);
+                self.open_picker_answering(Box::new(browser), Some(pick));
                 true
             }
             EditorOutcome::RunAction(action) => {
