@@ -15,6 +15,7 @@
 #![deny(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod agent_hooks;
 pub mod config;
 pub mod control;
 pub mod diagnose;

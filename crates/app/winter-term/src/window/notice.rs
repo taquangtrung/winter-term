@@ -99,6 +99,10 @@ pub(in crate::window) enum WindowNotice {
     GatherFailed(String),
     /// Reading the window's threads has begun.
     Gathering,
+    /// Winter's hooks were added to the agents' settings, as said.
+    HooksInstalled(String),
+    /// Winter's hooks could not be added to an agent's settings, with why.
+    HooksNotInstalled(String),
     /// Installing an extension failed, with why.
     InstallFailed(String),
     /// An extension was installed, by its id.
@@ -467,6 +471,8 @@ impl From<WindowNotice> for Notice {
                 Notice::error(format!("could not start reading the threads: {error}"))
             }
             Gathering => Notice::info("reading the window's threads: it pauses for a few seconds"),
+            HooksInstalled(said) => Notice::info(said),
+            HooksNotInstalled(why) => Notice::error(format!("hooks not installed: {why}")),
             InstallFailed(why) => Notice::error(why),
             Installed(id) => Notice::info(format!(
                 "installed {id}: restart Winter for it to take effect"

@@ -12,6 +12,7 @@ Winter runs AI coding agents (Claude Code, Codex, Gemini, or any other command-l
 | `Agent: Discard` | Remove the agent and its work |
 | `Agent: Stop` | End the agent, keeping its folder to open again |
 | `Agent: Stop All` | End every agent, keeping their folders |
+| `Agent: Install Hooks` | Let Claude Code and Codex say how they stand ([below](#seeing-how-an-agent-stands)) |
 | `Agent: Manage` | Move an agent you started by hand onto a branch of its own |
 | `Sidebar: Sessions` | Keep the project's agents and open terminals in view, with how each stands |
 
@@ -61,7 +62,7 @@ An agent starts waiting out of sight when its tab is behind another tab, buried,
 
 Without hooks, Winter tells from the agent's terminal: a spinner in its title or on its screen, as Claude Code, Antigravity, and pi draw while they work, means working, and anything else waiting. An agent that shows neither reads as waiting all the time.
 
-The agent says how it stands best itself, through its hooks, which run `winter agent report working`, `waiting`, or `stopped`. Add them once, for every agent you run in Winter's terminals. For Claude Code, in `~/.claude/settings.json`:
+The agent says how it stands best itself, through its hooks, which run `winter agent report working`, `waiting`, or `stopped`. Run `Agent: Install Hooks`, or `winter agent install-hooks` in a terminal, once: it adds them to Claude Code's and Codex's settings, for those you have run, and keeps the hooks you have there. Restart an agent already running for it to take them up. To add them by hand instead, for Claude Code, in `~/.claude/settings.json`:
 
 ```json
 {

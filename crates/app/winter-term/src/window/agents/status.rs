@@ -18,7 +18,8 @@ use winter_model::layout::TabId;
 use winter_model::path::abbreviate_home;
 
 use super::super::App;
-use super::super::panels::views::sessions::{Detected, Standing};
+use super::super::notice::WindowNotice;
+use super::super::panels::views::sessions::{Background, Detected, Standing};
 use super::record;
 use crate::config::AgentKind;
 use crate::control::{AgentReport, AgentState};
@@ -101,6 +102,20 @@ impl App {
     pub(in crate::window) fn take_hook_state(&mut self, tab: TabId, state: AgentState) {
         self.tabs.agents.reporting.insert(tab);
         self.set_agent_state(tab, state);
+    }
+
+    /// `Agent: Install Hooks`: add Winter's hooks to the settings of the
+    /// agents run here, as `winter agent install-hooks` does, saying what
+    /// was done. A Claude Code already running hears of them once
+    /// restarted.
+    pub(in crate::window) fn install_agent_hooks(&mut self) {
+        let installed = winter_base::paths::home_dir()
+            .ok_or_else(|| "no home directory to find the agents' settings in".to_string())
+            .and_then(|home| crate::agent_hooks::install(&home));
+        self.notify(match installed {
+            Ok(installed) => WindowNotice::HooksInstalled(installed.to_string()),
+            Err(why) => WindowNotice::HooksNotInstalled(why),
+        });
     }
 
     /// What `tab`'s new `title` says of the agent in it, where its hooks do

@@ -704,6 +704,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("agent_manage", "Agent: Manage", |app, _| {
         app.manage_focused_agent()
     }),
+    window("agent_install_hooks", "Agent: Install Hooks", |app, _| {
+        app.install_agent_hooks()
+    }),
     window("new_terminal", "Tab: New Terminal", |app, _| app.new_tab()),
     window("reopen_closed_tab", "Tab: Reopen Closed", |app, _| {
         app.reopen_closed_tab()

@@ -130,6 +130,8 @@ USAGE:
                                   one
     winter agent report <state>   Say how the agent this runs under stands
                                   (working, waiting, stopped), from its hook
+    winter agent install-hooks    Add those hooks to Claude Code's and
+                                  Codex's settings
     winter --profile              Open a window with profiling on: slow
                                   moments and freezes recorded, warnings
                                   kept in winter.log
@@ -262,6 +264,9 @@ fn run_agent(args: &[String]) -> ExitCode {
     use winter_app::control::{AgentReport, AgentState};
 
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    if words == ["install-hooks"] {
+        return install_agent_hooks();
+    }
     // What follows the state is left alone: Codex hands its `notify` program
     // the turn's details as one more argument.
     let state = match words.as_slice() {
@@ -269,7 +274,10 @@ fn run_agent(args: &[String]) -> ExitCode {
         ["report", "waiting", ..] => AgentState::Waiting,
         ["report", "stopped", ..] => AgentState::Stopped,
         _ => {
-            eprintln!("winter: usage: winter agent report working|waiting|stopped");
+            eprintln!(
+                "winter: usage: winter agent report working|waiting|stopped, or winter agent \
+                 install-hooks"
+            );
             return ExitCode::from(USAGE_ERROR);
         }
     };
@@ -292,6 +300,25 @@ fn run_agent(args: &[String]) -> ExitCode {
     };
     let _ = winter_app::control::report_agent(&path, report);
     ExitCode::SUCCESS
+}
+
+/// `winter agent install-hooks`: add Winter's hooks to the settings of the
+/// agents run here, saying what was done.
+fn install_agent_hooks() -> ExitCode {
+    let Some(home) = winter_base::paths::home_dir() else {
+        eprintln!("winter: no home directory to find the agents' settings in");
+        return ExitCode::FAILURE;
+    };
+    match winter_app::agent_hooks::install(&home) {
+        Ok(installed) => {
+            println!("{installed}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("winter: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// Ask the running window about itself, as `args` say: its stacks printed,
