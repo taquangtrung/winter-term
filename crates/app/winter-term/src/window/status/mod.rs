@@ -26,7 +26,6 @@ use winter_model::editor::EditorStatus;
 use winter_model::layout::TabId;
 use winter_model::modal::EditMode;
 use winter_model::mode::Mode;
-use winter_model::paint::IconKind;
 use winter_terminal::session::Host;
 
 use crate::control::AgentState;
@@ -47,13 +46,17 @@ const CONTAINER_HOST_ICON: char = '\u{f0868}';
 /// The icon drawn before the project's name: the project symbol icon.
 const PROJECT_ICON: &str = "symbols/project";
 
-/// The agents segment's icon, what it calls an agent of no kind it knows,
-/// and its words.
-const AGENTS_ICON: &str = "symbols/hubot";
+/// The agents segment's icon while one waits for the user and while they
+/// only work, as the Sessions view draws them: a state, never a brand, so
+/// it is not taken for a quota's. Then what it calls an agent of no kind
+/// it knows, and its words.
+const AGENTS_WAITING_ICON: &str = "symbols/bell-dot";
+const AGENTS_WORKING_ICON: &str = "symbols/sync";
 const UNKNOWN_AGENT: &str = "agent";
 const WORKING: &str = "working";
 const WAITING: &str = "waiting";
 const AGENTS_CLICK_NOTE: &str = "Click to show them in Sidebar: Sessions";
+const COUNTS_SEPARATOR: &str = " \u{00b7} ";
 
 /// What stands before the branch: the codicon `git-branch`.
 pub(in crate::window) const BRANCH_GLYPH: char = '\u{ea68}';
@@ -441,20 +444,20 @@ impl App {
 // ========================================================================
 
 impl AgentSummary {
-    /// Each kind of agent with what its part of the segment says: how many
-    /// of it work and how many wait, a count of none left out (`2 working,
-    /// 1 waiting`). Empty while no agent runs.
+    /// How many work and how many wait, across every kind, a count of none
+    /// left out: `2 working · 1 waiting`.
+    fn counts(&self) -> String {
+        said_counts(self.working, self.waiting, COUNTS_SEPARATOR)
+    }
+
+    /// Each kind of agent with how many of it work and how many wait, for
+    /// the tooltip, a count of none left out (`2 working, 1 waiting`). Empty
+    /// while no agent runs.
     fn kinds(&self) -> Vec<(&str, String)> {
         self.by_kind
             .iter()
             .map(|(kind, (working, waiting))| {
-                let counts = [(*working, WORKING), (*waiting, WAITING)]
-                    .into_iter()
-                    .filter(|(count, _)| *count > 0)
-                    .map(|(count, words)| format!("{count} {words}"))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                (kind.as_str(), counts)
+                (kind.as_str(), said_counts(*working, *waiting, ", "))
             })
             .collect()
     }
@@ -474,6 +477,17 @@ impl AgentSummary {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// `working` and `waiting` in words, joined by `separator`, a count of none
+/// left out.
+fn said_counts(working: usize, waiting: usize, separator: &str) -> String {
+    [(working, WORKING), (waiting, WAITING)]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, words)| format!("{count} {words}"))
+        .collect::<Vec<_>>()
+        .join(separator)
+}
 
 /// The symbol and display name for `(mode, editor_mode)`.
 pub(in crate::window) fn mode_label_and_name(
@@ -605,28 +619,21 @@ fn editor_segments(sources: &SegmentSources) -> Vec<StatusSegment> {
         .collect()
 }
 
-/// The agents segment: a part for each kind of agent, its own icon (or an
-/// agent's, for a kind with none bundled) then how many of it work and
-/// wait; nothing while no agent runs.
+/// The agents segment: one part, its icon the state that matters most (one
+/// waits for the user, else they work), then how many work and how many
+/// wait, across every kind; each kind is named on hover. Nothing while no
+/// agent runs.
 fn agents_segment(sources: &SegmentSources) -> Vec<StatusSegment> {
-    sources
-        .agents
-        .kinds()
-        .into_iter()
-        .map(|(kind, counts)| {
-            let icon = match crate::icons::has_program_icon(kind) {
-                true => crate::icons::name_for(&IconKind::Program {
-                    name: kind.to_string(),
-                }),
-                false => None,
-            };
-            let icon = icon.as_deref().unwrap_or(AGENTS_ICON);
-            with_icon(
-                StatusSegment::new(segment_text(&counts)),
-                crate::icons::named_svg(icon),
-            )
-        })
-        .collect()
+    let summary = &sources.agents;
+    let icon = match (summary.waiting, summary.working) {
+        (0, 0) => return Vec::new(),
+        (0, _) => AGENTS_WORKING_ICON,
+        _ => AGENTS_WAITING_ICON,
+    };
+    vec![with_icon(
+        StatusSegment::new(segment_text(&summary.counts())),
+        crate::icons::named_svg(icon),
+    )]
 }
 
 /// What the extension segment `id` was last told to show, if anything:
@@ -773,6 +780,34 @@ fn resolve_git_branch(dot_git: &Path, repo_root: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_the_agents_segment_is_one_part_iconed_by_state_never_by_brand() {
+        let segment = |working: usize, waiting: usize| {
+            let sources = SegmentSources {
+                agents: AgentSummary {
+                    by_kind: BTreeMap::from([("claude".to_string(), (working, waiting))]),
+                    waiting,
+                    working,
+                },
+                editor: None,
+                extension_icons: &HashMap::new(),
+                extensions: &HashMap::new(),
+            };
+            agents_segment(&sources)
+        };
+        assert!(segment(0, 0).is_empty(), "no agent runs: no segment");
+        let working = segment(2, 0);
+        assert_eq!(working.len(), 1, "one part for every kind");
+        assert_eq!(*working[0].text(), segment_text("2 working"));
+        assert_eq!(
+            *segment(2, 1)[0].text(),
+            segment_text("2 working \u{00b7} 1 waiting")
+        );
+        for icon in [AGENTS_WORKING_ICON, AGENTS_WAITING_ICON] {
+            assert!(crate::icons::named_svg(icon).is_some(), "{icon} is bundled");
+        }
+    }
 
     #[test]
     fn test_the_agents_segment_counts_each_kind_and_names_them_on_hover() {
