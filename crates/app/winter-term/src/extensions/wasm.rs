@@ -130,16 +130,11 @@ pub(super) fn with_installed(
     let mut folders = Vec::new();
     let mut problems = Vec::new();
     let mut unavailable = Vec::new();
-    let (installed, mut refused) = user_installed();
+    let (mut installed, mut refused) = user_installed();
     problems.append(&mut refused);
     let bundled: Vec<ToLoad> = bundled_dirs()
         .iter()
         .flat_map(|dir| installed_components(dir))
-        .filter(|path| {
-            !installed
-                .iter()
-                .any(|own| Some(own.id.as_str()) == id_of(path))
-        })
         .filter_map(|path| match bundled(&path) {
             Ok(to_load) => Some(to_load),
             Err(why) => {
@@ -151,7 +146,23 @@ pub(super) fn with_installed(
             }
         })
         .collect();
-    let mut components: Vec<ToLoad> = installed.into_iter().chain(bundled).collect();
+    // An id is one extension's: one installed under the id or namespace of
+    // one Winter ships is refused, not run in its place.
+    installed.retain(|own| {
+        let shipped = bundled
+            .iter()
+            .find(|ship| ship.id == own.id || ship.package.namespace == own.package.namespace);
+        if let Some(ship) = shipped {
+            problems.push(format!(
+                "the extension {} was not loaded: Winter ships {}, and two extensions cannot \
+                 share an id or a namespace",
+                own.id, ship.id
+            ));
+            unavailable.extend(own.package.titles.keys().cloned());
+        }
+        shipped.is_none()
+    });
+    let mut components: Vec<ToLoad> = bundled.into_iter().chain(installed).collect();
     let found: Vec<String> = components
         .iter()
         .map(|component| component.id.clone())
@@ -355,6 +366,27 @@ fn load(
 }
 
 /// The extension among `loaded` whose namespace is `namespace`, by id.
+/// The extension Winter ships, compiled in or as a file beside it, whose id
+/// is `id` or whose namespace is `namespace`.
+pub(super) fn shipped_owner(
+    compiled: &[Box<dyn Extension>],
+    id: &str,
+    namespace: &str,
+) -> Option<String> {
+    let compiled = compiled
+        .iter()
+        .find(|ship| ship.id() == id || ship.namespace() == namespace)
+        .map(|ship| ship.id().to_string());
+    compiled.or_else(|| {
+        bundled_dirs()
+            .iter()
+            .flat_map(|dir| installed_components(dir))
+            .filter_map(|path| bundled(&path).ok())
+            .find(|ship| ship.id == id || ship.package.namespace == namespace)
+            .map(|ship| ship.id)
+    })
+}
+
 pub(super) fn namespace_owner(
     loaded: &[Box<dyn Extension>],
     namespace: &str,
@@ -388,9 +420,16 @@ mod tests {
         );
         assert_eq!(namespace_owner(&loaded, "notes"), None);
         assert_eq!(
-            crate::extensions::compiled_namespace_owner("probe"),
-            Some("probe")
+            crate::extensions::shipped_owner("notes", "probe").as_deref(),
+            Some("probe"),
+            "by its namespace"
         );
+        assert_eq!(
+            crate::extensions::shipped_owner("probe", "notes").as_deref(),
+            Some("probe"),
+            "by its id"
+        );
+        assert_eq!(crate::extensions::shipped_owner("notes", "notes"), None);
     }
 
     #[test]

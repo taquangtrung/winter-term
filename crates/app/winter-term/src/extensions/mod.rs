@@ -137,10 +137,11 @@ pub(crate) fn compiled_ids() -> Vec<&'static str> {
         .collect()
 }
 
-/// The compiled-in extension whose namespace is `namespace`, by id.
+/// The extension Winter ships, compiled in or beside it, whose id is `id`
+/// or whose namespace is `namespace`, by id.
 #[cfg(feature = "wasm-extensions")]
-pub(crate) fn compiled_namespace_owner(namespace: &str) -> Option<&'static str> {
-    wasm::namespace_owner(&compiled_in(), namespace)
+pub(crate) fn shipped_owner(id: &str, namespace: &str) -> Option<String> {
+    wasm::shipped_owner(&compiled_in(), id, namespace)
 }
 
 /// Every extension but those `off` names, those compiled in first, what

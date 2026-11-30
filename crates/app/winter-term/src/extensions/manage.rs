@@ -123,6 +123,11 @@ pub(crate) fn review(file: &Path, places: &Places) -> Result<Review, String> {
     let bytes = std::fs::read(file)
         .map_err(|error| format!("{} cannot be read: {error}", file.display()))?;
     let package = package_in(&bytes)?;
+    if let Some(ship) = super::shipped_owner(&package.id, &package.namespace) {
+        return Err(format!(
+            "Winter ships {ship} already: two extensions cannot share an id or a namespace"
+        ));
+    }
     if let Some(owner) = namespace_owner(&package, places) {
         return Err(format!(
             "its namespace {} is {owner}'s already: two extensions cannot share one",
@@ -170,12 +175,9 @@ pub(crate) fn install(review: Review, places: &Places) -> Result<PathBuf, String
     Ok(path)
 }
 
-/// The extension other than `package`'s own whose namespace is the one
-/// `package` names: one compiled in, or another installed as a file.
+/// The extension installed as a file, other than `package`'s own, whose
+/// namespace is the one `package` names.
 fn namespace_owner(package: &Package, places: &Places) -> Option<String> {
-    if let Some(owner) = super::compiled_namespace_owner(&package.namespace) {
-        return Some(owner.to_string());
-    }
     let entries = std::fs::read_dir(&places.extensions).ok()?;
     entries
         .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
@@ -442,6 +444,16 @@ mod tests {
         );
         let standing = installed(&places).expect("listed")[0].standing;
         assert_eq!(standing, Standing::Changed);
+    }
+
+    #[test]
+    fn test_an_extension_with_the_id_of_one_winter_ships_is_refused() {
+        let scratch = Scratch::new("shipped");
+        let places = scratch.places();
+        let package = "package id=\"probe\" version=\"1\" { permissions { } }";
+        let built = scratch.built("probe.wasm", package);
+        let refused = review(&built, &places).expect_err("refused");
+        assert!(refused.contains("Winter ships probe"), "{refused}");
     }
 
     #[test]
