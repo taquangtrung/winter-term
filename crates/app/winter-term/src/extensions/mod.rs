@@ -139,6 +139,35 @@ pub(crate) fn shipped_ids() -> Vec<String> {
         .collect()
 }
 
+/// Every extension Winter found, enabled or not, with whether it ships it:
+/// those it ships first, in their order, then the user's own, by name.
+pub(crate) fn found_extensions() -> Vec<(String, bool)> {
+    #[cfg(feature = "wasm-extensions")]
+    let shipped = shipped_ids();
+    #[cfg(not(feature = "wasm-extensions"))]
+    let shipped: Vec<String> = compiled_in()
+        .iter()
+        .map(|extension| extension.id().to_string())
+        .collect();
+    registry();
+    let mut own: Vec<String> = FOUND
+        .get()
+        .map(|found| {
+            found
+                .iter()
+                .filter(|id| !shipped.contains(id))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    own.sort();
+    shipped
+        .into_iter()
+        .map(|id| (id, true))
+        .chain(own.into_iter().map(|id| (id, false)))
+        .collect()
+}
+
 /// The extension Winter ships, compiled in or beside it, whose id is `id`
 /// or whose namespace is `namespace`, by id.
 #[cfg(feature = "wasm-extensions")]

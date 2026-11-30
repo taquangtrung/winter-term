@@ -101,6 +101,8 @@ pub struct DockSnapshot<K> {
 /// What a sidebar shows.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum SidebarKind {
+    /// Every extension, enabled or not.
+    Extensions,
     /// The project's folders as a tree.
     Files,
     /// The project's git status.

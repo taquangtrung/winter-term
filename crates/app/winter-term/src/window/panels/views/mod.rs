@@ -12,6 +12,7 @@
 //! ([`PanelView`]).
 
 mod cards;
+pub(in crate::window) mod extensions;
 pub(in crate::window) mod files;
 pub(in crate::window) mod git;
 pub(in crate::window) mod outline;

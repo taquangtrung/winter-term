@@ -42,7 +42,14 @@ Winter ships Copilot, [Docker](docker.md), Agenda ([Calendar](calendar.md) and [
 
 ## Disabling one
 
-Name an extension by its id in the `extensions` block of `settings.kdl`, followed by `#false`, to disable it: none of its commands, keys, tabs, or status bar segments are there, and it does no work. An extension not named is enabled.
+`Sidebar: Extensions` lists every extension, those Winter ships under Built in and your own under Installed, each saying whether it is enabled.
+
+| Key | Action |
+|---|---|
+| `RET` | Enable or disable the extension |
+| `t` | Open the Extensions page, for grants and removal |
+
+A row whose change waits for a reload says so under its name. You can also name an extension by its id in the `extensions` block of `settings.kdl`, followed by `#false`, to disable it: none of its commands, keys, tabs, or status bar segments are there, and it does no work. An extension not named is enabled.
 
 ```kdl
 extensions {

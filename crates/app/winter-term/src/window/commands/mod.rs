@@ -71,6 +71,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("sidebar_outline", "Sidebar: Outline", |app, _| {
         app.open_sidebar_view(SidebarKind::Outline)
     }),
+    window("sidebar_extensions", "Sidebar: Extensions", |app, _| {
+        app.open_sidebar_view(SidebarKind::Extensions)
+    }),
     window("sidebar_todo", "Sidebar: Todo", |app, _| {
         app.open_sidebar_view(SidebarKind::Todo)
     }),

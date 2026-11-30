@@ -40,6 +40,7 @@ Around the panes sit three panels: a left sidebar, a right sidebar, and a bottom
 | `Sidebar: Git` | The branch and the changed files; `s` stages and `u` unstages the file under the cursor ([Git](git.md)) |
 | `Sidebar: Outline` | The headings and symbols of the file you work on, nested as they are, each line number at the right; `l` and `h` open and close one holding others |
 | `Sidebar: Todo` | The project's TODO comments, by file ([Todo](todo.md)) |
+| `Sidebar: Extensions` | Every extension, enabled or not; `RET` enables or disables one ([Extensions](extensions.md#disabling-one)) |
 | `Sidebar: Sessions` | The project's managed agents and every open terminal across workspaces, by what each runs or last ran ([Agents](agents.md)) |
 
 - A view sits in one sidebar at a time: Outline starts on the right, the rest on the left. `View: Move View to the Other Sidebar` moves the focused one across.

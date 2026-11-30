@@ -32,6 +32,7 @@ use crate::window::App;
 use crate::window::agents::Agent;
 use crate::window::editor::EditorKind;
 use crate::window::notice::WindowNotice;
+use views::extensions::{ExtensionEntry, ExtensionsRequest, ExtensionsView};
 use views::files::FilesView;
 use views::git::GitView;
 use views::outline::OutlineView;
@@ -50,12 +51,13 @@ use views::{PanelPage, PanelView};
 const LANGUAGE_SERVER: &str = "Language server";
 
 /// Every sidebar view, in the order each sidebar lists those it starts with.
-const SIDEBAR_KINDS: [SidebarKind; 5] = [
+const SIDEBAR_KINDS: [SidebarKind; 6] = [
     SidebarKind::Sessions,
     SidebarKind::Files,
     SidebarKind::Git,
     SidebarKind::Outline,
     SidebarKind::Todo,
+    SidebarKind::Extensions,
 ];
 
 /// Every bottom panel view, in the order the bottom panel lists them.
@@ -91,6 +93,7 @@ impl ViewKind {
             ViewKind::Sidebar(SidebarKind::Git) => "git",
             ViewKind::Sidebar(SidebarKind::Outline) => "outline",
             ViewKind::Sidebar(SidebarKind::Todo) => "todo",
+            ViewKind::Sidebar(SidebarKind::Extensions) => "extensions",
             ViewKind::Sidebar(SidebarKind::Sessions) => "sessions",
         }
     }
@@ -105,6 +108,7 @@ impl ViewKind {
             ViewKind::Sidebar(SidebarKind::Git) => "sidebar_git",
             ViewKind::Sidebar(SidebarKind::Outline) => "sidebar_outline",
             ViewKind::Sidebar(SidebarKind::Todo) => "sidebar_todo",
+            ViewKind::Sidebar(SidebarKind::Extensions) => "sidebar_extensions",
             ViewKind::Sidebar(SidebarKind::Sessions) => "sidebar_sessions",
         }
     }
@@ -119,6 +123,7 @@ impl ViewKind {
             ViewKind::Sidebar(SidebarKind::Git) => "Git",
             ViewKind::Sidebar(SidebarKind::Outline) => "Outline",
             ViewKind::Sidebar(SidebarKind::Todo) => "Todo",
+            ViewKind::Sidebar(SidebarKind::Extensions) => "Extensions",
             ViewKind::Sidebar(SidebarKind::Sessions) => "Sessions",
         }
     }
@@ -405,6 +410,56 @@ impl App {
             self.show_editor(EditorKind::List, Box::new(editor));
         }
         self.take_sessions_view_requests();
+        self.take_extensions_view_requests();
+    }
+
+    /// What the Extensions view asked: an extension enabled or disabled, or
+    /// the view filled as it comes into sight.
+    fn take_extensions_view_requests(&mut self) {
+        let Some(tab) = self.sidebar_view(SidebarKind::Extensions) else {
+            return;
+        };
+        let asked = self.view_mut(tab, ExtensionsView::take_request).flatten();
+        if let Some(ExtensionsRequest::Enable(id, enabled)) = asked {
+            self.set_extension_enabled(&id, enabled);
+        }
+        if self.view_mut(tab, ExtensionsView::take_stale) == Some(true) {
+            self.sync_extensions_view();
+        }
+    }
+
+    /// Fill the Extensions view with every extension found, as
+    /// `settings.kdl` has it and as it runs now.
+    pub(in crate::window) fn sync_extensions_view(&mut self) {
+        let Some(tab) = self.sidebar_view(SidebarKind::Extensions) else {
+            return;
+        };
+        let disabled = self.config.disabled_extensions();
+        let running_off = crate::extensions::disabled();
+        let entries: Vec<ExtensionEntry> = crate::extensions::found_extensions()
+            .into_iter()
+            .map(|(id, shipped)| ExtensionEntry {
+                enabled: !disabled.contains(&id),
+                running: !running_off.contains(&id),
+                shipped,
+                id,
+            })
+            .collect();
+        self.view_mut(tab, |view: &mut ExtensionsView| view.set_entries(entries));
+    }
+
+    /// Enable or disable the extension `id` in `settings.kdl`, for the next
+    /// reload, which is offered: a line `id #false` while disabled, none
+    /// while enabled.
+    fn set_extension_enabled(&mut self, id: &str, enabled: bool) {
+        self.config.extensions.retain(|(named, _)| named != id);
+        if !enabled {
+            self.config.extensions.push((id.to_string(), false));
+        }
+        self.save_settings();
+        self.offer_reload_for_extensions();
+        self.sync_extensions_view();
+        self.dirty = true;
     }
 
     /// What the Sessions view asked: an agent or terminal shown or acted on,
@@ -800,6 +855,9 @@ impl App {
             ViewKind::Sidebar(SidebarKind::Sessions) => {
                 Box::new(PanelPage::new(SessionsView::default()))
             }
+            ViewKind::Sidebar(SidebarKind::Extensions) => {
+                Box::new(PanelPage::new(ExtensionsView::default()))
+            }
         }
     }
 
@@ -927,9 +985,11 @@ impl App {
 fn start_edge(kind: SidebarKind) -> Edge {
     match kind {
         SidebarKind::Outline => Edge::Right,
-        SidebarKind::Files | SidebarKind::Git | SidebarKind::Sessions | SidebarKind::Todo => {
-            Edge::Left
-        }
+        SidebarKind::Extensions
+        | SidebarKind::Files
+        | SidebarKind::Git
+        | SidebarKind::Sessions
+        | SidebarKind::Todo => Edge::Left,
     }
 }
 
@@ -1110,7 +1170,12 @@ mod tests {
         );
         assert_eq!(
             app.layout().sidebar(Edge::Left).kinds(),
-            [SidebarKind::Sessions, SidebarKind::Git, SidebarKind::Todo],
+            [
+                SidebarKind::Sessions,
+                SidebarKind::Git,
+                SidebarKind::Todo,
+                SidebarKind::Extensions
+            ],
             "Files left the left sidebar"
         );
     }
@@ -1213,6 +1278,19 @@ mod tests {
     }
 
     #[test]
+    fn test_the_extensions_view_disables_an_extension_for_a_reload_it_offers() {
+        let mut app = app_with_tabs(1);
+        app.open_sidebar_view(SidebarKind::Extensions);
+        app.set_extension_enabled("probe", false);
+        assert_eq!(app.config.extensions, [("probe".to_string(), false)]);
+        assert!(app.parts.confirm_prompt().is_some(), "a reload offered");
+        assert!(!app.runtime.exit.reload_pending, "never started alone");
+        app.dismiss_overlay();
+        app.set_extension_enabled("probe", true);
+        assert!(app.config.extensions.is_empty(), "enabled: no line left");
+    }
+
+    #[test]
     fn test_a_panel_first_shown_lists_every_view_and_shows_only_the_first() {
         let mut app = app_with_tabs(1);
         app.toggle_panel(Panel::Sidebar(Edge::Left));
@@ -1222,7 +1300,8 @@ mod tests {
                 SidebarKind::Sessions,
                 SidebarKind::Files,
                 SidebarKind::Git,
-                SidebarKind::Todo
+                SidebarKind::Todo,
+                SidebarKind::Extensions
             ]
         );
         assert_eq!(
@@ -1255,7 +1334,12 @@ mod tests {
         );
         assert_eq!(
             app.layout().sidebar(Edge::Left).kinds(),
-            [SidebarKind::Sessions, SidebarKind::Git, SidebarKind::Todo]
+            [
+                SidebarKind::Sessions,
+                SidebarKind::Git,
+                SidebarKind::Todo,
+                SidebarKind::Extensions
+            ]
         );
         assert_eq!(
             app.layout().sidebar(Edge::Right).active_kind(),

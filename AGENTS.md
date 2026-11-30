@@ -22,7 +22,7 @@ Winter uses one set of words from the UI to the code to the docs. Use them in ev
 | Launcher | What a new split pane opens with, offering a terminal, a file, a directory, or git. |
 | Main area | The window's split tree of panes, where every tab lives. |
 | Panel | A sidebar or the bottom panel: outside the split tree, never split, showing views rather than tabs. |
-| Sidebar | The panel at the window's left or right, showing sidebar views (Files, Git, Outline, Todo). |
+| Sidebar | The panel at the window's left or right, showing sidebar views (Files, Git, Outline, Todo, Extensions). |
 | Bottom panel | The panel under the main area, showing bottom panel views (Output, Problems, Search). |
 | View | What a panel shows, one at a time: a list drawn by misty, never on the cell grid, built for its panel. Never a tab. A view belongs to a tool and shares its data, not its layout. |
 | Workspace | A project the window switches to and back from. |

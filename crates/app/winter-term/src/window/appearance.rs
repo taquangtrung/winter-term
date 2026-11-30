@@ -80,6 +80,7 @@ impl App {
         self.runtime.config_watch.settings_rejected = false;
         self.adopt_config(config);
         self.offer_reload_for_extensions();
+        self.sync_extensions_view();
         // The window's workspace sets its own over what the file says.
         self.apply_workspace_settings();
         self.refresh_settings_page();
