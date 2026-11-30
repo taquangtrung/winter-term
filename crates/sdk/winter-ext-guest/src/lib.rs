@@ -778,6 +778,7 @@ fn to_wit_view_header(header: ViewHeader) -> types::ViewHeader {
         controls: items(header.controls),
         path,
         summary: items(header.summary),
+        title: header.title,
     }
 }
 

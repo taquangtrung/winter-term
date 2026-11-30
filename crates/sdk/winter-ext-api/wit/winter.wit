@@ -397,12 +397,14 @@ interface types {
         places: list<header-place>,
     }
 
-    /// The header Winter draws across the top of a view's tab.
+    /// The header Winter draws across the top of a view's tab: big, its
+    /// title in large type under the rest, when it has a title.
     @since(version = 0.1.1)
     record view-header {
         controls: list<header-item>,
         path: list<path-step>,
         summary: list<header-item>,
+        title: option<string>,
     }
 
     /// Everything an extension adds, as it activates.

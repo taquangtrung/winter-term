@@ -29,6 +29,13 @@ const PATH_GAP_PX: f32 = 2.0;
 /// The logical pixels between items in the header's summary.
 const SUMMARY_GAP_PX: f32 = 10.0;
 
+/// How much larger than the UI text a big header's title is set, wherever
+/// a header is drawn: over a pane's grid or on a misty page.
+pub const HEADER_TITLE_SCALE: f32 = 1.5;
+
+/// The logical pixels between a big header's bar and its title.
+const TITLE_GAP_PX: f32 = 2.0;
+
 /// The logical pixels between adjacent choices in a toggle pair.
 const CHOICE_GAP_PX: f32 = 2.0;
 
@@ -67,6 +74,11 @@ pub enum HeaderSegment {
     /// Short facts about what the tab shows, such as a count, a sort, or a
     /// filter: at the right, before the controls.
     Summary(Vec<HeaderPart>),
+    /// What a view a person looks at more than works in shows, as its
+    /// heading: the month a calendar shows, the day an agenda lists. A
+    /// header with one is drawn big, the title in large type under the
+    /// path and the controls; one without stays a thin bar, as a tool's.
+    Title(String),
 }
 
 /// One part of a header's path: a folder, or a group of pages.
@@ -134,6 +146,14 @@ impl Header {
                 _ => None,
             })
             .unwrap_or_default()
+    }
+
+    /// Its title, if it has one: a header with one is drawn big.
+    pub fn title(&self) -> Option<&str> {
+        self.segments.iter().find_map(|segment| match segment {
+            HeaderSegment::Title(title) if !title.is_empty() => Some(title.as_str()),
+            _ => None,
+        })
     }
 
     /// The names of its columns, empty for none.
@@ -208,6 +228,7 @@ impl HeaderSegment {
             Self::Columns(names) => names.is_empty(),
             Self::Path(parts) => parts.is_empty(),
             Self::Controls(parts) | Self::Summary(parts) => parts.is_empty(),
+            Self::Title(title) => title.is_empty(),
         }
     }
 }
@@ -324,7 +345,19 @@ pub fn header_view<'a, A: 'static>(
             end.push(summary_strip(&parts, Rc::clone(&on_part)));
         }
     }
-    bar(start, end).gap(Space::Px(SUMMARY_GAP_PX))
+    let line = bar(start, end).gap(Space::Px(SUMMARY_GAP_PX));
+    match header.title() {
+        // A big header: its title, large, under the bar.
+        Some(title) => misty::view::column([
+            line,
+            text(title.to_string())
+                .emphasized()
+                .scale(HEADER_TITLE_SCALE)
+                .into(),
+        ])
+        .gap(Space::Px(TITLE_GAP_PX)),
+        None => line,
+    }
 }
 
 /// The left-side path trail: compact ghost crumbs separated by muted chevrons,
@@ -503,6 +536,30 @@ mod tests {
         ]);
         assert!(header.is_empty(), "no line for nothing to show");
         assert!(Header::default().is_empty());
+    }
+
+    #[test]
+    fn test_only_a_header_with_a_title_is_big_and_a_page_draws_its_title() {
+        let path = HeaderSegment::Path(vec![PathPart::new("Calendar")]);
+        assert_eq!(Header::new(vec![path.clone()]).title(), None, "thin");
+        let blank = Header::new(vec![path.clone(), HeaderSegment::Title(String::new())]);
+        assert_eq!(blank.title(), None, "an empty title is none");
+        let big = Header::new(vec![path, HeaderSegment::Title("December 2026".into())]);
+        assert_eq!(big.title(), Some("December 2026"));
+        let shown = Shown {
+            header: big,
+            paths: Vec::new(),
+            parts: Vec::new(),
+            theme: misty::Theme::dark(),
+        };
+        let mut window = misty::testing::TreeWindow::new(shown, "header", 600, 200);
+        let drawn = window.drawn_text();
+        for words in ["Calendar", "December 2026"] {
+            assert!(
+                drawn.iter().any(|line| line == words),
+                "{words:?} in {drawn:?}"
+            );
+        }
     }
 
     /// A page showing a header, and what its presses ran.

@@ -364,6 +364,7 @@ fn test_a_view_s_header_crosses_the_sandbox_as_it_is_drawn() {
     assert_eq!(header.path[0].name, "TODO Board");
     assert_eq!(header.summary[0].text, "0 TODOs");
     assert_eq!(header.controls[0].action.as_deref(), Some("next"));
+    assert_eq!(header.title, None, "a working list's header stays thin");
 }
 
 #[test]

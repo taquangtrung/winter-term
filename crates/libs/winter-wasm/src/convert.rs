@@ -61,7 +61,11 @@ fn to_tone(tone: types::Tone) -> Tone {
 pub(super) fn to_view_header(header: types::ViewHeader) -> ViewHeader {
     let items = |items: Vec<types::HeaderItem>| items.into_iter().map(to_header_item).collect();
     let path = header.path.into_iter().map(to_path_step).collect();
-    ViewHeader::new(path, items(header.summary), items(header.controls))
+    let view = ViewHeader::new(path, items(header.summary), items(header.controls));
+    match header.title {
+        Some(title) => view.with_title(title),
+        None => view,
+    }
 }
 
 fn to_path_step(step: types::PathStep) -> PathStep {
@@ -363,5 +367,31 @@ pub(super) fn to_wit_request(request: &CompletionRequest) -> types::CompletionRe
         line: request.line.to_string(),
         path: request.path.to_string_lossy().into_owned(),
         row: request.row,
+    }
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_a_view_header_s_title_crosses_the_sandbox_and_none_stays_none() {
+        let header = |title: Option<&str>| types::ViewHeader {
+            controls: Vec::new(),
+            path: Vec::new(),
+            summary: Vec::new(),
+            title: title.map(str::to_string),
+        };
+        assert_eq!(
+            to_view_header(header(Some("December 2026")))
+                .title
+                .as_deref(),
+            Some("December 2026")
+        );
+        assert_eq!(to_view_header(header(None)).title, None);
     }
 }

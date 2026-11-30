@@ -692,9 +692,9 @@ impl View for CalendarView {
             let tooltip = format!("{} ({})", span.label(), span.key());
             HeaderItem::choice(span.label(), span == self.span, span.action(), tooltip)
         }));
-        let title = HeaderItem::label(self.title(), Tone::Heading);
+        // A view read at a glance: the span it shows is its title.
         let path = crate::places::path(crate::places::CALENDAR_VIEW);
-        Some(ViewHeader::new(path, vec![title], controls))
+        Some(ViewHeader::new(path, Vec::new(), controls).with_title(self.title()))
     }
 }
 

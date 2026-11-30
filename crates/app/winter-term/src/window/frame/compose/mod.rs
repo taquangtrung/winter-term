@@ -208,6 +208,7 @@ fn paint_editors(
                 owner: id.0,
                 rect: (whole.x, whole.y, whole.width, bar.rows as f32 * cell_h),
                 right: bar.right,
+                title: None,
             })
             .or_else(|| {
                 let line = App::layout_rect_to_pane(bands.header?);

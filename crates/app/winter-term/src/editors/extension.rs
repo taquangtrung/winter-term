@@ -276,11 +276,14 @@ impl Page for ExtensionEditor {
             });
             PathPart::listing(step.name.clone(), places.collect())
         });
-        Header::new(vec![
+        let mut segments = vec![
             HeaderSegment::Path(path.collect()),
             HeaderSegment::Summary(summary),
             HeaderSegment::Controls(controls),
-        ])
+        ];
+        // A view with a title gets the big header.
+        segments.extend(header.title.clone().map(HeaderSegment::Title));
+        Header::new(segments)
     }
 
     fn on_header_part(&mut self, action: u16) -> EditorOutcome {

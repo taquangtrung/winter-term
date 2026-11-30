@@ -339,6 +339,9 @@ pub struct ToolbarView {
     pub rect: (f32, f32, f32, f32),
     /// The items against the right edge, in order from the left.
     pub right: Vec<ToolbarItem>,
+    /// A big header's title, drawn large under the bar's items; `None` for
+    /// a thin bar.
+    pub title: Option<String>,
 }
 
 /// A button shown in a dialog or toolbar.

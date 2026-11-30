@@ -712,6 +712,11 @@ pub struct ViewHeader {
     pub path: Vec<PathStep>,
     /// What it shows, before the controls.
     pub summary: Vec<HeaderItem>,
+    /// The heading of a view people look at more than work in (the month a
+    /// calendar shows, the day an agenda lists): with one, the header is
+    /// drawn big, the title in large type under the path and the controls;
+    /// without, it stays a thin bar, as a tool's does.
+    pub title: Option<String>,
 }
 
 /// One part of a [`ViewHeader`]'s path.
@@ -1311,6 +1316,15 @@ impl ViewHeader {
             controls,
             path,
             summary,
+            title: None,
+        }
+    }
+
+    /// The same header, big, headed by `title` (see [`ViewHeader::title`]).
+    pub fn with_title(self, title: impl Into<String>) -> Self {
+        Self {
+            title: Some(title.into()),
+            ..self
         }
     }
 }

@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use chrono::{Datelike, NaiveDate};
-use winter_ext_api::{HeaderItem, Host, Line, Styled, Tone, View, ViewHeader, ViewKey};
+use winter_ext_api::{Host, Line, Styled, Tone, View, ViewHeader, ViewKey};
 
 use crate::calendar::CalendarStore;
 use crate::gtd::page::{ListPage, badge, span};
@@ -243,11 +243,8 @@ impl View for TodayView {
     fn header(&mut self) -> Option<ViewHeader> {
         let date = self.today.format("%A, %B %-d, %Y").to_string();
         let path = crate::places::path(crate::places::TODAY_VIEW);
-        Some(ViewHeader::new(
-            path,
-            vec![HeaderItem::label(date, Tone::Dim)],
-            Vec::new(),
-        ))
+        // A view read at a glance: the day it lists is its title.
+        Some(ViewHeader::new(path, Vec::new(), Vec::new()).with_title(date))
     }
 
     fn on_action(&mut self, host: &mut dyn Host, action: &str) {

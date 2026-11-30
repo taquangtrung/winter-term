@@ -7,8 +7,9 @@ use misty::grid::CellColor;
 use misty::widgets::{draw_styled_label, styled_label_width};
 use misty::{
     BoxStyle, ControlSize, Frame, IconSet, MeasureCx, Point, Rect, Rgba, Span, StyledText, Svg,
-    TextColor, Theme, ThemeToken,
+    TextColor, TextSize, Theme, ThemeToken,
 };
+use winter_model::editor::HEADER_TITLE_SCALE;
 
 use crate::icons;
 use crate::render::{ColumnAlign, ToolbarItem, ToolbarTone, ToolbarView};
@@ -35,6 +36,9 @@ const ELLIPSIS: char = '…';
 
 /// The hairline under the band, in logical pixels.
 const HAIRLINE: f32 = 1.0;
+
+/// The logical pixels under a big header's title, above its hairline.
+const TITLE_BOTTOM_PAD: f32 = 6.0;
 
 /// Horizontal gap between an item's icon and its label, in logical pixels.
 const ICON_GAP: f32 = 4.0;
@@ -160,7 +164,13 @@ fn draw_toolbar(
 ) -> ToolbarHits {
     let (x, y, width, height) = bar.rect;
     let band = Rect::new(x, y, width, height);
-    let metrics = band_metrics(frame, theme, y, height);
+    // A big header is the thin bar with its title's row under it: the
+    // bar's items lay out in the top part as a thin header's do.
+    let title_h = match bar.title {
+        Some(_) => title_height(&MeasureCx::new(frame, theme)).min(height),
+        None => 0.0,
+    };
+    let metrics = band_metrics(frame, theme, y, height - title_h);
 
     fill(frame, band, Rgba::from(theme.background), 0.0);
     let hairline = theme.border.mix(theme.background, BORDER_FADE_SHARE);
@@ -315,6 +325,22 @@ fn draw_toolbar(
         at += draw_item(frame, item, text, at, clip) + metrics.gap;
     }
 
+    if let Some(title) = &bar.title {
+        let styled = StyledText::from(
+            Span::new(title.as_str(), TextColor::Token(ThemeToken::Foreground))
+                .bold()
+                .size(TextSize::Scale(HEADER_TITLE_SCALE)),
+        );
+        let top = y + height - title_h - metrics.hairline_h;
+        draw_styled_label(
+            frame,
+            theme,
+            &styled,
+            Point::new(x + metrics.edge_pad, top),
+            Rect::new(x, top, width - metrics.edge_pad, title_h),
+        );
+    }
+
     buttons.extend(column_buttons);
     ToolbarHits {
         band: (y, y + height),
@@ -375,6 +401,12 @@ fn short_part(text: &str) -> String {
 /// and the hairline under it, so its pills stand as misty's own header's do.
 pub(in crate::window) fn header_height(cx: &MeasureCx) -> f32 {
     cx.bar_height(ControlSize::Compact) + scale_px(HAIRLINE, cx.scale_factor as f32).max(1.0)
+}
+
+/// How much taller than [`header_height`] a big header is: its title's
+/// large line, and room under it.
+pub(in crate::window) fn title_height(cx: &MeasureCx) -> f32 {
+    (cx.label_line * HEADER_TITLE_SCALE).ceil() + scale_px(TITLE_BOTTOM_PAD, cx.scale_factor as f32)
 }
 
 /// Scaled layout measurements for a toolbar band at `(y, height)` in

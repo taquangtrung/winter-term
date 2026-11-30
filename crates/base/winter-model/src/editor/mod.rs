@@ -47,8 +47,8 @@ use super::picture::{Picture, Tile};
 pub use commands::*;
 pub use compare::{CompareRequest, DiffMerge, DiffRequest, DiffText, FileShape, GitViewRequest};
 pub use header::{
-    Header, HeaderPart, HeaderPlace, HeaderSegment, PATH_SEPARATOR, PATH_TRAIL, PathPart,
-    header_view,
+    HEADER_TITLE_SCALE, Header, HeaderPart, HeaderPlace, HeaderSegment, PATH_SEPARATOR, PATH_TRAIL,
+    PathPart, header_view,
 };
 pub use jobs::{
     BuildStart, CommandOutput, CommandRequest, DirTotal, FileOps, JobReply, JobRequest,

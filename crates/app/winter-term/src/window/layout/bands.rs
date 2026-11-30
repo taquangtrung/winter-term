@@ -7,11 +7,11 @@
 
 use crate::render::{ToolbarColumn, ToolbarItem, ToolbarTone, ToolbarView};
 use misty::Rect;
-use winter_model::editor::{Header, HeaderPart, PATH_SEPARATOR};
+use winter_model::editor::{HEADER_TITLE_SCALE, Header, HeaderPart, PATH_SEPARATOR};
 use winter_model::layout::TabId;
 use winter_model::paint::{Gutter, GutterSide, IconKind};
 
-use crate::window::frame::toolbar::header_height;
+use crate::window::frame::toolbar::{header_height, title_height};
 use crate::window::terminal::command_marks;
 use crate::window::{APPROX_CELL_HEIGHT, APPROX_CELL_WIDTH, App};
 
@@ -85,10 +85,13 @@ impl App {
     pub(in crate::window) fn pane_bands(&self, tab: TabId, bounds: Rect) -> PaneBands {
         let side = self.config.gutter_side;
         let parts = match self.open_tabs.page(&tab) {
-            Some(slot) => Parts {
-                gutter: Gutter::new(slot.page.gutter_lanes(), side),
-                header: (!slot.page.header().is_empty()).then(|| self.header_height()),
-            },
+            Some(slot) => {
+                let header = slot.page.header();
+                Parts {
+                    gutter: Gutter::new(slot.page.gutter_lanes(), side),
+                    header: (!header.is_empty()).then(|| self.header_height_of(&header)),
+                }
+            }
             // A terminal's gutter holds its commands' marks, while it is
             // shown; its header says where it is, while `show-header` shows
             // one. Its sticky header is drawn over its rows, not as a band.
@@ -120,6 +123,24 @@ impl App {
             .as_ref()
             .map_or(APPROX_CELL_WIDTH as f32, |renderer| renderer.cell_size().0);
         bands(&parts, bounds, cell_width, self.pane_pad())
+    }
+
+    /// How tall `header` is drawn: a thin header's height, and a big one's
+    /// title row under it when it has a title.
+    fn header_height_of(&self, header: &Header) -> f32 {
+        let title = header.title().map_or(0.0, |_| {
+            match self.window.as_ref().and_then(|window| window.measure()) {
+                Some(cx) => title_height(&cx),
+                None => {
+                    let rows = self
+                        .renderer
+                        .as_ref()
+                        .map_or(APPROX_CELL_HEIGHT as f32, |renderer| renderer.cell_size().1);
+                    (rows * HEADER_TITLE_SCALE).round()
+                }
+            }
+        });
+        self.header_height() + title
     }
 
     /// How tall a pane's header is: a bar of misty's compact controls, as
@@ -201,6 +222,7 @@ pub(in crate::window) fn header_bar(
         owner: owner.0,
         rect: (rect.x, rect.y, rect.width, rect.height),
         right,
+        title: header.title().map(str::to_string),
     }
 }
 
@@ -294,6 +316,22 @@ mod tests {
             gutter: Gutter::new(vec![GutterLane::Text { width: 3 }], side),
             header: None,
         }
+    }
+
+    #[test]
+    fn test_a_header_with_a_title_takes_its_title_row_besides_the_bar() {
+        let app = App::new();
+        let path = HeaderSegment::Path(vec![PathPart::new("Calendar")]);
+        let thin = app.header_height_of(&Header::new(vec![path.clone()]));
+        let big = app.header_height_of(&Header::new(vec![
+            path,
+            HeaderSegment::Title("December 2026".to_string()),
+        ]));
+        assert_eq!(thin, app.header_height(), "a thin bar as before");
+        assert!(
+            big > thin * 1.5,
+            "the bar and a large title under it: {big} over {thin}"
+        );
     }
 
     /// Where the renderer starts and ends the text of `rect`.
