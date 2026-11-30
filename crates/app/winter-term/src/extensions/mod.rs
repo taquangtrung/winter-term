@@ -127,13 +127,15 @@ fn compiled_in() -> Vec<Box<dyn Extension>> {
     ]
 }
 
-/// The ids of the extensions compiled into Winter, which the Extensions
-/// page lists apart from those installed as files.
+/// The ids of the extensions Winter ships, compiled in or as files beside
+/// it, on or off, which the Extensions page lists apart from those the
+/// user installed.
 #[cfg(feature = "wasm-extensions")]
-pub(crate) fn compiled_ids() -> Vec<&'static str> {
+pub(crate) fn shipped_ids() -> Vec<String> {
     compiled_in()
         .iter()
-        .map(|extension| extension.id())
+        .map(|extension| extension.id().to_string())
+        .chain(wasm::bundled_ids())
         .collect()
 }
 

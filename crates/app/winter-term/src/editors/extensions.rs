@@ -51,10 +51,11 @@ const INSTALL_NOTE: &str = "A WebAssembly component, approved before it runs";
 /// What the page says with nothing installed.
 const NOTHING_INSTALLED: &str = "No extension is installed as a file";
 
-/// The section listing the extensions compiled into Winter, and what each
-/// says of itself.
+/// The section listing the extensions Winter ships, and what each says of
+/// itself, by whether it is on.
 const BUILT_IN_SECTION: &str = "Built in";
-const BUILT_IN_NOTE: &str = "Compiled into Winter; always on";
+const BUILT_IN_ON: &str = "Ships with Winter";
+const BUILT_IN_OFF: &str = "Ships with Winter; turned off in settings.kdl";
 
 /// What each extension's first row says of it, by its standing.
 const STANDING_APPROVED: &str = "Approved";
@@ -72,6 +73,7 @@ const BADGE_GRANTED: &str = "granted";
 const BADGE_REFUSED: &str = "refused";
 const BADGE_RUNS: &str = "runs";
 const BADGE_STOPPED: &str = "stopped";
+const BADGE_OFF: &str = "off";
 
 /// The rows that grant an extension a directory.
 const ADD_READ: &str = "Grant a directory to read…";
@@ -158,7 +160,7 @@ struct Shown {
     /// The directory kind being asked for, and of which extension.
     asking: Option<GrantPlace>,
     /// The ids of the extensions compiled into Winter, listed apart.
-    built_in: Vec<&'static str>,
+    built_in: Vec<String>,
     /// The question asked before an action, until it is answered.
     confirming: Option<ExtensionsConfirmation>,
     /// The rows, top to bottom.
@@ -223,7 +225,7 @@ impl ExtensionsPage {
     pub(crate) fn new(places: Places) -> Self {
         let mut shown = Shown {
             asking: None,
-            built_in: crate::extensions::compiled_ids(),
+            built_in: crate::extensions::shipped_ids(),
             confirming: None,
             lines: Vec::new(),
             notice: None,
@@ -535,10 +537,15 @@ impl HostedView for Shown {
             sections.push(group.into());
         }
         if !self.built_in.is_empty() {
+            let off = crate::extensions::off();
             let rows = self.built_in.iter().map(|id| {
-                item(*id)
-                    .description(BUILT_IN_NOTE)
-                    .badge(badge(BUILT_IN_SECTION, ThemeToken::Muted))
+                let (note, said) = match off.contains(id) {
+                    true => (BUILT_IN_OFF, BADGE_OFF),
+                    false => (BUILT_IN_ON, BADGE_RUNS),
+                };
+                item(id.as_str())
+                    .description(note)
+                    .badge(badge(said, ThemeToken::Muted))
                     .into()
             });
             sections.push(section(BUILT_IN_SECTION).items(rows).into());
@@ -832,6 +839,10 @@ mod tests {
         assert!(
             shown.contains(BUILT_IN_SECTION) && shown.contains("probe"),
             "{shown:?}"
+        );
+        assert!(
+            shown.contains(BUILT_IN_ON) && shown.contains(BADGE_RUNS),
+            "said to run: {shown:?}"
         );
         assert_eq!(
             shown.matches(INSTALL_NOTE).count(),

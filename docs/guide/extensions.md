@@ -10,7 +10,7 @@ Winter runs only the exact file you approved. A file changed since, or copied in
 
 ## The Extensions page
 
-`Extensions: Manage Extensions` lists each installed extension, whether it runs, and what it may reach. Extensions compiled into Winter are listed under Built in; they are always on.
+`Extensions: Manage Extensions` lists each installed extension, whether it runs, and what it may reach. The extensions Winter ships are listed under Built in, each saying whether it runs or is [turned off](#turning-one-off); they cannot be removed.
 
 | Key | Action |
 |---|---|

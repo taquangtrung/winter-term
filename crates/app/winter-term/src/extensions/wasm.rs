@@ -366,6 +366,15 @@ fn load(
 }
 
 /// The extension among `loaded` whose namespace is `namespace`, by id.
+/// The ids of the extensions Winter ships as files beside it.
+pub(super) fn bundled_ids() -> Vec<String> {
+    bundled_dirs()
+        .iter()
+        .flat_map(|dir| installed_components(dir))
+        .filter_map(|path| id_of(&path).map(str::to_string))
+        .collect()
+}
+
 /// The extension Winter ships, compiled in or as a file beside it, whose id
 /// is `id` or whose namespace is `namespace`.
 pub(super) fn shipped_owner(
