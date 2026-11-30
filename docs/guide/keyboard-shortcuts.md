@@ -2,7 +2,7 @@
 
 ## The Keyboard Shortcuts page
 
-`Preferences: Keyboard Shortcuts` lists every command and every editor's own keys: each command's name, its keys, whether the binding is built in or yours, and its id. It reads the keys in force, so it always matches what the keys do.
+`Preferences: Keyboard Shortcuts` (`C-M-.`) lists every command and every editor's own keys: each command's name, its keys, whether the binding is built in or yours, and its id. It reads the keys in force, so it always matches what the keys do.
 
 | Key | Action |
 |---|---|

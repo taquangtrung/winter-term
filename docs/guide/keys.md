@@ -161,7 +161,8 @@ These work in every mode.
 | `C-M-S-]` / `C-M-S-[` | The same, among tabs of one kind |
 | `C-1` to `C-9` | Go to tab N |
 | `C-S-c` / `C-S-v` | Copy, paste |
-| `C-,` | Settings |
+| `C-,` or `C-M-,` | Settings |
+| `C-M-.` | Keyboard Shortcuts |
 | `C-=` / `C--` / `C-0` | Font bigger, smaller, reset |
 | `C-M-S-r` | Reload |
 | `F11` | Full screen (on macOS, the system's `C-s-f`) |

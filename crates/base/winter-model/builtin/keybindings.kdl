@@ -182,8 +182,9 @@ commands {
     copy_cwd "M-'"
 
     // Settings and font size.
-    open_settings "C-,"
+    open_settings "C-," "C-M-,"
     open_settings "s-," platform="macos"
+    keyboard_shortcuts "C-M-."
     font_increase "C-=" "C-+"
     font_increase "s-=" "s-+" platform="macos"
     font_decrease "C--"
