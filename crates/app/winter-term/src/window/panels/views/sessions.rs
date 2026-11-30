@@ -1245,26 +1245,24 @@ fn section_row(key: usize, label: &str, count: usize) -> ListRow {
 /// Leading icon for an agent: its bundled app icon when available, otherwise a
 /// robot symbol muted when stopped.
 fn agent_icon(name: &str, standing: Standing) -> RowIcon {
-    if icons::has_program_icon(name) {
-        return RowIcon::new(
-            IconKind::Program {
-                name: name.to_string(),
-            },
-            name,
-            ThemeToken::Foreground,
-        );
-    }
-    let color = match standing {
-        Standing::Stopped => ThemeToken::Muted,
-        Standing::Running | Standing::Waiting | Standing::Working => ThemeToken::Foreground,
+    let color = match (icons::has_program_icon(name), standing) {
+        (false, Standing::Stopped) => ThemeToken::Muted,
+        _ => ThemeToken::Foreground,
     };
-    RowIcon::new(
-        IconKind::Symbol {
+    RowIcon::new(agent_icon_kind(name), name, color)
+}
+
+/// The icon of the agent `name`: its bundled app icon when there is one,
+/// otherwise a robot symbol.
+pub(in crate::window) fn agent_icon_kind(name: &str) -> IconKind {
+    match icons::has_program_icon(name) {
+        true => IconKind::Program {
+            name: name.to_string(),
+        },
+        false => IconKind::Symbol {
             name: AGENT_FALLBACK_ICON,
         },
-        name,
-        color,
-    )
+    }
 }
 
 /// Leading icon for a terminal: its program's bundled app icon when available,

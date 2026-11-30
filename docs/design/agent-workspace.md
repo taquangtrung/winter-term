@@ -84,7 +84,7 @@ The mux server owns the agent's terminal, so the agent keeps running when its ta
 
 The record is not kept in a file of its own. Winter rebuilds it from `git worktree list`, taking the branches under the agent prefix, and joins each with its mux session by name. A worktree with a live session is a running agent; one without is a stopped agent, and its tab, if any, is a link with nothing behind it. So an agent is never lost because Winter forgot about it, and a worktree made in an earlier run still shows up.
 
-`Agent: List` opens a picker of every agent, running or stopped, with its branch and state at the right. `Enter` shows a running agent's terminal, or opens a stopped one again: a new session in its worktree, starting the agent with its resume option (`claude --continue` for Claude Code) so the conversation comes back, though a task cut off mid-way does not.
+`Agent: List` opens a picker of every agent, running or stopped, with its icon and branch, ordered by how it stands, and a spinner at the right while it works. `Enter` shows a running agent's terminal, or opens a stopped one again: a new session in its worktree, starting the agent with its resume option (`claude --continue` for Claude Code) so the conversation comes back, though a task cut off mid-way does not.
 
 ### Settings
 

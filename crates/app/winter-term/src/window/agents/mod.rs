@@ -43,9 +43,9 @@ pub(in crate::window) use status::AgentStates;
 
 use super::App;
 use super::notice::WindowNotice;
-use super::panels::views::sessions::Standing;
+use super::panels::views::sessions::{Standing, agent_icon_kind};
 use super::picker::sources::listing::ListingAction;
-use super::picker::sources::{Entry, Listing};
+use super::picker::sources::{Entry, IconRow, Listing};
 use super::picker::{AgentRequest, WindowOutcome};
 use crate::config::AgentKind;
 use crate::control::AgentState;
@@ -76,13 +76,8 @@ const NEW_TITLE: &str = "Agent: run which agent";
 const LIST_PICKER: &str = "agent_list";
 const LIST_TITLE: &str = "Agents: Enter shows or opens again";
 
-/// What an agent's row says of how it stands, and of a session whose
-/// worktree is gone, which `Enter` ends.
-const WORKING: &str = "working";
-const WAITING: &str = "waiting for you";
-const UNREAD: &str = "waiting, not seen yet";
-const RUNNING: &str = "running";
-const STOPPED: &str = "stopped";
+/// What the row of a session whose worktree is gone says, which `Enter`
+/// ends.
 const NO_WORKTREE: &str = "worktree gone: Enter ends it";
 
 /// What stands between an agent's project and its folder on its row.
@@ -420,8 +415,9 @@ impl App {
     }
 
     /// The picker of `agents` and of those started by hand, the ones that
-    /// need the user first: each with how it stands at the right and what
-    /// it is doing under it, then a row starting another.
+    /// need the user first: each with its icon, what it is doing, where it
+    /// works, and a spinner at the right while it works, then a row
+    /// starting another.
     fn show_agent_list(&mut self, agents: Vec<Agent>, left: Vec<String>) {
         let mut listing = Listing::new(LIST_PICKER, LIST_TITLE)
             .placeholder("Agent, what it is doing, or its project")
@@ -436,12 +432,12 @@ impl App {
         for agent in agents {
             let tab = self.agent_tab(&agent);
             let standing = self.agent_standing(&agent);
-            let (rank, state) = standing_said(
+            let rank = standing_rank(
                 standing,
                 tab.is_some_and(|tab| self.tabs.agents.unseen(tab)),
             );
             let mut row = Row::new(RowKey(0), agent.branch.as_str())
-                .with_hint(state)
+                .with_icon_kind(agent_icon_kind(&agent.kind))
                 .with_busy(standing == Standing::Working)
                 .with_detail(place_line(&agent.worktree));
             if let Some(task) = tab.and_then(|tab| self.agent_task(tab)) {
@@ -466,9 +462,9 @@ impl App {
         // An agent started by hand has no branch to review or merge: it is
         // shown, and that is all.
         for detected in self.detected_agents() {
-            let (rank, state) = standing_said(detected.standing, detected.unread);
+            let rank = standing_rank(detected.standing, detected.unread);
             let mut row = Row::new(RowKey(0), detected.agent.as_str())
-                .with_hint(state)
+                .with_icon_kind(agent_icon_kind(&detected.agent))
                 .with_busy(detected.standing == Standing::Working);
             let cwd = self
                 .open_tabs
@@ -590,16 +586,16 @@ fn place_line(folder: &Path) -> String {
     }
 }
 
-/// How an agent standing at `standing` is said on its row, `unread` when
-/// it waits and its tab has not been seen since, with where it is listed:
-/// the ones that need the user first, then those at work, then the rest.
-fn standing_said(standing: Standing, unread: bool) -> (u8, &'static str) {
+/// Where an agent standing at `standing` is listed, `unread` when it
+/// waits and its tab has not been seen since: the ones that need the user
+/// first, then those at work, then the rest.
+fn standing_rank(standing: Standing, unread: bool) -> u8 {
     match standing {
-        Standing::Waiting if unread => (0, UNREAD),
-        Standing::Waiting => (1, WAITING),
-        Standing::Working => (2, WORKING),
-        Standing::Running => (3, RUNNING),
-        Standing::Stopped => (4, STOPPED),
+        Standing::Waiting if unread => 0,
+        Standing::Waiting => 1,
+        Standing::Working => 2,
+        Standing::Running => 3,
+        Standing::Stopped => 4,
     }
 }
 
@@ -729,21 +725,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_the_list_puts_who_needs_you_first_and_says_how_each_stands() {
-        let said = [
-            standing_said(Standing::Stopped, false),
-            standing_said(Standing::Working, false),
-            standing_said(Standing::Waiting, false),
-            standing_said(Standing::Running, false),
-            standing_said(Standing::Waiting, true),
+    fn test_the_list_puts_who_needs_you_first() {
+        let ranks = [
+            standing_rank(Standing::Waiting, true),
+            standing_rank(Standing::Waiting, false),
+            standing_rank(Standing::Working, false),
+            standing_rank(Standing::Running, false),
+            standing_rank(Standing::Stopped, false),
         ];
-        let mut order = said.to_vec();
-        order.sort_by_key(|(rank, _)| *rank);
-        let words: Vec<&str> = order.iter().map(|(_, word)| *word).collect();
-        assert_eq!(words, [UNREAD, WAITING, WORKING, RUNNING, STOPPED]);
+        assert!(ranks.is_sorted() && ranks[0] < ranks[1], "{ranks:?}");
         assert_eq!(
-            standing_said(Standing::Working, true).1,
-            WORKING,
+            standing_rank(Standing::Working, true),
+            standing_rank(Standing::Working, false),
             "only a waiting agent can be unread"
         );
     }
