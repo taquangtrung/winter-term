@@ -568,6 +568,14 @@ impl App {
             self.dirty = true;
         }
         let picker_tick = self.tick_picker(Instant::now());
+        // A busy row's spinner in the open picker turns as the tabs' do.
+        let picker_spin = self
+            .parts
+            .quick_pick_mut()
+            .and_then(|quick| quick.turn_spinners(Instant::now()));
+        if picker_spin.is_some() {
+            self.dirty = true;
+        }
         if self.sync_progress() {
             self.dirty = true;
         }
@@ -621,6 +629,7 @@ impl App {
             extension_tick,
             wheel,
             picker_tick,
+            picker_spin,
             spinner_tick,
             toast_tick,
             focus_flash,

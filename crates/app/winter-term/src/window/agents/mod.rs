@@ -85,6 +85,9 @@ const RUNNING: &str = "running";
 const STOPPED: &str = "stopped";
 const NO_WORKTREE: &str = "worktree gone: Enter ends it";
 
+/// What stands between an agent's project and its folder on its row.
+const PLACE_SEPARATOR: &str = " \u{00b7} ";
+
 /// The last row of the list, which starts another agent.
 const NEW_AGENT_ROW: &str = "New Agent…";
 
@@ -421,18 +424,26 @@ impl App {
     /// it is doing under it, then a row starting another.
     fn show_agent_list(&mut self, agents: Vec<Agent>, left: Vec<String>) {
         let mut listing = Listing::new(LIST_PICKER, LIST_TITLE)
-            .placeholder("Agent, or what it is doing")
-            .match_on(misty::picker::MatchOn::LABEL | misty::picker::MatchOn::DESCRIPTION)
+            .placeholder("Agent, what it is doing, or its project")
+            .match_on(
+                misty::picker::MatchOn::LABEL
+                    | misty::picker::MatchOn::DESCRIPTION
+                    | misty::picker::MatchOn::DETAIL,
+            )
             .resume(misty::picker::Resume::Never)
             .extra_actions(&ROW_ACTIONS);
         let mut rows: Vec<(u8, Entry)> = Vec::new();
         for agent in agents {
             let tab = self.agent_tab(&agent);
+            let standing = self.agent_standing(&agent);
             let (rank, state) = standing_said(
-                self.agent_standing(&agent),
+                standing,
                 tab.is_some_and(|tab| self.tabs.agents.unseen(tab)),
             );
-            let mut row = Row::new(RowKey(0), agent.branch.as_str()).with_hint(state);
+            let mut row = Row::new(RowKey(0), agent.branch.as_str())
+                .with_hint(state)
+                .with_busy(standing == Standing::Working)
+                .with_detail(place_line(&agent.worktree));
             if let Some(task) = tab.and_then(|tab| self.agent_task(tab)) {
                 row = row.with_description(task);
             }
@@ -456,7 +467,16 @@ impl App {
         // shown, and that is all.
         for detected in self.detected_agents() {
             let (rank, state) = standing_said(detected.standing, detected.unread);
-            let mut row = Row::new(RowKey(0), detected.agent.as_str()).with_hint(state);
+            let mut row = Row::new(RowKey(0), detected.agent.as_str())
+                .with_hint(state)
+                .with_busy(detected.standing == Standing::Working);
+            let cwd = self
+                .open_tabs
+                .terminal(&detected.tab)
+                .and_then(|terminal| terminal.title_facts().cwd);
+            if let Some(cwd) = cwd {
+                row = row.with_detail(place_line(Path::new(&cwd)));
+            }
             if let Some(task) = detected.task.as_deref() {
                 row = row.with_description(task);
             }
@@ -559,6 +579,16 @@ impl App {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// An agent's row's second line: the git project it works in, then its
+/// folder, the home folder written `~`.
+fn place_line(folder: &Path) -> String {
+    let shown = winter_model::path::abbreviate_home(folder);
+    match winter_base::project::repository_name(folder) {
+        Some(project) => format!("{project}{PLACE_SEPARATOR}{shown}"),
+        None => shown,
+    }
+}
 
 /// How an agent standing at `standing` is said on its row, `unread` when
 /// it waits and its tab has not been seen since, with where it is listed:
