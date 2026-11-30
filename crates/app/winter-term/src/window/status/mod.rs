@@ -46,12 +46,10 @@ const CONTAINER_HOST_ICON: char = '\u{f0868}';
 /// The icon drawn before the project's name: the project symbol icon.
 const PROJECT_ICON: &str = "symbols/project";
 
-/// The agents segment's icon while one waits for the user and while they
-/// only work, as the Sessions view draws them: a state, never a brand, so
+/// The agents segment's icon, a robot's head: an agent, never a brand, so
 /// it is not taken for a quota's. Then what it calls an agent of no kind
 /// it knows, and its words.
-const AGENTS_WAITING_ICON: &str = "symbols/bell-dot";
-const AGENTS_WORKING_ICON: &str = "symbols/sync";
+const AGENTS_ICON: &str = "symbols/hubot";
 const UNKNOWN_AGENT: &str = "agent";
 const WORKING: &str = "working";
 const WAITING: &str = "waiting";
@@ -619,20 +617,17 @@ fn editor_segments(sources: &SegmentSources) -> Vec<StatusSegment> {
         .collect()
 }
 
-/// The agents segment: one part, its icon the state that matters most (one
-/// waits for the user, else they work), then how many work and how many
-/// wait, across every kind; each kind is named on hover. Nothing while no
-/// agent runs.
+/// The agents segment: one part, the agents' icon, then how many work and
+/// how many wait, across every kind; each kind is named on hover. Nothing
+/// while no agent runs.
 fn agents_segment(sources: &SegmentSources) -> Vec<StatusSegment> {
     let summary = &sources.agents;
-    let icon = match (summary.waiting, summary.working) {
-        (0, 0) => return Vec::new(),
-        (0, _) => AGENTS_WORKING_ICON,
-        _ => AGENTS_WAITING_ICON,
-    };
+    if summary.working + summary.waiting == 0 {
+        return Vec::new();
+    }
     vec![with_icon(
         StatusSegment::new(segment_text(&summary.counts())),
-        crate::icons::named_svg(icon),
+        crate::icons::named_svg(AGENTS_ICON),
     )]
 }
 
@@ -782,7 +777,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_the_agents_segment_is_one_part_iconed_by_state_never_by_brand() {
+    fn test_the_agents_segment_is_one_part_with_the_agents_icon_never_a_brand() {
         let segment = |working: usize, waiting: usize| {
             let sources = SegmentSources {
                 agents: AgentSummary {
@@ -804,9 +799,7 @@ mod tests {
             *segment(2, 1)[0].text(),
             segment_text("2 working \u{00b7} 1 waiting")
         );
-        for icon in [AGENTS_WORKING_ICON, AGENTS_WAITING_ICON] {
-            assert!(crate::icons::named_svg(icon).is_some(), "{icon} is bundled");
-        }
+        assert!(crate::icons::named_svg(AGENTS_ICON).is_some(), "bundled");
     }
 
     #[test]
