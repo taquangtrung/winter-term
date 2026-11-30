@@ -113,6 +113,9 @@ impl Extension for Agenda {
         registry.command("gtd.new_task", "Agenda: New GTD Task", |host| {
             gtd::capture::new_task(host, gtd_dir());
         });
+        registry.command("gtd.new_project", "Agenda: New GTD Project", |host| {
+            gtd::capture::new_project(host, gtd_dir());
+        });
         registry.command(
             "gtd.archive_done",
             "Agenda: Archive Done GTD Tasks",

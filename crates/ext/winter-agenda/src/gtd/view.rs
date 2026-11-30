@@ -1,9 +1,12 @@
 //! Interactive GTD view rendered inside a Winter tab.
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use winter_ext_api::{HeaderItem, Host, Line, Styled, Tone, View, ViewHeader, ViewKey};
 
+use super::capture::choose_project;
 use super::model::{GtdKeyword, GtdList, GtdPriority, GtdTask};
 use super::page::{ListPage, badge, span};
 use super::selection::{SelectionState, list_keys, render_separator, render_tabs};
@@ -31,8 +34,10 @@ const HEADER_ROWS: usize = 3;
 
 pub struct GtdView {
     active_list_index: usize,
-    /// Whether the tasks were read: not until the view is first drawn.
-    loaded: bool,
+    /// Whether the tasks are to be read again before the view is next
+    /// drawn: at first, and after a task is moved from a picker, which
+    /// reaches the view only through this.
+    stale: Arc<AtomicBool>,
     selection: SelectionState,
     store: GtdStore,
     tasks: Vec<GtdTask>,
@@ -47,9 +52,10 @@ impl GtdView {
     pub fn keys() -> Vec<ViewKey> {
         let mut keys = list_keys("Open the task");
         keys.extend([
-            ViewKey::new("next_list", "Next list", &["TAB"]),
-            ViewKey::new("previous_list", "Previous list", &["S-TAB"]),
+            ViewKey::new("next_list", "Next list", &["l", "<right>", "TAB"]),
+            ViewKey::new("previous_list", "Previous list", &["h", "<left>", "S-TAB"]),
             ViewKey::new("toggle", "Mark done or not", &["SPC"]),
+            ViewKey::new("move", "Move to a project", &["m"]),
         ]);
         keys.extend(crate::places::keys());
         keys
@@ -59,16 +65,16 @@ impl GtdView {
     pub fn new(gtd_dir: PathBuf) -> Self {
         Self {
             active_list_index: 0,
-            loaded: false,
+            stale: Arc::new(AtomicBool::new(true)),
             selection: SelectionState::new(),
             store: GtdStore::new(gtd_dir),
             tasks: Vec::new(),
         }
     }
 
-    /// Read the tasks, the first time the view is drawn.
+    /// Read the tasks, the first time the view is drawn and after a move.
     fn load(&mut self) {
-        if !self.loaded {
+        if self.stale.swap(false, Ordering::Relaxed) {
             self.reload();
         }
     }
@@ -82,7 +88,7 @@ impl GtdView {
     }
 
     fn reload(&mut self) {
-        self.loaded = true;
+        self.stale.store(false, Ordering::Relaxed);
         self.tasks = self.store.load_all_tasks();
         let total = self.current_tasks().len();
         self.selection.clamp(total);
@@ -100,6 +106,31 @@ impl GtdView {
             self.active_list_index -= 1;
         }
         self.selection.move_first();
+    }
+
+    /// Ask which project the selected task goes to, then move it there:
+    /// how a task captured to the inbox is filed during a review.
+    fn move_selected(&mut self, host: &mut dyn Host) {
+        let Some(task) = self
+            .current_tasks()
+            .get(self.selection.selected)
+            .map(|task| (*task).clone())
+        else {
+            return;
+        };
+        let store = GtdStore::new(self.store.base_dir().to_path_buf());
+        let stale = Arc::clone(&self.stale);
+        choose_project(
+            host,
+            self.store.base_dir(),
+            move |host, project, file| match store.move_task(&task, &file) {
+                Ok(()) => {
+                    stale.store(true, Ordering::Relaxed);
+                    host.notify(&format!("Moved to {project}: {}", task.title));
+                }
+                Err(err) => host.notify(&format!("Failed to move the task: {err}")),
+            },
+        );
     }
 }
 
@@ -313,6 +344,7 @@ impl View for GtdView {
                 self.reload();
                 host.notify("Tasks read again");
             }
+            "move" => self.move_selected(host),
             _ => {}
         }
     }

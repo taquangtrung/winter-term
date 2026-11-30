@@ -31,6 +31,11 @@ pub struct GtdStore {
 // ========================================================================
 
 impl GtdStore {
+    /// The folder the lists and projects are in.
+    pub fn base_dir(&self) -> &Path {
+        &self.base_dir
+    }
+
     pub fn new(base_dir: PathBuf) -> Self {
         Self { base_dir }
     }
@@ -177,17 +182,111 @@ impl GtdStore {
             fs::create_dir_all(&self.base_dir)?;
         }
         let inbox_path = self.base_dir.join(INBOX_FILE);
-        let mut content = if inbox_path.exists() {
-            fs::read_to_string(&inbox_path)?
-        } else {
-            "# Inbox\n\n".to_string()
-        };
+        if !inbox_path.exists() {
+            fs::write(&inbox_path, "# Inbox\n\n")?;
+        }
+        self.append_task(&inbox_path, title)
+    }
 
+    /// Appends a `TODO` titled `title` to the end of the list or project
+    /// file `file`.
+    pub fn append_task(&self, file: &Path, title: &str) -> Result<(), std::io::Error> {
+        let mut content = fs::read_to_string(file)?;
         if !content.ends_with('\n') && !content.is_empty() {
             content.push('\n');
         }
         content.push_str(&format!("- [ ] TODO {title}\n"));
-        fs::write(inbox_path, content)
+        fs::write(file, content)
+    }
+
+    /// Moves `task` out of its file to the end of `file`: its line and the
+    /// indented lines under it (its dates, steps, and notes). The task is
+    /// written to `file` before it leaves its own, so a failure loses
+    /// nothing; moving it to the file it is in does nothing.
+    pub fn move_task(&self, task: &GtdTask, file: &Path) -> Result<(), std::io::Error> {
+        if task.file_path == file {
+            return Ok(());
+        }
+        let content = fs::read_to_string(&task.file_path)?;
+        let mut lines: Vec<&str> = content.lines().collect();
+        let Some(start) = task
+            .line_number
+            .checked_sub(1)
+            .filter(|at| *at < lines.len())
+        else {
+            return Ok(());
+        };
+        let children = lines[start + 1..]
+            .iter()
+            .take_while(|line| line.starts_with("    ") || line.starts_with('\t'))
+            .count();
+        let block: Vec<&str> = lines.drain(start..=start + children).collect();
+        let mut moved = fs::read_to_string(file)?;
+        if !moved.ends_with('\n') && !moved.is_empty() {
+            moved.push('\n');
+        }
+        for line in &block {
+            moved.push_str(line);
+            moved.push('\n');
+        }
+        fs::write(file, moved)?;
+        let mut left = lines.join("\n");
+        if content.ends_with('\n') && !left.is_empty() {
+            left.push('\n');
+        }
+        fs::write(&task.file_path, left)
+    }
+
+    /// Makes a project named `name`: `Projects/<name>.md`, its name in its
+    /// front matter, the characters a file name cannot hold left out.
+    /// Returns its file, and whether it was made rather than there already.
+    pub fn create_project(&self, name: &str) -> Result<(PathBuf, bool), std::io::Error> {
+        let stem: String = name
+            .chars()
+            .filter(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+            .collect();
+        let stem = stem.trim();
+        if stem.is_empty() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "a project needs a name",
+            ));
+        }
+        let dir = self.base_dir.join(PROJECTS_DIR);
+        fs::create_dir_all(&dir)?;
+        let file = dir.join(format!("{stem}.md"));
+        if file.exists() {
+            return Ok((file, false));
+        }
+        fs::write(&file, format!("---\nproject: {}\n---\n\n", name.trim()))?;
+        Ok((file, true))
+    }
+
+    /// Each project under `Projects/`, by its name (its front matter's,
+    /// else its file's) and its file, sorted by name.
+    pub fn projects(&self) -> Vec<(String, PathBuf)> {
+        let Ok(entries) = fs::read_dir(self.base_dir.join(PROJECTS_DIR)) else {
+            return Vec::new();
+        };
+        let mut projects: Vec<(String, PathBuf)> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+            .map(|path| {
+                let name = fs::read_to_string(&path)
+                    .ok()
+                    .and_then(|content| parse_project_front_matter(&content))
+                    .unwrap_or_else(|| {
+                        path.file_stem()
+                            .and_then(|stem| stem.to_str())
+                            .unwrap_or("Untitled")
+                            .to_string()
+                    });
+                (name, path)
+            })
+            .collect();
+        projects.sort();
+        projects
     }
 
     /// Sweeps all completed (DONE/CANCELLED) tasks from active lists into origin-named archive files.
@@ -347,6 +446,101 @@ mod tests {
 
         let content = fs::read_to_string(&path).expect("read inbox");
         assert!(content.contains("# Inbox"));
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_projects_are_named_by_front_matter_or_file_and_take_a_task() {
+        let temp_dir =
+            std::env::temp_dir().join(format!("gtd-projects-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(temp_dir.join(PROJECTS_DIR)).expect("create projects dir");
+        let app = temp_dir.join(PROJECTS_DIR).join("App.md");
+        fs::write(&app, "---\nproject: Mobile App\n---\n\n- [ ] NEXT Log in\n").expect("write");
+        let garden = temp_dir.join(PROJECTS_DIR).join("Garden.md");
+        fs::write(&garden, "- [ ] TODO Dig").expect("write");
+        fs::write(temp_dir.join(PROJECTS_DIR).join("notes.txt"), "").expect("write");
+        let store = GtdStore::new(temp_dir.clone());
+
+        assert_eq!(
+            store.projects(),
+            [
+                ("Garden".to_string(), garden.clone()),
+                ("Mobile App".to_string(), app)
+            ],
+            "by name, Markdown files only"
+        );
+        store.append_task(&garden, "Plant").expect("append");
+        assert_eq!(
+            fs::read_to_string(&garden).expect("read"),
+            "- [ ] TODO Dig\n- [ ] TODO Plant\n",
+            "on a line of its own"
+        );
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_a_new_project_is_a_file_named_for_it_and_made_once() {
+        let temp_dir =
+            std::env::temp_dir().join(format!("gtd-new-project-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp_dir);
+        let store = GtdStore::new(temp_dir.clone());
+
+        let (file, made) = store.create_project("Mobile App: v2").expect("make");
+        assert!(made);
+        assert_eq!(file, temp_dir.join(PROJECTS_DIR).join("Mobile App v2.md"));
+        assert_eq!(
+            fs::read_to_string(&file).expect("read"),
+            "---\nproject: Mobile App: v2\n---\n\n",
+            "its name as typed"
+        );
+        assert_eq!(
+            store.projects(),
+            [("Mobile App: v2".to_string(), file.clone())]
+        );
+        assert_eq!(
+            store.create_project("Mobile App: v2").expect("again"),
+            (file, false)
+        );
+        assert!(store.create_project(" / ").is_err(), "no name left");
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_a_task_moves_to_a_project_with_its_indented_lines() {
+        let temp_dir = std::env::temp_dir().join(format!("gtd-move-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(temp_dir.join(PROJECTS_DIR)).expect("create projects dir");
+        let inbox = temp_dir.join(INBOX_FILE);
+        fs::write(
+            &inbox,
+            "# Inbox\n\n- [ ] TODO Call Bob\n    - [ ] Find his number\n- [ ] TODO Buy milk\n",
+        )
+        .expect("write inbox");
+        let project = temp_dir.join(PROJECTS_DIR).join("Garden.md");
+        fs::write(&project, "- [ ] TODO Dig\n").expect("write project");
+        let store = GtdStore::new(temp_dir.clone());
+        let tasks = store.load_all_tasks();
+        let call = tasks
+            .iter()
+            .find(|task| task.title == "Call Bob")
+            .expect("the task");
+
+        store.move_task(call, &project).expect("move");
+
+        assert_eq!(
+            fs::read_to_string(&project).expect("read project"),
+            "- [ ] TODO Dig\n- [ ] TODO Call Bob\n    - [ ] Find his number\n",
+            "with its step"
+        );
+        assert_eq!(
+            fs::read_to_string(&inbox).expect("read inbox"),
+            "# Inbox\n\n- [ ] TODO Buy milk\n",
+            "the next task stays"
+        );
 
         let _ = fs::remove_dir_all(&temp_dir);
     }
