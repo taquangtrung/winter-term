@@ -648,6 +648,7 @@ mod tests {
             subagents: crate::window::panels::views::sessions::Subagents::default(),
             standing,
             task: None,
+            unread: false,
         }
     }
 

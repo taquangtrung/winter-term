@@ -11,7 +11,7 @@ use std::time::{Instant, SystemTime};
 use winter_base::project;
 use winter_base::watch::FileWatch;
 
-use misty::view::{keycap, row, text};
+use misty::view::{row, text};
 use misty::{Element, HostedView, IconSet, ThemeToken};
 
 use winter_model::editor::EditorOutcome;
@@ -90,7 +90,10 @@ const STOPPED_ICON: &str = "circle-outline";
 const TASK_ICON: &str = "comment";
 const TERMINAL_ICON: &str = "terminal";
 const SUBAGENT_ICON: &str = "hubot";
-const WAITING_ICON: &str = "bell-dot";
+
+/// The mark of an agent waiting for you whose tab has not been seen since,
+/// as its tab's dot marks it.
+const UNREAD_DOT: &str = "●";
 
 /// Symbol icons always kept loaded for card action buttons and empty state.
 const CARD_SYMBOL_ICONS: &[&str] = &[
@@ -103,7 +106,8 @@ const CARD_SYMBOL_ICONS: &[&str] = &[
     TERMINAL_ICON,
 ];
 
-/// Double-click threshold for opening a stopped managed agent card.
+/// The clicks that open a stopped managed agent's card, which starts the
+/// agent again: a double click, so a stray click starts nothing.
 const DOUBLE_CLICK: u8 = 2;
 
 /// Fallback labels when a status icon is not bundled.
@@ -250,6 +254,8 @@ pub(in crate::window) struct Managed {
     pub(in crate::window) standing: Standing,
     /// What it is doing, as its terminal's title says, while it has one.
     pub(in crate::window) task: Option<String>,
+    /// Whether it waits for you and its tab has not been seen since.
+    pub(in crate::window) unread: bool,
 }
 
 /// An agent started by hand in one of the window's terminals.
@@ -270,6 +276,8 @@ pub(in crate::window) struct Detected {
     pub(in crate::window) tab: TabId,
     /// What it is doing, as its terminal's title says.
     pub(in crate::window) task: Option<String>,
+    /// Whether it waits for you and its tab has not been seen since.
+    pub(in crate::window) unread: bool,
 }
 
 /// How an agent stands, as the view shows it.
@@ -639,11 +647,9 @@ impl SessionsView {
     }
 
     /// Select the background session at `key` and attach it.
-    fn click_background(&mut self, key: usize, session: String, clicks: u8) {
+    fn click_background(&mut self, key: usize, session: String) {
         self.list.select_key(key, false);
-        if clicks >= DOUBLE_CLICK {
-            self.request = Some(AgentRequest::AttachSession(session));
-        }
+        self.request = Some(AgentRequest::AttachSession(session));
     }
 
     /// Selected non-heading row key.
@@ -664,22 +670,22 @@ impl SessionsView {
     // Interaction handlers
     // --------------------------------------------------------------------
 
-    /// Select an agent card at `key` and open it on single click (or double
-    /// click when a managed agent is stopped).
+    /// Select the agent card at `key` and show its tab, a stopped managed
+    /// agent's only on a double click, since that starts it again.
     fn click_agent(&mut self, key: usize, clicks: u8) {
         self.list.select_key(key, false);
-        if clicks >= DOUBLE_CLICK {
+        let stopped = self
+            .managed_at(key)
+            .is_some_and(|managed| !managed.agent.running);
+        if !stopped || clicks >= DOUBLE_CLICK {
             self.request = self.open_request();
         }
     }
 
-    /// Select the terminal card at `key`, and show its tab on a double
-    /// click.
-    fn click_terminal(&mut self, key: usize, tab: TabId, clicks: u8) {
+    /// Select the terminal card at `key` and show its tab.
+    fn click_terminal(&mut self, key: usize, tab: TabId) {
         self.list.select_key(key, false);
-        if clicks >= DOUBLE_CLICK {
-            self.request = Some(AgentRequest::ShowTab(tab));
-        }
+        self.request = Some(AgentRequest::ShowTab(tab));
     }
 
     /// Dispatch an inline card action for a managed agent.
@@ -1151,13 +1157,10 @@ fn terminal_card<'a>(
         .mark
         .as_ref()
         .map(|mark| mark_view(icons, spinner_epoch, mark).id(id("mark")));
-    let mut last = entry.last.as_deref().map(|command| {
-        vec![
-            Element::from(text(command).muted())
-                .grow(1.0)
-                .id(id("command")),
-        ]
-    });
+    let mut last = entry
+        .last
+        .as_deref()
+        .map(|command| vec![Element::from(text(command)).grow(1.0).id(id("command"))]);
     match (&mut last, mark) {
         (Some(last), Some(mark)) => last.push(mark),
         (None, Some(mark)) => header.push(mark),
@@ -1175,7 +1178,7 @@ fn terminal_card<'a>(
         selected,
         list_row.tooltip.as_deref(),
         lines,
-        move |view: &mut SessionsView, press| view.click_terminal(key, tab, press.clicks),
+        move |view: &mut SessionsView, _| view.click_terminal(key, tab),
     )
 }
 
@@ -1198,7 +1201,7 @@ fn background_card<'a>(
     header.push(Element::from(text(entry.name.as_str())).grow(1.0));
     let lines = vec![
         row(header).gap(cards::inline_gap()),
-        Element::from(text(entry.command.as_str()).muted()),
+        Element::from(text(entry.command.as_str())),
     ];
     let session = entry.name.clone();
     cards::card_shell(
@@ -1206,9 +1209,7 @@ fn background_card<'a>(
         selected,
         list_row.tooltip.as_deref(),
         lines,
-        move |view: &mut SessionsView, press| {
-            view.click_background(key, session.clone(), press.clicks)
-        },
+        move |view: &mut SessionsView, _| view.click_background(key, session.clone()),
     )
 }
 
@@ -1311,7 +1312,7 @@ fn managed_row(key: usize, managed: &Managed, width: usize, project: Option<Stri
         icon: Some(agent_icon(&agent.kind, managed.standing)),
         key,
         label: agent.branch.clone(),
-        mark: Some(agent_mark(managed.standing)),
+        mark: agent_mark(managed.standing, managed.unread),
         subtitle: Some(fit_path(&folder, width)),
         tooltip: Some(tooltip),
         ..ListRow::default()
@@ -1324,7 +1325,7 @@ fn detected_row(key: usize, detected: &Detected, width: usize, project: Option<S
         icon: Some(agent_icon(&detected.agent, detected.standing)),
         key,
         label: detected.agent.clone(),
-        mark: Some(agent_mark(detected.standing)),
+        mark: agent_mark(detected.standing, detected.unread),
         subtitle: detected
             .folder
             .as_deref()
@@ -1388,48 +1389,46 @@ fn card_tooltip(
     lines.into_iter().flatten().collect::<Vec<_>>().join("\n")
 }
 
-/// A card's name line before its mark: `name`, then the git `project` it
-/// works in after a dot, both dimmed, the last of them taking the room
-/// left. Each part keeps its own id, made by `id`, as parts come and go.
+/// A card's name line before its mark: `name`, stressed, then the git
+/// `project` it works in after a dimmed dot, the last of them taking the
+/// room left. Each part keeps its own id, made by `id`, as parts come and go.
 fn name_parts<'a>(
     name: &'a str,
     project: Option<&'a str>,
     id: impl Fn(&str) -> String,
 ) -> Vec<Element<'a, SessionsView>> {
-    let name = Element::from(text(name)).id(id("title"));
+    let name = Element::from(text(name).emphasized()).id(id("title"));
     match project {
         Some(project) => vec![
             name,
             Element::from(text(PROJECT_SEPARATOR).muted()).id(id("separator")),
-            Element::from(text(project).muted())
-                .id(id("project"))
-                .grow(1.0),
+            Element::from(text(project)).id(id("project")).grow(1.0),
         ],
         None => vec![name.grow(1.0)],
     }
 }
 
-/// A card's folder line: where it works, dimmed; `None` for none.
+/// A card's folder line: where it works; `None` for none.
 fn folder_line<'a>(
     folder: Option<&'a str>,
     id: impl Fn(&str) -> String,
 ) -> Option<Element<'a, SessionsView>> {
-    Some(Element::from(text(folder?).muted()).id(id("folder")))
+    Some(Element::from(text(folder?)).id(id("folder")))
 }
 
-/// A card's number, first on its first line, as a key cap: the digit key
-/// that picks it, `0` the last card.
+/// A card's number, first on its first line as `1:`: the digit key that
+/// picks it, `0` the last card.
 fn number_view<'a>(key: usize, number: Option<usize>) -> Option<Element<'a, SessionsView>> {
     let number = number?;
     Some(
-        keycap(number.to_string())
+        Element::from(text(format!("{number}:")))
             .tooltip(PICK_NOTE)
             .id(format!("session-number/{key}")),
     )
 }
 
 /// The line of a card saying how many shells its agent keeps running in
-/// the background, a terminal before it, dimmed, saying what they run on
+/// the background, a terminal before it, saying what they run on
 /// hover; `None` for none.
 fn background_view<'a>(
     icons: &'a IconSet,
@@ -1445,9 +1444,14 @@ fn background_view<'a>(
             name: TERMINAL_ICON,
         },
     ) {
-        parts.push(icon_view(icons, art, ThemeToken::Muted, &background.note));
+        parts.push(icon_view(
+            icons,
+            art,
+            ThemeToken::Foreground,
+            &background.note,
+        ));
     }
-    parts.push(Element::from(text(background.summary.as_str()).muted()).grow(1.0));
+    parts.push(Element::from(text(background.summary.as_str())).grow(1.0));
     Some(
         row(parts)
             .gap(cards::inline_gap())
@@ -1456,7 +1460,7 @@ fn background_view<'a>(
 }
 
 /// The line of a card saying how many subagents its agent runs in the
-/// background, dimmed, saying what each was asked to do on hover; `None`
+/// background, saying what each was asked to do on hover; `None`
 /// for none.
 fn subagents_view<'a>(
     icons: &'a IconSet,
@@ -1472,9 +1476,14 @@ fn subagents_view<'a>(
             name: SUBAGENT_ICON,
         },
     ) {
-        parts.push(icon_view(icons, art, ThemeToken::Muted, &subagents.note));
+        parts.push(icon_view(
+            icons,
+            art,
+            ThemeToken::Foreground,
+            &subagents.note,
+        ));
     }
-    parts.push(Element::from(text(subagents.summary.as_str()).muted()).grow(1.0));
+    parts.push(Element::from(text(subagents.summary.as_str())).grow(1.0));
     Some(
         row(parts)
             .gap(cards::inline_gap())
@@ -1520,25 +1529,31 @@ fn fit_path(folder: &str, width: usize) -> String {
     parts.join("/")
 }
 
-/// Status mark for a managed agent.
-fn agent_mark(standing: Standing) -> Mark {
+/// Status mark for an agent: a waiting one's is the dot its tab wears
+/// until its tab is seen, and nothing after; `None` then.
+fn agent_mark(standing: Standing, unread: bool) -> Option<Mark> {
     let (icon, color) = match standing {
         // In the theme's busy color, so a card at work stands out from those
         // at rest, as a busy tab does.
         Standing::Working => (IconKind::Spinner, ThemeToken::Busy),
-        Standing::Waiting => (
-            IconKind::Symbol { name: WAITING_ICON },
-            ThemeToken::Foreground,
-        ),
+        Standing::Waiting if unread => {
+            return Some(Mark {
+                color: ThemeToken::Accent,
+                icon: None,
+                meaning: format!("{}, not seen yet", standing.meaning()),
+                text: UNREAD_DOT.to_string(),
+            });
+        }
+        Standing::Waiting => return None,
         Standing::Running => (IconKind::Symbol { name: RUNNING_ICON }, ThemeToken::Muted),
         Standing::Stopped => (IconKind::Symbol { name: STOPPED_ICON }, ThemeToken::Muted),
     };
-    Mark {
+    Some(Mark {
         color,
         icon: Some(icon),
         meaning: standing.meaning().to_string(),
         text: standing.label().to_string(),
-    }
+    })
 }
 
 /// Status mark for a terminal entry; `None` when idle.
@@ -1602,6 +1617,7 @@ mod tests {
             subagents: Subagents::default(),
             standing,
             task: None,
+            unread: false,
         }
     }
 
@@ -1628,6 +1644,7 @@ mod tests {
             standing: Standing::Waiting,
             tab,
             task: Some("Refactor the parser".to_string()),
+            unread: false,
         }
     }
 
@@ -1759,12 +1776,18 @@ mod tests {
 
     #[test]
     fn test_a_spinner_at_work_is_lit_in_the_busy_color_and_a_card_at_rest_is_not() {
-        assert_eq!(agent_mark(Standing::Working).color, ThemeToken::Busy);
+        assert_eq!(
+            agent_mark(Standing::Working, false).map(|mark| mark.color),
+            Some(ThemeToken::Busy)
+        );
         assert_eq!(
             terminal_mark(Ran::Running).map(|mark| mark.color),
             Some(ThemeToken::Busy)
         );
-        assert_ne!(agent_mark(Standing::Running).color, ThemeToken::Busy);
+        assert_ne!(
+            agent_mark(Standing::Running, false).map(|mark| mark.color),
+            Some(ThemeToken::Busy)
+        );
         assert_ne!(
             terminal_mark(Ran::Finished).map(|mark| mark.color),
             Some(ThemeToken::Busy)
@@ -2010,7 +2033,7 @@ mod tests {
         };
         assert_eq!(
             [at("zsh") - 1, at("zsh") + 1, at("zsh") + 2],
-            [at("1"), at("/src/app"), at("cargo test")],
+            [at("1:"), at("/src/app"), at("cargo test")],
             "its number before its name, then its folder and what it ran last under it: \
              {drawn:?}"
         );
@@ -2042,20 +2065,48 @@ mod tests {
     }
 
     #[test]
-    fn test_one_click_selects_a_card_and_a_double_click_opens_it() {
+    fn test_one_click_on_a_card_selects_it_and_shows_its_tab() {
         let mut view = SessionsView::default();
         view.set_shown(true);
         view.set_terminals(vec![terminal(7, "cargo test", Ran::Running, None)]);
         let key = view.first_terminal_key();
-        view.click_terminal(key, TabId(7), 1);
+        view.click_terminal(key, TabId(7));
         assert_eq!(view.selected_key(), Some(key));
-        assert_eq!(
-            view.take_request(),
-            None,
-            "the keyboard stays in the sidebar"
-        );
-        view.click_terminal(key, TabId(7), DOUBLE_CLICK);
         assert_eq!(view.take_request(), Some(AgentRequest::ShowTab(TabId(7))));
+    }
+
+    #[test]
+    fn test_a_waiting_agent_wears_a_dot_until_its_tab_is_seen_then_nothing() {
+        let unread = agent_mark(Standing::Waiting, true).expect("a mark");
+        assert_eq!(unread.text, UNREAD_DOT);
+        assert_eq!(unread.color, ThemeToken::Accent, "as its tab's dot");
+        assert_eq!(agent_mark(Standing::Waiting, false), None, "seen: cleared");
+    }
+
+    #[test]
+    fn test_one_click_shows_a_running_agent_but_a_stopped_one_needs_two() {
+        let mut view = SessionsView::default();
+        view.set_shown(true);
+        let mut stopped = managed("agent/claude-2", Standing::Stopped);
+        stopped.agent.running = false;
+        view.set_agents(vec![managed("agent/claude-1", Standing::Working), stopped]);
+        let opened = |request: Option<AgentRequest>| match request {
+            Some(AgentRequest::Open(agent)) => Some(agent.branch),
+            _ => None,
+        };
+        view.click_agent(0, 1);
+        assert_eq!(
+            opened(view.take_request()).as_deref(),
+            Some("agent/claude-1")
+        );
+        view.click_agent(KEYS_PER_AGENT, 1);
+        assert_eq!(view.take_request(), None, "a stray click starts nothing");
+        assert_eq!(view.selected_key(), Some(KEYS_PER_AGENT), "but selects it");
+        view.click_agent(KEYS_PER_AGENT, DOUBLE_CLICK);
+        assert_eq!(
+            opened(view.take_request()).as_deref(),
+            Some("agent/claude-2")
+        );
     }
 
     #[test]
@@ -2127,13 +2178,11 @@ mod tests {
 
     #[test]
     fn test_every_state_is_drawn_as_a_bundled_icon() {
-        let standings = [
-            Standing::Running,
-            Standing::Stopped,
-            Standing::Waiting,
-            Standing::Working,
-        ];
-        for mark in standings.into_iter().map(agent_mark) {
+        let standings = [Standing::Running, Standing::Stopped, Standing::Working];
+        let marks = standings
+            .into_iter()
+            .filter_map(|standing| agent_mark(standing, false));
+        for mark in marks {
             if mark.icon == Some(IconKind::Spinner) {
                 continue;
             }

@@ -159,7 +159,7 @@ pub(super) fn action_button<'a, S: PanelView>(
     )
 }
 
-/// A muted metadata line inside an expanded card, led by a symbol icon.
+/// A metadata line inside an expanded card, led by a symbol icon.
 pub(super) fn detail_line<'a, S: PanelView>(
     icons: &'a IconSet,
     icon_name: &'static str,
@@ -169,9 +169,9 @@ pub(super) fn detail_line<'a, S: PanelView>(
 ) -> Element<'a, S> {
     let mut parts: Vec<Element<'a, S>> = Vec::new();
     if let Some(art) = art_name(icons, &IconKind::Symbol { name: icon_name }) {
-        parts.push(icon_view(icons, art, ThemeToken::Muted, icon_label));
+        parts.push(icon_view(icons, art, ThemeToken::Foreground, icon_label));
     }
-    parts.push(Element::from(text(value).muted()).grow(1.0));
+    parts.push(Element::from(text(value)).grow(1.0));
     row(parts).gap(Space::Px(INLINE_GAP_PX)).tooltip(tooltip)
 }
 

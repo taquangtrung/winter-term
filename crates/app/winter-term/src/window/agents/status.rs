@@ -233,6 +233,7 @@ impl App {
                     standing,
                     tab: *tab,
                     task: self.agent_task(*tab),
+                    unread: self.tabs.agents.unseen(*tab),
                 })
             })
             .collect();
@@ -335,10 +336,15 @@ impl App {
             return;
         }
         let in_front = self.layout().main_shown_tabs();
+        let before = self.tabs.agents.unseen.len();
         self.tabs
             .agents
             .unseen
             .retain(|tab| !in_front.contains(tab));
+        // A card's dot goes with its tab's.
+        if self.tabs.agents.unseen.len() != before {
+            self.sync_live_views();
+        }
     }
 }
 
@@ -567,5 +573,31 @@ mod tests {
         app.set_agent_state(tab, AgentState::Waiting);
         app.set_agent_state(tab, AgentState::Working);
         assert!(!app.tabs.agents.unseen(tab), "back at work");
+    }
+
+    #[test]
+    fn test_a_card_wears_its_tab_s_dot_until_the_tab_is_seen() {
+        let mut app = App::new();
+        let tab = app.layout().focused();
+        let terminal = winter_terminal::session::Terminal::with_command(
+            20,
+            4,
+            winter_pty::CommandBuilder::new("cat"),
+            winter_emulator::MAX_SCROLLBACK,
+        )
+        .expect("a terminal");
+        app.open_tabs.insert_terminal(tab, terminal);
+        app.input.focus.window = false;
+        app.set_agent_state(tab, AgentState::Waiting);
+        let unread = |app: &App| {
+            app.detected_agents()
+                .iter()
+                .find(|detected| detected.tab == tab)
+                .map(|detected| detected.unread)
+        };
+        assert_eq!(unread(&app), Some(true), "waiting out of sight");
+        app.input.focus.window = true;
+        app.mark_agents_seen();
+        assert_eq!(unread(&app), Some(false), "seen: cleared");
     }
 }

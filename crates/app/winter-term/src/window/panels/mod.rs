@@ -538,6 +538,7 @@ impl App {
                     place: tab.and_then(|tab| self.tab_place(tab)),
                     standing,
                     task: tab.and_then(|tab| self.agent_task(tab)),
+                    unread: tab.is_some_and(|tab| self.tabs.agents.unseen(tab)),
                     agent,
                 }
             })
