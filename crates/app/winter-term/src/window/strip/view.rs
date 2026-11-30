@@ -30,7 +30,7 @@ use crate::window::appearance::ui_theme;
 const PREFERRED_MIN_TAB_WIDTH: f32 = 240.0;
 
 /// The hard minimum width of any tab, in logical pixels, even with many open.
-const HARD_MIN_TAB_WIDTH: f32 = 140.0;
+const HARD_MIN_TAB_WIDTH: f32 = 100.0;
 
 /// How many tabs keep the full preferred minimum width before shrinking.
 const FULL_WIDTH_TAB_LIMIT: usize = 3;
