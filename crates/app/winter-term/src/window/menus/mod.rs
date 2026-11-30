@@ -22,33 +22,112 @@ use self::context::ContextAction;
 /// A horizontal separator line.
 pub(in crate::window) const SEPARATOR: ItemDef = leaf("-", "-");
 
-const LAYOUT_ITEMS: &[ItemDef] = &[
-    leaf("split_vertical", "Split Right"),
-    leaf("split_horizontal", "Split Down"),
-    leaf("zoom_pane", "Zoom Pane"),
-    leaf("toggle_fullscreen", "Full Screen"),
-    leaf("close_pane", "Close Pane"),
+const WORKSPACE_ITEMS: &[ItemDef] = &[
+    leaf("workspace_switch", "Switch…"),
+    leaf("workspace_recent", "Open Recent…"),
+    SEPARATOR,
+    leaf("workspace_add_folder", "Add Folder"),
+    leaf("workspace_rename", "Rename…"),
+    leaf("workspace_remove", "Remove…"),
 ];
 
 const SEARCH_ITEMS: &[ItemDef] = &[
+    leaf("project_files", "Find File in Project"),
+    leaf("project_search", "Search Project"),
+    leaf("scout", "Scout This Tab"),
+    SEPARATOR,
     leaf("search_blocks", "Search Blocks"),
     leaf("quick_select", "Quick Select"),
-    leaf("toggle_fold", "Toggle Fold"),
 ];
 
-pub(in crate::window) const MODERN_ITEMS: &[ItemDef] = &[
-    leaf("new_terminal", "New Tab"),
-    leaf("new_window", "New Window"),
+const THEME_ITEMS: &[ItemDef] = &[
+    leaf("theme_auto", "Auto"),
+    leaf("theme_dark", "Dark"),
+    leaf("theme_light", "Light"),
+];
+
+const FONT_ITEMS: &[ItemDef] = &[
+    leaf("font_increase", "Increase"),
+    leaf("font_decrease", "Decrease"),
+    leaf("font_reset", "Reset"),
+];
+
+const VIEW_ITEMS: &[ItemDef] = &[
+    leaf("toggle_left_sidebar", "Left Sidebar"),
+    leaf("toggle_right_sidebar", "Right Sidebar"),
+    leaf("toggle_bottom_panel", "Bottom Panel"),
+    SEPARATOR,
+    leaf("split_vertical", "Split Right"),
+    leaf("split_horizontal", "Split Down"),
+    leaf("zoom_pane", "Zoom Pane"),
+    leaf("close_pane", "Close Pane"),
+    SEPARATOR,
+    parent("Theme", THEME_ITEMS),
+    parent("Font Size", FONT_ITEMS),
+    SEPARATOR,
+    leaf("toggle_fullscreen", "Full Screen"),
+    leaf("reset_layout", "Reset Layout"),
+];
+
+const TOOLS_ITEMS: &[ItemDef] = &[
+    leaf("git_status", "Git Status"),
+    leaf("todo", "Todos"),
+    SEPARATOR,
+    leaf("agent_new", "New Agent…"),
+    leaf("agent_page", "Show All Agents"),
+    SEPARATOR,
+    leaf("process_monitor", "Process Monitor"),
+    leaf("system_monitor", "Resource Monitor"),
+    leaf("ports_monitor", "Port Monitor"),
+    leaf("notifications", "Notifications"),
+];
+
+const TAB_ITEMS: &[ItemDef] = &[
+    leaf("rename_tab", "Rename Tab…"),
+    leaf("reopen_closed_tab", "Reopen Closed Tab"),
+    SEPARATOR,
     leaf("close_tab", "Close Tab"),
     leaf("close_other_tabs", "Close Other Tabs"),
     leaf("close_tabs_to_left", "Close Tabs to the Left"),
     leaf("close_tabs_to_right", "Close Tabs to the Right"),
-    leaf("rename_tab", "Rename Tab"),
+];
+
+const FOCUS_PANE_ITEMS: &[ItemDef] = &[
+    leaf("focus_left", "Focus Left"),
+    leaf("focus_down", "Focus Down"),
+    leaf("focus_up", "Focus Up"),
+    leaf("focus_right", "Focus Right"),
+];
+
+const MOVE_TAB_ITEMS: &[ItemDef] = &[
+    leaf("move_tab_left", "Move Tab Left"),
+    leaf("move_tab_down", "Move Tab Down"),
+    leaf("move_tab_up", "Move Tab Up"),
+    leaf("move_tab_right", "Move Tab Right"),
+];
+
+const HELP_ITEMS: &[ItemDef] = &[
+    leaf("tab_keys", "Keys of This Tab"),
+    leaf("describe_key", "Describe Key"),
+];
+
+pub(in crate::window) const MODERN_ITEMS: &[ItemDef] = &[
+    leaf("new_terminal", "New Terminal"),
+    leaf("new_window", "New Window"),
+    leaf("find_file", "Open File…"),
+    leaf("dir", "Open Directory"),
+    parent("Workspace", WORKSPACE_ITEMS),
     SEPARATOR,
-    parent("Layout", LAYOUT_ITEMS),
-    parent("Search & Fold", SEARCH_ITEMS),
+    parent("Find & Search", SEARCH_ITEMS),
+    parent("View", VIEW_ITEMS),
+    parent("Tools", TOOLS_ITEMS),
+    parent("Tab", TAB_ITEMS),
     SEPARATOR,
     leaf("open_settings", "Settings"),
+    leaf("keyboard_shortcuts", "Keyboard Shortcuts"),
+    #[cfg(feature = "wasm-extensions")]
+    leaf("extension_manage", "Extensions"),
+    parent("Help", HELP_ITEMS),
 ];
 
 const MODERN_MENUS: &[MenuDef] = &[MenuDef {
@@ -60,51 +139,75 @@ const CLASSIC_MENUS: &[MenuDef] = &[
     MenuDef {
         title: "File",
         items: &[
-            leaf("new_terminal", "New Tab"),
+            leaf("new_terminal", "New Terminal"),
             leaf("new_window", "New Window"),
-            leaf("close_tab", "Close Tab"),
-            leaf("close_other_tabs", "Close Other Tabs"),
-            leaf("close_tabs_to_left", "Close Tabs to the Left"),
-            leaf("close_tabs_to_right", "Close Tabs to the Right"),
-            leaf("rename_tab", "Rename Tab"),
             SEPARATOR,
+            leaf("find_file", "Open File…"),
+            leaf("dir", "Open Directory"),
+            leaf("scratch", "Open Scratchpad"),
+            SEPARATOR,
+            parent("Workspace", WORKSPACE_ITEMS),
+            SEPARATOR,
+            leaf("close_tab", "Close Tab"),
+            leaf("reopen_closed_tab", "Reopen Closed Tab"),
             leaf("close_pane", "Close Pane"),
             SEPARATOR,
             leaf("open_settings", "Settings"),
+            leaf("keyboard_shortcuts", "Keyboard Shortcuts"),
+            #[cfg(feature = "wasm-extensions")]
+            leaf("extension_manage", "Extensions"),
         ],
     },
     MenuDef {
         title: "Edit",
         items: &[
+            leaf("project_search", "Search Project"),
+            leaf("scout", "Scout This Tab"),
+            SEPARATOR,
             leaf("search_blocks", "Search Blocks"),
             leaf("quick_select", "Quick Select"),
-            SEPARATOR,
             leaf("yank_block", "Yank Block Source"),
+            leaf("toggle_fold", "Toggle Fold"),
         ],
     },
     MenuDef {
         title: "View",
         items: &[
-            leaf("split_vertical", "Split Right"),
-            leaf("split_horizontal", "Split Down"),
-            leaf("toggle_fullscreen", "Full Screen"),
+            leaf("toggle_left_sidebar", "Left Sidebar"),
+            leaf("toggle_right_sidebar", "Right Sidebar"),
+            leaf("toggle_bottom_panel", "Bottom Panel"),
             SEPARATOR,
-            leaf("toggle_fold", "Toggle Fold"),
+            parent("Theme", THEME_ITEMS),
+            parent("Font Size", FONT_ITEMS),
+            SEPARATOR,
+            leaf("toggle_fullscreen", "Full Screen"),
+            leaf("reset_layout", "Reset Layout"),
         ],
+    },
+    MenuDef {
+        title: "Tools",
+        items: TOOLS_ITEMS,
     },
     MenuDef {
         title: "Window",
         items: &[
-            leaf("focus_left", "Focus Left"),
-            leaf("focus_down", "Focus Down"),
-            leaf("focus_up", "Focus Up"),
-            leaf("focus_right", "Focus Right"),
+            leaf("split_vertical", "Split Right"),
+            leaf("split_horizontal", "Split Down"),
+            leaf("zoom_pane", "Zoom Pane"),
+            leaf("close_pane", "Close Pane"),
             SEPARATOR,
-            leaf("move_tab_left", "Move Tab Left"),
-            leaf("move_tab_down", "Move Tab Down"),
-            leaf("move_tab_up", "Move Tab Up"),
-            leaf("move_tab_right", "Move Tab Right"),
+            parent("Focus Pane", FOCUS_PANE_ITEMS),
+            parent("Move Tab", MOVE_TAB_ITEMS),
+            SEPARATOR,
+            leaf("rename_tab", "Rename Tab…"),
+            leaf("close_other_tabs", "Close Other Tabs"),
+            leaf("close_tabs_to_left", "Close Tabs to the Left"),
+            leaf("close_tabs_to_right", "Close Tabs to the Right"),
         ],
+    },
+    MenuDef {
+        title: "Help",
+        items: HELP_ITEMS,
     },
 ];
 
@@ -307,6 +410,33 @@ mod tests {
     }
 
     #[test]
+    fn test_every_menu_leaf_is_a_known_command() {
+        fn check(items: &[ItemDef]) {
+            for item in items {
+                if item.children.is_empty() {
+                    if item.label != SEPARATOR.label {
+                        let known = crate::window::commands::BUILTIN
+                            .iter()
+                            .any(|builtin| builtin.id == item.command);
+                        assert!(
+                            known,
+                            "unknown command {:?} for {:?}",
+                            item.command, item.label
+                        );
+                    }
+                } else {
+                    check(item.children);
+                }
+            }
+        }
+        for style in [MenuStyle::Modern, MenuStyle::Classic] {
+            for menu in menu_defs(style) {
+                check(menu.items);
+            }
+        }
+    }
+
+    #[test]
     fn test_a_parent_opens_its_children_and_a_leaf_runs_its_command() {
         let mut app = App::new();
         app.toggle_menu(0);
@@ -314,14 +444,14 @@ mod tests {
         menu.move_highlight(1);
         assert_eq!(menu.highlighted(), Some("new_terminal"));
         // The highlight passes over the separators.
-        let layout = MODERN_ITEMS
+        let view = MODERN_ITEMS
             .iter()
             .filter(|item| item.label != SEPARATOR.label)
-            .position(|item| item.label == "Layout")
-            .expect("Layout");
-        menu.move_highlight(layout as isize);
-        assert!(menu.open_submenu(), "Layout holds a submenu");
-        assert_eq!(menu.choose(), Some("split_vertical"));
+            .position(|item| item.label == "View")
+            .expect("View");
+        menu.move_highlight(view as isize);
+        assert!(menu.open_submenu(), "View holds a submenu");
+        assert_eq!(menu.choose(), Some("toggle_left_sidebar"));
     }
 
     #[test]
@@ -337,10 +467,18 @@ mod tests {
                 .expect("in the menu");
             (entries[at].clone(), MenuItem::new(command, label))
         };
-        let (new_tab, item) = entry("new_terminal", "New Tab");
-        assert_eq!(new_tab, item.with_accelerator("F5").into());
-        let (rename, item) = entry("rename_tab", "Rename Tab");
-        assert_eq!(rename, item.into(), "an unbound command shows no keys");
+        let (new_terminal, item) = entry("new_terminal", "New Terminal");
+        assert_eq!(new_terminal, item.with_accelerator("F5").into());
+        let tab_entries = entries_of(TAB_ITEMS, &keymap);
+        let at = TAB_ITEMS
+            .iter()
+            .position(|item| item.command == "rename_tab")
+            .expect("in Tab submenu");
+        assert_eq!(
+            tab_entries[at],
+            MenuItem::new("rename_tab", "Rename Tab…").into(),
+            "an unbound command shows no keys"
+        );
     }
 
     #[test]
