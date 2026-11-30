@@ -813,25 +813,6 @@ priority "probe.said" "tool"
 }
 
 #[test]
-fn test_a_retired_segments_line_is_read_and_ignored() {
-    let (config, refused) = Config::parse_checked(
-        r#"
-status-bar {
-segments "tool" "nope"
-show-mode #false
-}
-"#,
-    );
-    assert_eq!(refused, None, "the file applies");
-    assert_eq!(config.settings_warning, None, "nothing to warn of");
-    assert!(
-        !config.status_bar.show_mode,
-        "the rest of the block is read"
-    );
-    assert!(!config.to_kdl().contains("segments"), "not written back");
-}
-
-#[test]
 fn test_cursor_blink_parses_and_round_trips() {
     let c = Config::default();
     assert!(c.cursor.blink, "blink defaults to true");

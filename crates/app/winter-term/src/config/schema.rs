@@ -95,10 +95,6 @@ pub(super) struct KdlCursor {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub(super) struct KdlStatusBar {
-    /// Retired: the bar shows every segment a feature or an extension has.
-    /// Read and ignored.
-    #[serde(default, rename = "segments")]
-    _segments: de::IgnoredAny,
     /// The segments in the order they hold on when the bar is short of
     /// room, the last to go first.
     #[serde(default, deserialize_with = "present_list")]

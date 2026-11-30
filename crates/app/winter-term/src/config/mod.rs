@@ -156,7 +156,7 @@ pub(crate) const MAX_SCROLL_MARGIN: usize = 50;
 /// Status bar visibility and content. `enabled` toggles the whole bar (which
 /// also frees its reserved row); `show_mode` toggles the mode indicator;
 /// `progress_details` adds a running task's step to its progress;
-/// `segments` picks what its right side shows, and in which order.
+/// `priority` picks which of its segments are kept longest.
 #[derive(Clone, Debug)]
 pub struct StatusBarConfig {
     /// Whether the status bar is drawn at all.
@@ -861,7 +861,7 @@ impl Default for Config {
 
 impl Config {
     /// Settings that set nothing: every flag off, every number zero, every
-    /// list empty but the status bar's (which means all of its segments).
+    /// list empty.
     /// What the built-in settings file is read over, so every value a
     /// setting has by default is the file's.
     fn unset() -> Self {
