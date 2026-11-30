@@ -221,16 +221,14 @@ pub(super) fn read(
             continue;
         }
         if declared.is_empty() {
-            slips.push(format!(
-                "`{extension}` is no setting, nor an installed extension's"
-            ));
+            slips.push(format!("no setting or extension is named {extension}"));
             continue;
         }
         let values = read.blocks.entry(extension.to_string()).or_default();
         for node in block.children().map(KdlDocument::nodes).unwrap_or_default() {
             let name = node.name().value();
             let Some(setting) = declared.iter().find(|setting| setting.name == name) else {
-                slips.push(format!("{extension} has no setting `{name}`"));
+                slips.push(format!("{extension} has no setting named {name}"));
                 continue;
             };
             let value = node.entries().first().map(|entry| entry.value());
@@ -396,7 +394,7 @@ mod tests {
         assert_eq!(read, ExtensionSettings::default());
         assert_eq!(
             said.as_deref(),
-            Some("settings.kdl: `gone` is no setting, nor an installed extension's")
+            Some("settings.kdl: no setting or extension is named gone")
         );
     }
 

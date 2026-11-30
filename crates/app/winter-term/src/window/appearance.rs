@@ -138,13 +138,13 @@ impl App {
             self.when_keys = when_keys_of(&self.config);
             if let Some(message) = keymap_error.or_else(|| self.config.keybindings_warning.clone())
             {
-                self.notify(WindowNotice::ConfigProblem(message));
+                self.notify(WindowNotice::ConfigSlip(message));
             }
             self.refresh_keys_editors();
             self.refresh_menu();
         }
         if let Some(message) = self.config.settings_warning.clone() {
-            self.notify(WindowNotice::ConfigProblem(message));
+            self.notify(WindowNotice::ConfigSlip(message));
         }
         // A size edited in the file takes effect now, unless the session has
         // zoomed away from it.

@@ -56,6 +56,10 @@ pub(in crate::window) enum WindowNotice {
     CannotDraw(String),
     /// A configuration file did not read, as its reader said.
     ConfigProblem(String),
+    /// A configuration file applied, but for something in it not
+    /// understood (a setting no one has, a value of the wrong kind), as its
+    /// reader said.
+    ConfigSlip(String),
     /// A file a picker was asked to make could not be made.
     CreateFailed(FileFailure),
     /// A keyboard macro is being recorded to the default register.
@@ -420,6 +424,7 @@ impl From<WindowNotice> for Notice {
             )),
             CannotDraw(name) => Notice::error(format!("{name}: cannot draw this")),
             ConfigProblem(problem) => Notice::error(problem),
+            ConfigSlip(slip) => Notice::warning(slip),
             CreateFailed(FileFailure { error, path }) => {
                 Notice::error(format!("{}: {error}", abbreviate_home(&path)))
             }

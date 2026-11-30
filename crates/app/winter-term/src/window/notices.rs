@@ -408,6 +408,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_a_slip_in_a_config_that_applied_is_a_card_not_an_error_dialog() {
+        let mut app = App::new();
+        let slip = "settings.kdl: copilot has no setting named enable";
+        app.notify(crate::window::notice::WindowNotice::ConfigSlip(
+            slip.to_string(),
+        ));
+        assert!(app.parts.error_dialog().is_none(), "no dialog to dismiss");
+        let card = app.parts.notifier.toasts().newest().expect("a card");
+        assert_eq!(card.severity(), Severity::Warning);
+        assert_eq!(card.text(), slip);
+    }
+
+    #[test]
     fn test_an_error_is_reported_in_a_dialog_until_acknowledged() {
         let mut app = App::new();
         app.notify(Notice::error("failed: cannot rebase").from_source("Git"));

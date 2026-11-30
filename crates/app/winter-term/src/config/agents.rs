@@ -129,7 +129,7 @@ fn read_agent(node: &KdlNode) -> Result<AgentSetting, String> {
         match field {
             COMMAND_FIELD => setting.command = Some(value),
             RESUME_FIELD => setting.resume = Some(value),
-            _ => return Err(format!("agent {name} has no setting `{field}`")),
+            _ => return Err(format!("agent {name} has no setting named {field}")),
         }
     }
     Ok(setting)

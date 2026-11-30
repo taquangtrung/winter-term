@@ -71,6 +71,9 @@ pub(in crate::window) struct ConfigWatch {
     /// A notice raised in `App::new` would start its expiry clock before GPU
     /// init and could lapse before the first frame ever paints.
     pub(in crate::window) pending_error: Option<String>,
+    /// Something not understood in a config that applied from startup,
+    /// held as [`Self::pending_error`] is.
+    pub(in crate::window) pending_slip: Option<String>,
     /// Whether settings.kdl failed to parse when last read, so what is in
     /// force is not what the file says and the settings page must not save
     /// over it.
@@ -137,6 +140,7 @@ impl ConfigWatch {
         watcher: Option<notify::RecommendedWatcher>,
         rx: Option<mpsc::Receiver<()>>,
         pending_error: Option<String>,
+        pending_slip: Option<String>,
         settings_rejected: bool,
     ) -> Self {
         Self {
@@ -144,6 +148,7 @@ impl ConfigWatch {
             reload_due: None,
             _watcher: watcher,
             pending_error,
+            pending_slip,
             settings_rejected,
             extensions_offered: None,
         }
@@ -161,9 +166,8 @@ impl App {
         let (keymap, keymap_error) = keymap_from_blocks(&config.keybindings);
         let settings_rejected = config_error.is_some();
         let when_keys = when_keys_of(&config);
-        let pending_config_error = config_error
-            .or_else(|| config.keybindings_error.clone())
-            .or(keymap_error)
+        let pending_config_error = config_error.or_else(|| config.keybindings_error.clone());
+        let pending_config_slip = keymap_error
             .or_else(|| config.keybindings_warning.clone())
             .or_else(|| config.settings_warning.clone());
         // Made before the event loop is, and connected to it once it runs
@@ -210,6 +214,7 @@ impl App {
                     config_watcher,
                     config_watch_rx,
                     pending_config_error,
+                    pending_config_slip,
                     settings_rejected,
                 ),
                 control: ControlChannel::new(

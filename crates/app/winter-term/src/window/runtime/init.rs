@@ -286,6 +286,9 @@ impl App {
         if let Some(message) = self.runtime.config_watch.pending_error.take() {
             self.notify(WindowNotice::ConfigProblem(message));
         }
+        if let Some(message) = self.runtime.config_watch.pending_slip.take() {
+            self.notify(WindowNotice::ConfigSlip(message));
+        }
         for problem in crate::extensions::load_problems() {
             self.notify(WindowNotice::ConfigProblem(problem.clone()));
         }

@@ -279,7 +279,7 @@ fn read_server(node: &KdlNode) -> Result<ServerSetting, String> {
             "install" => setting.install.get_or_insert_with(Vec::new).push(values),
             "languages" => setting.languages = Some(values),
             "roots" => setting.roots = Some(values),
-            _ => return Err(format!("server {name} has no setting `{field}`")),
+            _ => return Err(format!("server {name} has no setting named {field}")),
         }
     }
     Ok(setting)
@@ -379,7 +379,7 @@ mod tests {
         let (written, slips) = read_servers(text);
         assert_eq!(written.len(), 1);
         assert_eq!(slips.len(), 4, "{slips:?}");
-        assert!(slips[1].contains("no setting `colour`"), "{slips:?}");
+        assert!(slips[1].contains("no setting named colour"), "{slips:?}");
     }
 
     #[test]
