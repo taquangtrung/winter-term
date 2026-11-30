@@ -687,7 +687,11 @@ impl View for CalendarView {
 
     fn header(&mut self) -> Option<ViewHeader> {
         let mut controls = vec![
-            HeaderItem::button("\u{2190}", "previous", format!("Previous Span ({PREVIOUS_KEY})")),
+            HeaderItem::button(
+                "\u{2190}",
+                "previous",
+                format!("Previous Span ({PREVIOUS_KEY})"),
+            ),
             HeaderItem::button("\u{2192}", "next", format!("Next Span ({NEXT_KEY})")),
             HeaderItem::button("Today", "today", format!("Today ({TODAY_KEY})")),
             // Steps through time, apart from the spans to show.
