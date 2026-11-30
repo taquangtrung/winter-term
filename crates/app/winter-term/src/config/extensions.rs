@@ -1,5 +1,5 @@
 //! Extensions' settings in `settings.kdl`: a block named for each
-//! extension's id, as `copilot { enable #true }`, holding the settings it
+//! extension's id, as `copilot { completions #false }`, holding the settings it
 //! declared (see [`Registry::setting`]).
 //!
 //! A top-level block that is none of Winter's own settings is taken out of

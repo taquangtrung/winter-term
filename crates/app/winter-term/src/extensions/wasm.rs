@@ -3,7 +3,7 @@
 //! nothing beside it, loaded as Winter starts and run in a sandbox of its
 //! own. Those Winter ships, as Copilot, sit the same way in the `extensions`
 //! directory installed with it (see [`BUNDLED_DIRS`]); one the user installs
-//! takes the place of a bundled one with its id.
+//! under a bundled one's id or namespace is refused, never run in its place.
 //!
 //! Each component carries its package (see `package`). One the user
 //! installed runs only as approved (see `manage`): the very component

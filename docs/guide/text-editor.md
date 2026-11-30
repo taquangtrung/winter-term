@@ -136,7 +136,7 @@ None of these needs a language server. Choose which a language uses, in order, w
 
 ## GitHub Copilot
 
-Copilot ships as an extension and is on by default (`copilot { enable }`).
+Copilot ships as an extension and is on by default; `extensions { copilot #false }` [disables it](extensions.md#disabling-one).
 
 - `Copilot: Sign In` signs in through the browser.
 - Its suggestion shows dim at the cursor. `Tab` (or `C-RET`) takes it all, `M-f` its next word, `C-.` its next line.

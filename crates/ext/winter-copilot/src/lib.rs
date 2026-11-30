@@ -6,9 +6,9 @@
 //! Winter runs the server for it (see `winter_ext_api::ServerSpec`) and hands
 //! it every local file open, so this extension only asks and answers:
 //!
-//! - The server starts the first time a file is open, while
-//!   `copilot { enable }` is on, and is asked once up whether it is signed
-//!   in. `Copilot: Sign In` copies the device code and has the server open
+//! - The server starts the first time a file is open, unless the extension
+//!   is disabled (`extensions { copilot #false }`), and is asked once up
+//!   whether it is signed in. `Copilot: Sign In` copies the device code and has the server open
 //!   GitHub's page; `Copilot: Install Language Server` fetches the server
 //!   from npm where none is found.
 //! - Its inline source offers ghost text (`copilot { completions }`) and
@@ -64,7 +64,6 @@ const SOURCE: &str = "suggestions";
 const TITLE: &str = "Copilot";
 
 /// The settings, as `copilot { … }` names them.
-const ENABLE: &str = "enable";
 const COMPLETIONS: &str = "completions";
 const NEXT_EDIT: &str = "next-edit";
 const SERVER_PATH: &str = "server-path";
@@ -121,7 +120,6 @@ struct State {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Config {
     completions: bool,
-    enable: bool,
     next_edit: bool,
     server_path: String,
 }
@@ -162,11 +160,6 @@ impl Extension for Copilot {
     }
 
     fn activate(&self, registry: &mut Registry) {
-        registry.setting(
-            ENABLE,
-            SettingValue::Switch(true),
-            "Whether Copilot runs at all.",
-        );
         registry.setting(
             COMPLETIONS,
             SettingValue::Switch(true),
@@ -295,7 +288,7 @@ impl State {
     /// Say what the inline source offers, as the settings and the server
     /// now stand.
     fn offer(&self, host: &mut dyn Host) {
-        let on = self.config.enable && self.ready;
+        let on = self.ready;
         let offer = InlineOffer::new(on && self.config.completions, on && self.config.next_edit);
         host.offer_inline(SOURCE, offer);
     }
@@ -424,9 +417,6 @@ impl State {
     /// Whether Copilot is running and who it is signed in as.
     fn status_said(&self) -> String {
         match (self.ready, self.signed_in, &self.user) {
-            (false, _, _) if !self.config.enable => {
-                "Copilot: off (copilot { enable #false })".to_string()
-            }
             (false, _, _) if self.running => "Copilot: starting".to_string(),
             (false, _, _) => "Copilot: not running".to_string(),
             (true, Some(true), Some(user)) => format!("Copilot: signed in as {user}"),
@@ -446,7 +436,6 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             completions: true,
-            enable: true,
             next_edit: true,
             server_path: String::new(),
         }
@@ -460,7 +449,6 @@ impl Config {
         let base = Self::default();
         Self {
             completions: settings.switch(COMPLETIONS).unwrap_or(base.completions),
-            enable: settings.switch(ENABLE).unwrap_or(base.enable),
             next_edit: settings.switch(NEXT_EDIT).unwrap_or(base.next_edit),
             server_path: settings
                 .text(SERVER_PATH)
@@ -509,9 +497,7 @@ fn hear(host: &mut dyn Host, event: &Event) {
             state.config = Config::of(settings);
             state.offer(host);
         }
-        Event::Opened(_) | Event::Focused(Some(_)) if state.config.enable => {
-            state.start(host, false)
-        }
+        Event::Opened(_) | Event::Focused(Some(_)) => state.start(host, false),
         Event::Server(event) if event.server == SERVER => state.heard(host, &event.said),
         _ => {}
     }

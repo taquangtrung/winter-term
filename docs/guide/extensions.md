@@ -55,7 +55,7 @@ A change takes effect when Winter reloads. Saving the file asks whether to reloa
 
 ## Settings
 
-An extension's settings go in a block of `settings.kdl` named for its id, such as `copilot { enable #false }`, and show on the Settings page.
+An extension's settings go in a block of `settings.kdl` named for its id, such as `copilot { completions #false }`, and show on the Settings page.
 
 ## Writing one
 
