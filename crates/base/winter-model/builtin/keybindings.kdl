@@ -109,6 +109,9 @@ commands {
     close_tabs_to_left "C-x M-S-["
     close_tabs_to_right "C-x M-S-]"
 
+    // The agents, the ones waiting for you first, to show or act on one.
+    agent_list "C-M-a"
+
     // Walk the file:line references the last command printed (compiler
     // errors, test failures), opening each in the text editor.
     next_error "F8"

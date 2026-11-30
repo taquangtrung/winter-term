@@ -76,11 +76,17 @@ const NEW_TITLE: &str = "Agent: run which agent";
 const LIST_PICKER: &str = "agent_list";
 const LIST_TITLE: &str = "Agents: Enter shows or opens again";
 
-/// What an agent's row says of it, and of a session whose worktree is
-/// gone, which `Enter` ends.
+/// What an agent's row says of how it stands, and of a session whose
+/// worktree is gone, which `Enter` ends.
+const WORKING: &str = "working";
+const WAITING: &str = "waiting for you";
+const UNREAD: &str = "waiting, not seen yet";
 const RUNNING: &str = "running";
 const STOPPED: &str = "stopped";
 const NO_WORKTREE: &str = "worktree gone: Enter ends it";
+
+/// The last row of the list, which starts another agent.
+const NEW_AGENT_ROW: &str = "New Agent…";
 
 /// What an agent's row offers besides showing it, in this order.
 const ROW_ACTIONS: [ListingAction; 4] = [
@@ -410,22 +416,26 @@ impl App {
         }
     }
 
-    /// The picker of `agents`, each with its state at the right.
+    /// The picker of `agents` and of those started by hand, the ones that
+    /// need the user first: each with how it stands at the right and what
+    /// it is doing under it, then a row starting another.
     fn show_agent_list(&mut self, agents: Vec<Agent>, left: Vec<String>) {
         let mut listing = Listing::new(LIST_PICKER, LIST_TITLE)
-            .placeholder("Agent")
+            .placeholder("Agent, or what it is doing")
+            .match_on(misty::picker::MatchOn::LABEL | misty::picker::MatchOn::DESCRIPTION)
             .resume(misty::picker::Resume::Never)
             .extra_actions(&ROW_ACTIONS);
-        if agents.is_empty() && left.is_empty() {
-            let row = Row::new(RowKey(0), "(no agents: start one with Agent: New…)");
-            listing.push(Entry::read_only(row));
-        }
+        let mut rows: Vec<(u8, Entry)> = Vec::new();
         for agent in agents {
-            let state = match agent.running {
-                true => RUNNING,
-                false => STOPPED,
-            };
-            let row = Row::new(RowKey(0), agent.branch.as_str()).with_hint(state);
+            let tab = self.agent_tab(&agent);
+            let (rank, state) = standing_said(
+                self.agent_standing(&agent),
+                tab.is_some_and(|tab| self.tabs.agents.unseen(tab)),
+            );
+            let mut row = Row::new(RowKey(0), agent.branch.as_str()).with_hint(state);
+            if let Some(task) = tab.and_then(|tab| self.agent_task(tab)) {
+                row = row.with_description(task);
+            }
             let act = |action| {
                 Some(WindowOutcome::Agent(AgentRequest::Act(
                     action,
@@ -438,10 +448,24 @@ impl App {
                 act(AgentAction::Discard),
                 agent.running.then(|| act(AgentAction::Stop)).flatten(),
             ];
-            listing.push(
-                Entry::new(row, WindowOutcome::Agent(AgentRequest::Open(agent)))
-                    .with_actions(actions),
-            );
+            let entry = Entry::new(row, WindowOutcome::Agent(AgentRequest::Open(agent)))
+                .with_actions(actions);
+            rows.push((rank, entry));
+        }
+        // An agent started by hand has no branch to review or merge: it is
+        // shown, and that is all.
+        for detected in self.detected_agents() {
+            let (rank, state) = standing_said(detected.standing, detected.unread);
+            let mut row = Row::new(RowKey(0), detected.agent.as_str()).with_hint(state);
+            if let Some(task) = detected.task.as_deref() {
+                row = row.with_description(task);
+            }
+            let show = WindowOutcome::Agent(AgentRequest::ShowTab(detected.tab));
+            rows.push((rank, Entry::new(row, show)));
+        }
+        rows.sort_by_key(|(rank, _)| *rank);
+        for (_, entry) in rows {
+            listing.push(entry);
         }
         // A session whose worktree was removed outside Winter is offered for
         // ending, rather than left running unseen.
@@ -450,6 +474,8 @@ impl App {
             let end = WindowOutcome::Agent(AgentRequest::EndSession(session));
             listing.push(Entry::new(row, end));
         }
+        let new = WindowOutcome::RunCommand("agent_new".to_string());
+        listing.push(Entry::new(Row::new(RowKey(0), NEW_AGENT_ROW), new));
         self.open_picker(Box::new(listing));
     }
 
@@ -533,6 +559,19 @@ impl App {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// How an agent standing at `standing` is said on its row, `unread` when
+/// it waits and its tab has not been seen since, with where it is listed:
+/// the ones that need the user first, then those at work, then the rest.
+fn standing_said(standing: Standing, unread: bool) -> (u8, &'static str) {
+    match standing {
+        Standing::Waiting if unread => (0, UNREAD),
+        Standing::Waiting => (1, WAITING),
+        Standing::Working => (2, WORKING),
+        Standing::Running => (3, RUNNING),
+        Standing::Stopped => (4, STOPPED),
+    }
+}
 
 /// Make a worktree for a new `kind` agent in the repository `dir` is in, on
 /// its own branch from the current one, where `template` places worktrees.
@@ -658,6 +697,26 @@ fn mux_session_infos() -> Result<Vec<SessionInfo>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_the_list_puts_who_needs_you_first_and_says_how_each_stands() {
+        let said = [
+            standing_said(Standing::Stopped, false),
+            standing_said(Standing::Working, false),
+            standing_said(Standing::Waiting, false),
+            standing_said(Standing::Running, false),
+            standing_said(Standing::Waiting, true),
+        ];
+        let mut order = said.to_vec();
+        order.sort_by_key(|(rank, _)| *rank);
+        let words: Vec<&str> = order.iter().map(|(_, word)| *word).collect();
+        assert_eq!(words, [UNREAD, WAITING, WORKING, RUNNING, STOPPED]);
+        assert_eq!(
+            standing_said(Standing::Working, true).1,
+            WORKING,
+            "only a waiting agent can be unread"
+        );
+    }
 
     /// A repository at a fresh temporary `name`, with one commit.
     pub(super) fn repository(name: &str) -> PathBuf {

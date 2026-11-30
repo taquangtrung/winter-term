@@ -5,7 +5,7 @@ Winter runs AI coding agents (Claude Code, Codex, Gemini, or any other command-l
 | Command | Action |
 |---|---|
 | `Agent: New…` | Start an agent in the repository you are in |
-| `Agent: List` | Every agent of the repository, running or stopped; `Enter` shows one |
+| `Agent: List` (`C-M-a`) | Every agent, the ones waiting for you first, with how each stands; `Enter` shows one |
 | `Agent: Show All` | Open the [Agents page](#the-agents-page): every agent of the repository, with keys to act on each |
 | `Agent: Review` | Show the agent's work against the branch it started from |
 | `Agent: Merge` | Put the agent's work on the branch it started from, then remove the agent |
@@ -43,7 +43,7 @@ Claude Code keeps its conversations by folder, so after the move it starts a fre
 
 The agent runs in a [mux session](terminal.md), named after its branch (`agent-claude-1`). Closing its tab buries it, and it goes on working; quitting Winter leaves it running too.
 
-`Agent: List` shows every agent of the repository with `running` or `stopped` beside it. `Enter` on a running one shows its terminal. On a stopped one, it opens a terminal in the agent's folder again and starts the agent with its resume line, so its last conversation comes back.
+`Agent: List` (`C-M-a`) shows every agent, the repository's and those started by hand in a terminal, with how each stands beside it: `waiting, not seen yet`, `waiting for you`, `working`, `running`, or `stopped`, in that order, and what it is doing under its name. Typing filters by name or by what it is doing, and its last row starts a new agent. `Enter` on a running one shows its terminal. On a stopped one, it opens a terminal in the agent's folder again and starts the agent with its resume line, so its last conversation comes back.
 
 After a restart of your computer, the mux server starts the agents again by itself, each with its resume line, as soon as it starts. A task cut off mid-way does not carry on by itself.
 
