@@ -6,7 +6,7 @@ Calendar (`Agenda: Calendar`) shows the events you keep in Markdown files, from 
 |---|---|
 | `h` / `l` | Previous, next day |
 | `k` / `j` | Previous, next week |
-| `H` / `L` | Previous, next span |
+| `H` / `L`, `C-b` / `C-f` | Previous, next span |
 | `t` | Today |
 | `w` / `2` / `m` | Show a week, 2 weeks, a month |
 | `3` / `6` / `y` | Show 3 months, 6 months, a year |

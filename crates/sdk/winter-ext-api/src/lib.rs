@@ -29,7 +29,9 @@
 //! `keybindings.kdl` and finds them in the Keys editor as Winter's own, and
 //! the view is told only which action ran ([`View::on_action`]). Chords
 //! held with Ctrl, Alt, or Super are Winter's, so a view may not start on
-//! one; a key the view did not declare stays Winter's, whatever it is.
+//! one, but for the Vim page keys (`C-f`, `C-b`, `C-d`, `C-u`, `C-e`,
+//! `C-y`), which scroll a view's page where it does not take them; a key
+//! the view did not declare stays Winter's, whatever it is.
 //!
 //! Everything an extension registers runs on Winter's thread, between one
 //! key and the next, so it must be quick; anything slow (reading many
@@ -805,7 +807,8 @@ pub struct ViewKey {
     /// rebinds it by: unique within its view.
     pub id: String,
     /// The keys it starts on, before the user rebinds it. A chord held with
-    /// Ctrl, Alt, or Super is refused: those are Winter's.
+    /// Ctrl, Alt, or Super is refused, those being Winter's, but for the Vim
+    /// page keys (`C-f`, `C-b`, `C-d`, `C-u`, `C-e`, `C-y`).
     pub keys: Vec<String>,
     /// What it does, as the help list says.
     pub label: String,

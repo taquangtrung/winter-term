@@ -6,7 +6,10 @@
 //! named for the view. So the user rebinds them there and finds them in the
 //! Keys editor, and a key the view did not declare stays Winter's. Chords
 //! held with Ctrl, Alt, or Super are Winter's too: a view may not start on
-//! one, though the user may bind one to its action.
+//! one, though the user may bind one to its action. The Vim page keys are
+//! the exception ([`PAGE_KEYS`]): Winter gives them to the view's tab, to
+//! scroll its page, so the view may take them for a page of its own, as a
+//! calendar steps to its next month.
 //!
 //! The tables are built once, from the registry, and kept as long as
 //! Winter runs, as the registry is.
@@ -25,6 +28,10 @@ use super::registry;
 
 /// The extensions' views' key tables, built the first time asked for.
 static TABLES: OnceLock<Tables> = OnceLock::new();
+
+/// The chords held with Ctrl a view may start on: those that move a page
+/// in Vim, which its tab answers anyway.
+const PAGE_KEYS: [&str; 6] = ["C-f", "C-b", "C-d", "C-u", "C-e", "C-y"];
 
 /// Why a view may not start on a chord held with Ctrl, Alt, or Super.
 const RESERVED: &str =
@@ -142,6 +149,9 @@ fn refusal(spec: &str) -> Option<&'static str> {
     let Some(chords) = table::keys(spec) else {
         return Some("is not a key Winter knows");
     };
+    if PAGE_KEYS.contains(&spec) {
+        return None;
+    }
     let reserved = chords.iter().any(|key| key.ctrl || key.alt || key.sup); // key-exact: owned mods
     reserved.then_some(RESERVED)
 }
@@ -208,6 +218,20 @@ mod tests {
         let view = built(vec![ViewKey::new("today", "Today", &["t", "C-t", "M-t"])]);
         assert_eq!(view.problems.len(), 2, "{:?}", view.problems);
         assert_eq!(view.table.bindings[0].keys, ["t"], "the plain key is kept");
+    }
+
+    #[test]
+    fn test_a_view_may_take_the_vim_page_keys_its_tab_answers_anyway() {
+        let view = built(vec![
+            ViewKey::new("next", "Next month", &["L", "C-f"]),
+            ViewKey::new("down", "Down", &["C-S-f", "M-f"]),
+        ]);
+        assert_eq!(view.table.bindings[0].keys, ["L", "C-f"]);
+        assert!(
+            view.table.bindings[1].keys.is_empty(),
+            "other chords stay Winter's"
+        );
+        assert_eq!(view.problems.len(), 2, "{:?}", view.problems);
     }
 
     #[test]
