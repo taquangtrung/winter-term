@@ -80,7 +80,7 @@ pub(in crate::window) enum PendingClose {
     Quit,
     /// The window, replaced by the binary now on disk.
     Reload,
-    /// The window reloaded for the extensions turned on or off, asking
+    /// The window reloaded for the extensions enabled or disabled, asking
     /// first, as any reload does, about what it would lose.
     ReloadForExtensions,
     /// Everything in the window, for the workspace a switch goes to (see

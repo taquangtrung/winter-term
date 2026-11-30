@@ -121,9 +121,9 @@ pub(super) struct KdlCompile {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub(super) struct KdlExtensions {
-    /// The extensions turned off, by id; read whenever the node is there.
+    /// The extensions disabled, by id; read whenever the node is there.
     #[serde(default, deserialize_with = "present_list")]
-    pub(crate) off: Option<Vec<String>>,
+    pub(crate) disabled: Option<Vec<String>>,
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]

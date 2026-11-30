@@ -109,9 +109,9 @@ impl Config {
         out.push_str(&format!("wrap-indent {}\n", kdl_bool(self.wrap_indent)));
         out.push_str(&format!("wrap-words {}\n", kdl_bool(self.wrap_words)));
         out.push_str(&format!("dim-inactive {}\n", kdl_bool(self.dim_inactive)));
-        if !self.extensions_off.is_empty() {
-            out.push_str("extensions {\n    off");
-            for id in &self.extensions_off {
+        if !self.disabled_extensions.is_empty() {
+            out.push_str("extensions {\n    disabled");
+            for id in &self.disabled_extensions {
                 out.push_str(&format!(" {}", kdl_string(id)));
             }
             out.push_str("\n}\n");

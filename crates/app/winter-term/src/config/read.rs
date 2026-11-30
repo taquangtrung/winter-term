@@ -157,13 +157,13 @@ impl Config {
         let (set, extension_slip) = extensions::read(
             &split.blocks,
             crate::extensions::registry(),
-            crate::extensions::off(),
+            crate::extensions::disabled(),
         );
         config.extension_settings.merge(set);
         // Not a refusal: the file applies, and the slip is reported beside it.
         config.settings_warning = unknown_syntax_warning(&config.colors.unknown_syntax)
             .or_else(|| unknown_segment_warning(&unknown_segments))
-            .or_else(|| unknown_extension_warning(&config.extensions_off))
+            .or_else(|| unknown_extension_warning(&config.disabled_extensions))
             .or_else(|| unknown_backend_warning(&config.completion))
             .or_else(|| server_slip_warning(&server_slips))
             .or_else(|| server_slip_warning(&agent_slips))
@@ -280,10 +280,10 @@ fn read_settings(
             cursor_config_from_kdl(cursor, &base.cursor)
         }),
         dim_inactive: kdl.dim_inactive.unwrap_or(base.dim_inactive),
-        extensions_off: kdl
+        disabled_extensions: kdl
             .extensions
-            .and_then(|extensions| extensions.off)
-            .unwrap_or_else(|| base.extensions_off.clone()),
+            .and_then(|extensions| extensions.disabled)
+            .unwrap_or_else(|| base.disabled_extensions.clone()),
         font_family: named(kdl.font, &base.font_family),
         font_size: kdl
             .font_size
@@ -539,12 +539,13 @@ pub(super) fn status_segments_from_names(
         .collect()
 }
 
-/// What to say about `extensions { off ... }` naming an extension Winter
-/// did not find: one since removed, or a typo, which turns nothing off.
+/// What to say about `extensions { disabled ... }` naming an extension
+/// Winter did not find: one since removed, or a typo, which disables
+/// nothing.
 fn unknown_extension_warning(off: &[String]) -> Option<String> {
     let unknown = off.iter().find(|id| !crate::extensions::is_found(id))?;
     Some(format!(
-        "settings.kdl: no extension named {unknown} to turn off"
+        "settings.kdl: no extension named {unknown} to disable"
     ))
 }
 

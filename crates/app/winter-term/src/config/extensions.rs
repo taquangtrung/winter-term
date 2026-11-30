@@ -33,7 +33,7 @@ static OWN_SETTINGS: LazyLock<&'static [&'static str]> = LazyLock::new(own_setti
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ExtensionSettings {
     blocks: BTreeMap<String, BTreeMap<String, SettingValue>>,
-    /// The blocks of the extensions turned off, which declared nothing this
+    /// The blocks of the extensions disabled, which declared nothing this
     /// run, as written, so writing the file back keeps them.
     kept: BTreeMap<String, String>,
 }
@@ -252,16 +252,16 @@ pub(super) fn read(
     (read, said)
 }
 
-/// The extensions `text`, a `settings.kdl`, turns off in its `extensions`
+/// The extensions `text`, a `settings.kdl`, disables in its `extensions`
 /// block; none when it does not parse.
-pub(crate) fn extensions_off(text: &str) -> Vec<String> {
+pub(crate) fn disabled_extensions(text: &str) -> Vec<String> {
     let Ok(document) = KdlDocument::parse(text) else {
         return Vec::new();
     };
     document
         .get("extensions")
         .and_then(KdlNode::children)
-        .and_then(|children| children.get("off"))
+        .and_then(|children| children.get("disabled"))
         .map(|off| {
             off.entries()
                 .iter()
@@ -385,14 +385,14 @@ mod tests {
     fn test_the_block_of_an_extension_turned_off_is_kept_and_said_nothing_of() {
         let off = HashSet::from(["gone".to_string()]);
         let (read, said) = read(&split("gone {\n    x 1\n}\n").blocks, &registry(), &off);
-        assert_eq!(said, None, "turned off, not missing");
+        assert_eq!(said, None, "disabled, not missing");
         let written = read.to_kdl();
         assert!(
             written.contains("gone {") && written.contains("x 1"),
             "written back: {written}"
         );
         assert_eq!(
-            extensions_off("extensions {\n    off \"a\" \"b\"\n}\n"),
+            disabled_extensions("extensions {\n    disabled \"a\" \"b\"\n}\n"),
             ["a", "b"]
         );
     }

@@ -387,7 +387,7 @@ fn test_a_reload_over_unsaved_edits_asks_first_and_a_yes_carries_it_out() {
 #[test]
 fn test_turning_an_extension_off_offers_a_reload_once_and_never_reloads_alone() {
     let mut app = App::new();
-    app.config.extensions_off = vec!["probe".to_string()];
+    app.config.disabled_extensions = vec!["probe".to_string()];
     app.offer_reload_for_extensions();
     assert!(app.parts.confirm_prompt().is_some(), "offered");
     assert!(!app.runtime.exit.reload_pending, "not reloaded alone");
@@ -399,10 +399,10 @@ fn test_turning_an_extension_off_offers_a_reload_once_and_never_reloads_alone() 
         "the same change offered once"
     );
 
-    app.config.extensions_off.clear();
+    app.config.disabled_extensions.clear();
     app.offer_reload_for_extensions();
     assert!(app.parts.confirm_prompt().is_none(), "back as it runs");
-    app.config.extensions_off = vec!["probe".to_string()];
+    app.config.disabled_extensions = vec!["probe".to_string()];
     app.offer_reload_for_extensions();
     app.handle_confirm_key(&press(KeyCode::Char('y')));
     assert!(app.runtime.exit.reload_pending, "reloaded once asked");

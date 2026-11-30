@@ -104,7 +104,7 @@ pub use winter_text::settings::CompletionConfig;
 // Keep the flat `crate::config::<name>` paths the rest of the app already uses.
 pub(crate) use bindings::save_command_binding;
 pub(crate) use extensions::ExtensionSettings;
-pub(crate) use extensions::extensions_off;
+pub(crate) use extensions::disabled_extensions;
 use read::builtin_settings;
 pub(crate) use read::status_segments_named;
 pub use read::todo_keywords_from_names;
@@ -443,9 +443,9 @@ pub struct Config {
     pub cursor: CursorConfig,
     /// Dim inactive panes by blending their colors toward the background. Default: `false`.
     pub dim_inactive: bool,
-    /// The extensions turned off, by id, left out from the next start or
+    /// The extensions disabled, by id, left out from the next start or
     /// reload on. Default: none.
-    pub extensions_off: Vec<String>,
+    pub disabled_extensions: Vec<String>,
     /// Font family name; the system default is used when absent.
     pub font_family: Option<String>,
     /// Font size in points.
@@ -879,7 +879,7 @@ impl Config {
                 visual: CursorShape::default(),
             },
             dim_inactive: false,
-            extensions_off: Vec::new(),
+            disabled_extensions: Vec::new(),
             font_family: None,
             font_size: 0.0,
             font_weight: None,

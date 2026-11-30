@@ -52,10 +52,10 @@ const INSTALL_NOTE: &str = "A WebAssembly component, approved before it runs";
 const NOTHING_INSTALLED: &str = "No extension is installed as a file";
 
 /// The section listing the extensions Winter ships, and what each says of
-/// itself, by whether it is on.
+/// itself, by whether it is enabled.
 const BUILT_IN_SECTION: &str = "Built in";
-const BUILT_IN_ON: &str = "Ships with Winter";
-const BUILT_IN_OFF: &str = "Ships with Winter; turned off in settings.kdl";
+const BUILT_IN_ENABLED: &str = "Ships with Winter";
+const BUILT_IN_DISABLED: &str = "Ships with Winter; disabled in settings.kdl";
 
 /// What each extension's first row says of it, by its standing.
 const STANDING_APPROVED: &str = "Approved";
@@ -73,7 +73,8 @@ const BADGE_GRANTED: &str = "granted";
 const BADGE_REFUSED: &str = "refused";
 const BADGE_RUNS: &str = "runs";
 const BADGE_STOPPED: &str = "stopped";
-const BADGE_OFF: &str = "off";
+const BADGE_ENABLED: &str = "enabled";
+const BADGE_DISABLED: &str = "disabled";
 
 /// The rows that grant an extension a directory.
 const ADD_READ: &str = "Grant a directory to read…";
@@ -537,11 +538,11 @@ impl HostedView for Shown {
             sections.push(group.into());
         }
         if !self.built_in.is_empty() {
-            let off = crate::extensions::off();
+            let disabled = crate::extensions::disabled();
             let rows = self.built_in.iter().map(|id| {
-                let (note, said) = match off.contains(id) {
-                    true => (BUILT_IN_OFF, BADGE_OFF),
-                    false => (BUILT_IN_ON, BADGE_RUNS),
+                let (note, said) = match disabled.contains(id) {
+                    true => (BUILT_IN_DISABLED, BADGE_DISABLED),
+                    false => (BUILT_IN_ENABLED, BADGE_ENABLED),
                 };
                 item(id.as_str())
                     .description(note)
@@ -841,8 +842,8 @@ mod tests {
             "{shown:?}"
         );
         assert!(
-            shown.contains(BUILT_IN_ON) && shown.contains(BADGE_RUNS),
-            "said to run: {shown:?}"
+            shown.contains(BUILT_IN_ENABLED) && shown.contains(BADGE_ENABLED),
+            "said to be enabled: {shown:?}"
         );
         assert_eq!(
             shown.matches(INSTALL_NOTE).count(),

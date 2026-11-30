@@ -86,17 +86,17 @@ impl App {
         true
     }
 
-    /// Offer to reload when the extensions `settings.kdl` turns off are not
+    /// Offer to reload when the extensions `settings.kdl` disables are not
     /// those left out of the registry, once for each change: the change
     /// waits for the reload, which only the user starts.
     pub(in crate::window) fn offer_reload_for_extensions(&mut self) {
-        let wanted: HashSet<&String> = self.config.extensions_off.iter().collect();
-        let running: HashSet<&String> = crate::extensions::off().iter().collect();
+        let wanted: HashSet<&String> = self.config.disabled_extensions.iter().collect();
+        let running: HashSet<&String> = crate::extensions::disabled().iter().collect();
         if wanted == running {
             self.runtime.config_watch.extensions_offered = None;
             return;
         }
-        let mut offered = self.config.extensions_off.clone();
+        let mut offered = self.config.disabled_extensions.clone();
         offered.sort();
         if self.runtime.config_watch.extensions_offered.as_ref() == Some(&offered) {
             return;
@@ -104,8 +104,8 @@ impl App {
         self.runtime.config_watch.extensions_offered = Some(offered);
         let asked = Confirmation::new(
             "Reload Winter?",
-            "The extensions turned on or off take effect after a reload. The terminals keep \
-             running.",
+            "The extensions enabled or disabled take effect after a reload. The terminals \
+             keep running.",
             "Reload",
         );
         self.confirm_for_window(asked, PendingClose::ReloadForExtensions);

@@ -996,7 +996,7 @@ mod tests {
         "terminal",
         // Lists of languages, agents, and commands, which no row edits.
         "agents",
-        // Turned on and off on the Extensions page, applied at a reload.
+        // Enabled and disabled on the Extensions page, applied at a reload.
         "extensions",
         "lsp",
         "cursor",

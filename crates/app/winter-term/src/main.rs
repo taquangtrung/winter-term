@@ -213,7 +213,7 @@ fn run_window(profiling: bool) -> ExitCode {
     winter_base::crash_log::enable();
     winter_app::watchdog::start();
     winter_app::diagnose::set_profiling(profiling);
-    winter_app::read_off_list();
+    winter_app::read_disabled();
     let app = winter_app::window::App::new();
     let options = app.window_options();
     match misty::run(app, options) {

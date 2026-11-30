@@ -56,7 +56,7 @@ pub(super) struct Installed {
     pub(super) problems: Vec<String>,
     /// The commands the packages of extensions that did not load name: a
     /// binding to one is known, its extension's failure said already, or
-    /// its extension turned off.
+    /// its extension disabled.
     pub(super) unavailable: Vec<String>,
     /// The id of every extension installed as a file, loaded or not.
     pub(super) found: Vec<String>,
@@ -167,7 +167,7 @@ pub(super) fn with_installed(
         .iter()
         .map(|component| component.id.clone())
         .collect();
-    // One turned off is never loaded; a binding to its commands waits for it.
+    // One disabled is never loaded; a binding to its commands waits for it.
     components.retain(|component| {
         let kept = !off.contains(&component.id);
         if !kept {

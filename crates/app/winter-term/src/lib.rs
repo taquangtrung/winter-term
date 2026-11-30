@@ -31,7 +31,7 @@ pub mod watchdog;
 pub mod window;
 pub mod workspace;
 
-pub use extensions::read_off_list;
+pub use extensions::read_disabled;
 pub use winter_model::input::{Action, BlockNav, Key, KeyCode, resolve};
 pub use winter_model::layout::{Direction, FocusDir, Layout, TabId};
 pub use winter_model::mode::{Mode, ModeEvent};

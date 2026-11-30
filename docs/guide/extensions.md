@@ -10,7 +10,7 @@ Winter runs only the exact file you approved. A file changed since, or copied in
 
 ## The Extensions page
 
-`Extensions: Manage Extensions` lists each installed extension, whether it runs, and what it may reach. The extensions Winter ships are listed under Built in, each saying whether it runs or is [turned off](#turning-one-off); they cannot be removed.
+`Extensions: Manage Extensions` lists each installed extension, whether it runs, and what it may reach. The extensions Winter ships are listed under Built in, each saying whether it is enabled or [disabled](#disabling-one); they cannot be removed.
 
 | Key | Action |
 |---|---|
@@ -40,17 +40,17 @@ A tab an extension draws answers the keys it declares, listed with the rest on t
 
 Winter ships Copilot, [Docker](docker.md), Agenda ([Calendar](calendar.md) and [GTD](gtd.md)), and three AI quota extensions: `claude`, `antigravity`, and `zai`, each a status bar segment (see [the status bar](basics.md#the-status-bar)). Docker and the quotas run only while their tab or segment is shown.
 
-## Turning one off
+## Disabling one
 
-List an extension's id in `settings.kdl` to turn it off: none of its commands, keys, tabs, or status bar segments are there, and it does no work.
+List an extension's id in `settings.kdl` to disable it: none of its commands, keys, tabs, or status bar segments are there, and it does no work.
 
 ```kdl
 extensions {
-    off "docker" "zai"
+    disabled "docker" "zai"
 }
 ```
 
-A change takes effect when Winter reloads. Saving the file asks whether to reload now; choosing Later keeps things as they are until you run `Window: Reload`. A reload keeps your terminals running and asks first about anything it would lose. An extension's own settings block stays in the file while it is off.
+A change takes effect when Winter reloads. Saving the file asks whether to reload now; choosing Later keeps things as they are until you run `Window: Reload`. A reload keeps your terminals running and asks first about anything it would lose. An extension's own settings block stays in the file while it is disabled.
 
 ## Settings
 

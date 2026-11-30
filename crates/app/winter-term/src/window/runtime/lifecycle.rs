@@ -75,9 +75,9 @@ pub(in crate::window) struct ConfigWatch {
     /// force is not what the file says and the settings page must not save
     /// over it.
     pub(in crate::window) settings_rejected: bool,
-    /// The extensions turned off that a reload was last offered for,
+    /// The extensions disabled that a reload was last offered for,
     /// sorted, so the same change is offered once; `None` while what the
-    /// file turns off is what runs.
+    /// file disables is what runs.
     pub(in crate::window) extensions_offered: Option<Vec<String>>,
 }
 

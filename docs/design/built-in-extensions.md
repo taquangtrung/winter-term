@@ -1,23 +1,23 @@
 # Built-in extensions design
 
-This document is the design for letting people turn off the parts of Winter they do not use. Winter's core tools stay as they are, always on. The tools some people never need move out of Winter's core into **built-in extensions**: crates compiled into Winter that join it only through an extension registry, so turning one off takes all of it away. A sidebar view, `Sidebar: Extensions`, turns extensions on and off, as VS Code's Extensions view does. Nothing in it is built yet; it starts from an audit of how each tool joins Winter today, at the end of this document.
+This document is the design for letting people disable the parts of Winter they do not use. Winter's core tools stay as they are, always on. The tools some people never need move out of Winter's core into **built-in extensions**: crates compiled into Winter that join it only through an extension registry, so disabling one takes all of it away. A sidebar view, `Sidebar: Extensions`, enables and disables extensions, as VS Code's Extensions view does. Nothing in it is built yet; it starts from an audit of how each tool joins Winter today, at the end of this document.
 
 ## Problem
 
 Winter has no way to say "I do not use this". Today:
 
 - A tool (the monitors, PDF, Compile, Hex) is always there: its commands in the command picker, its keys, its views, its tabs.
-- An extension Winter ships (Agenda, Copilot, Docker, the three AI quotas) is always on. Only Copilot reads an `enable` setting, and turning it off stops its suggestions while its commands stay listed.
+- An extension Winter ships (Agenda, Copilot, Docker, the three AI quotas) is always on. Only Copilot reads an `enable` setting, and disabling it stops its suggestions while its commands stay listed.
 - An installed extension can be removed, but not paused.
-- The status bar used to let the user hide segments by name, which hid the agents segment by mistake; that setting is gone, and hiding something now means turning off what shows it.
+- The status bar used to let the user hide segments by name, which hid the agents segment by mistake; that setting is gone, and hiding something now means disabling what shows it.
 
 ## Principles
 
-- **The core is whole.** The tools Winter is built around are always on, and nothing in them asks whether something is turned off.
-- **The boundary is the switch.** An extension joins Winter only by registering, so one that is off is never registered: none of its commands, keys, views, tabs, segments, or work exist. There is no list of places to check, so there is no place to forget.
-- **Applied by a reload the user asks for.** Turning an extension off or on takes effect at the next `Window: Reload`, which keeps the terminals running and asks before losing anything. Winter offers the reload and never reloads on its own.
-- **Off is the exception.** Every extension starts on; the settings keep only what the user turned off, so a new one shows up on its own.
-- **Free when off.** An extension that is off is never built, watched, or ticked, as the [passive and lazy](../../AGENTS.md#passive-and-lazy) rules ask.
+- **The core is whole.** The tools Winter is built around are always on, and nothing in them asks whether something is disabled.
+- **The boundary is the switch.** An extension joins Winter only by registering, so one that is disabled is never registered: none of its commands, keys, views, tabs, segments, or work exist. There is no list of places to check, so there is no place to forget.
+- **Applied by a reload the user asks for.** Enabling or disabling an extension takes effect at the next `Window: Reload`, which keeps the terminals running and asks before losing anything. Winter offers the reload and never reloads on its own.
+- **Disabled is the exception.** Every extension starts enabled; the settings keep only what the user disabled, so a new one shows up on its own.
+- **Free when disabled.** An extension that is disabled is never built, watched, or ticked, as the [passive and lazy](../../AGENTS.md#passive-and-lazy) rules ask.
 
 ## Approach
 
@@ -26,13 +26,13 @@ There are two kinds of extension, behind one switch:
 - **Extensions** on the public API, `winter-ext-api`: installed `.wasm` files and the ones Winter ships the same way (Agenda, Copilot, Docker, the quotas). The API is versioned and its promises kept, so it grows slowly and only by what any extension may rely on.
 - **Built-in extensions** on an internal interface: Winter's own optional tools, compiled into Winter as crates. They draw native pages and views on `winter-model`'s `Page` and `Editor`, as the core tools do, so moving a tool costs it nothing in speed or look. The interface makes no promise to anyone outside Winter and changes when Winter does.
 
-Both register through one registry, which reads the **off list** when it is built. An extension that is off is never activated, so nothing of it exists until it is turned on and Winter reloaded.
+Both register through one registry, which reads the **disabled list** when it is built. An extension that is disabled is never activated, so nothing of it exists until it is enabled and Winter reloaded.
 
 ```text
-settings.kdl  extensions { off "monitor" "docker" }
+settings.kdl  extensions { disabled "monitor" "docker" }
      │
      ▼
-extension registry, built once: activates only what is on
+extension registry, built once: activates only what is enabled
      │
      ├──▶ extensions on winter-ext-api: commands, segments, completion, tabs
      │
@@ -52,8 +52,8 @@ These move to built-in extensions:
 | Extension | What it takes with it | What the interface needs for it |
 | --- | --- | --- |
 | `monitor` | Process, System, Ports, and Startup, their commands and keys | Native tabs, their key tables, timers while shown; already its own crate (`winter-monitor`) |
-| `pdf` | The PDF viewer and SyncTeX | Claiming a file type, so a `.pdf` opens in it; a way for the text editor to ask for SyncTeX when it is on |
-| `compile` | Compile, the Output and Problems views, build and LaTeX commands | Bottom panel views; opening a PDF beside the source through `pdf` when it is on |
+| `pdf` | The PDF viewer and SyncTeX | Claiming a file type, so a `.pdf` opens in it; a way for the text editor to ask for SyncTeX when it is enabled |
+| `compile` | Compile, the Output and Problems views, build and LaTeX commands | Bottom panel views; opening a PDF beside the source through `pdf` when it is enabled |
 | `hex` | The hex editor | Claiming files by `Open With` |
 | `image` | The image viewer | Claiming image file types |
 | `todo` | The Todo view and its tab | A sidebar view |
@@ -67,7 +67,7 @@ A built-in extension is a crate with one function, `register`, handed a registra
 - **Commands**, with ids under its name (`monitor.process`) and titles. Their default keys stay in Winter's built-in keymap, as [Keys](#keys) says.
 - **Tab kinds**, each a `winter_model::Page` or `Editor` it builds, with its key tables for the Keyboard Shortcuts page.
 - **Panel views**, sidebar or bottom, each a misty view, as the core's views are.
-- **File claims**: the file types or names it opens, and whether it is offered in `Open With`.
+- **File claims**: the file types or names it opens, and whether it is disabledered in `Open With`.
 - **Status bar segments**, as the public API's.
 - **Settings**, in its own `settings.kdl` block, as an extension's are.
 
@@ -77,12 +77,12 @@ Where a core tool used one of these directly (the text editor asking for SyncTeX
 
 ## Settings
 
-The off list is one setting, in `settings.kdl`:
+The disabled list is one setting, in `settings.kdl`:
 
 ```kdl
 extensions {
-    // The extensions turned off, by id. Default: none.
-    off "monitor" "docker"
+    // The extensions disabled, by id. Default: none.
+    disabled "monitor" "docker"
 }
 ```
 
@@ -90,16 +90,16 @@ extensions {
 - The Extensions view writes this list; the user may write it by hand too.
 - Copilot's `enable` key is retired in the same change: `copilot` in the list does what it did, and more.
 
-## Turning an extension off and on
+## Enabling and disabling an extension
 
-The registry stays as it is today, built once per process (`extensions::registry()`, a `OnceLock`); it only leaves out the extensions on the off list as it activates them. A change to the list waits for a reload:
+The registry stays as it is today, built once per process (`extensions::registry()`, a `OnceLock`); it only leaves out the extensions on the disabled list as it activates them. A change to the list waits for a reload:
 
-1. Turning an extension on or off, from the Extensions view or by editing `settings.kdl`, writes the list and changes nothing else yet.
+1. Enabling or disabling an extension, from the Extensions view or by editing `settings.kdl`, writes the list and changes nothing else yet.
 2. A notice says the change applies after a reload, with a **Reload** button. The Extensions view marks each changed row as waiting for it, with the same button at the top of the view. Several changes wait for one reload.
-3. Nothing reloads until the user clicks the button or runs `Window: Reload`. Until then the extension keeps running if it was on, and stays absent if it was off.
+3. Nothing reloads until the user clicks the button or runs `Window: Reload`. Until then the extension keeps running if it was enabled, and stays absent if it was disabled.
 4. The reload asks first about anything it would lose, as it always does, then starts again with the new list.
 
-After the reload, an extension turned off is gone: its tab kinds are unknown, so a saved tab of one does not come back, and Winter says once which tabs it left out. Its keys do nothing: a binding in the user's `keybindings.kdl` to one of its commands is kept, not reported, as a binding to an extension that failed to load is today; it is the user's, and works again when the extension is back.
+After the reload, an extension disabled is gone: its tab kinds are unknown, so a saved tab of one does not come back, and Winter says once which tabs it left out. Its keys do nothing: a binding in the user's `keybindings.kdl` to one of its commands is kept, not reported, as a binding to an extension that failed to load is today; it is the user's, and works again when the extension is back.
 
 On Windows a reload starts Winter again rather than replacing it in place, and terminals not in a mux session end with it (`clear_terminals`). Windows is untested as a whole; agents, which run in mux sessions, survive there too.
 
@@ -109,32 +109,32 @@ An extension may give its commands default keys, so they work the day it is inst
 
 1. **The user's `keybindings.kdl` wins.** A chord the user binds takes the key from any default that held it, as the keymap does today ("the one configured last takes it"), and two of the user's own bindings that overlap are reported (`report_overlaps`). It is the way out of every clash below.
 2. **Winter's keymap wins over any extension.** An extension's default on a key Winter binds in an overlapping context is dropped, and the Keyboard Shortcuts page shows it as shadowed, naming what holds the key. A later Winter that binds a key an extension used takes it the same way, with a notice.
-3. **An extension's key is granted only uncontested.** A key in a context the extension owns, its own tabs and views, is always granted, as a `ViewKey` is today. A key in a shared context (`lang == latex`) or with no condition is granted only when no other extension that is on claims it in an overlapping context. When two do, neither gets it: both commands stay unbound, a notice names both, and one line in `keybindings.kdl` settles it by rule 1.
+3. **An extension's key is granted only uncontested.** A key in a context the extension owns, its own tabs and views, is always granted, as a `ViewKey` is today. A key in a shared context (`lang == latex`) or with no condition is granted only when no other extension that is enabled claims it in an overlapping context. When two do, neither gets it: both commands stay unbound, a notice names both, and one line in `keybindings.kdl` settles it by rule 1.
 4. **Keys are shown before install.** The approval that lists an extension's grants lists the keys it asks for, marking those shadowed or contested.
-5. **An extension that is off claims nothing.** A key two extensions contested goes to the other once one is turned off and Winter reloaded. A binding the user wrote to a command of an extension that is off is kept and does nothing, as step 4 of [Turning an extension off and on](#turning-an-extension-off-and-on) says.
+5. **An extension that is disabled claims nothing.** A key two extensions contested goes to the other once one is disabled and Winter reloaded. A binding the user wrote to a command of an extension that is disabled is kept and does nothing, as step 4 of [Enabling and disabling an extension](#enabling-and-disabling-an-extension) says.
 
 For the public API, a command gains `keys`, as `ViewKey` has, each with a `when` limited to the contexts an extension can name: its own tabs and views, and a file's language. The blanket refusal of chords held with Ctrl, Alt, or Super goes: rule 2 does its work, refusing only the chords Winter binds.
 
-Built-in extensions keep their default keys in Winter's built-in keymap (`crates/base/winter-model/builtin/keybindings.kdl`), bound in their context where they can be (`focus == monitor`). That makes them Winter's keys under rule 2, checked at build time by the tests every default key already passes (`test_every_default_named_chord_dispatches_to_a_real_command`, the arrow for every Vim step, one meaning per key), so a built-in extension never loses a key to one installed later. A key of a built-in extension that is off does nothing and goes to no other command, so a key means the same whichever extensions are on.
+Built-in extensions keep their default keys in Winter's built-in keymap (`crates/base/winter-model/builtin/keybindings.kdl`), bound in their context where they can be (`focus == monitor`). That makes them Winter's keys under rule 2, checked at build time by the tests every default key already passes (`test_every_default_named_chord_dispatches_to_a_real_command`, the arrow for every Vim step, one meaning per key), so a built-in extension never loses a key to one installed later. A key of a built-in extension that is disabled does nothing and goes to no other command, so a key means the same whichever extensions are on.
 
 ## The Extensions view
 
 A sidebar view, `Sidebar: Extensions`, drawn by misty like the others:
 
 - Two sections, **Built in** and **Installed**, each extension one row with its icon, its name, a line saying what it adds, and a switch.
-- `RET` or a click on the switch turns the row's extension on or off, for the next reload.
+- `RET` or a click on the switch enables or disables the row's extension, for the next reload.
 - `o` opens the Extensions page on the row's extension, for its grants and its removal.
-- An extension that is off is drawn muted, so the list reads at a glance.
+- An extension that is disabled is drawn muted, so the list reads at a glance.
 
 The Extensions page keeps grants, installing, and removal, and lists the extensions Winter ships, which it misses today.
 
 ## Testing
 
-- For every extension, built in or not: build the registry with it off and assert that none of its commands are in the picker or run, none of its tab kinds open, none of its views show, none of its segments are drawn, and nothing of it ticks; build it with the extension on and assert they are back. One test, walking the registry, so a new extension is covered with no test of its own.
+- For every extension, built in or not: build the registry with it disabled and assert that none of its commands are in the picker or run, none of its tab kinds open, none of its views show, none of its segments are drawn, and nothing of it ticks; build it with the extension enabled and assert they are back. One test, walking the registry, so a new extension is covered with no test of its own.
 - The core names no built-in extension's types: a test over the crate graph, as the one keeping `misty` and Cherry apart.
-- `extensions { off … }` reads, warns of unknown ids, and writes back.
-- Changing the off list never reloads: it shows the notice with its Reload button, and the extension's commands stay as they were until the reload.
-- Keys: a user binding beats Winter's and an extension's; Winter's beats an extension's; two extensions claiming one key in overlapping contexts both go unbound, whichever registered first; turning one off grants the other; a key in an extension's own tab is always granted.
+- `extensions { disabled … }` reads, warns of unknown ids, and writes back.
+- Changing the disabled list never reloads: it shows the notice with its Reload button, and the extension's commands stay as they were until the reload.
+- Keys: a user binding beats Winter's and an extension's; Winter's beats an extension's; two extensions claiming one key in overlapping contexts both go unbound, whichever registered first; disabling one grants the other; a key in an extension's own tab is always granted.
 
 ## Audit: how tools join Winter today
 
@@ -155,7 +155,7 @@ What moves is listed in the table under [Core and optional](#core-and-optional);
 
 ## Steps
 
-1. **The switch for the extensions Winter has.** The registry leaving out the extensions on the off list; the notice and its Reload button; `extensions { off }`; the extensions Winter ships listed on the Extensions page; Copilot's `enable` retired; the test walking the registry.
+1. **The switch for the extensions Winter has.** The registry leaving out the extensions on the disabled list; the notice and its Reload button; `extensions { disabled }`; the extensions Winter ships listed on the Extensions page; Copilot's `enable` retired; the test walking the registry.
 2. **The built-in interface, with `monitor`.** The registrar for native tabs, key tables, commands, and keys; `winter-monitor` moved onto it, out of `BUILTIN` and `EditorKind`; the crate-graph test.
 3. **The Extensions view.** The sidebar view and its section of `docs/guide/extensions.md`.
 4. **The rest, one by one.** File claims with `image`, `hex`, and `pdf`; panel views with `todo` and `compile`.
@@ -166,10 +166,10 @@ Each step ships on its own, and each new command and setting gets its row in the
 ## Open questions
 
 - **The view's name.** `Extensions`, what VS Code users look for and now true, since it lists only extensions.
-- **Turning off the core.** Not offered. If someone asks to turn off Git, the answer is to move it, which Agents' need for it makes a larger change.
+- **Disabling the core.** Not offered. If someone asks to disable Git, the answer is to move it, which Agents' need for it makes a larger change.
 
 ## Not in this design
 
-- Turning off one part of an extension (one command, one segment). An extension is the unit; a key is unbound in `keybindings.kdl`.
+- Disabling one part of an extension (one command, one segment). An extension is the unit; a key is unbound in `keybindings.kdl`.
 - Per-workspace or per-project lists.
 - Moving built-in extensions onto the public API. They may move once the API can carry them, but nothing here waits for that.
