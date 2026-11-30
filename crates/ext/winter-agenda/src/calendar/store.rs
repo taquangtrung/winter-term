@@ -119,6 +119,70 @@ impl CalendarStore {
     }
 }
 
+impl CalendarStore {
+    /// Adds the event line `event` (`HH:MM-HH:MM Title`, `HH:MM Title`, or
+    /// a title for all day) under `date`'s heading in `<year>.md`: in the
+    /// empty `- ` a day's heading is made with, else after the day's last
+    /// line, its heading made at the file's end where it has none. Returns
+    /// the file and the line it went on, from one.
+    pub fn add_event(
+        &self,
+        date: NaiveDate,
+        event: &str,
+    ) -> Result<(PathBuf, usize), std::io::Error> {
+        let file_path = self.base_dir.join(format!("{}.md", date.year()));
+        fs::create_dir_all(&self.base_dir)?;
+        let content = match file_path.exists() {
+            true => fs::read_to_string(&file_path)?,
+            false => format!("# {}\n\n", date.year()),
+        };
+        let mut lines: Vec<String> = content.lines().map(str::to_string).collect();
+        let full_heading = date.format("%A, %B %d, %Y").to_string();
+        let iso_heading = date.format("%Y-%m-%d").to_string();
+        let heading = lines.iter().position(|line| {
+            line.trim()
+                .strip_prefix("## ")
+                .is_some_and(|rest| rest.contains(&full_heading) || rest.contains(&iso_heading))
+        });
+        let entry = format!("- {event}");
+        let at = match heading {
+            Some(heading) => {
+                let end = lines[heading + 1..]
+                    .iter()
+                    .position(|line| line.trim_start().starts_with("## "))
+                    .map_or(lines.len(), |offset| heading + 1 + offset);
+                let placeholder = (heading + 1..end).find(|at| lines[*at].trim() == "-");
+                match placeholder {
+                    Some(at) => {
+                        lines[at] = entry;
+                        at
+                    }
+                    None => {
+                        let mut at = end;
+                        while at > heading + 1 && lines[at - 1].trim().is_empty() {
+                            at -= 1;
+                        }
+                        lines.insert(at, entry);
+                        at
+                    }
+                }
+            }
+            None => {
+                if lines.last().is_some_and(|line| !line.trim().is_empty()) {
+                    lines.push(String::new());
+                }
+                lines.push(format!("## {full_heading}"));
+                lines.push(entry);
+                lines.len() - 1
+            }
+        };
+        let mut updated = lines.join("\n");
+        updated.push('\n');
+        fs::write(&file_path, updated)?;
+        Ok((file_path, at + 1))
+    }
+}
+
 // ========================================================================
 // Functions
 // ========================================================================
@@ -232,6 +296,36 @@ fn parse_event_line(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_an_event_goes_under_its_day_and_a_missing_day_is_made() {
+        let dir = std::env::temp_dir().join(format!("calendar-add-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create dir");
+        let file = dir.join("2026.md");
+        fs::write(
+            &file,
+            "# 2026\n\n## Tuesday, December 01, 2026\n- 09:00 Standup\n\n## 2026-12-02\n- \n",
+        )
+        .expect("write");
+        let store = CalendarStore::new(dir.clone(), None);
+        let day = |d| NaiveDate::from_ymd_opt(2026, 12, d).expect("a date");
+
+        assert_eq!(
+            store.add_event(day(1), "14:00 Review").expect("add"),
+            (file.clone(), 5)
+        );
+        store.add_event(day(2), "Lunch").expect("add");
+        store.add_event(day(3), "10:00-11:00 Dentist").expect("add");
+
+        assert_eq!(
+            fs::read_to_string(&file).expect("read"),
+            "# 2026\n\n## Tuesday, December 01, 2026\n- 09:00 Standup\n- 14:00 Review\n\n\
+             ## 2026-12-02\n- Lunch\n\n## Thursday, December 03, 2026\n- 10:00-11:00 Dentist\n",
+            "after the day's last event, in its empty line, and under a new day"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn test_parse_calendar_events() {

@@ -106,6 +106,10 @@ impl Extension for Agenda {
             "Agenda: Edit Today's Events",
             edit_today,
         );
+        registry.command("calendar.new_event", "Agenda: New Calendar Event", |host| {
+            learn_offset(host);
+            calendar::capture::new_event(host, calendar_store(), today());
+        });
         registry.command_with_icon("gtd.open", "Agenda: GTD Tasks", gtd_icon(), |host| {
             host.open_view(GTD_VIEW);
         });

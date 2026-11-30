@@ -10,6 +10,7 @@ package id="agenda" name="Agenda" {
     commands {
         "agenda.calendar.open" title="Agenda: Calendar"
         "agenda.calendar.edit_today" title="Agenda: Edit Today's Events"
+        "agenda.calendar.new_event" title="Agenda: New Calendar Event"
         "agenda.gtd.open" title="Agenda: GTD Tasks"
         "agenda.gtd.open_inbox" title="Agenda: Open GTD Inbox"
         "agenda.gtd.new_task" title="Agenda: New GTD Task"
