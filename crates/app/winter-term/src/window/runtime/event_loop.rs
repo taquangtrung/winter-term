@@ -130,10 +130,14 @@ impl Application for App {
             let pages = self.page_views_deadline(&mut cx.event_cx(window));
             let texts = self.text_editors_deadline(&mut cx.event_cx(window));
             let scrollbars = self.scrollbars_deadline(&mut cx.event_cx(window));
-            wakeup = [wakeup, cards, tooltip, strips, pages, texts, scrollbars]
-                .into_iter()
-                .flatten()
-                .min();
+            // A busy tile's spinner in the open gallery.
+            let gallery = self.gallery_about_to_wait(&mut cx.event_cx(window));
+            wakeup = [
+                wakeup, cards, tooltip, strips, pages, texts, scrollbars, gallery,
+            ]
+            .into_iter()
+            .flatten()
+            .min();
         }
         self.flush_window(cx);
         // The window waits next: the turn is over.
@@ -285,6 +289,7 @@ impl App {
         self.draw_transient(frame);
         self.draw_cards(frame);
         self.draw_picker(frame);
+        self.draw_gallery(frame);
         self.draw_dialog(frame);
         self.draw_menus(frame);
         self.draw_tooltip(frame);
@@ -349,7 +354,9 @@ impl App {
         let moved = matches!(input, Input::PointerMoved(_));
         let picked = window.is_some_and(|window| {
             let mut ecx = cx.event_cx(window);
-            moved && self.offer_to_title_bar(input, &mut ecx)
+            // An open gallery is modal: it takes every input while it is up.
+            self.offer_to_gallery(input, &mut ecx)
+                || moved && self.offer_to_title_bar(input, &mut ecx)
                 || self.offer_to_menus(input, &mut ecx)
                 || pointer
                     && (!moved && self.offer_to_title_bar(input, &mut ecx)

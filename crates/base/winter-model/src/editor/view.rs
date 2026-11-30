@@ -99,6 +99,13 @@ impl<S: HostedView> PageView<S> {
         self.host.draw(&self.state, frame, area, theme);
     }
 
+    /// Draw the view over `area` of `frame` in `theme` as
+    /// [`Self::draw_view`] does, over what is drawn there already, with no
+    /// background of its own: a view that only holds a popup.
+    pub fn draw_view_over(&mut self, frame: &mut Frame, area: Rect, theme: &Theme) {
+        self.host.draw_over(&self.state, frame, area, theme);
+    }
+
     /// Hand `input` to the view: whether it used it. A key, to a view
     /// taking the pointer alone, is never used.
     pub fn view_input(&mut self, input: &Input, cx: &mut EventCx<'_>) -> bool {

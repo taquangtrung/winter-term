@@ -6,6 +6,7 @@ Winter runs AI coding agents (Claude Code, Codex, Gemini, or any other command-l
 |---|---|
 | `Agent: New…` | Start an agent in the repository you are in |
 | `Agent: List` (`C-M-a`) | Every agent, the ones waiting for you first; `Enter` shows one |
+| `Agent: Overview` | Every agent as a tile over the window: how it stands, its project, what it is doing, and its folder; type to filter, `Enter` shows one, `Esc` closes |
 | `Agent: Show All` | Open the [Agents page](#the-agents-page): every agent of the repository, with keys to act on each |
 | `Agent: Review` | Show the agent's work against the branch it started from |
 | `Agent: Merge` | Put the agent's work on the branch it started from, then remove the agent |

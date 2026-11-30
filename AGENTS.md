@@ -27,6 +27,8 @@ Winter uses one set of words from the UI to the code to the docs. Use them in ev
 | View | What a panel shows, one at a time: a list drawn by misty, never on the cell grid, built for its panel. Never a tab. A view belongs to a tool and shares its data, not its layout. |
 | Workspace | A project the window switches to and back from. |
 | Picker | A list on the picker framework (the command palette, the file picker), fed by **sources**, made of **rows** (never "candidates"), each with **actions**. One opening of a picker is a **picker session**. |
+| Gallery | A popup of tiles to choose from, over the window, as `Agent: Overview` shows the agents. Never a picker: it has no sources, and the app filters its tiles. |
+| Tile | One item of a gallery or a tile grid: an icon, a title, a few lines under it, a badge, and a spinner while it works. Never a row, which is a picker's. |
 | Tool | A feature with its own guide page, such as Dir, Git, or Compile. Never a kind of tab. |
 | Agent | A coding agent (Claude Code, Codex, …) running in a terminal. A managed agent, started with `Agent: New…`, has a branch, a worktree, and a mux session of its own; its record is rebuilt from those each time. Never a kind of tab. |
 

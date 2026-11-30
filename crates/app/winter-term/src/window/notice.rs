@@ -56,6 +56,8 @@ pub(in crate::window) enum WindowNotice {
     CannotDraw(String),
     /// A configuration file did not read, as its reader said.
     ConfigProblem(String),
+    /// `Agent: Overview` found no agent to show.
+    NoAgents,
     /// A configuration file applied, but for something in it not
     /// understood (a setting no one has, a value of the wrong kind), as its
     /// reader said.
@@ -425,6 +427,7 @@ impl From<WindowNotice> for Notice {
             CannotDraw(name) => Notice::error(format!("{name}: cannot draw this")),
             ConfigProblem(problem) => Notice::error(problem),
             ConfigSlip(slip) => Notice::warning(slip),
+            NoAgents => Notice::info("no agent is running: start one with Agent: New…"),
             CreateFailed(FileFailure { error, path }) => {
                 Notice::error(format!("{}: {error}", abbreviate_home(&path)))
             }

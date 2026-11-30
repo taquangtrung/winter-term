@@ -60,6 +60,8 @@ pub(in crate::window) enum Overlay {
     Secret(SecretInput),
     /// An error being reported, up until it is acknowledged.
     Error(ErrorDialog),
+    /// Tiles to choose from over the window: `Agent: Overview`.
+    Gallery(Box<crate::window::agents::overview::GalleryOverlay>),
 }
 
 /// An error the window reports in a dialog rather than a toast, so it is read
@@ -170,7 +172,7 @@ impl Overlay {
             | Self::Password(_)
             | Self::Secret(_)
             | Self::ThemeName(_) => true,
-            Self::Picker(_) | Self::Rename(_) => false,
+            Self::Gallery(_) | Self::Picker(_) | Self::Rename(_) => false,
         }
     }
 
@@ -196,7 +198,11 @@ impl Overlay {
             Self::Picker(overlay) => overlay.pick.as_ref().is_some_and(|pick| pick.tab == tab),
             Self::Rename(input) => input.tab == tab,
             Self::EditorPrompt(prompt) => prompt.tab == tab,
-            Self::Error(_) | Self::Password(_) | Self::Secret(_) | Self::ThemeName(_) => false,
+            Self::Error(_)
+            | Self::Gallery(_)
+            | Self::Password(_)
+            | Self::Secret(_)
+            | Self::ThemeName(_) => false,
         }
     }
 
@@ -222,6 +228,7 @@ impl Overlay {
             Self::EditorPrompt(prompt) => (prompt.tab, prompt.request.tag),
             Self::Confirm(_)
             | Self::Error(_)
+            | Self::Gallery(_)
             | Self::Password(_)
             | Self::Rename(_)
             | Self::Secret(_)

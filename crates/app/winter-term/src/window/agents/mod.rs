@@ -14,6 +14,7 @@
 
 mod land;
 mod manage;
+pub(in crate::window) mod overview;
 mod page;
 mod record;
 mod server;
@@ -112,6 +113,26 @@ const ROW_ACTIONS: [ListingAction; 4] = [
 // Data Structures
 // ========================================================================
 
+/// An agent as the agent list and the overview show it.
+pub(in crate::window) struct AgentRow {
+    /// What its row offers besides opening it, as `ROW_ACTIONS` lists them;
+    /// none for an agent started by hand.
+    pub(in crate::window) actions: Vec<Option<WindowOutcome>>,
+    /// Its project, what it is doing, and its folder, each empty where it is
+    /// not known.
+    pub(in crate::window) columns: [String; 3],
+    /// Which agent it is, for its icon.
+    pub(in crate::window) kind: String,
+    /// Its branch, or the agent's name for one started by hand.
+    pub(in crate::window) name: String,
+    /// What opening it does: shows its terminal, or starts it again.
+    pub(in crate::window) open: WindowOutcome,
+    /// How it stands.
+    pub(in crate::window) standing: Standing,
+    /// Whether it waits and its tab has not been seen since.
+    pub(in crate::window) unread: bool,
+}
+
 /// What the agents' thread hands back.
 pub(in crate::window) enum Done {
     /// Do the action to the agent found, as far as allowed.
@@ -123,6 +144,8 @@ pub(in crate::window) enum Done {
     /// The agents found, for `Agent: List`, and the agents' sessions whose
     /// worktrees are gone, left to end.
     Listed(Vec<Agent>, Vec<String>),
+    /// The agents found, for `Agent: Overview`.
+    Overviewed(Vec<Agent>),
     /// The agents found, for the Agents page, with what each did by its
     /// branch.
     Paged(Vec<Agent>, HashMap<String, Work>),
@@ -305,6 +328,7 @@ impl App {
                     self.refresh_agents_view();
                 }
                 Done::Listed(agents, left) => self.show_agent_list(agents, left),
+                Done::Overviewed(agents) => self.show_agent_overview(agents),
                 Done::Outdated(why) => self.ask_to_restart_server(why),
                 Done::Resume(agents, resumed) => self.resume_agents(agents, &resumed, focused),
                 Done::Paged(agents, work) => self.fill_agents_page(agents, work),
@@ -412,29 +436,15 @@ impl App {
         }
     }
 
-    /// The picker of `agents` and of those started by hand, the ones that
-    /// need the user first: each on one line with its icon, the folder it
-    /// works in, and a spinner at the right while it works, then a row
-    /// starting another.
-    fn show_agent_list(&mut self, agents: Vec<Agent>, left: Vec<String>) {
-        let mut listing = Listing::new(LIST_PICKER, LIST_TITLE)
-            .placeholder("Agent, project, what it is doing, or folder")
-            .match_on(misty::picker::MatchOn::LABEL | misty::picker::MatchOn::COLUMNS)
-            .resume(misty::picker::Resume::Never)
-            .extra_actions(&ROW_ACTIONS);
-        let mut rows: Vec<(u8, Entry)> = Vec::new();
+    /// `agents` and those started by hand, the ones that need the user
+    /// first, each as the agent list and the overview show it.
+    pub(in crate::window) fn agent_rows(&self, agents: Vec<Agent>) -> Vec<AgentRow> {
+        let mut rows: Vec<(u8, AgentRow)> = Vec::new();
         for agent in agents {
             let tab = self.agent_tab(&agent);
             let standing = self.agent_standing(&agent);
-            let rank = standing_rank(
-                standing,
-                tab.is_some_and(|tab| self.tabs.agents.unseen(tab)),
-            );
+            let unread = tab.is_some_and(|tab| self.tabs.agents.unseen(tab));
             let task = tab.and_then(|tab| self.agent_task(tab));
-            let row = Row::new(RowKey(0), agent.branch.as_str())
-                .with_icon_kind(agent_icon_kind(&agent.kind))
-                .with_busy(standing == Standing::Working)
-                .with_columns(place_columns(Some(&agent.worktree), task));
             let act = |action| {
                 Some(WindowOutcome::Agent(AgentRequest::Act(
                     action,
@@ -447,29 +457,56 @@ impl App {
                 act(AgentAction::Discard),
                 agent.running.then(|| act(AgentAction::Stop)).flatten(),
             ];
-            let entry = Entry::new(row, WindowOutcome::Agent(AgentRequest::Open(agent)))
-                .with_actions(actions);
-            rows.push((rank, entry));
+            let row = AgentRow {
+                actions,
+                columns: place_columns(Some(&agent.worktree), task),
+                kind: agent.kind.clone(),
+                name: agent.branch.clone(),
+                standing,
+                unread,
+                open: WindowOutcome::Agent(AgentRequest::Open(agent)),
+            };
+            rows.push((standing_rank(standing, unread), row));
         }
         // An agent started by hand has no branch to review or merge: it is
         // shown, and that is all.
         for detected in self.detected_agents() {
-            let rank = standing_rank(detected.standing, detected.unread);
-            let mut row = Row::new(RowKey(0), detected.agent.as_str())
-                .with_icon_kind(agent_icon_kind(&detected.agent))
-                .with_busy(detected.standing == Standing::Working);
             let cwd = self
                 .open_tabs
                 .terminal(&detected.tab)
                 .and_then(|terminal| terminal.title_facts().cwd);
             let folder = cwd.as_deref().map(Path::new);
-            row = row.with_columns(place_columns(folder, detected.task.clone()));
-            let show = WindowOutcome::Agent(AgentRequest::ShowTab(detected.tab));
-            rows.push((rank, Entry::new(row, show)));
+            let row = AgentRow {
+                actions: Vec::new(),
+                columns: place_columns(folder, detected.task.clone()),
+                kind: detected.agent.clone(),
+                name: detected.agent.clone(),
+                standing: detected.standing,
+                unread: detected.unread,
+                open: WindowOutcome::Agent(AgentRequest::ShowTab(detected.tab)),
+            };
+            rows.push((standing_rank(detected.standing, detected.unread), row));
         }
         rows.sort_by_key(|(rank, _)| *rank);
-        for (_, entry) in rows {
-            listing.push(entry);
+        rows.into_iter().map(|(_, row)| row).collect()
+    }
+
+    /// The picker of `agents` and of those started by hand, the ones that
+    /// need the user first: each on one line with its icon, its project,
+    /// what it is doing, and its folder in columns, and a spinner at the
+    /// right while it works, then a row starting another.
+    fn show_agent_list(&mut self, agents: Vec<Agent>, left: Vec<String>) {
+        let mut listing = Listing::new(LIST_PICKER, LIST_TITLE)
+            .placeholder("Agent, project, what it is doing, or folder")
+            .match_on(misty::picker::MatchOn::LABEL | misty::picker::MatchOn::COLUMNS)
+            .resume(misty::picker::Resume::Never)
+            .extra_actions(&ROW_ACTIONS);
+        for agent in self.agent_rows(agents) {
+            let row = Row::new(RowKey(0), agent.name.as_str())
+                .with_icon_kind(agent_icon_kind(&agent.kind))
+                .with_busy(agent.standing == Standing::Working)
+                .with_columns(agent.columns);
+            listing.push(Entry::new(row, agent.open).with_actions(agent.actions));
         }
         // A session whose worktree was removed outside Winter is offered for
         // ending, rather than left running unseen.

@@ -683,6 +683,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     }),
     window("agent_new", "Agent: New…", |app, _| app.open_agent_new()),
     window("agent_list", "Agent: List", |app, _| app.open_agent_list()),
+    window("agent_overview", "Agent: Overview", |app, _| {
+        app.open_agent_overview()
+    }),
     window("agent_page", "Agent: Show All", |app, _| {
         app.open_built_page(crate::window::editor::EditorKind::Agents)
     }),

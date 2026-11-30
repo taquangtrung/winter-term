@@ -403,6 +403,7 @@ impl App {
         match &mut self.parts.overlay {
             Some(Overlay::Confirm(_) | Overlay::Error(_)) => {}
             Some(Overlay::Picker(_)) => self.paste_into_palette(line),
+            Some(Overlay::Gallery(open)) => open.paste(line),
             Some(Overlay::Password(input)) => input.field.paste(text),
             Some(Overlay::Rename(input)) => input.field.paste(text),
             Some(Overlay::Secret(input)) => input.field.paste(text),
@@ -595,6 +596,7 @@ mod tests {
             Overlay::ThemeName(field) => Some(field.text().to_string()),
             Overlay::EditorPrompt(prompt) => Some(prompt.field.text().to_string()),
             Overlay::Picker(overlay) => Some(overlay.quick.picker().query().to_string()),
+            Overlay::Gallery(open) => Some(open.query().to_string()),
             Overlay::Confirm(_) | Overlay::Error(_) => None,
         }
     }
