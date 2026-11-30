@@ -1123,7 +1123,7 @@ impl<T: Any> AsAny for T {
     }
 }
 
-impl dyn Page {
+impl<'a> dyn Page + 'a {
     /// Run `run` on this page as the kind `T`, if it is one: under the
     /// guard the editor runs in, so a panic in `run` stops the editor as one
     /// in any other call does. `None` for a page of another kind, or one
@@ -1196,7 +1196,7 @@ impl dyn Page {
     }
 }
 
-impl dyn Editor {
+impl<'a> dyn Editor + 'a {
     /// `with_kind` for an editor: the same, through the
     /// page it is.
     pub fn with_kind<T: Page + 'static, R>(&self, run: impl FnOnce(&T) -> R) -> Option<R> {

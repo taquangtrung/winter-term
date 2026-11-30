@@ -1223,6 +1223,13 @@ impl GitEditor {
         !self.staged_only && self.comparison.is_none() && !self.view_tab && self.output.is_none()
     }
 
+    /// Whether this editor is a repository's status, whatever it shows now
+    /// (the status, or a log or blame over it), not a commit, log, or blame
+    /// read in a tab of its own, a companion diff, or a file comparison.
+    pub fn is_status_editor(&self) -> bool {
+        self.is_git_editor() && !self.view_tab
+    }
+
     /// Whether this editor is a repository git editor (status, log, blame),
     /// not a companion diff or file comparison.
     pub fn is_git_editor(&self) -> bool {

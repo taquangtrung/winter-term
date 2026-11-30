@@ -418,6 +418,42 @@ fn test_the_commit_editor_opens_in_the_other_pane() {
 }
 
 #[test]
+fn test_git_status_goes_to_the_status_not_a_commit_read_beside_it() {
+    let mut app = App::new();
+    let work = app.layout().focused();
+    let root = app.focused_start_dir();
+    app.open_git_editor();
+    let status = app.layout().focused();
+    app.open_git_view(GitViewRequest {
+        git_dir: None,
+        request: JobRequest::Command(CommandRequest {
+            id: 0,
+            args: vec!["--version".to_string()],
+            cwd: root.clone(),
+            env: Vec::new(),
+            program: "git".to_string(),
+            stdin: None,
+            tag: "show",
+        }),
+        root,
+    });
+    let commit = app.layout().focused();
+    assert_ne!(commit, status, "a commit in a tab of its own");
+
+    app.switch_to_tab(work);
+    app.open_git_editor();
+    assert_eq!(app.layout().focused(), status, "the status, not the commit");
+
+    app.switch_to_tab(commit);
+    app.open_git_editor();
+    assert_eq!(
+        app.layout().focused(),
+        status,
+        "from the commit in front, too"
+    );
+}
+
+#[test]
 fn test_the_git_view_opens_here_by_default_right_after_the_tab_it_came_from() {
     let (mut app, first, second) = two_panes();
     let later = app.alloc_tab_id();

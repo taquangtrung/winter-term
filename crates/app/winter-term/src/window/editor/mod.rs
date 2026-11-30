@@ -414,11 +414,16 @@ impl App {
         // of one above or below it: the home directory's repository is not the
         // project's inside it. A view git has not answered yet knows only where
         // it started, so that is placed the same way.
+        // Only the repository's status editor is gone back to: a commit, a
+        // log, or a blame read in a tab of its own is not its status.
         let repo = project::repository(&start);
         let matches_repo = |editor: &dyn Editor| {
             editor
-                .root_dir()
-                .is_some_and(|root| project::repository(&root) == repo)
+                .with_kind(GitEditor::is_status_editor)
+                .unwrap_or(false)
+                && editor
+                    .root_dir()
+                    .is_some_and(|root| project::repository(&root) == repo)
         };
         // A visible git status view for this repository in any existing pane takes
         // focus and refreshes, rather than opening a second view.
@@ -441,12 +446,7 @@ impl App {
         // takes focus and returns to its status view.
         let visible_git = self.layout().shown_tabs().into_iter().find(|&tab| {
             self.open_tabs.page(&tab).is_some_and(|slot| {
-                slot.kind == EditorKind::Git
-                    && slot.page.as_editor().is_some_and(matches_repo)
-                    && slot
-                        .page
-                        .with_kind(GitEditor::is_git_editor)
-                        .unwrap_or(false)
+                slot.kind == EditorKind::Git && slot.page.as_editor().is_some_and(matches_repo)
             })
         });
         if let Some(tab) = visible_git {
