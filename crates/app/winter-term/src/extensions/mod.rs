@@ -185,9 +185,7 @@ fn disabled_list() -> HashSet<String> {
     }
     let path = crate::config::config_dir().join("settings.kdl");
     let text = std::fs::read_to_string(path).unwrap_or_default();
-    crate::config::disabled_extensions(&text)
-        .into_iter()
-        .collect()
+    crate::config::disabled_in(&text).into_iter().collect()
 }
 
 /// The extensions disabled when the registry was built.

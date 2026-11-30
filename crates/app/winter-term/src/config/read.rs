@@ -154,6 +154,10 @@ impl Config {
         let (servers, server_slips) = read_servers(&split.own);
         let (agents, agent_slips) = read_agents(&split.own);
         let (mut config, unknown_segments) = read_settings(kdl, servers, agents, &base);
+        let (switches, switch_slips) = extensions::switches_in(&split.own);
+        if let Some(switches) = switches {
+            config.extensions = switches;
+        }
         let (set, extension_slip) = extensions::read(
             &split.blocks,
             crate::extensions::registry(),
@@ -163,7 +167,8 @@ impl Config {
         // Not a refusal: the file applies, and the slip is reported beside it.
         config.settings_warning = unknown_syntax_warning(&config.colors.unknown_syntax)
             .or_else(|| unknown_segment_warning(&unknown_segments))
-            .or_else(|| unknown_extension_warning(&config.disabled_extensions))
+            .or_else(|| server_slip_warning(&switch_slips))
+            .or_else(|| unknown_extension_warning(&config.extensions))
             .or_else(|| unknown_backend_warning(&config.completion))
             .or_else(|| server_slip_warning(&server_slips))
             .or_else(|| server_slip_warning(&agent_slips))
@@ -280,10 +285,7 @@ fn read_settings(
             cursor_config_from_kdl(cursor, &base.cursor)
         }),
         dim_inactive: kdl.dim_inactive.unwrap_or(base.dim_inactive),
-        disabled_extensions: kdl
-            .extensions
-            .and_then(|extensions| extensions.disabled)
-            .unwrap_or_else(|| base.disabled_extensions.clone()),
+        extensions: base.extensions.clone(),
         font_family: named(kdl.font, &base.font_family),
         font_size: kdl
             .font_size
@@ -539,13 +541,14 @@ pub(super) fn status_segments_from_names(
         .collect()
 }
 
-/// What to say about `extensions { disabled ... }` naming an extension
-/// Winter did not find: one since removed, or a typo, which disables
-/// nothing.
-fn unknown_extension_warning(off: &[String]) -> Option<String> {
-    let unknown = off.iter().find(|id| !crate::extensions::is_found(id))?;
+/// What to say about the `extensions` block naming an extension Winter
+/// did not find: one since removed, or a typo, which changes nothing.
+fn unknown_extension_warning(switches: &[(String, bool)]) -> Option<String> {
+    let (unknown, _) = switches
+        .iter()
+        .find(|(id, _)| !crate::extensions::is_found(id))?;
     Some(format!(
-        "settings.kdl: no extension named {unknown} to disable"
+        "settings.kdl: extensions: no extension named {unknown}"
     ))
 }
 

@@ -104,7 +104,7 @@ pub use winter_text::settings::CompletionConfig;
 // Keep the flat `crate::config::<name>` paths the rest of the app already uses.
 pub(crate) use bindings::save_command_binding;
 pub(crate) use extensions::ExtensionSettings;
-pub(crate) use extensions::disabled_extensions;
+pub(crate) use extensions::disabled_in;
 use read::builtin_settings;
 pub(crate) use read::status_segments_named;
 pub use read::todo_keywords_from_names;
@@ -443,9 +443,10 @@ pub struct Config {
     pub cursor: CursorConfig,
     /// Dim inactive panes by blending their colors toward the background. Default: `false`.
     pub dim_inactive: bool,
-    /// The extensions disabled, by id, left out from the next start or
-    /// reload on. Default: none.
-    pub disabled_extensions: Vec<String>,
+    /// The extensions `settings.kdl` enables or disables, by id, in its
+    /// order: one disabled is left out from the next start or reload on, and
+    /// one not named is enabled. Default: none named.
+    pub extensions: Vec<(String, bool)>,
     /// Font family name; the system default is used when absent.
     pub font_family: Option<String>,
     /// Font size in points.
@@ -788,6 +789,15 @@ impl ThemeSetting {
 // ========================================================================
 
 impl Config {
+    /// The extensions `settings.kdl` disables, by id.
+    pub fn disabled_extensions(&self) -> Vec<String> {
+        self.extensions
+            .iter()
+            .filter(|(_, enabled)| !enabled)
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
     /// What the text editor takes from the settings, handed to it before
     /// each paint.
     pub fn editor_settings(&self) -> EditorSettings {
@@ -879,7 +889,7 @@ impl Config {
                 visual: CursorShape::default(),
             },
             dim_inactive: false,
-            disabled_extensions: Vec::new(),
+            extensions: Vec::new(),
             font_family: None,
             font_size: 0.0,
             font_weight: None,

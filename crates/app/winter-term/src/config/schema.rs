@@ -36,7 +36,10 @@ pub(super) struct KdlConfig {
     pub(crate) editor_wrap_indent: Option<String>,
     pub(crate) editor_wrap_words: Option<bool>,
     pub(crate) editor_markup_markers: Option<String>,
-    pub(crate) extensions: Option<KdlExtensions>,
+    /// Read by hand (`extensions::switches_in`), its keys being extensions'
+    /// ids; named here so the block is Winter's own, not an extension's.
+    #[serde(default, rename = "extensions")]
+    _extensions: de::IgnoredAny,
     pub(crate) font: Option<String>,
     pub(crate) font_size: Option<f32>,
     pub(crate) font_weight: Option<String>,
@@ -117,13 +120,6 @@ pub(super) struct KdlCompile {
     pub(crate) jump_to_error: Option<bool>,
     pub(crate) latex_command: Option<String>,
     pub(crate) latex_on_save: Option<bool>,
-}
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub(super) struct KdlExtensions {
-    /// The extensions disabled, by id; read whenever the node is there.
-    #[serde(default, deserialize_with = "present_list")]
-    pub(crate) disabled: Option<Vec<String>>,
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]

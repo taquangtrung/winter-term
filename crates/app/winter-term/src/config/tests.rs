@@ -813,21 +813,28 @@ priority "probe.said" "tool"
 }
 
 #[test]
-fn test_extensions_turned_off_are_read_warned_of_and_written_back() {
-    let (config, refused) = Config::parse_checked("extensions {\n    disabled \"probe\"\n}\n");
+fn test_extensions_named_by_id_are_read_warned_of_and_written_back() {
+    let text = "extensions {\n    probe #false\n    keeper #true\n}\n";
+    let (config, refused) = Config::parse_checked(text);
     assert_eq!(refused, None);
-    assert_eq!(config.disabled_extensions, ["probe"]);
-    assert_eq!(config.settings_warning, None, "probe is an extension");
+    assert_eq!(config.settings_warning, None, "both are extensions");
+    assert_eq!(config.disabled_extensions(), ["probe"]);
     assert_eq!(
-        Config::parse(&config.to_kdl()).disabled_extensions,
-        ["probe"]
+        Config::parse(&config.to_kdl()).extensions,
+        config.extensions
     );
-    let unknown = Config::parse("extensions {\n    disabled \"nope\"\n}\n");
+    let unknown = Config::parse("extensions {\n    nope #false\n}\n");
     assert!(
         unknown
             .settings_warning
             .is_some_and(|warning| warning.contains("nope")),
-        "a name disabling nothing is said"
+        "a name that is no extension is said"
+    );
+    let slip = Config::parse("extensions {\n    probe \"no\"\n}\n");
+    assert!(
+        slip.settings_warning
+            .is_some_and(|warning| warning.contains("#true or #false")),
+        "a value that is no switch is said"
     );
     assert!(!Config::default().to_kdl().contains("extensions {"));
 }
@@ -1124,7 +1131,7 @@ fn test_every_setting_survives_a_save() {
         shell_linux: Some("/bin/zsh".to_string()),
         shell_macos: Some("/bin/zsh".to_string()),
         shell_windows: Some("pwsh.exe".to_string()),
-        disabled_extensions: vec!["probe".to_string()],
+        extensions: vec![("probe".to_string(), false)],
         ..Config::default()
     };
     let written = config.to_kdl();

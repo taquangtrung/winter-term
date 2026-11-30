@@ -242,11 +242,11 @@ dim-inactive #false
 
 // ── Extensions ────────────────────────────────────────────────────────────────
 extensions {
-    // The extensions disabled, by id (`docker`, `zai`, `copilot`): none of
-    // their commands, keys, tabs, or status bar segments are there.
-    // A change takes effect when Winter reloads, which it offers to do.
-    // Default: none.
-    disabled
+    // An extension by its id (`docker`, `zai`, `copilot`), then #false to
+    // disable it: none of its commands, keys, tabs, or status bar segments
+    // are there. One not named is enabled. A change takes effect when Winter
+    // reloads, which it offers to do. Default: none named.
+    //   docker #false
 }
 
 // ── Status bar ────────────────────────────────────────────────────────────────

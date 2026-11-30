@@ -109,12 +109,12 @@ impl Config {
         out.push_str(&format!("wrap-indent {}\n", kdl_bool(self.wrap_indent)));
         out.push_str(&format!("wrap-words {}\n", kdl_bool(self.wrap_words)));
         out.push_str(&format!("dim-inactive {}\n", kdl_bool(self.dim_inactive)));
-        if !self.disabled_extensions.is_empty() {
-            out.push_str("extensions {\n    disabled");
-            for id in &self.disabled_extensions {
-                out.push_str(&format!(" {}", kdl_string(id)));
+        if !self.extensions.is_empty() {
+            out.push_str("extensions {\n");
+            for (id, enabled) in &self.extensions {
+                out.push_str(&format!("    {id} {}\n", kdl_bool(*enabled)));
             }
-            out.push_str("\n}\n");
+            out.push_str("}\n");
         }
         out.push_str(&format!(
             "restore-session {}\n",

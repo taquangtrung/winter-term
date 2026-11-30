@@ -42,11 +42,12 @@ Winter ships Copilot, [Docker](docker.md), Agenda ([Calendar](calendar.md) and [
 
 ## Disabling one
 
-List an extension's id in `settings.kdl` to disable it: none of its commands, keys, tabs, or status bar segments are there, and it does no work.
+Name an extension by its id in the `extensions` block of `settings.kdl`, followed by `#false`, to disable it: none of its commands, keys, tabs, or status bar segments are there, and it does no work. An extension not named is enabled.
 
 ```kdl
 extensions {
-    disabled "docker" "zai"
+    docker #false
+    zai #false
 }
 ```
 

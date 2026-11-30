@@ -252,23 +252,42 @@ pub(super) fn read(
     (read, said)
 }
 
-/// The extensions `text`, a `settings.kdl`, disables in its `extensions`
-/// block; none when it does not parse.
-pub(crate) fn disabled_extensions(text: &str) -> Vec<String> {
-    let Ok(document) = KdlDocument::parse(text) else {
-        return Vec::new();
+/// The `extensions` block of `text`, a `settings.kdl`, when it has one:
+/// each extension it names by id, enabled (`#true`) or not, in its order,
+/// and what to say of a line that is no switch.
+pub(super) fn switches_in(text: &str) -> (Option<Vec<(String, bool)>>, Vec<String>) {
+    let Some(block) = KdlDocument::parse(text)
+        .ok()
+        .and_then(|document| document.get("extensions").cloned())
+    else {
+        return (None, Vec::new());
     };
-    document
-        .get("extensions")
-        .and_then(KdlNode::children)
-        .and_then(|children| children.get("disabled"))
-        .map(|off| {
-            off.entries()
-                .iter()
-                .filter_map(|entry| entry.value().as_string().map(str::to_string))
-                .collect()
-        })
+    let mut switches = Vec::new();
+    let mut slips = Vec::new();
+    for node in block.children().map(KdlDocument::nodes).unwrap_or_default() {
+        let id = node.name().value();
+        let enabled = match node.entries() {
+            [entry] if entry.name().is_none() => entry.value().as_bool(),
+            _ => None,
+        };
+        match enabled {
+            Some(enabled) => switches.push((id.to_string(), enabled)),
+            None => slips.push(format!("extensions: {id} takes #true or #false")),
+        }
+    }
+    (Some(switches), slips)
+}
+
+/// The extensions `text`, a `settings.kdl`, disables; none when it does
+/// not parse.
+pub(crate) fn disabled_in(text: &str) -> Vec<String> {
+    switches_in(text)
+        .0
         .unwrap_or_default()
+        .into_iter()
+        .filter(|(_, enabled)| !enabled)
+        .map(|(id, _)| id)
+        .collect()
 }
 
 /// `value` as the kind of value `default` is, if it is one.
@@ -392,9 +411,11 @@ mod tests {
             "written back: {written}"
         );
         assert_eq!(
-            disabled_extensions("extensions {\n    disabled \"a\" \"b\"\n}\n"),
-            ["a", "b"]
+            disabled_in("extensions {\n    a #false\n    b #true\n    c #false\n}\n"),
+            ["a", "c"]
         );
+        let (_, slips) = switches_in("extensions {\n    a \"no\"\n}\n");
+        assert_eq!(slips, ["extensions: a takes #true or #false"]);
     }
 
     #[test]

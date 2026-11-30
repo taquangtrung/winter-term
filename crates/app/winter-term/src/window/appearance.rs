@@ -90,13 +90,14 @@ impl App {
     /// those left out of the registry, once for each change: the change
     /// waits for the reload, which only the user starts.
     pub(in crate::window) fn offer_reload_for_extensions(&mut self) {
-        let wanted: HashSet<&String> = self.config.disabled_extensions.iter().collect();
+        let disabled = self.config.disabled_extensions();
+        let wanted: HashSet<&String> = disabled.iter().collect();
         let running: HashSet<&String> = crate::extensions::disabled().iter().collect();
         if wanted == running {
             self.runtime.config_watch.extensions_offered = None;
             return;
         }
-        let mut offered = self.config.disabled_extensions.clone();
+        let mut offered = disabled.clone();
         offered.sort();
         if self.runtime.config_watch.extensions_offered.as_ref() == Some(&offered) {
             return;

@@ -26,10 +26,10 @@ There are two kinds of extension, behind one switch:
 - **Extensions** on the public API, `winter-ext-api`: installed `.wasm` files and the ones Winter ships the same way (Agenda, Copilot, Docker, the quotas). The API is versioned and its promises kept, so it grows slowly and only by what any extension may rely on.
 - **Built-in extensions** on an internal interface: Winter's own optional tools, compiled into Winter as crates. They draw native pages and views on `winter-model`'s `Page` and `Editor`, as the core tools do, so moving a tool costs it nothing in speed or look. The interface makes no promise to anyone outside Winter and changes when Winter does.
 
-Both register through one registry, which reads the **disabled list** when it is built. An extension that is disabled is never activated, so nothing of it exists until it is enabled and Winter reloaded.
+Both register through one registry, which reads which extensions are **disabled** when it is built. An extension that is disabled is never activated, so nothing of it exists until it is enabled and Winter reloaded.
 
 ```text
-settings.kdl  extensions { disabled "monitor" "docker" }
+settings.kdl  extensions { monitor #false; docker #false }
      │
      ▼
 extension registry, built once: activates only what is enabled
@@ -77,22 +77,24 @@ Where a core tool used one of these directly (the text editor asking for SyncTeX
 
 ## Settings
 
-The disabled list is one setting, in `settings.kdl`:
+Which extensions are disabled is one block of `settings.kdl`, a line for each extension named, by its id:
 
 ```kdl
 extensions {
-    // The extensions disabled, by id. Default: none.
-    disabled "monitor" "docker"
+    // An extension by its id, #false to disable it. Default: none named.
+    monitor #false
+    docker #false
 }
 ```
 
 - An id that is no extension (one since removed) is warned of, never a reason to refuse the file.
-- The Extensions view writes this list; the user may write it by hand too.
-- Copilot's `enable` key is retired in the same change: `copilot` in the list does what it did, and more.
+- One per line, so enabling or disabling one changes one line. An extension not named is enabled; `#true` may be written too.
+- The Extensions view writes `#false` lines and takes a line away on enabling; the user may write the block by hand too.
+- Copilot's `enable` key is retired in the same change: `copilot #false` does what it did, and more.
 
 ## Enabling and disabling an extension
 
-The registry stays as it is today, built once per process (`extensions::registry()`, a `OnceLock`); it only leaves out the extensions on the disabled list as it activates them. A change to the list waits for a reload:
+The registry stays as it is today, built once per process (`extensions::registry()`, a `OnceLock`); it only leaves out the disabled extensions as it activates them. A change to the list waits for a reload:
 
 1. Enabling or disabling an extension, from the Extensions view or by editing `settings.kdl`, writes the list and changes nothing else yet.
 2. A notice says the change applies after a reload, with a **Reload** button. The Extensions view marks each changed row as waiting for it, with the same button at the top of the view. Several changes wait for one reload.
@@ -132,8 +134,8 @@ The Extensions page keeps grants, installing, and removal, and lists the extensi
 
 - For every extension, built in or not: build the registry with it disabled and assert that none of its commands are in the picker or run, none of its tab kinds open, none of its views show, none of its segments are drawn, and nothing of it ticks; build it with the extension enabled and assert they are back. One test, walking the registry, so a new extension is covered with no test of its own.
 - The core names no built-in extension's types: a test over the crate graph, as the one keeping `misty` and Cherry apart.
-- `extensions { disabled … }` reads, warns of unknown ids, and writes back.
-- Changing the disabled list never reloads: it shows the notice with its Reload button, and the extension's commands stay as they were until the reload.
+- the `extensions` block reads, warns of unknown ids, and writes back.
+- Changing which extensions are disabled never reloads: it shows the notice with its Reload button, and the extension's commands stay as they were until the reload.
 - Keys: a user binding beats Winter's and an extension's; Winter's beats an extension's; two extensions claiming one key in overlapping contexts both go unbound, whichever registered first; disabling one grants the other; a key in an extension's own tab is always granted.
 
 ## Audit: how tools join Winter today
@@ -155,7 +157,7 @@ What moves is listed in the table under [Core and optional](#core-and-optional);
 
 ## Steps
 
-1. **The switch for the extensions Winter has.** The registry leaving out the extensions on the disabled list; the notice and its Reload button; `extensions { disabled }`; the extensions Winter ships listed on the Extensions page; Copilot's `enable` retired; the test walking the registry.
+1. **The switch for the extensions Winter has.** The registry leaving out the disabled extensions; the notice and its Reload button; the `extensions` block; the extensions Winter ships listed on the Extensions page; Copilot's `enable` retired; the test walking the registry.
 2. **The built-in interface, with `monitor`.** The registrar for native tabs, key tables, commands, and keys; `winter-monitor` moved onto it, out of `BUILTIN` and `EditorKind`; the crate-graph test.
 3. **The Extensions view.** The sidebar view and its section of `docs/guide/extensions.md`.
 4. **The rest, one by one.** File claims with `image`, `hex`, and `pdf`; panel views with `todo` and `compile`.
