@@ -43,7 +43,7 @@ Claude Code keeps its conversations by folder, so after the move it starts a fre
 
 The agent runs in a [mux session](terminal.md), named after its branch (`agent-claude-1`). Closing its tab buries it, and it goes on working; quitting Winter leaves it running too.
 
-`Agent: List` (`C-M-a`) shows every agent, the repository's and those started by hand in a terminal, each with its icon: first those waiting for you that you have not seen yet, then the others waiting, then those working, running, and stopped. A working agent's row has a spinner at its right end; after its name is what it is doing, and under it the project and folder it works in. Typing filters by name, by what it is doing, or by project, and its last row starts a new agent. `Enter` on a running one shows its terminal. On a stopped one, it opens a terminal in the agent's folder again and starts the agent with its resume line, so its last conversation comes back.
+`Agent: List` (`C-M-a`) shows every agent, the repository's and those started by hand in a terminal, each with its icon: first those waiting for you that you have not seen yet, then the others waiting, then those working, running, and stopped. Each row shows the agent's name and the folder it works in, and a working agent's row has a spinner at its right end. Typing filters by name or by folder, and the last row starts a new agent. `Enter` on a running one shows its terminal. On a stopped one, it opens a terminal in the agent's folder again and starts the agent with its resume line, so its last conversation comes back.
 
 After a restart of your computer, the mux server starts the agents again by itself, each with its resume line, as soon as it starts. A task cut off mid-way does not carry on by itself.
 

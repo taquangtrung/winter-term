@@ -31,6 +31,7 @@ use std::time::Duration;
 use misty::picker::{Row, RowKey};
 use winter_base::wake::wake_window;
 use winter_model::layout::TabId;
+use winter_model::path::abbreviate_home;
 use winter_mux::protocol::SessionInfo;
 
 pub(in crate::window) use land::{AgentAction, Allowed};
@@ -79,9 +80,6 @@ const LIST_TITLE: &str = "Agents: Enter shows or opens again";
 /// What the row of a session whose worktree is gone says, which `Enter`
 /// ends.
 const NO_WORKTREE: &str = "worktree gone: Enter ends it";
-
-/// What stands between an agent's project and its folder on its row.
-const PLACE_SEPARATOR: &str = " \u{00b7} ";
 
 /// The last row of the list, which starts another agent.
 const NEW_AGENT_ROW: &str = "New Agent…";
@@ -415,17 +413,13 @@ impl App {
     }
 
     /// The picker of `agents` and of those started by hand, the ones that
-    /// need the user first: each with its icon, what it is doing, where it
-    /// works, and a spinner at the right while it works, then a row
+    /// need the user first: each on one line with its icon, the folder it
+    /// works in, and a spinner at the right while it works, then a row
     /// starting another.
     fn show_agent_list(&mut self, agents: Vec<Agent>, left: Vec<String>) {
         let mut listing = Listing::new(LIST_PICKER, LIST_TITLE)
-            .placeholder("Agent, what it is doing, or its project")
-            .match_on(
-                misty::picker::MatchOn::LABEL
-                    | misty::picker::MatchOn::DESCRIPTION
-                    | misty::picker::MatchOn::DETAIL,
-            )
+            .placeholder("Agent, or its folder")
+            .match_on(misty::picker::MatchOn::LABEL | misty::picker::MatchOn::DESCRIPTION)
             .resume(misty::picker::Resume::Never)
             .extra_actions(&ROW_ACTIONS);
         let mut rows: Vec<(u8, Entry)> = Vec::new();
@@ -436,13 +430,10 @@ impl App {
                 standing,
                 tab.is_some_and(|tab| self.tabs.agents.unseen(tab)),
             );
-            let mut row = Row::new(RowKey(0), agent.branch.as_str())
+            let row = Row::new(RowKey(0), agent.branch.as_str())
                 .with_icon_kind(agent_icon_kind(&agent.kind))
                 .with_busy(standing == Standing::Working)
-                .with_detail(place_line(&agent.worktree));
-            if let Some(task) = tab.and_then(|tab| self.agent_task(tab)) {
-                row = row.with_description(task);
-            }
+                .with_description(abbreviate_home(&agent.worktree));
             let act = |action| {
                 Some(WindowOutcome::Agent(AgentRequest::Act(
                     action,
@@ -471,10 +462,7 @@ impl App {
                 .terminal(&detected.tab)
                 .and_then(|terminal| terminal.title_facts().cwd);
             if let Some(cwd) = cwd {
-                row = row.with_detail(place_line(Path::new(&cwd)));
-            }
-            if let Some(task) = detected.task.as_deref() {
-                row = row.with_description(task);
+                row = row.with_description(abbreviate_home(Path::new(&cwd)));
             }
             let show = WindowOutcome::Agent(AgentRequest::ShowTab(detected.tab));
             rows.push((rank, Entry::new(row, show)));
@@ -575,16 +563,6 @@ impl App {
 // ========================================================================
 // Functions
 // ========================================================================
-
-/// An agent's row's second line: the git project it works in, then its
-/// folder, the home folder written `~`.
-fn place_line(folder: &Path) -> String {
-    let shown = winter_model::path::abbreviate_home(folder);
-    match winter_base::project::repository_name(folder) {
-        Some(project) => format!("{project}{PLACE_SEPARATOR}{shown}"),
-        None => shown,
-    }
-}
 
 /// Where an agent standing at `standing` is listed, `unread` when it
 /// waits and its tab has not been seen since: the ones that need the user
