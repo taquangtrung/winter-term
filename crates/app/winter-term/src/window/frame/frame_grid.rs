@@ -118,6 +118,12 @@ pub(in crate::window) fn build_outlined_grid(
         // room its leading span gives the diff marker.
         let indent = wrap_start(content.wrap_indents.get(index).copied().unwrap_or(0), cols);
         let lead = spans.first().map(|span| span_style(span.style, theme));
+        // A header's band runs the pane's width: every cell of its row with
+        // no background of its own takes the band, to the right edge.
+        let band = spans
+            .iter()
+            .find(|span| is_header_band(span.style))
+            .map(|span| span_style(span.style, theme).background);
         // The row flattened across its spans, each char carrying its own
         // style: wrapping works on words, which straddle spans, so the fold
         // is chosen over the whole row and each painted piece keeps the
@@ -126,7 +132,12 @@ pub(in crate::window) fn build_outlined_grid(
         let mut styles = Vec::new();
         let mut lits = Vec::new();
         for span in spans {
-            let own = span_style(span.style, theme);
+            let mut own = span_style(span.style, theme);
+            if let Some(band) = band
+                && own.background == Color::Default
+            {
+                own.background = band;
+            }
             let style = match (span.selected, span.style) {
                 // A guide is a mark on the page, not text to read: selected,
                 // it keeps its faint color on the selection's background.
@@ -200,6 +211,16 @@ pub(in crate::window) fn build_outlined_grid(
                     }
                 }
                 at = run_end;
+            }
+            if let Some(band) = band
+                && col < cols
+            {
+                let rest = " ".repeat(cols - col);
+                let style = Style {
+                    background: band,
+                    ..Style::default()
+                };
+                put(&mut grid, screen, col, &rest, style);
             }
         }
         screen += 1;
@@ -459,9 +480,11 @@ pub(in crate::window) fn span_style(style: paint::Style, theme: &Theme) -> Style
         // a log's title, and the labels the header block is read down) is
         // blue, the color of every heading that has no change color.
         paint::Style::HeadingPlain => heading_style(theme, theme.git.header, ANSI_BLUE),
+        // The band says it is a hunk's header; its words read as plainly as
+        // the code under it.
         paint::Style::Hunk => Style {
             background: git_band(theme, theme.git.hunk_band, ANSI_BLUE, PAGE_HUNK_MIX),
-            foreground: mix_rgb(theme.foreground, theme.background, PAGE_DIM_MIX),
+            foreground: theme_rgb(theme.foreground),
             ..Style::default()
         },
         // One more cursor, in the colors the window draws its own in.
@@ -549,9 +572,10 @@ pub(in crate::window) fn span_style(style: paint::Style, theme: &Theme) -> Style
             foreground: color_or(theme, theme.git.unpushed, theme.ansi[ANSI_RED]),
             ..Style::default()
         },
+        // The fold mark says a file is folded; its name stays as plain.
         paint::Style::SectionFolded => Style {
             background: section_band(theme),
-            foreground: mix_rgb(theme.foreground, theme.background, PAGE_DIM_MIX),
+            foreground: theme_rgb(theme.foreground),
             ..Style::default()
         },
     }
@@ -648,6 +672,15 @@ fn palette_slot(selector: &str) -> Option<usize> {
 /// beside the triangle carries a hue of its own.
 fn section_band(theme: &Theme) -> Color {
     git_band(theme, theme.git.file_band, ANSI_CYAN, PAGE_SECTION_MIX)
+}
+
+/// Whether `style` paints a header's band, which runs the pane's width: a
+/// file's row in a diff, folded or not, and a hunk's header.
+fn is_header_band(style: paint::Style) -> bool {
+    matches!(
+        style,
+        paint::Style::Section | paint::Style::SectionFolded | paint::Style::Hunk
+    )
 }
 
 /// How a section's heading is painted: its own hue, in bold, since a heading
@@ -812,6 +845,44 @@ mod tests {
             .unwrap_or_default()
             .to_string();
         assert_eq!(first.trim_end(), "Zoom PaneM-S-=");
+    }
+
+    #[test]
+    fn test_a_header_band_runs_to_the_right_edge_under_all_its_words() {
+        let theme = Theme::dark();
+        let content = Frame::new(vec![
+            vec![
+                Span::new(paint::Style::Section, "src/main.rs"),
+                Span::new(paint::Style::Dim, " (2)"),
+            ],
+            vec![Span::plain("code")],
+        ]);
+        let grid = build_frame_grid(&content, &theme, 30, 2, false);
+        let band = span_style(paint::Style::Section, &theme).background;
+        let background = |col| grid.cell(0, col).map(|cell| cell.style.background);
+        assert_eq!(background(12), Some(band), "under the count");
+        assert_eq!(background(29), Some(band), "to the edge");
+        assert_ne!(
+            grid.cell(1, 29).map(|cell| cell.style.background),
+            Some(band),
+            "and only on its own row"
+        );
+    }
+
+    #[test]
+    fn test_a_file_s_and_a_hunk_s_header_words_are_in_the_text_color() {
+        let theme = Theme::dark();
+        for style in [
+            paint::Style::Section,
+            paint::Style::SectionFolded,
+            paint::Style::Hunk,
+        ] {
+            assert_eq!(
+                span_style(style, &theme).foreground,
+                theme_rgb(theme.foreground),
+                "{style:?}"
+            );
+        }
     }
 
     #[test]

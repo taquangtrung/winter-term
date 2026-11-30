@@ -1069,9 +1069,12 @@ fn commit_file_row(file: &CommitFile, index: usize, folded: bool) -> ViewRow {
             ),
             Span::new(
                 band,
-                format!("{reserved}{}", bytes_text::display(&file.path)),
+                format!(
+                    "{reserved}{} ({})",
+                    bytes_text::display(&file.path),
+                    file.hunks.len()
+                ),
             ),
-            Span::new(Style::Dim, format!(" ({})", file.hunks.len())),
         ],
         wrap_indent: 0,
     }
