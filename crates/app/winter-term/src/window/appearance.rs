@@ -1,12 +1,16 @@
 //! Runtime appearance changes: font size, themes, and display toggles.
 
+use std::collections::HashSet;
 use std::sync::OnceLock;
+
+use misty::Confirmation;
 
 use winter_terminal::session::{Presentation, ThemeColors};
 
 use crate::config::Config;
 use crate::render::renderer::GpuRenderer;
 use crate::render::{Theme, Themes};
+use crate::window::editor::closing::PendingClose;
 use crate::window::input::sequence::{keymap_from_blocks, when_keys_of};
 use crate::window::notice::WindowNotice;
 
@@ -75,10 +79,36 @@ impl App {
         }
         self.runtime.config_watch.settings_rejected = false;
         self.adopt_config(config);
+        self.offer_reload_for_extensions();
         // The window's workspace sets its own over what the file says.
         self.apply_workspace_settings();
         self.refresh_settings_page();
         true
+    }
+
+    /// Offer to reload when the extensions `settings.kdl` turns off are not
+    /// those left out of the registry, once for each change: the change
+    /// waits for the reload, which only the user starts.
+    pub(in crate::window) fn offer_reload_for_extensions(&mut self) {
+        let wanted: HashSet<&String> = self.config.extensions_off.iter().collect();
+        let running: HashSet<&String> = crate::extensions::off().iter().collect();
+        if wanted == running {
+            self.runtime.config_watch.extensions_offered = None;
+            return;
+        }
+        let mut offered = self.config.extensions_off.clone();
+        offered.sort();
+        if self.runtime.config_watch.extensions_offered.as_ref() == Some(&offered) {
+            return;
+        }
+        self.runtime.config_watch.extensions_offered = Some(offered);
+        let asked = Confirmation::new(
+            "Reload Winter?",
+            "The extensions turned on or off take effect after a reload. The terminals keep \
+             running.",
+            "Reload",
+        );
+        self.confirm_for_window(asked, PendingClose::ReloadForExtensions);
     }
 
     /// Make the Option keys the setting names Alt, on macOS; nothing elsewhere,

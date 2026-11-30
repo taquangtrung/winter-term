@@ -240,6 +240,15 @@ cursor {
 // Dim inactive panes by blending their colors toward the background. Default: false.
 dim-inactive #false
 
+// ── Extensions ────────────────────────────────────────────────────────────────
+extensions {
+    // The extensions turned off, by id (`docker`, `zai`, `copilot`): none of
+    // their commands, keys, tabs, or status bar segments are there.
+    // A change takes effect when Winter reloads, which it offers to do.
+    // Default: none.
+    off
+}
+
 // ── Status bar ────────────────────────────────────────────────────────────────
 status-bar {
     // Show or hide the entire status bar (freeing its reserved row when hidden).

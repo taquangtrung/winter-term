@@ -813,6 +813,23 @@ priority "probe.said" "tool"
 }
 
 #[test]
+fn test_extensions_turned_off_are_read_warned_of_and_written_back() {
+    let (config, refused) = Config::parse_checked("extensions {\n    off \"probe\"\n}\n");
+    assert_eq!(refused, None);
+    assert_eq!(config.extensions_off, ["probe"]);
+    assert_eq!(config.settings_warning, None, "probe is an extension");
+    assert_eq!(Config::parse(&config.to_kdl()).extensions_off, ["probe"]);
+    let unknown = Config::parse("extensions {\n    off \"nope\"\n}\n");
+    assert!(
+        unknown
+            .settings_warning
+            .is_some_and(|warning| warning.contains("nope")),
+        "a name turning nothing off is said"
+    );
+    assert!(!Config::default().to_kdl().contains("extensions {"));
+}
+
+#[test]
 fn test_cursor_blink_parses_and_round_trips() {
     let c = Config::default();
     assert!(c.cursor.blink, "blink defaults to true");
@@ -1104,6 +1121,7 @@ fn test_every_setting_survives_a_save() {
         shell_linux: Some("/bin/zsh".to_string()),
         shell_macos: Some("/bin/zsh".to_string()),
         shell_windows: Some("pwsh.exe".to_string()),
+        extensions_off: vec!["probe".to_string()],
         ..Config::default()
     };
     let written = config.to_kdl();

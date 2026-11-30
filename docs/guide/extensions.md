@@ -40,6 +40,18 @@ A tab an extension draws answers the keys it declares, listed with the rest on t
 
 Winter ships Copilot, [Docker](docker.md), Agenda ([Calendar](calendar.md) and [GTD](gtd.md)), and three AI quota extensions: `claude`, `antigravity`, and `zai`, each a status bar segment (see [the status bar](basics.md#the-status-bar)). Docker and the quotas run only while their tab or segment is shown.
 
+## Turning one off
+
+List an extension's id in `settings.kdl` to turn it off: none of its commands, keys, tabs, or status bar segments are there, and it does no work.
+
+```kdl
+extensions {
+    off "docker" "zai"
+}
+```
+
+A change takes effect when Winter reloads. Saving the file asks whether to reload now; choosing Later keeps things as they are until you run `Window: Reload`. A reload keeps your terminals running and asks first about anything it would lose. An extension's own settings block stays in the file while it is off.
+
 ## Settings
 
 An extension's settings go in a block of `settings.kdl` named for its id, such as `copilot { enable #false }`, and show on the Settings page.

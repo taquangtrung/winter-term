@@ -8,7 +8,7 @@
 //! installed claims is kept as written, and said once, rather than refusing
 //! the whole file: an extension removed leaves its block harmless.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
 
 use kdl::{KdlDocument, KdlNode, KdlValue};
@@ -33,6 +33,9 @@ static OWN_SETTINGS: LazyLock<&'static [&'static str]> = LazyLock::new(own_setti
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ExtensionSettings {
     blocks: BTreeMap<String, BTreeMap<String, SettingValue>>,
+    /// The blocks of the extensions turned off, which declared nothing this
+    /// run, as written, so writing the file back keeps them.
+    kept: BTreeMap<String, String>,
 }
 
 /// The text of a settings file with the extensions' blocks taken out, and
@@ -92,6 +95,7 @@ impl ExtensionSettings {
         for (extension, values) in other.blocks {
             self.blocks.entry(extension).or_default().extend(values);
         }
+        self.kept.extend(other.kept);
     }
 
     /// The blocks as `settings.kdl` text, which reads back as the same.
@@ -103,6 +107,10 @@ impl ExtensionSettings {
                 out.push_str(&format!("    {name} {}\n", value_kdl(value)));
             }
             out.push_str("}\n");
+        }
+        for block in self.kept.values() {
+            out.push_str(block);
+            out.push('\n');
         }
         out
     }
@@ -190,8 +198,13 @@ pub(super) fn split(text: &str) -> Split {
 }
 
 /// Read `blocks` as the settings of the extensions `registry` declares:
-/// what they set, and what to say of what none declares.
-pub(super) fn read(blocks: &[KdlNode], registry: &Registry) -> (ExtensionSettings, Option<String>) {
+/// what they set, and what to say of what none declares. The block of an
+/// extension `off` names is kept as written and said nothing of.
+pub(super) fn read(
+    blocks: &[KdlNode],
+    registry: &Registry,
+    off: &HashSet<String>,
+) -> (ExtensionSettings, Option<String>) {
     let mut read = ExtensionSettings::default();
     let mut slips = Vec::new();
     for block in blocks {
@@ -201,6 +214,12 @@ pub(super) fn read(blocks: &[KdlNode], registry: &Registry) -> (ExtensionSetting
             .iter()
             .filter(|setting| setting.extension == extension)
             .collect();
+        if declared.is_empty() && off.contains(extension) {
+            let mut kept = block.clone();
+            kept.clear_format_recursive();
+            read.kept.insert(extension.to_string(), kept.to_string());
+            continue;
+        }
         if declared.is_empty() {
             slips.push(format!(
                 "`{extension}` is no setting, nor an installed extension's"
@@ -231,6 +250,25 @@ pub(super) fn read(blocks: &[KdlNode], registry: &Registry) -> (ExtensionSetting
         n => format!("settings.kdl: {first} (and {} more)", n - 1),
     });
     (read, said)
+}
+
+/// The extensions `text`, a `settings.kdl`, turns off in its `extensions`
+/// block; none when it does not parse.
+pub(crate) fn extensions_off(text: &str) -> Vec<String> {
+    let Ok(document) = KdlDocument::parse(text) else {
+        return Vec::new();
+    };
+    document
+        .get("extensions")
+        .and_then(KdlNode::children)
+        .and_then(|children| children.get("off"))
+        .map(|off| {
+            off.entries()
+                .iter()
+                .filter_map(|entry| entry.value().as_string().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// `value` as the kind of value `default` is, if it is one.
@@ -314,7 +352,7 @@ mod tests {
     #[test]
     fn test_a_block_s_values_override_the_defaults_and_slips_are_said() {
         let text = "pilot {\n    enable #false\n    delay \"soon\"\n    colour 3\n}\n";
-        let (read, said) = read(&split(text).blocks, &registry());
+        let (read, said) = read(&split(text).blocks, &registry(), &HashSet::new());
         let settings = read.of(&registry(), "pilot");
         assert_eq!(settings.switch("enable"), Some(false), "set");
         assert_eq!(
@@ -331,7 +369,11 @@ mod tests {
 
     #[test]
     fn test_a_block_no_extension_claims_is_said_and_the_rest_read() {
-        let (read, said) = read(&split("gone {\n    x 1\n}\n").blocks, &registry());
+        let (read, said) = read(
+            &split("gone {\n    x 1\n}\n").blocks,
+            &registry(),
+            &HashSet::new(),
+        );
         assert_eq!(read, ExtensionSettings::default());
         assert_eq!(
             said.as_deref(),
@@ -340,10 +382,26 @@ mod tests {
     }
 
     #[test]
+    fn test_the_block_of_an_extension_turned_off_is_kept_and_said_nothing_of() {
+        let off = HashSet::from(["gone".to_string()]);
+        let (read, said) = read(&split("gone {\n    x 1\n}\n").blocks, &registry(), &off);
+        assert_eq!(said, None, "turned off, not missing");
+        let written = read.to_kdl();
+        assert!(
+            written.contains("gone {") && written.contains("x 1"),
+            "written back: {written}"
+        );
+        assert_eq!(
+            extensions_off("extensions {\n    off \"a\" \"b\"\n}\n"),
+            ["a", "b"]
+        );
+    }
+
+    #[test]
     fn test_the_blocks_written_read_back_as_the_same() {
         let text = "pilot {\n    enable #false\n    path \"/opt/a b\"\n}\n";
-        let (first, _) = read(&split(text).blocks, &registry());
-        let (again, said) = read(&split(&first.to_kdl()).blocks, &registry());
+        let (first, _) = read(&split(text).blocks, &registry(), &HashSet::new());
+        let (again, said) = read(&split(&first.to_kdl()).blocks, &registry(), &HashSet::new());
         assert_eq!(again, first);
         assert_eq!(said, None);
     }

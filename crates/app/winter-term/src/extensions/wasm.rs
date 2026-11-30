@@ -10,7 +10,7 @@
 //! approved, reaching what the user granted. One Winter ships is part of
 //! Winter, and reaches what its package asks.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use winter_ext_api::{Extension, Registry};
@@ -55,8 +55,11 @@ pub(super) struct Installed {
     pub(super) folders: Vec<(&'static str, UserFolder)>,
     pub(super) problems: Vec<String>,
     /// The commands the packages of extensions that did not load name: a
-    /// binding to one is known, its extension's failure said already.
+    /// binding to one is known, its extension's failure said already, or
+    /// its extension turned off.
     pub(super) unavailable: Vec<String>,
+    /// The id of every extension installed as a file, loaded or not.
+    pub(super) found: Vec<String>,
 }
 
 /// An extension whose commands take the titles its package gives them,
@@ -117,14 +120,18 @@ impl Extension for TitledExtension {
 // ========================================================================
 
 /// `compiled`, joined by every extension installed as a file but those
-/// whose id another has, and what went wrong loading them.
-pub(super) fn with_installed(compiled: Vec<Box<dyn Extension>>) -> Installed {
+/// whose id another has and those `off` names, and what went wrong loading
+/// them.
+pub(super) fn with_installed(
+    compiled: Vec<Box<dyn Extension>>,
+    off: &HashSet<String>,
+) -> Installed {
     let mut extensions = compiled;
     let mut folders = Vec::new();
     let mut problems = Vec::new();
     let mut unavailable = Vec::new();
-    let (installed, mut found) = user_installed();
-    problems.append(&mut found);
+    let (installed, mut refused) = user_installed();
+    problems.append(&mut refused);
     let bundled: Vec<ToLoad> = bundled_dirs()
         .iter()
         .flat_map(|dir| installed_components(dir))
@@ -144,13 +151,26 @@ pub(super) fn with_installed(compiled: Vec<Box<dyn Extension>>) -> Installed {
             }
         })
         .collect();
-    let components: Vec<ToLoad> = installed.into_iter().chain(bundled).collect();
+    let mut components: Vec<ToLoad> = installed.into_iter().chain(bundled).collect();
+    let found: Vec<String> = components
+        .iter()
+        .map(|component| component.id.clone())
+        .collect();
+    // One turned off is never loaded; a binding to its commands waits for it.
+    components.retain(|component| {
+        let kept = !off.contains(&component.id);
+        if !kept {
+            unavailable.extend(component.package.titles.keys().cloned());
+        }
+        kept
+    });
     if components.is_empty() {
         return Installed {
             extensions,
             folders,
             problems,
             unavailable,
+            found,
         };
     }
     let runtime = match Runtime::new(crate::config::state_file(CACHE_DIR).as_deref()) {
@@ -169,6 +189,7 @@ pub(super) fn with_installed(compiled: Vec<Box<dyn Extension>>) -> Installed {
                 folders,
                 problems,
                 unavailable,
+                found,
             };
         }
     };
@@ -206,6 +227,7 @@ pub(super) fn with_installed(compiled: Vec<Box<dyn Extension>>) -> Installed {
         folders,
         problems,
         unavailable,
+        found,
     }
 }
 

@@ -52,6 +52,17 @@ static LOAD_PROBLEMS: OnceLock<Vec<String>> = OnceLock::new();
 /// tried.
 static UNAVAILABLE: OnceLock<HashSet<String>> = OnceLock::new();
 
+/// Whether the registry reads which extensions are turned off from
+/// `settings.kdl`: switched on by the program alone, so tests and the
+/// command line run with every extension on.
+static READS_OFF_LIST: AtomicBool = AtomicBool::new(false);
+
+/// The extensions turned off when the registry was built, left out of it.
+static OFF: OnceLock<HashSet<String>> = OnceLock::new();
+
+/// The id of every extension Winter found, on or off.
+static FOUND: OnceLock<HashSet<String>> = OnceLock::new();
+
 /// Whether an extension has asked for a repaint since the window last
 /// looked.
 static REPAINT_ASKED: AtomicBool = AtomicBool::new(false);
@@ -132,33 +143,79 @@ pub(crate) fn compiled_namespace_owner(namespace: &str) -> Option<&'static str> 
     wasm::namespace_owner(&compiled_in(), namespace)
 }
 
-/// Every extension, those compiled in first, what went wrong loading those
-/// installed as files, and the commands of those that failed.
+/// Every extension but those `off` names, those compiled in first, what
+/// went wrong loading those installed as files, and the commands of those
+/// that failed or are off.
 #[cfg(feature = "wasm-extensions")]
-fn installed() -> wasm::Installed {
-    wasm::with_installed(compiled_in())
+fn installed(off: &HashSet<String>) -> wasm::Installed {
+    wasm::with_installed(on_of(compiled_in(), off), off)
 }
 
-/// Every extension, all compiled in.
+/// Every extension but those `off` names, all compiled in.
 #[cfg(not(feature = "wasm-extensions"))]
-fn installed() -> (Vec<Box<dyn Extension>>, Vec<String>, Vec<String>) {
-    (compiled_in(), Vec::new(), Vec::new())
+fn installed(off: &HashSet<String>) -> (Vec<Box<dyn Extension>>, Vec<String>, Vec<String>) {
+    (on_of(compiled_in(), off), Vec::new(), Vec::new())
+}
+
+/// `extensions` but those `off` names.
+fn on_of(extensions: Vec<Box<dyn Extension>>, off: &HashSet<String>) -> Vec<Box<dyn Extension>> {
+    extensions
+        .into_iter()
+        .filter(|extension| !off.contains(extension.id()))
+        .collect()
+}
+
+/// Have the registry leave out the extensions `settings.kdl` turns off:
+/// called by the program before anything asks for the registry.
+pub fn read_off_list() {
+    READS_OFF_LIST.store(true, Ordering::Relaxed);
+}
+
+/// The extensions `settings.kdl` turns off, when the program reads them;
+/// none otherwise.
+fn off_list() -> HashSet<String> {
+    if !READS_OFF_LIST.load(Ordering::Relaxed) {
+        return HashSet::new();
+    }
+    let path = crate::config::config_dir().join("settings.kdl");
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    crate::config::extensions_off(&text).into_iter().collect()
+}
+
+/// The extensions turned off when the registry was built.
+pub(crate) fn off() -> &'static HashSet<String> {
+    registry();
+    OFF.get_or_init(HashSet::new)
+}
+
+/// Whether Winter found an extension `id`, on or off.
+pub(crate) fn is_found(id: &str) -> bool {
+    registry();
+    FOUND.get().is_some_and(|found| found.contains(id))
 }
 
 /// Every extension's contributions, activating them the first time.
 pub(crate) fn registry() -> &'static Registry {
     REGISTRY.get_or_init(|| {
+        let off = off_list();
+        let compiled: Vec<String> = compiled_in()
+            .iter()
+            .map(|extension| extension.id().to_string())
+            .collect();
         #[cfg(feature = "wasm-extensions")]
         let wasm::Installed {
             extensions,
             folders,
             problems,
             unavailable,
-        } = installed();
+            found,
+        } = installed(&off);
         #[cfg(not(feature = "wasm-extensions"))]
-        let (extensions, problems, unavailable) = installed();
+        let (extensions, problems, unavailable) = installed(&off);
         #[cfg(not(feature = "wasm-extensions"))]
-        let folders = Vec::new();
+        let (folders, found) = (Vec::new(), Vec::<String>::new());
+        let _ = FOUND.set(compiled.into_iter().chain(found).collect());
+        let _ = OFF.set(off);
         #[cfg(test)]
         let folders = folders
             .into_iter()
@@ -623,6 +680,31 @@ pub(crate) mod tests {
     fn name(path: &std::path::Path) -> String {
         path.file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+    }
+
+    #[test]
+    fn test_an_extension_turned_off_adds_nothing_at_all() {
+        let all = Registry::activate_all(compiled_in().iter().map(Box::as_ref));
+        assert!(
+            all.commands()
+                .iter()
+                .any(|command| command.extension == "probe")
+        );
+        let off = HashSet::from(["probe".to_string()]);
+        let on = on_of(compiled_in(), &off);
+        let registry = Registry::activate_all(on.iter().map(Box::as_ref));
+        let probe = |extension: &str| extension == "probe";
+        assert!(!registry.commands().iter().any(|item| probe(item.extension)));
+        assert!(!registry.segments().iter().any(|item| probe(item.extension)));
+        assert!(!registry.views().iter().any(|item| probe(item.extension)));
+        assert!(!registry.settings().iter().any(|item| probe(item.extension)));
+        assert!(
+            registry
+                .commands()
+                .iter()
+                .any(|item| item.extension == "keeper"),
+            "the others are on"
+        );
     }
 
     #[test]

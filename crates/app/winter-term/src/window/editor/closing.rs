@@ -80,6 +80,9 @@ pub(in crate::window) enum PendingClose {
     Quit,
     /// The window, replaced by the binary now on disk.
     Reload,
+    /// The window reloaded for the extensions turned on or off, asking
+    /// first, as any reload does, about what it would lose.
+    ReloadForExtensions,
     /// Everything in the window, for the workspace a switch goes to (see
     /// [`crate::window::workspace::WorkspaceState::switch_to`]).
     Switch,
@@ -121,7 +124,9 @@ impl PendingClose {
             | Self::Terminal(tab)
             | Self::Tab(tab)
             | Self::Kill(tab) => Some(tab),
-            Self::Agent | Self::Quit | Self::Reload | Self::Switch => None,
+            Self::Agent | Self::Quit | Self::Reload | Self::ReloadForExtensions | Self::Switch => {
+                None
+            }
         }
     }
 }
@@ -451,6 +456,7 @@ impl App {
                 self.runtime.exit.reload_confirmed = true;
                 self.runtime.exit.reload_pending = true;
             }
+            PendingClose::ReloadForExtensions => self.runtime.exit.reload_pending = true,
             PendingClose::Switch => {
                 if let Some(name) = switch_to {
                     let done = self.switch_workspace_now(&name);

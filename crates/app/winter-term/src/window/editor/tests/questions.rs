@@ -385,6 +385,34 @@ fn test_a_reload_over_unsaved_edits_asks_first_and_a_yes_carries_it_out() {
 }
 
 #[test]
+fn test_turning_an_extension_off_offers_a_reload_once_and_never_reloads_alone() {
+    let mut app = App::new();
+    app.config.extensions_off = vec!["probe".to_string()];
+    app.offer_reload_for_extensions();
+    assert!(app.parts.confirm_prompt().is_some(), "offered");
+    assert!(!app.runtime.exit.reload_pending, "not reloaded alone");
+    app.handle_confirm_key(&press(KeyCode::Escape));
+    assert!(!app.runtime.exit.reload_pending, "later");
+    app.offer_reload_for_extensions();
+    assert!(
+        app.parts.confirm_prompt().is_none(),
+        "the same change offered once"
+    );
+
+    app.config.extensions_off.clear();
+    app.offer_reload_for_extensions();
+    assert!(app.parts.confirm_prompt().is_none(), "back as it runs");
+    app.config.extensions_off = vec!["probe".to_string()];
+    app.offer_reload_for_extensions();
+    app.handle_confirm_key(&press(KeyCode::Char('y')));
+    assert!(app.runtime.exit.reload_pending, "reloaded once asked");
+    assert!(
+        !app.runtime.exit.reload_confirmed,
+        "asking about what it would lose"
+    );
+}
+
+#[test]
 fn test_a_prompt_starts_holding_its_initial_text() {
     let (app, _, _) = app_asking();
     let view = app.input_view().expect("a dialog");

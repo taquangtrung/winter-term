@@ -980,7 +980,7 @@ mod tests {
     use winter_model::settings_page::Control;
 
     /// Settings no single row can stand for, and why.
-    const NOT_ROWS: [&str; 14] = [
+    const NOT_ROWS: [&str; 15] = [
         // A whole color table needs an editor of its own, not a row.
         "colors",
         // Chords live in their own file, and the keys editor lists them.
@@ -996,6 +996,8 @@ mod tests {
         "terminal",
         // Lists of languages, agents, and commands, which no row edits.
         "agents",
+        // Turned on and off on the Extensions page, applied at a reload.
+        "extensions",
         "lsp",
         "cursor",
         "notifications",
