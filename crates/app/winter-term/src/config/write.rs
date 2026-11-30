@@ -147,6 +147,10 @@ impl Config {
         out.push_str(&self.status_bar_kdl());
         out.push_str(&self.notifications_kdl());
         out.push_str(&self.open_kdl());
+        out.push_str(&format!(
+            "terminal {{\n    show-header {}\n}}\n",
+            kdl_string(self.terminal_header.as_value())
+        ));
         out.push_str(&self.compile_kdl());
         out.push_str(&self.completion_kdl());
         out.push_str(&self.lsp_kdl());

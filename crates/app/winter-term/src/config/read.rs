@@ -18,7 +18,7 @@ use super::servers::{merge_servers, read_servers};
 use super::{
     AgentSetting, AgentsConfig, CompileConfig, CompletionConfig, Config, LspConfig,
     MAX_SCROLL_MARGIN, NotificationsConfig, OpenConfig, OptionAsAlt, Placement, PromptEditBindings,
-    ServerSetting, StatusBarConfig, StatusSegmentKind, ThemeSetting, TitleBarStyle,
+    ServerSetting, StatusBarConfig, StatusSegmentKind, TerminalHeader, ThemeSetting, TitleBarStyle,
 };
 
 // ========================================================================
@@ -297,6 +297,13 @@ fn read_settings(
             .as_deref()
             .map_or(base.editor_markup_markers, MarkupMarkers::from_value),
         terminal_gutter: kdl.terminal_gutter.unwrap_or(base.terminal_gutter),
+        // A word it does not know keeps the base's choice.
+        terminal_header: kdl
+            .terminal
+            .and_then(|block| block.show_header)
+            .as_deref()
+            .and_then(TerminalHeader::from_value)
+            .unwrap_or(base.terminal_header),
         gutter_side: kdl
             .gutter_side
             .as_deref()

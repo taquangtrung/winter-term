@@ -42,6 +42,7 @@ pub(super) struct KdlConfig {
     pub(crate) font_weight_bold: Option<String>,
     pub(crate) gutter_side: Option<String>,
     pub(crate) terminal_gutter: Option<bool>,
+    pub(crate) terminal: Option<KdlTerminal>,
     pub(crate) ui_font: Option<String>,
     pub(crate) ui_font_size: Option<f32>,
     pub(crate) lsp: Option<KdlLsp>,
@@ -119,6 +120,11 @@ pub(super) struct KdlCompile {
     pub(crate) jump_to_error: Option<bool>,
     pub(crate) latex_command: Option<String>,
     pub(crate) latex_on_save: Option<bool>,
+}
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub(super) struct KdlTerminal {
+    pub(crate) show_header: Option<String>,
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]

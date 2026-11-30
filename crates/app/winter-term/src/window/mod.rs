@@ -291,6 +291,9 @@ pub(in crate::window) struct RuntimeState {
     /// Each pane's tabs in strip order, as the last frame drawn while the
     /// Sessions view was shown found them, so a tab moved renumbers it.
     pub(in crate::window) seen_panes: Vec<Vec<TabId>>,
+    /// The shown terminals that showed a header last frame, so one coming
+    /// or going resizes their grids.
+    pub(in crate::window) seen_headers: Vec<TabId>,
     /// Children a reload's previous process image left behind that no tab
     /// took over (a put-aside workspace's shells, language servers, jobs):
     /// their reapers went with that image, so they are reaped here as they
@@ -457,6 +460,8 @@ pub(in crate::window) struct WindowParts {
     /// The focused tab's project and branch as the status bar last read
     /// them off the disk.
     pub(in crate::window) place: status::PlaceCache,
+    /// Each terminal's branch as its header last read it off the disk.
+    pub(in crate::window) header_branches: terminal::header::HeaderBranches,
     /// The transient a key just closed, whose card the list its choice asks
     /// for is drawn on.
     pub(in crate::window) transient_card: Option<TransientCard>,

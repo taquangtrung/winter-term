@@ -90,12 +90,20 @@ impl App {
                 header: (!slot.page.header().is_empty()).then(|| self.header_height()),
             },
             // A terminal's gutter holds its commands' marks, while it is
-            // shown; it has no header, its sticky header being drawn over
-            // its rows.
-            None if self.config.terminal_gutter && self.open_tabs.terminal(&tab).is_some() => {
+            // shown; its header says where it is, while `show-header` shows
+            // one. Its sticky header is drawn over its rows, not as a band.
+            None if self.open_tabs.terminal(&tab).is_some()
+                && (self.config.terminal_gutter || self.shows_terminal_header(tab)) =>
+            {
+                let lanes = match self.config.terminal_gutter {
+                    true => command_marks::gutter_lanes(),
+                    false => Vec::new(),
+                };
                 Parts {
-                    gutter: Gutter::new(command_marks::gutter_lanes(), side),
-                    header: None,
+                    gutter: Gutter::new(lanes, side),
+                    header: self
+                        .shows_terminal_header(tab)
+                        .then(|| self.header_height()),
                 }
             }
             None => {

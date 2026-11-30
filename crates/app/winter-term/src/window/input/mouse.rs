@@ -421,10 +421,22 @@ impl App {
                             self.dirty = true;
                             return;
                         }
-                        // A terminal's one button is its sticky header.
+                        // A terminal's header, above its rows, lists the
+                        // folder pressed in Dir; its sticky header, over
+                        // its first row, goes to its command's prompt.
                         if self.open_tabs.terminal(&tab_id).is_some() {
-                            self.jump_to_sticky_prompt(tab_id);
+                            let folder = match header_button(button) {
+                                Some(HeaderButton::Path(at)) if y < pane_rect.y => {
+                                    self.terminal_header_folder(tab_id, at)
+                                }
+                                _ => None,
+                            };
+                            match folder {
+                                Some(folder) => self.open_dir_editor_at(folder),
+                                None => self.jump_to_sticky_prompt(tab_id),
+                            }
                             self.end_header_press();
+                            self.dirty = true;
                             return;
                         }
                     }

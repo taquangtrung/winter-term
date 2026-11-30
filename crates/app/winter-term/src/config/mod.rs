@@ -249,6 +249,46 @@ impl Default for NotificationsConfig {
     }
 }
 
+/// When a terminal shows a header with its folder and git branch: the
+/// `terminal { show-header }` setting.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum TerminalHeader {
+    /// Only while an agent runs in it.
+    AgentsOnly,
+    /// In every terminal, a plain shell too.
+    Always,
+    /// While a full-screen program (Vim, htop, less) or an agent runs in
+    /// it: where its prompt, which says where it is, is out of sight.
+    #[default]
+    FullScreenAndAgents,
+    /// In no terminal.
+    Never,
+}
+
+impl TerminalHeader {
+    /// The choice `settings.kdl` names, or `None` for a word it does not
+    /// know.
+    pub fn from_value(value: &str) -> Option<Self> {
+        match value {
+            "agents-only" => Some(Self::AgentsOnly),
+            "always" => Some(Self::Always),
+            "full-screen-and-agents" => Some(Self::FullScreenAndAgents),
+            "never" => Some(Self::Never),
+            _ => None,
+        }
+    }
+
+    /// The word `settings.kdl` names this choice by.
+    pub fn as_value(self) -> &'static str {
+        match self {
+            Self::AgentsOnly => "agents-only",
+            Self::Always => "always",
+            Self::FullScreenAndAgents => "full-screen-and-agents",
+            Self::Never => "never",
+        }
+    }
+}
+
 /// Where a tool read beside the work opens a tab it makes.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Placement {
@@ -425,6 +465,8 @@ pub struct Config {
     /// exit status, which only a shell with Winter's integration reports.
     /// Default: off.
     pub terminal_gutter: bool,
+    /// When a terminal shows a header with its folder and git branch.
+    pub terminal_header: TerminalHeader,
     /// The family pages, menus, and the bars set their words in; the
     /// desktop's interface font when absent.
     pub ui_font_family: Option<String>,
@@ -846,6 +888,7 @@ impl Config {
             font_weight_bold: None,
             gutter_side: GutterSide::default(),
             terminal_gutter: false,
+            terminal_header: TerminalHeader::default(),
             ui_font_family: None,
             ui_font_size: 0.0,
             editor_indent_guides: true,

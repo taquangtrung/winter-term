@@ -37,6 +37,7 @@ The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box,
 | `title-bar-style` | The system's title bar or Winter's |
 | `gutter-side` | `"left"` or `"right"`: where an editor's gutter goes |
 | `terminal-gutter` | A column of exit statuses beside terminals |
+| `terminal { show-header }` | When a terminal shows its folder and branch across its top (see [Terminal](terminal.md)) |
 | `pane-border-width` | The line between panes |
 | `scrollbar` | `"auto"` shows a tab's scrollbar while focused, hovered, or scrolling, then fades it out; `"always"` or `"never"` |
 | `dim-inactive` | Dim panes without focus |

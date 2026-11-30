@@ -94,6 +94,15 @@ gutter-side "left"
 // only a shell with Winter's integration reports (default off).
 terminal-gutter #false
 
+terminal {
+    // When a terminal shows a header with its folder and git branch:
+    // "full-screen-and-agents" while a full-screen program (Vim, htop,
+    // less) or an agent such as Claude Code runs in it, where its prompt
+    // is out of sight; "agents-only"; "always", a plain shell too; or
+    // "never". Default: "full-screen-and-agents".
+    show-header "full-screen-and-agents"
+}
+
 // Where the text editor starts the rows a long line wraps onto.
 //   "none": at the gutter.
 //   "same": under the line's first character, past its indentation.

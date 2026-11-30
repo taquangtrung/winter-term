@@ -56,7 +56,7 @@ const WAITING: &str = "waiting";
 const AGENTS_CLICK_NOTE: &str = "Click to show them in Sidebar: Sessions";
 
 /// What stands before the branch: the codicon `git-branch`.
-const BRANCH_GLYPH: char = '\u{ea68}';
+pub(in crate::window) const BRANCH_GLYPH: char = '\u{ea68}';
 
 /// The id of the bell segment.
 const BELL_ID: &str = "winter.status.bell";
@@ -97,7 +97,7 @@ const SEGMENT_IDS: [&str; 16] = [
 /// How long a directory's project and branch, read off the disk, stand
 /// before they are read again: the bar is drawn every frame, each read
 /// walks up the tree looking for `.git`, and a checkout shows this soon.
-const PLACE_FOR: Duration = Duration::from_secs(2);
+pub(in crate::window) const PLACE_FOR: Duration = Duration::from_secs(2);
 
 // ========================================================================
 // Data Structures

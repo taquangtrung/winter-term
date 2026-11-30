@@ -8,7 +8,8 @@ mod workspace;
 
 use crate::config::schema::{cursor_shape_as_value, cursor_shape_from_value};
 use crate::config::{
-    Config, MAX_SCROLL_MARGIN, OptionAsAlt, Placement, PromptEditBindings, TitleBarStyle,
+    Config, MAX_SCROLL_MARGIN, OptionAsAlt, Placement, PromptEditBindings, TerminalHeader,
+    TitleBarStyle,
 };
 use crate::render::{ControlsSide, MenuStyle};
 use winter_model::paint::{GutterSide, MarkupMarkers, WrapIndent};
@@ -96,6 +97,26 @@ impl App {
             },
             SettingsField::toggle("terminal_gutter", "Terminal gutter", self.config.terminal_gutter)
                 .with_note("A column of each command's exit status, from shell integration"),
+            {
+                let choices = [
+                    (TerminalHeader::FullScreenAndAgents, "Full-screen programs and agents"),
+                    (TerminalHeader::AgentsOnly, "Agents only"),
+                    (TerminalHeader::Always, "Always"),
+                    (TerminalHeader::Never, "Never"),
+                ];
+                let idx = choices
+                    .iter()
+                    .position(|(choice, _)| *choice == self.config.terminal_header)
+                    .unwrap_or(0);
+                let options = choices
+                    .map(|(choice, label)| ChoiceOption {
+                        label: label.into(),
+                        value: choice.as_value().into(),
+                    })
+                    .to_vec();
+                SettingsField::choice("terminal.show_header", "Show header", options, idx)
+                    .with_note("A terminal's folder and git branch, across its top")
+            },
             {
                 let indent_options = vec![
                     ChoiceOption { label: "None".into(), value: "none".into() },
@@ -785,6 +806,15 @@ impl App {
                 self.config.mux_terminals = value == "true";
                 self.dirty = true;
             }
+            "terminal.show_header" => {
+                let Some(choice) = TerminalHeader::from_value(value) else {
+                    return false;
+                };
+                self.config.terminal_header = choice;
+                // A header comes or goes, so terminals' heights may.
+                self.resize_all_panes();
+                self.dirty = true;
+            }
             "terminal_gutter" => {
                 self.config.terminal_gutter = value == "true";
                 // The column comes or goes, so every terminal's width does.
@@ -950,7 +980,7 @@ mod tests {
     use winter_model::settings_page::Control;
 
     /// Settings no single row can stand for, and why.
-    const NOT_ROWS: [&str; 13] = [
+    const NOT_ROWS: [&str; 14] = [
         // A whole color table needs an editor of its own, not a row.
         "colors",
         // Chords live in their own file, and the keys editor lists them.
@@ -963,6 +993,7 @@ mod tests {
         "compile",
         "completion",
         "open",
+        "terminal",
         // Lists of languages, agents, and commands, which no row edits.
         "agents",
         "lsp",
@@ -1032,6 +1063,7 @@ mod tests {
             ("KdlNotifications", "notifications."),
             ("KdlCompile", "compile."),
             ("KdlOpen", "open."),
+            ("KdlTerminal", "terminal."),
         ] {
             for field in schema_fields(block) {
                 let row = format!("{prefix}{field}");

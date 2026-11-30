@@ -266,7 +266,8 @@ fn paint_terminal_gutters(
         .iter()
         .filter_map(|(id, bands)| {
             let terminal = open_tabs.terminal(id)?;
-            let strip = bands.gutter?;
+            // A terminal with a header and no gutter has a strip of no width.
+            let strip = bands.gutter.filter(|_| config.terminal_gutter)?;
             let rows = terminal.grid().rows();
             let gutter = Gutter::new(command_marks::gutter_lanes(), config.gutter_side);
             let content = Frame::new(vec![Vec::new(); rows])
@@ -1135,6 +1136,7 @@ impl App {
         self.mark_agents_seen();
         self.sync_panel_views();
         self.follow_terminal_programs();
+        self.follow_terminal_headers();
         self.take_agents_page_requests();
         // A dialog held back while another was up opens once that one has
         // been answered, which every answer repaints after.
@@ -1202,6 +1204,14 @@ impl App {
             true => sticky_headers(&self.open_tabs, &panes, ch),
             false => Vec::new(),
         };
+        let terminal_headers: Vec<ToolbarView> = panes
+            .iter()
+            .filter_map(|(id, bands)| {
+                let header = self.terminal_header(*id)?;
+                let line = App::layout_rect_to_pane(bands.header?);
+                Some(header_bar(*id, &header, None, Vec::new(), line))
+            })
+            .collect();
         // Painting loaded each pane's view in turn; what the status bar and
         // the caret read next is the focused tab's.
         self.open_tabs.load_view(focused);
@@ -1385,6 +1395,7 @@ impl App {
         self.parts.drawn_toolbars = views
             .iter()
             .filter_map(|view| view.toolbar.cloned())
+            .chain(terminal_headers)
             .collect();
         self.parts.drawn_panes = views
             .iter()

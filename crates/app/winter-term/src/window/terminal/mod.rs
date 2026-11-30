@@ -7,6 +7,7 @@ pub(crate) mod blocks;
 pub(in crate::window) mod broadcast;
 pub(in crate::window) mod command_marks;
 pub(crate) mod errors;
+pub(in crate::window) mod header;
 pub(crate) mod modes;
 pub(crate) mod navigation;
 pub(in crate::window) mod notice;

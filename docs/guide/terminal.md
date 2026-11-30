@@ -19,6 +19,8 @@ Without it Winter still works, but the whole session is one block: no per-comman
 
 `terminal-gutter` adds a column beside a terminal showing each command's exit status. `Terminal: Toggle Gutter` turns it on and off.
 
+While a full-screen program (Vim, `htop`, `less`) or an agent such as Claude Code runs in a terminal, a header across its top shows its folder and git branch, and the program's name. Click a folder in it to list it in [Dir](dir.md). `terminal { show-header }` chooses when: `"full-screen-and-agents"` (the default), `"agents-only"`, `"always"`, or `"never"`.
+
 ## Rich blocks
 
 Programs can print images, SVG, charts, Markdown, HTML, tables, and JSON, which Winter draws inline. Every block also carries plain text, so the same program reads fine under `tmux`, `ssh`, or in CI.
