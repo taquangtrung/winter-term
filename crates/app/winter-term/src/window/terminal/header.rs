@@ -1,7 +1,7 @@
 //! A terminal's header: its folder as a path, each folder a press away in
-//! Dir, then its git branch and the full-screen program running in it, shown
-//! where `terminal { show-header }` says: by default while a full-screen
-//! program or an agent hides the prompt that says where the terminal is.
+//! Dir, and its git branch, shown where `terminal { show-header }` says: by
+//! default while a full-screen program or an agent hides the prompt that says
+//! where the terminal is.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -93,7 +93,7 @@ impl App {
     }
 
     /// The header terminal `tab` shows, if it shows one: its folder as a
-    /// path, then its git branch, and the program holding the screen.
+    /// path and its git branch.
     pub(in crate::window) fn terminal_header(&self, tab: TabId) -> Option<Header> {
         if !self.shows_terminal_header(tab) {
             return None;
@@ -106,11 +106,6 @@ impl App {
             .map(|part| PathPart::new(path_part_label(part)))
             .collect();
         let mut summary = Vec::new();
-        if terminal.grid().is_alt_screen()
-            && let Some(program) = facts.program.as_deref()
-        {
-            summary.push(HeaderPart::label(program, ToolbarTone::Normal));
-        }
         // A folder on another machine has no branch this one can read.
         let local = matches!(facts.host, Host::Local);
         let branch = local
