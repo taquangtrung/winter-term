@@ -11,7 +11,7 @@ use std::time::{Instant, SystemTime};
 use winter_base::project;
 use winter_base::watch::FileWatch;
 
-use misty::view::{row, text};
+use misty::view::{keycap, row, text};
 use misty::{Element, HostedView, IconSet, ThemeToken};
 
 use winter_model::editor::EditorOutcome;
@@ -988,7 +988,7 @@ fn managed_card<'a>(
     selected: bool,
 ) -> Element<'a, SessionsView> {
     let agent = &managed.agent;
-    let mut header: Vec<Element<'a, SessionsView>> = Vec::new();
+    let mut header: Vec<Element<'a, SessionsView>> = Vec::from_iter(number_view(key, number));
     if let Some(icon) = list_row.icon.as_ref()
         && let Some(drawn) = cards::leading_icon(icons, icon)
     {
@@ -996,7 +996,6 @@ fn managed_card<'a>(
     }
     let id = |part: &str| format!("session-agent/{}/{part}", agent.branch);
     header.extend(name_parts(&agent.branch, list_row.detail.as_deref(), id));
-    header.extend(number_view(key, number));
     if let Some(mark) = list_row.mark.as_ref() {
         header.push(mark_view(icons, spinner_epoch, mark));
     }
@@ -1093,7 +1092,7 @@ fn detected_card<'a>(
     number: Option<usize>,
     selected: bool,
 ) -> Element<'a, SessionsView> {
-    let mut header: Vec<Element<'a, SessionsView>> = Vec::new();
+    let mut header: Vec<Element<'a, SessionsView>> = Vec::from_iter(number_view(key, number));
     if let Some(icon) = list_row.icon.as_ref()
         && let Some(drawn) = cards::leading_icon(icons, icon)
     {
@@ -1101,7 +1100,6 @@ fn detected_card<'a>(
     }
     let id = |part: &str| format!("session-detected/{}/{part}", detected.tab.0);
     header.extend(name_parts(&detected.agent, list_row.detail.as_deref(), id));
-    header.extend(number_view(key, number));
     if let Some(mark) = list_row.mark.as_ref() {
         header.push(mark_view(icons, spinner_epoch, mark));
     }
@@ -1140,14 +1138,13 @@ fn terminal_card<'a>(
     // the name), so each keeps its own id.
     let tab = entry.tab;
     let id = |part: &str| format!("session-term/{}/{part}", tab.0);
-    let mut header: Vec<Element<'a, SessionsView>> = Vec::new();
+    let mut header: Vec<Element<'a, SessionsView>> = Vec::from_iter(number_view(key, number));
     if let Some(icon) = list_row.icon.as_ref()
         && let Some(drawn) = cards::leading_icon(icons, icon)
     {
         header.push(drawn.id(id("icon")));
     }
     header.extend(name_parts(&entry.task, list_row.detail.as_deref(), id));
-    header.extend(number_view(key, number));
     // How the last command went sits beside it, under the name; a command
     // running says so beside the name.
     let mark = list_row
@@ -1192,14 +1189,13 @@ fn background_card<'a>(
     number: Option<usize>,
     selected: bool,
 ) -> Element<'a, SessionsView> {
-    let mut header: Vec<Element<'a, SessionsView>> = Vec::new();
+    let mut header: Vec<Element<'a, SessionsView>> = Vec::from_iter(number_view(key, number));
     if let Some(icon) = list_row.icon.as_ref()
         && let Some(drawn) = cards::leading_icon(icons, icon)
     {
         header.push(drawn);
     }
     header.push(Element::from(text(entry.name.as_str())).grow(1.0));
-    header.extend(number_view(key, number));
     let lines = vec![
         row(header).gap(cards::inline_gap()),
         Element::from(text(entry.command.as_str()).muted()),
@@ -1421,13 +1417,12 @@ fn folder_line<'a>(
     Some(Element::from(text(folder?).muted()).id(id("folder")))
 }
 
-/// A card's number, at the right of its first line before its status,
-/// dimmed: the digit key that picks it, `0` the last card.
+/// A card's number, first on its first line, as a key cap: the digit key
+/// that picks it, `0` the last card.
 fn number_view<'a>(key: usize, number: Option<usize>) -> Option<Element<'a, SessionsView>> {
     let number = number?;
-    let shown = text(number.to_string()).muted();
     Some(
-        Element::from(shown)
+        keycap(number.to_string())
             .tooltip(PICK_NOTE)
             .id(format!("session-number/{key}")),
     )
@@ -2014,9 +2009,9 @@ mod tests {
                 .unwrap_or_else(|| panic!("{words:?} in {drawn:?}"))
         };
         assert_eq!(
-            [at("zsh") + 1, at("zsh") + 2, at("zsh") + 3],
+            [at("zsh") - 1, at("zsh") + 1, at("zsh") + 2],
             [at("1"), at("/src/app"), at("cargo test")],
-            "its number beside its name, then its folder and what it ran last under it: \
+            "its number before its name, then its folder and what it ran last under it: \
              {drawn:?}"
         );
         assert_ne!(
