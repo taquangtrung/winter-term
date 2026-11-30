@@ -47,6 +47,7 @@ pub(super) struct KdlConfig {
     pub(crate) lsp: Option<KdlLsp>,
     pub(crate) menu_style: Option<String>,
     pub(crate) mux_terminals: Option<bool>,
+    pub(crate) open: Option<KdlOpen>,
     pub(crate) scroll_margin: Option<u64>,
     pub(crate) screen_row_motions: Option<bool>,
     pub(crate) scrollback_lines: Option<u64>,
@@ -118,6 +119,15 @@ pub(super) struct KdlCompile {
     pub(crate) jump_to_error: Option<bool>,
     pub(crate) latex_command: Option<String>,
     pub(crate) latex_on_save: Option<bool>,
+}
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub(super) struct KdlOpen {
+    pub(crate) agents: Option<String>,
+    pub(crate) commit_message: Option<String>,
+    pub(crate) dir: Option<String>,
+    pub(crate) git: Option<String>,
+    pub(crate) todo: Option<String>,
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]

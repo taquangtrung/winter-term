@@ -249,6 +249,56 @@ impl Default for NotificationsConfig {
     }
 }
 
+/// Where a tool read beside the work opens a tab it makes.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Placement {
+    /// In the focused pane, right after the tab shown there.
+    #[default]
+    Here,
+    /// In another pane: one showing the same tool, else a page or an
+    /// editor, never one showing an agent or a program at work, else one
+    /// split off beside the focused pane.
+    Beside,
+}
+
+impl Placement {
+    /// The placement `settings.kdl` names, or `None` for a word it does not
+    /// know.
+    pub fn from_value(value: &str) -> Option<Self> {
+        match value {
+            "here" => Some(Self::Here),
+            "beside" => Some(Self::Beside),
+            _ => None,
+        }
+    }
+
+    /// The word `settings.kdl` names this placement by.
+    pub fn as_value(self) -> &'static str {
+        match self {
+            Self::Here => "here",
+            Self::Beside => "beside",
+        }
+    }
+}
+
+/// Where the tools read beside the work open their tabs: the `open`
+/// block. Every other tool opens here, and a command naming a place
+/// (Open Beside) goes there.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct OpenConfig {
+    /// A new agent's terminal, from `Agent: New…`.
+    pub agents: Placement,
+    /// The commit message `git commit` waits on, with its staged changes.
+    pub commit_message: Placement,
+    /// A directory listing.
+    pub dir: Placement,
+    /// Git's status and comparisons; a commit, a log, or a blame opened
+    /// from Git opens beside the Git tab it came from.
+    pub git: Placement,
+    /// The Todo page.
+    pub todo: Placement,
+}
+
 /// How the Compile tab builds a LaTeX document, and when.
 #[derive(Clone, Debug)]
 pub struct CompileConfig {
@@ -426,6 +476,8 @@ pub struct Config {
     pub mux_terminals: bool,
     /// How notices are shown.
     pub notifications: NotificationsConfig,
+    /// Where tools open the tabs they make.
+    pub open: OpenConfig,
     /// How the Compile tab builds LaTeX.
     pub compile: CompileConfig,
     /// How the text editor completes what is typed.
@@ -811,6 +863,7 @@ impl Config {
             menu_style: MenuStyle::default(),
             mux_terminals: false,
             notifications: NotificationsConfig { toasts: false },
+            open: OpenConfig::default(),
             compile: CompileConfig {
                 jump_to_error: false,
                 latex_command: String::new(),

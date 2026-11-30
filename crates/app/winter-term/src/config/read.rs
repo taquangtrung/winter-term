@@ -17,8 +17,8 @@ use super::schema::{
 use super::servers::{merge_servers, read_servers};
 use super::{
     AgentSetting, AgentsConfig, CompileConfig, CompletionConfig, Config, LspConfig,
-    MAX_SCROLL_MARGIN, NotificationsConfig, OptionAsAlt, PromptEditBindings, ServerSetting,
-    StatusBarConfig, StatusSegmentKind, ThemeSetting, TitleBarStyle,
+    MAX_SCROLL_MARGIN, NotificationsConfig, OpenConfig, OptionAsAlt, Placement, PromptEditBindings,
+    ServerSetting, StatusBarConfig, StatusSegmentKind, ThemeSetting, TitleBarStyle,
 };
 
 // ========================================================================
@@ -325,6 +325,22 @@ fn read_settings(
                 toasts: block.toasts.unwrap_or(base.notifications.toasts),
             },
         ),
+        open: kdl.open.map_or(base.open, |block| {
+            // A word it does not know keeps the base's placement.
+            let placed = |value: Option<String>, base: Placement| {
+                value
+                    .as_deref()
+                    .and_then(Placement::from_value)
+                    .unwrap_or(base)
+            };
+            OpenConfig {
+                agents: placed(block.agents, base.open.agents),
+                commit_message: placed(block.commit_message, base.open.commit_message),
+                dir: placed(block.dir, base.open.dir),
+                git: placed(block.git, base.open.git),
+                todo: placed(block.todo, base.open.todo),
+            }
+        }),
         // KDL reads `#nan` and `#inf` as numbers, and `clamp` lets NaN
         // through: such a value keeps the setting's base instead.
         opacity: kdl

@@ -32,7 +32,8 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use crate::config::Config;
+use crate::config::{Config, Placement};
+use crate::control::AgentState;
 use crate::editors::hex::HexEditor;
 use crate::editors::image::ImageEditor;
 use crate::editors::keys::KeysEditor;
@@ -51,7 +52,7 @@ use winter_model::editor::{
     CompareRequest, Editor, GitViewRequest, Notice, OpenTarget, Page, PdfMark,
 };
 use winter_model::guard::Guarded;
-use winter_model::layout::{Direction, Layout, Region, TabId};
+use winter_model::layout::{Direction, Layout, TabId};
 use winter_monitor::ports::PortsEditor;
 use winter_monitor::proc::ProcEditor;
 use winter_monitor::startup::StartupEditor;
@@ -126,6 +127,27 @@ pub(in crate::window) enum EditorKind {
     Todo,
     /// A panel's view, held in no pane.
     View(ViewKind),
+}
+
+/// Where a tab a tool opens goes, once [`App::spot_for`] has focused its
+/// pane.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::window) enum Spot {
+    /// The focused pane, right after the tab it shows.
+    Focused,
+    /// A pane split off to the focused one's right.
+    Split,
+}
+
+/// How well a pane takes a tab read beside the work, the fittest first.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Fit {
+    /// It shows the same tool.
+    SameTool,
+    /// It shows a page or an editor.
+    Tool,
+    /// It shows a terminal at its prompt.
+    Prompt,
 }
 
 /// What the window knows of one built-in kind of editor besides its
@@ -352,31 +374,35 @@ impl App {
             return;
         }
         let dir = self.focused_start_dir();
-        let rooted_here = |editor: &dyn Editor| editor.root_dir().as_ref() == Some(&dir);
-        if self
-            .show_open_editor_matching(EditorKind::Dir, &rooted_here)
-            .is_some()
-        {
-            return;
-        }
-        self.record_recent_dir(&dir);
-        self.show_editor(EditorKind::Dir, Box::new(DirEditor::new(dir)));
+        self.show_dir_editor(dir);
     }
 
     /// List `dir` in a new tab beside the focused one, as a directory opened
     /// from the terminal's text is, or go to the listing of it the pane has or
     /// a buried one.
     pub(in crate::window) fn open_dir_editor_at(&mut self, dir: PathBuf) {
+        self.show_dir_editor(dir);
+    }
+
+    /// List `dir` where Dir opens its listings, or go to the listing of it
+    /// the pane there has, or a buried one.
+    fn show_dir_editor(&mut self, dir: PathBuf) {
         self.record_recent_dir(&dir);
         let rooted_there =
             |editor: &dyn Editor| editor.root_dir().as_deref() == Some(dir.as_path());
-        if self
-            .show_open_editor_matching(EditorKind::Dir, &rooted_there)
-            .is_some()
+        let spot = self.spot_for(self.config.open.dir, Some(EditorKind::Dir));
+        if spot == Spot::Focused
+            && self
+                .show_pane_editor_matching(EditorKind::Dir, &rooted_there)
+                .is_some()
         {
             return;
         }
-        self.show_editor(EditorKind::Dir, Box::new(DirEditor::new(dir)));
+        if let Some(tab) = self.buried_matching(EditorKind::Dir, &rooted_there) {
+            self.show_buried_beside(spot, tab);
+            return;
+        }
+        self.show_editor_beside(spot, EditorKind::Dir, Box::new(DirEditor::new(dir)));
     }
 
     /// Open the working tree's state in a tab beside the focused one, for the
@@ -438,30 +464,32 @@ impl App {
         }
         // Where the view looks is decided by the pane it was asked from, before
         // focus moves to the one it opens in.
-        self.prefer_other_pane();
-        if let Some(tab) = self.show_pane_editor_matching(EditorKind::Git, &matches_repo) {
+        let spot = self.spot_for(self.config.open.git, Some(EditorKind::Git));
+        if spot == Spot::Focused
+            && let Some(tab) = self.show_pane_editor_matching(EditorKind::Git, &matches_repo)
+        {
             self.resume_editor(tab);
             return;
         }
         if let Some(tab) = self.buried_matching(EditorKind::Git, &matches_repo) {
-            self.show_buried_beside(tab);
+            self.show_buried_beside(spot, tab);
             return;
         }
         let editor = GitEditor::new(start, git_editor_command());
         // The view knows nothing until git answers, so its first request goes
         // out with it rather than waiting for a keystroke.
         let first = editor.initial_request();
-        let tab_id = self.show_editor_beside(EditorKind::Git, Box::new(editor));
+        let tab_id = self.show_editor_beside(spot, EditorKind::Git, Box::new(editor));
         self.host.jobs.spawn(tab_id, first);
     }
 
     /// Show the differences between the two files `request` names, in a diff
-    /// beside the work, read as a commit is.
+    /// where Git opens its views, read as a commit is.
     pub(in crate::window) fn open_comparison(&mut self, request: CompareRequest) {
-        self.prefer_other_pane();
+        let spot = self.spot_for(self.config.open.git, Some(EditorKind::Git));
         let editor = GitEditor::comparing(request, git_editor_command());
         let first = editor.initial_request();
-        let tab_id = self.show_editor_beside(EditorKind::Git, Box::new(editor));
+        let tab_id = self.show_editor_beside(spot, EditorKind::Git, Box::new(editor));
         self.host.jobs.spawn(tab_id, first);
     }
 
@@ -506,63 +534,133 @@ impl App {
             self.show_tab(tab);
             self.resume_editor(tab);
         } else if let Some(tab) = self.buried_matching(EditorKind::Git, &matches_repo) {
-            self.show_buried_beside(tab);
+            let spot = self.spot_for(self.config.open.git, Some(EditorKind::Git));
+            self.show_buried_beside(spot, tab);
         } else {
+            let spot = self.spot_for(self.config.open.git, Some(EditorKind::Git));
             let editor = GitEditor::new(repo, git_editor_command());
             let first = editor.initial_request();
-            let tab_id = self.show_editor_beside(EditorKind::Git, Box::new(editor));
+            let tab_id = self.show_editor_beside(spot, EditorKind::Git, Box::new(editor));
             self.host.jobs.spawn(tab_id, first);
         }
     }
 
-    /// Move focus to another pane when the window has more than one, so what
-    /// opens next opens there: editors that are read beside the work, not over it.
-    /// The pane beside this one in the same row is preferred, then the next in
-    /// tree order. With a single pane [`Self::show_editor_beside`] splits one off
-    /// instead.
-    pub(in crate::window) fn prefer_other_pane(&mut self) {
-        self.focus_main_area();
-        let panes = self.layout().main_shown_tabs();
-        if panes.len() < 2 {
-            return;
+    /// Where a tool set to open at `placement` puts what it opens: the
+    /// focused pane, or beside the work as [`Self::prefer_other_pane`]
+    /// picks for a tab of `kind`.
+    pub(in crate::window) fn spot_for(
+        &mut self,
+        placement: Placement,
+        kind: Option<EditorKind>,
+    ) -> Spot {
+        match placement {
+            Placement::Here => {
+                self.focus_main_area();
+                Spot::Focused
+            }
+            Placement::Beside => self.prefer_other_pane(kind),
         }
-        let viewport = self.viewport_rect();
-        if self.layout_mut().focus_side_by_side(viewport)
-            && self.layout().region_of(self.layout().focused()) == Some(Region::Main)
-        {
-            return;
-        }
-        // The next main pane in tree order, wrapping around.
-        let focused = self.layout().focused();
-        let at = panes.iter().position(|tab| *tab == focused).unwrap_or(0);
-        self.layout_mut().focus(panes[(at + 1) % panes.len()]);
     }
 
-    /// Show `editor` beside the work: as a tab of the pane focus was moved to by
-    /// [`Self::prefer_other_pane`], or, where there is only one pane, in a new
-    /// one split off to its right.
+    /// Pick the pane a tab of `kind` (a terminal's for `None`) read beside
+    /// the work goes to, and focus it: the pane showing the same tool, else
+    /// a page or an editor, else a terminal at its prompt, the pane beside
+    /// this one in its row first, then the rest in tree order. A pane
+    /// showing an agent or a program at work stays in sight; with no other
+    /// pane to take, what opens is split off beside this one.
+    pub(in crate::window) fn prefer_other_pane(&mut self, kind: Option<EditorKind>) -> Spot {
+        self.focus_main_area();
+        let focused = self.layout().focused();
+        let panes = self.layout().main_shown_tabs();
+        let at = panes.iter().position(|tab| *tab == focused).unwrap_or(0);
+        let viewport = self.viewport_rect();
+        let beside = self
+            .layout()
+            .side_by_side(viewport)
+            .filter(|tab| panes.contains(tab));
+        let rest = panes[at + 1..].iter().chain(&panes[..at]).copied();
+        let fittest = beside
+            .into_iter()
+            .chain(rest)
+            .filter(|tab| *tab != focused)
+            .filter_map(|tab| Some((self.fit_beside(tab, kind)?, tab)))
+            .min_by_key(|(fit, _)| *fit);
+        match fittest {
+            Some((_, tab)) => {
+                self.layout_mut().focus(tab);
+                Spot::Focused
+            }
+            None => Spot::Split,
+        }
+    }
+
+    /// How well the pane showing `tab` takes a tab of `kind` beside the
+    /// work, or `None` for one that must stay in sight: an agent, or a
+    /// terminal with a program at work.
+    fn fit_beside(&self, tab: TabId, kind: Option<EditorKind>) -> Option<Fit> {
+        if let Some(slot) = self.open_tabs.page(&tab) {
+            return Some(match Some(slot.kind) == kind {
+                true => Fit::SameTool,
+                false => Fit::Tool,
+            });
+        }
+        let agent = matches!(
+            self.tabs.agents.of(tab),
+            Some(AgentState::Working | AgentState::Waiting)
+        );
+        let at_work = self.open_tabs.terminal(&tab).is_some_and(|terminal| {
+            terminal.command_running() || terminal.title_facts().program.is_some()
+        });
+        (!agent && !at_work).then_some(Fit::Prompt)
+    }
+
+    /// Show `editor` at `spot`: a tab of the focused pane, or a pane split
+    /// off to its right.
     pub(in crate::window) fn show_editor_beside(
         &mut self,
+        spot: Spot,
         kind: EditorKind,
         editor: Box<dyn Editor>,
     ) -> TabId {
-        match self.layout().main_shown_tabs().len() > 1 {
-            true => self.show_editor(kind, editor),
-            false => self.show_editor_split(kind, editor),
+        match spot {
+            Spot::Focused => self.show_editor(kind, editor),
+            Spot::Split => self.show_editor_split(kind, editor),
         }
     }
 
-    /// Show the buried buffer of tab `tab` beside the work, as
+    /// Show the buried buffer of tab `tab` at `spot`, as
     /// [`Self::show_editor_beside`] shows a new editor.
-    pub(in crate::window) fn show_buried_beside(&mut self, tab: TabId) {
+    pub(in crate::window) fn show_buried_beside(&mut self, spot: Spot, tab: TabId) {
         self.open_tabs.unbury(tab);
         self.focus_main_area();
-        match self.layout().main_shown_tabs().len() > 1 {
-            true => self.layout_mut().add_tab(tab),
-            false => self.split_for(tab),
+        match spot {
+            Spot::Focused => self.layout_mut().add_tab(tab),
+            Spot::Split => self.split_for(tab),
         }
         self.resume_editor(tab);
         self.after_tab_change();
+    }
+
+    /// Show `page`, of `kind`, at `spot`, as [`Self::show_editor_beside`]
+    /// shows an editor.
+    fn show_page_beside(&mut self, spot: Spot, kind: EditorKind, page: Box<dyn Page>) -> TabId {
+        if spot == Spot::Focused {
+            return self.show_page(kind, page);
+        }
+        let tab_id = self.alloc_tab_id();
+        self.split_for(tab_id);
+        self.open_tabs.insert_page(tab_id, kind, page);
+        self.after_tab_change();
+        tab_id
+    }
+
+    /// Move `tab`, just opened in the focused pane, to `spot`: into a pane
+    /// split off beside it for [`Spot::Split`].
+    pub(in crate::window) fn settle_at(&mut self, spot: Spot, tab: TabId) {
+        if spot == Spot::Split && self.layout_mut().close(tab) {
+            self.split_for(tab);
+            self.after_tab_change();
+        }
     }
 
     /// Split the focused pane vertically and show `editor` in the new half, which
@@ -594,24 +692,6 @@ impl App {
         self.layout_mut().add_tab(tab);
     }
 
-    /// Show the `kind` tab matching `predicate` in the focused pane when it
-    /// already has one, else bring back the buried buffer that matches, the
-    /// most recently buried first, into the focused pane. One that is already
-    /// showing stays showing: the editor's chord never steps away from it.
-    /// Returns the tab, where there was one.
-    fn show_open_editor_matching(
-        &mut self,
-        kind: EditorKind,
-        predicate: &dyn Fn(&dyn Editor) -> bool,
-    ) -> Option<TabId> {
-        if let Some(tab) = self.show_pane_editor_matching(kind, predicate) {
-            return Some(tab);
-        }
-        let tab = self.buried_matching(kind, predicate)?;
-        self.show_buffer(tab);
-        Some(tab)
-    }
-
     /// The buried buffer of `kind` matching `predicate`, the most recently
     /// buried first, by the tab it was last shown in.
     pub(in crate::window) fn buried_matching(
@@ -627,8 +707,9 @@ impl App {
     }
 
     /// Show the `kind` tab matching `predicate` in the focused pane when it
-    /// already has one, as [`Self::show_open_editor_matching`] does, but
-    /// leaving the buried buffers buried.
+    /// already has one, the most recently shown first. One that is already
+    /// showing stays showing: the editor's chord never steps away from it.
+    /// Returns the tab, where there was one.
     fn show_pane_editor_matching(
         &mut self,
         kind: EditorKind,
@@ -684,7 +765,17 @@ impl App {
     /// List the comment keywords across the focused tab's project, on the
     /// window's Todo page. The page looks for them on its first tick.
     pub(in crate::window) fn open_todo_editor(&mut self) {
-        self.open_built_page(EditorKind::Todo);
+        if let Some(tab) = self.page_tab(EditorKind::Todo) {
+            self.switch_to_tab(tab);
+            return;
+        }
+        // Built for the project of the tab it is asked from, before the
+        // focus moves to where it opens.
+        let Some(page) = self.built_page(EditorKind::Todo) else {
+            return;
+        };
+        let spot = self.spot_for(self.config.open.todo, Some(EditorKind::Todo));
+        self.show_page_beside(spot, EditorKind::Todo, page);
     }
 
     /// Show the Markdown file in front rendered, in the pane beside it,
@@ -719,8 +810,12 @@ impl App {
             self.set_focus(focused);
             return;
         }
-        self.prefer_other_pane();
-        self.show_editor_beside(EditorKind::Preview, Box::new(PreviewEditor::new(path)));
+        let spot = self.prefer_other_pane(Some(EditorKind::Preview));
+        self.show_editor_beside(
+            spot,
+            EditorKind::Preview,
+            Box::new(PreviewEditor::new(path)),
+        );
         self.set_focus(focused);
     }
 
@@ -957,20 +1052,25 @@ impl App {
     }
 
     /// Open `target`'s file beside the tab `from` asked for it from, so that
-    /// tab stays in sight: in the pane beside it when `from` has the focus,
-    /// splitting one off where there is only one, else where the focus is.
+    /// tab stays in sight: in the pane [`Self::prefer_other_pane`] picks when
+    /// `from` has the focus, splitting one off where none fits, else where
+    /// the focus is.
     pub(in crate::window) fn open_beside(&mut self, from: TabId, target: OpenTarget) {
         if self.layout().focused() != from {
             self.open_path_editor(target);
             return;
         }
-        if self.layout().main_shown_tabs().len() > 1 {
-            self.prefer_other_pane();
+        let local = winter_base::remote::parse(&target.path).is_none();
+        let kind = match local {
+            true if PdfEditor::handles(&target.path) => EditorKind::Pdf,
+            true if ImageEditor::handles(&target.path) => EditorKind::Image,
+            _ => EditorKind::Text,
+        };
+        if self.prefer_other_pane(Some(kind)) == Spot::Focused {
             self.open_path_editor(target);
             return;
         }
         self.record_recent_file(&target.path);
-        let local = winter_base::remote::parse(&target.path).is_none();
         if local && PdfEditor::handles(&target.path) {
             self.show_editor_split(EditorKind::Pdf, Box::new(PdfEditor::new(target.path)));
             return;
@@ -1018,8 +1118,8 @@ impl App {
                 tab
             }
             None if beside => {
-                self.prefer_other_pane();
-                self.show_editor_beside(EditorKind::Pdf, Box::new(PdfEditor::new(path)))
+                let spot = self.prefer_other_pane(Some(EditorKind::Pdf));
+                self.show_editor_beside(spot, EditorKind::Pdf, Box::new(PdfEditor::new(path)))
             }
             None => self.show_editor(EditorKind::Pdf, Box::new(PdfEditor::new(path))),
         };
@@ -1070,12 +1170,12 @@ impl App {
     /// the end of this edit.
     pub(in crate::window) fn open_waited_editor(&mut self, path: PathBuf, waiter: EditWaiter) {
         let start = self.focused_start_dir();
-        self.prefer_other_pane();
+        let spot = self.spot_for(self.config.open.commit_message, Some(EditorKind::Text));
         match TextEditor::new(path, None) {
             Ok(text) => {
                 let with_changes = text.edits_commit();
-                let message =
-                    self.show_editor_beside(EditorKind::Text, Box::new(text.with_waiter(waiter)));
+                let text = Box::new(text.with_waiter(waiter));
+                let message = self.show_editor_beside(spot, EditorKind::Text, text);
                 if with_changes {
                     self.show_staged_beside(message, start);
                 }

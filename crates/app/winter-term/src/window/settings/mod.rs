@@ -7,7 +7,9 @@ mod structured;
 mod workspace;
 
 use crate::config::schema::{cursor_shape_as_value, cursor_shape_from_value};
-use crate::config::{Config, MAX_SCROLL_MARGIN, OptionAsAlt, PromptEditBindings, TitleBarStyle};
+use crate::config::{
+    Config, MAX_SCROLL_MARGIN, OptionAsAlt, Placement, PromptEditBindings, TitleBarStyle,
+};
 use crate::render::{ControlsSide, MenuStyle};
 use winter_model::paint::{GutterSide, MarkupMarkers, WrapIndent};
 use winter_model::settings_page::{ChoiceOption, SettingsField, SettingsPage};
@@ -73,6 +75,7 @@ impl App {
         };
 
         let status = &self.config.status_bar;
+        let open = self.config.open;
         let mut fields = vec![
             SettingsField::choice("theme", "Theme", theme_options, theme_index)
                 .in_section("Appearance")
@@ -430,6 +433,16 @@ impl App {
             )
             .in_section("Window")
             .with_note("Reopen the previous tab and pane layout"),
+            placement_field("open.git", "Git", open.git)
+                .with_note("Its status and comparisons; what they open stays beside them"),
+            placement_field("open.commit_message", "Commit message", open.commit_message)
+                .with_note("The message git commit waits on, with what is staged"),
+            placement_field("open.dir", "Directory listing", open.dir)
+                .with_note("Dir, opened from a file or a terminal"),
+            placement_field("open.agents", "New agent", open.agents)
+                .with_note("The terminal Agent: New… starts its agent in"),
+            placement_field("open.todo", "Todo", open.todo)
+                .with_note("Beside keeps the list in sight while its rows open files"),
             SettingsField::toggle(
                 "compile.jump_to_error",
                 "Open a failed build's first error",
@@ -633,6 +646,20 @@ impl App {
             }
             "compile.jump_to_error" => {
                 self.config.compile.jump_to_error = value == "true";
+            }
+            "open.agents" | "open.commit_message" | "open.dir" | "open.git" | "open.todo" => {
+                let Some(placement) = Placement::from_value(value) else {
+                    return false;
+                };
+                let open = &mut self.config.open;
+                let slot = match key {
+                    "open.agents" => &mut open.agents,
+                    "open.commit_message" => &mut open.commit_message,
+                    "open.dir" => &mut open.dir,
+                    "open.git" => &mut open.git,
+                    _ => &mut open.todo,
+                };
+                *slot = placement;
             }
             "completion.auto" => {
                 self.config.completion.auto = value == "true";
@@ -870,6 +897,23 @@ impl App {
 // Functions
 // ========================================================================
 
+/// A row choosing where a tool read beside the work opens its tabs, in the
+/// Open section.
+fn placement_field(key: &str, label: &str, placement: Placement) -> SettingsField {
+    let options = [Placement::Here, Placement::Beside]
+        .map(|choice| ChoiceOption {
+            label: match choice {
+                Placement::Here => "Here",
+                Placement::Beside => "Beside",
+            }
+            .into(),
+            value: choice.as_value().into(),
+        })
+        .to_vec();
+    let index = usize::from(placement == Placement::Beside);
+    SettingsField::choice(key, label, options, index).in_section("Open")
+}
+
 /// The theme dropdown choices for the settings page: the three built-ins, then
 /// each `themes/*.kdl` file by name. Mirrors the values [`ThemeSetting`](crate::config::ThemeSetting) accepts.
 fn settings_theme_options() -> Vec<ChoiceOption> {
@@ -906,7 +950,7 @@ mod tests {
     use winter_model::settings_page::Control;
 
     /// Settings no single row can stand for, and why.
-    const NOT_ROWS: [&str; 12] = [
+    const NOT_ROWS: [&str; 13] = [
         // A whole color table needs an editor of its own, not a row.
         "colors",
         // Chords live in their own file, and the keys editor lists them.
@@ -918,6 +962,7 @@ mod tests {
         // Nested blocks, checked field by field below.
         "compile",
         "completion",
+        "open",
         // Lists of languages, agents, and commands, which no row edits.
         "agents",
         "lsp",
@@ -986,6 +1031,7 @@ mod tests {
             ("KdlCursor", "cursor."),
             ("KdlNotifications", "notifications."),
             ("KdlCompile", "compile."),
+            ("KdlOpen", "open."),
         ] {
             for field in schema_fields(block) {
                 let row = format!("{prefix}{field}");

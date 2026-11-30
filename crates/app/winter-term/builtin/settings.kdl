@@ -471,6 +471,28 @@ lsp {
     }
 }
 
+// Where the tools you read beside your work open their tabs: "here", in
+// the pane you are in right after the tab you are on, or "beside", in
+// another pane. Beside picks the pane already showing the same tool, else
+// one showing a page or an editor, and never covers an agent or a program
+// at work: with no such pane it splits one off beside yours. Every other
+// tool opens here, and Open Beside, Markdown: Preview Beside, and SyncTeX
+// always open beside.
+open {
+    // A new agent's terminal, from "Agent: New…". Default: "here".
+    agents "here"
+    // The commit message `git commit` waits on, with what is staged.
+    // Default: "here".
+    commit-message "here"
+    // A directory listing (Dir). Default: "here".
+    dir "here"
+    // Git's status and comparisons. A commit, a log, or a blame opened
+    // from Git opens next to it. Default: "here".
+    git "here"
+    // The Todo page. Default: "here".
+    todo "here"
+}
+
 compile {
     // Show the Compile tab in the dock panel along the bottom of the window.
     // Default: on (#true).

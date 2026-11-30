@@ -3,6 +3,8 @@
 use winter_terminal::session::git_editor_command;
 
 use super::*;
+use crate::config::Placement;
+use crate::control::AgentState;
 
 #[test]
 fn test_a_commit_message_opens_with_the_staged_changes_as_a_tab_and_takes_them_along() {
@@ -93,6 +95,7 @@ fn test_the_git_view_prefers_the_pane_beside_over_the_next_one_in_tree_order() {
     app.layout_mut()
         .split(Direction::Horizontal, SPLIT_RATIO, b);
     app.layout_mut().focus(a);
+    app.config.open.git = Placement::Beside;
 
     app.open_git_editor();
 
@@ -149,6 +152,7 @@ fn test_a_git_view_opens_as_a_tab_of_its_own_and_is_gone_to_when_asked_again() {
 #[test]
 fn test_the_git_view_opens_in_the_other_pane_and_is_found_there_again() {
     let (mut app, first, second) = two_panes();
+    app.config.open.git = Placement::Beside;
 
     app.open_git_editor();
     let git = app.layout().focused();
@@ -255,6 +259,7 @@ fn test_the_git_view_opens_new_view_for_different_project() {
 fn test_the_git_view_splits_a_pane_off_when_there_is_just_one() {
     let mut app = App::new();
     let only = app.layout().focused();
+    app.config.open.git = Placement::Beside;
 
     app.open_git_editor();
 
@@ -377,6 +382,7 @@ fn test_the_commit_editor_splits_a_pane_off_when_there_is_just_one() {
     let tree = TempTree::new("commit-split", &["MERGE_MSG"]);
     let mut app = App::new();
     let only = app.layout().focused();
+    app.config.open.commit_message = Placement::Beside;
     let (stream, _client) = UnixStream::pair().expect("socket pair");
 
     app.open_waited_editor(tree.0.join("MERGE_MSG"), EditWaiter::new(stream));
@@ -397,6 +403,7 @@ fn test_the_commit_editor_opens_in_the_other_pane() {
 
     let tree = TempTree::new("commit-other", &["COMMIT_EDITMSG"]);
     let (mut app, first, second) = two_panes();
+    app.config.open.commit_message = Placement::Beside;
     let (stream, _client) = UnixStream::pair().expect("socket pair");
 
     app.open_waited_editor(tree.0.join("COMMIT_EDITMSG"), EditWaiter::new(stream));
@@ -408,6 +415,72 @@ fn test_the_commit_editor_opens_in_the_other_pane() {
     );
     assert!(app.layout().tabs_in_pane(second).contains(&editor));
     assert!(!app.layout().tabs_in_pane(first).contains(&editor));
+}
+
+#[test]
+fn test_the_git_view_opens_here_by_default_right_after_the_tab_it_came_from() {
+    let (mut app, first, second) = two_panes();
+    let later = app.alloc_tab_id();
+    app.layout_mut().add_background_tab(first, later);
+
+    app.open_git_editor();
+
+    let git = app.layout().focused();
+    assert_eq!(
+        app.open_tabs.page(&git).map(|slot| slot.kind),
+        Some(EditorKind::Git)
+    );
+    let strip = app.layout().tabs_in_pane(first);
+    let at = strip.iter().position(|tab| *tab == first).expect("its tab");
+    assert_eq!(strip.get(at + 1), Some(&git), "right after it: {strip:?}");
+    assert!(!app.layout().tabs_in_pane(second).contains(&git));
+}
+
+#[test]
+fn test_beside_never_covers_an_agent_and_splits_instead() {
+    let (mut app, first, second) = two_panes();
+    app.config.open.git = Placement::Beside;
+    app.take_hook_state(second, AgentState::Working);
+
+    app.open_git_editor();
+
+    let git = app.layout().focused();
+    assert_eq!(app.layout().shown_tabs().len(), 3, "a pane of its own");
+    assert!(!app.layout().tabs_in_pane(second).contains(&git));
+    assert!(!app.layout().tabs_in_pane(first).contains(&git));
+    assert!(
+        app.layout().shown_tabs().contains(&second),
+        "the agent stays in sight"
+    );
+}
+
+#[test]
+fn test_beside_takes_the_pane_showing_the_same_tool_over_the_one_next_door() {
+    // a | b | c, with a Dir listing shown in c: from a, b is next door.
+    let mut app = App::new();
+    let a = app.layout().focused();
+    let c = app.alloc_tab_id();
+    app.layout_mut().split(Direction::Vertical, SPLIT_RATIO, c);
+    app.layout_mut().focus(a);
+    let b = app.alloc_tab_id();
+    app.layout_mut().split(Direction::Vertical, SPLIT_RATIO, b);
+    app.layout_mut().focus(c);
+    let listing = app.show_editor(
+        EditorKind::Dir,
+        Box::new(DirEditor::new(std::env::temp_dir())),
+    );
+    app.layout_mut().focus(a);
+    app.config.open.dir = Placement::Beside;
+
+    app.open_dir_editor_at(std::env::temp_dir().join("elsewhere"));
+
+    let opened = app.layout().focused();
+    assert_ne!(opened, listing, "a listing of its own");
+    assert!(
+        app.layout().tabs_in_pane(listing).contains(&opened),
+        "with the other listing"
+    );
+    assert!(!app.layout().tabs_in_pane(b).contains(&opened));
 }
 
 #[test]

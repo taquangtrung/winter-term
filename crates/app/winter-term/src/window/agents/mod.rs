@@ -468,8 +468,11 @@ impl App {
             return;
         }
         if agent.running {
+            let spot = self.spot_for(self.config.open.agents, None);
             self.new_mux_tab(&session);
-            self.name_agent_tab(&session, &agent.branch);
+            if let Some(tab) = self.name_agent_tab(&session, &agent.branch) {
+                self.settle_at(spot, tab);
+            }
             return;
         }
         let Some(kind) = self.agent_kind(&agent.kind) else {
@@ -496,6 +499,7 @@ impl App {
     fn start_agent(&mut self, start: Start, focused: TabId) {
         let session = record::session_name(&start.branch);
         let worktree = start.worktree.to_string_lossy();
+        let spot = self.spot_for(self.config.open.agents, None);
         self.spawn_mux_tab_at(
             &winter_mux::server::default_socket_path(),
             &session,
@@ -506,6 +510,7 @@ impl App {
         let Some(tab) = self.name_agent_tab(&session, &start.branch) else {
             return;
         };
+        self.settle_at(spot, tab);
         self.type_agent_line(tab, &start.line);
         keep_resume_line(&session, &start.resume);
         match start.how {

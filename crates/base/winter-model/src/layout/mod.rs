@@ -909,15 +909,25 @@ impl Layout {
         }
     }
 
-    /// Focus the pane beside the focused one in the same row: one whose height
-    /// overlaps it, to its right first, else to its left, the nearest of
-    /// either. Returns whether focus moved, which is false when nothing sits
-    /// beside it.
+    /// Focus the pane beside the focused one in the same row, as
+    /// [`Self::side_by_side`] finds it. Returns whether focus moved, which is
+    /// false when nothing sits beside it.
     pub fn focus_side_by_side(&mut self, viewport: Rect) -> bool {
+        match self.side_by_side(viewport) {
+            Some(id) => {
+                self.set_focus(id);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The shown tab of the pane beside the focused one in the same row: one
+    /// whose height overlaps it, to its right first, else to its left, the
+    /// nearest of either; `None` when nothing sits beside it.
+    pub fn side_by_side(&self, viewport: Rect) -> Option<TabId> {
         let rects = self.rects(viewport);
-        let Some(&(_, current)) = rects.iter().find(|(id, _)| *id == self.focused) else {
-            return false;
-        };
+        let &(_, current) = rects.iter().find(|(id, _)| *id == self.focused)?;
         let from = center_of(current);
         let in_row =
             |rect: &Rect| rect.y < current.y + current.height && current.y < rect.y + rect.height;
@@ -931,13 +941,7 @@ impl Layout {
                 })
                 .map(|(id, _)| *id)
         };
-        match nearest(FocusDir::Right).or_else(|| nearest(FocusDir::Left)) {
-            Some(id) => {
-                self.set_focus(id);
-                true
-            }
-            None => false,
-        }
+        nearest(FocusDir::Right).or_else(|| nearest(FocusDir::Left))
     }
 
     // --------------------------------------------------------------------

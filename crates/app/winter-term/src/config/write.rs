@@ -146,6 +146,7 @@ impl Config {
         out.push_str(&self.cursor_kdl());
         out.push_str(&self.status_bar_kdl());
         out.push_str(&self.notifications_kdl());
+        out.push_str(&self.open_kdl());
         out.push_str(&self.compile_kdl());
         out.push_str(&self.completion_kdl());
         out.push_str(&self.lsp_kdl());
@@ -198,6 +199,26 @@ impl Config {
             "notifications {{\n    toasts {}\n}}\n",
             kdl_bool(self.notifications.toasts)
         )
+    }
+
+    /// The `open` block, always emitted so every placement round-trips.
+    fn open_kdl(&self) -> String {
+        let open = &self.open;
+        let mut out = String::from("open {\n");
+        for (name, placement) in [
+            ("agents", open.agents),
+            ("commit-message", open.commit_message),
+            ("dir", open.dir),
+            ("git", open.git),
+            ("todo", open.todo),
+        ] {
+            out.push_str(&format!(
+                "    {name} {}\n",
+                kdl_string(placement.as_value())
+            ));
+        }
+        out.push_str("}\n");
+        out
     }
 
     /// The `completion` block, always emitted so every setting round-trips.

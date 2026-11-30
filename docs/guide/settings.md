@@ -57,6 +57,30 @@ The page is in Normal mode until `i`, `RET`, or `/`, so letters never type into 
 | `clipboard-read` | Let programs read the clipboard |
 | `option-as-alt` | On macOS, which Option key is Alt |
 
+## Where tools open
+
+A tool opens its tab in the pane you are in, right after the tab you are on. A few tools you often read beside your work can open in another pane instead: set them to `"beside"` in the `open` block.
+
+```kdl
+open {
+    git "beside"
+    commit-message "here"
+    dir "here"
+    agents "here"
+    todo "here"
+}
+```
+
+| Setting | What it places |
+|---|---|
+| `git` | Git's status and comparisons |
+| `commit-message` | The message `git commit` waits on, with what is staged |
+| `dir` | A directory listing |
+| `agents` | A new agent's terminal, from `Agent: New…` |
+| `todo` | The Todo page |
+
+Beside picks the pane already showing the same tool, else one showing a page or an editor. It never covers an agent or a program at work: with no free pane, it splits one off beside yours. Pages such as Settings and Keyboard Shortcuts always open here. Open Beside, `Markdown: Preview Beside`, and SyncTeX's other-pane key always open beside, choosing the pane the same way.
+
 ## Themes
 
 A theme is a KDL file under `themes/`, with an optional `base "dark"` or `base "light"` and a `colors` block over it. A `colors` block in `settings.kdl` works too. Recolor syntax by TextMate scope, such as `syntax { entity.name.function "#bf73df" }`; `Developer: Inspect Tokens and Scopes` shows the scopes under the cursor.

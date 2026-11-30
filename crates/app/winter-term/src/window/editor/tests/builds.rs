@@ -1,6 +1,6 @@
 //! The window's editor tests: builds, tasks, and SyncTeX.
 
-use winter_model::layout::{BottomPanelKind, Edge, Panel, PanelState, SidebarKind};
+use winter_model::layout::{BottomPanelKind, Edge, Panel, PanelState, Region, SidebarKind};
 
 use super::*;
 use crate::window::panels::views::outline::OutlineView;
