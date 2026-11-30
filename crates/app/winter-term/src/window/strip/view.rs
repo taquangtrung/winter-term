@@ -428,6 +428,7 @@ impl App {
         let named = match response {
             TabStripResponse::Activated(id)
             | TabStripResponse::Close(id)
+            | TabStripResponse::ContextMenu(id)
             | TabStripResponse::Moved(id) => pane.winter(id),
             _ => None,
         };
@@ -444,6 +445,12 @@ impl App {
             TabStripResponse::Close(_) => {
                 if let Some(tab) = named {
                     self.close_tab(tab);
+                }
+            }
+            TabStripResponse::ContextMenu(_) => {
+                if let Some(tab) = named {
+                    let (x, y) = self.input.pointer.cursor_pos;
+                    self.open_tab_menu(tab, x, y);
                 }
             }
             TabStripResponse::NewTab => {

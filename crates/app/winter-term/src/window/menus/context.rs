@@ -179,6 +179,45 @@ impl App {
             ],
             None => vec![self.terminal_context_actions()],
         };
+        self.show_context_menu(x, y, groups);
+    }
+
+    /// Open the menu of what can be done with tab `tab`, right-clicked in
+    /// its strip at `(x, y)`, as VS Code's tab menu does: close it, the
+    /// others, those to its left or right, or rename it. What would close
+    /// nothing is left out.
+    pub(in crate::window) fn open_tab_menu(&mut self, tab: TabId, x: f32, y: f32) {
+        let strip = self.layout().tabs_in_pane(tab);
+        let at = strip.iter().position(|other| *other == tab).unwrap_or(0);
+        let mut closing = vec![ContextAction::command("close_tab", "Close", tab)];
+        if strip.len() > 1 {
+            closing.push(ContextAction::command(
+                "close_other_tabs",
+                "Close Others",
+                tab,
+            ));
+        }
+        if at > 0 {
+            closing.push(ContextAction::command(
+                "close_tabs_to_left",
+                "Close to the Left",
+                tab,
+            ));
+        }
+        if at + 1 < strip.len() {
+            closing.push(ContextAction::command(
+                "close_tabs_to_right",
+                "Close to the Right",
+                tab,
+            ));
+        }
+        let naming = vec![ContextAction::command("rename_tab", "Rename", tab)];
+        self.show_context_menu(x, y, vec![closing, naming]);
+    }
+
+    /// Open a right-click menu of `groups` at `(x, y)`; with nothing in
+    /// them, close any menu instead.
+    fn show_context_menu(&mut self, x: f32, y: f32, groups: Vec<Vec<ContextAction>>) {
         let actions = in_groups(groups);
         // Nothing to offer gets no empty card.
         if actions.is_empty() {
@@ -499,6 +538,48 @@ mod tests {
             shape[shape.len() - 3..],
             ["Split Right", "Split Down", "Close Tab"]
         );
+    }
+
+    #[test]
+    fn test_a_tab_s_menu_closes_it_or_its_neighbours_as_far_as_there_are_any() {
+        let mut app = App::new();
+        let first = app.layout().focused();
+        let middle = app.alloc_tab_id();
+        app.layout_mut().add_tab(middle);
+        let last = app.alloc_tab_id();
+        app.layout_mut().add_tab(last);
+        app.open_tab_menu(first, 10.0, 10.0);
+        assert_eq!(
+            shape(&app),
+            ["Close", "Close Others", "Close to the Right", "-", "Rename"],
+            "nothing to its left"
+        );
+        app.open_tab_menu(middle, 10.0, 10.0);
+        assert_eq!(
+            shape(&app),
+            [
+                "Close",
+                "Close Others",
+                "Close to the Left",
+                "Close to the Right",
+                "-",
+                "Rename"
+            ]
+        );
+        let acts_on_it = app
+            .parts
+            .menus
+            .context_actions
+            .iter()
+            .all(|action| match action {
+                ContextAction::Command(command) => command.tab == middle,
+                _ => true,
+            });
+        assert!(acts_on_it, "on the tab clicked, not the one in front");
+        let mut alone = App::new();
+        let only = alone.layout().focused();
+        alone.open_tab_menu(only, 10.0, 10.0);
+        assert_eq!(shape(&alone), ["Close", "-", "Rename"]);
     }
 
     #[test]
