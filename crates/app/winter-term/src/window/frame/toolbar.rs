@@ -46,8 +46,9 @@ const ICON_GAP: f32 = 4.0;
 /// Icon side length as a share of the UI font's cell height.
 const ICON_HEIGHT_SHARE: f32 = 0.85;
 
-/// Horizontal gap between adjacent items, in logical pixels.
-const ITEM_GAP: f32 = 2.0;
+/// Horizontal gap between adjacent items, in logical pixels: room enough
+/// that two buttons' hover pills never touch.
+const ITEM_GAP: f32 = 8.0;
 
 /// Minimum room kept for left items before right items encroach, in logical
 /// pixels.

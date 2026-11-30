@@ -31,7 +31,7 @@ const SUMMARY_GAP_PX: f32 = 10.0;
 
 /// How much larger than the UI text a big header's title is set, wherever
 /// a header is drawn: over a pane's grid or on a misty page.
-pub const HEADER_TITLE_SCALE: f32 = 1.5;
+pub const HEADER_TITLE_SCALE: f32 = 2.0;
 
 /// The logical pixels between a big header's bar and its title.
 const TITLE_GAP_PX: f32 = 2.0;

@@ -87,6 +87,9 @@ const FOOTER_ITEMS: usize = 8;
 /// The keys that go back to today, and step back and on a span.
 const TODAY_KEY: &str = "t";
 const PREVIOUS_KEY: &str = "H";
+
+/// What stands between the header's steps and its spans.
+const GROUP_SEPARATOR: &str = "\u{2502}";
 const NEXT_KEY: &str = "L";
 
 const SPANS: [Span; 6] = [
@@ -684,9 +687,11 @@ impl View for CalendarView {
 
     fn header(&mut self) -> Option<ViewHeader> {
         let mut controls = vec![
-            HeaderItem::button("‹", "previous", format!("Previous Span ({PREVIOUS_KEY})")),
-            HeaderItem::button("›", "next", format!("Next Span ({NEXT_KEY})")),
+            HeaderItem::button("\u{2190}", "previous", format!("Previous Span ({PREVIOUS_KEY})")),
+            HeaderItem::button("\u{2192}", "next", format!("Next Span ({NEXT_KEY})")),
             HeaderItem::button("Today", "today", format!("Today ({TODAY_KEY})")),
+            // Steps through time, apart from the spans to show.
+            HeaderItem::label(GROUP_SEPARATOR, Tone::Dim),
         ];
         controls.extend(SPANS.map(|span| {
             let tooltip = format!("{} ({})", span.label(), span.key());
