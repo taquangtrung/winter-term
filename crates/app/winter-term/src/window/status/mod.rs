@@ -643,15 +643,15 @@ fn agents_segment(sources: &SegmentSources) -> Vec<StatusSegment> {
 }
 
 /// What the extension segment `id` was last told to show, if anything:
-/// after its icon, dimmed when stale, shortened as the extension said where
-/// the bar is short of room.
+/// after its icon, shortened as the extension said where the bar is short
+/// of room. A stale one is drawn as plainly as a fresh one: the bar dims no
+/// words, which would only make them hard to read.
 fn extension_segment(sources: &SegmentSources, id: &str) -> Vec<StatusSegment> {
     sources
         .extensions
         .get(id)
         .map(|status| {
-            let segment =
-                StatusSegment::new(segment_text(&widened(&status.text))).with_stale(status.stale);
+            let segment = StatusSegment::new(segment_text(&widened(&status.text)));
             let segment = with_icon(segment, sources.extension_icons.get(id).cloned());
             match &status.short {
                 Some(short) => segment.with_short(segment_text(&widened(short))),
@@ -1044,7 +1044,7 @@ mod tests {
             Some("42%"),
             "shortened as told"
         );
-        assert!(segment.is_stale(), "dimmed when out of date");
+        assert!(!segment.is_stale(), "never dimmed, out of date or not");
         assert!(segment.svg_icon().is_some(), "after its icon");
     }
 
