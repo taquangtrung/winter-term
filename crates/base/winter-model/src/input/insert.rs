@@ -303,8 +303,11 @@ pub(super) fn encode_xterm(key: &Key, modify_other_keys: Option<i64>) -> Vec<u8>
         }
     }
 
-    // Alt prefix: prepend ESC (never on bare Escape to avoid double-ESC).
-    if alt && !matches!(glyph, KeyCode::Escape | KeyCode::Char('\0')) {
+    // Alt prefix: prepend ESC (never on bare Escape to avoid double-ESC). Not on
+    // a key whose sequence already carries Alt in its modifier parameter
+    // either: `ESC ESC [1;3A` for Alt+Up reads as Escape and then the
+    // characters `[1;3A` to a program parsing it, where xterm sends `ESC [1;3A`.
+    if alt && !carries_modifier && !matches!(glyph, KeyCode::Escape | KeyCode::Char('\0')) {
         esc_prefix(bytes)
     } else {
         bytes
@@ -520,6 +523,35 @@ mod tests {
         assert_eq!(
             resolve_simple(Mode::Insert, &key(KeyCode::Up)),
             Action::SendBytes(vec![0x1b, b'[', b'A'])
+        );
+    }
+    #[test]
+    fn test_alt_on_a_parameter_key_is_its_modifier_not_an_esc_prefix() {
+        // Regression: Alt+Up went out as `ESC ESC [1;3A`, Alt in the parameter
+        // and an ESC prefix on top, which a program reads as Escape followed
+        // by the typed characters `[1;3A`. xterm sends `ESC [1;3A`.
+        let alt = |code| Key {
+            alt: true,
+            ..key(code)
+        };
+        for (code, bytes) in [
+            (KeyCode::Up, &b"\x1b[1;3A"[..]),
+            (KeyCode::Down, b"\x1b[1;3B"),
+            (KeyCode::Home, b"\x1b[1;3H"),
+            (KeyCode::PageUp, b"\x1b[5;3~"),
+            (KeyCode::F(1), b"\x1b[1;3P"),
+            (KeyCode::F(5), b"\x1b[15;3~"),
+        ] {
+            assert_eq!(
+                resolve_simple(Mode::Insert, &alt(code)),
+                Action::SendBytes(bytes.to_vec()),
+                "{code:?}"
+            );
+        }
+        // A key with no parameter slot still says Alt the legacy way.
+        assert_eq!(
+            resolve_simple(Mode::Insert, &alt(KeyCode::Char('b'))),
+            Action::SendBytes(b"\x1bb".to_vec())
         );
     }
     #[test]
