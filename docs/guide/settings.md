@@ -21,7 +21,7 @@ Both are [KDL](https://kdl.dev/). Anything you leave out keeps its default. Chan
 | `Tab` | Move between the sections and the settings |
 | `[` / `]` | Choose where changes go: your settings or the [workspace](workspaces.md#settings) |
 
-The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box, so letters never type into a setting by accident. While you filter, the sidebar lists only the sections with matches, each with how many; click one to jump to it. Each setting shows its description, or its note on the workspace, under its name. The page also edits each platform's shell, the status bar's segments, completion back-ends, language servers, and colors over the theme.
+The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box, so letters never type into a setting by accident. While you filter, the sidebar lists only the sections with matches, each with how many; click one to jump to it. Each setting shows its description, or its note on the workspace, under its name. The page also edits each platform's shell, which status bar segments are kept longest, completion back-ends, language servers, and colors over the theme.
 
 ## Common settings
 
@@ -54,7 +54,7 @@ The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box,
 | `editor-format-on-save` | Format files on save with the language server |
 | `prompt-edit-bindings` | `"emacs"` or `"none"` (see [Modes](modes.md)) |
 | `cursor { … }` | Blinking and the cursor's shape in each mode |
-| `status-bar { … }` | `show`, `show-mode`, `progress-details`, and which `segments` show |
+| `status-bar { … }` | `show`, `show-mode`, `progress-details`, and which segments are kept longest (`priority`) |
 | `clipboard-read` | Let programs read the clipboard |
 | `option-as-alt` | On macOS, which Option key is Alt |
 

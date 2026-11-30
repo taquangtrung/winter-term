@@ -111,8 +111,8 @@ struct SegmentSources<'a> {
     extension_icons: &'a HashMap<&'static str, Arc<[u8]>>,
     /// What each extension segment shows, by its full id.
     extensions: &'a HashMap<&'static str, Status>,
-    /// How the agents stand, when the agents segment is named.
-    agents: Option<AgentSummary>,
+    /// How the agents stand.
+    agents: AgentSummary,
 }
 
 /// How the agents in the window's terminals stand, for the agents segment:
@@ -277,13 +277,13 @@ impl App {
             StatusSegment::progress().with_details(self.config.status_bar.progress_details);
         line = line.with_after_primary(progress);
         let sources = SegmentSources {
-            agents: self.named_agent_summary(),
+            agents: self.agent_summary(),
             editor,
             extension_icons: self.host.extensions.segment_icons(),
             extensions: self.host.extensions.segments(),
         };
         let segments = segments_of(
-            &self.config.status_bar.segments,
+            &StatusSegmentKind::shown(),
             &self.config.status_bar.priority,
             &sources,
         );
@@ -382,17 +382,6 @@ impl App {
         }
     }
 
-    /// How the agents stand, when `settings.kdl` names the agents segment:
-    /// counted only then, as the bar is built every frame.
-    fn named_agent_summary(&self) -> Option<AgentSummary> {
-        let named = self
-            .config
-            .status_bar
-            .segments
-            .contains(&StatusSegmentKind::Agents);
-        named.then(|| self.agent_summary())
-    }
-
     /// How the agents in the window's terminals stand: each working or
     /// waiting, by the kind its programs say it is.
     pub(in crate::window) fn agent_summary(&self) -> AgentSummary {
@@ -432,13 +421,13 @@ impl App {
             status: slot.page.status(),
         });
         let sources = SegmentSources {
-            agents: self.named_agent_summary(),
+            agents: self.agent_summary(),
             editor,
             extension_icons: self.host.extensions.segment_icons(),
             extensions: self.host.extensions.segments(),
         };
         segments_of(
-            &self.config.status_bar.segments,
+            &StatusSegmentKind::shown(),
             &self.config.status_bar.priority,
             &sources,
         )
@@ -620,10 +609,8 @@ fn editor_segments(sources: &SegmentSources) -> Vec<StatusSegment> {
 /// agent's, for a kind with none bundled) then how many of it work and
 /// wait; nothing while no agent runs.
 fn agents_segment(sources: &SegmentSources) -> Vec<StatusSegment> {
-    let Some(summary) = &sources.agents else {
-        return Vec::new();
-    };
-    summary
+    sources
+        .agents
         .kinds()
         .into_iter()
         .map(|(kind, counts)| {
@@ -810,8 +797,8 @@ mod tests {
             Some(StatusSegmentKind::Agents)
         );
         assert!(
-            !StatusSegmentKind::ALL.contains(&StatusSegmentKind::Agents),
-            "only when named"
+            StatusSegmentKind::shown().contains(&StatusSegmentKind::Agents),
+            "always shown"
         );
     }
 
@@ -966,7 +953,7 @@ mod tests {
         let extensions = HashMap::from([("probe.said", Status::new("said"))]);
         let icons = HashMap::new();
         let sources = SegmentSources {
-            agents: None,
+            agents: AgentSummary::default(),
             editor: Some(FocusedEditor {
                 status: EditorStatus {
                     mode: None,
@@ -1027,7 +1014,7 @@ mod tests {
         let icon: Arc<[u8]> = Arc::from(&b"<svg/>"[..]);
         let icons = HashMap::from([("probe.quiet", icon)]);
         let sources = SegmentSources {
-            agents: None,
+            agents: AgentSummary::default(),
             editor: None,
             extension_icons: &icons,
             extensions: &extensions,

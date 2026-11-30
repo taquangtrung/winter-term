@@ -34,7 +34,6 @@ const COLOR_KEY: &str = "colors.";
 const SHELL_WINDOWS: &str = "shell_windows";
 const SHELL_LINUX: &str = "shell_linux";
 const SHELL_MACOS: &str = "shell_macos";
-const SEGMENTS: &str = "status.segments";
 const PRIORITY: &str = "status.priority";
 const AUTO_START: &str = "lsp.auto_start";
 const NEW_SERVER: &str = "lsp.new_server";
@@ -93,7 +92,6 @@ impl App {
             SHELL_WINDOWS => self.config.shell_windows = text,
             SHELL_LINUX => self.config.shell_linux = text,
             SHELL_MACOS => self.config.shell_macos = text,
-            SEGMENTS => self.config.status_bar.segments = status_segments_named(names()),
             PRIORITY => self.config.status_bar.priority = status_segments_named(names()),
             AUTO_START => self.config.lsp.auto_start = names(),
             NEW_SERVER => {
@@ -197,9 +195,9 @@ impl App {
         ]
     }
 
-    /// The status bar's segments, and the order they hold on in.
+    /// The order the status bar's segments hold on in.
     fn status_fields(&self) -> Vec<SettingsField> {
-        let choices: Vec<String> = StatusSegmentKind::defaults()
+        let choices: Vec<String> = StatusSegmentKind::shown()
             .iter()
             .map(|kind| kind.name().to_string())
             .collect();
@@ -208,9 +206,6 @@ impl App {
         };
         let bar = &self.config.status_bar;
         vec![
-            SettingsField::names(SEGMENTS, "Segments", &named(&bar.segments), choices.clone())
-                .in_section(STATUS_SECTION)
-                .with_note("The right side's segments, in order from the left"),
             SettingsField::names(PRIORITY, "Kept longest", &named(&bar.priority), choices)
                 .in_section(STATUS_SECTION)
                 .with_note("When the bar is short of room, the first is kept longest"),
@@ -437,8 +432,8 @@ mod tests {
             !app.config.completion.backends.contains_key("rust"),
             "back to its own"
         );
-        assert!(app.apply_setting("status.segments", "tool nonsense"));
-        assert_eq!(app.config.status_bar.segments, [StatusSegmentKind::Editor]);
+        assert!(app.apply_setting("status.priority", "tool nonsense"));
+        assert_eq!(app.config.status_bar.priority, [StatusSegmentKind::Editor]);
         assert!(app.apply_setting("lsp.new_server", "elixir-ls elixir"));
         let fields = app.build_settings_page().fields;
         assert!(

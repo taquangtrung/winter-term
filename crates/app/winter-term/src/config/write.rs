@@ -283,11 +283,6 @@ impl Config {
             "    progress-details {}\n",
             kdl_bool(sb.progress_details)
         ));
-        out.push_str("    segments");
-        for segment in &sb.segments {
-            out.push_str(&format!(" {}", kdl_string(segment.name())));
-        }
-        out.push('\n');
         // Left out when unset, since a bare `priority` would read as an
         // empty list, which is the same as none.
         if !sb.priority.is_empty() {

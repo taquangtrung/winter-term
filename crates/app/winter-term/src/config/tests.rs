@@ -795,7 +795,6 @@ fn test_status_bar_priority_is_read_and_written_back() {
     let (config, warning) = Config::parse_checked(
         r#"
 status-bar {
-segments "tool" "probe.said"
 priority "probe.said" "tool"
 }
 "#,
@@ -814,63 +813,22 @@ priority "probe.said" "tool"
 }
 
 #[test]
-fn test_status_bar_segments_are_picked_and_ordered_by_name() {
+fn test_a_retired_segments_line_is_read_and_ignored() {
     let (config, refused) = Config::parse_checked(
         r#"
 status-bar {
-segments "tool" "probe.quiet" "nope" "probe.said"
+segments "tool" "nope"
+show-mode #false
 }
 "#,
     );
-    // Refusing the file over one unknown name left every later edit to it
-    // unapplied on a hot reload.
     assert_eq!(refused, None, "the file applies");
-    let warning = config.settings_warning.clone();
-    assert_eq!(
-        config.status_bar.segments,
-        [
-            StatusSegmentKind::Editor,
-            StatusSegmentKind::Extension("probe.quiet"),
-            StatusSegmentKind::Extension("probe.said"),
-        ]
-    );
+    assert_eq!(config.settings_warning, None, "nothing to warn of");
     assert!(
-        warning.is_some_and(|w| w.contains("nope")),
-        "an unknown name is said, not silently dropped"
+        !config.status_bar.show_mode,
+        "the rest of the block is read"
     );
-
-    let one = Config::parse("status-bar {\n    segments \"probe.said\"\n}\n");
-    assert_eq!(
-        one.status_bar.segments,
-        [StatusSegmentKind::Extension("probe.said")]
-    );
-
-    let none = Config::parse("status-bar {\n    segments\n}\n");
-    assert!(
-        none.status_bar.segments.is_empty(),
-        "an empty list hides all"
-    );
-
-    let unset = Config::parse("status-bar {\n    show #true\n}\n");
-    assert_eq!(unset.status_bar.segments, StatusSegmentKind::defaults());
-}
-
-#[test]
-fn test_status_bar_segments_round_trip_through_settings_kdl() {
-    for segments in [
-        vec![
-            StatusSegmentKind::Extension("probe.said"),
-            StatusSegmentKind::Editor,
-        ],
-        Vec::new(),
-    ] {
-        let mut config = Config::default();
-        config.status_bar.segments = segments.clone();
-        assert_eq!(
-            Config::parse(&config.to_kdl()).status_bar.segments,
-            segments
-        );
-    }
+    assert!(!config.to_kdl().contains("segments"), "not written back");
 }
 
 #[test]

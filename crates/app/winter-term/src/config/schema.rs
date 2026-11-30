@@ -95,10 +95,10 @@ pub(super) struct KdlCursor {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub(super) struct KdlStatusBar {
-    /// Read as a list whenever the node is there, so a bare `segments` is
-    /// an empty list (show none) rather than an absent one (the default).
-    #[serde(default, deserialize_with = "present_list")]
-    pub(crate) segments: Option<Vec<String>>,
+    /// Retired: the bar shows every segment a feature or an extension has.
+    /// Read and ignored.
+    #[serde(default, rename = "segments")]
+    _segments: de::IgnoredAny,
     /// The segments in the order they hold on when the bar is short of
     /// room, the last to go first.
     #[serde(default, deserialize_with = "present_list")]
@@ -107,7 +107,7 @@ pub(super) struct KdlStatusBar {
     pub(crate) show: Option<bool>,
     pub(crate) show_mode: Option<bool>,
 }
-/// Reads [`KdlStatusBar::segments`] and [`KdlConfig::todo_keywords`]: see
+/// Reads [`KdlStatusBar::priority`] and [`KdlConfig::todo_keywords`]: see
 /// [`present_list`].
 struct PresentList;
 #[derive(serde::Deserialize)]

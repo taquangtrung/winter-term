@@ -255,16 +255,19 @@ status-bar {
     // Default: shown (#true).
     progress-details #true
 
-    // What the right side shows, in order from the left; the first ones are
-    // dropped when short of room. Leave a name out to hide it, or write a bare
-    // `segments` to show none. The bell always stays at the right edge.
-    //   tool              where the focused editor's keys stand (12:5, 340 lines),
-    //                     then its icon
+    // The right side shows every segment Winter and its extensions have, in
+    // this order, each only while it has something to say; the bell stays at
+    // the right edge:
     //   <extension>.<name> what an extension's segment shows, such as the AI
     //                     quotas the bundled extensions show: antigravity.quota,
     //                     claude.quota, zai.quota
-    // Default: every extension's segment, then "tool".
-    // segments "antigravity.quota" "claude.quota" "zai.quota" "tool"
+    //   agents            how many agents work and wait for you, while one runs
+    //   tool              where the focused editor's keys stand (12:5, 340 lines),
+    //                     then its icon
+    // When the bar is short of room, the first ones are dropped. List
+    // segments here to keep them longest, the first listed last to go.
+    // Default: none listed.
+    // priority "tool" "agents"
 }
 
 notifications {

@@ -168,8 +168,6 @@ pub struct StatusBarConfig {
     /// Whether a running task's progress goes on to its step, what the
     /// program last said.
     pub progress_details: bool,
-    /// The right side's segments, in order from the left.
-    pub segments: Vec<StatusSegmentKind>,
     /// Whether the current mode is named in the bar.
     pub show_mode: bool,
 }
@@ -180,32 +178,27 @@ impl Default for StatusBarConfig {
     }
 }
 
-/// A segment the status bar's right side can show, named in
-/// `status-bar { segments ... }`.
+/// A segment the status bar's right side shows, named in
+/// `status-bar { priority ... }`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StatusSegmentKind {
     /// What the editor that has the keyboard says about where its keys stand
     /// (`12:5`, `340 lines`), then its icon.
     Editor,
     /// How many agents work and how many wait for you, by kind on hover;
-    /// shown only when named, and only while an agent runs.
+    /// shown only while an agent runs.
     Agents,
     /// What an extension's segment, by its full id, was last told to show.
     Extension(&'static str),
 }
 
 impl StatusSegmentKind {
-    /// Every built-in segment, in the order the right side shows them when
-    /// `settings.kdl` names none.
-    pub const ALL: [Self; 1] = [Self::Editor];
+    /// Every built-in segment, in the order the right side shows them.
+    pub const ALL: [Self; 2] = [Self::Agents, Self::Editor];
 
-    /// Every built-in segment `settings.kdl` may name: those shown by
-    /// default, and those shown only when named.
-    pub const NAMED: [Self; 2] = [Self::Editor, Self::Agents];
-
-    /// Every segment, in the order the right side shows them when
-    /// `settings.kdl` names none: the extensions', then the built-in ones.
-    pub fn defaults() -> Vec<Self> {
+    /// Every segment, in the order the right side shows them: the
+    /// extensions', then the built-in ones.
+    pub fn shown() -> Vec<Self> {
         crate::extensions::registry()
             .segments()
             .iter()
@@ -944,7 +937,6 @@ impl Config {
                 enabled: false,
                 priority: Vec::new(),
                 progress_details: false,
-                segments: StatusSegmentKind::defaults(),
                 show_mode: false,
             },
             terminal_sticky_command: false,

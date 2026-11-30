@@ -74,13 +74,13 @@ The status bar runs along the bottom of the window:
 
 - At its left: where the focused terminal's commands run (this machine, an SSH host, or a container), and the mode.
 - In the middle: what the focused tab reports, and short messages such as `pushed`. Long work running, such as a `git push`, follows it: what runs, how far it has come, how many more tasks run, then what the program last said (`git push origin main 50% · Writing objects: 50% (1/2)`). Click it, or run `Tasks: Show Running`, to see every task as a card.
-- At its right: where the cursor is (`12:5  340 lines`, `page 3 / 18`), what extensions show (such as AI quotas), and the notification bell.
+- At its right: where the cursor is (`12:5  340 lines`, `page 3 / 18`), what extensions show (such as AI quotas), the agents at work, and the notification bell.
 
-`status-bar { show #false }` hides it, `status-bar { show-mode #false }` hides the mode, and `status-bar { progress-details #false }` leaves out what a running program last said; rest the pointer on the progress to read it.
+`status-bar { show #false }` hides it, `status-bar { show-mode #false }` hides the mode, and `status-bar { progress-details #false }` leaves out what a running program last said; rest the pointer on the progress to read it. The right side shows every segment that has something to say; when the bar is short of room, the leftmost go first, and `status-bar { priority "tool" "agents" }` names the ones to keep longest.
 
-The AI quotas come from extensions Winter ships: Claude Code, Antigravity, and Z.ai usage, each read the way its own tools read it. Click one to refresh it. Z.ai needs a key: `Z.ai: Set API Key` stores it in the system's secret store. A provider that cannot be reached is hidden. In `status-bar { segments … }` they are `claude.quota`, `antigravity.quota`, and `zai.quota`.
+The AI quotas come from extensions Winter ships: Claude Code, Antigravity, and Z.ai usage, each read the way its own tools read it. Click one to refresh it. Z.ai needs a key: `Z.ai: Set API Key` stores it in the system's secret store. A provider that cannot be reached is hidden.
 
-Name `agents` among the segments for a summary of the agents in your terminals: each kind of agent by its icon, with how many work and how many wait for you (`2 working, 1 waiting`); pointing at it names them. It shows only while an agent runs; click it to open [Sidebar: Sessions](agents.md#the-sessions-sidebar).
+The `agents` segment sums up the agents in your terminals: each kind of agent by its icon, with how many work and how many wait for you (`2 working, 1 waiting`); pointing at it names them. It shows only while an agent runs; click it to open [Sidebar: Sessions](agents.md#the-sessions-sidebar).
 
 ## Notifications
 

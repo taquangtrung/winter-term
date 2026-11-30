@@ -197,7 +197,6 @@ fn read_settings(
                 progress_details: sb
                     .progress_details
                     .unwrap_or(base.status_bar.progress_details),
-                segments: segments_named(sb.segments, &base.status_bar.segments),
                 show_mode: sb.show_mode.unwrap_or(base.status_bar.show_mode),
             }
         }
@@ -530,9 +529,8 @@ pub(super) fn status_segments_from_names(
 /// segment, which would otherwise show nothing without a word.
 pub(super) fn unknown_segment_warning(names: &[String]) -> Option<String> {
     let first = names.first()?;
-    let known: Vec<&str> = StatusSegmentKind::defaults()
+    let known: Vec<&str> = StatusSegmentKind::shown()
         .into_iter()
-        .chain([StatusSegmentKind::Agents])
         .map(StatusSegmentKind::name)
         .collect();
     Some(format!(

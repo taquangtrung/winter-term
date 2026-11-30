@@ -33,7 +33,6 @@ use winter_ext_api::{
 };
 use winter_field::Field;
 
-use crate::config::StatusSegmentKind;
 use crate::editors::extension::ExtensionEditor;
 use crate::extensions::{http, secret};
 use crate::icons;
@@ -388,10 +387,10 @@ impl App {
     fn is_extension_shown(&self, extension: &str) -> bool {
         let registry = crate::extensions::registry();
         let segment = self.status_bar_visible()
-            && self.config.status_bar.segments.iter().any(|kind| {
-                matches!(kind, StatusSegmentKind::Extension(id)
-                    if registry.find_segment(id).is_some_and(|s| s.extension == extension))
-            });
+            && registry
+                .segments()
+                .iter()
+                .any(|segment| segment.extension == extension);
         segment
             || self.tabs.shown.values().any(|tab| {
                 self.open_tabs.page(tab).is_some_and(|slot| {
@@ -1061,14 +1060,13 @@ mod tests {
         let mut app = App::new();
         let focused = app.layout().focused();
         assert!(
-            StatusSegmentKind::defaults().contains(&StatusSegmentKind::Extension("probe.said")),
-            "shown unless settings say otherwise"
+            StatusSegmentKind::shown().contains(&StatusSegmentKind::Extension("probe.said")),
+            "always shown"
         );
         assert_eq!(
             StatusSegmentKind::from_name("probe.said"),
             Some(StatusSegmentKind::Extension("probe.said"))
         );
-        app.config.status_bar.segments = vec![StatusSegmentKind::Extension("probe.said")];
         app.run_command("probe.show", focused);
         let shown = app.host.extensions.segments.get("probe.said");
         assert_eq!(shown.map(|status| status.text.as_str()), Some(SHOWN));
@@ -1091,12 +1089,10 @@ mod tests {
         assert!(heard().contains(&Event::Clicked("said".to_string())));
     }
 
-    /// Show the probe's `said` segment on the status bar, or none of its.
+    /// Show the status bar, and with it the probe's `said` segment, or hide
+    /// it.
     fn show_probe(app: &mut App, shown: bool) {
-        app.config.status_bar.segments = match shown {
-            true => vec![StatusSegmentKind::Extension("probe.said")],
-            false => Vec::new(),
-        };
+        app.config.status_bar.enabled = shown;
     }
 
     #[test]
