@@ -8,8 +8,9 @@
 //! setting by typing into the filter, `[` and `]` choose where edits go in
 //! a window with a workspace (`settings.kdl` or the workspace), and `i` or
 //! `RET` enter Insert mode, where every key goes to the focused control
-//! (typing into a text row) until `Esc`. `TAB`, `SPC`, and the arrows reach
-//! the controls in either mode.
+//! (typing into a text row) until `Esc`. `Down` and `Up` move as `j` and
+//! `k` do in Normal mode, and reach the control in Insert; `TAB`, `SPC`,
+//! `Left`, and `Right` reach the controls in either mode.
 //!
 //! The page keeps nothing of its own: each change is asked of the window
 //! ([`EditorRequest::Setting`]), which puts it in force, keeps it, and hands
@@ -60,13 +61,13 @@ const KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::Next,
             id: "next_control",
-            keys: &["j"],
+            keys: &["j", "<down>"],
             label: "Next Control",
         },
         Binding {
             action: Act::Previous,
             id: "previous_control",
-            keys: &["k"],
+            keys: &["k", "<up>"],
             label: "Previous Control",
         },
         Binding {
@@ -166,6 +167,9 @@ pub struct SettingsEditor {
     /// Whether keys go to the focused control (Insert) or move about it
     /// (Normal).
     mode: EditMode,
+    /// Whether a pointer press may have moved the focus since the last
+    /// frame: the next one says which mode it lands in.
+    pressed: bool,
     /// The page's tree and what it is built from.
     view: PageView<SettingsState>,
 }
@@ -208,6 +212,7 @@ impl SettingsEditor {
         state.take_fields(fields);
         Self {
             mode: EditMode::Normal,
+            pressed: false,
             view: PageView::with_keys(state),
         }
     }
@@ -248,7 +253,24 @@ impl SettingsEditor {
         if self.mode != EditMode::Insert && typing {
             return true;
         }
+        if let Input::PointerButton(button) = input
+            && button.pressed
+        {
+            self.pressed = true;
+        }
         self.view.view_input(input, cx)
+    }
+
+    /// The mode a pointer press lands in, once the frame after it shows
+    /// what took the keyboard: Insert in a text field, as clicking into
+    /// one is to type, else Normal.
+    fn settle_after_press(&mut self) {
+        if std::mem::take(&mut self.pressed) {
+            self.mode = match self.view.typing() {
+                true => EditMode::Insert,
+                false => EditMode::Normal,
+            };
+        }
     }
 
     /// Do what `act` asks, `input` being the key that asked it.
@@ -288,6 +310,7 @@ impl SettingsEditor {
             self.view.state_mut().strings = theme.strings.clone();
         }
         self.view.draw_view(frame, area, theme);
+        self.settle_after_press();
     }
 }
 
@@ -590,6 +613,77 @@ mod tests {
         );
         press(&mut editor, &[KeyCode::Esc]);
         assert_eq!(editor.mode, EditMode::Normal);
+    }
+
+    #[test]
+    fn test_down_and_up_move_between_settings_as_j_and_k_do() {
+        let mut editor = page();
+        editor.view.focus("ligatures");
+        press(
+            &mut editor,
+            &[KeyCode::Down, KeyCode::Up, KeyCode::Char(' ')],
+        );
+        assert_eq!(
+            editor.take_requests(),
+            [EditorRequest::Setting(SettingEdit {
+                key: "ligatures".to_string(),
+                scope: Scope::User,
+                value: "true".to_string(),
+            })],
+            "down and back up to where it was"
+        );
+        press(&mut editor, &[KeyCode::Down, KeyCode::Char(' ')]);
+        let moved = editor.take_requests();
+        assert!(
+            !moved.iter().any(|request| matches!(
+                request,
+                EditorRequest::Setting(edit) if edit.key == "ligatures"
+            )),
+            "down left it: {moved:?}"
+        );
+    }
+
+    #[test]
+    fn test_the_filter_leaves_the_window_s_tab_keys_to_the_window() {
+        let mut editor = page();
+        press(&mut editor, &[KeyCode::Char('/')]);
+        press(&mut editor, &typing("tab"));
+        let mut window = TestWindow::new(1200, 800);
+        for c in ['[', ']'] {
+            let key = Input::Key(Key::new(KeyCode::Char(c), Mods::CTRL));
+            assert!(
+                !editor.handle(&key, &mut window.cx()),
+                "C-{c} is the window's"
+            );
+            assert_eq!(editor.mode, EditMode::Insert, "C-{c} stays in the filter");
+        }
+        assert_eq!(editor.view.state().filter, "tab", "and types nothing");
+    }
+
+    #[test]
+    fn test_a_click_into_a_text_field_types_and_a_click_elsewhere_does_not() {
+        use crate::editors::view_tests::{click, drawn, middle_of};
+        let mut editor = page();
+        let mut window = TestWindow::new(1200, 800);
+        let frame = drawn(&mut editor, &window);
+        let tree = misty::testing::access_tree(&frame, "page");
+        let bounds = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == misty::accesskit::Role::TextInput)
+            .and_then(|(_, node)| node.bounds())
+            .expect("the filter is drawn");
+        let filter = misty::Point::new(
+            ((bounds.x0 + bounds.x1) / 2.0) as f32,
+            ((bounds.y0 + bounds.y1) / 2.0) as f32,
+        );
+        let switch = middle_of(&frame, "Ligatures");
+        click(&mut editor, &mut window, filter);
+        drawn(&mut editor, &window);
+        assert_eq!(editor.mode, EditMode::Insert, "clicked into the filter");
+        click(&mut editor, &mut window, switch);
+        drawn(&mut editor, &window);
+        assert_eq!(editor.mode, EditMode::Normal, "clicked a switch");
     }
 
     #[test]

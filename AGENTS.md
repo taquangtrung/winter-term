@@ -78,6 +78,7 @@ A key runs its command only where that command works. Built-in keys live in `cra
   - `y` / `Y` copies: the short form, then the long one.
   - `]` / `[` steps to the next or previous thing of a kind (an entry, a card); `n` / `N` repeats a search.
   - `M-S-r` (and `C-r`) reads again what the tab shows.
+  - `j` / `k` step to the next or previous row or control, and `Down` / `Up` always do the same: a table binding one binds the other (`test_every_vim_step_is_also_bound_to_its_arrow`).
   - In a menu, its own letter again runs its default, as `Z z` stashes everything, and `l` lists.
 - **Test it.** A conditional binding has a test that its key runs the command in its context and nothing outside it, as `when.rs` does for `F6`.
 

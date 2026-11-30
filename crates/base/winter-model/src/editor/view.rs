@@ -126,6 +126,12 @@ impl<S: HostedView> PageView<S> {
         self.host.focus(name);
     }
 
+    /// Whether the focused control took text in the last frame drawn: a
+    /// text field, its caret drawn.
+    pub fn typing(&self) -> bool {
+        self.host.ime_area().is_some()
+    }
+
     /// Move the keyboard `delta` controls on (back for a negative
     /// `delta`), as Tab and Shift+Tab do, for the page's own motions.
     pub fn move_focus(&mut self, delta: isize) {

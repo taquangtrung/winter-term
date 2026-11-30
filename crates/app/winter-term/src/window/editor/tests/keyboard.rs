@@ -313,3 +313,34 @@ fn test_ctrl_backspace_deletes_a_word_in_insert_mode_through_the_window() {
     assert_eq!(text.as_deref(), Some("one two "), "the word before went");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_the_settings_filter_leaves_the_tab_keys_to_the_window() {
+    use crate::editors::settings::SettingsEditor;
+    use misty::testing::TestWindow;
+    use misty::{Input, Key as MistyKey, KeyCode as MistyCode, Mods};
+    let mut app = App::new();
+    let terminal = app.layout().focused();
+    app.open_settings();
+    let settings = app.layout().focused();
+    assert_ne!(settings, terminal);
+    let mut window = TestWindow::new(1200, 800);
+    let slot = app.open_tabs.page_mut(&settings).expect("the page");
+    slot.page.with_kind_mut(|page: &mut SettingsEditor| {
+        let slash = Input::Key(MistyKey::new(MistyCode::Char('/'), Mods::NONE));
+        page.handle(&slash, &mut window.cx());
+    });
+    assert_eq!(
+        app.open_tabs.page(&settings).map(|slot| slot.page.status().mode),
+        Some(Some(winter_model::modal::EditMode::Insert)),
+        "typing into the filter"
+    );
+    let ctrl = |c| Key {
+        ctrl: true,
+        ..press(KeyCode::Char(c))
+    };
+    app.route_key(true, ctrl('['));
+    assert_eq!(app.layout().focused(), terminal, "C-[ to the tab before");
+    app.route_key(true, ctrl(']'));
+    assert_eq!(app.layout().focused(), settings, "C-] back");
+}

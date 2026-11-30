@@ -9,11 +9,11 @@ Both are [KDL](https://kdl.dev/). Anything you leave out keeps its default. Chan
 
 ## The Settings page
 
-`C-,` (or `Preferences: Settings`) opens every setting as a page, which writes the same file. Each change applies at once.
+`C-,` or `C-M-,` (or `Preferences: Settings`) opens every setting as a page, which writes the same file. Each change applies at once.
 
 | Key | Action |
 |---|---|
-| `j` / `k` | Next, previous control |
+| `j` / `k` or `Down` / `Up` | Next, previous control |
 | `h` / `l` | Change the setting |
 | `SPC` | Turn a switch on or off |
 | `i` or `RET` | Type into the control, until `Esc` |
@@ -21,7 +21,7 @@ Both are [KDL](https://kdl.dev/). Anything you leave out keeps its default. Chan
 | `Tab` | Move between the sections and the settings |
 | `[` / `]` | Choose where changes go: your settings or the [workspace](workspaces.md#settings) |
 
-The page is in Normal mode until `i`, `RET`, or `/`, so letters never type into a setting by accident. Each setting shows its description, or its note on the workspace, under its name. The page also edits each platform's shell, the status bar's segments, completion back-ends, language servers, and colors over the theme.
+The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box, so letters never type into a setting by accident. While you filter, the sidebar lists only the sections with matches, each with how many; click one to jump to it. Each setting shows its description, or its note on the workspace, under its name. The page also edits each platform's shell, the status bar's segments, completion back-ends, language servers, and colors over the theme.
 
 ## Common settings
 

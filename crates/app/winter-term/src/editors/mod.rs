@@ -337,6 +337,30 @@ mod tests {
     }
 
     #[test]
+    fn test_every_vim_step_is_also_bound_to_its_arrow() {
+        // `j` and `k` step through rows on every page; a page that binds
+        // them binds the arrows too, as desktop keys go, so they never do
+        // nothing on one page alone.
+        let pairs = [("j", "<down>"), ("k", "<up>")];
+        let mut missing = Vec::new();
+        for table in key_tables() {
+            for entry in table.listed() {
+                for (vim, arrow) in pairs {
+                    let has = |key: &str| entry.defaults.iter().any(|bound| bound == key);
+                    if has(vim) && !has(arrow) {
+                        missing.push(format!(
+                            "{}.{} ({vim} without {arrow})",
+                            table.block(),
+                            entry.id
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(missing.is_empty(), "steps without arrows: {missing:?}");
+    }
+
+    #[test]
     fn test_every_id_is_a_name_one_types_in_keybindings_kdl() {
         for table in key_tables() {
             for entry in table.listed() {
