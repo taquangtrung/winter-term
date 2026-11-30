@@ -1,0 +1,160 @@
+# Built-in extensions design
+
+This document is the design for letting people turn off the parts of Winter they do not use. Winter's core tools stay as they are, always on. The tools some people never need move out of Winter's core into **built-in extensions**: crates compiled into Winter that join it only through an extension registry, so turning one off takes all of it away. A sidebar view, `Sidebar: Extensions`, turns extensions on and off, as VS Code's Extensions view does. Nothing in it is built yet; it starts from an audit of how each tool joins Winter today, at the end of this document.
+
+## Problem
+
+Winter has no way to say "I do not use this". Today:
+
+- A tool (the monitors, PDF, Compile, Hex) is always there: its commands in the command picker, its keys, its views, its tabs.
+- An extension Winter ships (Agenda, Copilot, Docker, the three AI quotas) is always on. Only Copilot reads an `enable` setting, and turning it off stops its suggestions while its commands stay listed.
+- An installed extension can be removed, but not paused.
+- The status bar used to let the user hide segments by name, which hid the agents segment by mistake; that setting is gone, and hiding something now means turning off what shows it.
+
+## Principles
+
+- **The core is whole.** The tools Winter is built around are always on, and nothing in them asks whether something is turned off.
+- **The boundary is the switch.** An extension joins Winter only by registering, so one that is off is never registered: none of its commands, keys, views, tabs, segments, or work exist. There is no list of places to check, so there is no place to forget.
+- **Live.** Turning an extension off or on takes effect at once, without a restart.
+- **Off is the exception.** Every extension starts on; the settings keep only what the user turned off, so a new one shows up on its own.
+- **Free when off.** An extension that is off is never built, watched, or ticked, as the [passive and lazy](../../AGENTS.md#passive-and-lazy) rules ask.
+
+## Approach
+
+There are two kinds of extension, behind one switch:
+
+- **Extensions** on the public API, `winter-ext-api`: installed `.wasm` files and the ones Winter ships the same way (Agenda, Copilot, Docker, the quotas). The API is versioned and its promises kept, so it grows slowly and only by what any extension may rely on.
+- **Built-in extensions** on an internal interface: Winter's own optional tools, compiled into Winter as crates. They draw native pages and views on `winter-model`'s `Page` and `Editor`, as the core tools do, so moving a tool costs it nothing in speed or look. The interface makes no promise to anyone outside Winter and changes when Winter does.
+
+Both register through one registry, which keeps the **off list**. The registry asks an extension to register only when it is on; turning it off unregisters all of it and drops its instance.
+
+```text
+settings.kdl  extensions { off "monitor" "docker" }
+     │
+     ▼
+extension registry: registers only what is on
+     │
+     ├──▶ extensions on winter-ext-api: commands, segments, completion, tabs
+     │
+     └──▶ built-in extensions: the same, plus native pages, panel views,
+          and the file types they open
+     │
+     ▼
+the core lists what is registered, as it lists extensions today
+```
+
+## Core and optional
+
+The core stays as it is: the terminal, the text editor with Diff and LSP, Dir, Git, Agents, the launcher, Settings, Keyboard Shortcuts, Notifications, saved lists, and the Files, Git, Outline, and Sessions views. These are what Winter is, and they lean on each other: every path to a directory opens Dir, Agents reviews and merges through Git, and the Sessions view and the agents segment show Agents.
+
+These move to built-in extensions:
+
+| Extension | What it takes with it | What the interface needs for it |
+| --- | --- | --- |
+| `monitor` | Process, System, Ports, and Startup, their commands and keys | Native tabs, their key tables, timers while shown; already its own crate (`winter-monitor`) |
+| `pdf` | The PDF viewer and SyncTeX | Claiming a file type, so a `.pdf` opens in it; a way for the text editor to ask for SyncTeX when it is on |
+| `compile` | Compile, the Output and Problems views, build and LaTeX commands | Bottom panel views; opening a PDF beside the source through `pdf` when it is on |
+| `hex` | The hex editor | Claiming files by `Open With` |
+| `image` | The image viewer | Claiming image file types |
+| `todo` | The Todo view and its tab | A sidebar view |
+
+Not moving, for now: the Docker, SSH, and root file browsers, which share too much with Dir to stand apart, and Preview, which the text editor drives for Markdown. Each can move later the same way.
+
+## The built-in interface
+
+A built-in extension is a crate with one function, `register`, handed a registrar. Through it, it adds:
+
+- **Commands**, with ids under its name (`monitor.process`), titles, and default keys in its own `keybindings.kdl` fragment, merged into the built-in keymap while it is on.
+- **Tab kinds**, each a `winter_model::Page` or `Editor` it builds, with its key tables for the Keyboard Shortcuts page.
+- **Panel views**, sidebar or bottom, each a misty view, as the core's views are.
+- **File claims**: the file types or names it opens, and whether it is offered in `Open With`.
+- **Status bar segments**, as the public API's.
+- **Settings**, in its own `settings.kdl` block, as an extension's are.
+
+The core never names a built-in extension's types. It holds one list of crates to call `register` on, and everything else it learns from the registry, as it learns of extensions today. This is the rule that makes the switch whole, kept as `misty` and Cherry keep apart: a built-in extension's crate depends on the core's model crates, and the core depends on it only to call `register`.
+
+Where a core tool used one of these directly (the text editor asking for SyncTeX, Dir opening a PDF), it asks the registry for whatever is registered for the job, and does without when nothing is: a PDF then opens in the system's viewer, and SyncTeX's command is absent.
+
+## Settings
+
+The off list is one setting, in `settings.kdl`:
+
+```kdl
+extensions {
+    // The extensions turned off, by id. Default: none.
+    off "monitor" "docker"
+}
+```
+
+- An id that is no extension (one since removed) is warned of, never a reason to refuse the file.
+- The Extensions view writes this list; the user may write it by hand too.
+- Copilot's `enable` key is retired in the same change: `copilot` in the list does what it did, and more.
+
+## Turning an extension off and on
+
+Off, in this order:
+
+1. Its tabs close. An editor with unsaved changes asks first, and saying no leaves the extension on.
+2. The registry unregisters it: from the next frame nothing of it is listed.
+3. Its instance is dropped, with its timers, watches, and servers.
+4. Its keys do nothing. A binding in the user's `keybindings.kdl` to one of its commands is kept, not reported, as a binding to an extension that failed to load is today: it is the user's, and works again when the extension is back.
+
+On, the other way round: its instance starts, it registers, and its additions are listed again. No tab reopens on its own.
+
+The registry is built once per process today (`extensions::registry()`, a `OnceLock`). It becomes one the window can register into and unregister from, with what every extension registered kept apart by extension.
+
+## The Extensions view
+
+A sidebar view, `Sidebar: Extensions`, drawn by misty like the others:
+
+- Two sections, **Built in** and **Installed**, each extension one row with its icon, its name, a line saying what it adds, and a switch.
+- `RET` or a click on the switch turns the row's extension on or off.
+- `o` opens the Extensions page on the row's extension, for its grants and its removal.
+- An extension that is off is drawn muted, so the list reads at a glance.
+
+The Extensions page keeps grants, installing, and removal, and lists the extensions Winter ships, which it misses today.
+
+## Testing
+
+- For every extension, built in or not: turn it off and assert that none of its commands are in the picker or run, none of its tab kinds open, none of its views show, none of its segments are drawn, and nothing of it ticks; turn it on and assert they are back. One test, walking the registry, so a new extension is covered with no test of its own.
+- The core names no built-in extension's types: a test over the crate graph, as the one keeping `misty` and Cherry apart.
+- `extensions { off … }` reads, warns of unknown ids, and writes back.
+- An editor with unsaved changes keeps its extension on when the user says no.
+
+## Audit: how tools join Winter today
+
+| Surface | Today |
+| --- | --- |
+| Commands | One table, `BUILTIN` in `window/commands/mod.rs`, grouped only by title prefix; `run_unlisted` falls back to editor lists, window actions, then extensions; the menus keep their own id lists (`window/menus/mod.rs`) |
+| Tool tables | `COMMAND_BLOCKS` and `KEY_TABLE_GROUPS` in `editors/mod.rs` |
+| Keys | `Keymap::load` with `CATALOG` (`window/input/sequence.rs`); unknown ids reported; a failed extension's commands tolerated through `UNAVAILABLE` |
+| Panel views | Closed enums `SidebarKind` and `BottomPanelKind`; `ViewKind::build_view`; extensions cannot add one |
+| Tabs | `EditorKind` (21 kinds, `Extension`, `View`) with `KindInfo`; `open_path_editor` routes a directory to Dir, then PDF, Image, Text; `Open With` lists Image, Text, PDF, Hex |
+| Cross-tool opens | `EditorOutcome::{GitView, Compare, Diff, OpenHex, Launch, Build, RunTask}` |
+| Status bar | `StatusSegmentKind::shown()`: extensions' segments, agents, tool |
+| Extension tabs | Lines or an HTML page (`View::render`, `View::page`), never a native page |
+| Extensions | `Registry::activate_all` once per process; shipped ones from `crates/ext/*`, installed ones replacing them by id; no load-time disable; only Copilot reads `enable`, live through `Event::Configured` |
+| Crates | `crates/tools/`: dir, git, monitor, pdf, terminal, text; Compile, Agents, Hex, Image, Todo, Preview inside `winter-term` |
+
+What moves is listed in the table under [Core and optional](#core-and-optional); each move takes its tool's rows out of `BUILTIN`, `EditorKind`, the panel enums, and the routing above.
+
+## Steps
+
+1. **The switch for the extensions Winter has.** The registry registering and unregistering by the off list, live; `extensions { off }`; the extensions Winter ships listed on the Extensions page; Copilot's `enable` retired; the test walking the registry.
+2. **The built-in interface, with `monitor`.** The registrar for native tabs, key tables, commands, and keys; `winter-monitor` moved onto it, out of `BUILTIN` and `EditorKind`; the crate-graph test.
+3. **The Extensions view.** The sidebar view and its section of `docs/guide/extensions.md`.
+4. **The rest, one by one.** File claims with `image`, `hex`, and `pdf`; panel views with `todo` and `compile`.
+
+Each step ships on its own, and each new command and setting gets its row in the guide.
+
+## Open questions
+
+- **The view's name.** `Extensions`, what VS Code users look for and now true, since it lists only extensions.
+- **Default keys of a built-in extension.** Whether its `keybindings.kdl` fragment lives in its crate, or stays in the built-in keymap with a `when` naming it. Its crate keeps it whole; the built-in keymap keeps every default in one file.
+- **Turning off the core.** Not offered. If someone asks to turn off Git, the answer is to move it, which Agents' need for it makes a larger change.
+
+## Not in this design
+
+- Turning off one part of an extension (one command, one segment). An extension is the unit; a key is unbound in `keybindings.kdl`.
+- Per-workspace or per-project lists.
+- Moving built-in extensions onto the public API. They may move once the API can carry them, but nothing here waits for that.
