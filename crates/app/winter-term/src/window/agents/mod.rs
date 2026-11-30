@@ -418,8 +418,8 @@ impl App {
     /// starting another.
     fn show_agent_list(&mut self, agents: Vec<Agent>, left: Vec<String>) {
         let mut listing = Listing::new(LIST_PICKER, LIST_TITLE)
-            .placeholder("Agent, or its folder")
-            .match_on(misty::picker::MatchOn::LABEL | misty::picker::MatchOn::DESCRIPTION)
+            .placeholder("Agent, project, what it is doing, or folder")
+            .match_on(misty::picker::MatchOn::LABEL | misty::picker::MatchOn::COLUMNS)
             .resume(misty::picker::Resume::Never)
             .extra_actions(&ROW_ACTIONS);
         let mut rows: Vec<(u8, Entry)> = Vec::new();
@@ -430,10 +430,11 @@ impl App {
                 standing,
                 tab.is_some_and(|tab| self.tabs.agents.unseen(tab)),
             );
+            let task = tab.and_then(|tab| self.agent_task(tab));
             let row = Row::new(RowKey(0), agent.branch.as_str())
                 .with_icon_kind(agent_icon_kind(&agent.kind))
                 .with_busy(standing == Standing::Working)
-                .with_description(abbreviate_home(&agent.worktree));
+                .with_columns(place_columns(Some(&agent.worktree), task));
             let act = |action| {
                 Some(WindowOutcome::Agent(AgentRequest::Act(
                     action,
@@ -461,9 +462,8 @@ impl App {
                 .open_tabs
                 .terminal(&detected.tab)
                 .and_then(|terminal| terminal.title_facts().cwd);
-            if let Some(cwd) = cwd {
-                row = row.with_description(abbreviate_home(Path::new(&cwd)));
-            }
+            let folder = cwd.as_deref().map(Path::new);
+            row = row.with_columns(place_columns(folder, detected.task.clone()));
             let show = WindowOutcome::Agent(AgentRequest::ShowTab(detected.tab));
             rows.push((rank, Entry::new(row, show)));
         }
@@ -563,6 +563,17 @@ impl App {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// An agent's row's columns after its name: the git project it works in,
+/// what it is doing, and its folder, the home folder written `~`; empty
+/// where it is not known, so the columns still line up.
+fn place_columns(folder: Option<&Path>, task: Option<String>) -> [String; 3] {
+    let project = folder
+        .and_then(winter_base::project::repository_name)
+        .unwrap_or_default();
+    let folder = folder.map(abbreviate_home).unwrap_or_default();
+    [project, task.unwrap_or_default(), folder]
+}
 
 /// Where an agent standing at `standing` is listed, `unread` when it
 /// waits and its tab has not been seen since: the ones that need the user
