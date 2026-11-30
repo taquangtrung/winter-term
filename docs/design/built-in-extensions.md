@@ -15,7 +15,7 @@ Winter has no way to say "I do not use this". Today:
 
 - **The core is whole.** The tools Winter is built around are always on, and nothing in them asks whether something is turned off.
 - **The boundary is the switch.** An extension joins Winter only by registering, so one that is off is never registered: none of its commands, keys, views, tabs, segments, or work exist. There is no list of places to check, so there is no place to forget.
-- **Live.** Turning an extension off or on takes effect at once, without a restart.
+- **Applied by a reload the user asks for.** Turning an extension off or on takes effect at the next `Window: Reload`, which keeps the terminals running and asks before losing anything. Winter offers the reload and never reloads on its own.
 - **Off is the exception.** Every extension starts on; the settings keep only what the user turned off, so a new one shows up on its own.
 - **Free when off.** An extension that is off is never built, watched, or ticked, as the [passive and lazy](../../AGENTS.md#passive-and-lazy) rules ask.
 
@@ -26,13 +26,13 @@ There are two kinds of extension, behind one switch:
 - **Extensions** on the public API, `winter-ext-api`: installed `.wasm` files and the ones Winter ships the same way (Agenda, Copilot, Docker, the quotas). The API is versioned and its promises kept, so it grows slowly and only by what any extension may rely on.
 - **Built-in extensions** on an internal interface: Winter's own optional tools, compiled into Winter as crates. They draw native pages and views on `winter-model`'s `Page` and `Editor`, as the core tools do, so moving a tool costs it nothing in speed or look. The interface makes no promise to anyone outside Winter and changes when Winter does.
 
-Both register through one registry, which keeps the **off list**. The registry asks an extension to register only when it is on; turning it off unregisters all of it and drops its instance.
+Both register through one registry, which reads the **off list** when it is built. An extension that is off is never activated, so nothing of it exists until it is turned on and Winter reloaded.
 
 ```text
 settings.kdl  extensions { off "monitor" "docker" }
      │
      ▼
-extension registry: registers only what is on
+extension registry, built once: activates only what is on
      │
      ├──▶ extensions on winter-ext-api: commands, segments, completion, tabs
      │
@@ -92,16 +92,16 @@ extensions {
 
 ## Turning an extension off and on
 
-Off, in this order:
+The registry stays as it is today, built once per process (`extensions::registry()`, a `OnceLock`); it only leaves out the extensions on the off list as it activates them. A change to the list waits for a reload:
 
-1. Its tabs close. An editor with unsaved changes asks first, and saying no leaves the extension on.
-2. The registry unregisters it: from the next frame nothing of it is listed.
-3. Its instance is dropped, with its timers, watches, and servers.
-4. Its keys do nothing. A binding in the user's `keybindings.kdl` to one of its commands is kept, not reported, as a binding to an extension that failed to load is today: it is the user's, and works again when the extension is back.
+1. Turning an extension on or off, from the Extensions view or by editing `settings.kdl`, writes the list and changes nothing else yet.
+2. A notice says the change applies after a reload, with a **Reload** button. The Extensions view marks each changed row as waiting for it, with the same button at the top of the view. Several changes wait for one reload.
+3. Nothing reloads until the user clicks the button or runs `Window: Reload`. Until then the extension keeps running if it was on, and stays absent if it was off.
+4. The reload asks first about anything it would lose, as it always does, then starts again with the new list.
 
-On, the other way round: its instance starts, it registers, and its additions are listed again. No tab reopens on its own.
+After the reload, an extension turned off is gone: its tab kinds are unknown, so a saved tab of one does not come back, and Winter says once which tabs it left out. Its keys do nothing: a binding in the user's `keybindings.kdl` to one of its commands is kept, not reported, as a binding to an extension that failed to load is today; it is the user's, and works again when the extension is back.
 
-The registry is built once per process today (`extensions::registry()`, a `OnceLock`). It becomes one the window can register into and unregister from, with what every extension registered kept apart by extension.
+On Windows a reload starts Winter again rather than replacing it in place, and terminals not in a mux session end with it (`clear_terminals`). Windows is untested as a whole; agents, which run in mux sessions, survive there too.
 
 ## Keys
 
@@ -111,7 +111,7 @@ An extension may give its commands default keys, so they work the day it is inst
 2. **Winter's keymap wins over any extension.** An extension's default on a key Winter binds in an overlapping context is dropped, and the Keyboard Shortcuts page shows it as shadowed, naming what holds the key. A later Winter that binds a key an extension used takes it the same way, with a notice.
 3. **An extension's key is granted only uncontested.** A key in a context the extension owns, its own tabs and views, is always granted, as a `ViewKey` is today. A key in a shared context (`lang == latex`) or with no condition is granted only when no other extension that is on claims it in an overlapping context. When two do, neither gets it: both commands stay unbound, a notice names both, and one line in `keybindings.kdl` settles it by rule 1.
 4. **Keys are shown before install.** The approval that lists an extension's grants lists the keys it asks for, marking those shadowed or contested.
-5. **An extension that is off claims nothing.** A key two extensions contested goes to the other when one is turned off. A binding the user wrote to a command of an extension that is off is kept and does nothing, as step 4 of [Turning an extension off and on](#turning-an-extension-off-and-on) says.
+5. **An extension that is off claims nothing.** A key two extensions contested goes to the other once one is turned off and Winter reloaded. A binding the user wrote to a command of an extension that is off is kept and does nothing, as step 4 of [Turning an extension off and on](#turning-an-extension-off-and-on) says.
 
 For the public API, a command gains `keys`, as `ViewKey` has, each with a `when` limited to the contexts an extension can name: its own tabs and views, and a file's language. The blanket refusal of chords held with Ctrl, Alt, or Super goes: rule 2 does its work, refusing only the chords Winter binds.
 
@@ -122,7 +122,7 @@ Built-in extensions keep their default keys in Winter's built-in keymap (`crates
 A sidebar view, `Sidebar: Extensions`, drawn by misty like the others:
 
 - Two sections, **Built in** and **Installed**, each extension one row with its icon, its name, a line saying what it adds, and a switch.
-- `RET` or a click on the switch turns the row's extension on or off.
+- `RET` or a click on the switch turns the row's extension on or off, for the next reload.
 - `o` opens the Extensions page on the row's extension, for its grants and its removal.
 - An extension that is off is drawn muted, so the list reads at a glance.
 
@@ -130,10 +130,10 @@ The Extensions page keeps grants, installing, and removal, and lists the extensi
 
 ## Testing
 
-- For every extension, built in or not: turn it off and assert that none of its commands are in the picker or run, none of its tab kinds open, none of its views show, none of its segments are drawn, and nothing of it ticks; turn it on and assert they are back. One test, walking the registry, so a new extension is covered with no test of its own.
+- For every extension, built in or not: build the registry with it off and assert that none of its commands are in the picker or run, none of its tab kinds open, none of its views show, none of its segments are drawn, and nothing of it ticks; build it with the extension on and assert they are back. One test, walking the registry, so a new extension is covered with no test of its own.
 - The core names no built-in extension's types: a test over the crate graph, as the one keeping `misty` and Cherry apart.
 - `extensions { off … }` reads, warns of unknown ids, and writes back.
-- An editor with unsaved changes keeps its extension on when the user says no.
+- Changing the off list never reloads: it shows the notice with its Reload button, and the extension's commands stay as they were until the reload.
 - Keys: a user binding beats Winter's and an extension's; Winter's beats an extension's; two extensions claiming one key in overlapping contexts both go unbound, whichever registered first; turning one off grants the other; a key in an extension's own tab is always granted.
 
 ## Audit: how tools join Winter today
@@ -155,7 +155,7 @@ What moves is listed in the table under [Core and optional](#core-and-optional);
 
 ## Steps
 
-1. **The switch for the extensions Winter has.** The registry registering and unregistering by the off list, live; `extensions { off }`; the extensions Winter ships listed on the Extensions page; Copilot's `enable` retired; the test walking the registry.
+1. **The switch for the extensions Winter has.** The registry leaving out the extensions on the off list; the notice and its Reload button; `extensions { off }`; the extensions Winter ships listed on the Extensions page; Copilot's `enable` retired; the test walking the registry.
 2. **The built-in interface, with `monitor`.** The registrar for native tabs, key tables, commands, and keys; `winter-monitor` moved onto it, out of `BUILTIN` and `EditorKind`; the crate-graph test.
 3. **The Extensions view.** The sidebar view and its section of `docs/guide/extensions.md`.
 4. **The rest, one by one.** File claims with `image`, `hex`, and `pdf`; panel views with `todo` and `compile`.
