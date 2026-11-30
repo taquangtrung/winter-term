@@ -331,7 +331,9 @@ fn test_the_settings_filter_leaves_the_tab_keys_to_the_window() {
         page.handle(&slash, &mut window.cx());
     });
     assert_eq!(
-        app.open_tabs.page(&settings).map(|slot| slot.page.status().mode),
+        app.open_tabs
+            .page(&settings)
+            .map(|slot| slot.page.status().mode),
         Some(Some(winter_model::modal::EditMode::Insert)),
         "typing into the filter"
     );
