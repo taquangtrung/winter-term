@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use misty::layout::{Align, Justify};
-use misty::view::{Extent, column, item, proportional_keycap, section};
+use misty::view::{Corners, Extent, Space, column, item, row, text};
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect, Theme};
 
 use winter_model::editor::{Editor, EditorOutcome, Launch, OpenTarget, Page, PageView};
@@ -22,36 +22,51 @@ use winter_model::path::abbreviate_home;
 /// The editor's title.
 const TITLE: &str = "New Pane";
 
-/// The heading over the choices.
-const CHOICES: &str = "Open here";
-
-/// What each key opens, in the order the page lists them.
-const KEYS: KeyTable<Launch> = KeyTable {
+/// What each key does, with the launch choices in the order the page lists them.
+const KEYS: KeyTable<Act> = KeyTable {
     block: "launcher",
     bindings: &[
         Binding {
-            action: Launch::Terminal,
+            action: Act::Open,
+            id: "open",
+            keys: &["RET"],
+            label: "Open selected",
+        },
+        Binding {
+            action: Act::Launch(Launch::Terminal),
             id: "terminal",
-            keys: &["RET", "t"],
+            keys: &["t"],
             label: "Terminal here",
         },
         Binding {
-            action: Launch::Files,
+            action: Act::Launch(Launch::Files),
             id: "files",
             keys: &["f"],
             label: "Open file…",
         },
         Binding {
-            action: Launch::Dir,
+            action: Act::Launch(Launch::Dir),
             id: "dir",
             keys: &["d"],
             label: "Directory",
         },
         Binding {
-            action: Launch::Git,
+            action: Act::Launch(Launch::Git),
             id: "git",
             keys: &["g"],
             label: "Git status",
+        },
+        Binding {
+            action: Act::Down,
+            id: "down",
+            keys: &["j", "<down>"],
+            label: "Next choice",
+        },
+        Binding {
+            action: Act::Up,
+            id: "up",
+            keys: &["k", "<up>"],
+            label: "Previous choice",
         },
     ],
     configurable: true,
@@ -61,8 +76,17 @@ const KEYS: KeyTable<Launch> = KeyTable {
 /// Every key table of this surface, for the Keys editor to list.
 pub(crate) const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
 
-/// How wide the card of choices is, in cell columns.
-const CARD_COLS: f32 = 56.0;
+/// How wide the centered list of choices is, in cell columns.
+const PANEL_COLS: f32 = 38.0;
+
+/// Horizontal inset aligning the directory heading with the item labels.
+const HEADING_PAD_COLS: f32 = 1.5;
+
+/// Vertical gap between the directory heading and the list of choices.
+const HEADER_GAP_ROWS: f32 = 0.5;
+
+/// Vertical gap between choice rows.
+const ROW_GAP_ROWS: f32 = 0.0;
 
 // ========================================================================
 // Data Structures
@@ -70,16 +94,31 @@ const CARD_COLS: f32 = 56.0;
 
 /// A pane's placeholder until what it holds is chosen.
 pub struct LauncherEditor {
-    /// The page's view: where what is chosen opens, and what a click chose.
+    /// The page's view: where what is chosen opens, the cursor, and any click choice.
     view: PageView<Choices>,
 }
 
-/// What the launcher offers and what a click on it chose.
+/// What the launcher offers, which choice is selected, and what a click chose.
 struct Choices {
-    /// Where what is chosen opens.
-    dir: PathBuf,
     /// The choice a click made, until the window takes it.
     chosen: Option<Launch>,
+    /// Where what is chosen opens.
+    dir: PathBuf,
+    /// Index of the currently selected choice.
+    selected: usize,
+}
+
+/// Actions the launcher key table dispatches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Act {
+    /// Step selection to the next choice.
+    Down,
+    /// Open a specific target immediately.
+    Launch(Launch),
+    /// Open the currently selected choice.
+    Open,
+    /// Step selection to the previous choice.
+    Up,
 }
 
 // ========================================================================
@@ -90,7 +129,11 @@ impl LauncherEditor {
     /// The launcher for `dir`.
     pub fn new(dir: PathBuf) -> Self {
         Self {
-            view: PageView::new(Choices { chosen: None, dir }),
+            view: PageView::new(Choices {
+                chosen: None,
+                dir,
+                selected: 0,
+            }),
         }
     }
 }
@@ -134,9 +177,26 @@ impl Page for LauncherEditor {
     }
 
     fn on_key(&mut self, key: &Key) -> EditorOutcome {
-        match table::find(&KEYS, key) {
-            Some(launch) => EditorOutcome::Launch(launch),
-            None => EditorOutcome::Ignored,
+        let Some(act) = table::find(&KEYS, key) else {
+            return EditorOutcome::Ignored;
+        };
+        let state = self.view.state_mut();
+        match act {
+            Act::Down => {
+                let last = launch_choices().count().saturating_sub(1);
+                state.selected = (state.selected + 1).min(last);
+                EditorOutcome::Consumed
+            }
+            Act::Launch(launch) => EditorOutcome::Launch(launch),
+            Act::Open => launch_choices()
+                .nth(state.selected)
+                .map_or(EditorOutcome::Consumed, |(launch, _, _)| {
+                    EditorOutcome::Launch(launch)
+                }),
+            Act::Up => {
+                state.selected = state.selected.saturating_sub(1);
+                EditorOutcome::Consumed
+            }
         }
     }
 
@@ -150,26 +210,34 @@ impl Page for LauncherEditor {
 }
 
 impl HostedView for Choices {
-    /// A card headed by the directory, of what may open there, centered in
-    /// the pane and no wider than it, each choice beside its key and opened by a click; a long
-    /// directory cut short says itself whole in its tooltip.
+    /// A borderless column headed by the muted directory path, centered in the
+    /// pane and no wider than it, each choice paired with a plain muted key
+    /// hint and opened by a click or keyboard selection.
     fn view(&self) -> Element<'_, Self> {
-        let choices = KEYS.iter().map(|binding| {
-            let launch = binding.action;
-            item(binding.label)
-                .trailing(proportional_keycap(binding.keys[0]))
-                .on_press(move |choices: &mut Self, _| choices.chosen = Some(launch))
-                .into()
-        });
-        let card = column([section(abbreviate_home(&self.dir))
-            .description(CHOICES)
-            .items(choices)
-            .into()])
-        // As wide as the pane up to its own width, so a narrow pane or a
-        // sidebar shows the card whole rather than spilling past its edges.
-        .width(Extent::Fraction(1.0))
-        .max_width(Extent::Cells(CARD_COLS));
-        column([card])
+        let heading =
+            row([text(abbreviate_home(&self.dir)).muted().into()]).padding(HEADING_PAD_COLS, 0.0);
+        let rows = launch_choices()
+            .enumerate()
+            .map(|(index, (launch, label, key))| {
+                Element::from(
+                    item(label)
+                        .selected(index == self.selected)
+                        .trailing(text(key).muted())
+                        .on_press(move |choices: &mut Self, _| {
+                            choices.selected = index;
+                            choices.chosen = Some(launch);
+                        }),
+                )
+                .corners(Corners::Control)
+            });
+        let list = column(rows).gap(Space::Cells(ROW_GAP_ROWS));
+        let panel = column([heading, list])
+            .gap(Space::Cells(HEADER_GAP_ROWS))
+            // As wide as the pane up to its own width, so a narrow pane shows
+            // the list whole rather than spilling past its edges.
+            .width(Extent::Fraction(1.0))
+            .max_width(Extent::Cells(PANEL_COLS));
+        column([panel])
             .align(Align::Center)
             .justify(Justify::Center)
             .grow(1.0)
@@ -192,16 +260,25 @@ impl Editor for LauncherEditor {
     }
 }
 
+/// The launchable choices from the key table, in display order.
+fn launch_choices() -> impl Iterator<Item = (Launch, &'static str, &'static str)> {
+    KEYS.iter().filter_map(|binding| match binding.action {
+        Act::Launch(launch) => Some((launch, binding.label, binding.keys[0])),
+        Act::Down | Act::Open | Act::Up => None,
+    })
+}
+
 // ========================================================================
 // Tests
 // ========================================================================
 
 #[cfg(test)]
 mod tests {
-    use misty::testing::TestWindow;
+    use misty::testing::{TestWindow, unnamed_controls};
+    use winter_model::input::KeyCode;
 
     use super::*;
-    use crate::editors::view_tests::{click, drawn, middle_of, text_of};
+    use crate::editors::view_tests::{click, drawn, middle_of, text_of, unlit};
 
     #[test]
     fn test_every_key_spec_parses() {
@@ -209,10 +286,10 @@ mod tests {
     }
 
     #[test]
-    fn test_the_card_names_the_directory_and_each_choice_with_its_key() {
+    fn test_the_list_names_the_directory_and_each_choice_with_its_key() {
         let mut editor = LauncherEditor::new(PathBuf::from("/test"));
         let drawn = text_of(&drawn(&mut editor, &TestWindow::new(900, 600)));
-        for words in ["/test", CHOICES, "Terminal here", "RET", "Git status", "g"] {
+        for words in ["/test", "Terminal here", "t", "Git status", "g"] {
             assert!(drawn.contains(words), "{words:?} in {drawn:?}");
         }
     }
@@ -229,19 +306,51 @@ mod tests {
             "{pressed:?} then {released:?}"
         );
         assert_eq!(
-            editor.on_key(&Key::plain(winter_model::input::KeyCode::Char('d'))),
+            editor.on_key(&Key::plain(KeyCode::Char('d'))),
             EditorOutcome::Launch(Launch::Dir)
+        );
+    }
+
+    #[test]
+    fn test_stepping_selection_and_pressing_enter_launches_the_selected_choice() {
+        let mut editor = LauncherEditor::new(PathBuf::from("/test"));
+        assert_eq!(
+            editor.on_key(&Key::plain(KeyCode::Enter)),
+            EditorOutcome::Launch(Launch::Terminal)
+        );
+        assert_eq!(
+            editor.on_key(&Key::plain(KeyCode::Char('j'))),
+            EditorOutcome::Consumed
+        );
+        assert_eq!(
+            editor.on_key(&Key::plain(KeyCode::Down)),
+            EditorOutcome::Consumed
+        );
+        assert_eq!(
+            editor.on_key(&Key::plain(KeyCode::Enter)),
+            EditorOutcome::Launch(Launch::Dir)
+        );
+        assert_eq!(
+            editor.on_key(&Key::plain(KeyCode::Up)),
+            EditorOutcome::Consumed
+        );
+        assert_eq!(
+            editor.on_key(&Key::plain(KeyCode::Enter)),
+            EditorOutcome::Launch(Launch::Files)
         );
     }
 
     #[test]
     fn test_every_control_says_what_it_is_and_lights_under_the_pointer() {
         let mut editor = LauncherEditor::new(PathBuf::from("/test"));
-        let frame = crate::editors::view_tests::drawn(&mut editor, &TestWindow::new(1000, 800));
-        let unnamed = misty::testing::unnamed_controls(&frame);
+        let frame = drawn(&mut editor, &TestWindow::new(1000, 800));
+        let unnamed = unnamed_controls(&frame);
         assert!(unnamed.is_empty(), "{unnamed:?}");
         let mut window = TestWindow::new(1000, 800);
-        let unlit = crate::editors::view_tests::unlit(&mut editor, &mut window);
-        assert!(unlit.is_empty(), "unlit under the pointer: {unlit:?}");
+        let unlit_items = unlit(&mut editor, &mut window);
+        assert!(
+            unlit_items.is_empty(),
+            "unlit under the pointer: {unlit_items:?}"
+        );
     }
 }
