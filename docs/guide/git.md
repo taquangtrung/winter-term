@@ -22,7 +22,7 @@ Git (`C-S-g`, or `Git: Status`) shows the repository the pane is in as foldable 
 | `=` | Compare the file with the last commit in [Diff](diff.md) |
 | `y` | Copy: `s` the hash or path, `y` the line, `r` the branches and tags |
 | `C-S-c` | Commit what is staged |
-| `C-S-s` / `C-S-a` | Stage all, stage every untracked file |
+| `C-S-s` | Stage all |
 | `C-S-p` | Push the branch, no questions |
 | `C-S-M-f` | Pull with rebase, no questions |
 | `+` | Show more commits |

@@ -144,8 +144,9 @@ pub(in crate::window) enum Done {
     /// The agents found, for `Agent: List`, and the agents' sessions whose
     /// worktrees are gone, left to end.
     Listed(Vec<Agent>, Vec<String>),
-    /// The agents found, for `Agent: Overview`.
-    Overviewed(Vec<Agent>),
+    /// The agents and mux sessions found, for `Agent: Gallery` or
+    /// `Sessions: Gallery`.
+    Overviewed(overview::Overviewed),
     /// The agents found, for the Agents page, with what each did by its
     /// branch.
     Paged(Vec<Agent>, HashMap<String, Work>),
@@ -328,7 +329,7 @@ impl App {
                     self.refresh_agents_view();
                 }
                 Done::Listed(agents, left) => self.show_agent_list(agents, left),
-                Done::Overviewed(agents) => self.show_agent_overview(agents),
+                Done::Overviewed(found) => self.show_overview(found),
                 Done::Outdated(why) => self.ask_to_restart_server(why),
                 Done::Resume(agents, resumed) => self.resume_agents(agents, &resumed, focused),
                 Done::Paged(agents, work) => self.fill_agents_page(agents, work),

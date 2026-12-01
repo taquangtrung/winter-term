@@ -102,7 +102,7 @@ fn test_stage_untracked_stages_every_untracked_file_from_anywhere() {
     // change it still stages the untracked files, and only those.
     let mut editor = loaded_editor();
     cursor_on(&mut editor, "working.rs");
-    let command = command_of(&editor.on_key(&ctrl_shift('a')));
+    let command = command_of(&editor.stage_untracked());
     assert_eq!(command.args, ["add", "--", "new.rs"]);
 }
 

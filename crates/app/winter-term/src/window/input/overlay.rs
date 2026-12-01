@@ -60,7 +60,7 @@ pub(in crate::window) enum Overlay {
     Secret(SecretInput),
     /// An error being reported, up until it is acknowledged.
     Error(ErrorDialog),
-    /// Tiles to choose from over the window: `Agent: Overview`.
+    /// Tiles to choose from over the window: `Agent: Gallery` / `Sessions: Gallery`.
     Gallery(Box<crate::window::agents::overview::GalleryOverlay>),
 }
 

@@ -111,6 +111,8 @@ commands {
 
     // The agents, the ones waiting for you first, to show or act on one.
     agent_list "C-M-a"
+    // Every agent and terminal session as a gallery of tiles over the window.
+    sessions_gallery "C-S-a"
 
     // Walk the file:line references the last command printed (compiler
     // errors, test failures), opening each in the text editor.

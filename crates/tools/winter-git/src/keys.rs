@@ -143,7 +143,7 @@ pub(super) const STATUS_KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::StageUntracked,
             id: "stage_untracked",
-            keys: &["C-S-a"],
+            keys: &[],
             label: "Stage every untracked file",
         },
         Binding {

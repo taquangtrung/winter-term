@@ -1,7 +1,7 @@
-//! `Agent: Overview`: the agents as a gallery of tiles over the window, each
-//! with its icon, how it stands, its project, what it is doing, and its
-//! folder, a spinner turning while it works. Typing filters the tiles;
-//! `Enter` or a double click opens one as the agent list does.
+//! `Agent: Gallery` and `Sessions: Gallery`: agents and terminal sessions
+//! (including detached mux sessions) as a gallery of tiles over the window,
+//! status badge, details, and a spinner while working or running. Typing
+//! filters the tiles; `Enter` or a double click opens or attaches one.
 
 use std::time::Instant;
 
@@ -10,63 +10,120 @@ use misty::widgets::{RowIcon, Tile, TileSource};
 use misty::{Element, EventCx, Frame, Input, Svg, ThemeToken};
 
 use winter_model::editor::PageView;
+use winter_model::paint::IconKind;
+use winter_mux::protocol::SessionInfo;
 
-use super::{Agent, AgentRow, Done, ensure_mux_server, list_agents, mux_sessions};
+use super::{Agent, AgentRow, Done, ensure_mux_server, list_agents, mux_session_infos};
+use crate::icons;
 use crate::window::App;
 use crate::window::appearance::ui_theme;
 use crate::window::input::overlay::Overlay;
 use crate::window::notice::WindowNotice;
-use crate::window::panels::views::sessions::{Standing, agent_icon_kind};
-use crate::window::picker::WindowOutcome;
+use crate::window::panels::views::sessions::{
+    BackgroundEntry, Ran, Standing, TerminalEntry, agent_icon_kind,
+};
+use crate::window::picker::{AgentRequest, WindowOutcome};
 
 // ========================================================================
 // Constants
 // ========================================================================
 
-/// What the gallery is called, and what its filter field says while empty.
-const TITLE: &str = "Agents";
-const PLACEHOLDER: &str = "Agent, project, what it is doing, or folder";
+/// What each gallery is called, and what its filter field says while empty.
+const TITLE_AGENTS: &str = "Agents";
+const PLACEHOLDER_AGENTS: &str = "Agent, project, what it is doing, or folder";
+const TITLE_SESSIONS: &str = "Sessions";
+const PLACEHOLDER_SESSIONS: &str = "Agent, terminal, project, command, or folder";
 
-/// The lines under each tile's title: its project, what it is doing, and
-/// its folder.
+/// The lines under each tile's title.
 const TILE_LINES: usize = 3;
 
-/// What a tile's badge says of how its agent stands, and in which color.
-const WAITING_UNSEEN: (&str, ThemeToken) = ("waiting, not seen", ThemeToken::Warning);
-const WAITING: (&str, ThemeToken) = ("waiting", ThemeToken::Warning);
-const WORKING: (&str, ThemeToken) = ("working", ThemeToken::Busy);
-const RUNNING: (&str, ThemeToken) = ("running", ThemeToken::Muted);
-const STOPPED: (&str, ThemeToken) = ("stopped", ThemeToken::Muted);
+/// Bundled symbol name for an ordinary terminal tile.
+const TERMINAL_SYMBOL: &str = "terminal";
+
+/// An agent tile's badge for how it stands: the symbol shown, its color,
+/// and what it means, for its tooltip and screen readers.
+const WAITING_UNSEEN: StateBadge = ("bell-dot", ThemeToken::Warning, "Waiting, not seen");
+const WAITING: StateBadge = ("bell", ThemeToken::Warning, "Waiting");
+const WORKING: StateBadge = ("pulse", ThemeToken::Busy, "Working");
+const RUNNING: StateBadge = ("play-circle", ThemeToken::Muted, "Running");
+const STOPPED: StateBadge = ("stop-circle", ThemeToken::Muted, "Stopped");
+
+/// A terminal or background session tile's badge, as an agent's.
+const TERMINAL_RUNNING: StateBadge = ("play-circle", ThemeToken::Busy, "Running");
+const TERMINAL_DONE: StateBadge = ("pass", ThemeToken::Muted, "Done");
+const TERMINAL_IDLE: StateBadge = ("circle-outline", ThemeToken::Muted, "Idle");
+const BACKGROUND_BADGE: StateBadge = ("server-process", ThemeToken::Muted, "Background");
+
+/// A failed command's badge symbol, color, and what its name opens with.
+const TERMINAL_FAILED: StateBadge = ("error", ThemeToken::Danger, "Exited with code");
+
+/// Subtitle line for a detached mux session tile.
+const MUX_SESSION_LABEL: &str = "mux session";
+
+/// Extra filter keywords for terminal and background tiles.
+const FILTER_TERMINAL: &str = "terminal";
+const FILTER_BACKGROUND: &str = "background terminal mux";
+
+/// Section headings in `Sessions: Gallery`.
+const SECTION_AGENTS: &str = "Agents";
+const SECTION_TERMINALS: &str = "Terminals";
+const SECTION_BACKGROUND: &str = "Background";
 
 // ========================================================================
 // Data Structures
 // ========================================================================
+
+/// A state badge: a bundled symbol's name, its color, and what it means.
+type StateBadge = (&'static str, ThemeToken, &'static str);
+
+/// Which tiles an overview gallery includes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::window) enum OverviewScope {
+    /// Only managed and hand-started agents (`Agent: Gallery`).
+    Agents,
+    /// Agents, open terminals, and detached mux sessions (`Sessions: Gallery`).
+    Sessions,
+}
+
+/// Data collected on the agent thread to open an overview gallery.
+pub(in crate::window) struct Overviewed {
+    pub(in crate::window) agents: Vec<Agent>,
+    pub(in crate::window) scope: OverviewScope,
+    pub(in crate::window) sessions: Vec<SessionInfo>,
+}
 
 /// The gallery over the window, while it is open.
 pub(in crate::window) struct GalleryOverlay {
     page: PageView<Overview>,
 }
 
-/// The agents' tiles, which the query filters, and what the user did.
+/// The gallery's tiles, which the query filters, and what the user did.
 pub(in crate::window) struct Overview {
-    /// Every agent's tile, the ones that need the user first.
-    all: Vec<AgentTile>,
+    /// Every agent and terminal tile, the ones needing attention first.
+    all: Vec<OverviewTile>,
     /// Whether the user put the gallery away.
     closed: bool,
     /// The place among the tiles shown the user opened.
     chosen: Option<usize>,
     /// The place of the tile the cursor is on, among those shown.
     cursor: usize,
+    /// Hint shown in the empty filter field.
+    placeholder: &'static str,
     /// What is typed into the filter field.
     query: String,
+    /// Whether this gallery shows only agents or all session sections.
+    scope: OverviewScope,
     /// The places in `all` of the tiles the query lets through, in order.
     shown: Vec<usize>,
+    /// Gallery heading.
+    title: &'static str,
 }
 
-/// One agent's tile, the words the query is matched against, and what
+/// One gallery tile, the words the query is matched against, and what
 /// opening it does.
-struct AgentTile {
+struct OverviewTile {
     open: WindowOutcome,
+    section: &'static str,
     tile: Tile,
     words: String,
 }
@@ -95,16 +152,22 @@ impl GalleryOverlay {
 // ========================================================================
 
 impl Overview {
-    /// The tiles of `rows`, every one shown.
-    fn new(rows: Vec<AgentRow>) -> Self {
-        let all: Vec<AgentTile> = rows.into_iter().map(tile_of).collect();
+    /// The overview over `tiles`, every one shown.
+    fn new(scope: OverviewScope, all: Vec<OverviewTile>) -> Self {
+        let (title, placeholder) = match scope {
+            OverviewScope::Agents => (TITLE_AGENTS, PLACEHOLDER_AGENTS),
+            OverviewScope::Sessions => (TITLE_SESSIONS, PLACEHOLDER_SESSIONS),
+        };
         Self {
             shown: (0..all.len()).collect(),
             all,
             closed: false,
             chosen: None,
             cursor: 0,
+            placeholder,
             query: String::new(),
+            scope,
+            title,
         }
     }
 
@@ -136,14 +199,27 @@ impl TileSource for Overview {
             .map(|&at| self.all[at].tile.clone())
             .unwrap_or_else(|| Tile::new(""))
     }
+
+    fn section_before(&self, index: usize) -> Option<&str> {
+        if self.scope != OverviewScope::Sessions {
+            return None;
+        }
+        let at = *self.shown.get(index)?;
+        let section = self.all[at].section;
+        let prev = index
+            .checked_sub(1)
+            .and_then(|prev| self.shown.get(prev))
+            .map(|&prev_at| self.all[prev_at].section);
+        (prev != Some(section)).then_some(section)
+    }
 }
 
 impl HostedView for Overview {
     fn view(&self) -> Element<'_, Self> {
-        let tiles = gallery(TITLE, self, self.cursor)
+        let tiles = gallery(self.title, self, self.cursor)
             .lines(TILE_LINES)
             .query(&self.query)
-            .placeholder(PLACEHOLDER)
+            .placeholder(self.placeholder)
             .on_query(|overview: &mut Self, query| overview.set_query(query))
             .on_cursor_move(|overview: &mut Self, place| overview.cursor = place)
             .on_activate(|overview: &mut Self, place| overview.chosen = Some(place))
@@ -157,24 +233,57 @@ impl HostedView for Overview {
 // ========================================================================
 
 impl App {
-    /// `Agent: Overview`: read the agents, then show them as tiles.
+    /// `Agent: Gallery`: read the agents, then show them as tiles.
     pub(in crate::window) fn open_agent_overview(&mut self) {
+        self.open_overview(OverviewScope::Agents);
+    }
+
+    /// `Sessions: Gallery`: read the agents and mux sessions, then show them
+    /// together with open terminals as tiles.
+    pub(in crate::window) fn open_sessions_overview(&mut self) {
+        self.open_overview(OverviewScope::Sessions);
+    }
+
+    /// Gather agents and mux sessions on the agent thread for `scope`.
+    fn open_overview(&mut self, scope: OverviewScope) {
         let dir = self.focused_start_dir();
         self.on_agent_thread(move |inbox| {
             ensure_mux_server(inbox)?;
-            let sessions = mux_sessions().unwrap_or_default();
-            Ok(Done::Overviewed(list_agents(&dir, &sessions)?))
+            let sessions = mux_session_infos().unwrap_or_default();
+            let names: Vec<String> = sessions.iter().map(|info| info.name.clone()).collect();
+            let agents = match scope {
+                OverviewScope::Agents => list_agents(&dir, &names)?,
+                OverviewScope::Sessions => list_agents(&dir, &names).unwrap_or_default(),
+            };
+            Ok(Done::Overviewed(Overviewed {
+                agents,
+                scope,
+                sessions,
+            }))
         });
     }
 
-    /// Show `agents`, and those started by hand, as tiles over the window.
-    pub(in crate::window) fn show_agent_overview(&mut self, agents: Vec<Agent>) {
-        let rows = self.agent_rows(agents);
-        if rows.is_empty() {
+    /// Show the collected tiles for `found` over the window.
+    pub(in crate::window) fn show_overview(&mut self, found: Overviewed) {
+        self.runtime.agents.set_sessions(found.sessions);
+        let mut tiles: Vec<OverviewTile> = self
+            .agent_rows(found.agents)
+            .into_iter()
+            .map(tile_of_agent)
+            .collect();
+        if found.scope == OverviewScope::Sessions {
+            tiles.extend(self.terminal_entries().into_iter().map(tile_of_terminal));
+            tiles.extend(
+                self.background_entries()
+                    .into_iter()
+                    .map(tile_of_background),
+            );
+        }
+        if tiles.is_empty() {
             self.notify(WindowNotice::NoAgents);
             return;
         }
-        let overview = Overview::new(rows);
+        let overview = Overview::new(found.scope, tiles);
         let page = PageView::with_keys(overview);
         self.open_overlay(Overlay::Gallery(Box::new(GalleryOverlay { page })));
     }
@@ -235,18 +344,18 @@ impl App {
 // Functions
 // ========================================================================
 
-/// The tile of `row`: its icon and name, a badge saying how it stands, its
-/// project, what it is doing, and its folder, and a spinner while it works.
-fn tile_of(row: AgentRow) -> AgentTile {
-    let (said, color) = match (row.standing, row.unread) {
+/// The tile of an agent `row`: its icon and name, a badge saying how it
+/// stands, its project, what it is doing, and its folder, and a spinner while
+/// it works.
+fn tile_of_agent(row: AgentRow) -> OverviewTile {
+    let badge = match (row.standing, row.unread) {
         (Standing::Waiting, true) => WAITING_UNSEEN,
         (Standing::Waiting, false) => WAITING,
         (Standing::Working, _) => WORKING,
         (Standing::Running, _) => RUNNING,
         (Standing::Stopped, _) => STOPPED,
     };
-    let mut tile = Tile::new(row.name.as_str())
-        .with_badge(said, color)
+    let mut tile = with_state(Tile::new(row.name.as_str()), badge, badge.2)
         .with_busy(row.standing == Standing::Working)
         .with_tooltip(row.columns[2].as_str());
     if let Some(icon) = icon_of(&row.kind) {
@@ -260,10 +369,101 @@ fn tile_of(row: AgentRow) -> AgentTile {
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase();
-    AgentTile {
+    OverviewTile {
         open: row.open,
+        section: SECTION_AGENTS,
         tile,
         words,
+    }
+}
+
+/// The tile of an ordinary open terminal `entry`: its icon and current task or
+/// shell, a badge for how its command went, where it lives, its last command,
+/// and its folder.
+fn tile_of_terminal(entry: TerminalEntry) -> OverviewTile {
+    let (badge, name) = match entry.ran {
+        Ran::Running => (TERMINAL_RUNNING, TERMINAL_RUNNING.2.to_string()),
+        Ran::Failed(code) => (TERMINAL_FAILED, format!("{} {code}", TERMINAL_FAILED.2)),
+        Ran::Finished => (TERMINAL_DONE, TERMINAL_DONE.2.to_string()),
+        Ran::Idle => (TERMINAL_IDLE, TERMINAL_IDLE.2.to_string()),
+    };
+    let location = entry.workspace.clone().unwrap_or_else(|| {
+        entry
+            .place
+            .map(|place| format!("Pane {}, tab {}", place.pane, place.tab))
+            .unwrap_or_default()
+    });
+    let last = entry.last.unwrap_or_default();
+    let folder = entry.folder.unwrap_or_default();
+    let mut tile = with_state(Tile::new(entry.task.as_str()), badge, name)
+        .with_busy(entry.ran == Ran::Running);
+    if !folder.is_empty() {
+        tile = tile.with_tooltip(folder.as_str());
+    }
+    if let Some(icon) = terminal_tile_icon(entry.program.as_deref(), entry.ran) {
+        tile = tile.with_icon(icon);
+    }
+    let lines = [location, last, folder];
+    for line in &lines {
+        tile = tile.with_line(line.as_str());
+    }
+    let words = [
+        entry.task.as_str(),
+        lines[0].as_str(),
+        lines[1].as_str(),
+        lines[2].as_str(),
+        entry.program.as_deref().unwrap_or_default(),
+        FILTER_TERMINAL,
+    ]
+    .join(" ")
+    .to_lowercase();
+    OverviewTile {
+        open: WindowOutcome::Agent(AgentRequest::ShowTab(entry.tab)),
+        section: SECTION_TERMINALS,
+        tile,
+        words,
+    }
+}
+
+/// The tile of a detached mux session `entry`, attached in a new tab when
+/// opened.
+fn tile_of_background(entry: BackgroundEntry) -> OverviewTile {
+    let mut tile = with_state(
+        Tile::new(entry.name.as_str()),
+        BACKGROUND_BADGE,
+        BACKGROUND_BADGE.2,
+    )
+    .with_line(MUX_SESSION_LABEL)
+        .with_line(entry.command.as_str())
+        .with_line("");
+    if !entry.command.is_empty() {
+        tile = tile.with_tooltip(entry.command.as_str());
+    }
+    if let Some(icon) = terminal_symbol_icon(ThemeToken::Muted) {
+        tile = tile.with_icon(icon);
+    }
+    let words = [
+        entry.name.as_str(),
+        entry.command.as_str(),
+        FILTER_BACKGROUND,
+    ]
+    .join(" ")
+    .to_lowercase();
+    OverviewTile {
+        open: WindowOutcome::Agent(AgentRequest::AttachSession(entry.name)),
+        section: SECTION_BACKGROUND,
+        tile,
+        words,
+    }
+}
+
+/// `tile` with the symbol of `badge` at its title line's right, standing for
+/// `name`; a state is never told in words on the tile.
+fn with_state(tile: Tile, badge: StateBadge, name: impl Into<String>) -> Tile {
+    let (symbol, color, _) = badge;
+    match symbol_icon(symbol, color) {
+        Some(icon) => tile.with_badge_icon(icon, name),
+        None => tile,
     }
 }
 
@@ -271,12 +471,41 @@ fn tile_of(row: AgentRow) -> AgentTile {
 /// else the robot symbol in the words' color.
 fn icon_of(kind: &str) -> Option<RowIcon> {
     let icon = agent_icon_kind(kind);
-    let name = crate::icons::name_for(&icon)?;
-    let svg = crate::icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok())?;
-    Some(match crate::icons::has_program_icon(kind) {
+    let name = icons::name_for(&icon)?;
+    let svg = icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok())?;
+    Some(match icons::has_program_icon(kind) {
         true => RowIcon::colored(svg),
         false => RowIcon::tinted(svg, ThemeToken::Foreground),
     })
+}
+
+/// The icon of a terminal tile: its bundled program icon when recognized,
+/// else the terminal symbol tinted by whether a command is running.
+fn terminal_tile_icon(program: Option<&str>, ran: Ran) -> Option<RowIcon> {
+    if let Some(program) = program.filter(|name| icons::has_program_icon(name)) {
+        let name = icons::name_for(&IconKind::Program {
+            name: program.to_string(),
+        })?;
+        let svg = icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok())?;
+        return Some(RowIcon::colored(svg));
+    }
+    let color = match ran {
+        Ran::Running => ThemeToken::Foreground,
+        Ran::Failed(_) | Ran::Finished | Ran::Idle => ThemeToken::Muted,
+    };
+    terminal_symbol_icon(color)
+}
+
+/// The monochrome terminal symbol tinted in `color`.
+fn terminal_symbol_icon(color: ThemeToken) -> Option<RowIcon> {
+    symbol_icon(TERMINAL_SYMBOL, color)
+}
+
+/// The bundled monochrome symbol `symbol` tinted in `color`.
+fn symbol_icon(symbol: &'static str, color: ThemeToken) -> Option<RowIcon> {
+    let name = icons::name_for(&IconKind::Symbol { name: symbol })?;
+    let svg = icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok())?;
+    Some(RowIcon::tinted(svg, color))
 }
 
 // ========================================================================
@@ -287,11 +516,13 @@ fn icon_of(kind: &str) -> Option<RowIcon> {
 mod tests {
     use super::*;
 
-    use crate::window::picker::AgentRequest;
+    use misty::widgets::Badge;
     use winter_model::layout::TabId;
 
-    fn row(name: &str, project: &str, standing: Standing) -> AgentRow {
-        AgentRow {
+    use crate::window::panels::views::sessions::TabPlace;
+
+    fn agent_tile(name: &str, project: &str, standing: Standing) -> OverviewTile {
+        tile_of_agent(AgentRow {
             actions: Vec::new(),
             columns: [project.to_string(), String::new(), format!("~/{name}")],
             kind: "claude".to_string(),
@@ -299,16 +530,39 @@ mod tests {
             open: WindowOutcome::Agent(AgentRequest::ShowTab(TabId(1))),
             standing,
             unread: false,
+        })
+    }
+
+    /// What the state symbol at `tile`'s title line stands for; `None` with
+    /// no badge, or with one told in words, which no state may be.
+    fn state_of(tile: &Tile) -> Option<&str> {
+        let badge = tile.badge.as_ref()?;
+        matches!(badge.mark, Badge::Icon(_)).then_some(badge.name.as_str())
+    }
+
+    fn terminal_entry(task: &str, ran: Ran) -> TerminalEntry {
+        TerminalEntry {
+            folder: Some("~/proj".to_string()),
+            last: Some("cargo test".to_string()),
+            place: Some(TabPlace { pane: 1, tab: 2 }),
+            program: None,
+            ran,
+            tab: TabId(7),
+            task: task.to_string(),
+            workspace: None,
         }
     }
 
     #[test]
     fn test_typing_keeps_the_tiles_holding_every_word_and_back_to_the_first() {
-        let mut overview = Overview::new(vec![
-            row("fix-login", "winter", Standing::Working),
-            row("docs", "misty", Standing::Waiting),
-            row("tidy", "winter", Standing::Stopped),
-        ]);
+        let mut overview = Overview::new(
+            OverviewScope::Agents,
+            vec![
+                agent_tile("fix-login", "winter", Standing::Working),
+                agent_tile("docs", "misty", Standing::Waiting),
+                agent_tile("tidy", "winter", Standing::Stopped),
+            ],
+        );
         assert_eq!(overview.tile_count(), 3);
         overview.cursor = 2;
         overview.set_query("WINTER tid".to_string());
@@ -325,15 +579,165 @@ mod tests {
 
     #[test]
     fn test_a_working_agent_spins_and_each_standing_has_its_badge() {
-        let working = tile_of(row("a", "p", Standing::Working)).tile;
+        let working = agent_tile("a", "p", Standing::Working).tile;
         assert!(working.busy);
-        assert_eq!(
-            working.badge,
-            Some(("working".to_string(), ThemeToken::Busy))
-        );
-        let stopped = tile_of(row("b", "p", Standing::Stopped)).tile;
+        assert_eq!(state_of(&working), Some("Working"));
+        let stopped = agent_tile("b", "p", Standing::Stopped).tile;
         assert!(!stopped.busy);
         assert_eq!(working.lines.len(), TILE_LINES, "project, task, folder");
         assert!(icon_of("claude").is_some() && icon_of("someone-else").is_some());
+    }
+
+    #[test]
+    fn test_every_state_badge_names_a_bundled_symbol() {
+        let badges = [
+            WAITING_UNSEEN,
+            WAITING,
+            WORKING,
+            RUNNING,
+            STOPPED,
+            TERMINAL_RUNNING,
+            TERMINAL_DONE,
+            TERMINAL_IDLE,
+            TERMINAL_FAILED,
+            BACKGROUND_BADGE,
+        ];
+        for (symbol, color, _) in badges {
+            assert!(symbol_icon(symbol, color).is_some(), "{symbol:?} is bundled");
+        }
+    }
+
+    #[test]
+    fn test_terminal_tiles_show_status_spin_while_running_and_reveal_their_tab() {
+        let running = tile_of_terminal(terminal_entry("cargo build", Ran::Running));
+        assert!(running.tile.busy);
+        assert_eq!(state_of(&running.tile), Some("Running"));
+        assert_eq!(
+            running.open,
+            WindowOutcome::Agent(AgentRequest::ShowTab(TabId(7)))
+        );
+        assert_eq!(running.tile.lines.len(), TILE_LINES);
+        assert!(running.tile.icon.is_some());
+
+        let failed = tile_of_terminal(terminal_entry("zsh", Ran::Failed(1)));
+        assert!(!failed.tile.busy);
+        assert_eq!(state_of(&failed.tile), Some("Exited with code 1"));
+    }
+
+    #[test]
+    fn test_background_mux_sessions_appear_as_attachable_filterable_tiles() {
+        let mut overview = Overview::new(
+            OverviewScope::Sessions,
+            vec![
+                agent_tile("fix-login", "winter", Standing::Waiting),
+                tile_of_background(BackgroundEntry {
+                    command: "npm run dev".to_string(),
+                    name: "dev-server".to_string(),
+                }),
+            ],
+        );
+        overview.set_query("mux dev".to_string());
+        assert_eq!(overview.shown, [1]);
+        assert_eq!(
+            overview.outcome(0),
+            Some(WindowOutcome::Agent(AgentRequest::AttachSession(
+                "dev-server".to_string()
+            )))
+        );
+        let tile = overview.tile(0);
+        assert_eq!(state_of(&tile), Some("Background"));
+        assert_eq!(tile.lines.len(), TILE_LINES);
+    }
+
+    #[test]
+    fn test_gallery_navigation_keys_move_across_agent_tiles() {
+        use misty::testing::TestWindow;
+        use misty::{Key, KeyCode, Mods, Theme};
+
+        let tiles: Vec<OverviewTile> = (0..6)
+            .map(|i| agent_tile(&format!("agent-{i}"), "winter", Standing::Working))
+            .collect();
+        let mut page = PageView::with_keys(Overview::new(OverviewScope::Agents, tiles));
+        let mut window = TestWindow::new(900, 600);
+        let theme = Theme::dark();
+        let mut frame = window.frame();
+        let bounds = frame.bounds();
+        page.draw_view_over(&mut frame, bounds, &theme);
+
+        let send =
+            |page: &mut PageView<Overview>, window: &mut TestWindow, code: KeyCode, mods: Mods| {
+                let input = Input::Key(Key::new(code, mods));
+                page.view_input(&input, &mut window.cx());
+                let mut frame = window.frame();
+                let bounds = frame.bounds();
+                page.draw_view_over(&mut frame, bounds, &theme);
+            };
+
+        assert_eq!(page.state().cursor, 0);
+        send(&mut page, &mut window, KeyCode::Right, Mods::NONE);
+        assert_eq!(page.state().cursor, 1, "Right moves to next column");
+        send(&mut page, &mut window, KeyCode::Left, Mods::NONE);
+        assert_eq!(page.state().cursor, 0, "Left moves back");
+        send(&mut page, &mut window, KeyCode::Tab, Mods::NONE);
+        assert_eq!(page.state().cursor, 1, "Tab steps forward");
+        send(&mut page, &mut window, KeyCode::Tab, Mods::SHIFT);
+        assert_eq!(page.state().cursor, 0, "Shift+Tab steps back");
+        send(&mut page, &mut window, KeyCode::Char('l'), Mods::ALT);
+        assert_eq!(page.state().cursor, 1, "M-l moves right");
+        send(&mut page, &mut window, KeyCode::Char('h'), Mods::ALT);
+        assert_eq!(page.state().cursor, 0, "M-h moves left");
+        send(&mut page, &mut window, KeyCode::Char('f'), Mods::CTRL);
+        assert_eq!(page.state().cursor, 1, "C-f moves right");
+        send(&mut page, &mut window, KeyCode::Char('b'), Mods::CTRL);
+        assert_eq!(page.state().cursor, 0, "C-b moves left");
+        send(&mut page, &mut window, KeyCode::Char('n'), Mods::CTRL);
+        let down = page.state().cursor;
+        assert!(down > 0, "C-n moves down a row: {down}");
+        send(&mut page, &mut window, KeyCode::Char('p'), Mods::CTRL);
+        assert_eq!(page.state().cursor, 0, "C-p moves back up");
+    }
+
+    #[test]
+    fn test_sessions_gallery_groups_tiles_into_sections_and_steps_across_them() {
+        use misty::testing::{TestWindow, drawn_text};
+        use misty::{Key, KeyCode, Mods, Theme};
+
+        let tiles = vec![
+            agent_tile("fix-login", "winter", Standing::Working),
+            tile_of_terminal(terminal_entry("cargo build", Ran::Running)),
+            tile_of_background(BackgroundEntry {
+                command: "npm run dev".to_string(),
+                name: "dev-server".to_string(),
+            }),
+        ];
+        let overview = Overview::new(OverviewScope::Sessions, tiles);
+        assert_eq!(overview.section_before(0), Some(SECTION_AGENTS));
+        assert_eq!(overview.section_before(1), Some(SECTION_TERMINALS));
+        assert_eq!(overview.section_before(2), Some(SECTION_BACKGROUND));
+
+        let mut page = PageView::with_keys(overview);
+        let mut window = TestWindow::new(900, 600);
+        let theme = Theme::dark();
+        let mut frame = window.frame();
+        let bounds = frame.bounds();
+        page.draw_view_over(&mut frame, bounds, &theme);
+        let text = drawn_text(&frame).join("\n");
+        for heading in [SECTION_AGENTS, SECTION_TERMINALS, SECTION_BACKGROUND] {
+            assert!(text.contains(heading), "{heading:?} in {text:?}");
+        }
+
+        let down = Input::Key(Key::new(KeyCode::Down, Mods::NONE));
+        page.view_input(&down, &mut window.cx());
+        assert_eq!(
+            page.state().cursor,
+            1,
+            "Down steps from Agents to Terminals"
+        );
+        page.view_input(&down, &mut window.cx());
+        assert_eq!(
+            page.state().cursor,
+            2,
+            "Down steps from Terminals to Background"
+        );
     }
 }
