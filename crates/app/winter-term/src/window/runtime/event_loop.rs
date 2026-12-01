@@ -510,6 +510,9 @@ impl App {
 
         // Toasts whose time is up come down; the loop wakes for the next.
         let toast_tick = self.expire_toasts(Instant::now());
+        // Hidden tool tabs past `tabs { bury-after }` leave their strip; the
+        // loop wakes once for the earliest remaining one, never polling.
+        let idle_tick = self.bury_idle_tabs(Instant::now());
 
         // Blinking text runs on its own timer, for as long as some is on
         // screen.
@@ -641,6 +644,7 @@ impl App {
             picker_spin,
             spinner_tick,
             toast_tick,
+            idle_tick,
             focus_flash,
             yank_flash,
             sync_hold,

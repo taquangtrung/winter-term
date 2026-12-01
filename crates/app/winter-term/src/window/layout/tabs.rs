@@ -486,7 +486,9 @@ impl App {
             .filter(|(key, _)| !was.contains_key(key))
             .map(|(_, tab)| (*tab, true));
         let told: Vec<(TabId, bool)> = gone.chain(came).collect();
-        self.note_hidden(&told, Instant::now());
+        let instant = Instant::now();
+        self.note_hidden(&told, instant);
+        self.seed_hidden_idle_tabs(instant);
         for (tab, shown) in told {
             let outcome = self
                 .open_tabs

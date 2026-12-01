@@ -1,8 +1,9 @@
 //! Burying the tools' tabs left out of sight: a Git, Dir, Diff, or Compile
 //! tab behind another in its strip for `tabs { bury-after }` leaves the
 //! strip, its buffer kept for its key or `Buffer: Switch to…` to bring back.
-//! It is checked when the tabs change, never on a timer, so a quiet window
-//! does nothing; a tab on screen, or holding unsaved changes, stays.
+//! The event loop wakes once at the earliest hidden tool's deadline in
+//! `prepare_wait` (never polling), and a tab on screen, or holding unsaved
+//! changes, stays.
 
 use std::time::Instant;
 
@@ -27,12 +28,26 @@ impl App {
         }
     }
 
+    /// Start the idle clock at `now` for any buriable tool tab already hidden
+    /// in the layout without a recorded timestamp (for example, restored behind
+    /// another tab at startup or opened in the background).
+    pub(in crate::window) fn seed_hidden_idle_tabs(&mut self, now: Instant) {
+        let missing: Vec<TabId> = self
+            .layout()
+            .members()
+            .into_iter()
+            .filter(|tab| !self.tabs.hidden_since.contains_key(tab) && self.buries_when_idle(*tab))
+            .collect();
+        for tab in missing {
+            self.tabs.hidden_since.insert(tab, now);
+        }
+    }
+
     /// Bury every tab that may be buried idle and has been out of sight past
-    /// `tabs { bury-after }` by `now`.
-    pub(in crate::window) fn bury_idle_tabs(&mut self, now: Instant) {
-        let Some(limit) = self.config.tabs.bury_after else {
-            return;
-        };
+    /// `tabs { bury-after }` by `now`, returning the earliest moment another
+    /// hidden tool tab will reach the limit (or `None` when none is waiting).
+    pub(in crate::window) fn bury_idle_tabs(&mut self, now: Instant) -> Option<Instant> {
+        let limit = self.config.tabs.bury_after?;
         let idle: Vec<TabId> = self
             .tabs
             .hidden_since
@@ -46,6 +61,12 @@ impl App {
             self.layout_mut().close(tab);
             self.dirty = true;
         }
+        self.tabs
+            .hidden_since
+            .iter()
+            .filter(|(tab, _)| self.buries_when_idle(**tab))
+            .map(|(_, since)| *since + limit)
+            .min()
     }
 
     /// Whether `tab` may be buried for being idle: a tool's tab behind
@@ -185,5 +206,32 @@ mod tests {
         app.bury_idle_tabs(now + LIMIT / 2);
         assert!(app.layout().contains(tab));
         assert!(!app.tabs.hidden_since.contains_key(&tab));
+    }
+
+    #[test]
+    fn test_already_hidden_tool_tabs_seed_their_clock_and_wake_once_at_their_deadline() {
+        let now = Instant::now();
+        let mut app = App::new();
+        app.config.tabs.bury_after = Some(LIMIT);
+        let tab = app.show_editor(EditorKind::Git, Box::new(Tool { dirty: false }));
+        app.show_editor(EditorKind::Git, Box::new(Tool { dirty: false }));
+        // Never passed through `note_hidden`, as with a restored hidden tab.
+        assert!(!app.tabs.hidden_since.contains_key(&tab));
+
+        app.seed_hidden_idle_tabs(now);
+        assert_eq!(app.bury_idle_tabs(now), Some(now + LIMIT));
+        assert!(app.layout().contains(tab));
+
+        assert_eq!(app.bury_idle_tabs(now + LIMIT), None);
+        assert!(!app.layout().contains(tab), "buried once the deadline hits");
+        assert!(app.buried_tabs().contains(&tab));
+    }
+
+    #[test]
+    fn test_bury_idle_tabs_asks_for_no_wakeup_when_nothing_is_waiting() {
+        let now = Instant::now();
+        let mut app = App::new();
+        app.config.tabs.bury_after = Some(LIMIT);
+        assert_eq!(app.bury_idle_tabs(now), None);
     }
 }
