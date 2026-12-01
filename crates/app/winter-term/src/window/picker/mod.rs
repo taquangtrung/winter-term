@@ -23,8 +23,8 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use misty::EventCx;
-use misty::picker::{self, History, Parked, Picker, PreviewKind, Recency, Reply, Source};
-use misty::widgets::{QueryStyle, QuickPick};
+use misty::picker::{self, History, Parked, PickerSession, PreviewKind, Recency, Reply, Source};
+use misty::widgets::{Picker, QueryStyle};
 use winter_field::misty_key;
 use winter_model::input::Key;
 use winter_model::input::table::find;
@@ -155,8 +155,8 @@ impl App {
             recency,
         };
         let picker = match (&self.pickers.waker, SYNCHRONOUS) {
-            (Some(waker), false) => Picker::open(source, memory, waker.clone()),
-            (None, _) | (Some(_), true) => Picker::synchronous(source, memory),
+            (Some(waker), false) => PickerSession::open(source, memory, waker.clone()),
+            (None, _) | (Some(_), true) => PickerSession::synchronous(source, memory),
         };
         let mut picker = Box::new(picker);
         if let Some(word) = seed {
@@ -167,7 +167,7 @@ impl App {
         // Each picker opens where its placement puts it: a drag or resize
         // belongs to the picker it was done to.
         let quick = Box::new(
-            QuickPick::new(*picker)
+            Picker::new(*picker)
                 .without_default_keys()
                 .with_query_style(QueryStyle::Field)
                 .with_window_share(PICKER_WIDTH_SHARE, PICKER_HEIGHT_SHARE),
@@ -220,7 +220,7 @@ impl App {
         picker.settle(OPENING_PATIENCE);
         self.pickers.panel.clear();
         let quick = Box::new(
-            QuickPick::new(*picker)
+            Picker::new(*picker)
                 .without_default_keys()
                 .with_query_style(QueryStyle::Field)
                 .with_window_share(PICKER_WIDTH_SHARE, PICKER_HEIGHT_SHARE),
@@ -397,7 +397,7 @@ impl App {
 
     /// Keep `overlay`'s picker session to resume, and whether its panel
     /// shows, for the next time it opens.
-    fn keep_picker(&mut self, picker: Picker<WindowOutcome, Preview>) {
+    fn keep_picker(&mut self, picker: PickerSession<WindowOutcome, Preview>) {
         if picker.preview_kind() == PreviewKind::Panel {
             self.pickers
                 .shown_panels

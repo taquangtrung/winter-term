@@ -6,8 +6,8 @@
 use std::path::PathBuf;
 
 use misty::Confirmation;
-use misty::picker::Picker;
-use misty::widgets::QuickPick;
+use misty::picker::PickerSession;
+use misty::widgets::Picker;
 use winter_field::Field;
 use winter_model::button::{Button, ButtonGroup};
 use winter_model::editor::PromptReply;
@@ -124,7 +124,7 @@ pub(in crate::window) enum Asker {
 /// that editor's own choices.
 pub(in crate::window) struct PickerOverlay {
     /// The picker, as misty's quick pick draws and drives it.
-    pub(in crate::window) quick: Box<QuickPick<WindowOutcome, Preview>>,
+    pub(in crate::window) quick: Box<Picker<WindowOutcome, Preview>>,
     /// The question a pick answers; `None` for the window's own pickers.
     pub(in crate::window) pick: Option<ActivePick>,
 }
@@ -453,7 +453,7 @@ impl App {
 
 impl WindowParts {
     /// The open picker, if the overlay is one.
-    pub(in crate::window) fn picker(&self) -> Option<&Picker<WindowOutcome, Preview>> {
+    pub(in crate::window) fn picker(&self) -> Option<&PickerSession<WindowOutcome, Preview>> {
         let Some(Overlay::Picker(overlay)) = &self.overlay else {
             return None;
         };
@@ -461,7 +461,9 @@ impl WindowParts {
     }
 
     /// The open picker, to change it in place.
-    pub(in crate::window) fn picker_mut(&mut self) -> Option<&mut Picker<WindowOutcome, Preview>> {
+    pub(in crate::window) fn picker_mut(
+        &mut self,
+    ) -> Option<&mut PickerSession<WindowOutcome, Preview>> {
         let Some(Overlay::Picker(overlay)) = &mut self.overlay else {
             return None;
         };
@@ -471,7 +473,7 @@ impl WindowParts {
     /// The open picker's view, to draw it and hand it the pointer.
     pub(in crate::window) fn quick_pick_mut(
         &mut self,
-    ) -> Option<&mut QuickPick<WindowOutcome, Preview>> {
+    ) -> Option<&mut Picker<WindowOutcome, Preview>> {
         let Some(Overlay::Picker(overlay)) = &mut self.overlay else {
             return None;
         };

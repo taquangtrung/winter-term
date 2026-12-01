@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use crate::render::PickerPlacement;
 use misty::Rgb;
 use misty::picker::{PickerAct, RowKey};
-use misty::widgets::QuickPickPlacement;
+use misty::widgets::{self, Picker};
 use misty::{EventCx, Frame, Input, Rect, Widget};
 
 use super::keys::KEYS;
@@ -106,13 +106,13 @@ impl App {
 // ========================================================================
 
 /// Misty's placement for Winter's.
-fn placement(placement: PickerPlacement) -> QuickPickPlacement {
+fn placement(placement: PickerPlacement) -> widgets::PickerPlacement {
     let rect = |(x, y, width, height): (f32, f32, f32, f32)| Rect::new(x, y, width, height);
     match placement {
-        PickerPlacement::EditorBottom(pane) => QuickPickPlacement::DockedBottom(rect(pane)),
-        PickerPlacement::Pane(pane) => QuickPickPlacement::CenteredIn(rect(pane)),
-        PickerPlacement::Transient(card) => QuickPickPlacement::Filling(rect(card)),
-        PickerPlacement::WindowCenter => QuickPickPlacement::Window,
+        PickerPlacement::EditorBottom(pane) => widgets::PickerPlacement::DockedBottom(rect(pane)),
+        PickerPlacement::Pane(pane) => widgets::PickerPlacement::CenteredIn(rect(pane)),
+        PickerPlacement::Transient(card) => widgets::PickerPlacement::Filling(rect(card)),
+        PickerPlacement::WindowCenter => widgets::PickerPlacement::Window,
     }
 }
 
@@ -125,9 +125,7 @@ fn runs(colors: &[(usize, crate::render::ThemeRgb)]) -> Vec<(usize, Rgb)> {
 }
 
 /// Every icon name the picker's rows and their buttons draw.
-fn icon_names(
-    quick: &misty::widgets::QuickPick<super::WindowOutcome, super::Preview>,
-) -> Vec<String> {
+fn icon_names(quick: &Picker<super::WindowOutcome, super::Preview>) -> Vec<String> {
     quick
         .picker()
         .view()
