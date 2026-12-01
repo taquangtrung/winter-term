@@ -98,6 +98,15 @@ impl App {
         self.show_tab(tab);
     }
 
+    /// Whether `tab` is a terminal waiting for a password while out of sight.
+    pub(in crate::window) fn tab_waiting_for_password(&self, tab: TabId) -> bool {
+        !self.is_shown(tab)
+            && self
+                .open_tabs
+                .terminal(&tab)
+                .is_some_and(Terminal::is_waiting_for_password)
+    }
+
     /// `tab`, of the workspace put aside `workspace` names or the window's
     /// own, as the view lists it: `None` for no terminal, or one running an
     /// agent, which the Agents section lists.
@@ -142,7 +151,11 @@ impl App {
                     .or_else(|| facts.program.clone())
                     .unwrap_or_else(|| self.tab_full_name(tab)),
                 None,
-                Ran::Running,
+                if terminal.is_waiting_for_password() {
+                    Ran::Waiting
+                } else {
+                    Ran::Running
+                },
             ),
             (false, Some((command, code))) => (
                 idle(),

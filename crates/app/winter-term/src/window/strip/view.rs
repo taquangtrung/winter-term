@@ -599,7 +599,7 @@ impl App {
         // the accent dot until you see it.
         let agent = self.tabs.agents.of(tab);
         StripTab {
-            attention: self.tabs.agents.unseen(tab),
+            attention: self.tabs.agents.unseen(tab) || self.tab_waiting_for_password(tab),
             busy: self.busy.spinning.contains(&tab) || agent == Some(AgentState::Working),
             icon: crate::icons::name_for(&self.tab_icon_kind(tab)),
             modified: self.open_tabs.page(&tab).is_some_and(|slot| {

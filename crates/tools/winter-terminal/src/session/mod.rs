@@ -1144,6 +1144,15 @@ impl Terminal {
         !self.is_at_prompt() || self.foreground_process_name().is_some()
     }
 
+    /// Whether the terminal is waiting for a password (canonical line mode
+    /// with echo disabled on the PTY, as `sudo` and `ssh` set it).
+    pub fn is_waiting_for_password(&self) -> bool {
+        match &self.transport {
+            TerminalTransport::Local { master, .. } => master.is_password_prompt(),
+            TerminalTransport::Mux { .. } => false,
+        }
+    }
+
     /// Whether bracketed paste mode (CSI ?2004h) is active.
     pub fn bracketed_paste(&self) -> bool {
         self.combined.grid().bracketed_paste()

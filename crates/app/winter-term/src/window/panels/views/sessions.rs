@@ -90,6 +90,7 @@ const STOPPED_ICON: &str = "circle-outline";
 const TASK_ICON: &str = "comment";
 const TERMINAL_ICON: &str = "terminal";
 const SUBAGENT_ICON: &str = "hubot";
+const WAITING_ICON: &str = "bell";
 
 /// The mark of an agent waiting for you whose tab has not been seen since,
 /// as its tab's dot marks it.
@@ -325,6 +326,8 @@ pub(in crate::window) enum Ran {
     Idle,
     /// A command runs in it.
     Running,
+    /// A command waits for a password (canonical line mode with echo off).
+    Waiting,
 }
 
 // ========================================================================
@@ -1278,7 +1281,7 @@ fn terminal_icon(program: Option<&str>, ran: Ran) -> RowIcon {
         );
     }
     let color = match ran {
-        Ran::Running => ThemeToken::Foreground,
+        Ran::Running | Ran::Waiting => ThemeToken::Foreground,
         Ran::Failed(_) | Ran::Finished | Ran::Idle => ThemeToken::Muted,
     };
     RowIcon::new(
@@ -1575,6 +1578,12 @@ fn terminal_mark(ran: Ran) -> Option<Mark> {
             RUNNING.to_string(),
             ThemeToken::Busy,
             "Running".to_string(),
+        ),
+        Ran::Waiting => (
+            IconKind::Symbol { name: WAITING_ICON },
+            WAITING.to_string(),
+            ThemeToken::Warning,
+            "Waiting for password".to_string(),
         ),
     };
     Some(Mark {
@@ -2191,7 +2200,7 @@ mod tests {
                 mark.meaning
             );
         }
-        let rans = [Ran::Failed(2), Ran::Finished, Ran::Running];
+        let rans = [Ran::Failed(2), Ran::Finished, Ran::Running, Ran::Waiting];
         for mark in rans.into_iter().filter_map(terminal_mark) {
             if mark.icon == Some(IconKind::Spinner) {
                 continue;

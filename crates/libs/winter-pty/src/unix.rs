@@ -124,6 +124,16 @@ impl MasterPty for UnixMaster {
     fn as_raw_fd(&self) -> Option<RawFd> {
         Some(self.fd.as_raw_fd())
     }
+
+    fn is_password_prompt(&self) -> bool {
+        // SAFETY: `termios` is plain data, zeroed before `tcgetattr` fills it.
+        let mut settings: libc::termios = unsafe { std::mem::zeroed() };
+        // SAFETY: `self.fd` is an open PTY master descriptor and `settings` outlives the call.
+        if unsafe { libc::tcgetattr(self.fd.as_raw_fd(), &mut settings) } != 0 {
+            return false;
+        }
+        (settings.c_lflag & libc::ICANON) != 0 && (settings.c_lflag & libc::ECHO) == 0
+    }
 }
 
 // ========================================================================
@@ -708,5 +718,39 @@ mod tests {
             .map(|error| error.to_string())
             .unwrap_or_default();
         assert!(error.contains("PATH"), "{error}");
+    }
+
+    #[test]
+    fn test_is_password_prompt_tracks_canonical_no_echo_mode() {
+        let pair = NativePtySystem.openpty(PtySize::default()).expect("a pty");
+        let fd = pair.master.as_raw_fd().expect("master fd");
+        assert!(
+            !pair.master.is_password_prompt(),
+            "default canonical+echo is not a password prompt"
+        );
+        // SAFETY: `termios` is plain data and `fd` is an open PTY master.
+        let mut settings: libc::termios = unsafe { std::mem::zeroed() };
+        assert_eq!(unsafe { libc::tcgetattr(fd, &mut settings) }, 0);
+        settings.c_lflag |= libc::ICANON;
+        settings.c_lflag &= !libc::ECHO;
+        // SAFETY: `settings` was filled by `tcgetattr` for this open `fd`.
+        assert_eq!(
+            unsafe { libc::tcsetattr(fd, libc::TCSANOW, &settings) },
+            0
+        );
+        assert!(
+            pair.master.is_password_prompt(),
+            "canonical mode with echo off is a password prompt"
+        );
+        settings.c_lflag &= !libc::ICANON;
+        // SAFETY: `settings` is valid for this open `fd`.
+        assert_eq!(
+            unsafe { libc::tcsetattr(fd, libc::TCSANOW, &settings) },
+            0
+        );
+        assert!(
+            !pair.master.is_password_prompt(),
+            "raw mode (non-canonical) is not a password prompt"
+        );
     }
 }

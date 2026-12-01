@@ -532,12 +532,19 @@ impl App {
         let panes = self.layout().pane_members();
         let moved = panes != self.runtime.seen_panes;
         self.runtime.seen_panes = panes;
-        let programs: HashMap<TabId, (Option<String>, usize)> = self
+        let programs: HashMap<TabId, (Option<String>, usize, bool)> = self
             .open_tabs
             .terminals()
             .map(|(tab, terminal)| {
                 let facts = terminal.title_facts();
-                (*tab, (facts.program, facts.shells.len()))
+                (
+                    *tab,
+                    (
+                        facts.program,
+                        facts.shells.len(),
+                        terminal.is_waiting_for_password(),
+                    ),
+                )
             })
             .collect();
         if programs != self.runtime.seen_programs || moved {

@@ -50,6 +50,7 @@ const STOPPED: StateBadge = ("stop-circle", ThemeToken::Muted, "Stopped");
 
 /// A terminal or background session tile's badge, as an agent's.
 const TERMINAL_RUNNING: StateBadge = ("play-circle", ThemeToken::Busy, "Running");
+const TERMINAL_WAITING: StateBadge = ("bell", ThemeToken::Warning, "Waiting for password");
 const TERMINAL_DONE: StateBadge = ("pass", ThemeToken::Muted, "Done");
 const TERMINAL_IDLE: StateBadge = ("circle-outline", ThemeToken::Muted, "Idle");
 const BACKGROUND_BADGE: StateBadge = ("server-process", ThemeToken::Muted, "Background");
@@ -423,6 +424,7 @@ fn tile_of_agent(row: AgentRow) -> OverviewTile {
 fn tile_of_terminal(entry: TerminalEntry) -> OverviewTile {
     let (badge, name) = match entry.ran {
         Ran::Running => (TERMINAL_RUNNING, TERMINAL_RUNNING.2.to_string()),
+        Ran::Waiting => (TERMINAL_WAITING, TERMINAL_WAITING.2.to_string()),
         Ran::Failed(code) => (TERMINAL_FAILED, format!("{} {code}", TERMINAL_FAILED.2)),
         Ran::Finished => (TERMINAL_DONE, TERMINAL_DONE.2.to_string()),
         Ran::Idle => (TERMINAL_IDLE, TERMINAL_IDLE.2.to_string()),
@@ -557,7 +559,7 @@ fn terminal_tile_icon(program: Option<&str>, ran: Ran) -> Option<RowIcon> {
         return Some(RowIcon::colored(svg));
     }
     let color = match ran {
-        Ran::Running => ThemeToken::Foreground,
+        Ran::Running | Ran::Waiting => ThemeToken::Foreground,
         Ran::Failed(_) | Ran::Finished | Ran::Idle => ThemeToken::Muted,
     };
     terminal_symbol_icon(color)
@@ -671,6 +673,7 @@ mod tests {
             RUNNING,
             STOPPED,
             TERMINAL_RUNNING,
+            TERMINAL_WAITING,
             TERMINAL_DONE,
             TERMINAL_IDLE,
             TERMINAL_FAILED,
@@ -696,6 +699,10 @@ mod tests {
         let failed = tile_of_terminal(terminal_entry("zsh", Ran::Failed(1)));
         assert!(!failed.tile.busy);
         assert_eq!(state_of(&failed.tile), Some("Exited with code 1"));
+
+        let waiting = tile_of_terminal(terminal_entry("sudo apt update", Ran::Waiting));
+        assert!(!waiting.tile.busy);
+        assert_eq!(state_of(&waiting.tile), Some("Waiting for password"));
     }
 
     #[test]

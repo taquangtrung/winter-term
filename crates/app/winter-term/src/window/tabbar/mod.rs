@@ -459,7 +459,7 @@ impl App {
         if self.busy.spinning.contains(&tab) {
             said.push(RUNNING.to_string());
         }
-        if self.tabs.agents.unseen(tab) {
+        if self.tabs.agents.unseen(tab) || self.tab_waiting_for_password(tab) {
             said.push(WAITING.to_string());
         }
         (!said.is_empty()).then(|| said.join(", "))

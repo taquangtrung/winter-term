@@ -91,6 +91,12 @@ pub trait MasterPty: Send {
     /// its foreground) or to hand it over across `exec`.
     #[cfg(unix)]
     fn as_raw_fd(&self) -> Option<std::os::fd::RawFd>;
+
+    /// Whether the terminal is waiting for a password: canonical line mode
+    /// with echo turned off, as `sudo` and `ssh` set it.
+    fn is_password_prompt(&self) -> bool {
+        false
+    }
 }
 
 /// The end of a terminal a program runs on.

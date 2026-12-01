@@ -284,10 +284,10 @@ pub(in crate::window) struct RuntimeState {
     /// When the last frame was drawn, so a hint that fell due is given the
     /// one frame that shows it rather than one every tick.
     pub(in crate::window) last_frame_at: Option<Instant>,
-    /// The program in each terminal's foreground, and how many shells
-    /// Claude Code keeps under it, as the last frame drawn while the
-    /// Sessions view was shown found them.
-    pub(in crate::window) seen_programs: HashMap<TabId, (Option<String>, usize)>,
+    /// The program in each terminal's foreground, how many shells Claude
+    /// Code keeps under it, and whether it waits for a password, as the last
+    /// frame drawn while the Sessions view was shown found them.
+    pub(in crate::window) seen_programs: HashMap<TabId, (Option<String>, usize, bool)>,
     /// Each pane's tabs in strip order, as the last frame drawn while the
     /// Sessions view was shown found them, so a tab moved renumbers it.
     pub(in crate::window) seen_panes: Vec<Vec<TabId>>,
