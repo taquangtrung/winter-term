@@ -113,7 +113,7 @@ impl App {
             .flatten();
         if let Some(branch) = branch {
             summary.push(HeaderPart::label(
-                format!("{BRANCH_GLYPH} {branch}"),
+                format!("{BRANCH_GLYPH}  {branch}"),
                 ToolbarTone::Normal,
             ));
         }
