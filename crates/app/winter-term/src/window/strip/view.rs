@@ -30,7 +30,7 @@ use crate::window::appearance::ui_theme;
 const PREFERRED_MIN_TAB_WIDTH: f32 = 240.0;
 
 /// The hard minimum width of any tab, in logical pixels, even with many open.
-const HARD_MIN_TAB_WIDTH: f32 = 100.0;
+const HARD_MIN_TAB_WIDTH: f32 = 80.0;
 
 /// How many tabs keep the full preferred minimum width before shrinking.
 const FULL_WIDTH_TAB_LIMIT: usize = 3;
@@ -113,6 +113,7 @@ impl PaneStrip {
                     .with_tab_style(TabStyle::Filled)
                     .with_tab_width(TabWidth::Equal)
                     .with_min_tab_width(PREFERRED_MIN_TAB_WIDTH)
+                    .with_shrink_min_width(HARD_MIN_TAB_WIDTH)
                     .with_active_tab_radius(ACTIVE_TAB_RADIUS)
                     .with_active_tab_edges(false)
                     .with_tab_borders(false);
