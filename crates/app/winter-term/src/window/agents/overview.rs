@@ -6,8 +6,8 @@
 use std::time::Instant;
 
 use misty::view::{HostedView, column, gallery};
-use misty::widgets::{RowIcon, Tile, TileSource};
-use misty::{Element, EventCx, Frame, Input, Svg, ThemeToken};
+use misty::widgets::{Badge, RowContent, RowIcon, Tile, TileSource};
+use misty::{Element, EventCx, Frame, Input, Span, StyledText, Svg, ThemeToken};
 
 use winter_model::editor::PageView;
 use winter_model::paint::IconKind;
@@ -20,7 +20,7 @@ use crate::window::appearance::ui_theme;
 use crate::window::input::overlay::Overlay;
 use crate::window::notice::WindowNotice;
 use crate::window::panels::views::sessions::{
-    BackgroundEntry, Ran, Standing, TerminalEntry, agent_icon_kind,
+    BackgroundEntry, Ran, Standing, TabPlace, TerminalEntry, agent_icon_kind, by_place,
 };
 use crate::window::picker::{AgentRequest, WindowOutcome};
 
@@ -99,7 +99,7 @@ pub(in crate::window) struct GalleryOverlay {
 
 /// The gallery's tiles, which the query filters, and what the user did.
 pub(in crate::window) struct Overview {
-    /// Every agent and terminal tile, the ones needing attention first.
+    /// Every agent and terminal tile, sorted by section and tab position.
     all: Vec<OverviewTile>,
     /// Whether the user put the gallery away.
     closed: bool,
@@ -119,13 +119,22 @@ pub(in crate::window) struct Overview {
     title: &'static str,
 }
 
-/// One gallery tile, the words the query is matched against, and what
-/// opening it does.
+/// One gallery tile, its tab position when open in the main area, the words
+/// the query is matched against, and what opening it does.
 struct OverviewTile {
     open: WindowOutcome,
-    section: &'static str,
+    place: Option<TabPlace>,
+    section: Section,
     tile: Tile,
     words: String,
+}
+
+/// Which section a tile belongs to in `Sessions: Gallery`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Section {
+    Agents,
+    Background,
+    Terminals,
 }
 
 // ========================================================================
@@ -152,8 +161,9 @@ impl GalleryOverlay {
 // ========================================================================
 
 impl Overview {
-    /// The overview over `tiles`, every one shown.
-    fn new(scope: OverviewScope, all: Vec<OverviewTile>) -> Self {
+    /// The overview over `all`, sorted by section and tab position, every one shown.
+    fn new(scope: OverviewScope, mut all: Vec<OverviewTile>) -> Self {
+        all.sort_by_key(|tile| (tile.section.order(), by_place(tile.place)));
         let (title, placeholder) = match scope {
             OverviewScope::Agents => (TITLE_AGENTS, PLACEHOLDER_AGENTS),
             OverviewScope::Sessions => (TITLE_SESSIONS, PLACEHOLDER_SESSIONS),
@@ -210,7 +220,7 @@ impl TileSource for Overview {
             .checked_sub(1)
             .and_then(|prev| self.shown.get(prev))
             .map(|&prev_at| self.all[prev_at].section);
-        (prev != Some(section)).then_some(section)
+        (prev != Some(section)).then_some(section.heading())
     }
 }
 
@@ -225,6 +235,30 @@ impl HostedView for Overview {
             .on_activate(|overview: &mut Self, place| overview.chosen = Some(place))
             .on_close(|overview: &mut Self| overview.closed = true);
         column(Vec::new()).overlay(tiles)
+    }
+}
+
+// ========================================================================
+// Section Implementations
+// ========================================================================
+
+impl Section {
+    /// Heading shown above this section in `Sessions: Gallery`.
+    fn heading(self) -> &'static str {
+        match self {
+            Self::Agents => SECTION_AGENTS,
+            Self::Background => SECTION_BACKGROUND,
+            Self::Terminals => SECTION_TERMINALS,
+        }
+    }
+
+    /// Display order of this section in `Sessions: Gallery`.
+    fn order(self) -> u8 {
+        match self {
+            Self::Agents => 0,
+            Self::Terminals => 1,
+            Self::Background => 2,
+        }
     }
 }
 
@@ -345,8 +379,8 @@ impl App {
 // ========================================================================
 
 /// The tile of an agent `row`: its icon and name, a badge saying how it
-/// stands, its project, what it is doing, and its folder, and a spinner while
-/// it works.
+/// stands, its project, what it is doing, its folder with `pane:tab` in the
+/// bottom right corner, and a spinner while it works.
 fn tile_of_agent(row: AgentRow) -> OverviewTile {
     let badge = match (row.standing, row.unread) {
         (Standing::Waiting, true) => WAITING_UNSEEN,
@@ -356,30 +390,36 @@ fn tile_of_agent(row: AgentRow) -> OverviewTile {
         (Standing::Stopped, _) => STOPPED,
     };
     let mut tile = with_state(Tile::new(row.name.as_str()), badge, badge.2)
-        .with_busy(row.standing == Standing::Working)
-        .with_tooltip(row.columns[2].as_str());
+        .with_busy(row.standing == Standing::Working);
+    if let Some(tooltip) = tile_tooltip(row.columns[2].as_str(), row.place) {
+        tile = tile.with_tooltip(tooltip);
+    }
     if let Some(icon) = icon_of(&row.kind) {
         tile = tile.with_icon(icon);
     }
-    for line in &row.columns {
-        tile = tile.with_line(line.as_str());
-    }
+    tile = tile
+        .with_line(row.columns[0].as_str())
+        .with_line(row.columns[1].as_str())
+        .with_content_line(bottom_line(row.columns[2].as_str(), row.place));
+    let place_text = place_label(row.place).unwrap_or_default();
     let words = std::iter::once(row.name.as_str())
         .chain(row.columns.iter().map(String::as_str))
+        .chain(std::iter::once(place_text.as_str()))
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase();
     OverviewTile {
         open: row.open,
-        section: SECTION_AGENTS,
+        place: row.place,
+        section: Section::Agents,
         tile,
         words,
     }
 }
 
 /// The tile of an ordinary open terminal `entry`: its icon and current task or
-/// shell, a badge for how its command went, where it lives, its last command,
-/// and its folder.
+/// shell, a badge for how its command went, its workspace (when parked), its
+/// last command, and its folder with `pane:tab` in the bottom right corner.
 fn tile_of_terminal(entry: TerminalEntry) -> OverviewTile {
     let (badge, name) = match entry.ran {
         Ran::Running => (TERMINAL_RUNNING, TERMINAL_RUNNING.2.to_string()),
@@ -387,31 +427,28 @@ fn tile_of_terminal(entry: TerminalEntry) -> OverviewTile {
         Ran::Finished => (TERMINAL_DONE, TERMINAL_DONE.2.to_string()),
         Ran::Idle => (TERMINAL_IDLE, TERMINAL_IDLE.2.to_string()),
     };
-    let location = entry.workspace.clone().unwrap_or_else(|| {
-        entry
-            .place
-            .map(|place| format!("Pane {}, tab {}", place.pane, place.tab))
-            .unwrap_or_default()
-    });
+    let location = entry.workspace.clone().unwrap_or_default();
     let last = entry.last.unwrap_or_default();
     let folder = entry.folder.unwrap_or_default();
     let mut tile = with_state(Tile::new(entry.task.as_str()), badge, name)
         .with_busy(entry.ran == Ran::Running);
-    if !folder.is_empty() {
-        tile = tile.with_tooltip(folder.as_str());
+    if let Some(tooltip) = tile_tooltip(folder.as_str(), entry.place) {
+        tile = tile.with_tooltip(tooltip);
     }
     if let Some(icon) = terminal_tile_icon(entry.program.as_deref(), entry.ran) {
         tile = tile.with_icon(icon);
     }
-    let lines = [location, last, folder];
-    for line in &lines {
-        tile = tile.with_line(line.as_str());
-    }
+    tile = tile
+        .with_line(location.as_str())
+        .with_line(last.as_str())
+        .with_content_line(bottom_line(folder.as_str(), entry.place));
+    let place_text = place_label(entry.place).unwrap_or_default();
     let words = [
         entry.task.as_str(),
-        lines[0].as_str(),
-        lines[1].as_str(),
-        lines[2].as_str(),
+        location.as_str(),
+        last.as_str(),
+        folder.as_str(),
+        place_text.as_str(),
         entry.program.as_deref().unwrap_or_default(),
         FILTER_TERMINAL,
     ]
@@ -419,7 +456,8 @@ fn tile_of_terminal(entry: TerminalEntry) -> OverviewTile {
     .to_lowercase();
     OverviewTile {
         open: WindowOutcome::Agent(AgentRequest::ShowTab(entry.tab)),
-        section: SECTION_TERMINALS,
+        place: entry.place,
+        section: Section::Terminals,
         tile,
         words,
     }
@@ -451,10 +489,39 @@ fn tile_of_background(entry: BackgroundEntry) -> OverviewTile {
     .to_lowercase();
     OverviewTile {
         open: WindowOutcome::Agent(AgentRequest::AttachSession(entry.name)),
-        section: SECTION_BACKGROUND,
+        place: None,
+        section: Section::Background,
         tile,
         words,
     }
+}
+
+/// The bottom line of a tile: muted `text` on the left, and `pane:tab` at the
+/// right when the tab sits in the main area.
+fn bottom_line(text: &str, place: Option<TabPlace>) -> RowContent {
+    let line = RowContent::styled(StyledText::plain(text, ThemeToken::Muted.into()));
+    match place_label(place) {
+        Some(label) => line.with_badge(Badge::Text(Span::new(label, ThemeToken::Muted.into()))),
+        None => line,
+    }
+}
+
+/// Short `pane:tab` notation for `place`, shown in the bottom right corner.
+fn place_label(place: Option<TabPlace>) -> Option<String> {
+    place.map(|place| format!("{}:{}", place.pane, place.tab))
+}
+
+/// Tooltip text for a tile: its folder and, when open in the main area, its
+/// pane and tab in words to explain the `pane:tab` corner badge.
+fn tile_tooltip(folder: &str, place: Option<TabPlace>) -> Option<String> {
+    let lines: Vec<String> = [
+        (!folder.is_empty()).then(|| folder.to_string()),
+        place.map(|place| format!("Pane {}, tab {}", place.pane, place.tab)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
 /// `tile` with the symbol of `badge` at its title line's right, standing for
@@ -516,18 +583,25 @@ fn symbol_icon(symbol: &'static str, color: ThemeToken) -> Option<RowIcon> {
 mod tests {
     use super::*;
 
-    use misty::widgets::Badge;
     use winter_model::layout::TabId;
 
-    use crate::window::panels::views::sessions::TabPlace;
-
     fn agent_tile(name: &str, project: &str, standing: Standing) -> OverviewTile {
+        agent_tile_at(name, project, standing, None)
+    }
+
+    fn agent_tile_at(
+        name: &str,
+        project: &str,
+        standing: Standing,
+        place: Option<TabPlace>,
+    ) -> OverviewTile {
         tile_of_agent(AgentRow {
             actions: Vec::new(),
             columns: [project.to_string(), String::new(), format!("~/{name}")],
             kind: "claude".to_string(),
             name: name.to_string(),
             open: WindowOutcome::Agent(AgentRequest::ShowTab(TabId(1))),
+            place,
             standing,
             unread: false,
         })
@@ -739,5 +813,92 @@ mod tests {
             2,
             "Down steps from Terminals to Background"
         );
+    }
+
+    #[test]
+    fn test_gallery_sorts_tiles_by_pane_and_tab_position_with_unplaced_after() {
+        let place = |pane, tab| Some(TabPlace { pane, tab });
+        let term = |task: &str, at: Option<TabPlace>| {
+            let mut entry = terminal_entry(task, Ran::Idle);
+            entry.place = at;
+            tile_of_terminal(entry)
+        };
+        let tiles = vec![
+            agent_tile_at("stopped", "winter", Standing::Stopped, None),
+            agent_tile_at("p2-t1", "winter", Standing::Working, place(2, 1)),
+            agent_tile_at("p1-t2", "winter", Standing::Waiting, place(1, 2)),
+            agent_tile_at("p1-t1", "winter", Standing::Running, place(1, 1)),
+            term("buried", None),
+            term("t2-1", place(2, 1)),
+            term("t1-1", place(1, 1)),
+            tile_of_background(BackgroundEntry {
+                command: "npm run dev".to_string(),
+                name: "dev-server".to_string(),
+            }),
+        ];
+        let overview = Overview::new(OverviewScope::Sessions, tiles);
+        let titles: Vec<String> = (0..overview.tile_count())
+            .map(|i| {
+                overview
+                    .tile(i)
+                    .title
+                    .spans()
+                    .iter()
+                    .map(|span| span.text.as_str())
+                    .collect()
+            })
+            .collect();
+        assert_eq!(
+            titles,
+            [
+                "p1-t1",
+                "p1-t2",
+                "p2-t1",
+                "stopped",
+                "t1-1",
+                "t2-1",
+                "buried",
+                "dev-server",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_tiles_display_pane_tab_in_bottom_right_and_explain_it_in_tooltip() {
+        use misty::Theme;
+        use misty::testing::{TestWindow, drawn_text};
+
+        let placed_agent = agent_tile_at(
+            "fix-login",
+            "winter",
+            Standing::Working,
+            Some(TabPlace { pane: 2, tab: 3 }),
+        );
+        assert_eq!(
+            placed_agent.tile.tooltip.as_deref(),
+            Some("~/fix-login\nPane 2, tab 3")
+        );
+        let unplaced_agent = agent_tile("stopped", "winter", Standing::Stopped);
+        assert_eq!(unplaced_agent.tile.tooltip.as_deref(), Some("~/stopped"));
+
+        let placed_terminal = tile_of_terminal(terminal_entry("cargo build", Ran::Running));
+        assert_eq!(
+            placed_terminal.tile.tooltip.as_deref(),
+            Some("~/proj\nPane 1, tab 2")
+        );
+
+        let overview = Overview::new(
+            OverviewScope::Sessions,
+            vec![placed_agent, unplaced_agent, placed_terminal],
+        );
+        let mut page = PageView::with_keys(overview);
+        let window = TestWindow::new(900, 600);
+        let theme = Theme::dark();
+        let mut frame = window.frame();
+        let bounds = frame.bounds();
+        page.draw_view_over(&mut frame, bounds, &theme);
+        let text = drawn_text(&frame).join("\n");
+        assert!(text.contains("2:3"), "agent pane:tab drawn in {text:?}");
+        assert!(text.contains("1:2"), "terminal pane:tab drawn in {text:?}");
     }
 }

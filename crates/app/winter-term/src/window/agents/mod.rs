@@ -45,7 +45,7 @@ pub(in crate::window) use status::AgentStates;
 
 use super::App;
 use super::notice::WindowNotice;
-use super::panels::views::sessions::{Standing, agent_icon_kind};
+use super::panels::views::sessions::{Standing, TabPlace, agent_icon_kind};
 use super::picker::sources::listing::ListingAction;
 use super::picker::sources::{Entry, IconRow, Listing};
 use super::picker::{AgentRequest, WindowOutcome};
@@ -127,6 +127,8 @@ pub(in crate::window) struct AgentRow {
     pub(in crate::window) name: String,
     /// What opening it does: shows its terminal, or starts it again.
     pub(in crate::window) open: WindowOutcome,
+    /// Where its tab is, while it has one in the main area.
+    pub(in crate::window) place: Option<TabPlace>,
     /// How it stands.
     pub(in crate::window) standing: Standing,
     /// Whether it waits and its tab has not been seen since.
@@ -463,9 +465,10 @@ impl App {
                 columns: place_columns(Some(&agent.worktree), task),
                 kind: agent.kind.clone(),
                 name: agent.branch.clone(),
+                open: WindowOutcome::Agent(AgentRequest::Open(agent)),
+                place: tab.and_then(|tab| self.tab_place(tab)),
                 standing,
                 unread,
-                open: WindowOutcome::Agent(AgentRequest::Open(agent)),
             };
             rows.push((standing_rank(standing, unread), row));
         }
@@ -482,9 +485,10 @@ impl App {
                 columns: place_columns(folder, detected.task.clone()),
                 kind: detected.agent.clone(),
                 name: detected.agent.clone(),
+                open: WindowOutcome::Agent(AgentRequest::ShowTab(detected.tab)),
+                place: detected.place,
                 standing: detected.standing,
                 unread: detected.unread,
-                open: WindowOutcome::Agent(AgentRequest::ShowTab(detected.tab)),
             };
             rows.push((standing_rank(detected.standing, detected.unread), row));
         }

@@ -1490,7 +1490,7 @@ fn subagents_view<'a>(
 }
 
 /// How a card with `place` sorts: by where its tab is, one with none after.
-fn by_place(place: Option<TabPlace>) -> (bool, Option<TabPlace>) {
+pub(in crate::window) fn by_place(place: Option<TabPlace>) -> (bool, Option<TabPlace>) {
     (place.is_none(), place)
 }
 
