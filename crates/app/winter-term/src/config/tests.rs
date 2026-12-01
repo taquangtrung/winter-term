@@ -5,6 +5,8 @@
 // which is clearer here than large struct literals.
 #![allow(clippy::field_reassign_with_default)]
 
+use std::time::Duration;
+
 use crate::render::{Theme, ThemeRgb};
 use winter_theme::SCALAR_COLORS;
 
@@ -138,6 +140,18 @@ fn test_the_interface_font_is_13_whatever_the_terminal_font_size() {
 fn test_parse_scrollback_lines() {
     let config = Config::parse("scrollback-lines 50000");
     assert_eq!(config.scrollback_lines, Some(50_000));
+}
+
+#[test]
+fn test_idle_tool_tabs_are_buried_after_15_minutes_unless_set_to_0() {
+    let default = Config::parse("").tabs.bury_after;
+    assert_eq!(default, Some(Duration::from_secs(15 * 60)));
+    let never = Config::parse("tabs {\n    bury-after 0\n}");
+    assert_eq!(never.tabs.bury_after, None);
+    assert_eq!(Config::parse(&never.to_kdl()).tabs.bury_after, None, "kept");
+    let five = Config::parse("tabs {\n    bury-after 5\n}");
+    let again = Config::parse(&five.to_kdl()).tabs.bury_after;
+    assert_eq!(again, Some(Duration::from_secs(5 * 60)));
 }
 
 #[test]

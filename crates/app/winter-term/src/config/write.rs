@@ -6,6 +6,7 @@ use crate::render::MenuStyle;
 use super::Config;
 use super::agents::write_agents;
 use super::config_dir;
+use super::read::SECS_PER_MINUTE;
 use super::schema::{controls_side_as_value, cursor_shape_as_value, kdl_bool, kdl_string};
 use super::servers::write_servers;
 
@@ -153,6 +154,7 @@ impl Config {
         out.push_str(&self.cursor_kdl());
         out.push_str(&self.status_bar_kdl());
         out.push_str(&self.notifications_kdl());
+        out.push_str(&self.tabs_kdl());
         out.push_str(&self.open_kdl());
         out.push_str(&format!(
             "terminal {{\n    show-header {}\n}}\n",
@@ -210,6 +212,15 @@ impl Config {
             "notifications {{\n    toasts {}\n}}\n",
             kdl_bool(self.notifications.toasts)
         )
+    }
+
+    /// The `tabs` block, in minutes, 0 for never burying a tab.
+    fn tabs_kdl(&self) -> String {
+        let minutes = self
+            .tabs
+            .bury_after
+            .map_or(0, |after| after.as_secs() / SECS_PER_MINUTE);
+        format!("tabs {{\n    bury-after {minutes}\n}}\n")
     }
 
     /// The `open` block, always emitted so every placement round-trips.

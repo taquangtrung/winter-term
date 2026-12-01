@@ -86,6 +86,7 @@ pub(super) struct KdlConfig {
     pub(crate) todo_keywords: Option<Vec<String>>,
     pub(crate) status_bar: Option<KdlStatusBar>,
     pub(crate) notifications: Option<KdlNotifications>,
+    pub(crate) tabs: Option<KdlTabs>,
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
@@ -180,6 +181,11 @@ impl<'de> serde::Deserialize<'de> for Names {
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub(super) struct KdlNotifications {
     pub(crate) toasts: Option<bool>,
+}
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub(super) struct KdlTabs {
+    pub(crate) bury_after: Option<u64>,
 }
 /// A list of names that is there even when it holds none: the KDL reader
 /// gives an omitted node as `false`, a bare one as `true`, one name as a

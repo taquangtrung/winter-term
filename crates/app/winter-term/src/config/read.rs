@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
+use std::time::Duration;
 
 use crate::render::{ColorOverrides, MenuStyle};
 
@@ -19,7 +20,8 @@ use super::servers::{merge_servers, read_servers};
 use super::{
     AgentSetting, AgentsConfig, CompileConfig, CompletionConfig, Config, LspConfig,
     MAX_SCROLL_MARGIN, NotificationsConfig, OpenConfig, OptionAsAlt, Placement, PromptEditBindings,
-    ServerSetting, StatusBarConfig, StatusSegmentKind, TerminalHeader, ThemeSetting, TitleBarStyle,
+    ServerSetting, StatusBarConfig, StatusSegmentKind, TabsConfig, TerminalHeader, ThemeSetting,
+    TitleBarStyle,
 };
 
 // ========================================================================
@@ -36,6 +38,9 @@ const MIN_OPACITY: f32 = 0.1;
 
 /// The thinnest line drawn between split panes, in logical pixels.
 const MIN_PANE_BORDER_WIDTH: f32 = 1.0;
+
+/// Seconds in a minute, for `tabs { bury-after }`.
+pub(super) const SECS_PER_MINUTE: u64 = 60;
 
 /// The built-in settings, read once over settings that set nothing: the
 /// extensions' blocks too, as the extensions installed declare them.
@@ -341,6 +346,15 @@ fn read_settings(
         agents,
         lsp,
         compile,
+        // 0 minutes buries no tab.
+        tabs: kdl.tabs.map_or_else(
+            || base.tabs.clone(),
+            |block| TabsConfig {
+                bury_after: block.bury_after.map_or(base.tabs.bury_after, |minutes| {
+                    (minutes > 0).then(|| Duration::from_secs(minutes * SECS_PER_MINUTE))
+                }),
+            },
+        ),
         notifications: kdl.notifications.map_or_else(
             || base.notifications.clone(),
             |block| NotificationsConfig {

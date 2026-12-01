@@ -38,6 +38,10 @@ const COMPLETION_DELAY_STEP_MS: f32 = 50.0;
 /// How much one step of the popup input height's control moves it, in rows.
 const POPUP_INPUT_STEP: f32 = 0.1;
 
+/// The most minutes `tabs { bury-after }` takes on the page, and its step.
+const MAX_BURY_AFTER_MINUTES: f32 = 240.0;
+const BURY_AFTER_STEP_MINUTES: f32 = 5.0;
+
 // ========================================================================
 // App: settings page
 // ========================================================================
@@ -177,6 +181,19 @@ impl App {
                 self.config.notifications.toasts,
             )
             .with_note("Cards in the top-right corner; off says them in the status bar"),
+            SettingsField::number(
+                "tabs.bury_after",
+                "Bury hidden tool tabs after (minutes)",
+                self.config
+                    .tabs
+                    .bury_after
+                    .map_or(0.0, |after| after.as_secs_f32() / 60.0),
+                0.0,
+                MAX_BURY_AFTER_MINUTES,
+                BURY_AFTER_STEP_MINUTES,
+                0,
+            )
+            .with_note("Git, Dir, Diff, and Compile tabs out of sight; 0 never"),
             SettingsField::text(
                 "font_family",
                 "Font family",
@@ -706,6 +723,14 @@ impl App {
                 self.config.notifications.toasts = value == "true";
                 self.dirty = true;
             }
+            "tabs.bury_after" => match value.parse::<f32>() {
+                Ok(minutes) if minutes >= 0.0 => {
+                    let secs = (minutes.round() as u64) * 60;
+                    self.config.tabs.bury_after =
+                        (secs > 0).then(|| std::time::Duration::from_secs(secs));
+                }
+                _ => return false,
+            },
             "cursor.insert" => {
                 self.config.cursor.insert = cursor_shape_from_value(value);
                 self.dirty = true;
@@ -980,7 +1005,7 @@ mod tests {
     use winter_model::settings_page::Control;
 
     /// Settings no single row can stand for, and why.
-    const NOT_ROWS: [&str; 15] = [
+    const NOT_ROWS: [&str; 16] = [
         // A whole color table needs an editor of its own, not a row.
         "colors",
         // Chords live in their own file, and the keys editor lists them.
@@ -993,6 +1018,7 @@ mod tests {
         "compile",
         "completion",
         "open",
+        "tabs",
         "terminal",
         // Lists of languages, agents, and commands, which no row edits.
         "agents",
@@ -1065,6 +1091,7 @@ mod tests {
             ("KdlNotifications", "notifications."),
             ("KdlCompile", "compile."),
             ("KdlOpen", "open."),
+            ("KdlTabs", "tabs."),
             ("KdlTerminal", "terminal."),
         ] {
             for field in schema_fields(block) {

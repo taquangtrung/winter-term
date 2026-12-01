@@ -2,6 +2,7 @@
 //! and the recency walk across the focused pane's strip.
 
 use std::collections::HashMap;
+use std::time::Instant;
 
 use winter_model::layout::{FocusDir, Layout, Region, TabId};
 
@@ -38,6 +39,9 @@ pub(in crate::window) struct TabsState {
     pub(in crate::window) closed: Vec<ClosedTab>,
     /// The split tree of panes.
     pub(in crate::window) layout: Layout,
+    /// When each tab in a strip but out of sight stopped being shown, for
+    /// burying the idle ones (see [`App::bury_idle_tabs`]).
+    pub(in crate::window) hidden_since: HashMap<TabId, Instant>,
     /// What each tab is called, by the user and by its program.
     pub(in crate::window) labels: HashMap<TabId, TabLabel>,
     /// What was shown at the last frame, and a tab showing it: the only
@@ -92,6 +96,7 @@ impl Default for TabsState {
         Self {
             agents: Default::default(),
             closed: Vec::new(),
+            hidden_since: HashMap::new(),
             layout: Layout::new(),
             labels: HashMap::new(),
             shown: HashMap::new(),
@@ -481,6 +486,7 @@ impl App {
             .filter(|(key, _)| !was.contains_key(key))
             .map(|(_, tab)| (*tab, true));
         let told: Vec<(TabId, bool)> = gone.chain(came).collect();
+        self.note_hidden(&told, Instant::now());
         for (tab, shown) in told {
             let outcome = self
                 .open_tabs
@@ -788,6 +794,10 @@ impl App {
             self.open_tabs.pages().map(|(tab, _)| *tab).collect(),
         );
         add("label", self.tabs.labels.keys().copied().collect());
+        add(
+            "hidden since",
+            self.tabs.hidden_since.keys().copied().collect(),
+        );
         add("vim", self.vim.tabs.keys().copied().collect());
         add(
             "commit message",
@@ -895,6 +905,7 @@ impl App {
     /// buffer, its jobs, and its name.
     fn hide_tab_state(&mut self, tab: TabId) {
         self.drop_overlay_of(tab);
+        self.tabs.hidden_since.remove(&tab);
         if self
             .term
             .search
@@ -1003,6 +1014,7 @@ impl App {
     /// Bring everything that depends on which tabs are shown up to date after
     /// one was opened, shown, or closed.
     pub(in crate::window) fn after_tab_change(&mut self) {
+        self.bury_idle_tabs(Instant::now());
         self.retire_launchers();
         self.term.selection.span = self
             .term

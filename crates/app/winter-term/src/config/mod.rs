@@ -227,6 +227,14 @@ impl StatusSegmentKind {
     }
 }
 
+/// How the panes' tabs are kept.
+#[derive(Clone, Debug, Default)]
+pub struct TabsConfig {
+    /// How long a tool's tab (Git, Dir, Diff, Compile) stays in its strip
+    /// out of sight before it is buried, its buffer kept; `None` for never.
+    pub bury_after: Option<std::time::Duration>,
+}
+
 /// How notices are shown. With `toasts`, warnings and errors are cards in the
 /// window's top-right corner and confirmations sit in the status bar; without,
 /// all of them sit in the status bar. While the bar is hidden every notice is
@@ -516,6 +524,8 @@ pub struct Config {
     pub mux_terminals: bool,
     /// How notices are shown.
     pub notifications: NotificationsConfig,
+    /// How the panes' tabs are kept.
+    pub tabs: TabsConfig,
     /// Where tools open the tabs they make.
     pub open: OpenConfig,
     /// How the Compile tab builds LaTeX.
@@ -914,6 +924,7 @@ impl Config {
             menu_style: MenuStyle::default(),
             mux_terminals: false,
             notifications: NotificationsConfig { toasts: false },
+            tabs: TabsConfig::default(),
             open: OpenConfig::default(),
             compile: CompileConfig {
                 jump_to_error: false,
