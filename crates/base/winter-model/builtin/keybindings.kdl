@@ -99,6 +99,9 @@ commands {
     prev_recent_tab_of_kind "C-M-S-["
     new_terminal "C-S-n"
     new_terminal "s-t" platform="macos"
+    // One terminal over the middle of the window, put away and brought
+    // back with the same key, its program running while out of sight.
+    quick_terminal "C-`"
     reopen_closed_tab "C-S-t"
     new_window "C-M-S-n"
     new_window "s-n" platform="macos"

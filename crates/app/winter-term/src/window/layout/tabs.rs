@@ -863,7 +863,8 @@ impl App {
     }
 
     /// The tab ids [`Self::held_tab_ids`] holds for tabs that are gone: in
-    /// no pane, not buried, and in no workspace put aside.
+    /// no pane, not buried, in no workspace put aside, and not the Quick
+    /// Terminal.
     #[cfg(test)]
     pub(in crate::window) fn stale_tab_ids(&self) -> Vec<(&'static str, TabId)> {
         let parked = self.parked_tabs();
@@ -873,6 +874,7 @@ impl App {
                 !self.layout().contains(*tab)
                     && !self.buried_tabs().contains(tab)
                     && !parked.contains(tab)
+                    && !self.is_quick_terminal(*tab)
             })
             .collect()
     }

@@ -229,7 +229,7 @@ impl App {
             self.blink.next_flip = Instant::now() + CURSOR_BLINK_PERIOD;
         }
 
-        let focused = self.layout().focused();
+        let focused = self.key_target();
         let press = KeyPress {
             focused,
             key,

@@ -20,6 +20,9 @@ const SCOUT: &str = "scout";
 
 impl App {
     pub(in crate::window) fn handle_action(&mut self, action: Action, focused: TabId) {
+        let Some(focused) = self.quick_terminal_yields(&action, focused) else {
+            return;
+        };
         // `.`-repeat and `g;`/`g,` bookkeeping: records the change this
         // dispatch makes (or the session it opens/closes) before it runs.
         self.track_change(&action, focused);

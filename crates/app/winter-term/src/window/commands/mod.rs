@@ -800,6 +800,11 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Terminal: Reveal Most Recent",
         |app, _| app.reveal_recent_terminal(),
     ),
+    window(
+        "quick_terminal",
+        "Terminal: Toggle Quick Terminal",
+        |app, _| app.toggle_quick_terminal(),
+    ),
     window("switch_to_buffer", "Buffer: Switch to…", |app, _| {
         app.open_buffer_list()
     }),

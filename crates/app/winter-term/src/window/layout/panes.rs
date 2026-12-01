@@ -408,6 +408,9 @@ impl App {
             }
         }
         for id in dead {
+            if self.reap_quick_terminal(id) {
+                continue;
+            }
             // One buried, or in a workspace put aside, goes from there: closing
             // it here would find no such tab, and leave it to be reaped again
             // on every pump.
@@ -660,6 +663,7 @@ impl App {
                 }
             }
         }
+        self.resize_quick_terminal();
     }
 }
 

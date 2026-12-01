@@ -21,6 +21,15 @@ Without it Winter still works, but the whole session is one block: no per-comman
 
 While a full-screen program (Vim, `htop`, `less`) or an agent such as Claude Code runs in a terminal, a header across its top shows its folder and git branch. Click a folder in it to list it in [Dir](dir.md). `terminal { show-header }` chooses when: `"full-screen-and-agents"` (the default), `"agents-only"`, `"always"`, or `"never"`.
 
+## Quick Terminal
+
+The Quick Terminal (``C-` ``, or `Terminal: Toggle Quick Terminal`) is one terminal over the middle of the window, for a command such as `make install` run beside your work without a new tab.
+
+- ``C-` `` again, or a click outside it, puts it away. Its program keeps running, and the next ``C-` `` brings back the same terminal.
+- It opens in the folder of the tab you were in, and it sits in no pane, so it never adds a tab to a strip.
+- Keys that arrange panes or tabs (a split, a new tab, the next tab) put it away and act on the pane under it. `C-S-w` in it only puts it away.
+- When its shell exits, it goes; the next ``C-` `` starts a fresh one.
+
 ## Rich blocks
 
 Programs can print images, SVG, charts, Markdown, HTML, tables, and JSON, which Winter draws inline. Every block also carries plain text, so the same program reads fine under `tmux`, `ssh`, or in CI.
