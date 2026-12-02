@@ -188,6 +188,9 @@ pub struct ImageEditor {
     /// Whether the tab is out of sight: behind another, zoomed away, or
     /// buried. It starts so, until the window first shows it.
     hidden: bool,
+    /// How the picture was zoomed and scrolled while it is let go, buried,
+    /// for the read that brings it back.
+    kept_view: Option<PictureView>,
     /// When the file was last changed as of the last read, to tell whether
     /// it changed while out of sight.
     modified: Option<SystemTime>,
@@ -227,6 +230,7 @@ impl ImageEditor {
         let mut editor = Self {
             geometry: None,
             hidden: true,
+            kept_view: None,
             modified: None,
             notice: None,
             path,
@@ -249,8 +253,9 @@ impl ImageEditor {
         match read {
             Ok(bytes) => {
                 let mut picture = picture_of(&self.path, bytes);
-                if let Some(old) = &self.picture {
-                    picture.view = old.view;
+                let kept = self.picture.as_ref().map(|old| old.view);
+                if let Some(view) = kept.or(self.kept_view.take()) {
+                    picture.view = view;
                 }
                 self.picture = Some(picture);
             }
@@ -424,7 +429,7 @@ impl Page for ImageEditor {
         match (shown, self.hidden) {
             (true, true) => {
                 self.watch = FileWatch::start(&self.path);
-                self.stale = self.modified_on_disk() != self.modified;
+                self.stale = self.kept_view.is_some() || self.modified_on_disk() != self.modified;
             }
             (false, _) => self.watch = None,
             (true, false) => {}
@@ -477,6 +482,14 @@ impl Editor for ImageEditor {
             geometry: self.geometry,
             view: picture.view,
         }))
+    }
+
+    /// Buried, the viewer lets the file's bytes go, keeping how it was
+    /// zoomed and scrolled; shown again, it reads the file afresh.
+    fn shed_caches(&mut self) {
+        if let Some(picture) = self.picture.take() {
+            self.kept_view = Some(picture.view);
+        }
     }
 
     fn restore_view(&mut self, state: Box<dyn std::any::Any>) {
@@ -556,6 +569,7 @@ mod tests {
         ImageEditor {
             geometry: None,
             hidden: true,
+            kept_view: None,
             modified: None,
             notice: None,
             path: PathBuf::from(path),
@@ -571,6 +585,34 @@ mod tests {
             Content::Vector(bytes) | Content::Raster(bytes) => bytes.to_vec(),
             _ => panic!("the viewer reads files as bytes"),
         }
+    }
+
+    #[test]
+    fn test_buried_it_lets_the_bytes_go_and_shown_again_reads_them_keeping_the_zoom() {
+        let dir = std::env::temp_dir().join(format!("winter-image-shed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a scratch directory");
+        let path = dir.join("logo.svg");
+        std::fs::write(&path, "<svg id='kept'/>").expect("an svg");
+        let mut editor = ImageEditor::new(path.clone());
+        editor.set_shown(true);
+        editor.set_picture_geometry((100.0, 100.0), (400.0, 300.0));
+        editor.on_act(Act::Zoom(2));
+        let zoomed = editor.picture.as_ref().expect("a picture").view;
+        assert_ne!(zoomed, PictureView::fitted(), "zoomed in");
+
+        editor.set_shown(false);
+        editor.shed_caches();
+        assert!(editor.picture.is_none(), "nothing held while buried");
+
+        editor.set_shown(true);
+        assert!(
+            editor.next_tick().is_some(),
+            "shown again, it reads the file"
+        );
+        editor.on_tick(Instant::now());
+        assert_eq!(shown_bytes(&editor), b"<svg id='kept'/>");
+        assert_eq!(editor.picture.as_ref().expect("a picture").view, zoomed);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
