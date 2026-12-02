@@ -113,14 +113,35 @@ pub(in crate::window) fn forwarded_to_pty(action: &Action) -> bool {
     matches!(action, Action::SendBytes(bytes) if !bytes.is_empty())
 }
 
+/// Whether the shell may still be mid a completion after `key`, given whether
+/// it was before: one opens on Tab or Shift-Tab (zsh's menu, a fuzzy picker
+/// a plugin draws) and stays open while the user types to filter it or moves
+/// through it, until Enter, Escape, `C-c`, or `C-g` ends it. The shell never
+/// says a menu is open, so this is what its keys suggest.
+fn completion_after(open: bool, key: &input::Key) -> bool {
+    match key.chord() {
+        (Mods::NONE | Mods::SHIFT, KeyCode::Tab) => true,
+        (Mods::NONE, KeyCode::Enter | KeyCode::Escape) => false,
+        (Mods::CTRL, KeyCode::Char('c' | 'g')) => false,
+        _ => open,
+    }
+}
+
 /// Whether a bare Escape (no modifiers) in Insert mode is normal-first,
 /// switching to Normal mode rather than being written to the PTY: at the
-/// shell's prompt, with no program running, and over an agent `settings.kdl`
-/// names, whose output is read in Normal mode (its second Escape reaches
-/// it). Any other program has it direct, as does the shell mid
-/// tab-completion, which needs the real ESC byte to close it.
-fn escape_enters_normal(running: bool, agent: bool, pending_tab_completion: bool) -> bool {
-    !pending_tab_completion && (!running || agent)
+/// shell's prompt, with no program running; over a program printing on the
+/// main screen (a build, a server, `tail -f`), whose output is in the
+/// scrollback to read in Normal mode; and over an agent `settings.kdl` names,
+/// whichever screen. A program on the alternate screen (vim, `less`, fzf)
+/// has it direct, as does the shell mid a completion, which needs the real
+/// ESC byte to close it. A normal-first program's second Escape reaches it.
+fn escape_enters_normal(
+    running: bool,
+    full_screen: bool,
+    agent: bool,
+    pending_tab_completion: bool,
+) -> bool {
+    !pending_tab_completion && (!running || !full_screen || agent)
 }
 
 /// Whether a bare Escape (no modifiers) in Normal mode, which Winter has
@@ -552,9 +573,10 @@ impl App {
     }
 
     /// In Insert mode a bare Escape is normal-first or direct: at the shell's
-    /// prompt and over an agent `settings.kdl` names it switches to Normal
-    /// mode first; any other program running (vim, fzf, less), or the shell
-    /// mid tab-completion, gets it directly. In Normal mode, a bare Escape first goes to whatever Winter is holding
+    /// prompt, over a program printing on the main screen, and over an agent
+    /// `settings.kdl` names it switches to Normal mode first; a program on
+    /// the alternate screen (vim, fzf, less), or the shell mid a completion,
+    /// gets it directly. In Normal mode, a bare Escape first goes to whatever Winter is holding
     /// open (a half-typed command, a search, a quick-select); only when there
     /// is none, and a program is running (or the shell is mid
     /// tab-completion), is it written to the PTY. So an agent CLI like
@@ -568,6 +590,7 @@ impl App {
         if press.mode == Mode::Insert {
             let terminal = self.open_tabs.terminal(&focused);
             let running = terminal.is_some_and(|p| p.has_foreground_process());
+            let full_screen = terminal.is_some_and(|p| p.grid().is_alt_screen());
             // A tab known to hold an agent, or one whose program (or what it
             // started under it, as an agent a `make dev` runs) is one.
             let agent = self.tabs.agents.of(focused).is_some()
@@ -577,7 +600,7 @@ impl App {
                 .open_tabs
                 .terminal_tab_mut(&focused)
                 .is_some_and(|tab| tab.pending_tab_completion);
-            if !escape_enters_normal(running, agent, pending_tab_completion) {
+            if !escape_enters_normal(running, full_screen, agent, pending_tab_completion) {
                 return KeyRoute::Pass;
             }
             let switch = input::Action::SwitchMode(Mode::Insert.apply(ModeEvent::EnterNormal));
@@ -692,9 +715,9 @@ impl App {
                 .get_or_insert_with(PromptShadow::default)
                 .apply_insert_key(key, at_prompt);
             // Tracks whether the tab may now be mid the shell's own
-            // tab-completion, so a following bare Escape can cancel it -
-            // see `escape_forwarded_to_pty`.
-            tab.pending_tab_completion = key.chord() == (Mods::NONE, KeyCode::Tab);
+            // completion, so a bare Escape can cancel it: see
+            // `escape_forwarded_to_pty`.
+            tab.pending_tab_completion = completion_after(tab.pending_tab_completion, key);
         }
         if let Action::SendBytes(bytes) = action {
             self.vim
@@ -1233,19 +1256,63 @@ mod tests {
     }
 
     #[test]
-    fn test_escape_in_insert_is_normal_first_at_the_prompt_and_over_an_agent_only() {
-        // (running, agent, pending tab completion)
-        assert!(escape_enters_normal(false, false, false), "at the prompt");
-        assert!(escape_enters_normal(true, true, false), "over an agent");
+    fn test_escape_in_insert_is_direct_only_for_full_screen_programs_and_completions() {
+        // (running, full screen, agent, completion open)
         assert!(
-            !escape_enters_normal(true, false, false),
-            "vim, fzf, less: direct"
+            escape_enters_normal(false, false, false, false),
+            "at the prompt"
         );
         assert!(
-            !escape_enters_normal(false, false, true),
-            "a completion open: direct"
+            escape_enters_normal(true, false, false, false),
+            "a build printing"
         );
-        assert!(!escape_enters_normal(true, true, true));
+        assert!(
+            !escape_enters_normal(true, true, false, false),
+            "vim, less, fzf: direct"
+        );
+        assert!(
+            escape_enters_normal(true, true, true, false),
+            "an agent, full screen"
+        );
+        assert!(
+            !escape_enters_normal(false, false, false, true),
+            "a completion: direct"
+        );
+        assert!(!escape_enters_normal(true, false, true, true));
+    }
+
+    #[test]
+    fn test_a_completion_stays_open_while_typed_into_until_a_key_ends_it() {
+        let key = |code| input::Key::plain(code);
+        let ctrl = |c| input::Key {
+            ctrl: true,
+            ..input::Key::plain(KeyCode::Char(c))
+        };
+        let shift_tab = input::Key {
+            shift: true,
+            ..input::Key::plain(KeyCode::Tab)
+        };
+        assert!(completion_after(false, &key(KeyCode::Tab)), "Tab opens one");
+        assert!(completion_after(false, &shift_tab), "so does Shift-Tab");
+        for typed in [
+            key(KeyCode::Char('d')),
+            key(KeyCode::Down),
+            key(KeyCode::Backspace),
+        ] {
+            assert!(
+                completion_after(true, &typed),
+                "typing filters it: {typed:?}"
+            );
+            assert!(!completion_after(false, &typed), "and opens none");
+        }
+        for ending in [
+            key(KeyCode::Enter),
+            key(KeyCode::Escape),
+            ctrl('c'),
+            ctrl('g'),
+        ] {
+            assert!(!completion_after(true, &ending), "{ending:?} ends it");
+        }
     }
 
     #[test]
