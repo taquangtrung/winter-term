@@ -34,7 +34,7 @@ const WORKSPACE_ITEMS: &[ItemDef] = &[
 const SEARCH_ITEMS: &[ItemDef] = &[
     leaf("project_files", "Find File in Project"),
     leaf("project_search", "Search Project"),
-    leaf("scout", "Scout This Tab"),
+    leaf("seek", "Seek This Tab"),
     SEPARATOR,
     leaf("search_blocks", "Search Blocks"),
     leaf("quick_select", "Quick Select"),
@@ -162,7 +162,7 @@ const CLASSIC_MENUS: &[MenuDef] = &[
         title: "Edit",
         items: &[
             leaf("project_search", "Search Project"),
-            leaf("scout", "Scout This Tab"),
+            leaf("seek", "Seek This Tab"),
             SEPARATOR,
             leaf("search_blocks", "Search Blocks"),
             leaf("quick_select", "Quick Select"),

@@ -250,7 +250,7 @@ impl App {
                 search: SearchState::default(),
                 sent_to: None,
                 selection: SelectionState::default(),
-                scout_origin: None,
+                seek_origin: None,
                 yank_flash: None,
             },
             dirty: true,

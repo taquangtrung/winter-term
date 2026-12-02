@@ -1,6 +1,6 @@
 //! A listing: a fixed list of rows the window built from what it holds, each
 //! row doing what its outcomes say. Most pickers are one: the command
-//! palette, the recent list, the buffers, the panes, Scout.
+//! palette, the recent list, the buffers, the panes, Seek.
 
 use misty::LabelFont;
 use misty::picker::{

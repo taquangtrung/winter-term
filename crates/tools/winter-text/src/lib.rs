@@ -141,10 +141,10 @@ pub struct TextEditor {
     inline: inline::Inline,
     /// What the tab is waiting on its language server for.
     lsp: requests::Lsp,
-    /// Where the cursor was before Scout's preview moved it, to go back to
+    /// Where the cursor was before Seek's preview moved it, to go back to
     /// should the jump be called off.
     jump_origin: Option<usize>,
-    /// Where each line Scout's colors have walked to begins, and the text's
+    /// Where each line Seek's colors have walked to begins, and the text's
     /// version it was walked in.
     jump_walk: (Option<u64>, Vec<cherry::syntax::LineStart>),
     /// The title of each entry the outline last listed, by its line, which
@@ -969,7 +969,7 @@ impl Page for TextEditor {
         jumps::styles(&self.path, &lines, targets, budget, &mut self.jump_walk.1)
     }
 
-    /// Each entry's line colored as Scout colors it, then cut to where its
+    /// Each entry's line colored as Seek colors it, then cut to where its
     /// title reads on it.
     fn outline_styles(&mut self, targets: &[usize], budget: Duration) -> TargetStyles {
         let lines = session::with(|session| session.lines(self.document));

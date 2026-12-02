@@ -498,9 +498,9 @@ pub(super) fn resolve_normal(key: &Key, pending: &mut PendingPrefix, window: &Ke
             (Mods::NONE, KeyCode::Char('x')) => Action::OpenUnderCursor,
             // The block yank `y` gave up when it became an operator. It lives
             // with the other keys that act on what Winter knows and Vim does
-            // not: the prompt, the swoop, the block under the cursor.
+            // not: the prompt, Seek, the block under the cursor.
             (Mods::NONE, KeyCode::Char('y')) => Action::YankBlock,
-            (Mods::NONE, KeyCode::Char('s')) => Action::ToggleSwoop,
+            (Mods::NONE, KeyCode::Char('s')) => Action::ToggleSeek,
             (Mods::NONE, KeyCode::Char('p')) => Action::JumpToPrompt,
             (Mods::NONE, KeyCode::Char('P')) => Action::JumpToPreviousPrompt,
             (Mods::NONE, KeyCode::Char('n')) => Action::SelectSearchMatch { forward: true },

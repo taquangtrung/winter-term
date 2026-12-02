@@ -7,7 +7,7 @@
 //! - `lists`: the listings over what the window holds: recent, buffers,
 //!   panes, directories, the clipboard ring, the shell's history.
 //! - `locate`: the whole disk, searched by name.
-//! - `scout`: the live pickers, Scout and the outline.
+//! - `seek`: the live pickers, Seek and the outline.
 //! - `search`: project search and the Todo picker.
 //! - `stream`: rows streamed from a program's output.
 //! - `symbols`: the definitions across a project.
@@ -23,8 +23,8 @@ mod files;
 pub(in crate::window) mod listing;
 mod lists;
 mod locate;
-mod scout;
 mod search;
+mod seek;
 mod stream;
 mod symbols;
 pub(in crate::window) mod typed;
@@ -35,8 +35,8 @@ pub(in crate::window) use extension::{ExtensionChoice, ExtensionSource, PickerLi
 pub(in crate::window) use files::FileSource;
 pub(in crate::window) use listing::{Entry, Listing};
 pub(in crate::window) use locate::LocateSource;
-pub(in crate::window) use scout::{LiveLines, color_live_rows};
 pub(in crate::window) use search::{PdfSearch, ProjectSearch, TodoSearch, pattern_regex};
+pub(in crate::window) use seek::{LiveLines, color_live_rows};
 pub(in crate::window) use symbols::{SYMBOLS_PICKER, SymbolSource};
 pub(in crate::window) use typed::Typed;
 

@@ -829,8 +829,8 @@ impl App {
                 .collect(),
         );
         add(
-            "swoop",
-            self.term.scout_origin.iter().map(|(tab, _)| *tab).collect(),
+            "seek",
+            self.term.seek_origin.iter().map(|(tab, _)| *tab).collect(),
         );
         add(
             "token inspector",
@@ -920,8 +920,8 @@ impl App {
         if self.host.prompts.debounce.is_some_and(|(_, t)| t == tab) {
             self.host.prompts.debounce = None;
         }
-        if self.term.scout_origin.is_some_and(|(t, _)| t == tab) {
-            self.term.scout_origin = None;
+        if self.term.seek_origin.is_some_and(|(t, _)| t == tab) {
+            self.term.seek_origin = None;
         }
         if self
             .host
@@ -1089,7 +1089,7 @@ mod tests {
         app.host.token_inspect = Some(tab);
         app.busy.since.insert(tab, Instant::now());
         app.busy.spinning.insert(tab);
-        app.term.scout_origin = Some((tab, (0, 0)));
+        app.term.seek_origin = Some((tab, (0, 0)));
         app.term.search.debounce = Some((Instant::now(), tab));
         app.host.prompts.debounce = Some((Instant::now(), tab));
         app.term.image_blocks.push(crate::window::ImageBlock {

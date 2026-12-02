@@ -626,7 +626,7 @@ pub(in crate::window) fn painted_match_spans(
 /// Where `query`'s words are found on each row on screen of `grid`, as
 /// viewport `(row, start_col, end_col)` with the end exclusive: every place
 /// each word a row must hold is, as a picker's query reads it, so the pane
-/// under Scout lights what Scout matched.
+/// under Seek lights what Seek matched.
 pub(in crate::window) fn query_match_spans(
     grid: &winter_emulator::Grid,
     query: &misty::picker::Query,

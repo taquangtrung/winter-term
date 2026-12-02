@@ -1431,7 +1431,7 @@ fn test_named_register_yank_and_paste_in_app() {
 }
 
 #[test]
-fn test_scout_on_a_terminal_previews_and_confirms_with_jump_history() {
+fn test_seek_on_a_terminal_previews_and_confirms_with_jump_history() {
     let mut app = App::new();
     // Every line, not those holding the word the cursor starts on.
     app.config.picker_word_at_point = false;
@@ -1443,10 +1443,10 @@ fn test_scout_on_a_terminal_previews_and_confirms_with_jump_history() {
     app.open_tabs.set_mode(&id, Mode::Normal);
     app.set_nav_cursor(id, (0, 0));
 
-    app.open_scout(id);
+    app.open_seek(id);
     app.settle_picker();
-    let picker = app.parts.picker().expect("Scout is open");
-    assert_eq!(picker.view().title, "Scout: Terminal");
+    let picker = app.parts.picker().expect("Seek is open");
+    assert_eq!(picker.view().title, "Seek: Terminal");
     assert_eq!(
         app.picker_labels(),
         ["1", "2", "3"],
@@ -1466,7 +1466,7 @@ fn test_scout_on_a_terminal_previews_and_confirms_with_jump_history() {
 }
 
 #[test]
-fn test_scout_opens_on_the_word_under_the_cursor_selected_to_replace() {
+fn test_seek_opens_on_the_word_under_the_cursor_selected_to_replace() {
     let mut app = App::new();
     app.config.picker_word_at_point = true;
     let id = app.layout().shown_tabs()[0];
@@ -1477,15 +1477,15 @@ fn test_scout_opens_on_the_word_under_the_cursor_selected_to_replace() {
     app.open_tabs.set_mode(&id, Mode::Normal);
     app.set_nav_cursor(id, (1, 6));
 
-    app.open_scout(id);
+    app.open_seek(id);
     app.settle_picker();
-    let view = app.parts.picker().expect("Scout is open").view();
+    let view = app.parts.picker().expect("Seek is open").view();
     assert_eq!(view.query, "target");
     assert_eq!(app.picker_labels(), ["2"], "the line holding it");
 }
 
 #[test]
-fn test_scout_opens_empty_with_the_word_at_point_turned_off() {
+fn test_seek_opens_empty_with_the_word_at_point_turned_off() {
     let mut app = App::new();
     app.config.picker_word_at_point = false;
     let id = app.layout().shown_tabs()[0];
@@ -1494,14 +1494,14 @@ fn test_scout_opens_empty_with_the_word_at_point_turned_off() {
     app.open_tabs.set_mode(&id, Mode::Normal);
     app.set_nav_cursor(id, (0, 0));
 
-    app.open_scout(id);
+    app.open_seek(id);
     app.settle_picker();
-    let view = app.parts.picker().expect("Scout is open").view();
+    let view = app.parts.picker().expect("Seek is open").view();
     assert_eq!(view.query, "");
 }
 
 #[test]
-fn test_scout_put_away_restores_the_terminal_cursor() {
+fn test_seek_put_away_restores_the_terminal_cursor() {
     let mut app = App::new();
     // Every line, not those holding the word the cursor starts on.
     app.config.picker_word_at_point = false;
@@ -1513,7 +1513,7 @@ fn test_scout_put_away_restores_the_terminal_cursor() {
     app.open_tabs.set_mode(&id, Mode::Normal);
     app.set_nav_cursor(id, (0, 2));
 
-    app.open_scout(id);
+    app.open_seek(id);
     app.settle_picker();
     app.press_in_picker("<down>");
     assert_eq!(app.nav_cursor(id), Some((1, 0)));
@@ -1524,14 +1524,14 @@ fn test_scout_put_away_restores_the_terminal_cursor() {
 }
 
 #[test]
-fn test_scout_matches_a_lines_text_never_its_number() {
+fn test_seek_matches_a_lines_text_never_its_number() {
     let mut app = App::new();
     let id = app.layout().shown_tabs()[0];
     app.open_tabs.insert_terminal(
         id,
         pane_with_lines(&["alpha 2", "beta target", "gamma last"]),
     );
-    app.open_scout(id);
+    app.open_seek(id);
     app.settle_picker();
     app.press_in_picker("2");
     assert_eq!(
@@ -1542,21 +1542,21 @@ fn test_scout_matches_a_lines_text_never_its_number() {
 }
 
 #[test]
-fn test_scout_on_an_editor_previews_and_put_away_goes_back() {
+fn test_seek_on_an_editor_previews_and_put_away_goes_back() {
     use crate::window::editor::EditorKind;
     use winter_dir::DirEditor;
 
     let mut app = App::new();
-    let dir = std::env::temp_dir().join("winter_scout_editor_test");
+    let dir = std::env::temp_dir().join("winter_seek_editor_test");
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(dir.join("a.txt"), "hello");
     let _ = std::fs::write(dir.join("b.txt"), "world");
     let id = app.show_editor(EditorKind::Dir, Box::new(DirEditor::new(dir.clone())));
 
-    app.open_scout(id);
+    app.open_seek(id);
     app.settle_picker();
-    let title = app.parts.picker().expect("Scout is open").view().title;
-    assert!(title.starts_with("Scout: "), "{title}");
+    let title = app.parts.picker().expect("Seek is open").view().title;
+    assert!(title.starts_with("Seek: "), "{title}");
 
     // Rows of the listing, under `.` and `..`: a.txt is row 2, b.txt row 3.
     app.press_in_picker("<down>");
@@ -1594,20 +1594,20 @@ fn test_the_outline_moves_the_text_editors_cursor_as_its_rows_are_gone_through()
 }
 
 #[test]
-fn test_action_jump_opens_scout_and_closes_it_again() {
+fn test_action_jump_opens_seek_and_closes_it_again() {
     let mut app = App::new();
     let id = app.layout().shown_tabs()[0];
     app.open_tabs
         .insert_terminal(id, pane_with_lines(&["alpha line", "beta target"]));
 
     app.handle_action(winter_model::input::Action::Jump, id);
-    assert!(app.is_picker_open("scout"));
-    assert!(app.term.scout_origin.is_some());
+    assert!(app.is_picker_open("seek"));
+    assert!(app.term.seek_origin.is_some());
 
     // The chord again puts it away, the cursor back where it was.
     app.handle_action(winter_model::input::Action::Jump, id);
     assert!(app.parts.picker().is_none());
-    assert!(app.term.scout_origin.is_none());
+    assert!(app.term.seek_origin.is_none());
 }
 
 #[test]

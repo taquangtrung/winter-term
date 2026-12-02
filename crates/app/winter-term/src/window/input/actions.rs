@@ -11,8 +11,8 @@ use crate::window::terminal::notice::TerminalNotice;
 use crate::window::terminal::prompt_edit::PromptDelete;
 use crate::window::{App, FONT_SIZE_STEP, SEARCH_DEBOUNCE_MILLIS};
 
-/// Scout's picker name: its chord closes it when it is open.
-const SCOUT: &str = "scout";
+/// Seek's picker name: its chord closes it when it is open.
+const SEEK: &str = "seek";
 
 // ========================================================================
 // App: action handling
@@ -427,14 +427,14 @@ impl App {
                     self.run_command("go_to_pane", focused);
                 }
             }
-            // `gs` is Scout's too, as Swoop was.
-            Action::Jump | Action::ToggleSwoop => {
-                if self.is_picker_open(SCOUT) {
+            // `gs` is Seek's too.
+            Action::Jump | Action::ToggleSeek => {
+                if self.is_picker_open(SEEK) {
                     self.dismiss_overlay();
                     return;
                 }
                 if self.close_open_palette() {
-                    self.open_scout(focused);
+                    self.open_seek(focused);
                 }
             }
             Action::CopyCwd => self.copy_pane_cwd(focused),
