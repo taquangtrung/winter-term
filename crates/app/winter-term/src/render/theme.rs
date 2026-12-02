@@ -25,7 +25,7 @@ const ANSI_GREEN: usize = 2;
 const ANSI_YELLOW: usize = 3;
 
 /// How much of the foreground muted text keeps, the rest the background's.
-const MUTED_SHARE: f32 = 0.6;
+const MUTED_SHARE: f32 = 0.7;
 
 /// Share of the foreground mixed into `menu_hover_bg` for `misty.hover`, so
 /// hover highlights remain visible over a selected row.
