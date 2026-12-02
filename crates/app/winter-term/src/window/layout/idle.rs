@@ -3,7 +3,7 @@
 //! strip, its buffer kept for its key or `Buffer: Switch to…` to bring back.
 //! The event loop wakes once at the earliest hidden tool's deadline in
 //! `prepare_wait` (never polling), and a tab on screen, or holding unsaved
-//! changes, stays.
+//! changes, stays. `Tab: Bury Hidden Tools` buries them all at once.
 
 use std::time::Instant;
 
@@ -11,6 +11,7 @@ use winter_model::layout::TabId;
 
 use crate::window::App;
 use crate::window::editor::EditorKind;
+use crate::window::notice::WindowNotice;
 
 // ========================================================================
 // App: burying idle tabs
@@ -56,17 +57,39 @@ impl App {
             .map(|(tab, _)| *tab)
             .filter(|tab| self.buries_when_idle(*tab))
             .collect();
-        for tab in idle {
-            self.bury_tab(tab);
-            self.layout_mut().close(tab);
-            self.dirty = true;
-        }
+        self.bury_hidden(&idle);
         self.tabs
             .hidden_since
             .iter()
             .filter(|(tab, _)| self.buries_when_idle(**tab))
             .map(|(_, since)| *since + limit)
             .min()
+    }
+
+    /// Bury every tool tab out of sight now, without waiting for
+    /// `tabs { bury-after }`: `Tab: Bury Hidden Tools`. The same tabs stay as
+    /// for the timer: the shown ones, and those holding unsaved changes.
+    pub(in crate::window) fn bury_hidden_tools(&mut self) {
+        let hidden: Vec<TabId> = self
+            .layout()
+            .members()
+            .into_iter()
+            .filter(|tab| self.buries_when_idle(*tab))
+            .collect();
+        self.bury_hidden(&hidden);
+        self.notify(match hidden.len() {
+            0 => WindowNotice::NoHiddenTools,
+            count => WindowNotice::BuriedTools(count),
+        });
+    }
+
+    /// Bury each of `tabs` and take it out of its strip.
+    fn bury_hidden(&mut self, tabs: &[TabId]) {
+        for &tab in tabs {
+            self.bury_tab(tab);
+            self.layout_mut().close(tab);
+            self.dirty = true;
+        }
     }
 
     /// Whether `tab` may be buried for being idle: a tool's tab behind
@@ -225,6 +248,28 @@ mod tests {
         assert_eq!(app.bury_idle_tabs(now + LIMIT), None);
         assert!(!app.layout().contains(tab), "buried once the deadline hits");
         assert!(app.buried_tabs().contains(&tab));
+    }
+
+    #[test]
+    fn test_bury_hidden_tools_buries_them_now_and_keeps_what_the_timer_keeps() {
+        let mut app = App::new();
+        app.config.tabs.bury_after = None;
+        let tool = app.show_editor(EditorKind::Dir, Box::new(Tool { dirty: false }));
+        let dirty = app.show_editor(EditorKind::Diff, Box::new(Tool { dirty: true }));
+        let text = app.show_editor(EditorKind::Text, Box::new(Tool { dirty: false }));
+        let front = app.show_editor(EditorKind::Git, Box::new(Tool { dirty: false }));
+
+        app.bury_hidden_tools();
+        assert!(!app.layout().contains(tool), "hidden, with no limit set");
+        assert!(app.buried_tabs().contains(&tool), "its buffer is kept");
+        for (tab, why) in [
+            (dirty, "unsaved changes stay"),
+            (text, "a text editor stays"),
+            (front, "the tab on screen stays"),
+        ] {
+            assert!(app.layout().contains(tab), "{why}");
+        }
+        assert!(app.stale_tab_ids().is_empty(), "nothing left behind");
     }
 
     #[test]

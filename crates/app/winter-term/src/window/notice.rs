@@ -52,12 +52,16 @@ pub(in crate::window) enum WindowNotice {
     AttachedRemote(HostSession),
     /// A terminal running a program was buried, by its name.
     Buried(String),
+    /// `Tab: Bury Hidden Tools` buried this many tool tabs.
+    BuriedTools(usize),
     /// A page cannot draw what it holds, by its title.
     CannotDraw(String),
     /// A configuration file did not read, as its reader said.
     ConfigProblem(String),
     /// `Agent: Gallery` or `Sessions: Gallery` found nothing to show.
     NoAgents,
+    /// `Tab: Bury Hidden Tools` found no hidden tool tab to bury.
+    NoHiddenTools,
     /// A configuration file applied, but for something in it not
     /// understood (a setting no one has, a value of the wrong kind), as its
     /// reader said.
@@ -424,10 +428,15 @@ impl From<WindowNotice> for Notice {
             Buried(name) => Notice::info(format!(
                 "{name} runs on, buried: back from Buffer: Switch to…"
             )),
+            BuriedTools(count) => Notice::info(format!(
+                "buried {count} hidden tool {}: back from Buffer: Switch to…",
+                if count == 1 { "tab" } else { "tabs" }
+            )),
             CannotDraw(name) => Notice::error(format!("{name}: cannot draw this")),
             ConfigProblem(problem) => Notice::error(problem),
             ConfigSlip(slip) => Notice::warning(slip),
             NoAgents => Notice::info("no agent is running: start one with Agent: New…"),
+            NoHiddenTools => Notice::info("no hidden tool tab to bury"),
             CreateFailed(FileFailure { error, path }) => {
                 Notice::error(format!("{}: {error}", abbreviate_home(&path)))
             }

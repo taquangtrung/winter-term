@@ -114,6 +114,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Tab: Close to the Right",
         |app, focused| app.close_tabs_to_right(focused),
     ),
+    window("bury_hidden_tools", "Tab: Bury Hidden Tools", |app, _| {
+        app.bury_hidden_tools()
+    }),
     window("close_tab", "Tab: Close", |app, focused| {
         app.close_tab(focused)
     }),
