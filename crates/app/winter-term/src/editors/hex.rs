@@ -188,6 +188,9 @@ pub struct HexEditor {
     /// The keys of a sequence typed so far (`C-x`, `g`), while they wait for
     /// the rest.
     pending: Vec<Key>,
+    /// Whether the bytes were let go, buried with nothing unsaved, to be
+    /// read afresh once shown again.
+    shed: bool,
     /// Each byte written, and what it was, the latest last.
     undo: Vec<(usize, u8)>,
     /// Whether the bytes differ from the file's.
@@ -219,34 +222,46 @@ struct HexView {
 impl HexEditor {
     /// The bytes of the file at `path`.
     pub fn new(path: PathBuf) -> Self {
-        let (bytes, notice) = match std::fs::metadata(&path) {
-            Ok(meta) if meta.len() > MAX_BYTES => (None, Some(HexNotice::TooLarge)),
-            _ => match std::fs::read(&path) {
-                Ok(bytes) => (Some(bytes), None),
-                Err(e) => (None, Some(HexNotice::Failed(e.to_string()))),
-            },
-        };
-        let loaded = bytes.is_some();
-        let bytes = bytes.unwrap_or_default();
-        let mut list = ListView::new();
-        list.set_keys((0..bytes.len().div_ceil(PER_ROW).max(1)).collect());
-        Self {
-            bytes,
+        let mut editor = Self {
+            bytes: Vec::new(),
             cursor: 0,
             editing: false,
             low: false,
-            list,
+            list: ListView::new(),
             nav: VimNav::new(),
-            loaded,
-            notice,
+            loaded: false,
+            notice: None,
             path,
             pending: Vec::new(),
+            shed: false,
             undo: Vec::new(),
             dirty: false,
             beside: false,
             cell_px: 0.0,
             view: ViewSlot::new(),
-        }
+        };
+        editor.read();
+        editor
+    }
+
+    /// Read the file's bytes, as they are now, keeping the cursor on the
+    /// byte it was on where the file still reaches.
+    fn read(&mut self) {
+        let read = match std::fs::metadata(&self.path) {
+            Ok(meta) if meta.len() > MAX_BYTES => Err(HexNotice::TooLarge),
+            _ => std::fs::read(&self.path).map_err(|e| HexNotice::Failed(e.to_string())),
+        };
+        let (bytes, notice) = match read {
+            Ok(bytes) => (Some(bytes), None),
+            Err(notice) => (None, Some(notice)),
+        };
+        self.loaded = bytes.is_some();
+        self.bytes = bytes.unwrap_or_default();
+        self.notice = notice;
+        self.shed = false;
+        self.list
+            .set_keys((0..self.bytes.len().div_ceil(PER_ROW).max(1)).collect());
+        self.move_to(self.cursor);
     }
 
     /// Put the cursor on byte `at`, the row following it.
@@ -476,6 +491,15 @@ impl OwnView for HexEditor {
 }
 
 impl Page for HexEditor {
+    /// Shown again after its bytes were let go, the viewer reads the file
+    /// afresh.
+    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
+        if shown && self.shed {
+            self.read();
+        }
+        EditorOutcome::Consumed
+    }
+
     /// Going to an offset, and turning editing on or off; while editing,
     /// taking the last byte back and writing the file.
     fn context_items(&self) -> Vec<EditorMenuItem> {
@@ -636,6 +660,17 @@ impl Editor for HexEditor {
         self.dirty
     }
 
+    /// Buried with nothing unsaved, the viewer lets the bytes and their
+    /// undo go; with edits unsaved, it keeps them all.
+    fn shed_caches(&mut self) {
+        if self.dirty || !self.loaded {
+            return;
+        }
+        self.bytes = Vec::new();
+        self.undo = Vec::new();
+        self.shed = true;
+    }
+
     fn holds_file(&self, path: &Path) -> bool {
         self.path == path
     }
@@ -764,6 +799,38 @@ mod tests {
             ctrl,
             ..Key::plain(code)
         });
+    }
+
+    #[test]
+    fn test_buried_clean_it_lets_the_bytes_go_and_reads_them_afresh_when_shown() {
+        let dir = std::env::temp_dir().join(format!("winter-hex-shed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a scratch directory");
+        let path = dir.join("data.bin");
+        std::fs::write(&path, [1u8, 2, 3]).expect("written");
+        let mut hex = HexEditor::new(path.clone());
+        hex.shed_caches();
+        assert!(hex.bytes.is_empty(), "nothing held while buried");
+
+        std::fs::write(&path, [9u8, 8, 7, 6]).expect("rewritten");
+        hex.set_shown(true);
+        assert_eq!(hex.bytes, [9, 8, 7, 6], "the file as it is now");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_buried_with_edits_unsaved_it_keeps_every_byte() {
+        let dir = std::env::temp_dir().join(format!("winter-hex-keep-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a scratch directory");
+        let path = dir.join("data.bin");
+        std::fs::write(&path, [1u8, 2, 3]).expect("written");
+        let mut hex = HexEditor::new(path.clone());
+        hex.write_digit(0xf);
+        hex.shed_caches();
+        std::fs::write(&path, [0u8]).expect("rewritten");
+        hex.set_shown(true);
+        assert_eq!(hex.bytes, [0xf1, 2, 3], "the unsaved edit stays");
+        assert!(hex.is_dirty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
