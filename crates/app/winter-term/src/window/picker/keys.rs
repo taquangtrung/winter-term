@@ -53,6 +53,18 @@ pub(crate) const KEYS: KeyTable<PickerAct> = KeyTable {
             label: "Previous Row",
         },
         Binding {
+            action: PickerAct::NextSection,
+            id: "next_section",
+            keys: &["C-o", "M-]"],
+            label: "Next Section",
+        },
+        Binding {
+            action: PickerAct::PreviousSection,
+            id: "previous_section",
+            keys: &["C-S-o", "M-["],
+            label: "Previous Section",
+        },
+        Binding {
             action: PickerAct::PageDown,
             id: "page_down",
             keys: &["<next>"],

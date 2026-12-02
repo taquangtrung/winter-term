@@ -8,7 +8,7 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use misty::picker::{ActionId, PreviewKind, Row, RowKey};
+use misty::picker::{ActionId, MultiSource, PreviewKind, Row, RowKey};
 use winter_model::editor::OpenTarget;
 use winter_model::layout::TabId;
 use winter_model::paint::IconKind;
@@ -37,12 +37,18 @@ pub(in crate::window) const KILL_BUFFER: ListingAction = ListingAction {
 };
 
 /// What each listing is headed by.
-const RECENT_TITLE: &str = "Recent: open tabs, then files, then directories";
+const RECENT_TITLE: &str = "Recent";
 const BUFFERS_TITLE: &str = "Buffers";
 const PANES_TITLE: &str = "Panes: a tab's number goes straight to it";
 const RECENT_DIRS_TITLE: &str = "Recent directories: Enter changes to one";
 const CLIP_RING_TITLE: &str = "Clipboard ring: Enter pastes one";
 const HISTORY_TITLE: &str = "Shell history: newest first, Enter inserts it";
+
+/// Section headings in the recent picker.
+const SECTION_TABS: &str = "Tabs";
+const SECTION_BUFFERS: &str = "Buffers";
+const SECTION_FILES: &str = "Files";
+const SECTION_DIRS: &str = "Directories";
 
 /// How much of a copied text's first line its row shows.
 const CLIP_PREVIEW_CHARS: usize = 120;
@@ -63,23 +69,46 @@ const ZSH_META_FLIP: u8 = 0x20;
 // ========================================================================
 
 impl App {
-    /// The recent list: the tabs open in every pane, then the buried
-    /// buffers, then the files opened lately, then the directories, newest
-    /// first within each. A local file or directory that is gone is left
-    /// out, and a file a tab or a buried buffer holds is offered only as
-    /// that tab or buffer.
-    pub(in crate::window) fn recent_listing(&self) -> Listing {
-        let mut list = Listing::new("recent", RECENT_TITLE)
-            .placeholder("Tab, file, or directory")
-            .preview(PreviewKind::Panel);
+    /// The recent picker: open pane tabs, buried buffers, recently opened
+    /// files, and recent directories, each from its own source under a
+    /// section heading. A local file or directory that is gone is left out,
+    /// and a file a tab or a buried buffer holds is offered only as that tab
+    /// or buffer.
+    pub(in crate::window) fn recent_listing(&self) -> MultiSource<WindowOutcome, Preview> {
+        let saved = crate::config::load_state();
+        MultiSource::new("recent", RECENT_TITLE)
+            .placeholder("Tab, buffer, file, or directory")
+            .preview(PreviewKind::Panel)
+            .section(SECTION_TABS, self.recent_tabs_source())
+            .section(SECTION_BUFFERS, self.recent_buffers_source())
+            .section(SECTION_FILES, self.recent_files_source(saved.recent_files))
+            .section(SECTION_DIRS, self.recent_dirs_source(saved.recent_dirs))
+    }
+
+    /// Open pane tabs source for the recent picker.
+    fn recent_tabs_source(&self) -> Listing {
+        let mut list = Listing::new("recent_tabs", SECTION_TABS);
         for entry in self.open_tab_entries() {
             list.push(entry);
         }
+        list
+    }
+
+    /// Buried buffers source for the recent picker.
+    fn recent_buffers_source(&self) -> Listing {
+        let mut list =
+            Listing::new("recent_buffers", SECTION_BUFFERS).extra_actions(&[KILL_BUFFER]);
         for entry in self.buried_entries() {
             list.push(entry);
         }
-        let saved = crate::config::load_state();
-        for path in merged([self.recent.files.clone(), saved.recent_files]) {
+        list
+    }
+
+    /// Recently opened files source for the recent picker, excluding files
+    /// already held by an open or buried tab.
+    fn recent_files_source(&self, saved: Vec<PathBuf>) -> Listing {
+        let mut list = Listing::new("recent_files", SECTION_FILES).preview(PreviewKind::Panel);
+        for path in merged([self.recent.files.clone(), saved]) {
             // A remote file is offered without a round trip to check on it.
             if winter_base::remote::parse(&path).is_none() && !path.is_file() {
                 continue;
@@ -98,11 +127,13 @@ impl App {
                     .with_preview(preview),
             );
         }
-        for path in merged([
-            self.recent.dirs.clone(),
-            saved.recent_dirs,
-            self.shell_dirs(),
-        ]) {
+        list
+    }
+
+    /// Recently visited directories source for the recent picker.
+    fn recent_dirs_source(&self, saved: Vec<PathBuf>) -> Listing {
+        let mut list = Listing::new("recent_dirs", SECTION_DIRS);
+        for path in merged([self.recent.dirs.clone(), saved, self.shell_dirs()]) {
             if !path.is_dir() {
                 continue;
             }
@@ -271,15 +302,15 @@ impl App {
         self.after_tab_change();
     }
 
-    /// One row per tab open in any pane, in pane order, each saying which
-    /// pane it is in.
+    /// One row per tab open in any pane, in pane order, each showing its
+    /// `pane:tab` position in its hint.
     fn open_tab_entries(&self) -> Vec<Entry> {
         let mut entries = Vec::new();
         for (pane_index, tabs) in self.layout().pane_members().into_iter().enumerate() {
-            for tab in tabs {
-                let row = self
-                    .tab_row(tab)
-                    .with_hint(format!("pane {}", pane_index + 1));
+            for (tab_index, tab) in tabs.into_iter().enumerate() {
+                let row =
+                    self.tab_row(tab)
+                        .with_hint(format!("{}:{}", pane_index + 1, tab_index + 1));
                 entries.push(Entry::new(row, WindowOutcome::FocusTab(tab)));
             }
         }
@@ -489,5 +520,100 @@ mod tests {
             0xA9 ^ ZSH_META_FLIP,
         ]);
         assert_eq!(text, "echo é");
+    }
+
+    #[test]
+    fn test_recent_picker_groups_rows_under_panes_buffers_files_and_dirs_sections() {
+        use misty::picker::{Feed, PickerMemory, PickerSession, Source};
+        use misty::testing::{TestWindow, drawn_text};
+        use misty::widgets::Picker;
+        use misty::{Theme, Widget};
+
+        use crate::window::editor::EditorKind;
+
+        let dir =
+            std::env::temp_dir().join(format!("winter-recent-sections-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let open_file = dir.join("open.txt");
+        let buried_file = dir.join("buried.txt");
+        let recent_file = dir.join("recent.txt");
+        std::fs::write(&open_file, "a\n").expect("open");
+        std::fs::write(&buried_file, "b\n").expect("buried");
+        std::fs::write(&recent_file, "c\n").expect("recent");
+
+        let mut app = App::new();
+        let open_ed = winter_text::TextEditor::new(open_file.clone(), None).expect("open editor");
+        app.show_editor(EditorKind::Text, Box::new(open_ed));
+        let buried_ed =
+            winter_text::TextEditor::new(buried_file.clone(), None).expect("buried editor");
+        let buried_tab = app.show_editor(EditorKind::Text, Box::new(buried_ed));
+        app.open_tabs.bury(buried_tab);
+        app.layout_mut().close(buried_tab);
+        app.recent.files.insert(0, recent_file.clone());
+        app.recent.dirs.insert(0, dir.clone());
+
+        let mut source = app.recent_listing();
+        let Feed::Fixed(rows) = source.feed("") else {
+            panic!("fixed feed expected");
+        };
+        let mut seen_sections: Vec<&str> = Vec::new();
+        for row in &rows {
+            if let Some(section) = row.section.as_deref()
+                && seen_sections.last().copied() != Some(section)
+            {
+                seen_sections.push(section);
+            }
+        }
+        assert_eq!(
+            seen_sections,
+            [SECTION_TABS, SECTION_BUFFERS, SECTION_FILES, SECTION_DIRS]
+        );
+        assert_eq!(
+            rows[0].hint, "1:1",
+            "tab rows show their pane:tab position in the hint"
+        );
+
+        let mut picker = Picker::new(PickerSession::synchronous(
+            Box::new(app.recent_listing()),
+            PickerMemory::default(),
+        ));
+        let mut window = TestWindow::new(900, 600);
+        picker.about_to_wait(&mut window.cx());
+        let theme = Theme::dark();
+        let mut frame = window.frame();
+        let bounds = frame.bounds();
+        picker.draw(&mut frame, bounds, &theme);
+        let text = drawn_text(&frame).join("\n");
+        for heading in [SECTION_TABS, SECTION_BUFFERS, SECTION_FILES, SECTION_DIRS] {
+            assert!(text.contains(heading), "{heading:?} in {text:?}");
+        }
+
+        let selected_section = |picker: &Picker<WindowOutcome, Preview>| {
+            let view = picker.picker().view();
+            view.selected
+                .and_then(|at| view.rows.get(at))
+                .and_then(|shown| shown.row.section.clone())
+        };
+        assert_eq!(selected_section(&picker).as_deref(), Some(SECTION_TABS));
+        picker.act(misty::picker::PickerAct::NextSection);
+        assert_eq!(selected_section(&picker).as_deref(), Some(SECTION_BUFFERS));
+        picker.act(misty::picker::PickerAct::NextSection);
+        assert_eq!(selected_section(&picker).as_deref(), Some(SECTION_FILES));
+        picker.act(misty::picker::PickerAct::NextSection);
+        assert_eq!(selected_section(&picker).as_deref(), Some(SECTION_DIRS));
+        picker.act(misty::picker::PickerAct::NextSection);
+        assert_eq!(
+            selected_section(&picker).as_deref(),
+            Some(SECTION_TABS),
+            "wraps around to the first section"
+        );
+        picker.act(misty::picker::PickerAct::PreviousSection);
+        assert_eq!(
+            selected_section(&picker).as_deref(),
+            Some(SECTION_DIRS),
+            "wraps backward to the last section"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

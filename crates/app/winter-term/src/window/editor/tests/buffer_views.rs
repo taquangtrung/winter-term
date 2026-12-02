@@ -556,14 +556,17 @@ fn test_a_file_s_tab_is_listed_by_its_full_path_in_the_buffer_and_recent_lists()
     let editor = winter_text::TextEditor::new(file.clone(), None).expect("opens");
     let tab = app.show_editor(EditorKind::Text, Box::new(editor));
     let full = file.display().to_string();
-    let label_of = |mut listing: Listing, outcome: WindowOutcome| {
+    fn label_of<S: misty::picker::Source<WindowOutcome, crate::window::picker::Preview>>(
+        mut listing: S,
+        outcome: WindowOutcome,
+    ) -> Option<String> {
         let misty::picker::Feed::Fixed(rows) = listing.feed("") else {
             panic!("a listing gives its rows at once");
         };
         rows.into_iter()
             .find(|row| listing.run(CHOOSE.id, row.key, "") == Some(outcome.clone()))
             .map(|row| row.label)
-    };
+    }
 
     let buffers = app.buffer_listing();
     assert_eq!(

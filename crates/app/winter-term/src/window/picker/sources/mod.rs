@@ -172,7 +172,7 @@ pub(in crate::window) fn rebuild(
         }
         "commands" => app.command_palette(),
         "panes" => app.pane_listing(),
-        "recent" => app.recent_listing(),
+        "recent" => return Some(Box::new(app.recent_listing())),
         "recent_dirs" => app.recent_dir_listing(focused),
         "shell_history" => app.shell_history_listing(),
         _ => return None,
