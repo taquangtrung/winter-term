@@ -22,9 +22,7 @@ use crate::config::schema::WINDOW_BLOCK;
 use crate::editors::{COMMAND_BLOCKS, UNBOUND, key_tables};
 use misty::layout::Align;
 use misty::picker::Query;
-use misty::view::{
-    Extent, Press, Space, Text, badge, column, divider, page, proportional_keycap, row, text,
-};
+use misty::view::{Extent, Press, Space, Text, badge, column, divider, keycap, page, row, text};
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect};
 use misty::{Theme, ThemeToken};
 use winter_field::{Field, FieldNotice};
@@ -984,7 +982,7 @@ impl Keys {
         };
         let mut parts = vec![text(format!("{what} {label}:")).into()];
         if !capture.keys.is_empty() {
-            parts.push(proportional_keycap(format_sequence(&capture.keys)));
+            parts.push(keycap(format_sequence(&capture.keys)));
         }
         parts.push(text(CARET).color(ThemeToken::Accent).into());
         let conflicts = self.capture_conflicts();
@@ -1028,7 +1026,7 @@ impl Keys {
                 .chords()
                 .map(|chord| match contested {
                     true => badge(chord, ThemeToken::Warning),
-                    false => proportional_keycap(chord),
+                    false => keycap(chord),
                 })
                 .collect(),
         };

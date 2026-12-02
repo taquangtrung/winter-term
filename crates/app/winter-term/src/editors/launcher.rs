@@ -6,9 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use misty::layout::{Align, Justify};
-use misty::view::{
-    Corners, Extent, Space, canvas, column, divider, proportional_keycap, row, text,
-};
+use misty::view::{Corners, Extent, Space, canvas, column, divider, row, text};
 use misty::{
     AccessAction, Element, EventCx, HostedView, IconSet, Input, Rect, Svg, Theme, ThemeToken,
 };
@@ -123,7 +121,7 @@ const ROW_PAD_X_PX: f32 = 12.0;
 /// Vertical padding inside a choice row, in logical pixels.
 const ROW_PAD_Y_PX: f32 = 9.0;
 
-/// Horizontal gap between icon, label stack, and keycap in a choice row.
+/// Horizontal gap between icon, label stack, and key in a choice row.
 const ROW_INLINE_GAP_PX: f32 = 12.0;
 
 /// Vertical gap between a choice's title and its description, in logical pixels.
@@ -186,7 +184,7 @@ impl Choices {
         column(lines).gap(Space::Px(HEADER_TEXT_GAP_PX)).into()
     }
 
-    /// One interactive choice row with icon, title, description, and keycap.
+    /// One interactive choice row with icon, title, description, and key.
     fn choice_row(
         &self,
         index: usize,
@@ -215,7 +213,7 @@ impl Choices {
         .gap(Space::Px(ROW_TEXT_GAP_PX))
         .grow(1.0);
         parts.push(body);
-        parts.push(proportional_keycap(key));
+        parts.push(text(key).muted().into());
 
         let card = row(parts)
             .align(Align::Center)
@@ -242,7 +240,7 @@ impl Choices {
 
 impl HostedView for Choices {
     /// A centered panel headed by the folder name and muted full path, over a vertical list of choice cards with icons, short
-    /// descriptions, and keycaps.
+    /// descriptions, and keys.
     fn view(&self) -> Element<'_, Self> {
         let header = self.header_view();
         let rows = launch_choices()
