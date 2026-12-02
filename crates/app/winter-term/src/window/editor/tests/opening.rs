@@ -493,3 +493,48 @@ fn test_reveal_held_file_finds_tab_in_another_pane() {
     assert_eq!(app.layout().shown_tabs().len(), 2);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_an_image_closed_and_opened_again_draws_the_file_as_it_is_now() {
+    let dir = std::env::temp_dir().join(format!("winter-image-reopen-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a scratch directory");
+    let path = dir.join("logo.svg");
+    std::fs::write(&path, "<svg xmlns='http://www.w3.org/2000/svg' id='old'/>").expect("an svg");
+    let mut app = App::new();
+    app.open_path_editor(OpenTarget::file(path.clone()));
+    let tab = app.layout().focused();
+    app.sync_shown();
+    let key = |app: &App| {
+        app.open_tabs
+            .page(&tab)
+            .and_then(|slot| slot.page.picture())
+            .map(|picture| picture.key)
+    };
+    let before = key(&app);
+    assert!(before.is_some(), "the picture is drawn");
+
+    app.close_tab(tab);
+    app.sync_shown();
+    assert!(app.buried_tabs().contains(&tab), "closing buries it");
+    std::fs::write(&path, "<svg xmlns='http://www.w3.org/2000/svg' id='new'/>").expect("rewritten");
+    let later = std::time::SystemTime::now() + Duration::from_secs(5);
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .and_then(|file| file.set_modified(later))
+        .expect("a later time");
+
+    app.open_path_editor(OpenTarget::file(path.clone()));
+    assert_eq!(app.layout().focused(), tab, "the buried buffer comes back");
+    app.sync_shown();
+    app.dirty = false;
+    let due = app.tick_editors(Instant::now()).expect("a read falls due");
+    app.tick_editors(due);
+    assert_ne!(
+        key(&app),
+        before,
+        "a new picture for the renderer to decode"
+    );
+    assert!(app.dirty, "and the window draws it");
+    let _ = std::fs::remove_dir_all(&dir);
+}
