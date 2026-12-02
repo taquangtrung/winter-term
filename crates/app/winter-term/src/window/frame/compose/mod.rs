@@ -33,10 +33,10 @@ use crate::window::layout::open_tabs::OpenTabs;
 use crate::window::picker::sources::{SCOUT_PICKER, color_scout_rows};
 use crate::window::terminal::blocks::native::{image_placements, refresh_block_textures};
 use crate::window::terminal::command_marks::{self, sticky_block};
-use crate::window::terminal::quick::QuickPaint;
 use crate::window::terminal::navigation::search::{
     painted_match_spans, query_match_spans, visible_match_cells,
 };
+use crate::window::terminal::quick::QuickPaint;
 use crate::window::{App, Selection};
 
 // ========================================================================
@@ -1331,9 +1331,15 @@ impl App {
 
         let preedit = self.preedit_overlay(focused);
         let active = self.active_pane();
-        let quick = self
-            .quick_terminal_shown()
-            .map(|tab| (tab, self.quick_terminal_frame(), self.quick_terminal_text()));
+        let quick = self.quick_terminal_shown().map(|tab| {
+            let title = self.tab_title(tab);
+            (
+                tab,
+                title,
+                self.quick_terminal_frame(),
+                self.quick_terminal_text(),
+            )
+        });
 
         let Some(renderer) = self.renderer.as_mut() else {
             return;
@@ -1411,7 +1417,7 @@ impl App {
             cursor: self.blink.phase,
             text: self.blink.text.is_visible(),
         };
-        self.parts.drawn_quick = quick.and_then(|(tab, frame, text)| {
+        self.parts.drawn_quick = quick.and_then(|(tab, title, frame, text)| {
             let view = quick::quick_pane_view(
                 &self.open_tabs,
                 tab,
@@ -1421,7 +1427,11 @@ impl App {
                 self.input.focus.window,
             )?;
             let paint = renderer.paint_pane(&view).into_iter().next()?;
-            Some(QuickPaint { frame, paint })
+            Some(QuickPaint {
+                frame,
+                paint,
+                title,
+            })
         });
 
         self.update_ime_anchor(focused);

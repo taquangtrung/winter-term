@@ -4,8 +4,14 @@
 //! goes on out of sight, and the next toggle brings back the same terminal.
 //! It lives among the open tabs but in no pane, so it never clutters a
 //! strip; its shell exiting ends it, and the next toggle starts a fresh one.
+//! A header across its top names it, as a picker's does, its close button
+//! putting it away.
 
-use misty::{Frame, Input, Point, PointerButton, Rect};
+use misty::widgets::{Popup, draw_popup_close, draw_popup_header};
+use misty::{
+    CellMetrics, Emphasis, Frame, Input, Point, PointerButton, Rect, Span, StyledText, TextColor,
+    ThemeToken,
+};
 
 use winter_model::input::Action;
 use winter_model::layout::TabId;
@@ -25,12 +31,19 @@ const SHARE: (f32, f32) = (0.8, 0.7);
 /// pixels.
 const INSET: f32 = 8.0;
 
+/// The thickness of the line under its header, in logical pixels.
+const HEADER_LINE: f32 = 1.0;
+
 // ========================================================================
 // Data Structures
 // ========================================================================
 
 /// The window's Quick Terminal, once one has been opened.
 pub(in crate::window) struct QuickTerminal {
+    /// Where its header's close button was drawn last, once it was.
+    pub(in crate::window) close: Option<Rect>,
+    /// Whether the pointer is over the close button.
+    pub(in crate::window) close_hovered: bool,
     /// Whether it is over the window now.
     pub(in crate::window) shown: bool,
     /// Its terminal among the open tabs, in no pane.
@@ -43,6 +56,8 @@ pub(in crate::window) struct QuickPaint {
     pub(in crate::window) frame: Rect,
     /// Its cells.
     pub(in crate::window) paint: PanePaint,
+    /// What its header calls it: its terminal's title.
+    pub(in crate::window) title: String,
 }
 
 // ========================================================================
@@ -104,7 +119,12 @@ impl App {
         }
         let tab = self.alloc_tab_id();
         self.open_tabs.insert_terminal(tab, terminal);
-        self.parts.quick = Some(QuickTerminal { shown: true, tab });
+        self.parts.quick = Some(QuickTerminal {
+            close: None,
+            close_hovered: false,
+            shown: true,
+            tab,
+        });
         self.resize_quick_terminal();
     }
 
@@ -128,7 +148,10 @@ impl App {
 
     /// Whether `tab` is the Quick Terminal's, shown or not.
     pub(in crate::window) fn is_quick_terminal(&self, tab: TabId) -> bool {
-        self.parts.quick.as_ref().is_some_and(|quick| quick.tab == tab)
+        self.parts
+            .quick
+            .as_ref()
+            .is_some_and(|quick| quick.tab == tab)
     }
 
     /// Where the Quick Terminal's frame goes: centered in the panes' band,
@@ -144,7 +167,8 @@ impl App {
         )
     }
 
-    /// Where the Quick Terminal's text goes: its frame, less the inset.
+    /// Where the Quick Terminal's text goes: its frame under its header,
+    /// less the inset.
     pub(in crate::window) fn quick_terminal_text(&self) -> Rect {
         let frame = self.quick_terminal_frame();
         let inset = self
@@ -152,12 +176,27 @@ impl App {
             .as_ref()
             .map_or(INSET, |renderer| INSET * renderer.scale_factor() as f32)
             .round();
+        let top = self.quick_header_height() + inset;
         Rect::new(
             frame.x + inset,
-            frame.y + inset,
+            frame.y + top,
             (frame.width - 2.0 * inset).max(1.0),
-            (frame.height - 2.0 * inset).max(1.0),
+            (frame.height - top - inset).max(1.0),
         )
+    }
+
+    /// How tall the Quick Terminal's header is: a popup header's height, as
+    /// the picker's, for the window's cells.
+    fn quick_header_height(&self) -> f32 {
+        let (width, height) = self
+            .renderer
+            .as_ref()
+            .map_or((0.0, 0.0), |renderer| renderer.cell_size());
+        Popup::header_height(CellMetrics {
+            baseline: 0.0,
+            height,
+            width,
+        })
     }
 
     /// Fit the shown Quick Terminal's grid to its frame, as the window's size
@@ -214,17 +253,45 @@ impl App {
         if self.quick_terminal_shown().is_none() {
             return false;
         }
+        let on_close = |at: Point| {
+            self.parts
+                .quick
+                .as_ref()
+                .and_then(|quick| quick.close)
+                .is_some_and(|close| close.contains(at))
+        };
         match input {
             Input::PointerButton(press)
                 if press.pressed
                     && press.button == PointerButton::Left
-                    && !self.quick_terminal_frame().contains(press.position) =>
+                    && (on_close(press.position)
+                        || !self.quick_terminal_frame().contains(press.position)) =>
             {
                 self.hide_quick_terminal();
                 true
             }
-            Input::PointerButton(_) | Input::PointerMoved(_) | Input::Wheel(_) => true,
+            Input::PointerMoved(at) => {
+                let hovered = on_close(*at);
+                self.light_quick_close(hovered);
+                true
+            }
+            Input::PointerLeft => {
+                self.light_quick_close(false);
+                false
+            }
+            Input::PointerButton(_) | Input::Wheel(_) => true,
             _ => false,
+        }
+    }
+
+    /// Light the Quick Terminal's close button, or not, as the pointer is
+    /// over it.
+    fn light_quick_close(&mut self, hovered: bool) {
+        if let Some(quick) = self.parts.quick.as_mut()
+            && quick.close_hovered != hovered
+        {
+            quick.close_hovered = hovered;
+            self.dirty = true;
         }
     }
 
@@ -242,8 +309,15 @@ impl App {
     }
 
     /// Draw the shown Quick Terminal the last frame resolved over `frame`:
-    /// a floating box in the terminal's background, its cells inside.
+    /// a floating box in the terminal's background, headed by its title and
+    /// close button, its cells inside.
     pub(in crate::window) fn draw_quick_terminal(&mut self, frame: &mut Frame) {
+        let header_height = self.quick_header_height();
+        let hovered = self
+            .parts
+            .quick
+            .as_ref()
+            .is_some_and(|quick| quick.close_hovered);
         let (Some(quick), Some(renderer)) = (&self.parts.drawn_quick, &self.renderer) else {
             return;
         };
@@ -263,6 +337,25 @@ impl App {
                 frame.fill_rect(fill.rect, fill.color);
             }
         });
+        let scale_factor = renderer.scale_factor();
+        let strip =
+            Popup::with_rect(quick.frame).header_strip(&theme.shape, scale_factor, header_height);
+        let span = Span::new(
+            quick.title.as_str(),
+            TextColor::Token(ThemeToken::Foreground),
+        );
+        let title = StyledText::from(match theme.emphasis {
+            Emphasis::Bold => span.bold(),
+            _ => span,
+        });
+        draw_popup_header(frame, theme, strip, &title);
+        let line = (HEADER_LINE * scale_factor as f32).round().max(1.0);
+        let under = Rect::new(strip.x, strip.y + strip.height - line, strip.width, line);
+        frame.overlay(|frame| frame.fill_rect(under, theme.border));
+        let close = draw_popup_close(frame, theme, strip, hovered);
+        if let Some(quick) = self.parts.quick.as_mut() {
+            quick.close = Some(close);
+        }
     }
 }
 
@@ -364,7 +457,10 @@ mod tests {
         app.show_new_quick_terminal(idle_terminal());
         let tab = app.quick_terminal_shown().expect("shown");
 
-        assert_eq!(app.quick_terminal_yields(&Action::CloseTab(None), tab), None);
+        assert_eq!(
+            app.quick_terminal_yields(&Action::CloseTab(None), tab),
+            None
+        );
         assert_eq!(app.quick_terminal_shown(), None, "closing hides it");
         assert!(app.layout().contains(pane), "the pane under it stays");
 
@@ -398,7 +494,10 @@ mod tests {
             })
         };
         assert!(app.offer_to_quick_terminal(&press(inside)));
-        assert!(app.quick_terminal_shown().is_some(), "a press inside keeps it");
+        assert!(
+            app.quick_terminal_shown().is_some(),
+            "a press inside keeps it"
+        );
         assert!(app.offer_to_quick_terminal(&press(Point::new(0.0, 0.0))));
         assert_eq!(app.quick_terminal_shown(), None, "a press outside hides it");
     }
@@ -416,11 +515,49 @@ mod tests {
     }
 
     #[test]
+    fn test_the_header_s_close_button_lights_under_the_pointer_and_puts_it_away() {
+        let (mut app, _) = app_pane_and_id();
+        app.show_new_quick_terminal(idle_terminal());
+        let frame = app.quick_terminal_frame();
+        let close = Rect::new(frame.x + frame.width - 30.0, frame.y + 4.0, 20.0, 20.0);
+        app.parts.quick.as_mut().expect("shown").close = Some(close);
+        let lit = |app: &App| {
+            app.parts
+                .quick
+                .as_ref()
+                .is_some_and(|quick| quick.close_hovered)
+        };
+
+        let over = Point::new(close.x + 10.0, close.y + 10.0);
+        assert!(app.offer_to_quick_terminal(&Input::PointerMoved(over)));
+        assert!(lit(&app), "lit under the pointer");
+        let away = Point::new(frame.x + 10.0, frame.y + frame.height / 2.0);
+        app.offer_to_quick_terminal(&Input::PointerMoved(away));
+        assert!(!lit(&app), "dark again off it");
+
+        let press = Input::PointerButton(ButtonInput {
+            button: PointerButton::Left,
+            mods: Mods::NONE,
+            position: over,
+            pressed: true,
+        });
+        assert!(app.offer_to_quick_terminal(&press));
+        assert_eq!(
+            app.quick_terminal_shown(),
+            None,
+            "the close button puts it away"
+        );
+    }
+
+    #[test]
     fn test_the_frame_is_centered_in_the_panes_band() {
         let (app, _) = app_pane_and_id();
         let band = app.viewport_rect();
         let frame = app.quick_terminal_frame();
-        assert!(band.contains(Point::new(frame.x, frame.y)), "{frame:?} in {band:?}");
+        assert!(
+            band.contains(Point::new(frame.x, frame.y)),
+            "{frame:?} in {band:?}"
+        );
         let left = frame.x - band.x;
         let right = band.x + band.width - (frame.x + frame.width);
         assert!((left - right).abs() <= 1.0, "centered: {left} vs {right}");
