@@ -38,7 +38,7 @@ use winter_model::editor::{
 };
 use winter_model::input::{Key, KeyContext};
 use winter_model::modal::EditMode;
-use winter_model::paint::{Frame as PaintFrame, IconKind, Row, WrapIndent};
+use winter_model::paint::{Frame as PaintFrame, IconKind, Place, Row, WrapIndent};
 
 use session::DiskChange;
 
@@ -1061,7 +1061,9 @@ impl Page for TextEditor {
     }
 
     /// A preview moves the cursor to the target's line, remembering where
-    /// it was; calling the jump off goes back there.
+    /// it was, and shows the line in the part of the view a live picker
+    /// docked over its lower part leaves uncovered; calling the jump off
+    /// goes back there.
     fn on_jump(&mut self, step: JumpStep) {
         let view = self.view_id();
         let line = match step {
@@ -1081,7 +1083,13 @@ impl Page for TextEditor {
                         session.editor.view(view).map(cherry::View::cursor)
                     });
                 }
-                line
+                self.move_to(line, 0);
+                session::with(|session| {
+                    let shown = session.editor.view_rows(view).map_or(1, |rows| rows.shown);
+                    let rows_above = Place::CenterInUncovered.rows_above(shown, 0);
+                    session.editor.scroll_cursor_to_row(view, rows_above);
+                });
+                return;
             }
         };
         self.move_to(line, 0);
@@ -1672,6 +1680,27 @@ mod tests {
         assert!(at.total >= 100, "{}", at.total);
         assert_eq!(editor.scroll_to(40), EditorOutcome::Consumed);
         assert_eq!(editor.scroll_position().map(|at| at.offset), Some(40));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_previewed_target_shows_above_a_picker_docked_over_the_view() {
+        let dir = std::env::temp_dir().join(format!("winter-text-preview-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let file = dir.join("long.txt");
+        let text: String = (0..100).map(|line| format!("line {line}\n")).collect();
+        std::fs::write(&file, text).expect("written");
+        let mut editor = TextEditor::new(file, None).expect("opens");
+        editor.with_view(|view| {
+            session::with(|session| session.editor.resize_view(view.view(), 40, 20));
+        });
+        editor.on_jump(JumpStep::Preview(60));
+        assert_eq!(editor.jump_cursor(), Some(60));
+        let top = editor.scroll_position().map(|at| at.offset);
+        let rows_above = Place::CenterInUncovered.rows_above(20, 0);
+        assert_eq!(top, Some(60 - rows_above), "in the uncovered top part");
+        editor.on_jump(JumpStep::Cancel);
+        assert_eq!(editor.jump_cursor(), Some(0), "back where it was");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

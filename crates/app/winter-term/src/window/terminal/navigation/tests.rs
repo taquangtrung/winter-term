@@ -1570,6 +1570,30 @@ fn test_scout_on_an_editor_previews_and_put_away_goes_back() {
 }
 
 #[test]
+fn test_the_outline_moves_the_text_editors_cursor_as_its_rows_are_gone_through() {
+    use crate::window::editor::EditorKind;
+
+    let dir = std::env::temp_dir().join(format!("winter-outline-follow-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let file = dir.join("a.rs");
+    std::fs::write(&file, "fn one() {}\n\nfn two() {}\n\nfn three() {}\n").expect("temp file");
+    let editor = winter_text::TextEditor::new(file, None).expect("opens");
+    let mut app = App::new();
+    let id = app.show_editor(EditorKind::Text, Box::new(editor));
+    let cursor = |app: &App| app.open_tabs.page(&id).unwrap().page.jump_cursor();
+    assert_eq!(cursor(&app), Some(0));
+    app.open_outline(id);
+    app.settle_picker();
+    app.press_in_picker("<down>");
+    assert_eq!(cursor(&app), Some(2), "on two while its row is selected");
+    app.press_in_picker("<down>");
+    assert_eq!(cursor(&app), Some(4), "on three");
+    app.press_in_picker("ESC");
+    assert_eq!(cursor(&app), Some(0), "back where it was");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn test_action_jump_opens_scout_and_closes_it_again() {
     let mut app = App::new();
     let id = app.layout().shown_tabs()[0];
