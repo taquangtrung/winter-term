@@ -8,13 +8,11 @@ use misty::{AppContext, Mods};
 
 use crate::config::Config;
 use crate::control::{self, ControlMessage, ControlRequest, SocketFile};
-use crate::session::Session;
-#[cfg(unix)]
-use crate::session::TerminalPlace;
+use crate::session::{Session, TerminalPlace};
 use winter_base::edit_wait::EditWaiter;
 use winter_base::wake::Waker;
 use winter_model::layout::{Layout, TabId};
-use winter_terminal::session::Terminal;
+use winter_terminal::session::{MUX_COMMAND_PREFIX, Terminal};
 
 use super::jobs::Jobs;
 use crate::window::appearance::SessionOverrides;
@@ -429,7 +427,14 @@ impl App {
         // one: going back to it later finds it as it was left.
         self.save_open_workspaces();
         if self.config.restore_session {
-            let saved = self.capture_session().save();
+            // A buried or Floating Terminal whose program runs in a mux
+            // session goes on running there: it comes back attached to it.
+            let placed = self.placed_terminals();
+            let mux = placed
+                .into_iter()
+                .filter(|(_, terminal, _)| terminal.shell_command().starts_with(MUX_COMMAND_PREFIX))
+                .collect::<Vec<_>>();
+            let saved = self.capture_session().with_placed(&mux).save();
             // The window is going: there is no status bar left to say it in.
             if let Err(e) = saved {
                 eprintln!("winter: could not save the session: {e}");
@@ -534,9 +539,9 @@ impl App {
         }));
     }
 
-    /// The terminals no pane holds that a reload carries over, each with
-    /// where it goes back to: every buried one, and every Floating Terminal.
-    #[cfg(unix)]
+    /// The terminals no pane holds, each with where it goes back to: every
+    /// buried one, and every Floating Terminal. A reload carries them all
+    /// over; a quit, those in a mux session.
     fn placed_terminals(&self) -> Vec<(TabId, &Terminal, TerminalPlace)> {
         let buried = self.open_tabs.buried().iter().filter_map(|tab| {
             let terminal = self.open_tabs.terminal(tab)?;

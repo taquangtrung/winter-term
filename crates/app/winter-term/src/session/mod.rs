@@ -301,16 +301,8 @@ impl Session {
     ) -> std::io::Result<()> {
         let mut session = Self::capture(layout, terminals, editors, workspace)
             .with_docks(docks)
-            .with_views(views);
-        session
-            .terminals
-            .extend(placed.iter().map(|(id, terminal, place)| TerminalSession {
-                command: Some(terminal.shell_command().to_string()),
-                cwd: terminal.cwd(),
-                handover: None,
-                id: id.0 as usize,
-                place: Some(place.clone()),
-            }));
+            .with_views(views)
+            .with_placed(placed);
         let terminal_of = |id: TabId| {
             terminals.get(&id).copied().or_else(|| {
                 placed
@@ -440,6 +432,20 @@ impl Session {
     /// This snapshot with `docks`, the panels and their views, recorded.
     pub fn with_docks(mut self, docks: DocksSession) -> Self {
         self.docks = Some(docks);
+        self
+    }
+
+    /// This snapshot with the terminals no pane holds, `placed`, recorded
+    /// with where each goes back to.
+    pub fn with_placed(mut self, placed: &[(TabId, &Terminal, TerminalPlace)]) -> Self {
+        self.terminals
+            .extend(placed.iter().map(|(id, terminal, place)| TerminalSession {
+                command: Some(terminal.shell_command().to_string()),
+                cwd: terminal.cwd(),
+                handover: None,
+                id: id.0 as usize,
+                place: Some(place.clone()),
+            }));
         self
     }
 
@@ -784,6 +790,53 @@ mod tests {
         assert_eq!(restored.terminals[0].command.as_deref(), Some("/bin/bash"));
         assert!(matches!(restored.layout, SessionTree::Split { .. }));
         assert_eq!(restored.workspace.as_deref(), Some("notes"));
+    }
+
+    #[test]
+    fn test_a_floating_terminal_in_a_mux_session_is_written_with_its_place() {
+        let session = Session {
+            version: SESSION_VERSION,
+            docks: None,
+            views: None,
+            panels: Vec::new(),
+            focused: 0,
+            terminals: vec![
+                TerminalSession {
+                    command: Some("/bin/bash".into()),
+                    cwd: None,
+                    handover: None,
+                    id: 0,
+                    place: None,
+                },
+                TerminalSession {
+                    command: Some("mux:winter-term-7".into()),
+                    cwd: Some("/work/a".into()),
+                    handover: None,
+                    id: 5,
+                    place: Some(TerminalPlace::Floating {
+                        project: Some("/work/a".into()),
+                    }),
+                },
+            ],
+            layout: SessionTree::Pane {
+                active: 0,
+                ids: vec![0],
+            },
+            editors: Vec::new(),
+            workspace: None,
+        };
+        let json = serde_json::to_string_pretty(&session).unwrap();
+        let mut read: Session = serde_json::from_str(&json).unwrap();
+        let placed = read.take_placed();
+        let place = TerminalPlace::Floating {
+            project: Some("/work/a".into()),
+        };
+        assert_eq!(
+            placed,
+            vec![(TabId(5), Some("mux:winter-term-7".into()), place)]
+        );
+        assert_eq!(read.terminals.len(), 1, "the layout's terminal is left");
+        assert_eq!(read.terminals[0].id, 0);
     }
 
     #[test]

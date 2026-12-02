@@ -242,6 +242,25 @@ fn test_quitting_with_a_program_running_asks_and_a_yes_goes_through_without_aski
 }
 
 #[test]
+fn test_quitting_asks_about_a_program_running_in_a_floating_terminal() {
+    let mut app = App::new();
+    let mut terminal = winter_terminal::session::Terminal::with_command(
+        20,
+        4,
+        winter_pty::CommandBuilder::new("cat"),
+        winter_emulator::MAX_SCROLLBACK,
+    )
+    .expect("test terminal spawn");
+    terminal.feed_program_output(b"\x1b[?1049h");
+    app.show_floating_for(None, terminal);
+    app.hide_floating_terminal();
+    assert!(
+        app.ask_before_quitting(),
+        "its program would end with the window"
+    );
+}
+
+#[test]
 fn test_quitting_declined_keeps_the_window() {
     let mut app = App::new();
     terminal_tab(&mut app, true);

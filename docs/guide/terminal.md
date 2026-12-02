@@ -30,6 +30,7 @@ The Floating Terminal (`C-;`, or `Terminal: Toggle Floating Terminal`) is one te
 - It sits in no pane, so it never adds a tab to a strip. Outside any project, it opens in the folder of the tab you were in.
 - Keys that arrange panes or tabs (a split, a new tab, the next tab) put it away and act on the pane under it. `C-S-w` in it only puts it away.
 - When its shell exits, it goes; the next `C-;` starts a fresh one.
+- A reload keeps it running. Quitting ends it, unless `mux-terminals` is on: then its program runs in a mux session, keeps running after you quit, and is back, put away, when Winter starts again.
 
 ## Rich blocks
 

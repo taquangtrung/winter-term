@@ -313,10 +313,12 @@ impl App {
     }
 
     /// What quitting would lose: edits on no disk anywhere in the window,
-    /// buried buffers included, and programs still running.
+    /// buried buffers included, and programs still running, a Floating
+    /// Terminal's too.
     fn quit_losses(&self) -> Vec<Loss> {
         let mut everything = self.every_open_tab();
         everything.extend(self.buried_tabs());
+        everything.extend(self.parts.floating.iter().map(|floating| floating.tab));
         let mut lost = self.unsaved_reasons(&everything);
         lost.extend(self.running_reason(&everything, Going::Window));
         lost

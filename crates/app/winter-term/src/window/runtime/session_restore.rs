@@ -224,7 +224,8 @@ impl App {
         let panels = self.layout_mut().take_panels();
         self.tabs.layout = layout;
         self.put_window_panels(panels);
-        let placed = self.restore_placed_terminals(placed, &mut handovers, max_scrollback);
+        let size = (cols.max(1), want_rows.max(1));
+        let placed = self.restore_placed_terminals(placed, &mut handovers, size, max_scrollback);
         let max_id = terminal_map
             .keys()
             .chain(restored.iter())
@@ -257,22 +258,41 @@ impl App {
         true
     }
 
-    /// Bring back the terminals a reload handed over that no pane held, each
-    /// where it was: buried, or put away as its project's Floating Terminal.
-    /// Only a program handed over comes back; none is started afresh out of
-    /// sight. Returns the tabs that came back.
+    /// Bring back the terminals no pane held, each where it was: buried, or
+    /// put away as its project's Floating Terminal. Only a program still
+    /// running comes back, handed over by a reload or in a mux session (then
+    /// attached again, `size` columns and rows); none is started afresh out
+    /// of sight. Returns the tabs that came back.
     fn restore_placed_terminals(
         &mut self,
         placed: Vec<(TabId, Option<String>, TerminalPlace)>,
         handovers: &mut HashMap<TabId, TerminalHandover>,
+        (cols, rows): (usize, usize),
         max_scrollback: usize,
     ) -> Vec<TabId> {
         let mut restored = Vec::new();
         for (id, command, place) in placed {
-            let Some(mut terminal) = handovers
+            let session = command
+                .as_deref()
+                .and_then(|command| command.strip_prefix(MUX_COMMAND_PREFIX))
+                .map(str::to_string);
+            let adopted = handovers
                 .remove(&id)
-                .and_then(|handover| self.adopt_handed_over(handover, command, max_scrollback))
-            else {
+                .and_then(|handover| self.adopt_handed_over(handover, command, max_scrollback));
+            let attached = || {
+                let session = session.as_deref()?;
+                match Terminal::new_mux(cols, rows, session, max_scrollback) {
+                    Ok(terminal) => Some(terminal),
+                    Err(e) => {
+                        self.notify(WindowNotice::ReattachFailed(Failure {
+                            error: e.to_string(),
+                            what: session.to_string(),
+                        }));
+                        None
+                    }
+                }
+            };
+            let Some(mut terminal) = adopted.or_else(attached) else {
                 continue;
             };
             if let Some(renderer) = &self.renderer {
@@ -339,5 +359,37 @@ impl App {
         _max_scrollback: usize,
     ) -> Option<Terminal> {
         None
+    }
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_a_placed_terminal_with_no_program_running_is_not_started_afresh() {
+        let mut app = App::new();
+        let placed = vec![
+            (
+                TabId(40),
+                Some("/bin/sh".to_string()),
+                TerminalPlace::Buried,
+            ),
+            (
+                TabId(41),
+                None,
+                TerminalPlace::Floating {
+                    project: Some("/work/a".to_string()),
+                },
+            ),
+        ];
+        let restored = app.restore_placed_terminals(placed, &mut HashMap::new(), (80, 24), 1000);
+        assert!(restored.is_empty(), "nothing handed over, no mux session");
+        assert!(app.open_tabs.terminal(&TabId(40)).is_none());
+        assert!(app.parts.floating.is_empty());
     }
 }
