@@ -1332,7 +1332,7 @@ impl App {
         let preedit = self.preedit_overlay(focused);
         let active = self.active_pane();
         let floating = self.floating_terminal_shown().map(|tab| {
-            let title = self.tab_title(tab);
+            let title = self.floating_title(tab);
             (
                 tab,
                 title,

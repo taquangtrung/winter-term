@@ -424,8 +424,8 @@ pub(in crate::window) struct WindowParts {
     pub(in crate::window) drawn_panes: Vec<crate::render::PanePaint>,
     /// The separators between the panes the last frame drew.
     pub(in crate::window) drawn_separators: Vec<misty::SolidFill>,
-    /// The Floating Terminal, once one has been opened.
-    pub(in crate::window) floating: Option<terminal::floating::FloatingTerminal>,
+    /// The Floating Terminals, one per project, once each has been opened.
+    pub(in crate::window) floating: Vec<terminal::floating::FloatingTerminal>,
     /// The shown Floating Terminal as the last frame resolved it, for misty to
     /// draw.
     pub(in crate::window) drawn_floating: Option<terminal::floating::FloatingPaint>,
