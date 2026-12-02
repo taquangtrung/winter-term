@@ -50,6 +50,10 @@ const BOX_LAST: char = '\u{257f}';
 /// a spinner's frame on the screen.
 const SPINNER_BLANK: char = '\u{2800}';
 
+/// Prefix glyphs that may lead a nested subagent or step line before its
+/// spinner (`  ↳ ⠋ Subagent`).
+const LINE_PREFIX: [char; 2] = ['↳', '•'];
+
 // ========================================================================
 // Data Structures
 // ========================================================================
@@ -352,31 +356,39 @@ impl App {
 // Functions
 // ========================================================================
 
-/// Whether `grid`'s screen has a line led by a spinner: a braille pattern
-/// first, past blanks and a border's lines, then a space and a word
-/// (`⣽  Generating...`, `── ⠋ Working ──`), as Antigravity and pi draw while
-/// they work; or one of Claude Code's star glyphs, then a word ending in `…`
-/// (`✻ Thinking…`), which its line keeps only while it works. Braille art
-/// and graphs, with no word after, are not one.
+/// Whether `grid`'s screen has a line led by an active spinner: a braille
+/// pattern first, past blanks, box-drawing, and nested-item prefixes (`↳`,
+/// `•`, `·`), then a space and a word or step label (`⣽  Generating...`,
+/// `── ⠋ Working ──`, `↳ ⠋ Subagent`, `│ ⠋ 1/3 Running`), or one of Claude
+/// Code's star glyphs and a word ending in `…` (`✻ Thinking…`). Braille art,
+/// static half-circle icons, and mid-sentence glyphs are not spinners.
 fn screen_spinning(grid: &Grid) -> bool {
     (0..grid.rows()).any(|row| {
         let mut chars = (0..grid.cols())
             .filter_map(|col| grid.cell(row, col))
             .map(|cell| cell.ch)
-            .skip_while(|ch| *ch == ' ' || (BOX_FIRST..=BOX_LAST).contains(ch));
+            .skip_while(|ch| {
+                *ch == ' ' || (BOX_FIRST..=BOX_LAST).contains(ch) || LINE_PREFIX.contains(ch)
+            });
         let Some(glyph) = chars.next() else {
             return false;
         };
         if chars.next() != Some(' ') {
             return false;
         }
-        let word: String = chars
-            .skip_while(|ch| *ch == ' ')
-            .take_while(|ch| *ch != ' ')
-            .collect();
+        let rest: String = chars.skip_while(|ch| *ch == ' ').collect();
+        let word = rest.split(' ').next().unwrap_or_default();
         let braille = glyph != SPINNER_BLANK && (SPINNER_FIRST..=SPINNER_LAST).contains(&glyph);
-        let star = STAR_SPINNER.contains(&glyph) && word.ends_with(WORKING_MARK);
-        word.starts_with(char::is_alphabetic) && (braille || star)
+        if braille {
+            let starts_label = word
+                .chars()
+                .next()
+                .is_some_and(|ch| ch.is_alphanumeric() || ch == '[');
+            return starts_label && rest.chars().any(char::is_alphabetic);
+        }
+        STAR_SPINNER.contains(&glyph)
+            && word.starts_with(char::is_alphabetic)
+            && word.ends_with(WORKING_MARK)
     })
 }
 
@@ -489,6 +501,22 @@ mod tests {
         assert!(
             !screen("· a list item"),
             "a star glyph with no working word"
+        );
+        assert!(
+            screen("  ↳ ⠋ Subagent: searching"),
+            "indented subagent spinner after prefix glyph"
+        );
+        assert!(
+            screen("  │ ⠋ 1/3 Running tests"),
+            "step spinner followed by count then words"
+        );
+        assert!(
+            !screen("  ◐ Mode indicator"),
+            "static half-circle UI icon is not a spinner"
+        );
+        assert!(
+            !screen("prose mentioning ⠋ in the middle"),
+            "mid-sentence braille glyph is not a spinner"
         );
     }
 
