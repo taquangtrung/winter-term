@@ -680,27 +680,25 @@ fn plain_text(text: &StyledText) -> String {
     text.spans().iter().map(|span| span.text.as_str()).collect()
 }
 
-/// Find the project name and VC (git) branch for `dir`.
+/// Find the project name and branch for `dir`.
 ///
-/// If `dir` sits inside a Git repository, returns the repository root folder's
-/// name as the project name, and the current branch name (or short commit hash
-/// if detached).
-/// If `dir` is outside Git, returns `dir`'s folder name as the project name
-/// with no branch.
+/// If `dir` sits inside a working tree of any version control tool, returns
+/// its root folder's name as the project name, and for git the current
+/// branch name (or short commit hash if detached).
+/// Elsewhere, returns `dir`'s folder name as the project name with no branch.
 pub fn discover_project_and_branch(dir: &Path) -> (String, Option<String>) {
-    let mut current = Some(dir);
-    while let Some(path) = current {
-        let dot_git = path.join(".git");
-        if dot_git.exists() {
-            let project_name = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("")
-                .to_string();
-            let branch = resolve_git_branch(&dot_git, path);
-            return (project_name, branch);
-        }
-        current = path.parent();
+    if let Some(root) = winter_base::project::repository_root(dir) {
+        let project_name = root
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_string();
+        let dot_git = root.join(".git");
+        let branch = dot_git
+            .exists()
+            .then(|| resolve_git_branch(&dot_git, &root))
+            .flatten();
+        return (project_name, branch);
     }
 
     let project_name = if let Some(home) = winter_base::paths::home_dir() {
@@ -775,6 +773,19 @@ fn resolve_git_branch(dot_git: &Path, repo_root: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_a_mercurial_project_is_named_for_its_root_with_no_branch() {
+        let base = std::env::temp_dir().join(format!("winter-sb-hg-{}", std::process::id()));
+        let deep = base.join("shop").join("src");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::create_dir_all(base.join("shop").join(".hg")).unwrap();
+        assert_eq!(
+            discover_project_and_branch(&deep),
+            ("shop".to_string(), None)
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn test_the_agents_segment_is_one_part_with_the_agents_icon_never_a_brand() {

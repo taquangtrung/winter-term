@@ -40,7 +40,7 @@ The query is words separated by spaces, matched in any order: `pick rs` finds `s
 
 The **command palette** (`M-x`) finds a command by its name or by its key: typing `C-S-n` lists what that key runs.
 
-A **project** is the nearest folder at or above the tab's directory that holds a `.winter` folder or a git repository. Its files are the ones git lists, minus ignored ones.
+A **project** is the nearest folder at or above the tab's directory that holds a `.winter` folder or a repository of any version control tool: git, Mercurial, Jujutsu, Sapling, Subversion, Bazaar, Pijul, Darcs, or Fossil. In a git repository its files are the ones git lists, minus ignored ones; elsewhere, those ripgrep lists.
 
 **Project search** (`C-M-g`) runs ripgrep once you pause on two or more characters.
 

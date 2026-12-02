@@ -1113,7 +1113,7 @@ mod tests {
         // A hit inside `.git` or `target` answers a question nobody asked, and
         // walking them is what makes a search feel broken on a real checkout.
         let tree = TempTree::new("search-skip");
-        for skipped in [".git", "target"] {
+        for skipped in [".git", ".jj", "target"] {
             let dir = tree.0.join(skipped);
             std::fs::create_dir_all(&dir).expect("temp subdir");
             std::fs::write(dir.join("c.txt"), "needle\n").expect("write");

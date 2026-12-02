@@ -15,6 +15,7 @@ use std::time::Instant;
 
 use misty::{Element, HostedView, ThemeToken};
 
+use winter_base::project::REPOSITORY_MARKERS;
 use winter_dir::DirWatch;
 use winter_dir::tree::Folds;
 use winter_dir::vcs::{self, GitMarks, GitStatus, TAG_ROOT, TAG_STATUS};
@@ -36,9 +37,6 @@ const TITLE: &str = "Files";
 
 /// What it says with nothing to list.
 const EMPTY: &str = "This folder is empty";
-
-/// The entries never listed: git's own folder.
-const HIDDEN: &[&str] = &[".git"];
 
 /// The Files view's own keys, block `panel_files`, ahead of the panel keys.
 pub(super) const KEYS: KeyTable<FilesAct> = KeyTable {
@@ -476,7 +474,11 @@ fn listed(dir: &Path) -> Vec<Entry> {
     };
     let mut entries: Vec<Entry> = read
         .flatten()
-        .filter(|entry| !HIDDEN.contains(&entry.file_name().to_string_lossy().as_ref()))
+        // A version control tool's own folder is never listed.
+        .filter(|entry| {
+            let name = entry.file_name();
+            !REPOSITORY_MARKERS.contains(&name.to_string_lossy().as_ref())
+        })
         .map(|entry| Entry {
             depth: 0,
             is_dir: entry.path().is_dir(),

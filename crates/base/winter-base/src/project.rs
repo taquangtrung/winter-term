@@ -1,5 +1,8 @@
 //! The project a directory belongs to: the one root every project-wide
-//! command (the file picker, search, the Todo list, a build) works from.
+//! command (the file picker, search, the Todo list, a build) works from. A
+//! project is a working tree of any version control tool (git, Mercurial,
+//! Jujutsu, Sapling, Subversion, Bazaar, Pijul, Darcs, Fossil), or a
+//! directory Winter's own task list marks.
 
 use std::path::{Path, PathBuf};
 
@@ -9,9 +12,29 @@ use crate::process;
 // Constants
 // ========================================================================
 
-/// What a repository's working tree holds at its root: a directory, or a
-/// file in a worktree or a submodule.
-const REPOSITORY_MARKER: &str = ".git";
+/// What a git working tree holds at its root: a directory, or a file in a
+/// worktree or a submodule.
+const GIT_MARKER: &str = ".git";
+
+/// What a working tree holds at its root, for each version control tool:
+/// git's, Mercurial's, Jujutsu's, Sapling's, Subversion's (one at the root
+/// since 1.7), Bazaar's, Pijul's, Darcs's, and Fossil's two. Each is the
+/// tool's own internals, which a listing or a search leaves out.
+pub const REPOSITORY_MARKERS: [&str; 10] = [
+    GIT_MARKER,
+    ".hg",
+    ".jj",
+    ".sl",
+    ".svn",
+    ".bzr",
+    ".pijul",
+    "_darcs",
+    ".fslckout",
+    "_FOSSIL_",
+];
+
+/// What marks a directory as a project of Winter's own: its task list.
+const TASK_MARKER: &str = ".winter";
 
 /// What a worktree's `.git` file starts with, before the path of its
 /// directory in the main repository's `.git`.
@@ -20,18 +43,15 @@ const GITDIR_PREFIX: &str = "gitdir:";
 /// The directory in a repository's `.git` holding its other worktrees'.
 const WORKTREES_DIR: &str = "worktrees";
 
-/// What a project's root holds, nearest first: a task list of Winter's
-/// own, else a repository.
-const ROOT_MARKERS: [&str; 2] = [".winter", REPOSITORY_MARKER];
-
 // ========================================================================
 // Functions
 // ========================================================================
 
 /// The root of the project `start` is in: the nearest directory at or
-/// above it with a task list or a repository, else `start` itself.
+/// above it with a task list or a repository of any tool, else `start`
+/// itself.
 ///
-/// The markers are looked for rather than git asked, so a root is known
+/// The markers are looked for rather than a tool asked, so a root is known
 /// without starting a program, and a worktree or a submodule, whose `.git`
 /// is a file, is a root of its own as git would say.
 pub fn root(start: &Path) -> PathBuf {
@@ -43,20 +63,32 @@ pub fn root(start: &Path) -> PathBuf {
 pub fn marked_root(start: &Path) -> Option<PathBuf> {
     start
         .ancestors()
-        .find(|dir| ROOT_MARKERS.iter().any(|marker| dir.join(marker).exists()))
+        .find(|dir| dir.join(TASK_MARKER).exists() || is_repository_root(dir))
         .map(Path::to_path_buf)
 }
 
-/// The working tree's root of the repository `start` is in: the nearest
-/// directory at or above it with a `.git`, else `start` itself. A
-/// repository inside another, as a project inside a home directory kept
-/// under git, is its own.
+/// The working tree's root of the repository `start` is in, of any tool:
+/// the nearest directory at or above it with a repository's marker, else
+/// `start` itself. A repository inside another, as a project inside a home
+/// directory kept under git, is its own.
 pub fn repository(start: &Path) -> PathBuf {
+    repository_root(start).unwrap_or_else(|| start.to_path_buf())
+}
+
+/// The working tree's root of the repository `start` is in, of any tool, or
+/// `None` where `start` is in none.
+pub fn repository_root(start: &Path) -> Option<PathBuf> {
     start
         .ancestors()
-        .find(|dir| dir.join(REPOSITORY_MARKER).exists())
-        .unwrap_or(start)
-        .to_path_buf()
+        .find(|dir| is_repository_root(dir))
+        .map(Path::to_path_buf)
+}
+
+/// Whether `dir` is the root of a working tree of any version control tool.
+fn is_repository_root(dir: &Path) -> bool {
+    REPOSITORY_MARKERS
+        .iter()
+        .any(|marker| dir.join(marker).exists())
 }
 
 /// What the repository `start` is in is called: its working tree's folder,
@@ -64,9 +96,7 @@ pub fn repository(start: &Path) -> PathBuf {
 /// under the main repository's `.git/worktrees`), the main working tree's,
 /// so an agent's worktree is named for its project. `None` outside one.
 pub fn repository_name(start: &Path) -> Option<String> {
-    let root = start
-        .ancestors()
-        .find(|dir| dir.join(REPOSITORY_MARKER).exists())?;
+    let root = start.ancestors().find(|dir| is_repository_root(dir))?;
     let main = main_working_tree(root).unwrap_or_else(|| root.to_path_buf());
     Some(main.file_name()?.to_string_lossy().into_owned())
 }
@@ -75,12 +105,12 @@ pub fn repository_name(start: &Path) -> Option<String> {
 /// saying `gitdir: <main>/.git/worktrees/<name>`; `None` for a main working
 /// tree, and for a submodule, whose `.git` names somewhere else.
 fn main_working_tree(root: &Path) -> Option<PathBuf> {
-    let marker = std::fs::read_to_string(root.join(REPOSITORY_MARKER)).ok()?;
+    let marker = std::fs::read_to_string(root.join(GIT_MARKER)).ok()?;
     let gitdir = root.join(marker.strip_prefix(GITDIR_PREFIX)?.trim());
     let worktrees = gitdir.parent()?;
     let git = worktrees.parent()?;
     let named = |dir: &Path, name: &str| dir.file_name().is_some_and(|own| own == name);
-    (named(worktrees, WORKTREES_DIR) && named(git, REPOSITORY_MARKER))
+    (named(worktrees, WORKTREES_DIR) && named(git, GIT_MARKER))
         .then(|| git.parent().map(Path::to_path_buf))
         .flatten()
 }
@@ -193,6 +223,32 @@ mod tests {
         assert_eq!(root(&deep), deep, "under no marker, its own root");
         fs::create_dir_all(tree.0.join(".git")).expect("creates .git");
         assert_eq!(root(&deep), tree.0);
+    }
+
+    #[test]
+    fn test_a_working_tree_of_any_version_control_tool_is_a_root() {
+        for marker in [
+            ".hg", ".jj", ".sl", ".svn", ".bzr", ".pijul", "_darcs", "_FOSSIL_",
+        ] {
+            let tree = Scratch::new(&format!("vcs{marker}"));
+            let nested = tree.0.join("src").join("deep");
+            fs::create_dir_all(&nested).expect("creates the nested directory");
+            fs::create_dir_all(tree.0.join(marker)).expect("creates the marker");
+            assert_eq!(root(&nested), tree.0, "{marker} marks a root");
+            assert_eq!(repository(&nested), tree.0, "{marker} is a repository");
+            let name = tree
+                .0
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned());
+            assert_eq!(repository_name(&nested), name, "{marker} names its folder");
+        }
+        let tree = Scratch::new("vcs-fossil-file");
+        fs::write(tree.0.join(".fslckout"), "").expect("a Fossil checkout's file");
+        assert_eq!(
+            repository(&tree.0.join("x")),
+            tree.0,
+            "a marker file counts too"
+        );
     }
 
     #[test]

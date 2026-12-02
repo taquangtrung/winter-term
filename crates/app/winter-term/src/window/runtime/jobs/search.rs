@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use winter_base::project::REPOSITORY_MARKERS;
 use winter_model::editor::{DirTotal, SearchHit, SearchRequest, SearchResult};
 
 use crate::editors::todo::{Comments, find_todo};
@@ -35,9 +36,9 @@ const SIZE_INNER_LEVELS: usize = 2;
 /// How deep a walk goes, matching the size walk's own ceiling.
 const SEARCH_MAX_DEPTH: usize = 32;
 
-/// Directories a walk never enters: version-control internals and build
-/// output, which are derived rather than written and would swamp every result.
-const SEARCH_SKIP_DIRS: [&str; 5] = [".git", ".hg", ".svn", "node_modules", "target"];
+/// Build output a walk never enters, besides every version control tool's
+/// internals: derived rather than written, it would swamp every result.
+const SEARCH_SKIP_BUILDS: [&str; 2] = ["node_modules", "target"];
 
 /// The program a search hands its walk to where it is installed: it reads the
 /// tree's `.gitignore` files, and it is faster than any walk written here.
@@ -155,7 +156,7 @@ pub(super) fn search_with_ripgrep(
         .arg(format!("--max-filesize={SEARCH_MAX_FILE_BYTES}"))
         .arg(format!("--max-depth={SEARCH_MAX_DEPTH}"))
         .args(["--fixed-strings", "--case-sensitive", "--word-regexp"]);
-    for skipped in SEARCH_SKIP_DIRS {
+    for skipped in skipped_dirs() {
         command.arg(format!("--glob=!{skipped}"));
     }
     for word in &request.words {
@@ -239,11 +240,17 @@ fn walk(
     }
 }
 
+/// The directories a walk never enters: every version control tool's
+/// internals, and build output.
+fn skipped_dirs() -> impl Iterator<Item = &'static str> {
+    REPOSITORY_MARKERS.into_iter().chain(SEARCH_SKIP_BUILDS)
+}
+
 /// Whether a directory is one walks leave alone.
 fn is_skipped_dir(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
-        .is_some_and(|name| SEARCH_SKIP_DIRS.contains(&name))
+        .is_some_and(|name| skipped_dirs().any(|skipped| skipped == name))
 }
 
 /// Add each line of `path` holding one of `words` whole to `found`. A file
