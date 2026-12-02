@@ -7,9 +7,9 @@
 //! A header across its top names it, as a picker's does, its close button
 //! putting it away.
 
-use misty::widgets::{Popup, draw_popup_close, draw_popup_header};
+use misty::widgets::{Popup, draw_popup_close};
 use misty::{
-    CellMetrics, Emphasis, Frame, Input, Point, PointerButton, Rect, Span, StyledText, TextColor,
+    CellMetrics, Emphasis, Frame, Input, Paragraph, Point, PointerButton, Rect, Span, TextColor,
     ThemeToken,
 };
 
@@ -33,6 +33,10 @@ const INSET: f32 = 8.0;
 
 /// The thickness of the line under its header, in logical pixels.
 const HEADER_LINE: f32 = 1.0;
+
+/// How far in from the header's left end its title starts, in cells, as a
+/// picker's does.
+const TITLE_INSET_CELLS: f32 = 1.0;
 
 // ========================================================================
 // Data Structures
@@ -340,19 +344,32 @@ impl App {
         let scale_factor = renderer.scale_factor();
         let strip =
             Popup::with_rect(quick.frame).header_strip(&theme.shape, scale_factor, header_height);
-        let span = Span::new(
-            quick.title.as_str(),
-            TextColor::Token(ThemeToken::Foreground),
-        );
-        let title = StyledText::from(match theme.emphasis {
-            Emphasis::Bold => span.bold(),
-            _ => span,
-        });
-        draw_popup_header(frame, theme, strip, &title);
         let line = (HEADER_LINE * scale_factor as f32).round().max(1.0);
         let under = Rect::new(strip.x, strip.y + strip.height - line, strip.width, line);
         frame.overlay(|frame| frame.fill_rect(under, theme.border));
         let close = draw_popup_close(frame, theme, strip, hovered);
+        // The title as a picker heads itself: on the box's own color, a cell
+        // in from the left, centered above the line, cut short of the close
+        // button.
+        let span = Span::new(
+            quick.title.as_str(),
+            TextColor::Token(ThemeToken::Foreground),
+        );
+        let title = Paragraph::new().with(match theme.emphasis {
+            Emphasis::Bold => span.bold(),
+            _ => span,
+        });
+        let width = frame.paragraph_width(&title).ceil() + 1.0;
+        let height = frame.measure_paragraph(&title, width);
+        let inner_height = (strip.height - line).max(0.0);
+        let x = strip.x + (TITLE_INSET_CELLS * frame.cell_metrics().width).round();
+        let y = (strip.y + (inner_height - height) / 2.0).round();
+        let room = Rect::new(strip.x, strip.y, (close.x - strip.x).max(0.0), inner_height);
+        frame.overlay(|frame| {
+            frame.clipped(room, |frame| {
+                frame.draw_paragraph(&title, Rect::new(x, y, width, height), theme);
+            });
+        });
         if let Some(quick) = self.parts.quick.as_mut() {
             quick.close = Some(close);
         }
