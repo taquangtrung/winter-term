@@ -883,6 +883,26 @@ mod tests {
     }
 
     #[test]
+    fn test_ctrl_shift_page_keys_move_the_tab_along_its_strip_by_default() {
+        let keymap = Keymap::default();
+        let ctrl_shift = |code| Key {
+            alt: false,
+            code,
+            ctrl: true,
+            shift: true,
+            sup: false,
+        };
+        assert_eq!(
+            keymap.direct_action(&ctrl_shift(KeyCode::PageUp), false),
+            Some(Action::MoveTabLeft)
+        );
+        assert_eq!(
+            keymap.direct_action(&ctrl_shift(KeyCode::PageDown), false),
+            Some(Action::MoveTabRight)
+        );
+    }
+
+    #[test]
     fn test_shift_alt_q_and_w_close_other_tabs_and_the_pane_by_default() {
         let keymap = Keymap::default();
         let shift_alt = |ch: char| Key {

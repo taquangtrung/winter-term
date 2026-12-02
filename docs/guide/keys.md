@@ -148,6 +148,7 @@ These work in every mode.
 | `C-x M-S-[` / `C-x M-S-]` | Close the tabs to the left, to the right |
 | `M-h/j/k/l` | Move to the pane left, below, above, right |
 | `M-g M-h/j/k/l` | Move the tab to the pane left, below, above, right |
+| `C-S-PageUp` / `C-S-PageDown` | Move the tab one place left, right in its strip |
 | `M-1` to `M-9` | Go to pane N |
 | `C-M-1` to `C-M-9` | Close pane N |
 | `S-PageUp` / `S-PageDown`, `M-S-h/l` | Scroll a page up, down |

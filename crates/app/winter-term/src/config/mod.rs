@@ -60,6 +60,7 @@
 //! // split_vertical, split_horizontal, close_pane, close_other_panes,
 //! // focus_left, focus_down, focus_up, focus_right, zoom_pane,
 //! // move_tab_left, move_tab_down, move_tab_up, move_tab_right,
+//! // move_tab_left_in_strip, move_tab_right_in_strip,
 //! // prev_tab, next_tab, new_terminal, close_tab, close_other_tabs, close_tabs_to_left,
 //! // close_tabs_to_right, copy_selection,
 //! // paste_from_clipboard, open_settings, font_increase, font_decrease,

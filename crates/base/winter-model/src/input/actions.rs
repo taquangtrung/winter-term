@@ -97,6 +97,10 @@ pub enum WindowAction {
     MoveTabRight,
     /// Move the current tab to the pane above.
     MoveTabUp,
+    /// Move the current tab one place left along its strip.
+    MoveTabLeftInStrip,
+    /// Move the current tab one place right along its strip.
+    MoveTabRightInStrip,
     /// Split the focused pane into upper and lower halves.
     SplitHorizontal,
     /// Split the focused pane into left and right halves.
@@ -272,6 +276,8 @@ impl WindowAction {
             WindowAction::MoveTabLeft => Action::MoveTabToPane(FocusDir::Left),
             WindowAction::MoveTabRight => Action::MoveTabToPane(FocusDir::Right),
             WindowAction::MoveTabUp => Action::MoveTabToPane(FocusDir::Up),
+            WindowAction::MoveTabLeftInStrip => Action::MoveTabLeft,
+            WindowAction::MoveTabRightInStrip => Action::MoveTabRight,
             WindowAction::SplitHorizontal => Action::SplitPane(Direction::Horizontal),
             WindowAction::SplitVertical => Action::SplitPane(Direction::Vertical),
             WindowAction::Zoom => Action::ZoomPane,
@@ -321,6 +327,8 @@ impl WindowAction {
             "move_tab_left" => WindowAction::MoveTabLeft,
             "move_tab_right" => WindowAction::MoveTabRight,
             "move_tab_up" => WindowAction::MoveTabUp,
+            "move_tab_left_in_strip" => WindowAction::MoveTabLeftInStrip,
+            "move_tab_right_in_strip" => WindowAction::MoveTabRightInStrip,
             "split_horizontal" => WindowAction::SplitHorizontal,
             "split_vertical" => WindowAction::SplitVertical,
             "zoom_pane" => WindowAction::Zoom,

@@ -727,6 +727,33 @@ mod tests {
     }
 
     #[test]
+    fn test_moving_a_tab_in_its_strip_steps_one_place_and_stops_at_the_ends() {
+        let mut app = App::new();
+        let first = app.layout().focused();
+        app.new_tab();
+        let second = app.layout().focused();
+        app.layout_mut().focus(first);
+
+        app.run_command("move_tab_right_in_strip", first);
+        assert_eq!(app.layout().tabs_in_pane(first), vec![second, first]);
+        app.run_command("move_tab_right_in_strip", first);
+        assert_eq!(
+            app.layout().tabs_in_pane(first),
+            vec![second, first],
+            "at the end"
+        );
+
+        app.run_command("move_tab_left_in_strip", first);
+        assert_eq!(app.layout().tabs_in_pane(first), vec![first, second]);
+        app.run_command("move_tab_left_in_strip", first);
+        assert_eq!(
+            app.layout().tabs_in_pane(first),
+            vec![first, second],
+            "at the start"
+        );
+    }
+
+    #[test]
     fn test_close_other_tabs_leaves_only_the_kept_tab_in_its_pane() {
         let mut app = App::new();
         let first = app.layout().focused();

@@ -93,6 +93,8 @@ commands {
     next_tab "s-S-]" platform="macos"
     prev_tab "C-[" "C-<prior>"
     prev_tab "s-S-[" platform="macos"
+    move_tab_left_in_strip "C-S-<prior>"
+    move_tab_right_in_strip "C-S-<next>"
     next_recent_tab "C-M-]"
     prev_recent_tab "C-M-["
     next_recent_tab_of_kind "C-M-S-]"

@@ -664,6 +664,16 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         app.move_tab_in_direction(FocusDir::Up)
     }),
     window(
+        "move_tab_left_in_strip",
+        "Tab: Move Left in Strip",
+        |app, _| app.move_tab(false),
+    ),
+    window(
+        "move_tab_right_in_strip",
+        "Tab: Move Right in Strip",
+        |app, _| app.move_tab(true),
+    ),
+    window(
         "mux_attach_remote",
         "Mux: Attach Remote Session…",
         |app, _| app.open_mux_attach_remote(),
