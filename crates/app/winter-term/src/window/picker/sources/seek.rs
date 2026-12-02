@@ -201,7 +201,8 @@ fn seek_listing(title: String, targets: Vec<JumpTarget>) -> SeekListing {
 
 /// The outline over `targets` of the tab `tab`: each entry's line number as
 /// the label, its indent and title as the description, matched on the
-/// title; and the lines its rows color.
+/// title, and the type a language server gave as the hint at its right;
+/// and the lines its rows color.
 fn outline_listing(title: String, targets: Vec<JumpTarget>, tab: TabId) -> OutlineListing {
     let mut listing = Listing::new(OUTLINE_PICKER, title)
         .placeholder("Heading or symbol")
@@ -215,6 +216,10 @@ fn outline_listing(title: String, targets: Vec<JumpTarget>, tab: TabId) -> Outli
         let (number, text) = split_number(&target.label);
         let label = format!("{number:>OUTLINE_NUMBER_WIDTH$}");
         let row = Row::new(RowKey(0), label).with_description(text);
+        let row = match &target.detail {
+            Some(detail) => row.with_hint(detail.clone()),
+            None => row,
+        };
         let row = match target.icon {
             Some(icon) => row.with_icon_kind(icon),
             None => row,
@@ -328,7 +333,7 @@ mod tests {
     fn test_an_outline_entry_is_its_number_then_its_title_matched_on_the_title() {
         let targets = vec![
             JumpTarget::new(0, "    1  Point".to_string()),
-            JumpTarget::new(2, "    3    new".to_string()),
+            JumpTarget::new(2, "    3    new".to_string()).with_detail("fn() -> Point".to_string()),
         ];
         let mut outline = outline_listing("Outline".to_string(), targets, TabId(7));
         assert_eq!(
@@ -343,6 +348,8 @@ mod tests {
             "numbers padded, so the titles line up"
         );
         assert_eq!(rows[1].description, "  new", "the indent shows the nesting");
+        assert_eq!(rows[1].hint, "fn() -> Point", "its type at the right");
+        assert_eq!(rows[0].hint, "", "none where the server gave none");
         assert_eq!(outline.lines.indents, [0, 2]);
         assert_eq!(outline.lines.targets, [0, 2]);
         assert_eq!(outline.lines.picker, OUTLINE_PICKER);

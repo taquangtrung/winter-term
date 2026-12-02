@@ -289,7 +289,8 @@ impl HostedView for OutlineView {
 // ========================================================================
 
 /// The row of `entry`, the `key`th: its words set in as deep as it is
-/// nested, the line number leading its label at the right.
+/// nested, the line number leading its label at the right, and its type,
+/// where a language server gave one, under its words in the tooltip.
 fn entry_row(key: usize, entry: &JumpTarget) -> ListRow {
     let label = entry.label.trim_start();
     let numbered = label
@@ -305,7 +306,10 @@ fn entry_row(key: usize, entry: &JumpTarget) -> ListRow {
         icon: entry.icon.clone().map(RowIcon::of_kind),
         key,
         label: words.to_string(),
-        tooltip: Some(words.to_string()),
+        tooltip: Some(match &entry.detail {
+            Some(detail) => format!("{words}\n{detail}"),
+            None => words.to_string(),
+        }),
         ..ListRow::default()
     }
 }

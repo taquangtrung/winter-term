@@ -3,6 +3,7 @@
 //! asked for once typing pauses, of the whole file, and the outline lists
 //! them first while they are of the text as it is.
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use cherry::markup::OutlineEntry;
@@ -22,6 +23,9 @@ const PAUSE: Duration = Duration::from_millis(300);
 /// What a server says it can do, for document symbols.
 const PROVIDER: &str = "documentSymbolProvider";
 
+/// How many characters of a symbol's detail the outline shows.
+const DETAIL_CHARS: usize = 60;
+
 // ========================================================================
 // Data Structures
 // ========================================================================
@@ -36,6 +40,15 @@ pub(super) struct SymbolAsk {
     pub(super) version: u64,
 }
 
+/// The outline a server answered: its entries, and what it says of the
+/// symbol on each line where the line does not say it already.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(super) struct Served {
+    /// Each line's symbol's type or signature, by line.
+    pub(super) details: HashMap<usize, String>,
+    pub(super) outline: Vec<OutlineEntry>,
+}
+
 /// One tab's symbols: when to ask, and what came back.
 #[derive(Debug, Default)]
 pub(super) struct Symbols {
@@ -44,7 +57,7 @@ pub(super) struct Symbols {
     /// When to ask, once typing has paused.
     due: Option<Instant>,
     /// The outline answered, and the text's version it is of.
-    held: Option<(u64, Vec<OutlineEntry>)>,
+    held: Option<(u64, Served)>,
     /// How many answers have been taken, so a view of the outline knows
     /// one came.
     taken: u64,
@@ -90,8 +103,8 @@ impl TextEditor {
             return;
         }
         let lines = session::with(|session| session.lines(self.document));
-        let outline = outline_of(&lines, &protocol::document_symbols(answer));
-        self.symbols.held = Some((version, outline));
+        let served = outline_of(&lines, &protocol::document_symbols(answer));
+        self.symbols.held = Some((version, served));
         self.symbols.taken += 1;
     }
 
@@ -103,9 +116,10 @@ impl TextEditor {
 
     /// The outline the server gave for the text as it is, where it gave
     /// one with anything in it.
-    pub(super) fn served_outline(&self) -> Option<Vec<OutlineEntry>> {
-        let (version, outline) = self.symbols.held.as_ref()?;
-        (*version == self.version() && !outline.is_empty()).then(|| outline.clone())
+    pub(super) fn served_outline(&self) -> Option<Served> {
+        let (version, served) = self.symbols.held.as_ref()?;
+        let current = *version == self.version() && !served.outline.is_empty();
+        current.then(|| served.clone())
     }
 }
 
@@ -114,24 +128,46 @@ impl TextEditor {
 // ========================================================================
 
 /// The lines `symbols` name in `lines`, each as deep as its symbol sits and
-/// called by its line's text, one entry to a line.
-fn outline_of(lines: &[String], symbols: &[Symbol]) -> Vec<OutlineEntry> {
-    let mut outline: Vec<OutlineEntry> = Vec::new();
+/// called by its line's text, one entry to a line, with what the server
+/// says of each where its line leaves it out.
+fn outline_of(lines: &[String], symbols: &[Symbol]) -> Served {
+    let mut served = Served::default();
     for symbol in symbols {
         let (line, _) = protocol::place_of(lines, symbol.at);
         let Some(text) = lines.get(line) else {
             continue;
         };
-        if outline.last().is_some_and(|last| last.line == line) {
+        if served.outline.last().is_some_and(|last| last.line == line) {
             continue;
         }
-        outline.push(OutlineEntry {
+        if let Some(detail) = untold_detail(text, symbol) {
+            served.details.insert(line, detail);
+        }
+        served.outline.push(OutlineEntry {
             level: symbol.depth + 1,
             line,
             title: text.trim().to_string(),
         });
     }
-    outline
+    served
+}
+
+/// What the server says of `symbol` that its line, `text`, does not:
+/// its detail, cut to [`DETAIL_CHARS`], unless the line holds it already
+/// (spaces aside) or the symbol is callable and the line holds its
+/// parameters, which a signature would only repeat.
+fn untold_detail(text: &str, symbol: &Symbol) -> Option<String> {
+    let detail = symbol.detail.as_deref()?;
+    let squeeze = |text: &str| text.split_whitespace().collect::<String>();
+    let told = squeeze(text).contains(&squeeze(detail)) || symbol.callable && text.contains('(');
+    if told {
+        return None;
+    }
+    let mut cut: String = detail.chars().take(DETAIL_CHARS).collect();
+    if cut.len() < detail.len() {
+        cut.push('…');
+    }
+    Some(cut)
 }
 
 // ========================================================================
@@ -170,7 +206,8 @@ mod tests {
         let symbol = |line: u32, children: Value| {
             let at = json!({"line": line, "character": 0});
             json!({"name": "x", "kind": 23, "range": {"start": at, "end": at},
-                "selectionRange": {"start": at, "end": at}, "children": children})
+                "selectionRange": {"start": at, "end": at}, "children": children,
+                "detail": "S"})
         };
         let answer = json!([symbol(1, json!([symbol(2, json!([]))]))]);
         editor.on_lsp_answer(server, id, &Ok(answer));
@@ -186,6 +223,17 @@ mod tests {
             .map(|target| target.depth)
             .collect();
         assert_eq!(depths, [0, 1], "its nesting kept as a depth");
+        let details: Vec<Option<String>> = editor
+            .outline_targets()
+            .expect("an outline")
+            .into_iter()
+            .map(|target| target.detail)
+            .collect();
+        assert_eq!(
+            details,
+            [None, Some("S".to_string())],
+            "the server's type where the line leaves it out"
+        );
         let view = editor.view_id();
         session::with(|session| session.editor.insert_lines(view, 0, "// x"));
         assert_eq!(
@@ -196,16 +244,58 @@ mod tests {
     }
 
     #[test]
+    fn test_a_symbol_s_type_is_kept_only_where_its_line_leaves_it_out() {
+        let lines: Vec<String> = [
+            "struct S {",
+            "    name: String,",
+            "    count,",
+            "    fn len(&self) -> usize {",
+            "const LONG = 1;",
+        ]
+        .map(str::to_string)
+        .to_vec();
+        let at = |line: u32, callable: bool, detail: &str| Symbol {
+            at: Position { character: 4, line },
+            callable,
+            depth: 0,
+            detail: Some(detail.to_string()),
+        };
+        let long = "x".repeat(DETAIL_CHARS + 5);
+        let served = outline_of(
+            &lines,
+            &[
+                at(1, false, "String"),
+                at(2, false, "usize"),
+                at(3, true, "fn(&self) -> usize"),
+                at(4, false, &long),
+            ],
+        );
+        assert_eq!(served.details.get(&1), None, "the line says String already");
+        assert_eq!(served.details.get(&2).map(String::as_str), Some("usize"));
+        assert_eq!(served.details.get(&3), None, "a signature repeats the line");
+        let cut = served.details.get(&4).expect("kept");
+        assert_eq!(
+            cut.chars().count(),
+            DETAIL_CHARS + 1,
+            "cut, with an ellipsis"
+        );
+        assert!(cut.ends_with('…'));
+    }
+
+    #[test]
     fn test_symbols_are_one_entry_to_a_line_by_its_text_and_none_past_the_end() {
         let lines: Vec<String> = ["struct S {", "    a: u8, b: u8,", "}", "fn f() {}"]
             .map(str::to_string)
             .to_vec();
         let at = |line: u32, depth: usize| Symbol {
             at: Position { character: 4, line },
+            callable: false,
             depth,
+            detail: None,
         };
         let found: Vec<(usize, usize, String)> =
             outline_of(&lines, &[at(0, 0), at(1, 1), at(1, 1), at(3, 0), at(9, 0)])
+                .outline
                 .into_iter()
                 .map(|entry| (entry.level, entry.line, entry.title))
                 .collect();

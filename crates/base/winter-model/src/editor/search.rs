@@ -16,6 +16,9 @@ pub struct JumpTarget {
     /// How far it is set in below the shallowest place: an outline entry's
     /// nesting, nought for a list without any.
     pub depth: usize,
+    /// What a language server says of it that its label does not: a
+    /// symbol's type, drawn dim at its row's right. `None` for nothing.
+    pub detail: Option<String>,
     /// What the place is, drawn before its label: a listing's file or folder.
     /// `None` for a line of text, which is not a thing with a type.
     pub icon: Option<IconKind>,
@@ -197,9 +200,18 @@ impl JumpTarget {
     pub fn new(target: usize, label: String) -> Self {
         Self {
             depth: 0,
+            detail: None,
             icon: None,
             label,
             target,
+        }
+    }
+
+    /// The same place, with `detail` drawn dim at its row's right.
+    pub fn with_detail(self, detail: String) -> Self {
+        Self {
+            detail: Some(detail),
+            ..self
         }
     }
 

@@ -1031,10 +1031,13 @@ impl Page for TextEditor {
         let text = session::with(|session| session.lines(self.document)).join("\n");
         let prose = matches!(format, Some(Format::Markdown | Format::Latex));
         let served = self.served_outline().filter(|_| !prose);
-        let entries = match (served, format) {
-            (Some(served), _) => served,
-            (None, Some(format)) => cherry::markup::outline(format, &text),
-            (None, None) => syntax::grammars().definitions(&self.path, &text)?,
+        let (entries, mut details) = match (served, format) {
+            (Some(served), _) => (served.outline, served.details),
+            (None, Some(format)) => (cherry::markup::outline(format, &text), HashMap::new()),
+            (None, None) => (
+                syntax::grammars().definitions(&self.path, &text)?,
+                HashMap::new(),
+            ),
         };
         let top = entries.iter().map(|entry| entry.level).min().unwrap_or(1);
         self.outline_titles = entries
@@ -1054,7 +1057,11 @@ impl Page for TextEditor {
                     entry.line + 1,
                     OUTLINE_INDENT.repeat(depth)
                 );
-                JumpTarget::new(entry.line, label).with_depth(depth)
+                let target = JumpTarget::new(entry.line, label).with_depth(depth);
+                match details.remove(&entry.line) {
+                    Some(detail) => target.with_detail(detail),
+                    None => target,
+                }
             })
             .collect();
         Some(targets)

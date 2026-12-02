@@ -167,13 +167,20 @@ pub struct CodeAction {
 }
 
 /// A name a document defines, as a document symbols request answered it:
-/// where the name is, and how many of the others hold it.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// where the name is, how many of the others hold it, and what the server
+/// says of it.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Symbol {
     /// Where its name starts.
     pub at: Position,
+    /// Whether it is a method, a constructor, or a function, whose line
+    /// carries its signature.
+    pub callable: bool,
     /// How many symbols hold it.
     pub depth: usize,
+    /// What the server adds to its name, trimmed: its type or signature
+    /// (`String`, `fn(&self) -> usize`). `None` where it adds nothing.
+    pub detail: Option<String>,
 }
 
 // ========================================================================
@@ -433,12 +440,21 @@ fn collect_symbol(item: &Value, depth: usize, into: &mut Vec<Symbol>) {
     let Some(named) = named else {
         return;
     };
+    let kind = item.get("kind").and_then(Value::as_u64);
+    let callable = kind.is_some_and(|kind| BODY_KINDS.contains(&kind));
+    let detail = item
+        .get("detail")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|detail| !detail.is_empty())
+        .map(str::to_string);
     into.push(Symbol {
         at: named.start,
+        callable,
         depth,
+        detail,
     });
-    let kind = item.get("kind").and_then(Value::as_u64);
-    if kind.is_some_and(|kind| BODY_KINDS.contains(&kind)) {
+    if callable {
         return;
     }
     for child in item
@@ -794,16 +810,29 @@ mod tests {
     fn test_document_symbols_nest_by_the_tree_and_leave_a_function_s_locals_out() {
         let at = |line: u32| json!({"start": {"line": line, "character": 4}, "end": {"line": line, "character": 9}});
         let answer = json!([
-            {"name": "main", "kind": 12, "range": at(9), "selectionRange": at(9),
+            {"name": "main", "kind": 12, "range": at(9), "selectionRange": at(9), "detail": "fn()",
              "children": [{"name": "local", "kind": 13, "range": at(10), "selectionRange": at(10)}]},
-            {"name": "Server", "kind": 23, "range": at(1), "selectionRange": at(2),
-             "children": [{"name": "name", "kind": 8, "range": at(3), "selectionRange": at(3)}]},
+            {"name": "Server", "kind": 23, "range": at(1), "selectionRange": at(2), "detail": " ",
+             "children": [{"name": "name", "kind": 8, "range": at(3), "selectionRange": at(3),
+                           "detail": " String "}]},
         ]);
-        let found: Vec<(u32, usize)> = document_symbols(&answer)
+        let symbols = document_symbols(&answer);
+        let found: Vec<(u32, usize, bool, Option<&str>)> = symbols
             .iter()
-            .map(|symbol| (symbol.at.line, symbol.depth))
+            .map(|symbol| {
+                let detail = symbol.detail.as_deref();
+                (symbol.at.line, symbol.depth, symbol.callable, detail)
+            })
             .collect();
-        assert_eq!(found, [(2, 0), (3, 1), (9, 0)]);
+        assert_eq!(
+            found,
+            [
+                (2, 0, false, None),
+                (3, 1, false, Some("String")),
+                (9, 0, true, Some("fn()")),
+            ],
+            "a blank detail is none, the rest trimmed"
+        );
     }
 
     #[test]
