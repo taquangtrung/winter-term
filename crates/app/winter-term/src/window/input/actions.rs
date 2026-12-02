@@ -20,7 +20,7 @@ const SCOUT: &str = "scout";
 
 impl App {
     pub(in crate::window) fn handle_action(&mut self, action: Action, focused: TabId) {
-        let Some(focused) = self.quick_terminal_yields(&action, focused) else {
+        let Some(focused) = self.floating_terminal_yields(&action, focused) else {
             return;
         };
         // `.`-repeat and `g;`/`g,` bookkeeping: records the change this

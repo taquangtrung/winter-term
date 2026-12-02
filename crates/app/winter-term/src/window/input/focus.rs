@@ -124,10 +124,10 @@ impl FocusSpot {
 
 impl App {
     /// The pane drawn as the active one: the focused tab, unless a popup or
-    /// the Quick Terminal holds the keyboard over the panes, when every pane
+    /// the Floating Terminal holds the keyboard over the panes, when every pane
     /// is drawn inactive.
     pub(in crate::window) fn active_pane(&self) -> Option<TabId> {
-        if self.quick_terminal_shown().is_some() {
+        if self.floating_terminal_shown().is_some() {
             return None;
         }
         match &self.parts.overlay {

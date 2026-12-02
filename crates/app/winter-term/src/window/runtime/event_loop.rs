@@ -285,7 +285,7 @@ impl App {
         // the focused pane's bottom border.
         self.draw_separators(frame);
         self.draw_pane_popups(frame);
-        self.draw_quick_terminal(frame);
+        self.draw_floating_terminal(frame);
         self.draw_which_key(frame);
         self.draw_transient(frame);
         self.draw_cards(frame);
@@ -366,7 +366,7 @@ impl App {
                         || self.point_at_transient(input, &mut ecx)
                         || self.point_at_which_key(input, &mut ecx)
                         || self.point_at_cards(input, &mut ecx)
-                        || self.offer_to_quick_terminal(input)
+                        || self.offer_to_floating_terminal(input)
                         || self.point_at_status_bar(input, &mut ecx)
                         || self.offer_to_strips(input, &mut ecx))
                 || self.offer_to_page_views(input, &mut ecx)

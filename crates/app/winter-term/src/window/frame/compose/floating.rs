@@ -1,4 +1,4 @@
-//! What the renderer draws of the shown Quick Terminal: its grid in its
+//! What the renderer draws of the shown Floating Terminal: its grid in its
 //! frame, as the focused pane's would be, without the marks a pane's
 //! overlays lay on (searches, labels, a selection).
 
@@ -29,9 +29,9 @@ pub(super) struct Blinks {
 // Functions
 // ========================================================================
 
-/// The view of the Quick Terminal `tab` among `tabs`, its text in `rect`,
+/// The view of the Floating Terminal `tab` among `tabs`, its text in `rect`,
 /// with the keyboard, drawn as `config` says; `None` when it has no terminal.
-pub(super) fn quick_pane_view<'a>(
+pub(super) fn floating_pane_view<'a>(
     tabs: &'a OpenTabs,
     tab: TabId,
     rect: Rect,

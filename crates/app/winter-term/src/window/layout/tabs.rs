@@ -886,7 +886,7 @@ impl App {
                 !self.layout().contains(*tab)
                     && !self.buried_tabs().contains(tab)
                     && !parked.contains(tab)
-                    && !self.is_quick_terminal(*tab)
+                    && !self.is_floating_terminal(*tab)
             })
             .collect()
     }
