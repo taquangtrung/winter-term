@@ -1547,6 +1547,12 @@ impl Editor for DiffEditor {
         (0..self.session.sides.len())
             .any(|side| self.session.is_dirty(side) && self.session.sides[side].path.is_some())
     }
+
+    /// Buried, the diff lets each text's colors go; the next paint works
+    /// them out again.
+    fn shed_caches(&mut self) {
+        self.colors = Default::default();
+    }
 }
 
 /// The letter text `side` is called by.

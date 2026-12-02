@@ -314,3 +314,24 @@ fn test_the_menu_copies_a_region_and_puts_it_back_by_its_own_keys() {
     );
     assert_eq!(labels.last().map(String::as_str), Some("Quit"));
 }
+
+#[test]
+fn test_buried_it_lets_the_colors_go_and_works_them_out_again_when_drawn() {
+    let path = Some(PathBuf::from("/nowhere/main.rs"));
+    let mut editor = DiffEditor::new(DiffRequest {
+        ancestor: None,
+        merge: None,
+        texts: vec![
+            text("a", "fn main() {}", path.clone()),
+            text("b", "fn main() { 1 }", path),
+        ],
+    });
+    editor.content(10, 80, false);
+    assert!(!editor.colors[A].1.is_empty(), "colored");
+
+    editor.shed_caches();
+    assert!(editor.colors.iter().all(|(_, lines)| lines.is_empty()));
+
+    editor.content(10, 80, false);
+    assert!(!editor.colors[A].1.is_empty(), "colored again");
+}
