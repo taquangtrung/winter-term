@@ -757,6 +757,15 @@ impl Page for PreviewEditor {
 }
 
 impl Editor for PreviewEditor {
+    /// Buried, the preview lets its page, its tiles, and the HTML they came
+    /// from go, keeping the Markdown and where it was scrolled; the next
+    /// paint builds them again.
+    fn shed_caches(&mut self) {
+        self.forget_layout();
+        self.tiles = Vec::new();
+        self.html = None;
+    }
+
     fn save_view(&self) -> Option<Box<dyn std::any::Any>> {
         Some(Box::new(self.scroll))
     }
@@ -823,6 +832,32 @@ mod tests {
         });
         preview.content(15, 40, false);
         preview.set_pane_size((400.0, 300.0));
+    }
+
+    #[test]
+    fn test_buried_it_lets_its_page_go_and_lays_it_out_again_where_it_was() {
+        let mut preview = PreviewEditor::new(PathBuf::from("/nowhere/notes.md"));
+        preview.take_shared_text(shared(&paragraphs(60), 0, 1));
+        draw(&mut preview);
+        preview.scroll_to(200.0);
+        let scroll = preview.scroll;
+        assert!(scroll > 0.0, "scrolled down");
+        assert!(
+            preview.page.is_some() && !preview.tiles.is_empty(),
+            "laid out"
+        );
+
+        preview.shed_caches();
+        assert!(preview.page.is_none(), "no page held while buried");
+        assert!(preview.tiles.is_empty() && preview.painted.is_empty());
+        assert!(preview.html.is_none());
+
+        draw(&mut preview);
+        assert!(
+            preview.page.is_some() && !preview.tiles.is_empty(),
+            "laid out again"
+        );
+        assert_eq!(preview.scroll, scroll, "where it was");
     }
 
     #[test]
