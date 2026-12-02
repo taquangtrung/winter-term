@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use crate::render::{PanelView, PickerItem, PickerView, Theme, ThemeRgb};
 use misty::picker::{MenuView, PreviewKind, SessionView, Status};
-use misty::{Rgba, Span, StyledText, TextColor};
+use misty::{Rgba, Span, StyledText, TextColor, ThemeToken};
 use winter_model::paint::Style;
 
 use crate::window::frame::frame_grid::{span_rgb, span_style};
@@ -139,7 +139,7 @@ fn menu_view(menu: &MenuView, view: &SessionView, look: &PickerLook) -> PickerVi
 }
 
 /// The side panel as the renderer draws it: the text read, each run in the
-/// colour its language gives it, the query's marks on each line bold.
+/// colour its language gives it, the query's marks on each line in the match color.
 fn panel_view(panel: &PanelState, theme: &Theme) -> PanelView {
     let Some(text) = &panel.shown else {
         return PanelView::default();
@@ -161,7 +161,8 @@ fn panel_view(panel: &PanelState, theme: &Theme) -> PanelView {
 
 /// `line` split into runs of one style each, coloured by `theme`, and apart
 /// again where `marks`, the char ranges the query matched, begin and end,
-/// those drawn bold; in the foreground where its chars have no styles.
+/// those drawn in the match color; in the foreground where its chars have
+/// no styles.
 fn coloured_runs(
     line: &str,
     styles: Option<&[Style]>,
@@ -188,14 +189,14 @@ fn coloured_runs(
 }
 
 /// A run of a panel line in `style`'s colour, or the foreground for none,
-/// bold where the query `marked` it.
+/// in the match color where the query `marked` it, as a picker's rows light
+/// what it matched.
 fn marked_span(text: String, (style, marked): (Option<Style>, bool), theme: &Theme) -> Span {
-    let color = style.map_or(theme.foreground, |style| span_rgb(style, theme));
-    let span = Span::new(text, opaque(color));
-    match marked {
-        true => span.bold(),
-        false => span,
-    }
+    let color = match marked {
+        true => TextColor::Token(ThemeToken::MatchText),
+        false => opaque(style.map_or(theme.foreground, |style| span_rgb(style, theme))),
+    };
+    Span::new(text, color)
 }
 
 /// `line` split into runs of one style each, drawn as `theme` draws them:
@@ -270,6 +271,26 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
+
+    #[test]
+    fn test_a_panel_line_lights_the_querys_marks_by_color_not_weight() {
+        let theme = Theme::dark();
+        let runs = coloured_runs("let x = 1;", None, &[4..5], &theme);
+        let looks: Vec<(&str, TextColor, bool)> = runs
+            .spans()
+            .iter()
+            .map(|span| (span.text.as_str(), span.color, span.bold))
+            .collect();
+        let plain = opaque(theme.foreground);
+        assert_eq!(
+            looks,
+            [
+                ("let ", plain, false),
+                ("x", TextColor::Token(ThemeToken::MatchText), false),
+                (" = 1;", plain, false),
+            ]
+        );
+    }
 
     #[test]
     fn test_a_pending_prefix_is_explained_only_once_it_has_sat_unresolved() {
