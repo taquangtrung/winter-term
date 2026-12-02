@@ -364,13 +364,33 @@ impl App {
                 }
             }
         }
-        if let Some(response) = sidebar_answer {
-            return self.act_on_sidebar(response, moved);
-        }
-        let Some((index, response)) = tab_answer else {
-            return false;
+        let taken = if let Some(response) = sidebar_answer {
+            self.act_on_sidebar(response, moved)
+        } else if let Some((index, response)) = tab_answer {
+            self.act_on_strip(index, response, moved)
+        } else {
+            false
         };
-        self.act_on_strip(index, response, moved)
+        if let Input::PointerButton(button) = input
+            && !button.pressed
+        {
+            self.end_tab_drag(button.position);
+        }
+        taken
+    }
+
+    /// End a tab's drag as the button is let go, however the strip answered
+    /// (a drop among its tabs, back where it was, or elsewhere), and give the
+    /// pointer its shape for where it is now rather than at the next move.
+    fn end_tab_drag(&mut self, at: Point) {
+        if self.parts.tab_drag.take().is_none() {
+            return;
+        }
+        self.dirty = true;
+        let icon = self.cursor_icon_at(at.x, at.y);
+        if let Some(window) = &self.window {
+            window.set_cursor(icon);
+        }
     }
 
     /// Do what a screen reader's `action` on a strip asks, as a click there
@@ -787,6 +807,27 @@ mod tests {
             .map(|pane| pane.tabs.iter().map(|(tab, _)| *tab).collect())
             .collect();
         assert_eq!(owners, [vec![first], vec![second]]);
+    }
+
+    #[test]
+    fn test_letting_the_button_go_ends_a_tab_drag_whatever_the_strip_answered() {
+        let mut app = App::new();
+        let tab = app.layout().focused();
+        let point = Point::new(5.0, 5.0);
+        app.parts.tab_drag = Some(TabDragging { point, tab });
+        let release = Input::PointerButton(misty::ButtonInput {
+            button: misty::PointerButton::Left,
+            mods: misty::Mods::NONE,
+            position: point,
+            pressed: false,
+        });
+        let mut window = misty::testing::TestWindow::new(800, 600);
+        app.offer_to_strips(&release, &mut window.cx());
+        assert!(app.parts.tab_drag.is_none(), "no drag left behind");
+        assert_ne!(
+            app.cursor_icon_at(400.0, 300.0),
+            misty::CursorIcon::Grabbing
+        );
     }
 
     #[test]
