@@ -269,16 +269,19 @@ impl App {
         Some((id, natural))
     }
 
-    /// Free the textures of editors that have closed, and those an editor shown
-    /// this frame has moved on from. An editor not on screen keeps its own, so
-    /// switching back to it draws at once rather than decoding again.
+    /// Free the textures of editors that have closed or been buried, and those
+    /// an editor shown this frame has moved on from. An editor behind another
+    /// in its strip keeps its own, so switching back to it draws at once
+    /// rather than decoding again; a buried one is drawn again when shown.
     fn forget_editor_textures(&mut self, shown: &[TabId], drawn: &HashSet<(TabId, u64)>) {
+        let buried = self.open_tabs.buried();
         let gone: Vec<(TabId, u64)> = self
             .textures
             .editors
             .keys()
             .filter(|(tab, key)| {
                 self.open_tabs.page(tab).is_none()
+                    || buried.contains(tab)
                     || (shown.contains(tab) && !drawn.contains(&(*tab, *key)))
             })
             .copied()
@@ -343,5 +346,53 @@ pub(in crate::window) fn own_size(
         Content::Pixels(pixels) => Some((pixels.width as f32, pixels.height as f32)),
         Content::Scene(scene) => Some((scene.width as f32, scene.height as f32)),
         Content::Markdown(_) | Content::Raster(_) | Content::Text(_) => None,
+    }
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::editors::image::ImageEditor;
+    use crate::window::editor::EditorKind;
+
+    /// A texture held for `tab`, as one drawn earlier would be.
+    fn hold_texture(app: &mut App, tab: TabId) {
+        let texture = EditorTexture {
+            failed: false,
+            id: 1,
+            natural: None,
+            theme: 0,
+            uploaded: None,
+        };
+        app.textures.editors.insert((tab, 1), texture);
+    }
+
+    #[test]
+    fn test_a_buried_editor_lets_its_texture_go_and_one_behind_another_keeps_it() {
+        let mut app = App::new();
+        let image = |name: &str| Box::new(ImageEditor::new(PathBuf::from(name)));
+        let behind = app.show_editor(EditorKind::Image, image("/nowhere/behind.png"));
+        let buried = app.show_editor(EditorKind::Image, image("/nowhere/buried.png"));
+        app.show_editor(EditorKind::Image, image("/nowhere/front.png"));
+        app.close_tab(buried);
+        assert!(app.buried_tabs().contains(&buried));
+        hold_texture(&mut app, behind);
+        hold_texture(&mut app, buried);
+
+        app.forget_editor_textures(&[], &HashSet::new());
+        assert!(
+            app.textures.editors.contains_key(&(behind, 1)),
+            "kept for a quick switch"
+        );
+        assert!(
+            !app.textures.editors.contains_key(&(buried, 1)),
+            "freed when buried"
+        );
     }
 }
