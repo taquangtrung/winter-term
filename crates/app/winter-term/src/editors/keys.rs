@@ -22,7 +22,7 @@ use crate::config::schema::WINDOW_BLOCK;
 use crate::editors::{COMMAND_BLOCKS, UNBOUND, key_tables};
 use misty::layout::Align;
 use misty::picker::Query;
-use misty::view::{Extent, Press, Space, Text, badge, column, divider, keycap, page, row, text};
+use misty::view::{Extent, Press, Space, Text, badge, column, divider, page, row, text};
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect};
 use misty::{Theme, ThemeToken};
 use winter_field::{Field, FieldNotice};
@@ -982,7 +982,7 @@ impl Keys {
         };
         let mut parts = vec![text(format!("{what} {label}:")).into()];
         if !capture.keys.is_empty() {
-            parts.push(keycap(format_sequence(&capture.keys)));
+            parts.push(text(format_sequence(&capture.keys)).into());
         }
         parts.push(text(CARET).color(ThemeToken::Accent).into());
         let conflicts = self.capture_conflicts();
@@ -1010,8 +1010,8 @@ impl Keys {
         ])
     }
 
-    /// The table row of shown command `at`: its name, its keys as key caps
-    /// (in the warning color where another command of its block has them
+    /// The table row of shown command `at`: its name, its keys (badged in
+    /// the warning color where another command of its block has them
     /// too), its source, and its id, what the filter matched lit, on one
     /// line; the selected one marked, its details in the page's footer. A
     /// click selects it, a double click runs it.
@@ -1026,7 +1026,7 @@ impl Keys {
                 .chords()
                 .map(|chord| match contested {
                     true => badge(chord, ThemeToken::Warning),
-                    false => keycap(chord),
+                    false => text(chord).into(),
                 })
                 .collect(),
         };
