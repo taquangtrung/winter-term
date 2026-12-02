@@ -10,6 +10,7 @@
 use std::time::Duration;
 
 use crate::render::{PickerView, Theme};
+use misty::LabelFont;
 use misty::picker::{MatchOn, PreviewKind, Resume, Row, RowKey};
 use winter_model::editor::JumpTarget;
 use winter_model::layout::TabId;
@@ -115,6 +116,7 @@ impl App {
         let cursor = slot.page.jump_cursor();
         let mut listing = Listing::new("outline", title)
             .placeholder("Heading or symbol")
+            .row_font(LabelFont::Cells)
             .preview(PreviewKind::Live)
             .resume(Resume::Never);
         // The entry the cursor's line falls under, not the next one below.
@@ -153,12 +155,18 @@ fn scout_listing(title: String, targets: Vec<JumpTarget>) -> ScoutListing {
         true => MatchOn::LABEL,
         false => MatchOn::DESCRIPTION,
     };
-    let mut listing = Listing::new(SCOUT_PICKER, title)
+    let listing = Listing::new(SCOUT_PICKER, title)
         .placeholder("Text on the line")
         .takes_word_at_point()
         .match_on(on)
         .preview(PreviewKind::Live)
         .resume(Resume::Never);
+    // A file's or a terminal's lines line up on the cell grid; a listing's
+    // entries (Dir's) are names, set as labels.
+    let mut listing = match listing_rows {
+        true => listing,
+        false => listing.row_font(LabelFont::Cells),
+    };
     let mut places = Vec::with_capacity(targets.len());
     for target in targets {
         let (number, text) = split_number(&target.label);
@@ -250,6 +258,11 @@ mod tests {
         };
         assert_eq!(rows[0].label, "12");
         assert_eq!(rows[0].description, "fn twelve() {}");
+        assert_eq!(
+            Source::row_font(&scout.listing),
+            Some(LabelFont::Cells),
+            "code on the grid"
+        );
     }
 
     #[test]
@@ -260,6 +273,11 @@ mod tests {
         let targets = vec![JumpTarget::new(0, "    1    a.rs".to_string()).with_icon(icon)];
         let scout = scout_listing("Scout".to_string(), targets);
         assert_eq!(scout.listing.matching(), Matching::Words(MatchOn::LABEL));
+        assert_eq!(
+            Source::row_font(&scout.listing),
+            None,
+            "names, set as labels"
+        );
     }
 
     #[test]

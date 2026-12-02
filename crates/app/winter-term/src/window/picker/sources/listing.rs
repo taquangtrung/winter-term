@@ -2,6 +2,7 @@
 //! row doing what its outcomes say. Most pickers are one: the command
 //! palette, the recent list, the buffers, the panes, Scout.
 
+use misty::LabelFont;
 use misty::picker::{
     Action, ActionId, Feed, MatchOn, Matching, PreviewKind, Resume, Row, RowKey, Source,
 };
@@ -37,6 +38,9 @@ pub(in crate::window) struct Listing {
     preview: PreviewKind,
     ranks_recent: bool,
     resume: Resume,
+    /// The font the rows are set in (see [`Source::row_font`]), or `None`
+    /// for the theme's label font.
+    row_font: Option<LabelFont>,
     /// Whether the picker opens on the word under the cursor (see
     /// [`Source::takes_word_at_point`]): a listing searched by its text.
     takes_word: bool,
@@ -81,6 +85,7 @@ impl Listing {
             preview: PreviewKind::None,
             ranks_recent: false,
             resume: Resume::Reread,
+            row_font: None,
             takes_word: false,
             title: title.into(),
         }
@@ -142,6 +147,15 @@ impl Listing {
         Self { resume, ..self }
     }
 
+    /// The same listing, its rows set in `font`: [`LabelFont::Cells`] for
+    /// rows of source code.
+    pub(in crate::window) fn row_font(self, font: LabelFont) -> Self {
+        Self {
+            row_font: Some(font),
+            ..self
+        }
+    }
+
     /// Add `entry`, keyed by its place.
     pub(in crate::window) fn push(&mut self, entry: Entry) {
         let key = RowKey(self.entries.len() as u64);
@@ -195,6 +209,10 @@ impl Source<WindowOutcome, Preview> for Listing {
 
     fn preview_kind(&self) -> PreviewKind {
         self.preview
+    }
+
+    fn row_font(&self) -> Option<LabelFont> {
+        self.row_font
     }
 
     /// A listing whose rows have icons keeps their column as it filters.
