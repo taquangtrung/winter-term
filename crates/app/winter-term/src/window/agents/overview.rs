@@ -474,8 +474,8 @@ fn tile_of_background(entry: BackgroundEntry) -> OverviewTile {
         BACKGROUND_BADGE.2,
     )
     .with_line(MUX_SESSION_LABEL)
-        .with_line(entry.command.as_str())
-        .with_line("");
+    .with_line(entry.command.as_str())
+    .with_line("");
     if !entry.command.is_empty() {
         tile = tile.with_tooltip(entry.command.as_str());
     }
@@ -680,7 +680,10 @@ mod tests {
             BACKGROUND_BADGE,
         ];
         for (symbol, color, _) in badges {
-            assert!(symbol_icon(symbol, color).is_some(), "{symbol:?} is bundled");
+            assert!(
+                symbol_icon(symbol, color).is_some(),
+                "{symbol:?} is bundled"
+            );
         }
     }
 
