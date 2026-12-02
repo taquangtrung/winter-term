@@ -5,7 +5,7 @@ use keys::{Act, EDIT_KEYS, KEYS};
 use notice::DirNotice;
 use sizes::{MAX_KEPT_SIZES, SharedSizes, SizeEntry};
 use std::fs;
-use winter_model::editor::{DirTotal, FileOps};
+use winter_model::editor::{DirTotal, FileOps, JumpPreview};
 use winter_model::input::KeyCode;
 use winter_model::input::table;
 use winter_model::modal::EditMode;
@@ -2004,7 +2004,7 @@ fn test_dir_jump_targets_preview_confirm_and_cancel() {
     // Preview to the third entry, by the row its target names
     editor.list.view_mut().set_rows(10);
     let third = targets[2].target;
-    editor.on_jump(JumpStep::Preview(third));
+    editor.on_jump(JumpStep::Preview(JumpPreview::new(third)));
     assert_eq!(entry_cursor(&editor), 2);
     assert_eq!(editor.list.view().scroll(), third.saturating_sub(10 / 2));
 
@@ -2015,7 +2015,7 @@ fn test_dir_jump_targets_preview_confirm_and_cancel() {
 
     // Preview to the second entry and confirm
     let second = targets[1].target;
-    editor.on_jump(JumpStep::Preview(second));
+    editor.on_jump(JumpStep::Preview(JumpPreview::new(second)));
     editor.on_jump(JumpStep::Confirm(second));
     assert_eq!(entry_cursor(&editor), 1);
     assert_eq!(editor.list.view().scroll(), second.saturating_sub(10 / 2));

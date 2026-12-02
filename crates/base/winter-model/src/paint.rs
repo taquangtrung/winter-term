@@ -1427,9 +1427,19 @@ mod tests {
         assert_eq!(Place::Top.rows_above(10, 3), 3);
         assert_eq!(Place::Bottom.rows_above(10, 3), 6);
         assert_eq!(Place::Middle.rows_above(10, 3), 5);
-        assert_eq!(Place::CenterInUncovered.rows_above(10, 3), 3);
-        assert_eq!(Place::CenterInUncovered.rows_above(50, 0), 15);
-        assert_eq!(Place::CenterInUncovered.rows_above(20, 0), 6);
+        assert_eq!(Place::CenterInUncovered(None).rows_above(10, 3), 3);
+        assert_eq!(Place::CenterInUncovered(None).rows_above(50, 0), 15);
+        assert_eq!(Place::CenterInUncovered(None).rows_above(20, 0), 6);
+        assert_eq!(
+            Place::CenterInUncovered(Some(14)).rows_above(20, 0),
+            3,
+            "the middle of the six rows a tall picker leaves"
+        );
+        assert_eq!(
+            Place::CenterInUncovered(Some(30)).rows_above(20, 0),
+            0,
+            "the top row when the picker covers the whole pane"
+        );
         assert_eq!(
             (Place::Top.rows_above(4, 9), Place::Bottom.rows_above(4, 9)),
             (1, 2),

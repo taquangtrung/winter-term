@@ -22,7 +22,9 @@
 
 use std::ops::Range;
 
-use crate::editor::{JumpStep, Page, ScrollPosition, SearchReport, find_match, row_search_report};
+use crate::editor::{
+    JumpPreview, JumpStep, Page, ScrollPosition, SearchReport, find_match, row_search_report,
+};
 use crate::input::CursorMove;
 use crate::notice::SearchMiss;
 use crate::paint::{
@@ -742,14 +744,15 @@ impl<K: Clone + PartialEq> ListView<K> {
     // Jumps
     // --------------------------------------------------------------------
 
-    /// Preview a jump to row `target`, remembering where the cursor was the
+    /// Preview a jump to the row `preview` names, shown above the picker
+    /// it says covers the pane's foot, remembering where the cursor was the
     /// first time so a cancelled jump goes back there.
-    pub fn jump_to(&mut self, target: usize) {
+    pub fn jump_to(&mut self, preview: JumpPreview) {
         if self.jump_origin.is_none() {
             self.jump_origin = Some(self.rows.clone());
         }
-        self.set_cursor(target);
-        self.rows.view.request(Place::CenterInUncovered);
+        self.set_cursor(preview.target);
+        self.rows.view.request(preview.place());
     }
 
     /// Go back to where the cursor was before the preview.
@@ -773,7 +776,7 @@ impl<K: Clone + PartialEq> ListView<K> {
         match step {
             JumpStep::Cancel => self.jump_cancel(),
             JumpStep::Confirm(target) => self.jump_confirm(target),
-            JumpStep::Preview(target) => self.jump_to(target),
+            JumpStep::Preview(preview) => self.jump_to(preview),
         }
     }
 
@@ -997,13 +1000,20 @@ mod tests {
         let mut view = list(&["a"; 50]);
         view.view_mut().set_rows(10);
         view.set_cursor(3);
-        view.jump_to(40);
-        view.jump_to(45);
+        view.jump_to(JumpPreview::new(40));
+        view.jump_to(JumpPreview::new(45));
         view.place(10, |_| 1);
         assert_eq!(
             (view.cursor(), view.view().scroll()),
             (45, 40),
             "the target in the middle"
+        );
+        view.jump_to(JumpPreview::new(30).covering(8));
+        view.place(10, |_| 1);
+        assert_eq!(
+            view.view().scroll(),
+            29,
+            "in the two rows a tall picker leaves, the second of them"
         );
         view.jump_cancel();
         view.place(10, |_| 1);

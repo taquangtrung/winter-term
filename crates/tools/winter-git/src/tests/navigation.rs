@@ -1,6 +1,7 @@
 //! The git view's tests: moving about the view, searching, and opening what a row names.
 
 use super::*;
+use winter_model::editor::JumpPreview;
 
 #[test]
 fn test_a_chord_with_an_extra_modifier_is_left_to_the_window() {
@@ -502,7 +503,7 @@ fn test_git_jump_status_rows_and_output_lines() {
 
     // Jump preview on status view
     editor.list.view_mut().set_rows(10);
-    editor.on_jump(JumpStep::Preview(1));
+    editor.on_jump(JumpStep::Preview(JumpPreview::new(1)));
     assert_eq!(editor.list.cursor(), 1);
     assert_eq!(editor.list.view().scroll(), 1_usize.saturating_sub(10 / 2));
     editor.on_jump(JumpStep::Cancel);
@@ -510,7 +511,7 @@ fn test_git_jump_status_rows_and_output_lines() {
     assert_eq!(editor.list.view().scroll(), 0);
 
     // Jump preview and confirm on status view
-    editor.on_jump(JumpStep::Preview(1));
+    editor.on_jump(JumpStep::Preview(JumpPreview::new(1)));
     editor.on_jump(JumpStep::Confirm(1));
     assert_eq!(editor.list.cursor(), 1);
     assert_eq!(editor.list.view().scroll(), 1_usize.saturating_sub(10 / 2));
@@ -522,12 +523,12 @@ fn test_git_jump_status_rows_and_output_lines() {
     assert_eq!(output_targets.len(), 3);
     assert_eq!(editor.jump_cursor(), Some(0));
 
-    editor.on_jump(JumpStep::Preview(2));
+    editor.on_jump(JumpStep::Preview(JumpPreview::new(2)));
     assert_eq!(editor.output.as_ref().unwrap().list.cursor(), 2);
     editor.on_jump(JumpStep::Cancel);
     assert_eq!(editor.output.as_ref().unwrap().list.cursor(), 0);
 
-    editor.on_jump(JumpStep::Preview(2));
+    editor.on_jump(JumpStep::Preview(JumpPreview::new(2)));
     editor.on_jump(JumpStep::Confirm(2));
     assert_eq!(editor.output.as_ref().unwrap().list.cursor(), 2);
 }

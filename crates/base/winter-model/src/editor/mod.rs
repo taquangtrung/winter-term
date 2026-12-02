@@ -62,8 +62,8 @@ pub use prompt::{
     FolderRequest, PickPlacement, PickQuestion, PickRequest, PromptMode, PromptReply, PromptRequest,
 };
 pub use search::{
-    JumpStep, JumpTarget, SearchHit, SearchReport, SearchRequest, SearchResult, TargetStyle,
-    TargetStyles, contains_match, find_match, match_spans, row_search_report,
+    JumpPreview, JumpStep, JumpTarget, SearchHit, SearchReport, SearchRequest, SearchResult,
+    TargetStyle, TargetStyles, contains_match, find_match, match_spans, row_search_report,
 };
 pub use view::{OwnView, PageView, ViewSlot};
 

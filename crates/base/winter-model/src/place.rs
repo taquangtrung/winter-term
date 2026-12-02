@@ -2,6 +2,14 @@
 //! `zb`, and `C-l` name, and the rows on screen `H`, `M`, and `L` go to.
 
 // ========================================================================
+// Constants
+// ========================================================================
+
+/// The share of a pane a picker docked over its foot is taken to cover
+/// before it is first drawn.
+const PICKER_SHARE: f32 = 0.40;
+
+// ========================================================================
 // Data Structures
 // ========================================================================
 
@@ -11,10 +19,10 @@
 pub enum Place {
     /// On the pane's last screen row.
     Bottom,
-    /// Centered within the portion of the pane not covered by the editor-bottom picker.
-    /// The uncovered portion is ~60% of the pane height at the top, so its center
-    /// is at ~30% from the top.
-    CenterInUncovered,
+    /// In the middle of the screen rows above a picker docked over the
+    /// pane's foot, which covers the rows given, or about the lower two
+    /// fifths of the pane when `None` (the picker not drawn yet).
+    CenterInUncovered(Option<usize>),
     /// On its middle one.
     Middle,
     /// On its first.
@@ -58,8 +66,9 @@ impl Place {
         let margin = clamp_margin(margin, screen_rows);
         match self {
             Place::Bottom => screen_rows - 1 - margin,
-            Place::CenterInUncovered => {
-                let picker_rows = (screen_rows as f32 * 0.40).round() as usize;
+            Place::CenterInUncovered(covered) => {
+                let guess = || (screen_rows as f32 * PICKER_SHARE).round() as usize;
+                let picker_rows = covered.unwrap_or_else(guess);
                 let uncovered_rows = screen_rows.saturating_sub(picker_rows).max(1);
                 uncovered_rows / 2
             }

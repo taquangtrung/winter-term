@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use misty::picker::{PreviewUpdate, Query};
 use winter_model::background::{Background, POLL};
-use winter_model::editor::JumpStep;
+use winter_model::editor::{JumpPreview, JumpStep};
 use winter_model::layout::TabId;
 use winter_model::mode::Mode;
 use winter_model::paint::Style;
@@ -98,7 +98,8 @@ impl PanelState {
 
 impl App {
     /// Move the pane of tab `focused` to the place a live picker's row is
-    /// about: an editor's own place, or a terminal's line.
+    /// about: an editor's own place, or a terminal's line, shown above the
+    /// picker docked over the pane's foot.
     pub(in crate::window) fn live_preview(
         &mut self,
         update: PreviewUpdate<Preview>,
@@ -108,13 +109,28 @@ impl App {
         let PreviewUpdate::Show(Preview::Target(target)) = update else {
             return;
         };
+        let covered = self.live_picker_cover();
         if let Some(slot) = self.open_tabs.page_mut(&focused) {
-            slot.page.on_jump(JumpStep::Preview(target));
+            let preview = JumpPreview::new(target);
+            let preview = match covered {
+                Some(rows) => preview.covering(rows),
+                None => preview,
+            };
+            slot.page.on_jump(JumpStep::Preview(preview));
         } else {
             self.set_nav_cursor(focused, (target, 0));
-            self.reveal_position_in_uncovered(focused, (target, 0));
+            self.reveal_position_in_uncovered(focused, (target, 0), covered);
         }
         self.dirty = true;
+    }
+
+    /// The screen rows the open live picker covers at its pane's foot,
+    /// where it is docked: its box's height in cells, as last drawn. `None`
+    /// before its first frame.
+    fn live_picker_cover(&self) -> Option<usize> {
+        let area = self.parts.quick_pick()?.drawn_area()?;
+        let cell = self.renderer.as_ref()?.cell_size().1;
+        (cell > 0.0).then(|| (area.height / cell).ceil() as usize)
     }
 
     /// Go to `target` for good, from a live picker: an editor makes the

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 pub use crate::search::{SearchReport, match_spans};
 
-use crate::paint::{IconKind, StyleRun};
+use crate::paint::{IconKind, Place, StyleRun};
 
 // ========================================================================
 // Data Structures
@@ -54,7 +54,19 @@ pub enum JumpStep {
     /// place to jump back to.
     Confirm(usize),
     /// The target shown while the list is still being gone through.
-    Preview(usize),
+    Preview(JumpPreview),
+}
+
+/// A target shown while a live picker docked over the pane's foot is gone
+/// through: where to go, and how much of the pane the picker hides.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct JumpPreview {
+    /// The screen rows the picker covers at the pane's foot, or `None`
+    /// before it is drawn.
+    pub covered: Option<usize>,
+    /// The editor's own index for the place, as [`JumpTarget::target`]
+    /// names it.
+    pub target: usize,
 }
 
 /// A search over a directory tree for the lines holding one of a list of
@@ -146,6 +158,34 @@ pub fn row_search_report(
 /// Whether `query` occurs anywhere in `text`, by [`match_spans`]'s rule.
 pub fn contains_match(text: &str, query: &str) -> bool {
     !match_spans(text, query).is_empty()
+}
+
+// ========================================================================
+// JumpPreview
+// ========================================================================
+
+impl JumpPreview {
+    /// `target` shown, the picker not drawn yet.
+    pub fn new(target: usize) -> Self {
+        Self {
+            covered: None,
+            target,
+        }
+    }
+
+    /// The same preview, the picker covering `rows` screen rows.
+    pub fn covering(self, rows: usize) -> Self {
+        Self {
+            covered: Some(rows),
+            ..self
+        }
+    }
+
+    /// Where the target's row goes on screen: in the middle of the rows the
+    /// picker leaves uncovered.
+    pub fn place(self) -> Place {
+        Place::CenterInUncovered(self.covered)
+    }
 }
 
 // ========================================================================

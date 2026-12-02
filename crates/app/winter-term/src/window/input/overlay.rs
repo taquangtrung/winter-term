@@ -480,6 +480,14 @@ impl WindowParts {
         Some(&mut overlay.quick)
     }
 
+    /// The open picker's view.
+    pub(in crate::window) fn quick_pick(&self) -> Option<&Picker<WindowOutcome, Preview>> {
+        let Some(Overlay::Picker(overlay)) = &self.overlay else {
+            return None;
+        };
+        Some(&overlay.quick)
+    }
+
     /// The editor question the open picker is collecting an answer to.
     pub(in crate::window) fn editor_pick(&self) -> Option<&ActivePick> {
         let Some(Overlay::Picker(overlay)) = &self.overlay else {

@@ -38,7 +38,7 @@ use winter_model::editor::{
 };
 use winter_model::input::{Key, KeyContext};
 use winter_model::modal::EditMode;
-use winter_model::paint::{Frame as PaintFrame, IconKind, Place, Row, WrapIndent};
+use winter_model::paint::{Frame as PaintFrame, IconKind, Row, WrapIndent};
 
 use session::DiskChange;
 
@@ -1077,16 +1077,16 @@ impl Page for TextEditor {
                 self.jump_origin = None;
                 line
             }
-            JumpStep::Preview(line) => {
+            JumpStep::Preview(preview) => {
                 if self.jump_origin.is_none() {
                     self.jump_origin = session::with(|session| {
                         session.editor.view(view).map(cherry::View::cursor)
                     });
                 }
-                self.move_to(line, 0);
+                self.move_to(preview.target, 0);
                 session::with(|session| {
                     let shown = session.editor.view_rows(view).map_or(1, |rows| rows.shown);
-                    let rows_above = Place::CenterInUncovered.rows_above(shown, 0);
+                    let rows_above = preview.place().rows_above(shown, 0);
                     session.editor.scroll_cursor_to_row(view, rows_above);
                 });
                 return;
@@ -1476,6 +1476,7 @@ fn name_of(path: &Path) -> String {
 mod tests {
     use std::collections::HashMap;
 
+    use winter_model::editor::JumpPreview;
     use winter_model::input::KeyCode;
 
     use super::*;
@@ -1694,11 +1695,14 @@ mod tests {
         editor.with_view(|view| {
             session::with(|session| session.editor.resize_view(view.view(), 40, 20));
         });
-        editor.on_jump(JumpStep::Preview(60));
+        editor.on_jump(JumpStep::Preview(JumpPreview::new(60).covering(12)));
         assert_eq!(editor.jump_cursor(), Some(60));
         let top = editor.scroll_position().map(|at| at.offset);
-        let rows_above = Place::CenterInUncovered.rows_above(20, 0);
-        assert_eq!(top, Some(60 - rows_above), "in the uncovered top part");
+        assert_eq!(
+            top,
+            Some(56),
+            "in the middle of the eight rows the picker leaves"
+        );
         editor.on_jump(JumpStep::Cancel);
         assert_eq!(editor.jump_cursor(), Some(0), "back where it was");
         let _ = std::fs::remove_dir_all(&dir);

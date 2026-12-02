@@ -1635,10 +1635,13 @@ fn test_reveal_position_in_uncovered_centers_in_upper_uncovered_portion() {
     app.open_tabs.insert_terminal(id, terminal);
     app.open_tabs.set_mode(&id, Mode::Normal);
 
-    // In a 4-row pane, picker covers bottom 40% (2 rows), uncovered is top 2 rows.
-    // Center of uncovered is row 1.
-    app.reveal_position_in_uncovered(id, (10, 0));
+    // In a 4-row pane, a picker not drawn yet is taken to cover the bottom
+    // 40% (2 rows), so the uncovered part is the top 2 rows, centered on row 1.
+    app.reveal_position_in_uncovered(id, (10, 0), None);
     assert_eq!(app.nav_cursor(id), Some((1, 0)));
+    // One drawn over 3 of the 4 rows leaves only the top one.
+    app.reveal_position_in_uncovered(id, (10, 0), Some(3));
+    assert_eq!(app.nav_cursor(id), Some((0, 0)));
 }
 
 #[test]

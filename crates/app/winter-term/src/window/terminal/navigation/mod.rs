@@ -227,11 +227,13 @@ impl App {
     }
 
     /// Scroll `pos` into view such that `abs_row` is vertically centered in the portion
-    /// of the pane not covered by the editor-bottom picker, and park the Normal-mode cursor on it.
+    /// of the pane not covered by the editor-bottom picker, which covers `covered` rows at
+    /// its foot (`None`: not drawn yet), and park the Normal-mode cursor on it.
     pub(in crate::window) fn reveal_position_in_uncovered(
         &mut self,
         focused: TabId,
         (abs_row, col): (usize, usize),
+        covered: Option<usize>,
     ) {
         let Some(terminal) = self.open_tabs.terminal_mut(&focused) else {
             return;
@@ -239,7 +241,7 @@ impl App {
         let grid = terminal.grid_mut();
         let rows = grid.rows();
         let scrollback = grid.scrollback_len();
-        let target_row = Place::CenterInUncovered.rows_above(rows, 0);
+        let target_row = Place::CenterInUncovered(covered).rows_above(rows, 0);
         grid.set_scroll_offset((target_row + scrollback).saturating_sub(abs_row));
         let top = grid.scrollback_len() - grid.scroll_offset();
         let view_row = abs_row.saturating_sub(top).min(rows.saturating_sub(1));
