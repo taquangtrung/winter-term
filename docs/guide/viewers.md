@@ -11,7 +11,7 @@ PNG, JPEG, GIF, WebP, BMP, ICO, and SVG files open in the image viewer, fitted t
 | `h` `j` `k` `l`, the wheel | Scroll a zoomed image |
 | `C-g` | Show the size and scale |
 
-A GIF shows its first frame. An SVG stays sharp at any zoom.
+A GIF shows its first frame. An SVG stays sharp at any zoom. When the file changes on disk, the viewer shows the new picture, keeping its zoom.
 
 ## Hex
 

@@ -2,12 +2,16 @@
 //!
 //! The editor reads the file and keeps how it is shown, fitted or zoomed and
 //! where it is scrolled to; the host decodes it and draws it on the GPU.
+//! Shown, it watches the file and reads it again when it changes; shown again
+//! after being out of sight or buried, it reads it again if it changed since.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Instant, SystemTime};
 
 use super::notice::{FileFailure, ImageNotice};
+use winter_base::watch::FileWatch;
 use winter_model::editor::{
     Editor, EditorMenuItem, EditorOutcome, EditorStatus, Notice, OpenTarget, Page, menu_groups,
     present,
@@ -181,10 +185,20 @@ pub struct ImageEditor {
     /// The size the host decoded the image at, and the pane it last drew it
     /// in, once it has.
     geometry: Option<Geometry>,
+    /// Whether the tab is out of sight: behind another, zoomed away, or
+    /// buried. It starts so, until the window first shows it.
+    hidden: bool,
+    /// When the file was last changed as of the last read, to tell whether
+    /// it changed while out of sight.
+    modified: Option<SystemTime>,
     notice: Option<ImageNotice>,
     path: PathBuf,
     /// The file's contents, or `None` for one that could not be read.
     picture: Option<Picture>,
+    /// Whether the file is to be read again at the next tick.
+    stale: bool,
+    /// The watch on the file while the tab is shown.
+    watch: Option<FileWatch>,
 }
 
 /// The sizes a zoom or a scroll is reckoned from.
@@ -210,27 +224,51 @@ struct ImageView {
 impl ImageEditor {
     /// A tab showing `path`, read now.
     pub fn new(path: PathBuf) -> Self {
-        let too_large = std::fs::metadata(&path).is_ok_and(|meta| meta.len() > MAX_IMAGE_BYTES);
-        let read = match too_large {
-            true => Err(std::io::Error::other("the file is too large to show")),
-            false => std::fs::read(&path),
-        };
-        let (picture, notice) = match read {
-            Ok(bytes) => (Some(picture_of(&path, bytes)), None),
-            Err(e) => (
-                None,
-                Some(ImageNotice::Unreadable(FileFailure {
-                    error: e.to_string(),
-                    path: path.clone(),
-                })),
-            ),
-        };
-        Self {
+        let mut editor = Self {
             geometry: None,
-            notice,
+            hidden: true,
+            modified: None,
+            notice: None,
             path,
-            picture,
+            picture: None,
+            stale: false,
+            watch: None,
+        };
+        editor.read();
+        editor
+    }
+
+    /// Read the file again, keeping how it is zoomed and scrolled.
+    fn read(&mut self) {
+        let meta = std::fs::metadata(&self.path);
+        self.modified = meta.as_ref().ok().and_then(|meta| meta.modified().ok());
+        let read = match meta.is_ok_and(|meta| meta.len() > MAX_IMAGE_BYTES) {
+            true => Err(std::io::Error::other("the file is too large to show")),
+            false => std::fs::read(&self.path),
+        };
+        match read {
+            Ok(bytes) => {
+                let mut picture = picture_of(&self.path, bytes);
+                if let Some(old) = &self.picture {
+                    picture.view = old.view;
+                }
+                self.picture = Some(picture);
+            }
+            Err(e) => {
+                self.picture = None;
+                self.notice = Some(ImageNotice::Unreadable(FileFailure {
+                    error: e.to_string(),
+                    path: self.path.clone(),
+                }));
+            }
         }
+    }
+
+    /// When the file on disk was last changed, if it can be told.
+    fn modified_on_disk(&self) -> Option<SystemTime> {
+        std::fs::metadata(&self.path)
+            .and_then(|meta| meta.modified())
+            .ok()
     }
 
     /// Whether `path` is a picture this viewer can draw.
@@ -380,6 +418,37 @@ impl Page for ImageEditor {
         self.geometry = Some(Geometry { natural, pane });
     }
 
+    /// Shown, the viewer watches its file, and reads it again if it changed
+    /// while out of sight. Not shown, it lets the watch go.
+    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
+        match (shown, self.hidden) {
+            (true, true) => {
+                self.watch = FileWatch::start(&self.path);
+                self.stale = self.modified_on_disk() != self.modified;
+            }
+            (false, _) => self.watch = None,
+            (true, false) => {}
+        }
+        self.hidden = !shown;
+        EditorOutcome::Consumed
+    }
+
+    fn next_tick(&self) -> Option<Instant> {
+        let now = Instant::now();
+        match self.stale {
+            true => Some(now),
+            false => self.watch.as_ref().and_then(|watch| watch.next_look(now)),
+        }
+    }
+
+    fn on_tick(&mut self, now: Instant) -> EditorOutcome {
+        let watched = self.watch.as_mut().is_some_and(|watch| watch.changed(now));
+        if std::mem::take(&mut self.stale) || watched {
+            self.read();
+        }
+        EditorOutcome::Consumed
+    }
+
     fn header_path(&self) -> Option<PathBuf> {
         Some(self.path.clone())
     }
@@ -486,10 +555,54 @@ mod tests {
     fn editor_with(path: &str) -> ImageEditor {
         ImageEditor {
             geometry: None,
+            hidden: true,
+            modified: None,
             notice: None,
             path: PathBuf::from(path),
             picture: Some(picture_of(Path::new(path), b"pixels".to_vec())),
+            stale: false,
+            watch: None,
         }
+    }
+
+    /// The bytes of the picture `editor` shows.
+    fn shown_bytes(editor: &ImageEditor) -> Vec<u8> {
+        match &editor.picture.as_ref().expect("a picture").content {
+            Content::Vector(bytes) | Content::Raster(bytes) => bytes.to_vec(),
+            _ => panic!("the viewer reads files as bytes"),
+        }
+    }
+
+    #[test]
+    fn test_a_file_changed_while_out_of_sight_is_read_again_when_shown() {
+        let dir = std::env::temp_dir().join(format!("winter-image-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a scratch directory");
+        let path = dir.join("logo.svg");
+        std::fs::write(&path, "<svg id='old'/>").expect("an svg");
+        let mut editor = ImageEditor::new(path.clone());
+        editor.set_shown(true);
+        assert_eq!(editor.next_tick(), None, "unchanged, nothing to read again");
+
+        editor.set_shown(false);
+        assert!(editor.watch.is_none(), "out of sight, no watch");
+        std::fs::write(&path, "<svg id='new'/>").expect("rewritten");
+        let later = SystemTime::now() + std::time::Duration::from_secs(5);
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|file| file.set_modified(later))
+            .expect("a later time");
+        assert_eq!(editor.next_tick(), None, "not shown, nothing read");
+
+        editor.set_shown(true);
+        assert!(
+            editor.next_tick().is_some(),
+            "shown again, it reads the file"
+        );
+        editor.on_tick(Instant::now());
+        assert_eq!(shown_bytes(&editor), b"<svg id='new'/>");
+        assert_eq!(editor.next_tick(), None, "then only when the file changes");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
