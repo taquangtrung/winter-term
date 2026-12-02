@@ -419,7 +419,7 @@ fn test_a_server_edit_to_a_file_not_open_lands_in_a_buried_buffer_of_it() {
 }
 
 #[test]
-fn test_a_buried_file_is_saved_buried_and_a_buried_listing_is_not() {
+fn test_a_buried_file_and_a_buried_listing_are_both_saved_buried() {
     let dir = std::env::temp_dir().join(format!("winter-save-buried-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
@@ -432,9 +432,11 @@ fn test_a_buried_file_is_saved_buried_and_a_buried_listing_is_not() {
     app.close_editor(text);
     app.close_editor(listing);
     let saved = app.editor_sessions();
-    assert_eq!(saved.len(), 1, "the file alone: {saved:?}");
-    assert!(saved[0].buried);
-    assert_eq!(saved[0].kind, EditorKind::Text.name());
+    assert_eq!(saved.len(), 2, "the file and the listing: {saved:?}");
+    assert!(saved.iter().all(|editor| editor.buried));
+    for kind in [EditorKind::Text, EditorKind::Dir] {
+        assert!(saved.iter().any(|editor| editor.kind == kind.name()), "{saved:?}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

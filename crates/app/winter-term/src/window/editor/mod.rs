@@ -238,13 +238,18 @@ impl EditorKind {
             EditorKind::Agents => KindInfo::new("agents", "Agents"),
             EditorKind::Compile => KindInfo::new("compile", "Compile"),
             EditorKind::Dir => KindInfo::new("dir", "Dir")
+                .kept_buried()
                 .with_reopen(|path, _, _| path.is_dir().then(|| boxed(DirEditor::new(path)))),
             EditorKind::Diff => KindInfo::new("diff", "Diff"),
             EditorKind::Extension(_) => return None,
-            EditorKind::Git => KindInfo::new("git", "Git").with_reopen(|path, _, _| {
-                path.is_dir()
-                    .then(|| boxed(GitEditor::new(path, git_editor_command())))
-            }),
+            EditorKind::Git => {
+                KindInfo::new("git", "Git")
+                    .kept_buried()
+                    .with_reopen(|path, _, _| {
+                        path.is_dir()
+                            .then(|| boxed(GitEditor::new(path, git_editor_command())))
+                    })
+            }
             EditorKind::Hex => KindInfo::new("hex", "Hex")
                 .with_file(|path| boxed(HexEditor::new(path)))
                 .with_reopen(|path, _, _| path.is_file().then(|| boxed(HexEditor::new(path)))),
@@ -264,6 +269,7 @@ impl EditorKind {
                         .then(|| boxed(PdfEditor::at_page(path, line)))
                 }),
             EditorKind::Preview => KindInfo::new("preview", "Preview")
+                .kept_buried()
                 .with_reopen(|path, _, _| path.is_file().then(|| boxed(PreviewEditor::new(path)))),
             EditorKind::List => KindInfo::new("list", "Saved List"),
             EditorKind::Ports => KindInfo::new("ports", "Port Monitor"),
@@ -312,6 +318,15 @@ impl KindInfo {
     }
 
     /// The same, opened again from a session by `reopen`.
+    /// The same kind, its buried buffers coming back with the session, as
+    /// one it can open again from where it was looking.
+    fn kept_buried(self) -> Self {
+        Self {
+            kept_buried: true,
+            ..self
+        }
+    }
+
     fn with_reopen(self, reopen: Reopen) -> Self {
         Self {
             reopen: Some(reopen),
@@ -1217,9 +1232,11 @@ impl App {
         sessions
     }
 
-    /// The buried buffers that show a file on disk, to come back buried: an
-    /// editor of text, a picture, a PDF, or bytes. A buried listing or build
-    /// is not kept.
+    /// The buried buffers that can open again from where they were looking,
+    /// to come back buried: an editor of text, a picture, a PDF, or bytes, a
+    /// directory listing, a git view, a Markdown preview, a saved list. A
+    /// buried build or comparison, whose contents are on no disk, is not
+    /// kept.
     pub(in crate::window) fn buried_sessions(&self) -> Vec<EditorSession> {
         self.open_tabs
             .buried()

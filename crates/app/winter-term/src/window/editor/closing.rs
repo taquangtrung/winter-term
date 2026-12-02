@@ -340,13 +340,18 @@ impl App {
         buffers.extend(self.buried_tabs());
         let mut lost = self.unsaved_reasons(&buffers);
         lost.extend(self.host.jobs_reason());
-        // The programs of the workspaces put aside are not handed over, nor
-        // those of the terminals buried.
-        let mut ended = match cfg!(unix) {
+        // On Unix the programs of the window's own tabs, of the terminals
+        // buried, and of the Floating Terminals are handed over; those of the
+        // workspaces put aside are not. Elsewhere every program ends.
+        let ended = match cfg!(unix) {
             true => self.parked_tabs(),
-            false => everything,
+            false => {
+                let mut all = everything;
+                all.extend(self.buried_tabs());
+                all.extend(self.parts.floating.iter().map(|floating| floating.tab));
+                all
+            }
         };
-        ended.extend(self.buried_tabs());
         lost.extend(self.running_reason(&ended, Going::Window));
         self.ask_close(lost, "window for the reload", PendingClose::Reload)
     }

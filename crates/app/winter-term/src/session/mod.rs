@@ -202,6 +202,20 @@ pub struct TerminalHandover {
     pub screen: String,
 }
 
+/// Where a terminal handed over by a reload goes that no pane holds.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "t", rename_all = "lowercase")]
+pub enum TerminalPlace {
+    /// Buried, its program running out of sight.
+    Buried,
+    /// A Floating Terminal, put away, of the project at `project` (`None`
+    /// for the window's own).
+    Floating {
+        /// The root of the project it belongs to.
+        project: Option<String>,
+    },
+}
+
 /// One terminal's snapshot: the command it ran and the directory it ran in.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct TerminalSession {
@@ -215,6 +229,10 @@ pub struct TerminalSession {
     pub handover: Option<TerminalHandover>,
     /// Identifier tying this terminal to a leaf of the layout tree.
     pub id: usize,
+    /// Where a terminal no pane holds goes, in a reload's handover: buried,
+    /// or a Floating Terminal. `None` for a tab of the layout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<TerminalPlace>,
 }
 
 /// Serializable mirror of [`LayoutTree`].
@@ -265,7 +283,9 @@ impl Session {
     /// Write a snapshot for a reload that keeps the programs running: as
     /// [`Session::save`], plus for every local terminal what the next process
     /// image needs to take its program over (see [`Terminal::hand_over`]) and what
-    /// its screen shows. The caller then replaces the process image.
+    /// its screen shows, the terminals no pane holds (`placed`: buried ones and
+    /// Floating Terminals) among them. The caller then replaces the process
+    /// image.
     ///
     /// An error means the snapshot was not written, and the reload must not
     /// go ahead: the next image would find no programs to take over.
@@ -273,6 +293,7 @@ impl Session {
     pub fn save_handover(
         layout: &Layout,
         terminals: &HashMap<TabId, &Terminal>,
+        placed: &[(TabId, &Terminal, TerminalPlace)],
         editors: Vec<EditorSession>,
         workspace: Option<String>,
         docks: DocksSession,
@@ -281,8 +302,25 @@ impl Session {
         let mut session = Self::capture(layout, terminals, editors, workspace)
             .with_docks(docks)
             .with_views(views);
+        session
+            .terminals
+            .extend(placed.iter().map(|(id, terminal, place)| TerminalSession {
+                command: Some(terminal.shell_command().to_string()),
+                cwd: terminal.cwd(),
+                handover: None,
+                id: id.0 as usize,
+                place: Some(place.clone()),
+            }));
+        let terminal_of = |id: TabId| {
+            terminals.get(&id).copied().or_else(|| {
+                placed
+                    .iter()
+                    .find(|(placed, _, _)| *placed == id)
+                    .map(|(_, terminal, _)| *terminal)
+            })
+        };
         for entry in &mut session.terminals {
-            let Some(tab) = terminals.get(&TabId(entry.id as u64)) else {
+            let Some(tab) = terminal_of(TabId(entry.id as u64)) else {
                 continue;
             };
             let Some((fd, pid)) = tab.hand_over() else {
@@ -362,6 +400,7 @@ impl Session {
                 command: Some(terminal.shell_command().to_string()),
                 cwd: terminal.cwd(),
                 handover: None,
+                place: None,
             })
             .collect();
         Session {
@@ -452,6 +491,21 @@ impl Session {
     /// Take the editor tabs out of this snapshot, to be opened again.
     pub fn take_editors(&mut self) -> Vec<EditorSession> {
         std::mem::take(&mut self.editors)
+    }
+
+    /// Take out of this snapshot the terminals no pane holds, each with the
+    /// command it ran and where it goes, leaving those of the layout.
+    pub fn take_placed(&mut self) -> Vec<(TabId, Option<String>, TerminalPlace)> {
+        let (placed, kept) = std::mem::take(&mut self.terminals)
+            .into_iter()
+            .partition(|entry| entry.place.is_some());
+        self.terminals = kept;
+        placed
+            .into_iter()
+            .filter_map(|entry: TerminalSession| {
+                Some((TabId(entry.id as u64), entry.command, entry.place?))
+            })
+            .collect()
     }
 
     /// Split this snapshot into the layout to rebuild, the tab to focus, and a
@@ -687,12 +741,14 @@ mod tests {
                     command: Some("/bin/bash".into()),
                     cwd: Some("/home/user".into()),
                     handover: None,
+                    place: None,
                 },
                 TerminalSession {
                     id: 1,
                     command: None,
                     cwd: None,
                     handover: None,
+                    place: None,
                 },
             ],
             layout: SessionTree::Split {
@@ -763,6 +819,7 @@ mod tests {
                 cwd: None,
                 handover: None,
                 id: 1,
+                place: None,
             }],
             workspace: None,
         };
@@ -878,6 +935,10 @@ mod tests {
     // Handover across a real `exec`
     // --------------------------------------------------------------------
 
+    /// The tab of the Floating Terminal the handover probe carries over.
+    #[cfg(unix)]
+    const FLOATING_ID: TabId = TabId(2);
+
     /// Which half of the handover test this process is, set by the test that
     /// starts it.
     #[cfg(unix)]
@@ -921,11 +982,24 @@ mod tests {
             .expect("spawn");
             terminal.write(b"before\n");
             assert!(wait_for(&mut terminal, "before"), "the program echoed");
+            let mut floating = Terminal::with_command(
+                30,
+                6,
+                winter_pty::CommandBuilder::new("cat"),
+                winter_emulator::MAX_SCROLLBACK,
+            )
+            .expect("spawn");
+            floating.write(b"afloat\n");
+            assert!(wait_for(&mut floating, "afloat"), "the floating one echoed");
             let mut terminals = HashMap::new();
             terminals.insert(id, &terminal);
+            let place = TerminalPlace::Floating {
+                project: Some("/work/a".to_string()),
+            };
             Session::save_handover(
                 &Layout::with_root(id),
                 &terminals,
+                &[(FLOATING_ID, &floating, place)],
                 Vec::new(),
                 None,
                 DocksSession::default(),
@@ -943,6 +1017,38 @@ mod tests {
 
         let mut session = Session::load().expect("the first half wrote a session");
         let mut handovers = session.take_handovers();
+        let placed = session.take_placed();
+        let floating_place = TerminalPlace::Floating {
+            project: Some("/work/a".to_string()),
+        };
+        assert_eq!(
+            placed,
+            vec![(FLOATING_ID, Some("cat".to_string()), floating_place)],
+            "the Floating Terminal kept its place"
+        );
+        assert!(
+            session.terminals.iter().all(|entry| entry.place.is_none()),
+            "the layout's terminals are left"
+        );
+        let afloat = handovers
+            .remove(&FLOATING_ID)
+            .expect("it was handed over too");
+        let mut floating = Terminal::adopt(
+            afloat.cols,
+            afloat.rows,
+            afloat.fd,
+            afloat.pid,
+            winter_emulator::MAX_SCROLLBACK,
+            "cat".into(),
+        )
+        .expect("adopts the floating one");
+        floating.restore_screen(afloat.screen.as_bytes());
+        assert!(
+            floating.grid().to_text().contains("afloat"),
+            "its screen came back"
+        );
+        floating.write(b"still\n");
+        assert!(wait_for(&mut floating, "still"), "and it still answers");
         let handover = handovers.remove(&id).expect("the program was handed over");
         let mut terminal = Terminal::adopt(
             handover.cols,

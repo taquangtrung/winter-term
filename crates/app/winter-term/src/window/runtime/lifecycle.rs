@@ -9,6 +9,8 @@ use misty::{AppContext, Mods};
 use crate::config::Config;
 use crate::control::{self, ControlMessage, ControlRequest, SocketFile};
 use crate::session::Session;
+#[cfg(unix)]
+use crate::session::TerminalPlace;
 use winter_base::edit_wait::EditWaiter;
 use winter_base::wake::Waker;
 use winter_model::layout::{Layout, TabId};
@@ -505,9 +507,11 @@ impl App {
         // Only the window's own layout is handed over: the programs of a
         // workspace put aside end with this image, and that workspace opens
         // as just saved when next switched to.
+        let placed = self.placed_terminals();
         let saved = Session::save_handover(
             &self.tabs.layout,
             &self.terminal_map_in(&self.tabs.layout),
+            &placed,
             self.editor_sessions(),
             self.workspace.active.clone(),
             self.docks_session(),
@@ -528,6 +532,25 @@ impl App {
             error: error.to_string(),
             what: exe.display().to_string(),
         }));
+    }
+
+    /// The terminals no pane holds that a reload carries over, each with
+    /// where it goes back to: every buried one, and every Floating Terminal.
+    #[cfg(unix)]
+    fn placed_terminals(&self) -> Vec<(TabId, &Terminal, TerminalPlace)> {
+        let buried = self.open_tabs.buried().iter().filter_map(|tab| {
+            let terminal = self.open_tabs.terminal(tab)?;
+            Some((*tab, terminal, TerminalPlace::Buried))
+        });
+        let floating = self.parts.floating.iter().filter_map(|floating| {
+            let terminal = self.open_tabs.terminal(&floating.tab)?;
+            let project = floating
+                .project
+                .as_ref()
+                .map(|root| root.to_string_lossy().into_owned());
+            Some((floating.tab, terminal, TerminalPlace::Floating { project }))
+        });
+        buried.chain(floating).collect()
     }
 
     /// Undo a handover whose `exec` will not happen: each program's PTY is
@@ -660,6 +683,37 @@ mod tests {
         assert_eq!(probe_binary(std::path::Path::new("/bin/true")), Ok(()));
         assert!(probe_binary(std::path::Path::new("/bin/false")).is_err());
         assert!(probe_binary(std::path::Path::new("/nonexistent/winter")).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_a_reload_carries_the_buried_terminals_and_every_floating_one() {
+        use crate::window::test_support::{app_pane_and_id, idle_terminal};
+        let (mut app, pane) = app_pane_and_id();
+        let buried = app.alloc_tab_id();
+        app.open_tabs.insert_terminal(buried, idle_terminal());
+        app.open_tabs.bury(buried);
+        let project = std::path::PathBuf::from("/work/a");
+        app.show_floating_for(Some(project), idle_terminal());
+        let floating = app.floating_terminal_shown().expect("shown");
+
+        let places: Vec<(TabId, TerminalPlace)> = app
+            .placed_terminals()
+            .into_iter()
+            .map(|(tab, _, place)| (tab, place))
+            .collect();
+        assert!(
+            places.contains(&(buried, TerminalPlace::Buried)),
+            "{places:?}"
+        );
+        let afloat = TerminalPlace::Floating {
+            project: Some("/work/a".to_string()),
+        };
+        assert!(places.contains(&(floating, afloat)), "{places:?}");
+        assert!(
+            places.iter().all(|(tab, _)| *tab != pane),
+            "the layout's own go as before"
+        );
     }
 
     #[test]

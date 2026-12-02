@@ -88,4 +88,4 @@ A theme is a KDL file under `themes/`, with an optional `base "dark"` or `base "
 
 ## Updating without losing your session
 
-After installing a new Winter, run `winter --reload` (or `reload` in the command picker). On Linux and other Unix systems the window restarts in place: programs in terminals keep running, and the layout, screens, and scrollback come back. On Windows, reload starts fresh shells.
+After installing a new Winter, run `winter --reload` (or `reload` in the command picker). On Linux and other Unix systems the window restarts in place: programs in terminals keep running, buried ones and the Floating Terminals too, and the layout, screens, and scrollback come back, with buried buffers still buried. On Windows, reload starts fresh shells.

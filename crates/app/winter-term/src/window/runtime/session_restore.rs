@@ -2,12 +2,16 @@
 
 use winter_pty::CommandBuilder;
 
-use crate::session::Session;
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use crate::session::{Session, TerminalHandover, TerminalPlace};
 use winter_model::layout::{Layout, Panel, PanelState, TabId};
 use winter_terminal::session::{MUX_COMMAND_PREFIX, MUX_REMOTE_COMMAND_PREFIX, Terminal};
 
 use crate::window::appearance::terminal_presentation;
 use crate::window::notice::{Failure, HostSession, RemoteFailure, WindowNotice};
+use crate::window::terminal::floating::FloatingTerminal;
 use crate::window::{App, DEFAULT_COLS, DEFAULT_ROWS, content_rows};
 
 // ========================================================================
@@ -33,6 +37,7 @@ impl App {
         // Programs the previous process image left running and handed on are
         // taken over as they are, ahead of anything that would start a new one.
         let mut handovers = session.take_handovers();
+        let placed = session.take_placed();
         let editors = session.take_editors();
         let (docks, legacy_tabs) = session.take_docks();
         let views = session.views.take();
@@ -219,9 +224,11 @@ impl App {
         let panels = self.layout_mut().take_panels();
         self.tabs.layout = layout;
         self.put_window_panels(panels);
+        let placed = self.restore_placed_terminals(placed, &mut handovers, max_scrollback);
         let max_id = terminal_map
             .keys()
             .chain(restored.iter())
+            .chain(placed.iter())
             .map(|id| id.0)
             .max()
             .unwrap_or(0);
@@ -248,6 +255,43 @@ impl App {
         }
         self.dirty = true;
         true
+    }
+
+    /// Bring back the terminals a reload handed over that no pane held, each
+    /// where it was: buried, or put away as its project's Floating Terminal.
+    /// Only a program handed over comes back; none is started afresh out of
+    /// sight. Returns the tabs that came back.
+    fn restore_placed_terminals(
+        &mut self,
+        placed: Vec<(TabId, Option<String>, TerminalPlace)>,
+        handovers: &mut HashMap<TabId, TerminalHandover>,
+        max_scrollback: usize,
+    ) -> Vec<TabId> {
+        let mut restored = Vec::new();
+        for (id, command, place) in placed {
+            let Some(mut terminal) = handovers
+                .remove(&id)
+                .and_then(|handover| self.adopt_handed_over(handover, command, max_scrollback))
+            else {
+                continue;
+            };
+            if let Some(renderer) = &self.renderer {
+                terminal.set_presentation(terminal_presentation(renderer));
+            }
+            self.open_tabs.insert_terminal(id, terminal);
+            match place {
+                TerminalPlace::Buried => self.open_tabs.bury(id),
+                TerminalPlace::Floating { project } => self.parts.floating.push(FloatingTerminal {
+                    close: None,
+                    close_hovered: false,
+                    project: project.map(PathBuf::from),
+                    shown: false,
+                    tab: id,
+                }),
+            }
+            restored.push(id);
+        }
+        restored
     }
 
     /// The pane for a program the previous process image handed over: its pty

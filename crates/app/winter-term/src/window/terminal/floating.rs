@@ -157,7 +157,11 @@ impl App {
 
     /// Show `terminal` as `project`'s Floating Terminal, ending any it
     /// replaces and putting any other away.
-    fn show_floating_for(&mut self, project: Option<PathBuf>, terminal: Terminal) {
+    pub(in crate::window) fn show_floating_for(
+        &mut self,
+        project: Option<PathBuf>,
+        terminal: Terminal,
+    ) {
         let replaced: Vec<TabId> = self
             .parts
             .floating
