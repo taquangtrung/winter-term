@@ -940,6 +940,15 @@ pub trait Page: AsAny {
         TargetStyles::default()
     }
 
+    /// The syntax colors of the outline entries at `targets` (as
+    /// [`Page::outline_targets`] named them), as [`Page::jump_styles`] gives
+    /// a line's: each entry's title colored as it reads on its line, its
+    /// line number and indent left out. An entry whose title is not on its
+    /// line has none. Editors whose outline has no colors never implement it.
+    fn outline_styles(&mut self, _targets: &[usize], _budget: Duration) -> TargetStyles {
+        TargetStyles::default()
+    }
+
     /// Current cursor row or position index corresponding to target indices
     /// in [`jump_targets`](Page::jump_targets), used to preselect the nearest target when opening jump.
     fn jump_cursor(&self) -> Option<usize> {

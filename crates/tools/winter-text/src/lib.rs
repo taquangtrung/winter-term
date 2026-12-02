@@ -14,7 +14,7 @@
 
 use std::any::Any;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -147,6 +147,9 @@ pub struct TextEditor {
     /// Where each line Scout's colors have walked to begins, and the text's
     /// version it was walked in.
     jump_walk: (Option<u64>, Vec<cherry::syntax::LineStart>),
+    /// The title of each entry the outline last listed, by its line, which
+    /// its colors are found by.
+    outline_titles: HashMap<usize, String>,
     /// The checkers' publications last laid on the text, by their store's
     /// generation.
     problems_seen: Option<u64>,
@@ -238,6 +241,7 @@ impl TextEditor {
             inline: inline::Inline::default(),
             lsp: requests::Lsp::default(),
             jump_walk: (None, Vec::new()),
+            outline_titles: HashMap::new(),
             languages: BTreeMap::new(),
             problems_seen: None,
             asking: None,
@@ -965,6 +969,28 @@ impl Page for TextEditor {
         jumps::styles(&self.path, &lines, targets, budget, &mut self.jump_walk.1)
     }
 
+    /// Each entry's line colored as Scout colors it, then cut to where its
+    /// title reads on it.
+    fn outline_styles(&mut self, targets: &[usize], budget: Duration) -> TargetStyles {
+        let lines = session::with(|session| session.lines(self.document));
+        let mut colored = self.jump_styles(targets, budget);
+        colored.styles.retain_mut(|style| {
+            let title = self.outline_titles.get(&style.target);
+            let text = lines.get(style.target).map(|line| line.trim_start());
+            let runs = title
+                .zip(text)
+                .and_then(|(title, text)| jumps::title_runs(text, &style.runs, title));
+            match runs {
+                Some(runs) => {
+                    style.runs = runs;
+                    true
+                }
+                None => false,
+            }
+        });
+        colored
+    }
+
     fn jump_cursor(&self) -> Option<usize> {
         Some(self.cursor_line_column().0)
     }
@@ -1011,6 +1037,13 @@ impl Page for TextEditor {
             (None, None) => syntax::grammars().definitions(&self.path, &text)?,
         };
         let top = entries.iter().map(|entry| entry.level).min().unwrap_or(1);
+        self.outline_titles = entries
+            .iter()
+            .map(|entry| {
+                let title = entry.title.chars().take(OUTLINE_TITLE_CHARS).collect();
+                (entry.line, title)
+            })
+            .collect();
         let targets = entries
             .into_iter()
             .map(|entry| {

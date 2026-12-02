@@ -37,7 +37,7 @@ use crate::window::input::overlay::{Overlay, PickerOverlay};
 use crate::window::notice::WindowNotice;
 use crate::window::terminal::navigation::vim::line_chars;
 use keys::KEYS;
-use sources::ScoutLines;
+use sources::LiveLines;
 
 // ========================================================================
 // Constants
@@ -90,9 +90,9 @@ pub(in crate::window) struct PickerMemory {
     /// before the window is open, when pickers match on the window's
     /// thread.
     pub(in crate::window) waker: Option<misty::Waker<crate::window::WindowMessage>>,
-    /// The editor lines Scout lists, while it is the picker last opened over
-    /// an editor (see [`ScoutLines`]).
-    pub(in crate::window) scout: Option<ScoutLines>,
+    /// The editor lines or outline entries a live picker lists, while it is
+    /// the live picker last opened over an editor (see [`LiveLines`]).
+    pub(in crate::window) live: Option<LiveLines>,
 }
 
 // ========================================================================

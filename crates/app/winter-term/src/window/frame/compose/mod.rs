@@ -30,7 +30,7 @@ use crate::window::frame::pane_popups::PanePopups;
 use crate::window::input::sequence::WHICH_KEY_DELAY;
 use crate::window::layout::bands::{PaneBands, header_bar, part_button};
 use crate::window::layout::open_tabs::OpenTabs;
-use crate::window::picker::sources::{SCOUT_PICKER, color_scout_rows};
+use crate::window::picker::sources::color_live_rows;
 use crate::window::terminal::blocks::native::{image_placements, refresh_block_textures};
 use crate::window::terminal::command_marks::{self, sticky_block};
 use crate::window::terminal::floating::FloatingPaint;
@@ -1473,18 +1473,18 @@ impl App {
         let mut view = session
             .as_ref()
             .map(|(_, shown)| session_view(shown, &self.pickers.panel, &look));
-        // Scout's rows are drawn in their editor's syntax colors, the rows
-        // shown worked out as they show; ones not reached in time come on
-        // the next frame.
-        if let (Some(v), Some((SCOUT_PICKER, shown)), Some(scout)) =
-            (view.as_mut(), &session, &self.pickers.scout)
+        // Scout's and the outline's rows are drawn in their editor's syntax
+        // colors, the rows shown worked out as they show; ones not reached
+        // in time come on the next frame.
+        if let (Some(v), Some((id, shown)), Some(live)) =
+            (view.as_mut(), &session, &self.pickers.live)
         {
             let places: Vec<usize> = shown
                 .rows
                 .iter()
                 .map(|row| row.row.key.0 as usize)
                 .collect();
-            if color_scout_rows(&mut self.open_tabs, scout, &places, v, theme) {
+            if color_live_rows(&mut self.open_tabs, (live, id), &places, v, theme) {
                 self.dirty = true;
             }
         }

@@ -612,6 +612,10 @@ impl<H: Held> Page for Guarded<H> {
         self.write(|editor| editor.jump_styles(targets, budget))
     }
 
+    fn outline_styles(&mut self, targets: &[usize], budget: Duration) -> TargetStyles {
+        self.write(|editor| editor.outline_styles(targets, budget))
+    }
+
     fn jump_cursor(&self) -> Option<usize> {
         self.read(|editor| editor.jump_cursor())
     }

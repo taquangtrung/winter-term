@@ -15,6 +15,7 @@ use misty::picker::{MatchOn, PreviewKind, Resume, Row, RowKey};
 use winter_model::editor::JumpTarget;
 use winter_model::layout::TabId;
 use winter_model::mode::Mode;
+use winter_model::paint::Style;
 
 use super::listing::{Entry, Listing};
 use crate::window::App;
@@ -31,29 +32,48 @@ use crate::window::terminal::navigation;
 // ========================================================================
 
 /// Scout's picker, by its id.
-pub(in crate::window) const SCOUT_PICKER: &str = "scout";
+const SCOUT_PICKER: &str = "scout";
 
-/// The longest a redraw of Scout spends learning the lines above the rows
-/// it shows, so they can be colored: a jump deep into a large file colors
-/// over a few frames rather than holding one.
-const SCOUT_STYLE_BUDGET: Duration = Duration::from_millis(8);
+/// The outline's picker, by its id.
+const OUTLINE_PICKER: &str = "outline";
+
+/// The longest a redraw of a live picker spends learning the lines above
+/// the rows it shows, so they can be colored: a jump deep into a large file
+/// colors over a few frames rather than holding one.
+const LIVE_STYLE_BUDGET: Duration = Duration::from_millis(8);
+
+/// How wide an outline row's line number is, in characters, so the titles
+/// line up and their indents show the nesting.
+const OUTLINE_NUMBER_WIDTH: usize = 5;
 
 // ========================================================================
 // Data Structures
 // ========================================================================
 
-/// The editor tab Scout lists the lines of, and the line each of its rows
-/// is, so the rows shown can be drawn in the editor's syntax colors.
-pub(in crate::window) struct ScoutLines {
-    /// The line each row is, by the row's place in the listing.
-    pub(in crate::window) targets: Vec<usize>,
-    pub(in crate::window) tab: TabId,
+/// The editor tab a live picker lists the lines or the outline of, and the
+/// target each of its rows is, so the rows shown can be drawn in the
+/// editor's syntax colors.
+pub(in crate::window) struct LiveLines {
+    /// How many characters of indent lead each row's text, by the row's
+    /// place: the outline's nesting, left uncolored. Empty for Scout's.
+    indents: Vec<usize>,
+    /// The picker the rows are: Scout's lines, or the outline's entries.
+    picker: &'static str,
+    /// The target each row is, by the row's place in the listing.
+    targets: Vec<usize>,
+    tab: TabId,
 }
 
 /// Scout's listing, and the place each of its rows goes to.
 struct ScoutListing {
     listing: Listing,
     targets: Vec<usize>,
+}
+
+/// The outline's listing, and the lines its rows color.
+struct OutlineListing {
+    listing: Listing,
+    lines: LiveLines,
 }
 
 // ========================================================================
@@ -72,14 +92,16 @@ impl App {
             let cursor = slot.page.jump_cursor();
             let listing = scout_listing(title, targets);
             let start = cursor.and_then(|cursor| nearest(&listing.targets, cursor));
-            self.pickers.scout = Some(ScoutLines {
+            self.pickers.live = Some(LiveLines {
+                indents: Vec::new(),
+                picker: SCOUT_PICKER,
                 targets: listing.targets.clone(),
                 tab: focused,
             });
             self.open_live(listing.listing, start);
             return;
         }
-        self.pickers.scout = None;
+        self.pickers.live = None;
         let Some(terminal) = self.open_tabs.terminal(&focused) else {
             return;
         };
@@ -114,23 +136,12 @@ impl App {
         }
         let title = format!("Outline: {}", slot.page.title());
         let cursor = slot.page.jump_cursor();
-        let mut listing = Listing::new("outline", title)
-            .placeholder("Heading or symbol")
-            .row_font(LabelFont::Cells)
-            .preview(PreviewKind::Live)
-            .resume(Resume::Never);
         // The entry the cursor's line falls under, not the next one below.
         let start =
             cursor.and_then(|cursor| targets.iter().rposition(|target| target.target <= cursor));
-        for target in targets {
-            let mut row = Row::new(RowKey(0), target.label);
-            if let Some(icon) = target.icon {
-                row = row.with_icon_kind(icon);
-            }
-            let entry = Entry::new(row, WindowOutcome::Jump(target.target));
-            listing.push(entry.with_preview(Preview::Target(target.target)));
-        }
-        self.open_live(listing, start);
+        let outline = outline_listing(title, targets, focused);
+        self.pickers.live = Some(outline.lines);
+        self.open_live(outline.listing, start);
     }
 
     /// Open a live picker over `listing`, selected on its row `start`.
@@ -188,34 +199,82 @@ fn scout_listing(title: String, targets: Vec<JumpTarget>) -> ScoutListing {
     }
 }
 
-/// Draw the rows `view` shows, whose places in Scout's listing are `shown`,
-/// in the colors the editor `scout` lists draws their lines in: only those
-/// rows are colored, each redraw. Whether some were not reached in the time
-/// a redraw gives, so the next redraw colors more.
-pub(in crate::window) fn color_scout_rows(
+/// The outline over `targets` of the tab `tab`: each entry's line number as
+/// the label, its indent and title as the description, matched on the
+/// title; and the lines its rows color.
+fn outline_listing(title: String, targets: Vec<JumpTarget>, tab: TabId) -> OutlineListing {
+    let mut listing = Listing::new(OUTLINE_PICKER, title)
+        .placeholder("Heading or symbol")
+        .match_on(MatchOn::DESCRIPTION)
+        .row_font(LabelFont::Cells)
+        .preview(PreviewKind::Live)
+        .resume(Resume::Never);
+    let mut indents = Vec::with_capacity(targets.len());
+    let mut places = Vec::with_capacity(targets.len());
+    for target in targets {
+        let (number, text) = split_number(&target.label);
+        let label = format!("{number:>OUTLINE_NUMBER_WIDTH$}");
+        let row = Row::new(RowKey(0), label).with_description(text);
+        let row = match target.icon {
+            Some(icon) => row.with_icon_kind(icon),
+            None => row,
+        };
+        indents.push(text.chars().take_while(|c| *c == ' ').count());
+        places.push(target.target);
+        let entry = Entry::new(row, WindowOutcome::Jump(target.target));
+        listing.push(entry.with_preview(Preview::Target(target.target)));
+    }
+    OutlineListing {
+        listing,
+        lines: LiveLines {
+            indents,
+            picker: OUTLINE_PICKER,
+            targets: places,
+            tab,
+        },
+    }
+}
+
+/// Draw the rows `view` shows of the live picker `picker`, whose places in
+/// its listing are `shown`, in the colors the editor `live` lists draws
+/// their text in: only those rows are colored, each redraw, and only while
+/// `live` lists that picker's rows. Whether some were not reached in the
+/// time a redraw gives, so the next redraw colors more.
+pub(in crate::window) fn color_live_rows(
     open_tabs: &mut OpenTabs,
-    scout: &ScoutLines,
+    (live, picker): (&LiveLines, &str),
     shown: &[usize],
     view: &mut PickerView,
     theme: &Theme,
 ) -> bool {
-    let Some(slot) = open_tabs.page_mut(&scout.tab) else {
+    if live.picker != picker {
+        return false;
+    }
+    let Some(slot) = open_tabs.page_mut(&live.tab) else {
         return false;
     };
-    let lines: Vec<usize> = shown
+    let rows: Vec<(usize, usize)> = shown
         .iter()
-        .filter_map(|&at| scout.targets.get(at).copied())
+        .filter_map(|&at| {
+            let target = live.targets.get(at).copied()?;
+            Some((target, live.indents.get(at).copied().unwrap_or(0)))
+        })
         .collect();
-    let styles = slot.page.jump_styles(&lines, SCOUT_STYLE_BUDGET);
-    for (item, line) in view.items.iter_mut().zip(&lines) {
-        let Some(found) = styles.styles.iter().find(|style| style.target == *line) else {
+    let targets: Vec<usize> = rows.iter().map(|&(target, _)| target).collect();
+    let styles = match live.picker {
+        OUTLINE_PICKER => slot.page.outline_styles(&targets, LIVE_STYLE_BUDGET),
+        _ => slot.page.jump_styles(&targets, LIVE_STYLE_BUDGET),
+    };
+    for (item, (target, indent)) in view.items.iter_mut().zip(&rows) {
+        let Some(found) = styles.styles.iter().find(|style| style.target == *target) else {
             continue;
         };
-        item.description_colors = found
+        let lead = (*indent > 0).then(|| (*indent, span_rgb(Style::default(), theme)));
+        let runs = found
             .runs
             .iter()
-            .map(|run| (run.chars, span_rgb(run.style, theme)))
-            .collect();
+            .map(|run| (run.chars, span_rgb(run.style, theme)));
+        item.description_colors = lead.into_iter().chain(runs).collect();
     }
     styles.pending
 }
@@ -263,6 +322,30 @@ mod tests {
             Some(LabelFont::Cells),
             "code on the grid"
         );
+    }
+
+    #[test]
+    fn test_an_outline_entry_is_its_number_then_its_title_matched_on_the_title() {
+        let targets = vec![
+            JumpTarget::new(0, "    1  Point".to_string()),
+            JumpTarget::new(2, "    3    new".to_string()),
+        ];
+        let mut outline = outline_listing("Outline".to_string(), targets, TabId(7));
+        assert_eq!(
+            outline.listing.matching(),
+            Matching::Words(MatchOn::DESCRIPTION)
+        );
+        let misty::picker::Feed::Fixed(rows) = outline.listing.feed("") else {
+            panic!("fixed rows");
+        };
+        assert_eq!(
+            rows[1].label, "    3",
+            "numbers padded, so the titles line up"
+        );
+        assert_eq!(rows[1].description, "  new", "the indent shows the nesting");
+        assert_eq!(outline.lines.indents, [0, 2]);
+        assert_eq!(outline.lines.targets, [0, 2]);
+        assert_eq!(outline.lines.picker, OUTLINE_PICKER);
     }
 
     #[test]

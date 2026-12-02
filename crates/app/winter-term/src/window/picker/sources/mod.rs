@@ -35,7 +35,7 @@ pub(in crate::window) use extension::{ExtensionChoice, ExtensionSource, PickerLi
 pub(in crate::window) use files::FileSource;
 pub(in crate::window) use listing::{Entry, Listing};
 pub(in crate::window) use locate::LocateSource;
-pub(in crate::window) use scout::{SCOUT_PICKER, ScoutLines, color_scout_rows};
+pub(in crate::window) use scout::{LiveLines, color_live_rows};
 pub(in crate::window) use search::{PdfSearch, ProjectSearch, TodoSearch, pattern_regex};
 pub(in crate::window) use symbols::{SYMBOLS_PICKER, SymbolSource};
 pub(in crate::window) use typed::Typed;

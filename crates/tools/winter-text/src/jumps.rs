@@ -88,6 +88,33 @@ pub(super) fn styles(
     TargetStyles { pending, styles }
 }
 
+/// The runs of `title` where it reads in `text`, a line past its indent
+/// colored as `runs`: its first occurrence standing as a word of its own
+/// (the `x` of `let x`, not the one in `max`), else its first at all.
+/// `None` when `title` is not in `text`, or is empty.
+pub(super) fn title_runs(text: &str, runs: &[StyleRun], title: &str) -> Option<Vec<StyleRun>> {
+    if title.is_empty() {
+        return None;
+    }
+    let word_char = |c: char| c.is_alphanumeric() || c == '_';
+    let stands_alone = |at: usize| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + title.len()..].chars().next();
+        !before.is_some_and(word_char) && !after.is_some_and(word_char)
+    };
+    let mut found = text.match_indices(title).map(|(at, _)| at);
+    let first = text.find(title)?;
+    let at = found.find(|&at| stands_alone(at)).unwrap_or(first);
+    let start = text[..at].chars().count();
+    let colors: Vec<Style> = runs
+        .iter()
+        .flat_map(|run| std::iter::repeat_n(run.style, run.chars))
+        .skip(start)
+        .take(title.chars().count())
+        .collect();
+    Some(runs_of(&colors))
+}
+
 /// `colors`, a style a char, as runs of one style.
 fn runs_of(colors: &[Style]) -> Vec<StyleRun> {
     let mut runs: Vec<StyleRun> = Vec::new();
@@ -134,6 +161,42 @@ mod tests {
             "the indent trimmed, as the label is"
         );
         assert!(runs.len() > 1, "a keyword colored apart from the rest");
+    }
+
+    #[test]
+    fn test_a_title_takes_the_colors_of_where_it_stands_as_a_word() {
+        let plain = Style::default();
+        let lit = Style::Accent;
+        // "max x": `max` plain, the space plain, `x` lit.
+        let runs = [
+            StyleRun {
+                chars: 4,
+                style: plain,
+            },
+            StyleRun {
+                chars: 1,
+                style: lit,
+            },
+        ];
+        let taken = title_runs("max x", &runs, "x").expect("found");
+        assert_eq!(
+            taken,
+            [StyleRun {
+                chars: 1,
+                style: lit
+            }],
+            "not the x in max"
+        );
+        let inside = title_runs("max", &runs[..1], "ax").expect("found inside a word");
+        assert_eq!(
+            inside,
+            [StyleRun {
+                chars: 2,
+                style: plain
+            }]
+        );
+        assert_eq!(title_runs("max x", &runs, "y"), None, "not on the line");
+        assert_eq!(title_runs("max x", &runs, ""), None);
     }
 
     #[test]

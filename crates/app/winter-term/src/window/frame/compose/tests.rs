@@ -677,6 +677,43 @@ fn test_scout_draws_the_rows_it_shows_in_their_syntax_colors() {
 }
 
 #[test]
+fn test_the_outline_draws_its_titles_in_their_syntax_colors_past_their_indent() {
+    let dir = std::env::temp_dir().join(format!("winter-outline-colors-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let file = dir.join("a.rs");
+    std::fs::write(&file, "struct Point;\nimpl Point {\n    fn new() {}\n}\n").expect("temp file");
+    let editor = winter_text::TextEditor::new(file, None).expect("opens");
+    let mut app = App::new();
+    let tab = app.show_editor(editor::EditorKind::Text, Box::new(editor));
+    app.open_outline(tab);
+    let view = app.palette_popup().expect("the outline is up");
+    assert!(view.items.len() > 1, "{} entries", view.items.len());
+    assert!(
+        view.items
+            .iter()
+            .all(|item| !item.description_colors.is_empty()),
+        "every entry shown is in its colors"
+    );
+    let colored = |item: &crate::render::PickerItem| {
+        item.description_colors
+            .iter()
+            .map(|(chars, _)| chars)
+            .sum::<usize>()
+    };
+    let nested = view
+        .items
+        .iter()
+        .find(|item| item.description.starts_with(' '))
+        .expect("an entry nested under another");
+    assert_eq!(
+        colored(nested),
+        nested.description.chars().count(),
+        "its indent and its title colored, nothing past them"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn test_auto_scrollbar_shows_when_focused_or_hovered_and_fades_when_left() {
     let grid = Grid::new(10, 20);
     let paint = EditorPaint {
