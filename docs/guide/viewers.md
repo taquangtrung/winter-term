@@ -42,4 +42,4 @@ Nothing is fetched from the network, so remote images are left out.
 
 ## Open With
 
-`Open: This File With…` opens the focused tab's file in another viewer or editor that can show it, such as an SVG as an image or as markup.
+`File: Open With…` opens the focused tab's file in another viewer or editor that can show it, such as an SVG as an image or as markup.

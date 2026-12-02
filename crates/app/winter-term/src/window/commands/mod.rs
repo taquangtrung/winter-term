@@ -308,7 +308,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     editor("editor_sort_lines_desc", "Edit: Sort Lines (Descending)"),
     editor("editor_dedupe_lines", "Edit: Deduplicate Lines"),
     editor("editor_reverse_lines", "Edit: Reverse Lines"),
-    editor("editor_jump_char", "Jump: To a Character…"),
+    editor("editor_jump_char", "Navigate: To a Character…"),
     window(
         "toggle_markup_markers",
         "Editor: Toggle Hide Markup Markers",
@@ -322,7 +322,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("cargo_fix", "Rust: Run Cargo Fix", |app, _| app.cargo_fix()),
     editor("editor_recenter", "Editor: Recenter the Cursor's Line"),
     editor("editor_flash_line", "Editor: Flash Current Line"),
-    editor("editor_goto_offset", "Editor: Go to Offset…"),
+    editor("editor_goto_offset", "Navigate: To an Offset…"),
     editor("editor_show_offset", "Editor: Display Current Offset"),
     editor("file_history", "File: Local History…"),
     editor("file_revert", "File: Revert"),
@@ -373,7 +373,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "editor_toggle_occurrences",
         "Editor: Toggle Occurrence Highlights",
     ),
-    editor("editor_next_occurrence", "Editor: Next Occurrence"),
+    editor("editor_next_occurrence", "Navigate: Next Occurrence"),
     editor("editor_highlight_text", "Editor: Highlight Text"),
     editor(
         "editor_highlight_delete",
@@ -383,30 +383,27 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "editor_highlight_delete_all",
         "Editor: Delete All Highlights",
     ),
-    editor("editor_prev_occurrence", "Editor: Previous Occurrence"),
+    editor("editor_prev_occurrence", "Navigate: Previous Occurrence"),
     editor(
         "editor_definition_start",
-        "Editor: Go to Start of Function/Module",
+        "Navigate: Start of Function/Module",
     ),
-    editor(
-        "editor_definition_end",
-        "Editor: Go to End of Function/Module",
-    ),
+    editor("editor_definition_end", "Navigate: End of Function/Module"),
     editor(
         "editor_select_definition",
         "Edit: Select Current Function/Module",
     ),
-    editor("editor_next_fold", "Editor: Go to Next Fold"),
-    editor("editor_prev_fold", "Editor: Go to Previous Fold"),
+    editor("editor_next_fold", "Navigate: Next Fold"),
+    editor("editor_prev_fold", "Navigate: Previous Fold"),
     editor("change_list_older", "Navigate: Older Change"),
     editor("change_list_newer", "Navigate: Newer Change"),
-    editor("transpose_words", "Transpose: Swap Words at the Cursor"),
-    editor("transpose_lines", "Transpose: Swap Line with the One Above"),
+    editor("transpose_words", "Edit: Swap Words at the Cursor"),
+    editor("transpose_lines", "Edit: Swap Line with the One Above"),
     editor("one_space_or_empty", "Edit: One Space or None"),
     editor("delete_word_forward", "Edit: Delete Word Forward"),
-    editor("uppercase_word", "Transform: Uppercase Word or Selection"),
-    editor("lowercase_word", "Transform: Lowercase Word or Selection"),
-    editor("capitalize_word", "Transform: Capitalize Word or Selection"),
+    editor("uppercase_word", "Edit: Uppercase Word or Selection"),
+    editor("lowercase_word", "Edit: Lowercase Word or Selection"),
+    editor("capitalize_word", "Edit: Capitalize Word or Selection"),
     editor("toggle_wrap_paragraph", "Edit: Wrap or Join Paragraph"),
     editor("select_paragraph", "Edit: Select Paragraph"),
     editor(
@@ -507,12 +504,12 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     }),
     window(
         "next_error",
-        "Errors: Open the Next File Reference in the Last Output",
+        "Navigate: Next File Reference in the Last Output",
         |app, focused| app.step_error(focused, true),
     ),
     window(
         "prev_error",
-        "Errors: Open the Previous File Reference in the Last Output",
+        "Navigate: Previous File Reference in the Last Output",
         |app, focused| app.step_error(focused, false),
     ),
     #[cfg(feature = "wasm-extensions")]
@@ -580,15 +577,17 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     ),
     window(
         "profiling_toggle",
-        "Profiling: Profile the Window (Toggle)",
+        "Developer: Profile the Window (Toggle)",
         |app, _| app.toggle_profiling(),
     ),
-    window("profiling_report", "Profiling: Write a Report", |app, _| {
-        app.start_capture(Capture::Report)
-    }),
+    window(
+        "profiling_report",
+        "Developer: Write a Profiling Report",
+        |app, _| app.start_capture(Capture::Report),
+    ),
     window(
         "profiling_stacks",
-        "Profiling: Show What the Window Is Doing",
+        "Developer: Show What the Window Is Doing",
         |app, _| app.start_capture(Capture::Stacks),
     ),
     window("describe_key", "Help: Describe Key", |app, _| {
@@ -746,10 +745,10 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     }),
     window(
         "open_under_cursor",
-        "Open: Path or URL at the Cursor",
+        "Navigate: Open the Path or URL at the Cursor",
         |app, focused| app.open_under_cursor(focused),
     ),
-    window("open_with", "Open: This File With…", |app, focused| {
+    window("open_with", "File: Open With…", |app, focused| {
         app.open_with_list(focused)
     }),
     window("open_settings", "Preferences: Settings", |app, _| {

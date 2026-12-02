@@ -1,6 +1,6 @@
 # When Winter misbehaves
 
-What to do when Winter freezes, lags, or crashes, and what to send with an issue. The `Profiling:` commands are in the command palette; the `winter` commands run in a terminal, outside Winter if the window is frozen.
+What to do when Winter freezes, lags, or crashes, and what to send with an issue. The `Developer:` profiling commands are in the command palette; the `winter` commands run in a terminal, outside Winter if the window is frozen.
 
 ## When the window freezes
 
@@ -16,7 +16,7 @@ Profiling is off by default. Turn it on to have Winter record what goes wrong, t
 
 | Command | What it does |
 |---|---|
-| `Profiling: Profile the Window (Toggle)` | Turns profiling on or off for this window. |
+| `Developer: Profile the Window (Toggle)` | Turns profiling on or off for this window. |
 | `winter --profile` | Opens a window with profiling on. |
 
 While profiling is on:
@@ -32,9 +32,9 @@ These work whether profiling is on or not; the slow moments are there only once 
 
 | Command | What it does |
 |---|---|
-| `Profiling: Show What the Window Is Doing` | Opens the recent slow moments and every thread's stack in a tab. |
-| `Profiling: Write a Report` | Opens a report to attach to an issue: versions, system, GPU, the programs running in your tabs, stacks, `settings.kdl`, and the last lines of the logs. |
-| `winter profile stacks` | Prints what `Profiling: Show What the Window Is Doing` shows. Works on a frozen window. |
+| `Developer: Show What the Window Is Doing` | Opens the recent slow moments and every thread's stack in a tab. |
+| `Developer: Write a Profiling Report` | Opens a report to attach to an issue: versions, system, GPU, the programs running in your tabs, stacks, `settings.kdl`, and the last lines of the logs. |
+| `winter profile stacks` | Prints what `Developer: Show What the Window Is Doing` shows. Works on a frozen window. |
 | `winter profile report [file]` | Writes the report to a file. Works on a frozen window. |
 
 - The window pauses for a few seconds while its stacks are read.
@@ -49,4 +49,4 @@ All of these are in Winter's state directory, `~/.local/state/winter-term` on Li
 |---|---|
 | `crash.log` | Every crash and error Winter recovered from, and while profiling is on, each freeze with stacks. |
 | `winter.log` | While profiling is on, warnings and errors with the time each was said. The one before it is kept as `winter.log.old`. |
-| `reports/` | What the `Profiling:` commands wrote. |
+| `reports/` | What the `Developer:` profiling commands wrote. |
