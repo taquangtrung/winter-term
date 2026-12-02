@@ -15,7 +15,7 @@
 
 use std::path::{Path, PathBuf};
 
-use misty::widgets::{Popup, draw_popup_close};
+use misty::widgets::{Popup, draw_popup_close, fill_popup_header};
 use misty::{
     CellMetrics, Emphasis, Frame, Input, Paragraph, Point, PointerButton, Rect, Span, TextColor,
     ThemeToken,
@@ -418,11 +418,14 @@ impl App {
         );
         let line = (HEADER_LINE * scale_factor as f32).round().max(1.0);
         let under = Rect::new(strip.x, strip.y + strip.height - line, strip.width, line);
-        frame.overlay(|frame| frame.fill_rect(under, theme.border));
+        frame.overlay(|frame| {
+            fill_popup_header(frame, theme, strip);
+            frame.fill_rect(under, theme.border);
+        });
         let close = draw_popup_close(frame, theme, strip, hovered);
-        // The title as a picker heads itself: on the box's own color, a cell
-        // in from the left, centered above the line, cut short of the close
-        // button.
+        // The title as a picker heads itself: on the box's own color (filled
+        // only where the theme asks), a cell in from the left, centered above
+        // the line, cut short of the close button.
         let span = Span::new(
             floating.title.as_str(),
             TextColor::Token(ThemeToken::Foreground),
