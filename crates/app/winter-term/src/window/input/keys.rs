@@ -29,14 +29,6 @@ const TERMINAL_FOCUS: &str = "terminal";
 /// whatever else the keymap binds paste to.
 const PASTE_LETTER: char = 'v';
 
-/// Programs whose own modes run on Escape (the vi family, Helix, Kakoune,
-/// Snow) or that read it as Meta (Emacs). In Insert mode a bare Escape goes
-/// straight to one of these; any other program, such as an agent CLI, leaves
-/// the first Escape to Winter. Matched against the foreground process name.
-const ESCAPE_OWNING_PROGRAMS: &[&str] = &[
-    "emacs", "helix", "hx", "kak", "nvim", "snow", "vi", "view", "vim", "vimdiff",
-];
-
 // ========================================================================
 // Data Structures
 // ========================================================================
@@ -121,15 +113,14 @@ pub(in crate::window) fn forwarded_to_pty(action: &Action) -> bool {
     matches!(action, Action::SendBytes(bytes) if !bytes.is_empty())
 }
 
-/// Whether a bare Escape (no modifiers) in Insert mode should be written to the
-/// PTY instead of switching to Normal mode: the foreground program runs its own
-/// modes on Escape, or the shell is mid tab-completion and needs the real ESC
-/// byte to close it.
-fn escape_kept_in_insert(foreground: &[String], pending_tab_completion: bool) -> bool {
-    pending_tab_completion
-        || foreground
-            .iter()
-            .any(|name| ESCAPE_OWNING_PROGRAMS.contains(&name.as_str()))
+/// Whether a bare Escape (no modifiers) in Insert mode is normal-first,
+/// switching to Normal mode rather than being written to the PTY: at the
+/// shell's prompt, with no program running, and over an agent `settings.kdl`
+/// names, whose output is read in Normal mode (its second Escape reaches
+/// it). Any other program has it direct, as does the shell mid
+/// tab-completion, which needs the real ESC byte to close it.
+fn escape_enters_normal(running: bool, agent: bool, pending_tab_completion: bool) -> bool {
+    !pending_tab_completion && (!running || agent)
 }
 
 /// Whether a bare Escape (no modifiers) in Normal mode, which Winter has
@@ -560,10 +551,10 @@ impl App {
         KeyRoute::taken(starts_cursor)
     }
 
-    /// In Insert mode the first bare Escape switches to Normal mode, unless
-    /// the program in the pane runs its own modes on Escape (vim, Helix) or
-    /// the shell is mid tab-completion; those get the Escape directly. In
-    /// Normal mode, a bare Escape first goes to whatever Winter is holding
+    /// In Insert mode a bare Escape is normal-first or direct: at the shell's
+    /// prompt and over an agent `settings.kdl` names it switches to Normal
+    /// mode first; any other program running (vim, fzf, less), or the shell
+    /// mid tab-completion, gets it directly. In Normal mode, a bare Escape first goes to whatever Winter is holding
     /// open (a half-typed command, a search, a quick-select); only when there
     /// is none, and a program is running (or the shell is mid
     /// tab-completion), is it written to the PTY. So an agent CLI like
@@ -576,16 +567,17 @@ impl App {
         }
         if press.mode == Mode::Insert {
             let terminal = self.open_tabs.terminal(&focused);
-            // Every process in the foreground group, not only its leader:
-            // `make dev` leads the group the editor it runs sits in.
-            let foreground = terminal
-                .map(|p| p.foreground_group_names())
-                .unwrap_or_default();
+            let running = terminal.is_some_and(|p| p.has_foreground_process());
+            // A tab known to hold an agent, or one whose program (or what it
+            // started under it, as an agent a `make dev` runs) is one.
+            let agent = self.tabs.agents.of(focused).is_some()
+                || terminal
+                    .is_some_and(|p| self.agent_kind_in(&p.title_facts().programs).is_some());
             let pending_tab_completion = self
                 .open_tabs
                 .terminal_tab_mut(&focused)
                 .is_some_and(|tab| tab.pending_tab_completion);
-            if escape_kept_in_insert(&foreground, pending_tab_completion) {
+            if !escape_enters_normal(running, agent, pending_tab_completion) {
                 return KeyRoute::Pass;
             }
             let switch = input::Action::SwitchMode(Mode::Insert.apply(ModeEvent::EnterNormal));
@@ -1007,11 +999,37 @@ mod tests {
     }
 
     #[test]
-    fn test_first_escape_switches_to_normal_in_a_program_without_modes() {
-        // `cat` stands in for an agent CLI like Claude Code: a full-screen
-        // program with no modes of its own, so Winter takes the first Escape.
+    fn test_first_escape_goes_direct_to_a_program_that_is_no_agent() {
+        // `cat`, running full screen, is no agent `settings.kdl` names: its
+        // Escape is direct, Winter staying in Insert.
         let (mut app, id) = app_pane_and_id();
         app.config.status_bar.enabled = false;
+        app.open_tabs
+            .terminal_mut(&id)
+            .unwrap()
+            .grid_mut()
+            .enter_alt_screen();
+
+        app.route_key(true, esc());
+
+        assert_eq!(
+            app.open_tabs.mode(&id).unwrap(),
+            Mode::Insert,
+            "still Insert"
+        );
+        assert!(
+            echoed_escape(&mut app, id, Duration::from_secs(2)),
+            "the program had the Escape"
+        );
+    }
+
+    #[test]
+    fn test_first_escape_is_normal_first_over_an_agent() {
+        // `cat`, in a tab known to hold an agent, stands in for Claude Code:
+        // Winter takes its first Escape.
+        let (mut app, id) = app_pane_and_id();
+        app.config.status_bar.enabled = false;
+        app.set_agent_state(id, crate::control::AgentState::Working);
         app.open_tabs
             .terminal_mut(&id)
             .unwrap()
@@ -1023,12 +1041,11 @@ mod tests {
         assert_eq!(
             app.open_tabs.mode(&id).unwrap(),
             Mode::Normal,
-            "Winter takes the first Escape"
+            "Winter takes it"
         );
-        assert!(app.parts.notice_text().is_none());
         assert!(
             !echoed_escape(&mut app, id, Duration::from_millis(300)),
-            "the program was sent nothing"
+            "the agent was sent nothing"
         );
     }
 
@@ -1216,21 +1233,19 @@ mod tests {
     }
 
     #[test]
-    fn test_escape_in_insert_is_kept_only_by_modal_programs_or_a_pending_completion() {
-        let group =
-            |names: &[&str]| -> Vec<String> { names.iter().map(|name| name.to_string()).collect() };
-        assert!(escape_kept_in_insert(&group(&["nvim"]), false));
-        assert!(escape_kept_in_insert(&group(&["hx"]), false));
-        assert!(escape_kept_in_insert(&group(&["snow"]), false));
-        assert!(!escape_kept_in_insert(&group(&["claude"]), false));
-        assert!(!escape_kept_in_insert(&[], false));
-        assert!(escape_kept_in_insert(&[], true));
-        // `make dev` leads the foreground group, with the editor inside it.
-        assert!(escape_kept_in_insert(
-            &group(&["make", "sh", "snow"]),
-            false
-        ));
-        assert!(!escape_kept_in_insert(&group(&["make", "cargo"]), false));
+    fn test_escape_in_insert_is_normal_first_at_the_prompt_and_over_an_agent_only() {
+        // (running, agent, pending tab completion)
+        assert!(escape_enters_normal(false, false, false), "at the prompt");
+        assert!(escape_enters_normal(true, true, false), "over an agent");
+        assert!(
+            !escape_enters_normal(true, false, false),
+            "vim, fzf, less: direct"
+        );
+        assert!(
+            !escape_enters_normal(false, false, true),
+            "a completion open: direct"
+        );
+        assert!(!escape_enters_normal(true, true, true));
     }
 
     #[test]

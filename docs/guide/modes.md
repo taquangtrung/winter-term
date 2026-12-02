@@ -12,11 +12,11 @@ Insert is the default, so Winter acts like a plain terminal until you leave it. 
 
 ## Getting into Normal mode
 
-Press `Esc`, or `M-ESC` anywhere. Programs with modes of their own keep `Esc`: in Vim, Neovim, Helix, Kakoune, Emacs, or while a tab completion is open, only `M-ESC` enters Normal mode.
+Press `M-ESC` anywhere. `Esc` enters Normal mode at the shell's prompt and in a coding agent: one named in the `agents` block of `settings.kdl`, such as Claude Code or Codex, so you can read and copy its output with Vim keys. Any other program running (Vim, fzf, `less`), or a tab completion that is open, gets `Esc` itself, and only `M-ESC` enters Normal mode.
 
 ## Getting out
 
-`M-ESC`, `i`, `a`, or `o` return to Insert. `Esc` in Normal mode first clears what Winter holds (a half-typed command, a search, a selection); once nothing is left, it goes to the program. So to send `Esc` to a program such as Claude Code, press `Esc` twice.
+`M-ESC`, `i`, `a`, or `o` return to Insert. `Esc` in Normal mode first clears what Winter holds (a half-typed command, a search, a selection); once nothing is left, it goes to the program. So to send `Esc` to an agent such as Claude Code, press `Esc` twice.
 
 ## Editing the shell's command line
 
