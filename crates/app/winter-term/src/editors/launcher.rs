@@ -105,12 +105,6 @@ const OUTER_PAD_PX: f32 = 16.0;
 /// Gap between the header, divider, and choice list, in logical pixels.
 const SECTION_GAP_PX: f32 = 12.0;
 
-/// Size of the folder icon in the header, in logical pixels.
-const HEADER_ICON_PX: f32 = 28.0;
-
-/// Horizontal gap between the header icon and its title stack, in logical pixels.
-const HEADER_GAP_PX: f32 = 12.0;
-
 /// Vertical gap between the folder name and its full path, in logical pixels.
 const HEADER_TEXT_GAP_PX: f32 = 2.0;
 
@@ -181,7 +175,7 @@ enum Act {
 // ========================================================================
 
 impl Choices {
-    /// Header showing the directory icon, emphasized folder name, and muted path.
+    /// Header showing the emphasized folder name over its muted path.
     fn header_view(&self) -> Element<'_, Self> {
         let (title, path) = header_labels(&self.dir);
         let mut lines: Vec<Element<'_, Self>> =
@@ -189,22 +183,7 @@ impl Choices {
         if let Some(full_path) = path {
             lines.push(text(full_path).muted().scale(HEADER_PATH_SCALE).into());
         }
-        let labels = column(lines).gap(Space::Px(HEADER_TEXT_GAP_PX)).grow(1.0);
-        let mut parts: Vec<Element<'_, Self>> = Vec::new();
-        if let Some(art) = icons::name_for(&folder_icon_kind(&self.dir))
-            && self.icons.get(&art).is_some()
-        {
-            parts.push(icon_view(
-                &self.icons,
-                art,
-                ThemeToken::Accent,
-                HEADER_ICON_PX,
-            ));
-        }
-        parts.push(labels);
-        row(parts)
-            .align(Align::Center)
-            .gap(Space::Px(HEADER_GAP_PX))
+        column(lines).gap(Space::Px(HEADER_TEXT_GAP_PX)).into()
     }
 
     /// One interactive choice row with icon, title, description, and keycap.
@@ -262,8 +241,7 @@ impl Choices {
 }
 
 impl HostedView for Choices {
-    /// A centered panel headed by the directory icon, folder name, and muted
-    /// full path, over a vertical list of choice cards with icons, short
+    /// A centered panel headed by the folder name and muted full path, over a vertical list of choice cards with icons, short
     /// descriptions, and keycaps.
     fn view(&self) -> Element<'_, Self> {
         let header = self.header_view();
@@ -292,7 +270,7 @@ impl HostedView for Choices {
 impl LauncherEditor {
     /// The launcher for `dir`.
     pub fn new(dir: PathBuf) -> Self {
-        let icons = load_launcher_icons(&dir);
+        let icons = load_launcher_icons();
         Self {
             view: PageView::new(Choices {
                 chosen: None,
@@ -423,18 +401,6 @@ fn choice_icon_kind(launch: Launch) -> IconKind {
     }
 }
 
-/// Bundled folder icon representing `dir`.
-fn folder_icon_kind(dir: &Path) -> IconKind {
-    let name = dir
-        .file_name()
-        .map(|segment| segment.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    IconKind::Dir {
-        expanded: true,
-        name,
-    }
-}
-
 /// Primary folder title and optional muted full path for `dir`.
 fn header_labels(dir: &Path) -> (String, Option<String>) {
     let abbreviated = abbreviate_home(dir);
@@ -448,11 +414,10 @@ fn header_labels(dir: &Path) -> (String, Option<String>) {
     }
 }
 
-/// Load the bundled icons needed for the header and the four launch choices.
-fn load_launcher_icons(dir: &Path) -> IconSet {
+/// Load the bundled icons needed for the four launch choices.
+fn load_launcher_icons() -> IconSet {
     let mut set = IconSet::new();
     let kinds = [
-        folder_icon_kind(dir),
         choice_icon_kind(Launch::Terminal),
         choice_icon_kind(Launch::Files),
         choice_icon_kind(Launch::Dir),
