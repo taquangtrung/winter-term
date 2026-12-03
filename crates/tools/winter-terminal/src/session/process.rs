@@ -64,7 +64,7 @@ pub(super) fn read_under(leader: u32) -> Under {
     });
     Under {
         programs: pids.iter().filter_map(|pid| os::name(*pid)).collect(),
-        shells: outermost_shells(&pids, |pid| parents.get(&pid).copied(), |pid| os::argv(pid)),
+        shells: outermost_shells(&pids, |pid| parents.get(&pid).copied(), os::argv),
     }
 }
 
