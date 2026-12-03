@@ -364,7 +364,10 @@ impl App {
                     }
                 }
                 None => {
-                    file.watch = FileWatch::start(&file.path);
+                    file.watch = match file.path.is_dir() {
+                        true => FileWatch::tree(&file.path),
+                        false => FileWatch::start(&file.path),
+                    };
                     if std::mem::replace(&mut file.started, true) {
                         changed.push((file.extension, file.path.clone()));
                     }

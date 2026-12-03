@@ -3,6 +3,7 @@
 
 pub(crate) mod board;
 pub mod capture;
+pub(crate) mod due;
 pub mod model;
 pub(crate) mod page;
 pub mod parser;

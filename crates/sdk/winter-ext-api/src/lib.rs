@@ -1112,9 +1112,10 @@ pub trait Host {
     /// shell or a log that follows.
     fn open_terminal(&mut self, program: &str, args: &[String]);
 
-    /// Watch the file at `path`, for as long as the extension runs: each
-    /// change is heard as [`Event::FileChanged`], a burst of them once or
-    /// twice. A component may watch only what it may read.
+    /// Watch the file at `path`, or every file under it at any depth for a
+    /// folder (those made later too), for as long as the extension runs:
+    /// each change is heard as [`Event::FileChanged`] of `path`, a burst of
+    /// them once or twice. A component may watch only what it may read.
     fn watch_file(&mut self, path: &Path);
 
     /// Ask the user for the extension's secret `key`, in a dialog saying

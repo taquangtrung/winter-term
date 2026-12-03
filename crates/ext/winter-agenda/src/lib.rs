@@ -21,7 +21,7 @@ pub mod today;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, NaiveDate};
 use winter_ext_api::{Event, Extension, Host, Icon, Registry, SettingValue};
@@ -41,6 +41,13 @@ const ID: &str = "agenda";
 /// The views' icons.
 const CALENDAR_ICON: &str = "symbols/calendar";
 const GTD_ICON: &str = "symbols/checklist";
+
+/// The status bar segment counting the GTD tasks due soon, and the timer
+/// that has it count again as a day ends, both by that name.
+const DUE_SEGMENT: &str = "gtd.due";
+
+/// The seconds in a day.
+const DAY_SECONDS: i64 = 86_400;
 
 /// The setting naming the folder Agenda keeps its files in, and the
 /// folders of the events and of the tasks inside it.
@@ -152,6 +159,7 @@ impl Extension for Agenda {
                 ))
             },
         );
+        registry.status_segment_with_icon(DUE_SEGMENT, gtd_icon());
         registry.on_event(hear);
     }
 }
@@ -160,8 +168,10 @@ impl Extension for Agenda {
 // Functions
 // ========================================================================
 
-/// Take the folder the settings name, and the time zone whenever a view is
-/// shown again.
+/// Take the folder the settings name, watching its tasks for the segment
+/// counting those due soon, and the time zone whenever a view or the
+/// segment is shown again; count again as the tasks or the day change, and
+/// open Today from the segment.
 fn hear(host: &mut dyn Host, event: &Event) {
     match event {
         Event::Configured(settings) => {
@@ -169,12 +179,48 @@ fn hear(host: &mut dyn Host, event: &Event) {
                 .text(FOLDER_SETTING)
                 .unwrap_or_default()
                 .to_string();
-            *FOLDER.lock().unwrap_or_else(PoisonError::into_inner) = named;
+            let before = std::mem::replace(
+                &mut *FOLDER.lock().unwrap_or_else(PoisonError::into_inner),
+                named.clone(),
+            );
             learn_offset(host);
+            host.watch_file(&gtd_dir());
+            // Counted once shown, not as Winter starts; again only when the
+            // folder moved under a segment already counting.
+            if !before.is_empty() && before != named {
+                show_due(host);
+            }
         }
-        Event::Shown => learn_offset(host),
+        Event::Shown => {
+            learn_offset(host);
+            show_due(host);
+        }
+        Event::FileChanged(path) if *path == gtd_dir() => show_due(host),
+        Event::Timer(name) if name == DUE_SEGMENT => show_due(host),
+        Event::Clicked(name) if name == DUE_SEGMENT => {
+            learn_offset(host);
+            host.open_view(TODAY_VIEW);
+        }
         _ => {}
     }
+}
+
+/// Have the segment count the GTD tasks due soon, hidden while none is,
+/// and count again as the day ends.
+fn show_due(host: &mut dyn Host) {
+    let store = GtdStore::new(gtd_dir());
+    let tasks = store.load_all_tasks();
+    let today = today();
+    let soon = gtd::due::due_soon(&tasks, &store, today);
+    host.set_status(DUE_SEGMENT, gtd::due::due_status(&soon, today));
+    host.set_timer(DUE_SEGMENT, until_tomorrow());
+}
+
+/// How long until the day ends by the local clock.
+fn until_tomorrow() -> Duration {
+    let local = now() + i64::from(UTC_OFFSET.load(Ordering::Relaxed));
+    let left = DAY_SECONDS - local.rem_euclid(DAY_SECONDS);
+    Duration::from_secs(u64::try_from(left).unwrap_or(1))
 }
 
 /// The folder Agenda keeps its files in: the one the settings name, or its
