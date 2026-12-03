@@ -9,13 +9,17 @@
 use std::time::Instant;
 
 use misty::widgets::{
-    DropZone, TabClose, TabDrag, TabId as MistyTab, TabStrip, TabStripHit, TabStripResponse,
-    TabStyle, TabWidth, draw_drop_target,
+    DropZone, RowIcon, TabBadge, TabClose, TabDrag, TabId as MistyTab, TabStrip, TabStripHit,
+    TabStripResponse, TabStyle, TabWidth, draw_drop_target,
 };
-use misty::{AccessAction, EventCx, FocusId, Frame, Input, Point, Rect, SolidFill, Widget};
+use misty::{
+    AccessAction, EventCx, FocusId, Frame, Input, Point, Rect, SolidFill, Svg, ThemeToken, Widget,
+};
 
 use winter_model::layout::{FocusDir, Panel, Region, TabId};
+use winter_model::paint::IconKind;
 
+use super::busy::background_note;
 use super::sidebar::{SidebarBar, SidebarResponse};
 use super::{StripHit, TabDrop};
 use crate::control::AgentState;
@@ -40,6 +44,9 @@ const TAB_WIDTH_STEP: f32 = 30.0;
 
 /// Top corner radius for the active tab, matching `Shape::MODERN`.
 const ACTIVE_TAB_RADIUS: f32 = 6.0;
+
+/// The symbol of a waiting agent's shells running in the background.
+const SHELLS_BADGE_ICON: &str = "terminal";
 
 /// How tall a pane strip is, in cells: the height Winter's strips have had,
 /// kept whatever misty's own default becomes.
@@ -74,6 +81,8 @@ enum StripKind {
 pub(super) struct StripTab {
     /// Whether an agent in it waits for the user, unseen since it started.
     pub(super) attention: bool,
+    /// The badge of the shells a waiting agent in it left running.
+    pub(super) badge: Option<TabBadge>,
     /// Whether it is busy long enough to show a spinner.
     pub(super) busy: bool,
     /// The bundled icon naming what it holds.
@@ -218,6 +227,7 @@ impl PaneStrip {
             strip.set_icon(id, tab.icon.clone());
             strip.set_modified(id, tab.modified);
             strip.set_attention(id, tab.attention);
+            strip.set_badge(id, tab.badge.clone());
             strip.set_busy(id, tab.busy);
         }
         let names: Vec<String> = shown.iter().filter_map(|tab| tab.icon.clone()).collect();
@@ -616,10 +626,16 @@ impl App {
     /// it. A panel's views go unnumbered, the numbers being the panes'.
     fn strip_tab(&self, tab: TabId, index: usize, region: Region) -> StripTab {
         // An agent at work spins; one waiting for you out of sight carries
-        // the accent dot until you see it.
+        // the accent dot until you see it, and one waiting with shells left
+        // running in the background their badge.
         let agent = self.tabs.agents.of(tab);
         StripTab {
             attention: self.tabs.agents.unseen(tab) || self.tab_waiting_for_password(tab),
+            badge: self
+                .busy
+                .background
+                .get(&tab)
+                .and_then(|shells| shells_badge(shells)),
             busy: self.busy.spinning.contains(&tab) || agent == Some(AgentState::Working),
             icon: crate::icons::name_for(&self.tab_icon_kind(tab)),
             modified: self.open_tabs.page(&tab).is_some_and(|slot| {
@@ -690,6 +706,21 @@ impl App {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// The badge of `shells` a waiting agent left running in the background:
+/// the terminal symbol in the busy color, counting them. `None` when the
+/// symbol is not bundled.
+fn shells_badge(shells: &[String]) -> Option<TabBadge> {
+    let name = crate::icons::name_for(&IconKind::Symbol {
+        name: SHELLS_BADGE_ICON,
+    })?;
+    let svg = crate::icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok())?;
+    let count = u32::try_from(shells.len()).unwrap_or(u32::MAX);
+    Some(
+        TabBadge::new(RowIcon::tinted(svg, ThemeToken::Busy), background_note(shells))
+            .with_count(count),
+    )
+}
 
 /// What screen readers know strip `index` by.
 fn strip_id(index: usize) -> FocusId {
@@ -791,6 +822,20 @@ mod tests {
         app.take_hook_state(tab, AgentState::Working);
         let working = app.strip_tab(tab, 0, Region::Main);
         assert!(!working.attention && working.busy);
+    }
+
+    #[test]
+    fn test_an_agent_waiting_on_its_shells_wears_their_badge_not_the_spinner() {
+        let mut app = App::new();
+        let tab = app.layout().focused();
+        app.take_hook_state(tab, AgentState::Waiting);
+        let shells = vec!["npm run dev".to_string(), "cargo watch".to_string()];
+        app.busy.background.insert(tab, shells);
+        let waiting = app.strip_tab(tab, 0, Region::Main);
+        assert!(waiting.badge.is_some(), "its symbol is bundled");
+        assert!(!waiting.busy);
+        app.busy.background.clear();
+        assert!(app.strip_tab(tab, 0, Region::Main).badge.is_none());
     }
 
     #[test]

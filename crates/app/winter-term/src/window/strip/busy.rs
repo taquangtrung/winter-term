@@ -17,7 +17,7 @@ use crate::window::App;
 const SPINNER_DELAY: Duration = Duration::from_millis(400);
 
 /// How often a waiting agent's background shells are looked for again while
-/// its tab spins for them, to stop once the last one ends.
+/// its tab wears their badge, to take it off once the last one ends.
 const SHELLS_AGAIN: Duration = Duration::from_secs(1);
 
 // ========================================================================
@@ -33,6 +33,9 @@ pub(in crate::window) struct Busy {
     /// The tabs busy long enough to show a spinner, which misty's strips
     /// turn.
     pub(in crate::window) spinning: HashSet<TabId>,
+    /// The tabs of agents waiting with shells left running in the
+    /// background, and those shells' commands: a badge on the strip.
+    pub(in crate::window) background: HashMap<TabId, Vec<String>>,
 }
 
 // ========================================================================
@@ -48,11 +51,27 @@ fn long_busy(busy_since: &HashMap<TabId, Instant>, now: Instant) -> HashSet<TabI
         .collect()
 }
 
-/// Whether an agent standing as `state` has work going in the background:
-/// it waits, and `shells` (read only then, as it walks the processes) finds
-/// shells it left running. While it works its own output says so.
-fn waits_on_shells(state: Option<AgentState>, shells: impl FnOnce() -> Vec<String>) -> bool {
-    state == Some(AgentState::Waiting) && !shells().is_empty()
+/// The shells an agent standing as `state` left running in the background:
+/// those `shells` finds while it waits, read only then, as it walks the
+/// processes; none while it works, its own output saying so.
+fn background_shells(
+    state: Option<AgentState>,
+    shells: impl FnOnce() -> Vec<String>,
+) -> Vec<String> {
+    match state {
+        Some(AgentState::Waiting) => shells(),
+        _ => Vec::new(),
+    }
+}
+
+/// What an agent's badge for `shells` running in the background means, as
+/// its tooltip and screen readers say it.
+pub(in crate::window) fn background_note(shells: &[String]) -> String {
+    let count = match shells.len() {
+        1 => "1 shell".to_string(),
+        n => format!("{n} shells"),
+    };
+    format!("Waiting, {count} running: {}", shells.join(", "))
 }
 
 // ========================================================================
@@ -61,12 +80,13 @@ fn waits_on_shells(state: Option<AgentState>, shells: impl FnOnce() -> Vec<Strin
 
 impl App {
     /// Bring the busy tabs up to date with what is running at `now`: a job
-    /// asked for by a tab, a command working in its shell (one that has
+    /// asked for by a tab, or a command working in its shell (one that has
     /// printed lately: an agent waiting at its own prompt is no work, and a
-    /// spinner turning for it would redraw the window for nothing), or a
-    /// waiting agent's shells left running in the background. Marks the
-    /// frame dirty when a spinner starts or stops, and returns when one next
-    /// starts or stops on its own.
+    /// spinner turning for it would redraw the window for nothing). A
+    /// waiting agent's shells left running in the background give its tab
+    /// a badge instead, still, so no frame is drawn for it. Marks the frame
+    /// dirty when a spinner or a badge starts or stops, and returns when one
+    /// next may on its own.
     pub(in crate::window) fn update_spinners(&mut self, now: Instant) -> Option<Instant> {
         let mut busy = self.host.jobs.busy_tabs();
         busy.extend(
@@ -76,23 +96,33 @@ impl App {
                 .map(|(tab, _)| *tab),
         );
         let mut quiet_at: Option<Instant> = None;
+        let mut background = HashMap::new();
         for (tab, terminal) in self.open_tabs.terminals() {
             let until = match terminal.working(now) {
-                true => terminal.working_until(),
+                true => {
+                    busy.insert(*tab);
+                    terminal.working_until()
+                }
                 // The agent's report that it waits starts this; its shells
-                // are read again only while the tab spins for them.
-                false if waits_on_shells(self.tabs.agents.of(*tab), || {
-                    terminal.title_facts().shells
-                }) =>
-                {
+                // are read again only while the tab wears their badge.
+                false => {
+                    let shells = background_shells(self.tabs.agents.of(*tab), || {
+                        terminal.title_facts().shells
+                    });
+                    if shells.is_empty() {
+                        continue;
+                    }
+                    background.insert(*tab, shells);
                     Some(now + SHELLS_AGAIN)
                 }
-                false => continue,
             };
-            busy.insert(*tab);
             if let Some(until) = until {
                 quiet_at = Some(quiet_at.map_or(until, |at| at.min(until)));
             }
+        }
+        if background != self.busy.background {
+            self.busy.background = background;
+            self.dirty = true;
         }
         self.busy.since.retain(|tab, _| busy.contains(tab));
         for tab in busy {
@@ -134,15 +164,26 @@ mod tests {
     }
 
     #[test]
-    fn test_a_waiting_agent_spins_only_while_its_background_shells_run() {
+    fn test_only_a_waiting_agent_s_background_shells_are_read() {
         let shells = || vec!["npm run dev".to_string()];
-        assert!(waits_on_shells(Some(AgentState::Waiting), shells));
-        assert!(!waits_on_shells(Some(AgentState::Waiting), Vec::new));
-        assert!(!waits_on_shells(Some(AgentState::Stopped), shells));
-        assert!(!waits_on_shells(None, shells), "no agent");
+        assert_eq!(background_shells(Some(AgentState::Waiting), shells), shells());
+        assert!(background_shells(Some(AgentState::Stopped), shells).is_empty());
+        assert!(background_shells(None, shells).is_empty(), "no agent");
         // Working, its own output spins the tab; the processes go unread.
-        assert!(!waits_on_shells(Some(AgentState::Working), || {
+        let working = background_shells(Some(AgentState::Working), || {
             panic!("read while working")
-        }));
+        });
+        assert!(working.is_empty());
+    }
+
+    #[test]
+    fn test_the_badge_s_note_counts_and_names_the_shells() {
+        let one = ["npm run dev".to_string()];
+        assert_eq!(background_note(&one), "Waiting, 1 shell running: npm run dev");
+        let two = ["npm run dev".to_string(), "cargo watch".to_string()];
+        assert_eq!(
+            background_note(&two),
+            "Waiting, 2 shells running: npm run dev, cargo watch"
+        );
     }
 }

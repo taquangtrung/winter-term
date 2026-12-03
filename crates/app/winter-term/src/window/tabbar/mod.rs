@@ -459,6 +459,9 @@ impl App {
         if self.busy.spinning.contains(&tab) {
             said.push(RUNNING.to_string());
         }
+        if let Some(shells) = self.busy.background.get(&tab) {
+            said.push(crate::window::strip::busy::background_note(shells));
+        }
         if self.tabs.agents.unseen(tab) || self.tab_waiting_for_password(tab) {
             said.push(WAITING.to_string());
         }
