@@ -23,7 +23,7 @@ While a full-screen program (Vim, `htop`, `less`) or an agent such as Claude Cod
 
 ## Floating Terminal
 
-The Floating Terminal (`C-;`, or `Terminal: Toggle Floating Terminal`) is one terminal over the middle of the window, for a command such as `make install` run beside your work without a new tab.
+The Floating Terminal (`C-;` or `C-j`, or `Terminal: Toggle Floating Terminal`) is one terminal over the middle of the window, for a command such as `make install` run beside your work without a new tab.
 
 - Each project has its own: `C-;` shows the one for the project of the tab you are in, started at the project's root, so a build left running in one project is there when you come back. An agent's worktree counts as a project of its own; a tab in no project has the window's own.
 - A header across its top names its project and shows what runs in it. `C-;` again, its close button, or a click outside it, puts it away. Its program keeps running, and the next `C-;` brings back the same terminal.

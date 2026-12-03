@@ -1,5 +1,5 @@
 //! The live pickers, about the pane they sit at the bottom of: Skim
-//! (`C-j`, or `gs` in a terminal), which searches the tab's text as it is
+//! (`C-M-s`, or `gs` in a terminal), which searches the tab's text as it is
 //! typed and shows each match in place before going to it, and the outline
 //! (`C-S-o`), the file's headings and definitions.
 //!

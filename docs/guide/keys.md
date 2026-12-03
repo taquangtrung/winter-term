@@ -155,7 +155,7 @@ These work in every mode.
 | `M-S-k/j` | Scroll a line up, down |
 | `M-S-a` or `M-S-,` / `M-S-e` or `M-S-.` | Scroll to the top, bottom |
 | `C-S-n` / `C-S-w` | New terminal, close tab |
-| `C-;` | Show or put away the [Floating Terminal](terminal.md#floating-terminal) |
+| `C-;` or `C-j` | Show or put away the [Floating Terminal](terminal.md#floating-terminal) |
 | `C-S-t` | Reopen the last closed tab |
 | `C-M-S-n` | New window |
 | `C-]` / `C-[`, `C-PageDown` / `C-PageUp` | Next, previous tab |
@@ -180,7 +180,7 @@ These work in every mode.
 | `C-M-r` | Reopen the last picker |
 | `C-M-m` | Notifications |
 | `C-M-'` | Scratch |
-| `C-j` | Skim this tab |
+| `C-M-s` | Skim this tab |
 | `C-S-o` | Outline of the file |
 | `C-M-o` | Go to a symbol the project defines |
 | `C-S-h` / `C-S-l` / `C-S-j` | Left sidebar, right sidebar, bottom panel (see [Panels](basics.md#panels)) |

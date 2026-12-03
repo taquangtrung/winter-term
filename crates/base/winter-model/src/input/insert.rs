@@ -728,10 +728,6 @@ mod tests {
             Action::SendBytes(vec![0x08])
         );
         assert_eq!(
-            resolve_simple(Mode::Insert, &ctrl('j')),
-            Action::SendBytes(vec![0x0a])
-        );
-        assert_eq!(
             resolve_simple(Mode::Insert, &ctrl('k')),
             Action::SendBytes(vec![0x0b])
         );
@@ -746,6 +742,18 @@ mod tests {
         assert_eq!(
             resolve_simple(Mode::Insert, &ctrl('w')),
             Action::SendBytes(vec![0x17])
+        );
+    }
+    #[test]
+    fn test_ctrl_j_toggles_the_floating_terminal_instead_of_a_newline() {
+        // Winter keeps `C-j`, so the shell never gets its newline byte.
+        let ctrl_j = Key {
+            ctrl: true,
+            ..key(KeyCode::Char('j'))
+        };
+        assert_eq!(
+            resolve_simple(Mode::Insert, &ctrl_j),
+            Action::RunCommand("floating_terminal".to_string())
         );
     }
     #[test]

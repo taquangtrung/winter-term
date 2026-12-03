@@ -103,7 +103,7 @@ commands {
     new_terminal "s-t" platform="macos"
     // One terminal over the middle of the window, put away and brought
     // back with the same key, its program running while out of sight.
-    floating_terminal "C-;"
+    floating_terminal "C-;" "C-j"
     reopen_closed_tab "C-S-t"
     new_window "C-M-S-n"
     new_window "s-n" platform="macos"
@@ -221,7 +221,7 @@ commands {
     notifications "C-M-m"
     scratch "C-M-'"
     // Search the focused tab's text as you type, going to each match in place.
-    skim "C-j"
+    skim "C-M-s"
     // Back to the most recently used terminal tab of the focused pane.
     reveal_terminal "C-S-m"
     // The symbols of the focused file, as VS Code's Go to Symbol.
