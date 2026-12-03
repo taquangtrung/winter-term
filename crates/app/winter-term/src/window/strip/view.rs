@@ -9,15 +9,14 @@
 use std::time::Instant;
 
 use misty::widgets::{
-    DropZone, RowIcon, TabBadge, TabClose, TabDrag, TabId as MistyTab, TabStrip, TabStripHit,
+    DropZone, TabBadge, TabClose, TabDrag, TabId as MistyTab, TabStrip, TabStripHit,
     TabStripResponse, TabStyle, TabWidth, draw_drop_target,
 };
 use misty::{
-    AccessAction, EventCx, FocusId, Frame, Input, Point, Rect, SolidFill, Svg, ThemeToken, Widget,
+    AccessAction, EventCx, FocusId, Frame, Input, Point, Rect, SolidFill, ThemeToken, Widget,
 };
 
 use winter_model::layout::{FocusDir, Panel, Region, TabId};
-use winter_model::paint::IconKind;
 
 use super::busy::background_note;
 use super::sidebar::{SidebarBar, SidebarResponse};
@@ -44,9 +43,6 @@ const TAB_WIDTH_STEP: f32 = 30.0;
 
 /// Top corner radius for the active tab, matching `Shape::MODERN`.
 const ACTIVE_TAB_RADIUS: f32 = 6.0;
-
-/// The symbol of a waiting agent's shells running in the background.
-const SHELLS_BADGE_ICON: &str = "terminal";
 
 /// How tall a pane strip is, in cells: the height Winter's strips have had,
 /// kept whatever misty's own default becomes.
@@ -635,7 +631,7 @@ impl App {
                 .busy
                 .background
                 .get(&tab)
-                .and_then(|shells| shells_badge(shells)),
+                .map(|shells| shells_badge(shells)),
             busy: self.busy.spinning.contains(&tab) || agent == Some(AgentState::Working),
             icon: crate::icons::name_for(&self.tab_icon_kind(tab)),
             modified: self.open_tabs.page(&tab).is_some_and(|slot| {
@@ -708,18 +704,11 @@ impl App {
 // ========================================================================
 
 /// The badge of `shells` a waiting agent left running in the background:
-/// the terminal symbol in the busy color, counting them. `None` when the
-/// symbol is not bundled.
-fn shells_badge(shells: &[String]) -> Option<TabBadge> {
-    let name = crate::icons::name_for(&IconKind::Symbol {
-        name: SHELLS_BADGE_ICON,
-    })?;
-    let svg = crate::icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok())?;
+/// a spinner in the muted color, apart from a working agent's busy one,
+/// counting them.
+fn shells_badge(shells: &[String]) -> TabBadge {
     let count = u32::try_from(shells.len()).unwrap_or(u32::MAX);
-    Some(
-        TabBadge::new(RowIcon::tinted(svg, ThemeToken::Busy), background_note(shells))
-            .with_count(count),
-    )
+    TabBadge::spinner(ThemeToken::Muted, background_note(shells)).with_count(count)
 }
 
 /// What screen readers know strip `index` by.
@@ -832,7 +821,7 @@ mod tests {
         let shells = vec!["npm run dev".to_string(), "cargo watch".to_string()];
         app.busy.background.insert(tab, shells);
         let waiting = app.strip_tab(tab, 0, Region::Main);
-        assert!(waiting.badge.is_some(), "its symbol is bundled");
+        assert!(waiting.badge.is_some());
         assert!(!waiting.busy);
         app.busy.background.clear();
         assert!(app.strip_tab(tab, 0, Region::Main).badge.is_none());
