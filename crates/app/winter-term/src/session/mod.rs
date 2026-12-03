@@ -208,12 +208,29 @@ pub struct TerminalHandover {
 pub enum TerminalPlace {
     /// Buried, its program running out of sight.
     Buried,
-    /// A Floating Terminal, put away, of the project at `project` (`None`
-    /// for the window's own).
+    /// A Floating Terminal of the project at `project` (`None` for the
+    /// window's own), over the window again if `shown`.
     Floating {
         /// The root of the project it belongs to.
         project: Option<String>,
+        /// Whether it showed: a reload shows it again. Missing from what an
+        /// earlier Winter wrote, which put every one away.
+        #[serde(default)]
+        shown: bool,
     },
+}
+
+impl TerminalPlace {
+    /// This place with a Floating Terminal put away, as a quit leaves it.
+    pub fn put_away(self) -> Self {
+        match self {
+            Self::Floating { project, .. } => Self::Floating {
+                project,
+                shown: false,
+            },
+            buried @ Self::Buried => buried,
+        }
+    }
 }
 
 /// One terminal's snapshot: the command it ran and the directory it ran in.
@@ -714,6 +731,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_a_floating_place_from_an_earlier_winter_reads_as_put_away() {
+        let earlier = r#"{"t":"floating","project":"/work/a"}"#;
+        let place: TerminalPlace = serde_json::from_str(earlier).expect("reads");
+        assert_eq!(
+            place,
+            TerminalPlace::Floating {
+                project: Some("/work/a".to_string()),
+                shown: false,
+            }
+        );
+    }
+
+    #[test]
     fn test_a_snapshot_from_a_newer_build_is_not_read_as_this_one_s() {
         // With no version in the file, a reload into an older binary read a
         // newer one's snapshot as its own, fields and all.
@@ -815,6 +845,7 @@ mod tests {
                     id: 5,
                     place: Some(TerminalPlace::Floating {
                         project: Some("/work/a".into()),
+                        shown: false,
                     }),
                 },
             ],
@@ -830,6 +861,7 @@ mod tests {
         let placed = read.take_placed();
         let place = TerminalPlace::Floating {
             project: Some("/work/a".into()),
+            shown: false,
         };
         assert_eq!(
             placed,
@@ -1048,6 +1080,7 @@ mod tests {
             terminals.insert(id, &terminal);
             let place = TerminalPlace::Floating {
                 project: Some("/work/a".to_string()),
+                shown: false,
             };
             Session::save_handover(
                 &Layout::with_root(id),
@@ -1073,6 +1106,7 @@ mod tests {
         let placed = session.take_placed();
         let floating_place = TerminalPlace::Floating {
             project: Some("/work/a".to_string()),
+            shown: false,
         };
         assert_eq!(
             placed,

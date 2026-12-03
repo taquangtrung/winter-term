@@ -327,6 +327,23 @@ impl App {
         self.list_floating_projects();
     }
 
+    /// Show again the Floating Terminal a reload brought back as showing,
+    /// fitted to its frame and headed by the window's projects as when it
+    /// was opened; the first, should more than one say so.
+    pub(in crate::window) fn reshow_floating_terminal(&mut self) {
+        let mut seen = false;
+        for floating in &mut self.parts.floating {
+            if floating.shown && std::mem::replace(&mut seen, true) {
+                floating.shown = false;
+            }
+        }
+        if seen {
+            self.resize_floating_terminal();
+            self.list_floating_projects();
+            self.dirty = true;
+        }
+    }
+
     /// Put the Floating Terminal out of sight, its program still running.
     pub(in crate::window) fn hide_floating_terminal(&mut self) {
         for floating in &mut self.parts.floating {
@@ -750,6 +767,25 @@ mod tests {
             Some(tab),
             "the same terminal"
         );
+    }
+
+    #[test]
+    fn test_a_reload_shows_again_the_one_floating_terminal_that_showed() {
+        let (mut app, _) = app_pane_and_id();
+        let (a, b) = (PathBuf::from("/projects/a"), PathBuf::from("/projects/b"));
+        // As a reload brings them back: both say they showed.
+        for project in [a.clone(), b] {
+            let tab = app.alloc_tab_id();
+            app.open_tabs.insert_terminal(tab, idle_terminal());
+            app.parts
+                .floating
+                .push(FloatingTerminal::new(Some(project), tab, true));
+        }
+        app.reshow_floating_terminal();
+        let shown: Vec<_> = app.parts.floating.iter().filter(|f| f.shown).collect();
+        assert_eq!(shown.len(), 1, "one shows at a time");
+        assert_eq!(shown[0].project, Some(a));
+        assert!(!shown[0].switcher.is_empty(), "headed by the projects");
     }
 
     #[test]

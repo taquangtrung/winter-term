@@ -426,9 +426,11 @@ impl App {
             // A buried or Floating Terminal whose program runs in a mux
             // session goes on running there: it comes back attached to it.
             let placed = self.placed_terminals();
+            // It comes back put away, though it showed when quitting.
             let mux = placed
                 .into_iter()
                 .filter(|(_, terminal, _)| terminal.shell_command().starts_with(MUX_COMMAND_PREFIX))
+                .map(|(tab, terminal, place)| (tab, terminal, place.put_away()))
                 .collect::<Vec<_>>();
             let saved = self.capture_session().with_placed(&mux).save();
             // The window is going: there is no status bar left to say it in.
@@ -549,7 +551,12 @@ impl App {
                 .project
                 .as_ref()
                 .map(|root| root.to_string_lossy().into_owned());
-            Some((floating.tab, terminal, TerminalPlace::Floating { project }))
+            let shown = floating.shown;
+            Some((
+                floating.tab,
+                terminal,
+                TerminalPlace::Floating { project, shown },
+            ))
         });
         buried.chain(floating).collect()
     }
@@ -707,10 +714,17 @@ mod tests {
             places.contains(&(buried, TerminalPlace::Buried)),
             "{places:?}"
         );
+        // It showed, so the reload shows it again; a quit puts it away.
         let afloat = TerminalPlace::Floating {
             project: Some("/work/a".to_string()),
+            shown: true,
         };
-        assert!(places.contains(&(floating, afloat)), "{places:?}");
+        assert!(places.contains(&(floating, afloat.clone())), "{places:?}");
+        let put_away = TerminalPlace::Floating {
+            project: Some("/work/a".to_string()),
+            shown: false,
+        };
+        assert_eq!(afloat.put_away(), put_away);
         assert!(
             places.iter().all(|(tab, _)| *tab != pane),
             "the layout's own go as before"

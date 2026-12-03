@@ -226,6 +226,8 @@ impl App {
         self.put_window_panels(panels);
         let size = (cols.max(1), want_rows.max(1));
         let placed = self.restore_placed_terminals(placed, &mut handovers, size, max_scrollback);
+        // The Floating Terminal that showed before the reload shows again.
+        self.reshow_floating_terminal();
         let max_id = terminal_map
             .keys()
             .chain(restored.iter())
@@ -301,10 +303,10 @@ impl App {
             self.open_tabs.insert_terminal(id, terminal);
             match place {
                 TerminalPlace::Buried => self.open_tabs.bury(id),
-                TerminalPlace::Floating { project } => self
+                TerminalPlace::Floating { project, shown } => self
                     .parts
                     .floating
-                    .push(FloatingTerminal::new(project.map(PathBuf::from), id, false)),
+                    .push(FloatingTerminal::new(project.map(PathBuf::from), id, shown)),
             }
             restored.push(id);
         }
@@ -381,6 +383,7 @@ mod tests {
                 None,
                 TerminalPlace::Floating {
                     project: Some("/work/a".to_string()),
+                    shown: false,
                 },
             ),
         ];
