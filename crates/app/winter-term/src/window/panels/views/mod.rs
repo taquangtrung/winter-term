@@ -1040,7 +1040,8 @@ pub(super) fn mark_view<'a, S: PanelView>(
 }
 
 /// A live spinner started at `epoch`, centered in an icon square and tinted
-/// `color`.
+/// `color`: at the calm pace in the running color, which marks work left
+/// running in the background, as a tab's does.
 pub(super) fn spinner_view<'a, S: PanelView>(
     epoch: Instant,
     color: ThemeToken,
@@ -1048,7 +1049,10 @@ pub(super) fn spinner_view<'a, S: PanelView>(
 ) -> Element<'a, S> {
     let drawn = canvas(move |frame: &mut MistyFrame, area: Rect, theme: &Theme| {
         let top = area.y + ((area.height - frame.cell_metrics().height) / 2.0).round();
-        frame.draw_spinner(epoch, area, top, theme.color(color));
+        match color {
+            ThemeToken::Running => frame.draw_calm_spinner(epoch, area, top, theme.color(color)),
+            _ => frame.draw_spinner(epoch, area, top, theme.color(color)),
+        }
     })
     .name(name);
     Element::from(drawn)

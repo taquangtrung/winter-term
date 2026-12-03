@@ -629,9 +629,10 @@ impl App {
     }
 
     /// The badge of what `tab`'s agent left running in the background: a
-    /// spinner in its color (see [`Standing::spinner`]), then its subagents
-    /// counted in the subtasks color and its shells in the processes one, a
-    /// count of none left out; `None` with nothing running.
+    /// calm spinner in its color (see [`Standing::spinner`]), then its
+    /// subagents counted in the subtasks color and its shells in the
+    /// processes one, a count of none left out; `None` with nothing
+    /// running.
     fn background_badge(&self, tab: TabId) -> Option<TabBadge> {
         let shells = self
             .busy
@@ -646,7 +647,7 @@ impl App {
             (count(shells), ThemeToken::Processes),
         ];
         let note = self.background_note(tab, shells);
-        Some(TabBadge::spinner(color, note).with_counts(counts))
+        Some(TabBadge::spinner(color, note).with_counts(counts).calm())
     }
 
     /// The tab misty says is dragged off strip `index`.
@@ -900,6 +901,7 @@ mod tests {
         let expected = |shells: u32, note: &str| {
             TabBadge::spinner(running, note)
                 .with_counts([(1, ThemeToken::Subtasks), (shells, ThemeToken::Processes)])
+                .calm()
         };
         assert_eq!(
             app.strip_tab(tab, 0, Region::Main).badge,

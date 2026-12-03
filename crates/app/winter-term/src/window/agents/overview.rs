@@ -411,9 +411,10 @@ fn tile_of_agent(row: AgentRow) -> OverviewTile {
         (Standing::Stopped, _) => STOPPED,
     };
     let tile = with_state(Tile::new(row.name.as_str()), badge, badge.2);
-    let mut tile = match row.standing.spinner() {
-        Some(color) => tile.with_spinner(color),
-        None => tile,
+    let mut tile = match (row.standing.spinner(), row.standing) {
+        (Some(color), Standing::Background) => tile.with_calm_spinner(color),
+        (Some(color), _) => tile.with_spinner(color),
+        (None, _) => tile,
     };
     if let Some(tooltip) = tile_tooltip(row.columns[2].as_str(), row.place) {
         tile = tile.with_tooltip(tooltip);
@@ -688,6 +689,7 @@ mod tests {
         assert!(shells.busy);
         assert_eq!(Some(shells.spinner), Standing::Background.spinner());
         assert_ne!(shells.spinner, working.spinner);
+        assert!(shells.calm && !working.calm, "background work turns calmly");
         assert_eq!(working.lines.len(), TILE_LINES, "project, task, folder");
         assert!(icon_of("claude").is_some() && icon_of("someone-else").is_some());
     }
