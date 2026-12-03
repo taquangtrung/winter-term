@@ -1446,10 +1446,11 @@ fn test_escape_throws_the_edits_away_without_touching_the_disk() {
     editor.on_key(&press(KeyCode::Char('S')));
     editor.on_key(&press(KeyCode::Char('x')));
 
-    // Escape only leaves Insert for Normal; q is what quits the edit.
+    // Escape only leaves Insert for Normal; `ZQ` is what quits the edit.
     editor.on_key(&press(KeyCode::Escape));
     assert!(editor.edit.is_some(), "Escape returns to Normal mode");
-    editor.on_key(&press(KeyCode::Char('q')));
+    editor.on_key(&press(KeyCode::Char('Z')));
+    editor.on_key(&press(KeyCode::Char('Q')));
     assert!(editor.edit.is_none());
     assert_eq!(editor.notice.take(), Some(DirNotice::Discarded(1)));
     assert!(tree.path("keep.txt").exists());
@@ -1498,7 +1499,24 @@ fn test_the_git_tool_s_keys_apply_and_throw_away_the_renames_mid_typing() {
 }
 
 #[test]
-fn test_q_also_leaves_edit_mode_without_applying() {
+fn test_zz_applies_the_renames_as_vim_writes_and_quits() {
+    let tree = TempTree::new("edit-zz");
+    tree.touch("old.txt");
+    let mut editor = DirEditor::new(tree.0.clone());
+    toggle_edit(&mut editor);
+    editor.on_key(&press(KeyCode::Char('S')));
+    for ch in "new.txt".chars() {
+        editor.on_key(&press(KeyCode::Char(ch)));
+    }
+    editor.on_key(&press(KeyCode::Escape));
+    editor.on_key(&press(KeyCode::Char('Z')));
+    editor.on_key(&press(KeyCode::Char('Z')));
+    assert!(editor.edit.is_none());
+    assert!(tree.path("new.txt").exists() && !tree.path("old.txt").exists());
+}
+
+#[test]
+fn test_q_types_into_a_name_like_any_letter() {
     // `q` types into a name like any other letter: quitting the edit is
     // Escape's job, because a filename may hold a `q`.
     let tree = TempTree::new("edit-q");
@@ -1882,7 +1900,8 @@ fn test_the_status_names_the_mode_the_editor_is_in_and_what_is_marked() {
     assert_eq!(editor.status().mode, Some(EditMode::Normal));
 
     // Leaving edit mode discards edits and returns to the listing in Normal mode
-    editor.on_key(&press(KeyCode::Char('q')));
+    editor.on_key(&press(KeyCode::Char('Z')));
+    editor.on_key(&press(KeyCode::Char('Q')));
     assert_eq!(editor.status().mode, Some(EditMode::Normal));
 }
 

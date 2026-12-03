@@ -51,10 +51,10 @@ impl DirEditor {
     }
 
     /// Keys while the names are editable text, as the Git tool's message
-    /// editor takes them: `C-c C-c` or `C-S-c` saves the renames and leaves
-    /// edit mode, `C-c C-k` throws them away, and so does `q` with nothing
-    /// part-typed; everything else goes to the modal keys, whose lines are
-    /// the listing's rows, so the cursor follows the line.
+    /// editor takes them: `C-c C-c`, `C-S-c`, or Vim's `ZZ` saves the
+    /// renames and leaves edit mode, `C-c C-k` or `ZQ` throws them away;
+    /// everything else goes to the modal keys, whose lines are the
+    /// listing's rows, so the cursor follows the line.
     pub(super) fn on_edit_key(&mut self, key: &Key) -> EditorOutcome {
         if let Some(first) = self.pending.take() {
             match table::lookup(&EDIT_KEYS, &[first, *key]) {
@@ -68,18 +68,12 @@ impl DirEditor {
             self.pending = Some(*key);
             return EditorOutcome::Consumed;
         }
-        let Some(edit) = self.edit.as_mut() else {
+        if self.edit.is_none() {
             return EditorOutcome::Ignored;
-        };
-        // `q` throws the renames away only with nothing part-typed, since
-        // it may be a name's letter; the chords never are.
+        }
         match table::find(&EDIT_KEYS, key) {
             Some(Act::Edit) => return self.apply_edits(),
             Some(Act::ThrowAway) => {
-                self.discard_edit();
-                return EditorOutcome::Consumed;
-            }
-            Some(Act::Discard) if edit.is_idle() => {
                 self.discard_edit();
                 return EditorOutcome::Consumed;
             }
@@ -106,6 +100,8 @@ impl DirEditor {
                 }
                 EditorOutcome::Consumed
             }
+            // Vim's `ZZ` writes and quits: the renames applied.
+            EditOutcome::Quit { save: true } => self.apply_edits(),
             EditOutcome::Quit { save: false } | EditOutcome::Cancel => {
                 self.discard_edit();
                 EditorOutcome::Consumed
@@ -128,7 +124,6 @@ impl DirEditor {
             EditOutcome::Consumed
             | EditOutcome::Escalate
             | EditOutcome::ListBuffers
-            | EditOutcome::Quit { save: true }
             | EditOutcome::Save
             | EditOutcome::Search { .. }
             | EditOutcome::StepBuffer { .. }

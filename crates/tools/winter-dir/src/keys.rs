@@ -391,12 +391,6 @@ pub(super) const EDIT_KEYS: KeyTable<Act> = KeyTable {
             keys: &["C-c C-k"],
             label: "Throw the renames away",
         },
-        Binding {
-            action: Act::Discard,
-            id: "discard",
-            keys: &["q"],
-            label: "Throw the renames away, with nothing part-typed",
-        },
     ],
     configurable: true,
     title: "Dir: Edit Mode",
@@ -534,9 +528,6 @@ pub(super) enum Act {
     /// Open the tree to this depth.
     Depth(usize),
     Details,
-    /// Throw the renames away, with nothing part-typed: `q`, which may
-    /// otherwise be a letter of a name.
-    Discard,
     Edit,
     Enter,
     Expand,
@@ -919,7 +910,7 @@ impl DirEditor {
             Act::ToggleExecutable => return Some(self.toggle_executable()),
             Act::Edit => return Some(self.toggle_edit()),
             // Only an edit session answers these, before this is reached.
-            Act::Discard | Act::ThrowAway => return None,
+            Act::ThrowAway => return None,
         }
         Some(EditorOutcome::Consumed)
     }
