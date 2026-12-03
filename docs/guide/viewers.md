@@ -24,7 +24,7 @@ Hex shows a file's bytes, sixteen to a row, beside the characters they read as. 
 | `0` / `$` | The row's first, last byte |
 | `g o` | Go to an offset, decimal or `0x` hex |
 | A click on a byte | Go to it |
-| `C-x C-q` | Turn editing on or off |
+| `i` | Turn editing on or off |
 | `0`-`9`, `a`-`f` | While editing, write half of the byte |
 | `u` | While editing, take the last byte back |
 | `C-s` or `w` | Write the file |

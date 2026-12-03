@@ -145,7 +145,6 @@ These work in every mode.
 | `M-S-=` | Zoom the pane, or unzoom |
 | `M-S-w` / `M-S-o` | Close the pane, close every other pane |
 | `C-S-q` / `M-S-q` | Close the tab, close every other tab in the pane |
-| `C-x M-S-[` / `C-x M-S-]` | Close the tabs to the left, to the right |
 | `M-h/j/k/l` | Move to the pane left, below, above, right |
 | `M-g M-h/j/k/l` | Move the tab to the pane left, below, above, right |
 | `C-S-PageUp` / `C-S-PageDown` | Move the tab one place left, right in its strip |
@@ -171,8 +170,8 @@ These work in every mode.
 | `C-S-d` | Dir |
 | `C-S-f` | Browse files |
 | `C-S-g` | Git |
-| `C-x k` or `C-M-S-q` | Kill the tab's buffer |
-| `C-x C-b` | Switch to a buffer |
+| `C-M-S-q` | Kill the tab's buffer |
+| `C-M-S-b` | Switch to a buffer |
 | `M-.` / `C-M-S-e` | Open the path under the cursor, open it with another program |
 | `M-'` | Copy the tab's directory |
 | `M-x` | Command picker |
@@ -188,7 +187,7 @@ These work in every mode.
 | `C-M-z` / `M-S-z` | Find a file in the project, in the working directory |
 | `C-M-g` | Search the project as you type |
 | `C-S-Up` / `C-S-Down` | Previous, next prompt |
-| `C-x (` / `C-x )` / `C-x e` | Start, stop, replay a keyboard macro |
+| `F3` / `S-F3` / `F4` | Start, stop, replay a keyboard macro |
 | `F1 h` / `F1 k` | Keys of this tab, what a key runs |
 
 Commands with no default key are in the command picker (`M-x`), and yours to bind. The history picker has no default key now; bind `toggle_history_palette` to give it one. Each command shows the key that runs it in the tab the picker was opened from, so a key bound only in some files shows only there.

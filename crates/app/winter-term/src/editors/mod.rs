@@ -361,6 +361,25 @@ mod tests {
     }
 
     #[test]
+    fn test_no_page_key_leads_with_c_x() {
+        // `C-x` is the program's in a terminal, so Winter keeps it free
+        // everywhere, a page's own keys too.
+        let leading: Vec<String> = key_tables()
+            .flat_map(|table| {
+                table.listed().into_iter().flat_map(move |entry| {
+                    entry
+                        .defaults
+                        .iter()
+                        .filter(|key| key.split(' ').next() == Some("C-x"))
+                        .map(move |key| format!("{}.{} {key}", table.block(), entry.id))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        assert!(leading.is_empty(), "{leading:?}");
+    }
+
+    #[test]
     fn test_every_id_is_a_name_one_types_in_keybindings_kdl() {
         for table in key_tables() {
             for entry in table.listed() {
@@ -414,7 +433,7 @@ mod tests {
             ("editor.insert", "none", "undo"),
             ("dir", "M-z", "toggle_archive"),
             ("dir", "M-S-z", "toggle_archive"),
-            ("dir", "C-x C-q", "toggle_edit"),
+            ("dir", "i", "toggle_edit"),
             ("window", "C-S-n", "new_terminal"),
             ("dir.edit", "none", "throw_away"),
         ]));
@@ -426,7 +445,7 @@ mod tests {
             "unbound"
         );
         assert_eq!(
-            rest["dir"].get("C-x C-q").map(String::as_str),
+            rest["dir"].get("i").map(String::as_str),
             Some("toggle_edit"),
             "a named command stays"
         );

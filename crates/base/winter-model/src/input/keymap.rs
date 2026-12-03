@@ -660,6 +660,28 @@ mod tests {
     use crate::layout::{Direction, FocusDir};
 
     #[test]
+    fn test_no_built_in_key_leads_with_c_x() {
+        // `C-x` is the program's in a terminal (nano's exit, Emacs, an agent's
+        // stop key), and a leader would take it before the terminal sees it.
+        let document: kdl::KdlDocument = DEFAULT_KEYBINDINGS_KDL.parse().expect("kdl");
+        let leading: Vec<String> = document
+            .nodes()
+            .iter()
+            .filter_map(|block| block.children())
+            .flat_map(|children| children.nodes())
+            .flat_map(|node| {
+                node.entries()
+                    .iter()
+                    .filter(|entry| entry.name().is_none())
+                    .filter_map(|entry| entry.value().as_string())
+                    .filter(|key| key.split(' ').next() == Some("C-x"))
+                    .map(|key| format!("{} {key}", node.name().value()))
+            })
+            .collect();
+        assert!(leading.is_empty(), "{leading:?}");
+    }
+
+    #[test]
     fn test_palette_commands_dispatch_through_the_keymap_path() {
         // Regression: eleven palette entries (copy/paste, font size,
         // scrolling) had no dispatch arm of their own, so selecting them

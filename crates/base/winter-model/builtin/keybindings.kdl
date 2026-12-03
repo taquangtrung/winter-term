@@ -109,10 +109,9 @@ commands {
     new_window "s-n" platform="macos"
     close_tab "C-S-w" "C-S-q"
     close_tab "s-w" platform="macos"
-    // Close every other tab in the focused pane, or those to one side.
+    // Close every other tab in the focused pane. Closing those to one side
+    // has no key: Tab: Close to the Left, and to the Right, in the palette.
     close_other_tabs "M-S-q"
-    close_tabs_to_left "C-x M-S-["
-    close_tabs_to_right "C-x M-S-]"
 
     // The agents, the ones waiting for you first, to show or act on one.
     agent_list "C-M-a"
@@ -268,9 +267,9 @@ commands {
     // Kill the focused tab's buffer: closing a tab (C-S-q) only buries it,
     // and Alt makes it for good. Asks first about unsaved text or a build
     // still running; on a terminal, closes it.
-    kill_buffer "C-x k" "C-M-S-q"
+    kill_buffer "C-M-S-q"
     // Every buffer, to pick one to show.
-    switch_to_buffer "C-x C-b"
+    switch_to_buffer "C-M-S-b"
     // Open the path under the cursor, or open it with another program.
     open_under_cursor "M-."
     // In the text editor, the definition of the name under the cursor: its
@@ -278,10 +277,10 @@ commands {
     lsp_definition "M-." when="editor && normal"
     open_with "C-M-S-e"
 
-    // Keyboard macros.
-    macro_start_recording "C-x ("
-    macro_stop_recording "C-x )"
-    macro_replay "C-x e"
+    // Keyboard macros, on Emacs's function keys.
+    macro_start_recording "F3"
+    macro_stop_recording "S-F3"
+    macro_replay "F4"
 
     // Jump between prompt blocks, as Terminal.app and iTerm2 step through
     // their marks on macOS.
@@ -359,7 +358,7 @@ commands {
     open_remote "M-g r" in="git"
 
     // Dir: edit the listed names as text, as Emacs's wdired.
-    toggle_edit "C-x C-q" in="dir"
+    toggle_edit "i" in="dir"
 }
 
 // Git's own commands. Its single-key commands (s, c, b, ...) are built in;

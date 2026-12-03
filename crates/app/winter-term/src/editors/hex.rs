@@ -1,6 +1,6 @@
 //! Hex: a file's bytes, sixteen to a row, as an offset, the bytes in hex, and
 //! the characters they read as.
-//! `C-x C-q` turns editing on: a hex digit writes the half of the byte under
+//! `i` turns editing on and off: a hex digit writes the half of the byte under
 //! the cursor, `u` takes the last byte written back, and `C-s` (or `w`)
 //! writes the file.
 //!
@@ -64,7 +64,7 @@ const WORD_ABOUT: &str = "low byte first (little-endian) / high byte first (big-
 
 /// What the heading's badges mean, for their tooltips.
 const EDITING_ABOUT: &str = "Typing hex digits writes the byte at the cursor";
-const READ_ONLY_ABOUT: &str = "The bytes are only shown; C-x C-q edits them";
+const READ_ONLY_ABOUT: &str = "The bytes are only shown; i edits them";
 const MODIFIED_ABOUT: &str = "Changed since it was read; w writes it";
 
 /// The blank text columns at each side of a row.
@@ -119,7 +119,7 @@ const KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::ToggleEditing,
             id: "toggle_editing",
-            keys: &["C-x C-q"],
+            keys: &["i"],
             label: "Turn editing on, or off",
         },
         Binding {
@@ -185,7 +185,7 @@ pub struct HexEditor {
     /// Whether the file's bytes were read. A file too large or unreadable
     /// shows nothing, and writing that nothing back would empty it.
     loaded: bool,
-    /// The keys of a sequence typed so far (`C-x`, `g`), while they wait for
+    /// The keys of a sequence typed so far (`g`), while they wait for
     /// the rest.
     pending: Vec<Key>,
     /// Whether the bytes were let go, buried with nothing unsaved, to be
@@ -414,7 +414,7 @@ impl HexEditor {
         let state = match (self.editing, self.dirty) {
             (_, true) => "modified: w writes it",
             (true, false) => "editing: hex digits write the byte",
-            (false, false) => "read only: C-x C-q edits",
+            (false, false) => "read only: i edits",
         };
         let file = section("File")
             .item(fact("Size", format!("{} bytes", self.bytes.len())))
@@ -904,8 +904,7 @@ mod tests {
         assert!(text_of(&drawn(&mut editor, &window)).contains("0x65  101"));
         press(&mut editor, KeyCode::Char('4'), false);
         assert_eq!(editor.bytes[1], b'e', "not editing yet");
-        press(&mut editor, KeyCode::Char('x'), true);
-        press(&mut editor, KeyCode::Char('q'), true);
+        press(&mut editor, KeyCode::Char('i'), false);
         press(&mut editor, KeyCode::Char('4'), false);
         press(&mut editor, KeyCode::Char('1'), false);
         assert_eq!(editor.bytes[1], b'A');
@@ -930,8 +929,7 @@ mod tests {
         let mut editor = HexEditor::new(path);
         let first = editor.save_view().expect("a view to keep");
         press(&mut editor, KeyCode::Char('j'), false);
-        press(&mut editor, KeyCode::Char('x'), true);
-        press(&mut editor, KeyCode::Char('q'), true);
+        press(&mut editor, KeyCode::Char('i'), false);
         press(&mut editor, KeyCode::Char('f'), false);
         assert_eq!(editor.cursor, PER_ROW, "the other tab went down a row");
         editor.restore_view(first);
@@ -963,10 +961,7 @@ mod tests {
         let (mut editor, path) = viewer("keys", b"\x00\x00");
         press(&mut editor, KeyCode::Char('l'), false);
         assert_eq!(editor.cursor, 1);
-        // `C-x C-q` is a sequence: the first key waits for the second.
-        press(&mut editor, KeyCode::Char('x'), true);
-        assert!(!editor.editing);
-        press(&mut editor, KeyCode::Char('q'), true);
+        press(&mut editor, KeyCode::Char('i'), false);
         assert!(editor.editing);
         // A hex digit, even `0`, is typed while editing, not the row-start key.
         press(&mut editor, KeyCode::Char('f'), false);
@@ -977,6 +972,9 @@ mod tests {
         press(&mut editor, KeyCode::Char('a'), false);
         press(&mut editor, KeyCode::Char('w'), false);
         assert_eq!(std::fs::read(&path).expect("reads")[1] >> 4, 0xa, "written");
+        // `i` is no hex digit, so it turns editing off again.
+        press(&mut editor, KeyCode::Char('i'), false);
+        assert!(!editor.editing);
         let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
     }
 

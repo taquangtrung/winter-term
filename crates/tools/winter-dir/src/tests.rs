@@ -82,10 +82,12 @@ fn ctrl(code: KeyCode) -> Key {
     }
 }
 
-/// Toggle the name editor with its `C-x C-q` chord.
+/// Toggle the name editor: `i` opens it, `C-S-c` saves and leaves it.
 fn toggle_edit(editor: &mut DirEditor) -> EditorOutcome {
-    editor.on_key(&ctrl(KeyCode::Char('x')));
-    editor.on_key(&ctrl(KeyCode::Char('q')))
+    match editor.edit.is_some() {
+        true => editor.on_key(&ctrl_shift('c')),
+        false => editor.on_key(&press(KeyCode::Char('i'))),
+    }
 }
 
 /// The listed entries, without `.` and `..`, as most tests read them.
@@ -1714,14 +1716,14 @@ fn test_dir_toggle_executable() {
 
 #[test]
 fn test_a_stray_follow_key_abandons_the_chord_instead_of_leaking() {
-    // `C-x` followed by anything but `C-q` must not leave the
+    // `C-c` followed by anything but `x` must not leave the
     // leader pending, swallowing the next keystroke.
     let tree = TempTree::new("edit-stray-chord");
     tree.touch("a.txt");
     tree.touch("b.txt");
     let mut editor = DirEditor::new(tree.0.clone());
 
-    editor.on_key(&ctrl(KeyCode::Char('x')));
+    editor.on_key(&ctrl(KeyCode::Char('c')));
     editor.on_key(&press(KeyCode::Char('!')));
     assert!(editor.pending.is_none());
     editor.on_key(&press(KeyCode::Char('j')));

@@ -50,7 +50,7 @@ impl DirEditor {
         self.edit = Some(Rows::new(names, line, mode));
     }
 
-    /// Keys while the names are editable text. `C-x C-q` saves the renames
+    /// Keys while the names are editable text. `C-S-c` saves the renames
     /// and leaves edit mode, and `q` with nothing part-typed discards them;
     /// everything else goes to the modal keys, whose lines are the listing's
     /// rows, so the cursor follows the line.
