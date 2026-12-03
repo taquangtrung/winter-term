@@ -1258,7 +1258,15 @@ impl App {
         if let (Some(view), Some(prompt)) = (input_view.as_mut(), self.parts.editor_prompt()) {
             view.pane = pane_rect_of(&bounds, prompt.tab);
         }
-        let overlays = self.build_pane_overlays(&rects, renderer.theme());
+        // The Floating Terminal's marks are worked out as a pane's are, its
+        // entry after the panes'.
+        let floating_text = self
+            .floating_terminal_shown()
+            .map(|tab| (tab, self.floating_terminal_text()));
+        let overlay_rects: Vec<(TabId, Rect)> =
+            rects.iter().copied().chain(floating_text).collect();
+        let overlays = self.build_pane_overlays(&overlay_rects, renderer.theme());
+        let floating_marks = rects.len();
         let hovered_pane = self
             .input
             .pointer
@@ -1413,6 +1421,15 @@ impl App {
             text: self.blink.text.is_visible(),
         };
         self.parts.drawn_floating = floating.and_then(|(tab, frame, text)| {
+            let marks = floating::FloatingMarks {
+                bracket_colors: &overlays.bracket_colors[floating_marks],
+                find_labels: &overlays.find_labels,
+                quick_labels: &overlays.quick_select,
+                search_current: &overlays.search_current[floating_marks],
+                search_matches: &overlays.search_matches[floating_marks],
+                selection: self.term.selection.span.as_ref(),
+                sentence_spans: &overlays.sentence_spans[floating_marks],
+            };
             let view = floating::floating_pane_view(
                 &self.open_tabs,
                 tab,
@@ -1420,6 +1437,7 @@ impl App {
                 &self.config,
                 blinks,
                 self.input.focus.window,
+                marks,
             )?;
             let paint = renderer.paint_pane(&view).into_iter().next()?;
             Some(FloatingPaint { frame, paint })
