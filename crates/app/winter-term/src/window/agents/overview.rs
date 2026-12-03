@@ -44,6 +44,8 @@ const TERMINAL_SYMBOL: &str = "terminal";
 /// and what it means, for its tooltip and screen readers.
 const WAITING_UNSEEN: StateBadge = ("bell-dot", ThemeToken::Warning, "Waiting, not seen");
 const WAITING: StateBadge = ("bell", ThemeToken::Warning, "Waiting");
+/// The symbol of an agent asking you, should its own not be known.
+const ASKING_FALLBACK: &str = "question";
 const WORKING: StateBadge = ("pulse", ThemeToken::Busy, "Working");
 const SHELLS: StateBadge = (
     "server-process",
@@ -390,6 +392,11 @@ impl App {
 /// there (see [`Standing::spinner`]).
 fn tile_of_agent(row: AgentRow) -> OverviewTile {
     let badge = match (row.standing, row.unread) {
+        (standing @ Standing::Asking(_), _) => (
+            standing.asking_symbol().unwrap_or(ASKING_FALLBACK),
+            ThemeToken::Warning,
+            standing.meaning(),
+        ),
         (standing, true) if standing.waits() => WAITING_UNSEEN,
         (Standing::Waiting, _) => WAITING,
         (Standing::Shells, _) => SHELLS,

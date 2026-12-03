@@ -81,7 +81,7 @@ pub(crate) enum ControlMessage {
 
 /// How an agent stands, as its hook reports it: the mux server's own word
 /// for it, since a managed agent reports there.
-pub use winter_mux::protocol::AgentState;
+pub use winter_mux::protocol::{AgentState, AskKind};
 
 /// What `winter agent report` tells a window.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

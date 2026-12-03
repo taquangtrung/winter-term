@@ -25,6 +25,7 @@ use super::cards;
 use super::{
     ListAct, ListRow, Mark, PanelList, PanelView, RowIcon, art_name, icon_view, mark_view,
 };
+use crate::control::AskKind;
 use crate::icons;
 use crate::window::agents::{Agent, AgentAction};
 use crate::window::picker::AgentRequest;
@@ -114,6 +115,7 @@ const DOUBLE_CLICK: u8 = 2;
 /// Fallback labels when a status icon is not bundled.
 const DONE: &str = "done";
 const RUNNING: &str = "running";
+const ASKING: &str = "asking";
 const STOPPED: &str = "stopped";
 const WAITING: &str = "waiting";
 const WORKING: &str = "working";
@@ -287,6 +289,8 @@ pub(in crate::window) struct Detected {
 /// [`Standing::spinner`] and [`Standing::meaning`] say.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::window) enum Standing {
+    /// It is stopped until you answer what it asks.
+    Asking(AskKind),
     /// Its session is live; its tab says no more.
     Running,
     /// It waits for you, with shells it left running in the background.
@@ -343,6 +347,7 @@ impl Standing {
     /// The word for it: `working`.
     pub(in crate::window) fn label(self) -> &'static str {
         match self {
+            Standing::Asking(_) => ASKING,
             Standing::Running => RUNNING,
             Standing::Shells => SHELLS,
             Standing::Stopped => STOPPED,
@@ -354,6 +359,10 @@ impl Standing {
     /// What it means, for a tooltip.
     pub(in crate::window) fn meaning(self) -> &'static str {
         match self {
+            Standing::Asking(AskKind::Input) => "Asking for input",
+            Standing::Asking(AskKind::Permission) => "Asking for permission",
+            Standing::Asking(AskKind::Plan) => "Asking you to approve its plan",
+            Standing::Asking(AskKind::Question) => "Asking you a question",
             Standing::Running => "Running",
             Standing::Shells => "Waiting, shells running in the background",
             Standing::Stopped => "Stopped: Enter opens it again",
@@ -368,7 +377,23 @@ impl Standing {
         match self {
             Standing::Working => Some(ThemeToken::Busy),
             Standing::Shells => Some(ThemeToken::Muted),
-            Standing::Running | Standing::Stopped | Standing::Waiting => None,
+            Standing::Asking(_) | Standing::Running | Standing::Stopped | Standing::Waiting => None,
+        }
+    }
+
+    /// The symbol, in the warning color, of an agent stopped until you
+    /// answer it, one for each thing it asks; `None` for any other.
+    pub(in crate::window) fn asking_symbol(self) -> Option<&'static str> {
+        match self {
+            Standing::Asking(AskKind::Input) => Some("edit"),
+            Standing::Asking(AskKind::Permission) => Some("shield"),
+            Standing::Asking(AskKind::Plan) => Some("checklist"),
+            Standing::Asking(AskKind::Question) => Some("question"),
+            Standing::Running
+            | Standing::Shells
+            | Standing::Stopped
+            | Standing::Waiting
+            | Standing::Working => None,
         }
     }
 
@@ -388,9 +413,11 @@ impl Background {
     pub(in crate::window) fn of(standing: Standing, commands: Vec<String>) -> Self {
         let commands = match standing {
             Standing::Working => Vec::new(),
-            Standing::Running | Standing::Shells | Standing::Stopped | Standing::Waiting => {
-                commands
-            }
+            Standing::Asking(_)
+            | Standing::Running
+            | Standing::Shells
+            | Standing::Stopped
+            | Standing::Waiting => commands,
         };
         let note = format!("{SHELLS_NOTE}: {}", commands.join(", "));
         let shells = match commands.len() {
@@ -1567,7 +1594,13 @@ fn agent_mark(standing: Standing, unread: bool) -> Option<Mark> {
     }
     // A spinner in the color its tab's turns in, so a card at work, or
     // waiting on its shells, reads as its tab does.
+    let asking = standing.asking_symbol();
     let (icon, color) = match (standing.spinner(), standing) {
+        // Stopped on what it asks, it shows what, in the warning color,
+        // seen or not, as its tab does.
+        (_, Standing::Asking(_)) if let Some(name) = asking => {
+            (IconKind::Symbol { name }, ThemeToken::Warning)
+        }
         (Some(color), _) => (IconKind::Spinner, color),
         (None, Standing::Running) => (IconKind::Symbol { name: RUNNING_ICON }, ThemeToken::Muted),
         (None, Standing::Stopped) => (IconKind::Symbol { name: STOPPED_ICON }, ThemeToken::Muted),
@@ -1803,6 +1836,22 @@ mod tests {
             ["agent/open", "agent/stopped"],
             "one with no tab after"
         );
+    }
+
+    #[test]
+    fn test_an_agent_asking_shows_what_it_asks_as_a_bundled_symbol_seen_or_not() {
+        for (_, kind) in AskKind::NAMED {
+            let standing = Standing::Asking(kind);
+            let name = standing.asking_symbol().expect("a symbol for each kind");
+            let symbol = IconKind::Symbol { name };
+            assert!(icons::name_for(&symbol).is_some(), "{name} is bundled");
+            for unread in [false, true] {
+                let mark = agent_mark(standing, unread).expect("a mark");
+                assert_eq!(mark.icon, Some(IconKind::Symbol { name }));
+                assert_eq!(mark.color, ThemeToken::Warning);
+                assert_eq!(mark.meaning, standing.meaning());
+            }
+        }
     }
 
     #[test]

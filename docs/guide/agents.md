@@ -57,30 +57,40 @@ An agent's tab says how it stands:
 
 | Tab | Meaning |
 |---|---|
+| A symbol in the warning color | Stopped until you answer it: a shield asks for permission, a question mark asks a question, a checklist wants its plan approved, a pencil asks for input. It stays while you look, and pointing at the tab says which |
 | A spinner | Working on a request |
 | A spinner in the muted color, with a count from two up | Waiting, with shells it left running in the background (Linux and macOS); pointing at the tab names them |
-| A dot in the accent color | Started waiting for you out of sight, and you have not looked since: a question, a permission, or a finished turn |
+| A dot in the accent color | Finished its turn out of sight, and you have not looked since |
 
 An agent starts waiting out of sight when its tab is behind another tab, buried, or Winter is in the background. The dot goes once the tab is in front with Winter focused, so an idle agent you have seen shows nothing.
 
 Without hooks, Winter tells from the agent's terminal: a spinner in its title or on its screen, as Claude Code, Antigravity, and pi draw while they work, means working, and anything else waiting. An agent that shows neither reads as waiting all the time.
 
-The agent says how it stands best itself, through its hooks, which run `winter agent report working`, `waiting`, or `stopped`. Run `Agent: Install Hooks`, or `winter agent install-hooks` in a terminal, once: it adds them to Claude Code's and Codex's settings, for those you have run, and keeps the hooks you have there. Restart an agent already running for it to take them up. To add them by hand instead, for Claude Code, in `~/.claude/settings.json`:
+The agent says how it stands best itself, through its hooks. Any agent can, with the same command: `winter agent report working`, `waiting` (its turn is done), `stopped`, or `asking` and what it asks: `permission`, `question`, `plan`, or `input` (a question when it says none). Run `Agent: Install Hooks`, or `winter agent install-hooks` in a terminal, once: it adds them to Claude Code's and Codex's settings, for those you have run, keeps the hooks you have there, and takes out the ones an earlier Winter added that now say the wrong thing. Restart an agent already running for it to take them up. To add them by hand instead, for Claude Code, in `~/.claude/settings.json`:
 
 ```json
 {
   "hooks": {
     "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "winter agent report working" }] }],
-    "Notification": [{ "hooks": [{ "type": "command", "command": "winter agent report waiting" }] }],
+    "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "winter agent report asking permission" }] }],
+    "PreToolUse": [
+      { "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "winter agent report asking question" }] },
+      { "matcher": "ExitPlanMode", "hooks": [{ "type": "command", "command": "winter agent report asking plan" }] }
+    ],
+    "Elicitation": [{ "hooks": [{ "type": "command", "command": "winter agent report asking input" }] }],
+    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "winter agent report working" }] }],
+    "ElicitationResult": [{ "hooks": [{ "type": "command", "command": "winter agent report working" }] }],
     "Stop": [{ "hooks": [{ "type": "command", "command": "winter agent report waiting" }] }],
     "SessionEnd": [{ "hooks": [{ "type": "command", "command": "winter agent report stopped" }] }]
   }
 }
 ```
 
-For Codex, in `~/.codex/config.toml`: `notify = ["winter", "agent", "report", "waiting"]`.
+For Codex, in `~/.codex/config.toml`: `notify = ["winter", "agent", "report", "waiting"]`. Codex says only when its turn is done, so it never shows as asking.
 
-This works for an agent in any of Winter's terminals, one `Agent: New…` started included: its report goes to the mux server, which keeps it, so a window that opens the agent later still shows how it stands. Outside Winter the command does nothing, so the hooks can stay. Once an agent has reported, a bell or a desktop notification it prints also marks it waiting.
+Asking needs a Winter from after this change, and in an agent's mux session, its mux server too: an older one drops the report, and the agent shows as working until its turn ends.
+
+This works for an agent in any of Winter's terminals, one `Agent: New…` started included: its report goes to the mux server, which keeps it, so a window that opens the agent later still shows how it stands. Outside Winter the command does nothing, so the hooks can stay. Once an agent has reported, a bell or a desktop notification it prints also marks it waiting, unless it is asking, which says more.
 
 ## Landing an agent's work
 

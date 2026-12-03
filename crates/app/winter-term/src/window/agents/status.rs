@@ -199,6 +199,7 @@ impl App {
     /// found them); `None` for a tab running no agent, or a stopped one.
     pub(in crate::window) fn tab_standing(&self, tab: TabId) -> Option<Standing> {
         match self.tabs.agents.of(tab)? {
+            AgentState::Asking(kind) => Some(Standing::Asking(kind)),
             AgentState::Working => Some(Standing::Working),
             AgentState::Waiting if self.busy.background.contains_key(&tab) => {
                 Some(Standing::Shells)
@@ -313,16 +314,18 @@ impl App {
     }
 
     /// A bell or a desktop-notification sequence from `tab`: an agent known
-    /// to run there now waits for you. A terminal not known to run one is
-    /// left alone, since any program rings the bell.
+    /// to run there now waits for you, unless its hook said it asks you
+    /// something, which says more. A terminal not known to run one is left
+    /// alone, since any program rings the bell.
     pub(in crate::window) fn note_agent_attention(&mut self, tab: TabId) {
-        if self.tabs.agents.of(tab).is_some() {
-            self.set_agent_state(tab, AgentState::Waiting);
+        match self.tabs.agents.of(tab) {
+            None | Some(AgentState::Asking(_)) => {}
+            Some(_) => self.set_agent_state(tab, AgentState::Waiting),
         }
     }
 
     /// The agent in `tab` now stands at `state`; the attention dot marks it
-    /// when it starts waiting where the user cannot see it.
+    /// when it starts waiting, or asking, where the user cannot see it.
     pub(in crate::window) fn set_agent_state(&mut self, tab: TabId, state: AgentState) {
         let open: Vec<TabId> = self.open_tabs.terminals().map(|(tab, _)| *tab).collect();
         let agents = &mut self.tabs.agents;
@@ -337,7 +340,8 @@ impl App {
         // In front of its pane, buried or zoomed out of sight being neither.
         let in_front = self.layout().main_shown_tabs().contains(&tab);
         let out_of_sight = !self.input.focus.window || !in_front;
-        match state == AgentState::Waiting && out_of_sight {
+        let needs_you = matches!(state, AgentState::Waiting | AgentState::Asking(_));
+        match needs_you && out_of_sight {
             true => self.tabs.agents.unseen.insert(tab),
             false => self.tabs.agents.unseen.remove(&tab),
         };

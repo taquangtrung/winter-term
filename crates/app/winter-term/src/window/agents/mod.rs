@@ -616,17 +616,18 @@ fn place_columns(folder: Option<&Path>, task: Option<String>) -> [String; 3] {
 }
 
 /// Where an agent standing at `standing` is listed, `unread` when it
-/// waits and its tab has not been seen since: the ones that need the user
-/// first, then those waiting on their shells, then those at work, then the
-/// rest.
+/// waits and its tab has not been seen since: the ones stopped on a
+/// question first, then the rest that need the user, then those waiting on
+/// their shells, then those at work, then the rest.
 fn standing_rank(standing: Standing, unread: bool) -> u8 {
     match standing {
-        standing if standing.waits() && unread => 0,
-        Standing::Waiting => 1,
-        Standing::Shells => 2,
-        Standing::Working => 3,
-        Standing::Running => 4,
-        Standing::Stopped => 5,
+        Standing::Asking(_) => 0,
+        standing if standing.waits() && unread => 1,
+        Standing::Waiting => 2,
+        Standing::Shells => 3,
+        Standing::Working => 4,
+        Standing::Running => 5,
+        Standing::Stopped => 6,
     }
 }
 
@@ -754,10 +755,12 @@ fn mux_session_infos() -> Result<Vec<SessionInfo>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::control::AskKind;
 
     #[test]
     fn test_the_list_puts_who_needs_you_first() {
         let ranks = [
+            standing_rank(Standing::Asking(AskKind::Permission), false),
             standing_rank(Standing::Waiting, true),
             standing_rank(Standing::Waiting, false),
             standing_rank(Standing::Shells, false),

@@ -621,7 +621,7 @@ impl App {
         }
         let agent = matches!(
             self.tabs.agents.of(tab),
-            Some(AgentState::Working | AgentState::Waiting)
+            Some(AgentState::Asking(_) | AgentState::Working | AgentState::Waiting)
         );
         let at_work = self.open_tabs.terminal(&tab).is_some_and(|terminal| {
             terminal.command_running() || terminal.title_facts().program.is_some()

@@ -258,11 +258,13 @@ fn run_workspace(args: &[String]) -> ExitCode {
 }
 
 /// `winter agent report <state>`, run by an agent's hook: tell the window
-/// whose terminal the agent runs in how it stands. A report that reaches no
-/// window is dropped quietly, since a hook must never stop the agent; only a
-/// state that is none is a mistake.
+/// whose terminal the agent runs in how it stands, the same words for every
+/// agent: `working`, `waiting` (its turn done), `stopped`, or `asking` and
+/// what it asks (`permission`, `question`, `plan`, `input`; a question when
+/// it says none). A report that reaches no window is dropped quietly, since
+/// a hook must never stop the agent; only a state that is none is a mistake.
 fn run_agent(args: &[String]) -> ExitCode {
-    use winter_app::control::{AgentReport, AgentState};
+    use winter_app::control::{AgentReport, AgentState, AskKind};
 
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     if words == ["install-hooks"] {
@@ -271,13 +273,18 @@ fn run_agent(args: &[String]) -> ExitCode {
     // What follows the state is left alone: Codex hands its `notify` program
     // the turn's details as one more argument.
     let state = match words.as_slice() {
+        ["report", "asking", rest @ ..] => AgentState::Asking(
+            rest.first()
+                .and_then(|word| AskKind::named(word))
+                .unwrap_or(AskKind::Question),
+        ),
         ["report", "working", ..] => AgentState::Working,
         ["report", "waiting", ..] => AgentState::Waiting,
         ["report", "stopped", ..] => AgentState::Stopped,
         _ => {
             eprintln!(
-                "winter: usage: winter agent report working|waiting|stopped, or winter agent \
-                 install-hooks"
+                "winter: usage: winter agent report working|waiting|stopped, winter agent report \
+                 asking [permission|question|plan|input], or winter agent install-hooks"
             );
             return ExitCode::from(USAGE_ERROR);
         }

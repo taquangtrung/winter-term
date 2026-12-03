@@ -463,6 +463,9 @@ impl App {
         if self.busy.spinning.contains(&tab) {
             said.push(RUNNING.to_string());
         }
+        if let Some(standing @ Standing::Asking(_)) = self.tab_standing(tab) {
+            said.push(standing.meaning().to_string());
+        }
         if self.tab_standing(tab) == Some(Standing::Shells)
             && let Some(shells) = self.busy.background.get(&tab)
         {

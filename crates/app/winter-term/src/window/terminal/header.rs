@@ -80,7 +80,7 @@ impl App {
         let agent = || {
             matches!(
                 self.tabs.agents.of(tab),
-                Some(AgentState::Working | AgentState::Waiting)
+                Some(AgentState::Asking(_) | AgentState::Working | AgentState::Waiting)
             )
         };
         let shown = match self.config.terminal_header {

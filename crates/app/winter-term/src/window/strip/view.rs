@@ -9,12 +9,15 @@
 use std::time::Instant;
 
 use misty::widgets::{
-    DropZone, TabBadge, TabClose, TabDrag, TabId as MistyTab, TabStrip, TabStripHit,
+    DropZone, RowIcon, TabBadge, TabClose, TabDrag, TabId as MistyTab, TabStrip, TabStripHit,
     TabStripResponse, TabStyle, TabWidth, draw_drop_target,
 };
-use misty::{AccessAction, EventCx, FocusId, Frame, Input, Point, Rect, SolidFill, Widget};
+use misty::{
+    AccessAction, EventCx, FocusId, Frame, Input, Point, Rect, SolidFill, Svg, ThemeToken, Widget,
+};
 
 use winter_model::layout::{FocusDir, Panel, Region, TabId};
+use winter_model::paint::IconKind;
 
 use super::busy::background_note;
 use super::sidebar::{SidebarBar, SidebarResponse};
@@ -623,9 +626,14 @@ impl App {
         // the accent dot until you see it, and one waiting with shells left
         // running in the background their badge.
         let standing = self.tab_standing(tab);
+        let asking = standing.and_then(asking_badge);
         StripTab {
-            attention: self.tabs.agents.unseen(tab) || self.tab_waiting_for_password(tab),
+            // What an agent asks shows as its symbol, seen or not, in place
+            // of the dot, which would hide it.
+            attention: asking.is_none()
+                && (self.tabs.agents.unseen(tab) || self.tab_waiting_for_password(tab)),
             badge: match (standing, self.busy.background.get(&tab)) {
+                (Some(Standing::Asking(_)), _) => asking,
                 (Some(Standing::Shells), Some(shells)) => shells_badge(Standing::Shells, shells),
                 _ => None,
             },
@@ -709,6 +717,20 @@ fn shells_badge(standing: Standing, shells: &[String]) -> Option<TabBadge> {
     Some(TabBadge::spinner(color, background_note(shells)).with_count(count))
 }
 
+/// The badge of an agent standing at `standing` when it asks you something:
+/// the symbol of what it asks, in the warning color, its words its meaning
+/// (see [`Standing::asking_symbol`]); `None` for any other standing, or a
+/// symbol not bundled.
+fn asking_badge(standing: Standing) -> Option<TabBadge> {
+    let name = standing.asking_symbol()?;
+    let name = crate::icons::name_for(&IconKind::Symbol { name })?;
+    let svg = crate::icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok())?;
+    Some(TabBadge::new(
+        RowIcon::tinted(svg, ThemeToken::Warning),
+        standing.meaning(),
+    ))
+}
+
 /// What screen readers know strip `index` by.
 fn strip_id(index: usize) -> FocusId {
     FocusId::new("winter.strip").child(index as u64)
@@ -748,7 +770,7 @@ mod tests {
     use winter_model::layout::Edge;
 
     use super::*;
-    use crate::control::AgentState;
+    use crate::control::{AgentState, AskKind};
 
     /// The Winter tabs on the first strip, in order, and the one shown.
     fn first_strip(app: &App) -> (Vec<TabId>, Option<TabId>) {
@@ -810,6 +832,25 @@ mod tests {
         app.take_hook_state(tab, AgentState::Working);
         let working = app.strip_tab(tab, 0, Region::Main);
         assert!(!working.attention && working.busy);
+    }
+
+    #[test]
+    fn test_an_agent_asking_wears_its_symbol_in_place_of_the_dot_seen_or_not() {
+        let mut app = App::new();
+        let tab = app.layout().focused();
+        app.input.focus.window = false;
+        app.take_hook_state(tab, AgentState::Asking(AskKind::Permission));
+        let asking = app.strip_tab(tab, 0, Region::Main);
+        assert!(asking.badge.is_some(), "its symbol is bundled");
+        assert!(!asking.attention && !asking.busy, "not hidden by the dot");
+        // A bell rung while it asks says no more than it did.
+        app.note_agent_attention(tab);
+        assert_eq!(
+            app.tab_standing(tab),
+            Some(Standing::Asking(AskKind::Permission))
+        );
+        app.take_hook_state(tab, AgentState::Working);
+        assert!(app.strip_tab(tab, 0, Region::Main).badge.is_none());
     }
 
     #[test]

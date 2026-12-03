@@ -611,7 +611,7 @@ fn work_of(agent: &Agent) -> Option<Work> {
 fn tone(standing: Standing) -> ThemeToken {
     match (standing.spinner(), standing) {
         (Some(color), _) => color,
-        (None, Standing::Waiting) => ThemeToken::Warning,
+        (None, Standing::Waiting | Standing::Asking(_)) => ThemeToken::Warning,
         (None, _) => ThemeToken::Muted,
     }
 }

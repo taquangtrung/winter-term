@@ -1,12 +1,14 @@
 //! `winter agent install-hooks` and `Agent: Install Hooks`: add the hooks
 //! through which coding agents tell Winter how they stand (`winter agent
-//! report working|waiting|stopped`) to their own settings, for the agents
-//! whose settings folder is there. What the user has there already is kept;
-//! a hook Winter's command already runs from is not added again, so running
-//! it twice changes nothing.
+//! report working|waiting|stopped`, or `asking` and what they ask) to their
+//! own settings, for the agents whose settings folder is there. What the
+//! user has there already is kept; a hook Winter's command already runs from
+//! is not added again, so running it twice changes nothing.
 //!
 //! - Claude Code: a hook for each event in [`CLAUDE_HOOKS`], in
-//!   `~/.claude/settings.json`, which keeps the order its keys are in.
+//!   `~/.claude/settings.json`, which keeps the order its keys are in; the
+//!   hooks an earlier Winter added that would now say the wrong thing
+//!   ([`RETIRED_CLAUDE_HOOKS`]) are taken out.
 //! - Codex: its `notify` program, in `~/.codex/config.toml`, unless it names
 //!   one of its own already, which is left alone.
 
@@ -30,13 +32,42 @@ const HOOKS_KEY: &str = "hooks";
 /// What a Claude Code hook that runs a command says it is.
 const COMMAND_TYPE: &str = "command";
 
-/// Each Claude Code event Winter hears of, and the command it runs.
-const CLAUDE_HOOKS: [(&str, &str); 4] = [
-    ("UserPromptSubmit", "winter agent report working"),
-    ("Notification", "winter agent report waiting"),
-    ("Stop", "winter agent report waiting"),
-    ("SessionEnd", "winter agent report stopped"),
+/// The key naming the tools a Claude Code hook group is for.
+const MATCHER_KEY: &str = "matcher";
+
+/// Each Claude Code event Winter hears of: the event, the tools it is for
+/// (`None` for every one), and the command it runs. A permission, a
+/// question, a plan to approve, and an MCP server's request each stop it
+/// on what it asks; the tool going on, or the request answered, sets it
+/// working again; the turn's end leaves it waiting.
+const CLAUDE_HOOKS: [(&str, Option<&str>, &str); 9] = [
+    ("UserPromptSubmit", None, "winter agent report working"),
+    (
+        "PermissionRequest",
+        None,
+        "winter agent report asking permission",
+    ),
+    (
+        "PreToolUse",
+        Some("AskUserQuestion"),
+        "winter agent report asking question",
+    ),
+    (
+        "PreToolUse",
+        Some("ExitPlanMode"),
+        "winter agent report asking plan",
+    ),
+    ("Elicitation", None, "winter agent report asking input"),
+    ("PostToolUse", None, "winter agent report working"),
+    ("ElicitationResult", None, "winter agent report working"),
+    ("Stop", None, "winter agent report waiting"),
+    ("SessionEnd", None, "winter agent report stopped"),
 ];
+
+/// Hooks an earlier Winter added, by event and command, that now say the
+/// wrong thing: Claude Code's `Notification` follows a permission request,
+/// and would set an agent asking for one back to waiting.
+const RETIRED_CLAUDE_HOOKS: [(&str, &str); 1] = [("Notification", "winter agent report waiting")];
 
 /// Codex's settings folder under the home directory, and its file.
 const CODEX_DIR: &str = ".codex";
@@ -73,8 +104,9 @@ pub enum Agent {
 /// What became of one agent's settings.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Outcome {
-    /// Hooks were added, these many, to this file.
-    Added(usize, PathBuf),
+    /// Hooks were added, these many, to this file, and these many of an
+    /// earlier Winter's taken out.
+    Added(usize, usize, PathBuf),
     /// It had every hook already.
     Already,
     /// It names a `notify` program of its own, left alone.
@@ -104,9 +136,13 @@ impl fmt::Display for Installed {
             .map(|(agent, outcome)| {
                 let path = |path: &Path| winter_model::path::abbreviate_home(path);
                 match outcome {
-                    Outcome::Added(count, file) => {
+                    Outcome::Added(count, 0, file) => {
                         format!("{agent}: added {count} hook(s) to {}", path(file))
                     }
+                    Outcome::Added(count, retired, file) => format!(
+                        "{agent}: added {count} hook(s) to {}, and took out {retired} outdated",
+                        path(file)
+                    ),
                     Outcome::Already => format!("{agent}: hooks already installed"),
                     Outcome::OwnNotify(file) => format!(
                         "{agent}: {} names a notify program of its own, left alone",
@@ -170,8 +206,9 @@ fn install_claude(settings: &Path) -> Result<Outcome, String> {
             shown(settings)
         ));
     };
+    let retired = retire(hooks);
     let mut added = 0;
-    for (event, command) in CLAUDE_HOOKS {
+    for (event, matcher, command) in CLAUDE_HOOKS {
         let groups = hooks
             .entry(event)
             .or_insert_with(|| Value::Array(Vec::new()));
@@ -182,18 +219,51 @@ fn install_claude(settings: &Path) -> Result<Outcome, String> {
             ));
         };
         if !groups.iter().any(|group| runs(group, command)) {
-            groups.push(json!({ HOOKS_KEY: [{ "type": COMMAND_TYPE, "command": command }] }));
+            let hook = json!([{ "type": COMMAND_TYPE, "command": command }]);
+            groups.push(match matcher {
+                Some(tools) => json!({ MATCHER_KEY: tools, HOOKS_KEY: hook }),
+                None => json!({ HOOKS_KEY: hook }),
+            });
             added += 1;
         }
     }
-    if added == 0 {
+    if added == 0 && retired == 0 {
         return Ok(Outcome::Already);
     }
     let mut written = serde_json::to_string_pretty(&root)
         .map_err(|error| format!("{} could not be written: {error}", shown(settings)))?;
     written.push('\n');
     write_whole(settings, &written)?;
-    Ok(Outcome::Added(added, settings.to_path_buf()))
+    Ok(Outcome::Added(added, retired, settings.to_path_buf()))
+}
+
+/// Take each of [`RETIRED_CLAUDE_HOOKS`] out of Claude Code's `hooks`: the
+/// hook running its command, then a group left with none, then an event
+/// left with no group. How many hooks were taken out.
+fn retire(hooks: &mut Map<String, Value>) -> usize {
+    let mut retired = 0;
+    for (event, command) in RETIRED_CLAUDE_HOOKS {
+        let Some(groups) = hooks.get_mut(event).and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for group in groups.iter_mut() {
+            if let Some(list) = group.get_mut(HOOKS_KEY).and_then(Value::as_array_mut) {
+                let before = list.len();
+                list.retain(|hook| hook.get("command").and_then(Value::as_str) != Some(command));
+                retired += before - list.len();
+            }
+        }
+        groups.retain(|group| {
+            group
+                .get(HOOKS_KEY)
+                .and_then(Value::as_array)
+                .is_none_or(|list| !list.is_empty())
+        });
+        if groups.is_empty() {
+            hooks.remove(event);
+        }
+    }
+    retired
 }
 
 /// Whether Claude Code's hook `group` runs `command`.
@@ -226,7 +296,7 @@ fn install_codex(config: &Path) -> Result<Outcome, String> {
         Some(_) => Ok(Outcome::OwnNotify(config.to_path_buf())),
         None => {
             write_whole(config, &format!("{CODEX_NOTIFY}\n{text}"))?;
-            Ok(Outcome::Added(1, config.to_path_buf()))
+            Ok(Outcome::Added(1, 0, config.to_path_buf()))
         }
     }
 }
@@ -295,7 +365,8 @@ mod tests {
   "model": "opus",
   "hooks": {
     "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "guard.sh" }] }],
-    "Stop": [{ "hooks": [{ "type": "command", "command": "winter agent report waiting" }] }]
+    "Stop": [{ "hooks": [{ "type": "command", "command": "winter agent report waiting" }] }],
+    "Notification": [{ "hooks": [{ "type": "command", "command": "winter agent report waiting" }] }]
   }
 }"#;
         fs::write(&settings, own).expect("written");
@@ -303,7 +374,7 @@ mod tests {
         let first = install(&home.0).expect("installed");
         assert_eq!(
             first.agents,
-            [(Agent::ClaudeCode, Outcome::Added(3, settings.clone()))]
+            [(Agent::ClaudeCode, Outcome::Added(8, 1, settings.clone()))]
         );
         let written = fs::read_to_string(&settings).expect("read");
         assert!(
@@ -322,6 +393,22 @@ mod tests {
         );
         let working = &root["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"];
         assert_eq!(working, "winter agent report working");
+        // A question asked through its tool, matched by the tool's name,
+        // beside the user's own hook for another tool.
+        let question = &root["hooks"]["PreToolUse"][1];
+        assert_eq!(question["matcher"], "AskUserQuestion");
+        assert_eq!(
+            question["hooks"][0]["command"],
+            "winter agent report asking question"
+        );
+        assert_eq!(
+            root["hooks"]["PermissionRequest"][0]["hooks"][0]["command"],
+            "winter agent report asking permission"
+        );
+        assert!(
+            root["hooks"].get("Notification").is_none(),
+            "the outdated hook, and its event, gone"
+        );
 
         let again = install(&home.0).expect("installed");
         assert_eq!(again.agents, [(Agent::ClaudeCode, Outcome::Already)]);
@@ -344,7 +431,7 @@ mod tests {
         let first = install(&home.0).expect("installed");
         assert_eq!(
             first.agents,
-            [(Agent::Codex, Outcome::Added(1, config.clone()))]
+            [(Agent::Codex, Outcome::Added(1, 0, config.clone()))]
         );
         let written = fs::read_to_string(&config).expect("read");
         assert!(

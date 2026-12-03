@@ -165,15 +165,50 @@ pub struct Spawn {
     pub session: String,
 }
 
-/// How an agent in a session stands, as its hook reports it.
+/// How an agent in a session stands, as its hook reports it: the same for
+/// every agent, whatever it is (`winter agent report`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum AgentState {
+    /// It is stopped until you answer what it asks.
+    Asking(AskKind),
     /// Its program has exited.
     Stopped,
-    /// It waits for you: a question, a permission, or a finished turn.
+    /// It finished its turn and is idle, waiting for your next request.
     Waiting,
     /// It is acting on a request.
     Working,
+}
+
+/// What an agent asking you waits for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum AskKind {
+    /// Something to type or choose that a tool of its asked for, such as an
+    /// MCP server's.
+    Input,
+    /// Leave to run a tool, or to change a file.
+    Permission,
+    /// The plan it made, to approve before it acts on it.
+    Plan,
+    /// An answer to a question it put.
+    Question,
+}
+
+impl AskKind {
+    /// Every kind, by the word `winter agent report asking` takes for it.
+    pub const NAMED: [(&'static str, Self); 4] = [
+        ("input", Self::Input),
+        ("permission", Self::Permission),
+        ("plan", Self::Plan),
+        ("question", Self::Question),
+    ];
+
+    /// The kind `word` names, if any.
+    pub fn named(word: &str) -> Option<Self> {
+        Self::NAMED
+            .iter()
+            .find(|(name, _)| *name == word)
+            .map(|(_, kind)| *kind)
+    }
 }
 
 /// A message the mux server sends out to its attached clients.
@@ -499,6 +534,26 @@ fn saturate(px: u32) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_agent_states_keep_their_wire_form_and_asking_carries_its_kind() {
+        // A server from before `Asking` reads these as it always did.
+        for (state, wire) in [
+            (AgentState::Stopped, "\"Stopped\""),
+            (AgentState::Waiting, "\"Waiting\""),
+            (AgentState::Working, "\"Working\""),
+        ] {
+            assert_eq!(serde_json::to_string(&state).expect("encodes"), wire);
+        }
+        for (word, kind) in AskKind::NAMED {
+            let asking = AgentState::Asking(kind);
+            let wire = serde_json::to_string(&asking).expect("encodes");
+            let back: AgentState = serde_json::from_str(&wire).expect("decodes");
+            assert_eq!(back, asking, "{wire}");
+            assert_eq!(AskKind::named(word), Some(kind));
+        }
+        assert_eq!(AskKind::named("nonsense"), None);
+    }
 
     #[test]
     fn test_format_uptime_picks_the_largest_whole_unit() {

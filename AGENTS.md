@@ -62,7 +62,7 @@ misty gives cut text its full wording as a tooltip, and drops a tooltip that onl
 
 ## States
 
-A state (waiting, working, running, stopped, done, failed) shows as a symbol, never as a word.
+A state (asking, waiting, working, running, stopped, done, failed) shows as a symbol, never as a word. An agent's state is one for every agent (`winter agent report`) and one for every view: `App::tab_standing` decides it, and the tab, the Sessions sidebar and gallery, and the status bar all show what it says.
 
 - **A symbol in the state's color.** A tile, a row, or a tab badges its state with a bundled symbol tinted by its theme color (`Warning` waiting, `Busy` working, `Danger` failed), never a word badge such as `waiting`.
 - **Its words in the tooltip and to screen readers.** The symbol's name is a sentence (`Waiting, not seen`, `Exited with code 1`) that the tooltip opens with and screen readers say. `Tile::with_badge_icon` does both for a gallery tile.

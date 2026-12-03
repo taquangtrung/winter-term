@@ -51,6 +51,7 @@ const PROJECT_ICON: &str = "symbols/project";
 /// it knows, and its words.
 const AGENTS_ICON: &str = "symbols/hubot";
 const UNKNOWN_AGENT: &str = "agent";
+const ASKING: &str = "asking";
 const WORKING: &str = "working";
 const SHELLS: &str = "on shells";
 const WAITING: &str = "waiting";
@@ -127,9 +128,11 @@ pub(in crate::window) struct AgentSummary {
     total: Counts,
 }
 
-/// How many agents work, wait on their shells, and wait for you.
+/// How many agents ask you something, work, wait on their shells, and wait
+/// for you.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct Counts {
+    asking: usize,
     shells: usize,
     waiting: usize,
     working: usize,
@@ -481,6 +484,7 @@ impl Counts {
     /// one, which no tab reports, counts nowhere.
     fn add(&mut self, standing: Standing) {
         match standing {
+            Standing::Asking(_) => self.asking += 1,
             Standing::Working => self.working += 1,
             Standing::Shells => self.shells += 1,
             Standing::Waiting => self.waiting += 1,
@@ -490,12 +494,13 @@ impl Counts {
 
     /// Whether it counts none.
     fn is_empty(&self) -> bool {
-        self.working + self.shells + self.waiting == 0
+        self.asking + self.working + self.shells + self.waiting == 0
     }
 
     /// The counts in words, joined by `separator`, a count of none left out.
     fn said(&self, separator: &str) -> String {
         [
+            (self.asking, ASKING),
             (self.working, WORKING),
             (self.shells, SHELLS),
             (self.waiting, WAITING),
@@ -812,6 +817,7 @@ mod tests {
     fn test_the_agents_segment_is_one_part_with_the_agents_icon_never_a_brand() {
         let segment = |working: usize, waiting: usize| {
             let counts = Counts {
+                asking: 0,
                 shells: 0,
                 waiting,
                 working,
@@ -847,6 +853,9 @@ mod tests {
             .background
             .insert(tab, vec!["npm run dev".to_string()]);
         assert_eq!(app.agent_summary().counts(), "1 on shells");
+        let asking = crate::control::AgentState::Asking(crate::control::AskKind::Question);
+        app.take_hook_state(tab, asking);
+        assert_eq!(app.agent_summary().counts(), "1 asking");
     }
 
     #[test]
@@ -854,6 +863,7 @@ mod tests {
         let mut summary = AgentSummary::default();
         assert!(summary.kinds().is_empty(), "no agent runs: no segment");
         let counts = |working, shells, waiting| Counts {
+            asking: 0,
             shells,
             waiting,
             working,
