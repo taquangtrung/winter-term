@@ -224,7 +224,7 @@ commands {
 ```
 
 - Keys are written as in Emacs: `C-` Ctrl, `M-` Alt, `S-` Shift, `s-` Super (Cmd on macOS), in that order. Other keys are `RET`, `TAB`, `SPC`, `ESC`, `DEL`, and names such as `<up>`. Letters are lower case, so Shift-s is `S-s`.
-- A binding can be a sequence of up to four keys, `M-g M-h`. After the first, a hint shows what can follow; `ESC` cancels.
+- A binding can be a sequence of up to four keys, `M-g M-h`. After the first, a key hint (as Emacs's which-key shows) lists what can follow; `ESC` cancels.
 - `in="dir"` binds an editor's own command, by the id the Keyboard Shortcuts page shows. `"none"` removes a command's keys.
 - `platform="macos"`, `"linux"`, or `"windows"` binds a key on that platform alone.
 - `when="…"` binds a single key only where a condition holds, ahead of the tab's own keys, as VS Code's `when` does: `accept_completion "TAB" in="editor" when="completion"`. Conditions are joined with `&&` and negated with `!`: `completion` (the completion popup is open), `selection`, `lsp` (a language server serves the file), a mode (`insert`, `normal`, `visual`, `replace`), a focus (`editor`, `git`, `terminal`), and `lang == rust`. A compared value may list several with `|`: `lang == latex|bibtex`. Where several hold, the one with the most conditions wins, then yours.

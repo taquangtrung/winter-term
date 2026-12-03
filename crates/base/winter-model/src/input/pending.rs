@@ -107,7 +107,7 @@ pub enum PendingPrefix {
 }
 impl PendingPrefix {
     /// Human-readable prefix title and valid continuation pairs `(key, label)`
-    /// for which-key discoverability overlays, or `None` if this prefix opts out.
+    /// for key-hint discoverability overlays, or `None` if this prefix opts out.
     pub fn hint(&self) -> Option<(&'static str, &'static [(&'static str, &'static str)])> {
         match self {
             PendingPrefix::BracketClose => Some(("]", &[("b", "next block")])),

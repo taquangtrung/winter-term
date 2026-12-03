@@ -1,5 +1,5 @@
 //! The popups composed over the panes each frame: the picker, and the
-//! which-key hint for a pending prefix.
+//! key hint for a pending prefix.
 
 use std::ops::Range;
 
@@ -9,7 +9,7 @@ use misty::{Rgba, Span, StyledText, TextColor, ThemeToken};
 use winter_model::paint::Style;
 
 use crate::window::frame::frame_grid::{span_rgb, span_style};
-use crate::window::input::sequence::WHICH_KEY_DELAY;
+use crate::window::input::sequence::KEY_HINT_DELAY;
 use crate::window::picker::PanelState;
 
 // ========================================================================
@@ -238,16 +238,16 @@ fn opaque(color: ThemeRgb) -> TextColor {
     TextColor::Rgba(Rgba::new(color.r, color.g, color.b, u8::MAX))
 }
 
-/// The which-key popup, once a pending prefix has been held long enough to be
+/// The key-hint popup, once a pending prefix has been held long enough to be
 /// worth explaining. `None` until then, or when the prefix has no hint.
-pub(in crate::window) fn which_key_view(
+pub(in crate::window) fn key_hint_view(
     pending: &winter_model::input::PendingPrefix,
     since: Option<std::time::Instant>,
-) -> Option<crate::render::WhichKeyView> {
-    since.filter(|s| s.elapsed() >= WHICH_KEY_DELAY)?;
+) -> Option<crate::render::KeyHintView> {
+    since.filter(|s| s.elapsed() >= KEY_HINT_DELAY)?;
     pending
         .hint()
-        .map(|(title, items)| crate::render::WhichKeyView {
+        .map(|(title, items)| crate::render::KeyHintView {
             anchor_rect: None,
             items: items
                 .iter()
@@ -295,9 +295,9 @@ mod tests {
     #[test]
     fn test_a_pending_prefix_is_explained_only_once_it_has_sat_unresolved() {
         let pending = winter_model::input::PendingPrefix::G;
-        assert!(which_key_view(&pending, Some(Instant::now())).is_none());
-        assert!(which_key_view(&pending, None).is_none(), "nothing pending");
-        let view = which_key_view(&pending, Some(Instant::now() - WHICH_KEY_DELAY))
+        assert!(key_hint_view(&pending, Some(Instant::now())).is_none());
+        assert!(key_hint_view(&pending, None).is_none(), "nothing pending");
+        let view = key_hint_view(&pending, Some(Instant::now() - KEY_HINT_DELAY))
             .expect("shown once the delay is up");
         assert!(view.title.contains("(g)"), "title: {}", view.title);
         assert!(!view.items.is_empty());

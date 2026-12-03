@@ -11,7 +11,7 @@ use misty::{
     TextColor, Theme, ThemeToken, Widget,
 };
 
-use crate::render::WhichKeyView;
+use crate::render::KeyHintView;
 use crate::window::App;
 use crate::window::appearance::ui_theme;
 
@@ -149,39 +149,39 @@ enum KeyHintResponse {
 impl App {
     /// Draw the key-hint dialog centered over the window, or clear it when none
     /// is active.
-    pub(in crate::window) fn draw_which_key(&mut self, frame: &mut Frame) {
+    pub(in crate::window) fn draw_key_hint(&mut self, frame: &mut Frame) {
         let theme = ui_theme(self.renderer.as_ref());
-        let Some(view) = &self.parts.drawn_which_key else {
-            self.parts.which_key.reset();
+        let Some(view) = &self.parts.drawn_key_hint else {
+            self.parts.key_hint.reset();
             return;
         };
         let bounds = frame.bounds();
-        self.parts.which_key.draw(frame, bounds, theme, view);
+        self.parts.key_hint.draw(frame, bounds, theme, view);
     }
 
     /// Offer pointer `input` to the open key-hint dialog; returns whether it
     /// consumed the event.
-    pub(in crate::window) fn point_at_which_key(
+    pub(in crate::window) fn point_at_key_hint(
         &mut self,
         input: &Input,
         cx: &mut EventCx<'_>,
     ) -> bool {
-        match self.parts.which_key.handle(input, cx) {
+        match self.parts.key_hint.handle(input, cx) {
             KeyHintResponse::Activated(index) => {
                 let key = self
                     .parts
-                    .drawn_which_key
+                    .drawn_key_hint
                     .as_ref()
-                    .and_then(|view: &WhichKeyView| view.items.get(index))
+                    .and_then(|view: &KeyHintView| view.items.get(index))
                     .map(|(key, _)| key.clone());
                 if let Some(key) = key {
-                    self.click_which_key(&key);
+                    self.click_key_hint(&key);
                 }
                 self.dirty = true;
                 true
             }
             KeyHintResponse::Closed => {
-                self.dismiss_which_key_popup();
+                self.dismiss_key_hint_popup();
                 self.dirty = true;
                 true
             }
@@ -209,7 +209,7 @@ impl KeyHintDialog {
         frame: &mut Frame,
         bounds: Rect,
         theme: &Theme,
-        view: &WhichKeyView,
+        view: &KeyHintView,
     ) {
         let entries: Vec<KeyHintEntry<'_>> = view
             .items
@@ -522,8 +522,8 @@ mod tests {
 
     use super::*;
 
-    fn sample_view(items: Vec<(&str, &str)>) -> WhichKeyView {
-        WhichKeyView {
+    fn sample_view(items: Vec<(&str, &str)>) -> KeyHintView {
+        KeyHintView {
             anchor_rect: None,
             items: items
                 .into_iter()

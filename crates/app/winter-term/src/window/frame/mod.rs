@@ -1,5 +1,5 @@
 //! Composing each frame for the renderer: the panes' cell grids and view state,
-//! the palette and which-key popups, the canvas's images, and the blink clock
+//! the palette and key-hint popups, the canvas's images, and the blink clock
 //! that times carets and blinking text.
 //! Misty does the drawing itself, from what [`crate::render`] resolves.
 
@@ -10,6 +10,7 @@ pub(in crate::window) mod dialog;
 pub(in crate::window) mod find;
 pub(in crate::window) mod frame_grid;
 pub(in crate::window) mod inspect;
+pub(in crate::window) mod key_hint;
 pub(in crate::window) mod menus;
 mod overlays;
 pub(in crate::window) mod page_views;
@@ -21,4 +22,3 @@ pub(in crate::window) mod title_bar;
 pub(in crate::window) mod token_card;
 pub(in crate::window) mod toolbar;
 pub(in crate::window) mod transient;
-pub(in crate::window) mod which_key;

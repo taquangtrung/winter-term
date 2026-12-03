@@ -415,7 +415,7 @@ impl Keymap {
     }
 
     /// The keys that can follow `typed`, each with what it does, for the
-    /// which-key hint: the focused editor's first, then the window's. `label`
+    /// key hint: the focused editor's first, then the window's. `label`
     /// words a command from the editor block naming it (`None` for the
     /// window's) and its name.
     pub fn sequence_hint(

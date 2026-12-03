@@ -445,10 +445,10 @@ pub(in crate::window) struct WindowParts {
     /// take the pointer by.
     pub(in crate::window) drawn_transient: Option<crate::render::TransientView>,
     /// The window-centered key-hint dialog.
-    pub(in crate::window) which_key: frame::which_key::KeyHintDialog,
-    /// The which-key popup as the last frame worked it out, for misty to
+    pub(in crate::window) key_hint: frame::key_hint::KeyHintDialog,
+    /// The key-hint popup as the last frame worked it out, for misty to
     /// draw and take clicks by.
-    pub(in crate::window) drawn_which_key: Option<crate::render::WhichKeyView>,
+    pub(in crate::window) drawn_key_hint: Option<crate::render::KeyHintView>,
     /// Each pane's popups as the last frame worked them out, for misty to
     /// draw.
     pub(in crate::window) pane_popups: Vec<frame::pane_popups::PanePopups>,

@@ -83,10 +83,10 @@ impl App {
         match answer {
             TransientResponse::Activated(_) => {
                 if let Some(key) = chosen {
-                    self.click_which_key(&key);
+                    self.click_key_hint(&key);
                 }
             }
-            TransientResponse::Closed => self.dismiss_which_key_popup(),
+            TransientResponse::Closed => self.dismiss_key_hint_popup(),
             TransientResponse::Handled => {
                 let Some(row) = selected.filter(|row| *row != was) else {
                     return true;

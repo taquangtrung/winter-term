@@ -1,6 +1,6 @@
 //! Where input goes: each key press routed through the layers that may claim
 //! it, the pointer routed to what lies under it, the overlay holding the
-//! keyboard, multi-key sequences and the which-key hint, action dispatch,
+//! keyboard, multi-key sequences and the key hint, action dispatch,
 //! which tab has focus, input-method composition, and describing a key
 //! rather than running it.
 

@@ -153,7 +153,7 @@ Every byte reaching the terminal is untrusted, and any program can spell `trust=
 
 Winter owns the keyboard in Normal mode, so the Vim keys work on any shell, over `ssh` too, with nothing installed on the far end.
 
-- **Keys.** `resolve_with` turns the mode, a key, and a `PendingPrefix` into an `Action`. The prefix is explicit state (a count, a pending operator, `[` or `]`, `C-w`), so a half-typed sequence can be drawn: the which-key popup is a view of it.
+- **Keys.** `resolve_with` turns the mode, a key, and a `PendingPrefix` into an `Action`. The prefix is explicit state (a count, a pending operator, `[` or `]`, `C-w`), so a half-typed sequence can be drawn: the key-hint popup is a view of it.
 - **Motions** are pure functions over a `&Grid`. Small-word motions cross punctuation as they cross a blank, and big-word motions take it into the run beside it; text objects keep Vim's classes. The spans are written once over a `TextRows` trait that the grid and the text editor's buffer both answer, so `iw` means the same in both.
 - **State** is per tab (the jumplist, the changelist, `.`, marks), except registers, which are shared so a yank in one tab pastes in another. The jumplist keeps 100 entries and forks like undo; the changelist only appends.
 - **The prompt line** belongs to the shell, so an operator on it is sent as readline keys: arrows to move, then a kill. That assumes Emacs-mode bindings; `prompt-edit-bindings "none"` leaves the line to a shell in vi mode. Undo uses readline's own.

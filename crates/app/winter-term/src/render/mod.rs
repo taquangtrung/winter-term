@@ -22,9 +22,9 @@ pub use theme::Themes;
 pub(crate) use theme::mix;
 pub use winter_model::view::{
     ButtonView, ColumnAlign, CompletionRow, CompletionView, DropListRow, DropListView, FindView,
-    InfoView, InputView, NoticeKind, PanelView, PickerItem, PickerPlacement, PickerView,
-    SwitchKind, TokenInspectView, ToolbarColumn, ToolbarItem, ToolbarTone, ToolbarView,
-    TransientView, WhichKeyView,
+    InfoView, InputView, KeyHintView, NoticeKind, PanelView, PickerItem, PickerPlacement,
+    PickerView, SwitchKind, TokenInspectView, ToolbarColumn, ToolbarItem, ToolbarTone, ToolbarView,
+    TransientView,
 };
 pub use winter_theme::{
     ColorOverrides, DIM_FACTOR, KdlColors, PAGE_DETAIL_MIX, PAGE_DIM_MIX, Rgb as ThemeRgb,

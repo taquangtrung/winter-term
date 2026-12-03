@@ -33,10 +33,10 @@ pub(in crate::window) const CATALOG: Catalog = Catalog {
     editor_commands: editors::block_commands,
 };
 
-/// How long a pending key prefix must sit unresolved before the which-key
+/// How long a pending key prefix must sit unresolved before the key-hint
 /// popup explains it. Long enough that a fluent multi-key sequence never
 /// raises it, short enough that a genuine pause gets an answer.
-pub(in crate::window) const WHICH_KEY_DELAY: Duration = Duration::from_millis(1200);
+pub(in crate::window) const KEY_HINT_DELAY: Duration = Duration::from_millis(1200);
 
 // ========================================================================
 // Data Structures
@@ -48,7 +48,7 @@ pub(in crate::window) const WHICH_KEY_DELAY: Duration = Duration::from_millis(12
 pub(in crate::window) struct PendingKeys {
     pub(in crate::window) prefix: PendingPrefix,
     /// When the current `pending` prefix or key sequence was opened, for the
-    /// which-key hint delay.
+    /// key hint delay.
     pub(in crate::window) prefix_since: Option<Instant>,
     /// When the focused editor's own prefix hint (not a menu) began, for
     /// the same delay; see [`App::sync_editor_hint`].
@@ -162,13 +162,13 @@ impl App {
         Some(false)
     }
 
-    /// Whether anything part-way typed has a which-key hint to show: a
+    /// Whether anything part-way typed has a key hint to show: a
     /// sequence, or one of the terminal's own Vim prefixes.
     pub(in crate::window) fn has_pending_hint(&self) -> bool {
         self.input.is_sequence_pending() || self.input.keys.prefix.hint().is_some()
     }
 
-    /// When the which-key hint for what is part-way typed is due to show,
+    /// When the key hint for what is part-way typed is due to show,
     /// while something is: a sequence or a terminal prefix, or the focused
     /// editor's own prefix.
     pub(in crate::window) fn hint_deadline(&self) -> Option<Instant> {
@@ -181,7 +181,7 @@ impl App {
             .into_iter()
             .flatten()
             .min()?;
-        Some(since + WHICH_KEY_DELAY)
+        Some(since + KEY_HINT_DELAY)
     }
 
     /// Note when the focused editor began waiting on a prefix whose keys it
@@ -202,7 +202,7 @@ impl App {
         };
     }
 
-    /// The which-key card for the sequence being typed in `focused`: its
+    /// The key-hint card for the sequence being typed in `focused`: its
     /// keys so far as the title, then what can follow them.
     pub(in crate::window) fn sequence_hint(
         &self,
@@ -370,14 +370,14 @@ mod tests {
         // Regression: once the hint was due every tick asked for a frame,
         // redrawing flat out for as long as the hint stayed up.
         let deadline = Instant::now();
-        let now = deadline + WHICH_KEY_DELAY;
+        let now = deadline + KEY_HINT_DELAY;
         assert!(
-            !is_hint_redraw_due(deadline, deadline - WHICH_KEY_DELAY, None),
+            !is_hint_redraw_due(deadline, deadline - KEY_HINT_DELAY, None),
             "not yet"
         );
         assert!(is_hint_redraw_due(deadline, now, None));
         assert!(
-            is_hint_redraw_due(deadline, now, Some(deadline - WHICH_KEY_DELAY)),
+            is_hint_redraw_due(deadline, now, Some(deadline - KEY_HINT_DELAY)),
             "the last frame predates the hint"
         );
         assert!(

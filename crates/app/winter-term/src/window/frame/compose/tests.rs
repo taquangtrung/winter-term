@@ -450,9 +450,9 @@ fn hint_shown(menu: bool) -> (bool, bool) {
     let mut app = App::new();
     let tab = app.show_editor(editor::EditorKind::List, Box::new(HintingEditor { menu }));
     app.sync_editor_hint();
-    let at_once = app.which_key_popup(tab).is_some();
-    app.input.keys.editor_hint_since = Some(Instant::now() - WHICH_KEY_DELAY);
-    let later = app.which_key_popup(tab).is_some();
+    let at_once = app.key_hint_popup(tab).is_some();
+    app.input.keys.editor_hint_since = Some(Instant::now() - KEY_HINT_DELAY);
+    let later = app.key_hint_popup(tab).is_some();
     (at_once, later)
 }
 
@@ -475,7 +475,7 @@ fn test_the_window_wakes_when_an_editor_s_prefix_hint_is_due() {
         .keys
         .editor_hint_since
         .expect("the prefix is waited on");
-    assert_eq!(app.hint_deadline(), Some(since + WHICH_KEY_DELAY));
+    assert_eq!(app.hint_deadline(), Some(since + KEY_HINT_DELAY));
     app.sync_editor_hint();
     assert_eq!(
         app.input.keys.editor_hint_since,

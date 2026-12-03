@@ -286,7 +286,7 @@ impl App {
         self.draw_separators(frame);
         self.draw_pane_popups(frame);
         self.draw_floating_terminal(frame);
-        self.draw_which_key(frame);
+        self.draw_key_hint(frame);
         self.draw_transient(frame);
         self.draw_cards(frame);
         self.draw_picker(frame);
@@ -364,7 +364,7 @@ impl App {
                         || self.point_at_dialog(input, &mut ecx)
                         || self.point_at_picker(input, &mut ecx)
                         || self.point_at_transient(input, &mut ecx)
-                        || self.point_at_which_key(input, &mut ecx)
+                        || self.point_at_key_hint(input, &mut ecx)
                         || self.point_at_cards(input, &mut ecx)
                         || self.offer_to_floating_terminal(input, &mut ecx)
                         || self.point_at_status_bar(input, &mut ecx)
@@ -535,7 +535,7 @@ impl App {
             }
         }
 
-        // One frame to show the which-key hint once its delay is up, and no
+        // One frame to show the key hint once its delay is up, and no
         // more: the frame that drew it is what shows it from then on.
         if let Some(deadline) = self.hint_deadline()
             && is_hint_redraw_due(deadline, Instant::now(), self.runtime.last_frame_at)

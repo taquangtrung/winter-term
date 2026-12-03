@@ -396,9 +396,9 @@ pub struct InputView {
     pub pane: Option<(f32, f32, f32, f32)>,
 }
 
-/// The which-key hint overlay state shown when the user pauses mid-prefix.
+/// The key hint overlay state shown when the user pauses mid-prefix.
 #[derive(Clone, Debug, PartialEq)]
-pub struct WhichKeyView {
+pub struct KeyHintView {
     /// The pane `(x, y, w, h)` the card is sized to and centred in, as a
     /// transient is; `None` for the whole window.
     pub anchor_rect: Option<(f32, f32, f32, f32)>,

@@ -246,7 +246,7 @@ pub fn lookup_help<'a>(help: &'a [KeyHelp], typed: &[Key]) -> TableMatch<&'a str
     }
 }
 
-/// The keys that can follow `typed`, each with what it runs: the which-key
+/// The keys that can follow `typed`, each with what it runs: the key-hint
 /// card for a sequence part-way typed.
 pub fn continuations<A>(table: &KeyTable<A>, typed: &[Key]) -> Vec<(String, String)> {
     let mut items = Vec::new();

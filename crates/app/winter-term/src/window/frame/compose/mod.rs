@@ -7,7 +7,7 @@ use std::time::Instant;
 use crate::render::renderer::{GpuRenderer, GridStrip, PaneView};
 use crate::render::{
     CellOverlay, CompletionRow, CompletionView, DropListView, FindView, InfoView, InputView,
-    PickerPlacement, PickerView, StatusSearch, ToolbarColumn, ToolbarView, WhichKeyView, cell_box,
+    KeyHintView, PickerPlacement, PickerView, StatusSearch, ToolbarColumn, ToolbarView, cell_box,
     grid_area,
 };
 use misty::{Rect, ScrollbarFade, ScrollbarShow};
@@ -24,10 +24,10 @@ use winter_text::settings::EditorSettings;
 
 use super::frame_grid::{build_frame_grid, build_outlined_grid, screen_row_starts};
 use super::inspect::token_inspect_popup;
-use super::popups::{PickerLook, card_runs, key_hint_title, session_view, which_key_view};
+use super::popups::{PickerLook, card_runs, key_hint_title, key_hint_view, session_view};
 use crate::window::editor::buffers::ScreenSkip;
 use crate::window::frame::pane_popups::PanePopups;
-use crate::window::input::sequence::WHICH_KEY_DELAY;
+use crate::window::input::sequence::KEY_HINT_DELAY;
 use crate::window::layout::bands::{PaneBands, header_bar, part_button};
 use crate::window::layout::open_tabs::OpenTabs;
 use crate::window::picker::sources::color_live_rows;
@@ -1295,7 +1295,7 @@ impl App {
             .transient_popup(focused)
             .map(|tr| tr.with_anchor_rect(focused_pane));
         // Misty draws the key-hint dialog centered over the whole window.
-        self.parts.drawn_which_key = self.which_key_popup(focused);
+        self.parts.drawn_key_hint = self.key_hint_popup(focused);
         self.parts.drawn_token_inspect =
             rects
                 .iter()
@@ -1545,7 +1545,7 @@ impl App {
             .and_then(|slot| slot.page.transient())
     }
 
-    /// The which-key popup for the focused tab.
+    /// The key-hint popup for the focused tab.
     ///
     /// An editor part-way through a multi-key command says so through the
     /// same card the terminal's own prefixes use: a key sequence once it has
@@ -1553,7 +1553,7 @@ impl App {
     /// hint, a menu at once (the menus are how the editors are learned) and
     /// a prefix's keys once it has waited that delay too, else a terminal
     /// prefix that has stalled.
-    fn which_key_popup(&self, focused: TabId) -> Option<WhichKeyView> {
+    fn key_hint_popup(&self, focused: TabId) -> Option<KeyHintView> {
         if self.transient_popup(focused).is_some() {
             return None;
         }
@@ -1563,9 +1563,9 @@ impl App {
                 self.input
                     .keys
                     .prefix_since
-                    .is_some_and(|s| s.elapsed() >= WHICH_KEY_DELAY)
+                    .is_some_and(|s| s.elapsed() >= KEY_HINT_DELAY)
             })
-            .map(|(keys, items)| WhichKeyView {
+            .map(|(keys, items)| KeyHintView {
                 anchor_rect: None,
                 items,
                 title: key_hint_title(&keys),
@@ -1580,16 +1580,16 @@ impl App {
                             .input
                             .keys
                             .editor_hint_since
-                            .is_some_and(|since| since.elapsed() >= WHICH_KEY_DELAY);
+                            .is_some_and(|since| since.elapsed() >= KEY_HINT_DELAY);
                         hint.menu || stalled
                     })
-                    .map(|hint| WhichKeyView {
+                    .map(|hint| KeyHintView {
                         anchor_rect: None,
                         items: hint.items,
                         title: hint.title,
                     })
             })
-            .or_else(|| which_key_view(&self.input.keys.prefix, self.input.keys.prefix_since))
+            .or_else(|| key_hint_view(&self.input.keys.prefix, self.input.keys.prefix_since))
     }
 }
 

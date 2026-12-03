@@ -996,8 +996,8 @@ impl App {
         }
     }
 
-    /// Click an item in the open which-key HUD or git transient popup.
-    pub(in crate::window) fn click_which_key(&mut self, key_str: &str) {
+    /// Click an item in the open key-hint HUD or git transient popup.
+    pub(in crate::window) fn click_key_hint(&mut self, key_str: &str) {
         let focused = self.layout().focused();
         if let Some(switch_ch) = key_str.strip_prefix('-').and_then(|s| s.chars().next()) {
             let key_dash = Key::plain(KeyCode::Char('-'));
@@ -1013,12 +1013,12 @@ impl App {
         }
     }
 
-    /// Dismiss an open which-key HUD or git transient popup when clicking outside.
-    pub(in crate::window) fn dismiss_which_key_popup(&mut self) {
+    /// Dismiss an open key-hint HUD or git transient popup when clicking outside.
+    pub(in crate::window) fn dismiss_key_hint_popup(&mut self) {
         let focused = self.layout().focused();
         let key_esc = Key::plain(KeyCode::Escape);
         // A transient is closed level by level and no further: one more
-        // `Esc` would reach the editor beneath it. A which-key card's
+        // `Esc` would reach the editor beneath it. A key-hint card's
         // sequence is the editor's own, and one `Esc` ends it.
         let had_transient = self.transient_popup(focused).is_some();
         while self.transient_popup(focused).is_some() {
@@ -1106,7 +1106,7 @@ mod tests {
     }
 
     #[test]
-    fn test_click_which_key_toggles_git_switch_and_dismisses() {
+    fn test_click_key_hint_toggles_git_switch_and_dismisses() {
         let mut app = App::new();
         let editor =
             winter_git::GitEditor::new(std::path::PathBuf::from("/repo"), git_editor_command());
@@ -1126,7 +1126,7 @@ mod tests {
         assert!(tr.switches.iter().any(|s| s.key == "-a" && !s.checked));
 
         // Click -a to toggle it on
-        app.click_which_key("-a");
+        app.click_key_hint("-a");
         let slot = app.open_tabs.page(&tab).unwrap();
         let hint = slot.page.hint().unwrap();
         assert!(
@@ -1138,7 +1138,7 @@ mod tests {
         assert!(tr.switches.iter().any(|s| s.key == "-a" && s.checked));
 
         // Dismiss popup
-        app.dismiss_which_key_popup();
+        app.dismiss_key_hint_popup();
         let slot = app.open_tabs.page(&tab).unwrap();
         assert!(slot.page.hint().is_none());
     }
@@ -1172,7 +1172,7 @@ mod tests {
         );
 
         // Dismiss rebase popup
-        app.dismiss_which_key_popup();
+        app.dismiss_key_hint_popup();
         assert!(app.transient_popup(tab).is_none());
     }
 
@@ -1191,13 +1191,13 @@ mod tests {
         assert_eq!(tr.switches[1].kind, crate::render::SwitchKind::Radio);
 
         // Click -f (--ff-only)
-        app.click_which_key("-f");
+        app.click_key_hint("-f");
         let tr = app.transient_popup(tab).unwrap();
         assert!(tr.switches.iter().any(|s| s.key == "-f" && s.checked));
         assert!(tr.switches.iter().any(|s| s.key == "-n" && !s.checked));
 
         // Click -n (--no-ff): mutual exclusion deselects -f
-        app.click_which_key("-n");
+        app.click_key_hint("-n");
         let tr = app.transient_popup(tab).unwrap();
         assert!(tr.switches.iter().any(|s| s.key == "-f" && !s.checked));
         assert!(tr.switches.iter().any(|s| s.key == "-n" && s.checked));
