@@ -734,20 +734,14 @@ mod tests {
         settings.c_lflag |= libc::ICANON;
         settings.c_lflag &= !libc::ECHO;
         // SAFETY: `settings` was filled by `tcgetattr` for this open `fd`.
-        assert_eq!(
-            unsafe { libc::tcsetattr(fd, libc::TCSANOW, &settings) },
-            0
-        );
+        assert_eq!(unsafe { libc::tcsetattr(fd, libc::TCSANOW, &settings) }, 0);
         assert!(
             pair.master.is_password_prompt(),
             "canonical mode with echo off is a password prompt"
         );
         settings.c_lflag &= !libc::ICANON;
         // SAFETY: `settings` is valid for this open `fd`.
-        assert_eq!(
-            unsafe { libc::tcsetattr(fd, libc::TCSANOW, &settings) },
-            0
-        );
+        assert_eq!(unsafe { libc::tcsetattr(fd, libc::TCSANOW, &settings) }, 0);
         assert!(
             !pair.master.is_password_prompt(),
             "raw mode (non-canonical) is not a password prompt"

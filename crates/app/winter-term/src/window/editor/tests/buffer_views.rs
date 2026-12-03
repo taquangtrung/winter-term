@@ -435,7 +435,10 @@ fn test_a_buried_file_and_a_buried_listing_are_both_saved_buried() {
     assert_eq!(saved.len(), 2, "the file and the listing: {saved:?}");
     assert!(saved.iter().all(|editor| editor.buried));
     for kind in [EditorKind::Text, EditorKind::Dir] {
-        assert!(saved.iter().any(|editor| editor.kind == kind.name()), "{saved:?}");
+        assert!(
+            saved.iter().any(|editor| editor.kind == kind.name()),
+            "{saved:?}"
+        );
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
