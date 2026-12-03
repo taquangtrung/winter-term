@@ -139,6 +139,13 @@ pub enum IconKind {
     /// Work under way, drawn as a busy tab wears it: turning, from the
     /// window's font, never as a braille cell's dots.
     Spinner,
+    /// Things left running while their owner waits (an agent's shells),
+    /// drawn as a tab wears them: their count over a bar gliding under it
+    /// (`misty::Frame::draw_running`).
+    Running {
+        /// How many are running.
+        count: u32,
+    },
     /// A terminal tab.
     Terminal,
     /// An icon by its full name, as an extension names one of Winter's

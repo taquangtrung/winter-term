@@ -767,6 +767,7 @@ impl RowIcon {
             IconKind::Named { .. } => "Icon",
             IconKind::Program { .. } => "Program",
             IconKind::Spinner => "Working",
+            IconKind::Running { .. } => "Running",
             IconKind::Symbol { name } => name.strip_prefix(SYMBOL_PREFIX).unwrap_or(name),
             IconKind::Terminal => "Terminal",
         };
@@ -795,7 +796,7 @@ impl Columns {
             self.fold |= row.fold.is_some() && !row.heading;
             self.icon |= row.icon.is_some() && !row.heading;
             if let Some(mark) = &row.mark {
-                let is_icon = mark.icon == Some(IconKind::Spinner)
+                let is_icon = mark.icon.as_ref().is_some_and(moves)
                     || mark
                         .icon
                         .as_ref()
@@ -1018,17 +1019,21 @@ fn fold_button<S: PanelView>(open: bool, at: usize, width: f32) -> Element<'stat
         .on_pointer_press(move |state: &mut S, _| state.list_mut().click_fold(at))
 }
 
-/// `mark` as a live spinner, its bundled icon, or its fallback text, in its
-/// color either way.
+/// `mark` as a live spinner, a running count, its bundled icon, or its
+/// fallback text, in its color either way.
 pub(super) fn mark_view<'a, S: PanelView>(
     icons: &'a IconSet,
     spinner_epoch: Option<Instant>,
     mark: &'a Mark,
 ) -> Element<'a, S> {
-    if mark.icon == Some(IconKind::Spinner)
-        && let Some(epoch) = spinner_epoch
-    {
-        return spinner_view(epoch, mark.color, &mark.meaning);
+    match (&mark.icon, spinner_epoch) {
+        (Some(IconKind::Spinner), Some(epoch)) => {
+            return spinner_view(epoch, mark.color, &mark.meaning);
+        }
+        (Some(IconKind::Running { count }), Some(epoch)) => {
+            return running_view(epoch, *count, mark.color, &mark.meaning);
+        }
+        _ => {}
     }
     let art = mark.icon.as_ref().and_then(|kind| art_name(icons, kind));
     match art {
@@ -1057,16 +1062,39 @@ pub(super) fn spinner_view<'a, S: PanelView>(
         .tooltip(name)
 }
 
-/// Whether any row in `rows` displays a live spinner.
+/// A running count of `count` started at `epoch`, over a bar gliding under
+/// it, centered in an icon square and tinted `color`, as a tab wears it.
+fn running_view<'a, S: PanelView>(
+    epoch: Instant,
+    count: u32,
+    color: ThemeToken,
+    name: &'a str,
+) -> Element<'a, S> {
+    let drawn = canvas(move |frame: &mut MistyFrame, area: Rect, theme: &Theme| {
+        let top = area.y + ((area.height - frame.cell_metrics().height) / 2.0).round();
+        frame.draw_running(epoch, count, area, top, theme.color(color));
+    })
+    .name(name);
+    Element::from(drawn)
+        .width(Extent::Px(ICON_PX))
+        .height(Extent::Px(ICON_PX))
+        .tooltip(name)
+}
+
+/// Whether `kind` moves, as a spinner or a running count does.
+fn moves(kind: &IconKind) -> bool {
+    matches!(kind, IconKind::Spinner | IconKind::Running { .. })
+}
+
+/// Whether any row in `rows` displays something moving: a spinner or a
+/// running count.
 fn has_spinner(rows: &[ListRow]) -> bool {
     rows.iter().any(|row| {
         row.mark
             .as_ref()
-            .is_some_and(|mark| mark.icon == Some(IconKind::Spinner))
-            || row
-                .icon
-                .as_ref()
-                .is_some_and(|icon| icon.kind == IconKind::Spinner)
+            .and_then(|mark| mark.icon.as_ref())
+            .is_some_and(moves)
+            || row.icon.as_ref().is_some_and(|icon| moves(&icon.kind))
     })
 }
 
@@ -1141,6 +1169,7 @@ fn load_icon(icons: &mut IconSet, kind: &IconKind) {
         | IconKind::Program { .. }
         // Drawn from the font, so never named, and never reaches here.
         | IconKind::Spinner
+        | IconKind::Running { .. }
         | IconKind::Terminal => icons.insert_colored(name, svg),
     }
 }

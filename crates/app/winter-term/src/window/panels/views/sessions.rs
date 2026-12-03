@@ -408,6 +408,11 @@ impl Standing {
 // ========================================================================
 
 impl Background {
+    /// How many commands it keeps running.
+    pub(in crate::window) fn count(&self) -> u32 {
+        u32::try_from(self.commands.len()).unwrap_or(u32::MAX)
+    }
+
     /// An agent standing at `standing` keeping `commands` running: none
     /// while it works, since the command it runs then looks the same.
     pub(in crate::window) fn of(standing: Standing, commands: Vec<String>) -> Self {
@@ -1364,7 +1369,7 @@ fn managed_row(key: usize, managed: &Managed, width: usize, project: Option<Stri
         icon: Some(agent_icon(&agent.kind, managed.standing)),
         key,
         label: agent.branch.clone(),
-        mark: agent_mark(managed.standing, managed.unread),
+        mark: agent_mark(managed.standing, managed.unread, managed.background.count()),
         subtitle: Some(fit_path(&folder, width)),
         tooltip: Some(tooltip),
         ..ListRow::default()
@@ -1377,7 +1382,11 @@ fn detected_row(key: usize, detected: &Detected, width: usize, project: Option<S
         icon: Some(agent_icon(&detected.agent, detected.standing)),
         key,
         label: detected.agent.clone(),
-        mark: agent_mark(detected.standing, detected.unread),
+        mark: agent_mark(
+            detected.standing,
+            detected.unread,
+            detected.background.count(),
+        ),
         subtitle: detected
             .folder
             .as_deref()
@@ -1582,8 +1591,9 @@ fn fit_path(folder: &str, width: usize) -> String {
 }
 
 /// Status mark for an agent: a waiting one's is the dot its tab wears
-/// until its tab is seen, and nothing after; `None` then.
-fn agent_mark(standing: Standing, unread: bool) -> Option<Mark> {
+/// until its tab is seen, and nothing after; `None` then. One waiting on
+/// `shells` it left running counts them over a gliding bar, as its tab does.
+fn agent_mark(standing: Standing, unread: bool, shells: u32) -> Option<Mark> {
     if standing.waits() && unread {
         return Some(Mark {
             color: ThemeToken::Accent,
@@ -1601,6 +1611,7 @@ fn agent_mark(standing: Standing, unread: bool) -> Option<Mark> {
         (_, Standing::Asking(_)) if let Some(name) = asking => {
             (IconKind::Symbol { name }, ThemeToken::Warning)
         }
+        (Some(color), Standing::Shells) => (IconKind::Running { count: shells }, color),
         (Some(color), _) => (IconKind::Spinner, color),
         (None, Standing::Running) => (IconKind::Symbol { name: RUNNING_ICON }, ThemeToken::Muted),
         (None, Standing::Stopped) => (IconKind::Symbol { name: STOPPED_ICON }, ThemeToken::Muted),
@@ -1846,7 +1857,7 @@ mod tests {
             let symbol = IconKind::Symbol { name };
             assert!(icons::name_for(&symbol).is_some(), "{name} is bundled");
             for unread in [false, true] {
-                let mark = agent_mark(standing, unread).expect("a mark");
+                let mark = agent_mark(standing, unread, 0).expect("a mark");
                 assert_eq!(mark.icon, Some(IconKind::Symbol { name }));
                 assert_eq!(mark.color, ThemeToken::Warning);
                 assert_eq!(mark.meaning, standing.meaning());
@@ -1855,18 +1866,18 @@ mod tests {
     }
 
     #[test]
-    fn test_a_card_waiting_on_its_shells_spins_as_its_tab_does_until_unseen() {
-        let shells = agent_mark(Standing::Shells, false).expect("a mark");
-        assert_eq!(shells.icon, Some(IconKind::Spinner));
+    fn test_a_card_waiting_on_its_shells_counts_them_as_its_tab_does_until_unseen() {
+        let shells = agent_mark(Standing::Shells, false, 2).expect("a mark");
+        assert_eq!(shells.icon, Some(IconKind::Running { count: 2 }));
         assert_eq!(Some(shells.color), Standing::Shells.spinner());
-        let unseen = agent_mark(Standing::Shells, true).expect("a mark");
+        let unseen = agent_mark(Standing::Shells, true, 2).expect("a mark");
         assert_eq!(unseen.color, ThemeToken::Accent, "the dot its tab wears");
     }
 
     #[test]
     fn test_a_spinner_at_work_is_lit_in_the_busy_color_and_a_card_at_rest_is_not() {
         assert_eq!(
-            agent_mark(Standing::Working, false).map(|mark| mark.color),
+            agent_mark(Standing::Working, false, 0).map(|mark| mark.color),
             Some(ThemeToken::Busy)
         );
         assert_eq!(
@@ -1874,7 +1885,7 @@ mod tests {
             Some(ThemeToken::Busy)
         );
         assert_ne!(
-            agent_mark(Standing::Running, false).map(|mark| mark.color),
+            agent_mark(Standing::Running, false, 0).map(|mark| mark.color),
             Some(ThemeToken::Busy)
         );
         assert_ne!(
@@ -2166,10 +2177,14 @@ mod tests {
 
     #[test]
     fn test_a_waiting_agent_wears_a_dot_until_its_tab_is_seen_then_nothing() {
-        let unread = agent_mark(Standing::Waiting, true).expect("a mark");
+        let unread = agent_mark(Standing::Waiting, true, 0).expect("a mark");
         assert_eq!(unread.text, UNREAD_DOT);
         assert_eq!(unread.color, ThemeToken::Accent, "as its tab's dot");
-        assert_eq!(agent_mark(Standing::Waiting, false), None, "seen: cleared");
+        assert_eq!(
+            agent_mark(Standing::Waiting, false, 0),
+            None,
+            "seen: cleared"
+        );
     }
 
     #[test]
@@ -2270,7 +2285,7 @@ mod tests {
         let standings = [Standing::Running, Standing::Stopped, Standing::Working];
         let marks = standings
             .into_iter()
-            .filter_map(|standing| agent_mark(standing, false));
+            .filter_map(|standing| agent_mark(standing, false, 0));
         for mark in marks {
             if mark.icon == Some(IconKind::Spinner) {
                 continue;
