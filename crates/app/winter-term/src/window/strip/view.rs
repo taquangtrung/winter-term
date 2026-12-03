@@ -608,7 +608,7 @@ impl App {
             // What an agent asks shows as its symbol, seen or not, in place
             // of the dot, which would hide it.
             attention: asking.is_none()
-                && (self.tabs.agents.unseen(tab) || self.tab_waiting_for_password(tab)),
+                && (self.tab_shows_unseen(tab) || self.tab_waiting_for_password(tab)),
             badge: match (standing, self.busy.background.get(&tab)) {
                 (Some(Standing::Asking(_)), _) => asking,
                 (Some(Standing::Shells), Some(shells)) => shells_badge(Standing::Shells, shells),
@@ -852,6 +852,28 @@ mod tests {
         );
         app.take_hook_state(tab, AgentState::Working);
         assert!(app.strip_tab(tab, 0, Region::Main).badge.is_none());
+    }
+
+    #[test]
+    fn test_an_unseen_agent_shows_its_running_shells_and_the_dot_only_once_they_end() {
+        let mut app = App::new();
+        let tab = app.layout().focused();
+        app.input.focus.window = false;
+        app.take_hook_state(tab, AgentState::Waiting);
+        app.busy
+            .background
+            .insert(tab, vec!["npm run dev".to_string()]);
+        let running = app.strip_tab(tab, 0, Region::Main);
+        assert!(
+            running.badge.is_some() && !running.attention,
+            "the shells, not the dot"
+        );
+        app.busy.background.clear();
+        let done = app.strip_tab(tab, 0, Region::Main);
+        assert!(
+            done.attention && done.badge.is_none(),
+            "the dot once nothing runs"
+        );
     }
 
     #[test]

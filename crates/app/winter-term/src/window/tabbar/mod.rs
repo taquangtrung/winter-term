@@ -471,7 +471,7 @@ impl App {
         {
             said.push(crate::window::strip::busy::background_note(shells));
         }
-        if self.tabs.agents.unseen(tab) || self.tab_waiting_for_password(tab) {
+        if self.tab_shows_unseen(tab) || self.tab_waiting_for_password(tab) {
             said.push(WAITING.to_string());
         }
         (!said.is_empty()).then(|| said.join(", "))

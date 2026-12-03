@@ -16,7 +16,7 @@ use winter_terminal::session::Terminal;
 
 use super::super::App;
 use super::super::notice::WindowNotice;
-use super::super::panels::views::sessions::{BackgroundEntry, Ran, TerminalEntry};
+use super::super::panels::views::sessions::{BackgroundEntry, Ran, Standing, TerminalEntry};
 use super::record;
 use crate::control::AgentState;
 
@@ -96,6 +96,13 @@ impl App {
             return;
         }
         self.show_tab(tab);
+    }
+
+    /// Whether `tab`'s agent shows that it waits for you, not seen yet: only
+    /// while nothing it left runs, its shells' spinner saying more until
+    /// they end.
+    pub(in crate::window) fn tab_shows_unseen(&self, tab: TabId) -> bool {
+        self.tabs.agents.unseen(tab) && self.tab_standing(tab) != Some(Standing::Shells)
     }
 
     /// Whether `tab` is a terminal waiting for a password while out of sight.

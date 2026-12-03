@@ -1582,9 +1582,11 @@ fn fit_path(folder: &str, width: usize) -> String {
 }
 
 /// Status mark for an agent: a waiting one's is the dot its tab wears
-/// until its tab is seen, and nothing after; `None` then.
+/// until its tab is seen, and nothing after; `None` then. One waiting on
+/// shells it left running shows their spinner, seen or not, the dot coming
+/// once they end.
 fn agent_mark(standing: Standing, unread: bool) -> Option<Mark> {
-    if standing.waits() && unread {
+    if standing == Standing::Waiting && unread {
         return Some(Mark {
             color: ThemeToken::Accent,
             icon: None,
@@ -1855,12 +1857,14 @@ mod tests {
     }
 
     #[test]
-    fn test_a_card_waiting_on_its_shells_spins_as_its_tab_does_until_unseen() {
-        let shells = agent_mark(Standing::Shells, false).expect("a mark");
-        assert_eq!(shells.icon, Some(IconKind::Spinner));
-        assert_eq!(Some(shells.color), Standing::Shells.spinner());
-        let unseen = agent_mark(Standing::Shells, true).expect("a mark");
-        assert_eq!(unseen.color, ThemeToken::Accent, "the dot its tab wears");
+    fn test_a_card_waiting_on_its_shells_spins_as_its_tab_does_seen_or_not() {
+        for unread in [false, true] {
+            let shells = agent_mark(Standing::Shells, unread).expect("a mark");
+            assert_eq!(shells.icon, Some(IconKind::Spinner), "unread: {unread}");
+            assert_eq!(Some(shells.color), Standing::Shells.spinner());
+        }
+        let done = agent_mark(Standing::Waiting, true).expect("a mark");
+        assert_eq!(done.color, ThemeToken::Accent, "the dot, once nothing runs");
     }
 
     #[test]

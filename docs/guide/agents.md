@@ -60,7 +60,7 @@ An agent's tab says how it stands:
 | A symbol in the warning color | Stopped until you answer it: a shield asks for permission, a question mark asks a question, a checklist wants its plan approved, a pencil asks for input. It stays while you look, and pointing at the tab says which |
 | A spinner | Working on a request |
 | A purple spinner, with a count from two up | Waiting, with shells it left running in the background (Linux and macOS); pointing at the tab names them |
-| A dot in the accent color | Finished its turn out of sight, and you have not looked since |
+| A dot in the accent color | Finished its turn out of sight, and you have not looked since; while shells it left are still running, their purple spinner shows instead, and the dot comes once they end |
 
 An agent starts waiting out of sight when its tab is behind another tab, buried, or Winter is in the background. The dot goes once the tab is in front with Winter focused, so an idle agent you have seen shows nothing.
 

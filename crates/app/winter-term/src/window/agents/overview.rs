@@ -403,7 +403,7 @@ fn tile_of_agent(row: AgentRow) -> OverviewTile {
             ThemeToken::Warning,
             standing.meaning(),
         ),
-        (standing, true) if standing.waits() => WAITING_UNSEEN,
+        (Standing::Waiting, true) => WAITING_UNSEEN,
         (Standing::Waiting, _) => WAITING,
         (Standing::Shells, _) => SHELLS,
         (Standing::Working, _) => WORKING,
