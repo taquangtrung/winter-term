@@ -395,8 +395,7 @@ impl App {
 /// The tile of an agent `row`: its icon and name, a badge saying how it
 /// stands, its project, what it is doing, its folder with `pane:tab` in the
 /// bottom right corner, and a spinner in its tab's color while one turns
-/// there (see [`Standing::spinner`]), or the count of shells it left
-/// running over a gliding bar, as its tab shows them.
+/// there (see [`Standing::spinner`]).
 fn tile_of_agent(row: AgentRow) -> OverviewTile {
     let badge = match (row.standing, row.unread) {
         (standing @ Standing::Asking(_), _) => (
@@ -412,10 +411,9 @@ fn tile_of_agent(row: AgentRow) -> OverviewTile {
         (Standing::Stopped, _) => STOPPED,
     };
     let tile = with_state(Tile::new(row.name.as_str()), badge, badge.2);
-    let mut tile = match (row.standing.spinner(), row.standing) {
-        (Some(color), Standing::Shells) => tile.with_running(color, row.shells),
-        (Some(color), _) => tile.with_spinner(color),
-        (None, _) => tile,
+    let mut tile = match row.standing.spinner() {
+        Some(color) => tile.with_spinner(color),
+        None => tile,
     };
     if let Some(tooltip) = tile_tooltip(row.columns[2].as_str(), row.place) {
         tile = tile.with_tooltip(tooltip);
@@ -629,7 +627,6 @@ mod tests {
             name: name.to_string(),
             open: WindowOutcome::Agent(AgentRequest::ShowTab(TabId(1))),
             place,
-            shells: 2,
             standing,
             unread: false,
         })
@@ -686,11 +683,9 @@ mod tests {
         assert_eq!(state_of(&working), Some("Working"));
         let stopped = agent_tile("b", "p", Standing::Stopped).tile;
         assert!(!stopped.busy);
-        // Waiting on its shells, it counts them in the color its tab does.
+        // Waiting on its shells, it spins in the color its tab's spinner does.
         let shells = agent_tile("c", "p", Standing::Shells).tile;
         assert!(shells.busy);
-        assert_eq!(shells.running, Some(2), "their count, as its tab shows");
-        assert_eq!(working.running, None, "a spinner at work");
         assert_eq!(Some(shells.spinner), Standing::Shells.spinner());
         assert_ne!(shells.spinner, working.spinner);
         assert_eq!(working.lines.len(), TILE_LINES, "project, task, folder");

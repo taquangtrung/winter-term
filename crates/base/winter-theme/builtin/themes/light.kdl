@@ -10,6 +10,7 @@
 colors {
     background "#f2f2f2"
     busy "#0a6cf5"
+    running "#8839ef"
     active-indicator "#1a75e8"
     active-pane-border "#9c4f14"
     foreground "#1e1e1e"

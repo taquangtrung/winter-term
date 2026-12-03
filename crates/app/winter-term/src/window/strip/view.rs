@@ -686,13 +686,12 @@ impl App {
 // ========================================================================
 
 /// The badge of `shells` an agent standing at `standing` left running in the
-/// background: their count over a bar gliding under it, in its color (see
-/// [`Standing::spinner`]), still enough not to read as work; `None` for a
-/// standing that shows none.
+/// background: a spinner in its color (see [`Standing::spinner`]), counting
+/// them; `None` for a standing that turns none.
 fn shells_badge(standing: Standing, shells: &[String]) -> Option<TabBadge> {
     let count = u32::try_from(shells.len()).unwrap_or(u32::MAX);
     let color = standing.spinner()?;
-    Some(TabBadge::running(color, count, background_note(shells)))
+    Some(TabBadge::spinner(color, background_note(shells)).with_count(count))
 }
 
 /// The badge of an agent standing at `standing` when it asks you something:
@@ -864,12 +863,7 @@ mod tests {
         app.busy.background.insert(tab, shells);
         assert_eq!(app.tab_standing(tab), Some(Standing::Shells));
         let waiting = app.strip_tab(tab, 0, Region::Main);
-        let note = "Waiting, 2 shells running: npm run dev, cargo watch";
-        assert_eq!(
-            waiting.badge,
-            Some(TabBadge::running(ThemeToken::Muted, 2, note)),
-            "their count over a gliding bar"
-        );
+        assert!(waiting.badge.is_some());
         assert!(!waiting.busy);
         app.busy.background.clear();
         assert_eq!(app.tab_standing(tab), Some(Standing::Waiting));

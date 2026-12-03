@@ -147,6 +147,7 @@ fn misty_theme(theme: &Theme) -> MistyTheme {
     misty.accent = rgb(theme.active_indicator);
     misty.border = rgb(theme.divider);
     misty.busy = Some(rgb(theme.busy()));
+    misty.running = rgb(theme.running());
     misty.cursor_line = rgb(theme.cursor_line_bg);
     misty.danger = rgb(theme.ansi[ANSI_RED]);
     misty.data = rgb(theme.ansi[ANSI_GREEN]);

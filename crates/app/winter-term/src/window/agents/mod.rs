@@ -128,8 +128,6 @@ pub(in crate::window) struct AgentRow {
     pub(in crate::window) open: WindowOutcome,
     /// Where its tab is, while it has one in the main area.
     pub(in crate::window) place: Option<TabPlace>,
-    /// How many shells it left running in the background while it waits.
-    pub(in crate::window) shells: u32,
     /// How it stands.
     pub(in crate::window) standing: Standing,
     /// Whether it waits and its tab has not been seen since.
@@ -467,9 +465,6 @@ impl App {
                 name: agent.branch.clone(),
                 open: WindowOutcome::Agent(AgentRequest::Open(agent)),
                 place: tab.and_then(|tab| self.tab_place(tab)),
-                shells: tab
-                    .and_then(|tab| self.busy.background.get(&tab))
-                    .map_or(0, |shells| u32::try_from(shells.len()).unwrap_or(u32::MAX)),
                 standing,
                 unread,
             };
@@ -490,7 +485,6 @@ impl App {
                 name: detected.agent.clone(),
                 open: WindowOutcome::Agent(AgentRequest::ShowTab(detected.tab)),
                 place: detected.place,
-                shells: detected.background.count(),
                 standing: detected.standing,
                 unread: detected.unread,
             };

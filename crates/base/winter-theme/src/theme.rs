@@ -23,6 +23,11 @@ pub const PAGE_DIM_MIX: f32 = 0.45;
 /// work under way, where a theme names no color for it.
 const BUSY_MIX: f32 = 0.3;
 
+/// The purple of work left running in the background, where a theme names
+/// no color for it: for a dark background, then a light one.
+const RUNNING_ON_DARK: Rgb = Rgb::new(0xcb, 0xa6, 0xf7);
+const RUNNING_ON_LIGHT: Rgb = Rgb::new(0x88, 0x39, 0xef);
+
 /// How far a detail column the user turned on (a file's size, mode, and
 /// date, a commit's author and age) is blended from the foreground toward
 /// the background: easy to read, a step behind the names beside it.
@@ -164,6 +169,10 @@ pub struct Theme {
     /// `None` for [`Self::active_indicator`] brightened toward the
     /// foreground: see [`Self::busy`].
     pub busy: Option<Rgb>,
+    /// The spinner of work left running in the background while its owner
+    /// waits (an agent's shells and subagents), or `None` for purple: see
+    /// [`Self::running`].
+    pub running: Option<Rgb>,
     /// Color of the scrollbar thumb (the active pane's; inactive panes dim it).
     pub scrollbar: Rgb,
     /// Color of the scrollbar thumb when hovered or dragged. Falls back to
@@ -465,6 +474,7 @@ impl Theme {
             menu_bg: none,
             menu_hover_bg: none,
             busy: None,
+            running: None,
             scrollbar: none,
             scrollbar_hover: None,
             search_current_bg: none,
@@ -525,6 +535,16 @@ impl Theme {
     pub fn busy(&self) -> Rgb {
         self.busy
             .unwrap_or_else(|| self.active_indicator.mix(self.foreground, BUSY_MIX))
+    }
+
+    /// The spinner of work left running in the background: the theme's own,
+    /// else purple, deeper on a light background.
+    pub fn running(&self) -> Rgb {
+        self.running
+            .unwrap_or(match self.background.luminance() < DARK_LUMINANCE {
+                true => RUNNING_ON_DARK,
+                false => RUNNING_ON_LIGHT,
+            })
     }
 
     /// Color of the scrollbar thumb when hovered or dragged: the theme's own,

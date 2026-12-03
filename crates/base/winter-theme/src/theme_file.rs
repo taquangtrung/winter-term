@@ -159,6 +159,8 @@ scalar_colors! {
         read: |t| t.find_label_fg, write: |t, c| t.find_label_fg = c;
     busy: "busy",
         read: |t| t.busy(), write: |t, c| t.busy = Some(c);
+    running: "running",
+        read: |t| t.running(), write: |t, c| t.running = Some(c);
     scrollbar: "scrollbar",
         read: |t| t.scrollbar, write: |t, c| t.scrollbar = c;
     scrollbar_hover: "scrollbar-hover",
