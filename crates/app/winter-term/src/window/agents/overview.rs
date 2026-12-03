@@ -380,11 +380,8 @@ impl App {
         let Some(Overlay::Gallery(open)) = &mut self.parts.overlay else {
             return None;
         };
-        let next = open.page.view_about_to_wait(cx);
-        if next.is_some() {
-            self.dirty = true;
-        }
-        next
+        // Its tiles' grid asks for the frame its spinners next turn at.
+        open.page.view_about_to_wait(cx)
     }
 }
 

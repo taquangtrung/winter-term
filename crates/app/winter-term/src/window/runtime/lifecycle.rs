@@ -205,6 +205,7 @@ impl App {
                 token_inspect: None,
             },
             runtime: RuntimeState {
+                picker_spin_due: None,
                 capture: None,
                 config_watch: ConfigWatch::new(
                     config_watcher,

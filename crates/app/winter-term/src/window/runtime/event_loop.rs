@@ -584,14 +584,18 @@ impl App {
             self.dirty = true;
         }
         let picker_tick = self.tick_picker(Instant::now());
-        // A busy row's spinner in the open picker turns as the tabs' do.
+        // A busy row's spinner in the open picker turns as the tabs' do: a
+        // frame once its turn is due, never one each time the loop wakes,
+        // which a frame drawn would itself keep doing.
+        let now = Instant::now();
         let picker_spin = self
             .parts
             .quick_pick_mut()
-            .and_then(|quick| quick.turn_spinners(Instant::now()));
-        if picker_spin.is_some() {
+            .and_then(|quick| quick.turn_spinners(now));
+        if self.runtime.picker_spin_due.is_some_and(|due| due <= now) {
             self.dirty = true;
         }
+        self.runtime.picker_spin_due = picker_spin;
         if self.sync_progress() {
             self.dirty = true;
         }

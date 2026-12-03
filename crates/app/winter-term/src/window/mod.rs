@@ -270,6 +270,8 @@ pub enum WindowMessage {
 
 /// What the event loop keeps for itself rather than for any tab: what it watches, what it reaps, and when things last happened.
 pub(in crate::window) struct RuntimeState {
+    /// When the open picker's spinner next turns, for its frame then.
+    pub(in crate::window) picker_spin_due: Option<std::time::Instant>,
     /// The config file's watcher, the reload it has scheduled, and the error the
     /// last load left to report.
     pub(in crate::window) config_watch: ConfigWatch,
