@@ -374,7 +374,8 @@ impl Standing {
     }
 
     /// The color its spinner turns in, while one turns: the busy color for
-    /// an agent at work, the running purple for one waiting on its shells.
+    /// an agent at work, the running orange for one waiting on work it left
+    /// running in the background.
     pub(in crate::window) fn spinner(self) -> Option<ThemeToken> {
         match self {
             Standing::Working => Some(ThemeToken::Busy),

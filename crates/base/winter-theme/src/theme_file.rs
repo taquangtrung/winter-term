@@ -161,6 +161,8 @@ scalar_colors! {
         read: |t| t.busy(), write: |t, c| t.busy = Some(c);
     running: "running",
         read: |t| t.running(), write: |t, c| t.running = Some(c);
+    processes: "processes",
+        read: |t| t.processes(), write: |t, c| t.processes = Some(c);
     subtasks: "subtasks",
         read: |t| t.subtasks(), write: |t, c| t.subtasks = Some(c);
     scrollbar: "scrollbar",

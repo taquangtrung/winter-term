@@ -630,7 +630,7 @@ impl App {
 
     /// The badge of what `tab`'s agent left running in the background: a
     /// spinner in its color (see [`Standing::spinner`]), then its subagents
-    /// counted in the subtasks color and its shells in the spinner's, a
+    /// counted in the subtasks color and its shells in the processes one, a
     /// count of none left out; `None` with nothing running.
     fn background_badge(&self, tab: TabId) -> Option<TabBadge> {
         let shells = self
@@ -643,7 +643,7 @@ impl App {
         let count = |items: &[String]| u32::try_from(items.len()).unwrap_or(u32::MAX);
         let counts = [
             (count(helpers), ThemeToken::Subtasks),
-            (count(shells), color),
+            (count(shells), ThemeToken::Processes),
         ];
         let note = self.background_note(tab, shells);
         Some(TabBadge::spinner(color, note).with_counts(counts))
@@ -899,7 +899,7 @@ mod tests {
         let running = ThemeToken::Running;
         let expected = |shells: u32, note: &str| {
             TabBadge::spinner(running, note)
-                .with_counts([(1, ThemeToken::Subtasks), (shells, running)])
+                .with_counts([(1, ThemeToken::Subtasks), (shells, ThemeToken::Processes)])
         };
         assert_eq!(
             app.strip_tab(tab, 0, Region::Main).badge,

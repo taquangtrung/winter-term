@@ -23,10 +23,16 @@ pub const PAGE_DIM_MIX: f32 = 0.45;
 /// work under way, where a theme names no color for it.
 const BUSY_MIX: f32 = 0.3;
 
-/// The purple of work left running in the background, where a theme names
-/// no color for it: for a dark background, then a light one.
-const RUNNING_ON_DARK: Rgb = Rgb::new(0xcb, 0xa6, 0xf7);
-const RUNNING_ON_LIGHT: Rgb = Rgb::new(0x88, 0x39, 0xef);
+/// The orange of the spinner of work left running in the background,
+/// where a theme names no color for it: for a dark background, then a
+/// light one.
+const RUNNING_ON_DARK: Rgb = Rgb::new(0xfa, 0xb3, 0x87);
+const RUNNING_ON_LIGHT: Rgb = Rgb::new(0xfe, 0x64, 0x0b);
+
+/// The purple of the count of an agent's shells after that spinner, where a
+/// theme names no color for it: for a dark background, then a light one.
+const PROCESSES_ON_DARK: Rgb = Rgb::new(0xcb, 0xa6, 0xf7);
+const PROCESSES_ON_LIGHT: Rgb = Rgb::new(0x88, 0x39, 0xef);
 
 /// The teal of an agent's subagents, counted beside the running spinner,
 /// where a theme names no color for them: for a dark background, then a
@@ -176,9 +182,12 @@ pub struct Theme {
     /// foreground: see [`Self::busy`].
     pub busy: Option<Rgb>,
     /// The spinner of work left running in the background while its owner
-    /// waits (an agent's shells and subagents), or `None` for purple: see
+    /// waits (an agent's shells and subagents), or `None` for orange: see
     /// [`Self::running`].
     pub running: Option<Rgb>,
+    /// The count of an agent's shells after the running spinner, or `None`
+    /// for purple: see [`Self::processes`].
+    pub processes: Option<Rgb>,
     /// The count of an agent's subagents beside the running spinner, or
     /// `None` for teal: see [`Self::subtasks`].
     pub subtasks: Option<Rgb>,
@@ -484,6 +493,7 @@ impl Theme {
             menu_hover_bg: none,
             busy: None,
             running: None,
+            processes: None,
             subtasks: None,
             scrollbar: none,
             scrollbar_hover: None,
@@ -548,12 +558,22 @@ impl Theme {
     }
 
     /// The spinner of work left running in the background: the theme's own,
-    /// else purple, deeper on a light background.
+    /// else orange, deeper on a light background.
     pub fn running(&self) -> Rgb {
         self.running
             .unwrap_or(match self.background.luminance() < DARK_LUMINANCE {
                 true => RUNNING_ON_DARK,
                 false => RUNNING_ON_LIGHT,
+            })
+    }
+
+    /// The count of an agent's shells: the theme's own, else purple, deeper
+    /// on a light background.
+    pub fn processes(&self) -> Rgb {
+        self.processes
+            .unwrap_or(match self.background.luminance() < DARK_LUMINANCE {
+                true => PROCESSES_ON_DARK,
+                false => PROCESSES_ON_LIGHT,
             })
     }
 
