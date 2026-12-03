@@ -9,13 +9,14 @@ use super::model::{GtdKeyword, GtdTask};
 // ========================================================================
 
 /// The columns, in the order a task goes through them: each one's title,
-/// and the keyword a card moved into it takes.
-pub const COLUMNS: [(&str, GtdKeyword); 5] = [
-    ("Someday", GtdKeyword::Someday),
-    ("To Do", GtdKeyword::Todo),
-    ("Next", GtdKeyword::Next),
-    ("Waiting", GtdKeyword::Waiting),
-    ("Done", GtdKeyword::Done),
+/// the keyword a card moved into it takes, and the action a click on its
+/// title runs, putting the cursor in it.
+pub const COLUMNS: [(&str, GtdKeyword, &str); 5] = [
+    ("Someday", GtdKeyword::Someday, "column_someday"),
+    ("To Do", GtdKeyword::Todo, "column_todo"),
+    ("Next", GtdKeyword::Next, "column_next"),
+    ("Waiting", GtdKeyword::Waiting, "column_waiting"),
+    ("Done", GtdKeyword::Done, "column_done"),
 ];
 
 // ========================================================================
@@ -58,7 +59,7 @@ pub fn columns<'a>(tasks: &[&'a GtdTask]) -> [Vec<&'a GtdTask>; COLUMNS.len()] {
 /// board goes that far.
 pub fn moved(keyword: GtdKeyword, step: isize) -> Option<GtdKeyword> {
     let column = column_of(keyword).checked_add_signed(step)?;
-    COLUMNS.get(column).map(|(_, keyword)| *keyword)
+    COLUMNS.get(column).map(|(_, keyword, _)| *keyword)
 }
 
 // ========================================================================
@@ -103,7 +104,7 @@ mod tests {
 
     #[test]
     fn test_every_keyword_has_a_column_and_a_column_s_keyword_is_in_it() {
-        for (at, (_, keyword)) in COLUMNS.iter().enumerate() {
+        for (at, (_, keyword, _)) in COLUMNS.iter().enumerate() {
             assert_eq!(column_of(*keyword), at);
         }
         assert_eq!(

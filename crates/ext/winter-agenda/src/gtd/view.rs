@@ -21,13 +21,14 @@ use super::store::GtdStore;
 // Constants
 // ========================================================================
 
-const ALL_LISTS: [GtdList; 6] = [
-    GtdList::Inbox,
-    GtdList::NextActions,
-    GtdList::Projects,
-    GtdList::WaitingFor,
-    GtdList::SomedayMaybe,
-    GtdList::Archive,
+/// The lists, each with the action a click on its tab runs, showing it.
+const ALL_LISTS: [(GtdList, &str); 6] = [
+    (GtdList::Inbox, "list_inbox"),
+    (GtdList::NextActions, "list_next_actions"),
+    (GtdList::Projects, "list_projects"),
+    (GtdList::WaitingFor, "list_waiting_for"),
+    (GtdList::SomedayMaybe, "list_someday_maybe"),
+    (GtdList::Archive, "list_archive"),
 ];
 
 /// Rows above the first task: the title, the lists, and a rule.
@@ -102,6 +103,17 @@ impl GtdView {
             ViewKey::new("show_list", "Show as a list", &[]),
             ViewKey::new("choose_project", "Show one project", &[PROJECT_KEY]),
         ]);
+        // What a click on a list's tab or a column's title runs.
+        keys.extend(
+            ALL_LISTS
+                .iter()
+                .map(|(list, action)| ViewKey::new(action, &format!("Show {}", list.title()), &[])),
+        );
+        keys.extend(
+            COLUMNS
+                .iter()
+                .map(|(title, _, action)| ViewKey::new(action, &format!("Go to {title}"), &[])),
+        );
         keys.extend(crate::places::keys());
         keys
     }
@@ -128,7 +140,7 @@ impl GtdView {
     }
 
     fn active_list(&self) -> GtdList {
-        ALL_LISTS[self.active_list_index]
+        ALL_LISTS[self.active_list_index].0
     }
 
     /// The project shown, if one is.
@@ -264,7 +276,7 @@ impl GtdView {
         let tabs: Vec<(&str, bool)> = ALL_LISTS
             .iter()
             .enumerate()
-            .map(|(i, l)| (l.title(), i == self.active_list_index))
+            .map(|(i, (l, _))| (l.title(), i == self.active_list_index))
             .collect();
         lines.push(render_tabs(&tabs));
         lines.push(render_separator(columns));
@@ -321,24 +333,26 @@ impl View for GtdView {
     fn page(&mut self) -> Option<String> {
         self.load();
         if self.layout == Layout::Board {
-            let columns: Vec<(&str, Vec<&GtdTask>)> = COLUMNS
+            let columns: Vec<(&str, &str, Vec<&GtdTask>)> = COLUMNS
                 .iter()
                 .zip(self.board_columns())
-                .map(|((title, _), cards)| (*title, cards))
+                .map(|((title, _, action), cards)| (*title, *action, cards))
                 .collect();
             let cursor = (self.board.column, self.board.row());
+            // A project shown names every card's; it is said once, in the header.
+            let named = self.project().is_none();
             return Some(super::page::board(&columns, cursor, NO_CARDS, |task| {
-                task_html(task)
+                card_html(task, named)
             }));
         }
-        let tabs: Vec<(&str, bool)> = ALL_LISTS
+        let tabs: Vec<(&str, bool, &str)> = ALL_LISTS
             .iter()
             .enumerate()
-            .map(|(i, list)| (list.title(), i == self.active_list_index))
+            .map(|(i, (list, action))| (list.title(), i == self.active_list_index, *action))
             .collect();
         let current = self.current_tasks();
         let selected = self.selection.selected;
-        let page = ListPage::new().tabs(&tabs, "next_list").rows(
+        let page = ListPage::new().tabs(&tabs).rows(
             &current,
             selected,
             "No tasks in this list.",
@@ -376,6 +390,15 @@ impl View for GtdView {
 
     fn on_action(&mut self, host: &mut dyn Host, action: &str) {
         if crate::places::go(host, action) {
+            return;
+        }
+        if let Some(at) = ALL_LISTS.iter().position(|(_, shows)| *shows == action) {
+            self.active_list_index = at;
+            self.selection.move_first();
+            return;
+        }
+        if let Some(at) = COLUMNS.iter().position(|(_, _, goes)| *goes == action) {
+            self.board.column = at;
             return;
         }
         let board = self.layout == Layout::Board;
@@ -484,7 +507,49 @@ fn task_line(task: &GtdTask, selected: bool) -> Line {
     line
 }
 
-/// `task` as the inside of a row or a card of the view's page.
+/// `task` as the inside of a card of the board: its title, then what
+/// else it says, small, its project only when `named`. The column says its
+/// state, so a card names it only to tell a cancelled task from a done one.
+fn card_html(task: &GtdTask, named: bool) -> String {
+    let mut title = String::from("<div class=\"title\">");
+    if task.keyword == GtdKeyword::Cancelled {
+        title.push_str(&span("muted", "✕"));
+    }
+    if let Some(priority) = task.priority {
+        let class = match priority {
+            GtdPriority::A => "error",
+            GtdPriority::B => "warning",
+            GtdPriority::C => "info",
+        };
+        title.push_str(&badge(class, &format!("#{}", priority.as_str())));
+    }
+    let class = if task.checked { "main done" } else { "main" };
+    title.push_str(&span(class, &task.title));
+    title.push_str("</div>");
+
+    let mut meta = Vec::new();
+    if let Some(project) = task.project.as_ref().filter(|_| named) {
+        meta.push(span("info", &format!("+{project}")));
+    }
+    for context in &task.contexts {
+        meta.push(span("muted", &format!("@{context}")));
+    }
+    if let Some(due) = &task.due {
+        meta.push(span("warning", &format!("⚑ {due}")));
+    }
+    if !task.subtasks.is_empty() {
+        let done = task.subtasks.iter().filter(|sub| sub.checked).count();
+        meta.push(span("muted", &format!("☑ {done}/{}", task.subtasks.len())));
+    }
+    if !meta.is_empty() {
+        title.push_str("<div class=\"meta\">");
+        title.push_str(&meta.concat());
+        title.push_str("</div>");
+    }
+    title
+}
+
+/// `task` as the inside of a row of the view's list.
 fn task_html(task: &GtdTask) -> String {
     let mut row = span("muted", if task.checked { "☑" } else { "☐" });
     let keyword = match task.keyword {
@@ -631,6 +696,53 @@ mod tests {
         assert!(page.contains("Write it") && !page.contains("Ship it"));
         let header = view.header().expect("a header");
         assert_eq!(header.controls[0].text, "app");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_click_on_a_tab_or_a_column_s_title_goes_to_it() {
+        let dir = folder("click");
+        let mut view = GtdView::new(dir.clone());
+        let mut host = Recorder::default();
+        view.on_action(&mut host, "list_waiting_for");
+        assert_eq!(
+            view.active_list(),
+            GtdList::WaitingFor,
+            "not only the next tab"
+        );
+        view.on_action(&mut host, "show_board");
+        view.on_action(&mut host, "column_waiting");
+        assert_eq!(view.board.column, 3);
+        let declared: Vec<String> = GtdView::keys().into_iter().map(|key| key.id).collect();
+        for action in ALL_LISTS
+            .map(|(_, action)| action)
+            .into_iter()
+            .chain(COLUMNS.map(|c| c.2))
+        {
+            assert!(
+                declared.iter().any(|id| id == action),
+                "{action} is declared"
+            );
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_card_leaves_its_state_to_its_column_and_its_project_to_the_header() {
+        let dir = folder("card");
+        let mut view = board_view(&dir);
+        let page = view.page().expect("a page");
+        assert!(
+            !page.contains(">TODO<") && !page.contains(">NEXT<"),
+            "no keyword badge"
+        );
+        assert!(
+            page.contains("+app"),
+            "every project shown, so each card names its own"
+        );
+        view.on_action(&mut Recorder::default().choosing("open"), "choose_project");
+        let page = view.page().expect("a page");
+        assert!(page.contains("Write it") && !page.contains("+app"));
         let _ = fs::remove_dir_all(&dir);
     }
 

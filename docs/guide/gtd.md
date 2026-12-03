@@ -35,6 +35,6 @@ A task with a due date also shows on that day in the [Calendar](calendar.md). Th
 
 ## Board
 
-`b`, or Board at the header's right end, lays the tasks out as a board: a column for each state, Someday, To Do, Next, Waiting, and Done, each task a card in its keyword's column. `L` moves the card to the next column and `H` to the previous one, changing its keyword in its file; Done checks its box. `L` and `H` work in the lists too. Archived tasks stay off the board.
+`b`, or Board at the header's right end, lays the tasks out as a board: a column for each state, Someday, To Do, Next, Waiting, and Done, each task a card in its keyword's column. A card shows the title, then its project, contexts, due date, and checklist progress; with one project shown, its name is left to the header. `L` moves the card to the next column and `H` to the previous one, changing its keyword in its file; Done checks its box. `L` and `H` work in the lists too. Archived tasks stay off the board. A click on a column's title moves to it, as one on a list's tab shows that list.
 
 `p`, or the project button in the header, chooses a project to show, in the board and the lists alike. A task is in a project when it names it (`+winter`) or is in its file under `Projects/`.

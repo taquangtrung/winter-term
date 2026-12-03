@@ -39,9 +39,11 @@ const BOARD_STYLE: &str = "<style>
   padding: 6px; border-radius: 8px; border: 1px solid var(--border); }
 .column-head { display: flex; gap: 6px; padding: 2px 4px; color: var(--muted); }
 .column.on .column-head { color: var(--accent); }
-.card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px;
+.card { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px;
   border-radius: 6px; border: 1px solid var(--border); }
 .card.selected { background: var(--tint); border-color: var(--accent); }
+.card .title { display: flex; gap: 6px; align-items: baseline; }
+.card .meta { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 0.85em; color: var(--muted); }
 .column .empty { padding: 6px 4px; }
 </style>";
 
@@ -66,11 +68,11 @@ impl ListPage {
         }
     }
 
-    /// The same, with `tabs` under the header, the one on lit; a click on
-    /// any runs `action`, the view's step to the next tab.
-    pub fn tabs(mut self, tabs: &[(&str, bool)], action: &str) -> Self {
+    /// The same, with `tabs` under the header, each its name, whether it is
+    /// the one on, lit, and the action a click on it runs.
+    pub fn tabs(mut self, tabs: &[(&str, bool, &str)]) -> Self {
         self.html.push_str("<div class=\"tabs\">");
-        for (name, on) in tabs {
+        for (name, on, action) in tabs {
             let class = if *on { "tab on" } else { "tab" };
             let _ = write!(
                 self.html,
@@ -118,21 +120,22 @@ impl ListPage {
 // Functions
 // ========================================================================
 
-/// A board of `columns`, each a title and its items drawn by `card` as the
-/// inside of their cards; the column at `on` lit, and its card at `row`
-/// lit and kept in view. A column with no items says `empty`.
+/// A board of `columns`, each a title, the action a click on its title
+/// runs, and its items drawn by `card` as the inside of their cards; the
+/// column at `on` lit, and its card at `row` lit and kept in view. A column
+/// with no items says `empty`.
 pub fn board<T>(
-    columns: &[(&str, Vec<T>)],
+    columns: &[(&str, &str, Vec<T>)],
     (on, row): (usize, usize),
     empty: &str,
     card: impl Fn(&T) -> String,
 ) -> String {
     let mut html = format!("{LIST_STYLE}{BOARD_STYLE}<div class=\"board\">");
-    for (at, (title, items)) in columns.iter().enumerate() {
+    for (at, (title, action, items)) in columns.iter().enumerate() {
         let class = if at == on { "column on" } else { "column" };
         let _ = write!(
             html,
-            "<div class=\"{class}\"><div class=\"column-head\">{}{}</div>",
+            "<div class=\"{class}\"><div class=\"column-head\" data-action=\"{action}\">{}{}</div>",
             span("main", title),
             badge("muted", &items.len().to_string())
         );
@@ -204,12 +207,20 @@ mod tests {
 
     #[test]
     fn test_a_board_lights_one_card_in_the_column_it_is_on() {
-        let columns = [("A", vec![1, 2]), ("B", vec![3, 4]), ("C", Vec::new())];
+        let columns = [
+            ("A", "a", vec![1, 2]),
+            ("B", "b", vec![3, 4]),
+            ("C", "c", Vec::new()),
+        ];
         let page = board(&columns, (1, 1), "None", |item| format!("card {item}"));
         assert_eq!(page.matches("data-current").count(), 1);
         assert!(page.contains("<div class=\"card selected\" data-current>card 4</div>"));
         assert_eq!(page.matches("class=\"column on\"").count(), 1);
         assert!(page.contains("None"), "the empty column says so");
+        assert!(
+            page.contains("data-action=\"b\""),
+            "a column's title chooses it"
+        );
     }
 
     #[test]
