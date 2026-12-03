@@ -16,7 +16,7 @@ GTD (`Agenda: GTD Tasks`) lists the tasks you keep in Markdown files, sorted int
 
 | Command | Action |
 |---|---|
-| `Agenda: New GTD Task` | Type a title and press `Enter` to add it to the inbox; the row's action menu offers Add to a Project… |
+| `Agenda: New GTD Task` | Type a title and press `Enter` to add it to the inbox; the row's other actions (`F4`) offer Add to a Project… |
 | `Agenda: New GTD Project` | Type a name to make a project under `Projects/`, and open it |
 | `Agenda: Open GTD Inbox` | Open `Inbox.md` |
 | `Agenda: Archive Done GTD Tasks` | Move done and cancelled tasks into `Archive/` |

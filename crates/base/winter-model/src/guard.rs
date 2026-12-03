@@ -417,12 +417,12 @@ impl<H: Held> Page for Guarded<H> {
         self.read(|editor| editor.hint())
     }
 
-    fn transient(&self) -> Option<crate::view::TransientView> {
-        self.read(|editor| editor.transient())
+    fn action_menu(&self) -> Option<crate::view::ActionMenuView> {
+        self.read(|editor| editor.action_menu())
     }
 
-    fn select_transient_row(&mut self, row: usize) {
-        self.write(|editor| editor.select_transient_row(row))
+    fn select_action_menu_row(&mut self, row: usize) {
+        self.write(|editor| editor.select_action_menu_row(row))
     }
 
     fn keys(&self) -> Vec<KeyHelp> {

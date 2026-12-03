@@ -3,6 +3,7 @@
 //! that times carets and blinking text.
 //! Misty does the drawing itself, from what [`crate::render`] resolves.
 
+pub(in crate::window) mod action_menu;
 pub(crate) mod blink;
 pub(crate) mod canvas;
 pub(crate) mod compose;
@@ -21,4 +22,3 @@ pub(in crate::window) mod text_editors;
 pub(in crate::window) mod title_bar;
 pub(in crate::window) mod token_card;
 pub(in crate::window) mod toolbar;
-pub(in crate::window) mod transient;

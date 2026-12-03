@@ -1,5 +1,5 @@
 //! The views of what floats over the panes (the picker, the popups, the
-//! dialogs, the transient, the toolbars), which editors and the window build
+//! dialogs, the action menu, the toolbars), which editors and the window build
 //! and the window draws.
 
 use std::sync::Arc;
@@ -104,9 +104,9 @@ pub enum PickerPlacement {
     /// A list an editor asked for: the editor card, centred in the editor's
     /// pane `(x, y, w, h)`, as the editor's menus are.
     Pane((f32, f32, f32, f32)),
-    /// A list a transient's choice asked for: drawn on the transient's own card
+    /// A list an action menu's choice asked for: drawn on the action menu's own card
     /// `(x, y, w, h)`, so the menu reads as turning into the list in place.
-    Transient((f32, f32, f32, f32)),
+    ActionMenu((f32, f32, f32, f32)),
 }
 
 /// The picker state the renderer needs to draw its overlay.
@@ -385,11 +385,11 @@ pub struct InputView {
     pub title: Option<String>,
     /// Optional notice kind (e.g. Warning, Error) showing an icon in the title bar.
     pub kind: Option<NoticeKind>,
-    /// The card `(x, y, w, h)` of the transient whose choice asked: the dialog
+    /// The card `(x, y, w, h)` of the action menu whose choice asked: the dialog
     /// opens on it, at its top and across its middle, rather than centred on
     /// the window. `None` for a question asked otherwise.
     pub card: Option<(f32, f32, f32, f32)>,
-    /// The pane `(x, y, w, h)` of the editor that asked, with no transient
+    /// The pane `(x, y, w, h)` of the editor that asked, with no action menu
     /// card to open on: the dialog opens on the editor card there, as wide
     /// as the editor's menus and lists. `None` for the window's own
     /// questions, centred on the window.
@@ -400,7 +400,7 @@ pub struct InputView {
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyHintView {
     /// The pane `(x, y, w, h)` the card is sized to and centred in, as a
-    /// transient is; `None` for the whole window.
+    /// action menu is; `None` for the whole window.
     pub anchor_rect: Option<(f32, f32, f32, f32)>,
     /// The continuations available from the pending prefix, as
     /// `(key, description)`.
@@ -432,17 +432,17 @@ pub struct TokenInspectView {
     pub style: Option<String>,
 }
 
-/// A command action in a transient popup window.
+/// A command action in an action menu.
 #[derive(Clone, Debug, PartialEq)]
-pub struct TransientCommand {
+pub struct ActionMenuCommand {
     /// Shortcut key that triggers the command (e.g. `"c"`, `"b"`).
     pub key: String,
     /// Human-readable description of what the command does.
     pub label: String,
 }
 
-impl TransientCommand {
-    /// Create a new transient command entry.
+impl ActionMenuCommand {
+    /// Create a new action menu command entry.
     pub fn new(key: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             key: key.into(),
@@ -451,7 +451,7 @@ impl TransientCommand {
     }
 }
 
-/// The visual presentation of a switch parameter in a transient window.
+/// The visual presentation of a switch parameter in an action menu.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum SwitchKind {
     /// Standard square checkbox (`[✓]` / `[ ]`).
@@ -461,9 +461,9 @@ pub enum SwitchKind {
     Radio,
 }
 
-/// A switch parameter in a transient popup window with a toggleable checkbox or radio bullet.
+/// A switch parameter in an action menu with a toggleable checkbox or radio bullet.
 #[derive(Clone, Debug, PartialEq)]
-pub struct TransientSwitch {
+pub struct ActionMenuSwitch {
     /// Whether the switch is currently checked.
     pub checked: bool,
     /// CLI argument or flag associated with the switch (e.g. `"--all"`).
@@ -476,8 +476,8 @@ pub struct TransientSwitch {
     pub label: String,
 }
 
-impl TransientSwitch {
-    /// Create a new transient switch entry (defaulting to square checkbox).
+impl ActionMenuSwitch {
+    /// Create a new action menu switch entry (defaulting to square checkbox).
     pub fn new(
         key: impl Into<String>,
         label: impl Into<String>,
@@ -510,13 +510,13 @@ impl TransientSwitch {
     }
 }
 
-/// A transient popup window containing action commands and parameter switches.
+/// An action menu containing action commands and parameter switches.
 #[derive(Clone, Debug, PartialEq)]
-pub struct TransientView {
+pub struct ActionMenuView {
     /// Bounding rectangle `(x, y, width, height)` of the active pane/editor to anchor within.
     pub anchor_rect: Option<(f32, f32, f32, f32)>,
-    /// Action commands in this transient popup.
-    pub commands: Vec<TransientCommand>,
+    /// Action commands in this action menu.
+    pub commands: Vec<ActionMenuCommand>,
     /// Drag offset `(dx, dy)` from default placement.
     pub offset: Option<(f32, f32)>,
     /// The least size `(w, h)` the card keeps: the size it was drawn at while
@@ -526,17 +526,17 @@ pub struct TransientView {
     /// Index of the selected switch or command row.
     pub selected: usize,
     /// Parameter switches with checkboxes.
-    pub switches: Vec<TransientSwitch>,
+    pub switches: Vec<ActionMenuSwitch>,
     /// Window title shown in the header.
     pub title: String,
 }
 
-impl TransientView {
-    /// Create a new transient popup view.
+impl ActionMenuView {
+    /// Create a new action menu view.
     pub fn new(
         title: impl Into<String>,
-        commands: Vec<TransientCommand>,
-        switches: Vec<TransientSwitch>,
+        commands: Vec<ActionMenuCommand>,
+        switches: Vec<ActionMenuSwitch>,
     ) -> Self {
         Self {
             anchor_rect: None,
@@ -561,13 +561,13 @@ impl TransientView {
         self
     }
 
-    /// Set the selected item index of this transient view.
+    /// Set the selected item index of this action menu view.
     pub fn with_selected(mut self, selected: usize) -> Self {
         self.selected = selected;
         self
     }
 
-    /// Set the drag offset of this transient view.
+    /// Set the drag offset of this action menu view.
     pub fn with_offset(mut self, offset: Option<(f32, f32)>) -> Self {
         self.offset = offset;
         self

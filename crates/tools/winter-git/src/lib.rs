@@ -5,7 +5,7 @@
 //!   the command lines, reading git's output, and watching the tree, in the
 //!   `winter_vcs` crate.
 //! - `notice`: what the view tells the user, typed until the window takes it.
-//! - [`popup`]: the transient menus a key opens.
+//! - [`popup`]: the action menus a key opens.
 //! - `requests`: what each request in flight was asked for, by the id its
 //!   reply carries.
 //! - [`rows`]: painting the view, and what each row stands for.
@@ -380,7 +380,7 @@ struct MenuState {
     /// The push menu while it is open or a push it started is being
     /// answered: where the branch pushes, and the switches turned on.
     push: Option<push::PushMenu>,
-    /// Index of the selected switch or command in the open transient popup.
+    /// Index of the selected switch or command in the open action menu.
     selected: usize,
     /// The popup navigation stack.
     stack: Vec<PopupState>,
@@ -1251,18 +1251,18 @@ impl GitEditor {
         self.view_tab && self.view.as_ref() == Some(request)
     }
 
-    /// Items (commands and switches) for the transient popup window.
-    pub fn transient_items(
+    /// Items (commands and switches) for the action menu.
+    pub fn action_menu_items(
         &self,
         popup: Popup,
     ) -> (
-        Vec<winter_model::view::TransientCommand>,
-        Vec<winter_model::view::TransientSwitch>,
+        Vec<winter_model::view::ActionMenuCommand>,
+        Vec<winter_model::view::ActionMenuSwitch>,
     ) {
         if popup == Popup::PushOptions
             && let Some(menu) = &self.menus.push
         {
-            let commands = vec![winter_model::view::TransientCommand::new(
+            let commands = vec![winter_model::view::ActionMenuCommand::new(
                 "RET",
                 "back to Pushing",
             )];
@@ -1274,7 +1274,7 @@ impl GitEditor {
                         'f' | 'F' | 'i' => winter_model::view::SwitchKind::Radio,
                         _ => winter_model::view::SwitchKind::Checkbox,
                     };
-                    winter_model::view::TransientSwitch::new(
+                    winter_model::view::ActionMenuSwitch::new(
                         key.to_string(),
                         *label,
                         *flag,
@@ -1300,13 +1300,13 @@ impl GitEditor {
         };
 
         let commands = match self.menus.switch_next {
-            true => vec![winter_model::view::TransientCommand::new(
+            true => vec![winter_model::view::ActionMenuCommand::new(
                 "RET",
                 format!("back to {}", popup.title()),
             )],
             false => choices
                 .into_iter()
-                .map(|(key, label)| winter_model::view::TransientCommand::new(key, label))
+                .map(|(key, label)| winter_model::view::ActionMenuCommand::new(key, label))
                 .collect(),
         };
 
@@ -1319,7 +1319,7 @@ impl GitEditor {
                     true => winter_model::view::SwitchKind::Radio,
                     false => winter_model::view::SwitchKind::Checkbox,
                 };
-                winter_model::view::TransientSwitch::new(
+                winter_model::view::ActionMenuSwitch::new(
                     format!("-{}", switch.key),
                     switch.label,
                     switch.flag,
@@ -1586,9 +1586,9 @@ impl Page for GitEditor {
         })
     }
 
-    fn transient(&self) -> Option<winter_model::view::TransientView> {
+    fn action_menu(&self) -> Option<winter_model::view::ActionMenuView> {
         let popup = self.menus.popup?;
-        let (commands, switches) = self.transient_items(popup);
+        let (commands, switches) = self.action_menu_items(popup);
         let total = switches.len() + commands.len();
         let selected = if total == 0 {
             0
@@ -1596,12 +1596,12 @@ impl Page for GitEditor {
             self.menus.selected.min(total - 1)
         };
         Some(
-            winter_model::view::TransientView::new(popup.title(), commands, switches)
+            winter_model::view::ActionMenuView::new(popup.title(), commands, switches)
                 .with_selected(selected),
         )
     }
 
-    fn select_transient_row(&mut self, row: usize) {
+    fn select_action_menu_row(&mut self, row: usize) {
         if self.menus.popup.is_some() {
             self.menus.selected = row;
         }

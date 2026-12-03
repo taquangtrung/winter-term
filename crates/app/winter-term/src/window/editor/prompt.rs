@@ -67,7 +67,7 @@ pub(in crate::window) struct ActivePrompt {
     pub(in crate::window) query_buttons: Option<ButtonGroup<String>>,
     /// What has been typed, edited with the same keys as any other text.
     pub(in crate::window) field: Field,
-    /// The card of the transient whose choice asked, which the dialog opens
+    /// The card of the action menu whose choice asked, which the dialog opens
     /// on; `None` for one asked otherwise.
     pub(in crate::window) origin: Option<(f32, f32, f32, f32)>,
     /// How far the arrow keys have walked back through earlier answers.
@@ -80,7 +80,7 @@ pub(in crate::window) struct ActivePrompt {
 /// The editor question the palette is standing in for while it shows a list of
 /// that editor's own choices.
 pub(in crate::window) struct ActivePick {
-    /// The card of the transient whose choice asked for the list, which the
+    /// The card of the action menu whose choice asked for the list, which the
     /// list is drawn on in place of `placement`; `None` for one asked otherwise.
     pub(in crate::window) origin: Option<(f32, f32, f32, f32)>,
     /// Where the list is shown: centred, or floating at the asking
@@ -92,12 +92,12 @@ pub(in crate::window) struct ActivePick {
     pub(in crate::window) tag: &'static str,
 }
 
-/// Where a transient was drawn when a key closed it, held until its editor
+/// Where an action menu was drawn when a key closed it, held until its editor
 /// next asks for a list or is handed another key.
-pub(in crate::window) struct TransientCard {
+pub(in crate::window) struct ActionMenuCard {
     /// The card, as `(x, y, w, h)` in surface pixels.
     pub(in crate::window) rect: (f32, f32, f32, f32),
-    /// The editor whose transient it was.
+    /// The editor whose action menu it was.
     pub(in crate::window) tab: TabId,
 }
 

@@ -53,10 +53,10 @@ use super::mode::Mode;
 // Data Structures
 // ========================================================================
 
-/// What a key does in a transient window, the same in every one, as
-/// magit's transients have it: past these, a key is the window's own letter.
+/// What a key does in an action menu, the same in every one, as
+/// Magit's menus have it: past these, a key is the window's own letter.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum TransientKey {
+pub enum ActionMenuKey {
     /// Run, or toggle, the item selected: `RET` or `SPC`.
     Choose,
     /// Close the window: `ESC` or `C-g`.
@@ -362,20 +362,20 @@ pub enum Action {
 // ========================================================================
 
 // ========================================================================
-// Transient windows
+// Action menus
 // ========================================================================
 
-/// What `key` does in a transient window, if it is one of the keys every
-/// transient answers the same; `None` for one of the window's own.
-pub fn transient_key(key: &Key) -> Option<TransientKey> {
+/// What `key` does in an action menu, if it is one of the keys every
+/// action menu answers the same; `None` for one of the window's own.
+pub fn action_menu_key(key: &Key) -> Option<ActionMenuKey> {
     match key.chord() {
-        (Mods::NONE, KeyCode::Enter | KeyCode::Space) => Some(TransientKey::Choose),
+        (Mods::NONE, KeyCode::Enter | KeyCode::Space) => Some(ActionMenuKey::Choose),
         (Mods::NONE, KeyCode::Escape) | (Mods::CTRL, KeyCode::Char('g')) => {
-            Some(TransientKey::Close)
+            Some(ActionMenuKey::Close)
         }
-        (Mods::NONE, KeyCode::Down) | (Mods::CTRL, KeyCode::Char('n')) => Some(TransientKey::Next),
+        (Mods::NONE, KeyCode::Down) | (Mods::CTRL, KeyCode::Char('n')) => Some(ActionMenuKey::Next),
         (Mods::NONE, KeyCode::Up) | (Mods::CTRL, KeyCode::Char('p')) => {
-            Some(TransientKey::Previous)
+            Some(ActionMenuKey::Previous)
         }
         _ => None,
     }

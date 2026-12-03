@@ -110,7 +110,7 @@ pub(in crate::window) struct ConfirmPrompt {
 pub(in crate::window) enum Asker {
     /// An editor, which hears the answer in `on_confirm`.
     Editor {
-        /// The card of the transient whose choice asked it, which it opens
+        /// The card of the action menu whose choice asked it, which it opens
         /// on, as `(x, y, w, h)` in surface pixels.
         card: Option<(f32, f32, f32, f32)>,
         /// The editor's tab.

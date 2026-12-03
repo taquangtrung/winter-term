@@ -111,7 +111,7 @@ fn placement(placement: PickerPlacement) -> widgets::PickerPlacement {
     match placement {
         PickerPlacement::EditorBottom(pane) => widgets::PickerPlacement::DockedBottom(rect(pane)),
         PickerPlacement::Pane(pane) => widgets::PickerPlacement::CenteredIn(rect(pane)),
-        PickerPlacement::Transient(card) => widgets::PickerPlacement::Filling(rect(card)),
+        PickerPlacement::ActionMenu(card) => widgets::PickerPlacement::Filling(rect(card)),
         PickerPlacement::WindowCenter => widgets::PickerPlacement::Window,
     }
 }

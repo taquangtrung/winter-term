@@ -245,7 +245,7 @@ fn test_switch_letter_closes_parameter_window_and_returns_to_parent() {
 }
 
 #[test]
-fn test_transient_parameter_mode_enter_and_escape_return_to_parent() {
+fn test_action_menu_parameter_mode_enter_and_escape_return_to_parent() {
     let mut editor = loaded_editor();
     editor.on_key(&press_char('c'));
     editor.on_key(&press_char('-'));

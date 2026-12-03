@@ -291,7 +291,7 @@ impl App {
         self.draw_pane_popups(frame);
         self.draw_floating_terminal(frame);
         self.draw_key_hint(frame);
-        self.draw_transient(frame);
+        self.draw_action_menu(frame);
         self.draw_cards(frame);
         self.draw_picker(frame);
         self.draw_gallery(frame);
@@ -367,7 +367,7 @@ impl App {
                     && (!moved && self.offer_to_title_bar(input, &mut ecx)
                         || self.point_at_dialog(input, &mut ecx)
                         || self.point_at_picker(input, &mut ecx)
-                        || self.point_at_transient(input, &mut ecx)
+                        || self.point_at_action_menu(input, &mut ecx)
                         || self.point_at_key_hint(input, &mut ecx)
                         || self.point_at_cards(input, &mut ecx)
                         || self.offer_to_floating_terminal(input, &mut ecx)

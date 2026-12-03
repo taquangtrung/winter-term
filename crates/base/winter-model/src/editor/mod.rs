@@ -608,16 +608,16 @@ pub trait Page: AsAny {
         None
     }
 
-    /// A transient popup window being shown: action commands and parameter switches.
-    /// Drawn on a content-fitted transient window rather than a full-size HUD.
-    fn transient(&self) -> Option<crate::view::TransientView> {
+    /// An action menu being shown: action commands and parameter switches.
+    /// Drawn on a content-fitted action menu rather than a full-size HUD.
+    fn action_menu(&self) -> Option<crate::view::ActionMenuView> {
         None
     }
 
-    /// Select row `row` of the transient being shown, counting its switches
+    /// Select row `row` of the action menu being shown, counting its switches
     /// then its commands, as the pointer moving over it does: the row `RET`
-    /// then runs. Editors with no transient never implement it.
-    fn select_transient_row(&mut self, _row: usize) {}
+    /// then runs. Editors with no action menu never implement it.
+    fn select_action_menu_row(&mut self, _row: usize) {}
 
     /// Every key the editor answers in the state it is in, read from the same
     /// key tables its dispatch looks keys up in, for the host's help list.

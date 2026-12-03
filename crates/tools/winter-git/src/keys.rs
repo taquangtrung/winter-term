@@ -895,8 +895,8 @@ impl GitEditor {
         }
     }
 
-    /// Helper to toggle a switch item in a transient popup window.
-    fn toggle_switch_item(&mut self, popup: Popup, sw: &winter_model::view::TransientSwitch) {
+    /// Helper to toggle a switch item in an action menu.
+    fn toggle_switch_item(&mut self, popup: Popup, sw: &winter_model::view::ActionMenuSwitch) {
         if popup == Popup::PushOptions {
             if let Some(ch) = sw.key.chars().next()
                 && let Some(menu) = self.menus.push.as_mut()
@@ -908,11 +908,11 @@ impl GitEditor {
         }
     }
 
-    /// Route a key while a transient popup window is open: arrow keys and
+    /// Route a key while an action menu is open: arrow keys and
     /// `C-n`/`C-p` navigate the items, `RET`/`Space` activates or toggles the
     /// selected item, and direct keys/hotkeys operate as usual.
     fn dispatch_popup_key(&mut self, popup: Popup, key: &Key) -> EditorOutcome {
-        let (commands, switches) = self.transient_items(popup);
+        let (commands, switches) = self.action_menu_items(popup);
         let total = switches.len() + commands.len();
         let chord = key.chord();
 

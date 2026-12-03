@@ -29,6 +29,7 @@ Winter uses one set of words from the UI to the code to the docs. Use them in ev
 | Workspace | A project the window switches to and back from. |
 | Picker | A list on the picker framework (the command palette, the file picker), fed by **sources**, made of **rows** (never "candidates"), each with **actions**. One opening of a picker is a **picker session**. |
 | Key hint | The dialog listing the keys that may follow a key half-typed (a prefix, a sequence's first keys) or an editor's menu, over the window. Never "which-key", the Emacs package's name. |
+| Action menu | The card a tool's key opens on purpose, over its pane: the actions to choose from, each with a key, and the switches that change what they do (Git's commit menu, Dir's `a`). It stays until an action is chosen or `Esc`. Never a key hint, which shows by itself after a pause, and never "transient", Magit's name. |
 | Gallery | A popup of tiles to choose from, over the window, as `Sessions: Gallery` shows the agents and terminals. Never a picker: it has no sources, and the app filters its tiles. |
 | Tile | One item of a gallery or a tile grid: an icon, a title, a few lines under it, a badge, and a spinner while it works. Never a row, which is a picker's. |
 | Tool | A feature with its own guide page, such as Dir, Git, or Compile. Never a kind of tab. |

@@ -77,7 +77,7 @@ use winter_model::notify::Notifier;
 use winter_model::picture::Content;
 
 use self::editor::cursor::EditorCursor;
-use self::editor::prompt::TransientCard;
+use self::editor::prompt::ActionMenuCard;
 use self::frame::blink::Blinking;
 use self::frame::canvas::Fit;
 use self::frame::canvas::Textures;
@@ -330,7 +330,7 @@ pub(in crate::window) struct InputState {
     /// Keyboard macro recording and replay state.
     pub(in crate::window) macro_state: macro_record::MacroState,
     pub(in crate::window) modifiers: Mods,
-    /// Transient pointer input: hover, drags, and click timing (see
+    /// Action menu pointer input: hover, drags, and click timing (see
     /// [`PointerState`]).
     pub(in crate::window) pointer: PointerState,
     /// The wheel's rows still to reach an editor, a frame at a time, and
@@ -438,12 +438,12 @@ pub(in crate::window) struct WindowParts {
     /// A tab dragged off its strip, while one is.
     pub(in crate::window) tab_drag: Option<strip::view::TabDragging>,
     /// The key menu misty draws, while one is up.
-    pub(in crate::window) transient: Option<misty::widgets::Transient>,
+    pub(in crate::window) action_menu: Option<misty::widgets::ActionMenu>,
     /// The title of the key menu up, to tell a new menu from the same one.
-    pub(in crate::window) transient_title: Option<String>,
+    pub(in crate::window) action_menu_title: Option<String>,
     /// The key menu as the last frame worked it out, for misty to draw and
     /// take the pointer by.
-    pub(in crate::window) drawn_transient: Option<crate::render::TransientView>,
+    pub(in crate::window) drawn_action_menu: Option<crate::render::ActionMenuView>,
     /// The window-centered key-hint dialog.
     pub(in crate::window) key_hint: frame::key_hint::KeyHintDialog,
     /// The key-hint popup as the last frame worked it out, for misty to
@@ -467,9 +467,9 @@ pub(in crate::window) struct WindowParts {
     pub(in crate::window) place: status::PlaceCache,
     /// Each terminal's branch as its header last read it off the disk.
     pub(in crate::window) header_branches: terminal::header::HeaderBranches,
-    /// The transient a key just closed, whose card the list its choice asks
+    /// The action menu a key just closed, whose card the list its choice asks
     /// for is drawn on.
-    pub(in crate::window) transient_card: Option<TransientCard>,
+    pub(in crate::window) action_menu_card: Option<ActionMenuCard>,
     /// The part of the status bar's right side under the pointer, drawn on a
     /// hover background.
     pub(in crate::window) status_hover: Option<crate::render::StatusHover>,

@@ -27,7 +27,7 @@ pub(in crate::window) struct ScrollbarDrag {
     pub(in crate::window) grab_offset: f32,
 }
 
-/// Transient pointer input: where the pointer is, what it is dragging, and
+/// Action menu pointer input: where the pointer is, what it is dragging, and
 /// the timing state that turns clicks into double- and triple-clicks.
 #[derive(Debug)]
 pub(in crate::window) struct PointerState {

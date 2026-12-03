@@ -40,9 +40,9 @@ impl App {
     }
 
     /// Ask `asked` for tab `tab`'s editor, which hears the answer; it opens
-    /// on the card of the transient whose choice asked it, if one did.
+    /// on the card of the action menu whose choice asked it, if one did.
     pub(in crate::window) fn confirm_for_editor(&mut self, tab: TabId, asked: Confirmation) {
-        let card = self.take_transient_card(tab);
+        let card = self.take_action_menu_card(tab);
         self.confirm(asked, Asker::Editor { card, tab });
     }
 

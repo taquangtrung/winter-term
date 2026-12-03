@@ -3,7 +3,7 @@
 use super::*;
 use misty::Confirmation;
 
-use crate::window::editor::prompt::TransientCard;
+use crate::window::editor::prompt::ActionMenuCard;
 use crate::window::input::overlay::Asker;
 
 #[test]
@@ -700,11 +700,11 @@ fn test_a_list_answers_the_editor_the_way_a_prompt_does() {
 }
 
 #[test]
-fn test_a_list_a_transient_asked_for_is_drawn_on_its_card() {
+fn test_a_list_an_action_menu_asked_for_is_drawn_on_its_card() {
     let (mut app, pane, _heard) = app_asking();
     app.parts.overlay = None;
     let card = (260.0, 180.0, 480.0, 360.0);
-    app.parts.transient_card = Some(TransientCard {
+    app.parts.action_menu_card = Some(ActionMenuCard {
         rect: card,
         tab: pane,
     });
@@ -714,17 +714,17 @@ fn test_a_list_a_transient_asked_for_is_drawn_on_its_card() {
         Some(card)
     );
     assert!(
-        app.parts.transient_card.is_none(),
+        app.parts.action_menu_card.is_none(),
         "the card is spent on the one list"
     );
 }
 
 #[test]
-fn test_a_question_a_transient_asked_opens_on_its_card() {
+fn test_a_question_an_action_menu_asked_opens_on_its_card() {
     let (mut app, pane, _heard) = app_asking();
     app.parts.overlay = None;
     let card = (260.0, 180.0, 480.0, 360.0);
-    app.parts.transient_card = Some(TransientCard {
+    app.parts.action_menu_card = Some(ActionMenuCard {
         rect: card,
         tab: pane,
     });
@@ -739,17 +739,17 @@ fn test_a_question_a_transient_asked_opens_on_its_card() {
     );
     assert_eq!(app.input_view().and_then(|view| view.card), Some(card));
     assert!(
-        app.parts.transient_card.is_none(),
+        app.parts.action_menu_card.is_none(),
         "spent, so a list asked after the answer opens where lists open"
     );
 }
 
 #[test]
-fn test_another_editors_transient_card_is_not_taken() {
+fn test_another_editors_action_menu_card_is_not_taken() {
     let (mut app, pane, _heard) = app_asking();
     app.parts.overlay = None;
     let other = app.alloc_tab_id();
-    app.parts.transient_card = Some(TransientCard {
+    app.parts.action_menu_card = Some(ActionMenuCard {
         rect: (260.0, 180.0, 480.0, 360.0),
         tab: other,
     });

@@ -1,4 +1,4 @@
-//! Transient menus: a key opens one, a second key picks from it. The menu
+//! Action menus: a key opens one, a second key picks from it. The menu
 //! itself knows only what it offers; what each choice does belongs to the view.
 
 // ========================================================================
@@ -64,12 +64,12 @@ pub enum Popup {
     Yank,
 }
 
-/// An entry in the transient popup navigation stack.
+/// An entry in the action menu navigation stack.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PopupState {
-    /// The main transient menu for a popup.
+    /// The main action menu for a popup.
     Menu(Popup),
-    /// The parameter switches transient window for a popup.
+    /// The parameter switches action menu for a popup.
     Switches(Popup),
 }
 
@@ -87,7 +87,7 @@ impl PopupState {
     }
 }
 
-/// A switch a menu's command goes with, as magit's transients have them:
+/// A switch a menu's command goes with, as Magit's menus have them:
 /// `-` and then `key` turn it on or off while the menu stays up.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Switch {

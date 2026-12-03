@@ -1,7 +1,7 @@
 //! The dialog, a misty [`Dialog`]: a question with the field it is answered
 //! in and its OK and Cancel, an error, or a confirmation, as misty's
 //! [`Dialog::confirm`] asks one.
-//! It opens on the card of the transient or editor that asked, else centred
+//! It opens on the card of the action menu or editor that asked, else centred
 //! on the window. misty draws it, lights the button under the pointer, and
 //! hands back the button clicked; the window answers it as the button's key
 //! would, so a click and a key take the same path.
@@ -276,7 +276,7 @@ fn single_letter(shortcut: &str) -> Option<char> {
     }
 }
 
-/// Where the dialog centres: on the transient or editor card that asked,
+/// Where the dialog centres: on the action menu or editor card that asked,
 /// else the whole window.
 fn area_of(view: &InputView, frame: &Frame) -> Rect {
     card_of(view, frame.cell_metrics()).unwrap_or_else(|| frame.bounds())
@@ -327,7 +327,7 @@ fn scale(metrics: misty::CellMetrics) -> f32 {
     metrics.height / REFERENCE_CELL_HEIGHT
 }
 
-/// The card `view` opens on: the transient card that asked, else the editor
+/// The card `view` opens on: the action menu card that asked, else the editor
 /// card in the asking editor's pane; `None` for the window's own questions.
 fn card_of(view: &InputView, metrics: misty::CellMetrics) -> Option<Rect> {
     if let Some((x, y, width, height)) = view.card {

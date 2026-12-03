@@ -175,13 +175,13 @@ impl App {
                     .and_then(|view: &KeyHintView| view.items.get(index))
                     .map(|(key, _)| key.clone());
                 if let Some(key) = key {
-                    self.click_key_hint(&key);
+                    self.press_clicked_key(&key);
                 }
                 self.dirty = true;
                 true
             }
             KeyHintResponse::Closed => {
-                self.dismiss_key_hint_popup();
+                self.escape_clicked_outside();
                 self.dirty = true;
                 true
             }

@@ -9,8 +9,8 @@ use winter_model::editor::{
     CompareRequest, DiffText, EditorMenuItem, EditorOutcome, JobRequest, menu_groups, present,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, TableMatch};
-use winter_model::input::{Key, TransientKey, transient_key};
-use winter_model::view::{TransientCommand, TransientView};
+use winter_model::input::{ActionMenuKey, Key, action_menu_key};
+use winter_model::view::{ActionMenuCommand, ActionMenuView};
 use winter_model::vim::nav::{VimKey, VimNav};
 
 use super::archive::is_browseable_archive;
@@ -764,51 +764,51 @@ impl DirEditor {
         EditorOutcome::Consumed
     }
 
-    /// The open actions menu, as a transient window: each action offered,
+    /// The open actions menu, an action menu: each action offered,
     /// on the key it is bound to now, the one selected marked.
-    pub(super) fn actions_transient(&self) -> Option<TransientView> {
+    pub(super) fn actions_action_menu(&self) -> Option<ActionMenuView> {
         if !self.actions_menu {
             return None;
         }
         // Each key as the table writes it (`D`, not `S-d`), the user's own
         // where they rebound it.
         let listed = ACTION_KEYS.listed();
-        let commands: Vec<TransientCommand> = self
+        let commands: Vec<ActionMenuCommand> = self
             .offered_actions()
             .iter()
             .filter_map(|binding| {
                 let entry = listed.iter().find(|entry| entry.id == binding.id)?;
-                Some(TransientCommand::new(
+                Some(ActionMenuCommand::new(
                     entry.keys.first()?.clone(),
                     binding.label,
                 ))
             })
             .collect();
         let selected = self.actions_selected.min(commands.len().saturating_sub(1));
-        Some(TransientView::new(ACTION_KEYS.title, commands, Vec::new()).with_selected(selected))
+        Some(ActionMenuView::new(ACTION_KEYS.title, commands, Vec::new()).with_selected(selected))
     }
 
     /// A key while the actions menu is open: a letter offered runs its
     /// action; the arrows (or `C-n` and `C-p`) move the selection and `RET`
-    /// runs it, as in every transient; `Esc` closes the menu; any other key
+    /// runs it, as in every action menu; `Esc` closes the menu; any other key
     /// says so and leaves it open, so a mistyped letter costs nothing.
     pub(super) fn actions_key(&mut self, key: &Key) -> EditorOutcome {
         let offered = self.offered_actions();
-        let chosen = match transient_key(key) {
-            Some(TransientKey::Close) => {
+        let chosen = match action_menu_key(key) {
+            Some(ActionMenuKey::Close) => {
                 self.actions_menu = false;
                 return EditorOutcome::Consumed;
             }
-            Some(TransientKey::Next) => {
+            Some(ActionMenuKey::Next) => {
                 self.actions_selected =
                     (self.actions_selected + 1).min(offered.len().saturating_sub(1));
                 return EditorOutcome::Consumed;
             }
-            Some(TransientKey::Previous) => {
+            Some(ActionMenuKey::Previous) => {
                 self.actions_selected = self.actions_selected.saturating_sub(1);
                 return EditorOutcome::Consumed;
             }
-            Some(TransientKey::Choose) => offered
+            Some(ActionMenuKey::Choose) => offered
                 .get(self.actions_selected)
                 .map(|binding| binding.action),
             None => table::find(&ACTION_KEYS, key)

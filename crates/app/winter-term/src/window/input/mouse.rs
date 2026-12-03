@@ -1015,8 +1015,9 @@ impl App {
         }
     }
 
-    /// Click an item in the open key-hint HUD or git transient popup.
-    pub(in crate::window) fn click_key_hint(&mut self, key_str: &str) {
+    /// Press `key_str` as a click on its row asks, in the key hint or an
+    /// action menu: the row's key, typed into the focused editor.
+    pub(in crate::window) fn press_clicked_key(&mut self, key_str: &str) {
         let focused = self.layout().focused();
         if let Some(switch_ch) = key_str.strip_prefix('-').and_then(|s| s.chars().next()) {
             let key_dash = Key::plain(KeyCode::Char('-'));
@@ -1032,18 +1033,19 @@ impl App {
         }
     }
 
-    /// Dismiss an open key-hint HUD or git transient popup when clicking outside.
-    pub(in crate::window) fn dismiss_key_hint_popup(&mut self) {
+    /// Put away the key hint or an action menu clicked outside of, as
+    /// `Esc` does.
+    pub(in crate::window) fn escape_clicked_outside(&mut self) {
         let focused = self.layout().focused();
         let key_esc = Key::plain(KeyCode::Escape);
-        // A transient is closed level by level and no further: one more
+        // An action menu is closed level by level and no further: one more
         // `Esc` would reach the editor beneath it. A key-hint card's
         // sequence is the editor's own, and one `Esc` ends it.
-        let had_transient = self.transient_popup(focused).is_some();
-        while self.transient_popup(focused).is_some() {
+        let had_action_menu = self.action_menu_popup(focused).is_some();
+        while self.action_menu_popup(focused).is_some() {
             self.offer_key_to_editor(focused, &key_esc);
         }
-        if !had_transient {
+        if !had_action_menu {
             self.offer_key_to_editor(focused, &key_esc);
         }
         self.input.keys.prefix = winter_model::input::PendingPrefix::None;
@@ -1125,7 +1127,7 @@ mod tests {
     }
 
     #[test]
-    fn test_click_key_hint_toggles_git_switch_and_dismisses() {
+    fn test_a_clicked_action_menu_row_toggles_its_git_switch_and_a_click_outside_dismisses() {
         let mut app = App::new();
         let editor =
             winter_git::GitEditor::new(std::path::PathBuf::from("/repo"), git_editor_command());
@@ -1140,12 +1142,12 @@ mod tests {
                 .iter()
                 .any(|(k, v)| k == "-a" && v.starts_with("[ ] "))
         );
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert_eq!(tr.title, "Commit");
         assert!(tr.switches.iter().any(|s| s.key == "-a" && !s.checked));
 
         // Click -a to toggle it on
-        app.click_key_hint("-a");
+        app.press_clicked_key("-a");
         let slot = app.open_tabs.page(&tab).unwrap();
         let hint = slot.page.hint().unwrap();
         assert!(
@@ -1153,17 +1155,17 @@ mod tests {
                 .iter()
                 .any(|(k, v)| k == "-a" && v.starts_with("[x] "))
         );
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert!(tr.switches.iter().any(|s| s.key == "-a" && s.checked));
 
         // Dismiss popup
-        app.dismiss_key_hint_popup();
+        app.escape_clicked_outside();
         let slot = app.open_tabs.page(&tab).unwrap();
         assert!(slot.page.hint().is_none());
     }
 
     #[test]
-    fn test_git_rebase_popup_transient_view_opens_and_dismisses() {
+    fn test_git_rebase_popup_action_menu_view_opens_and_dismisses() {
         let mut app = App::new();
         let editor =
             winter_git::GitEditor::new(std::path::PathBuf::from("/repo"), git_editor_command());
@@ -1171,7 +1173,7 @@ mod tests {
         // Press 'r' to open Rebase menu
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Char('r')));
 
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert_eq!(tr.title, "Rebase");
         assert_eq!(tr.commands.len(), 6);
         let kinds: Vec<_> = tr
@@ -1191,8 +1193,8 @@ mod tests {
         );
 
         // Dismiss rebase popup
-        app.dismiss_key_hint_popup();
-        assert!(app.transient_popup(tab).is_none());
+        app.escape_clicked_outside();
+        assert!(app.action_menu_popup(tab).is_none());
     }
 
     #[test]
@@ -1204,26 +1206,26 @@ mod tests {
         // Press 'm' to open Merge menu
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Char('m')));
 
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert_eq!(tr.title, "Merge");
         assert_eq!(tr.switches[0].kind, crate::render::SwitchKind::Radio);
         assert_eq!(tr.switches[1].kind, crate::render::SwitchKind::Radio);
 
         // Click -f (--ff-only)
-        app.click_key_hint("-f");
-        let tr = app.transient_popup(tab).unwrap();
+        app.press_clicked_key("-f");
+        let tr = app.action_menu_popup(tab).unwrap();
         assert!(tr.switches.iter().any(|s| s.key == "-f" && s.checked));
         assert!(tr.switches.iter().any(|s| s.key == "-n" && !s.checked));
 
         // Click -n (--no-ff): mutual exclusion deselects -f
-        app.click_key_hint("-n");
-        let tr = app.transient_popup(tab).unwrap();
+        app.press_clicked_key("-n");
+        let tr = app.action_menu_popup(tab).unwrap();
         assert!(tr.switches.iter().any(|s| s.key == "-f" && !s.checked));
         assert!(tr.switches.iter().any(|s| s.key == "-n" && s.checked));
     }
 
     #[test]
-    fn test_transient_keyboard_selection_and_arrows_and_ctrl_pn() {
+    fn test_action_menu_keyboard_selection_and_arrows_and_ctrl_pn() {
         let mut app = App::new();
         let editor =
             winter_git::GitEditor::new(std::path::PathBuf::from("/repo"), git_editor_command());
@@ -1231,14 +1233,14 @@ mod tests {
         // Press 'm' to open Merge menu
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Char('m')));
 
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert_eq!(tr.selected, 0);
         let total = tr.switches.len() + tr.commands.len();
         assert!(total > 2);
 
         // ArrowDown moves selection to 1
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Down));
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert_eq!(tr.selected, 1);
 
         // Ctrl-n moves selection to 2
@@ -1252,12 +1254,12 @@ mod tests {
                 sup: false,
             },
         );
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert_eq!(tr.selected, 2);
 
         // ArrowUp moves selection back to 1
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Up));
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert_eq!(tr.selected, 1);
 
         // Ctrl-p moves selection back to 0
@@ -1271,24 +1273,24 @@ mod tests {
                 sup: false,
             },
         );
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert_eq!(tr.selected, 0);
 
         // ArrowUp at 0 saturates at 0
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Up));
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert_eq!(tr.selected, 0);
 
         // ArrowDown past end clamps at total - 1
         for _ in 0..10 {
             app.offer_key_to_editor(tab, &Key::plain(KeyCode::Down));
         }
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert_eq!(tr.selected, total - 1);
     }
 
     #[test]
-    fn test_transient_keyboard_activation_toggle_switch_and_dismiss() {
+    fn test_action_menu_keyboard_activation_toggle_switch_and_dismiss() {
         let mut app = App::new();
         let editor =
             winter_git::GitEditor::new(std::path::PathBuf::from("/repo"), git_editor_command());
@@ -1296,27 +1298,27 @@ mod tests {
         // Press 'm' to open Merge menu
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Char('m')));
 
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert_eq!(tr.selected, 0);
         assert!(!tr.switches[0].checked);
 
         // Space toggles switch at index 0 (-f)
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Space));
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert!(tr.switches[0].checked);
 
         // Enter toggles switch at index 0 off
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Enter));
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert!(!tr.switches[0].checked);
 
-        // Escape dismisses transient popup
+        // Escape dismisses action menu
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Escape));
-        assert!(app.transient_popup(tab).is_none());
+        assert!(app.action_menu_popup(tab).is_none());
     }
 
     #[test]
-    fn test_transient_parameter_input_returns_to_parent_window() {
+    fn test_action_menu_parameter_input_returns_to_parent_window() {
         let mut app = App::new();
         let editor =
             winter_git::GitEditor::new(std::path::PathBuf::from("/repo"), git_editor_command());
@@ -1324,31 +1326,31 @@ mod tests {
         // Press 'c' to open Commit menu
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Char('c')));
 
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert_eq!(tr.title, "Commit");
         assert!(!tr.commands.is_empty());
 
         // Press '-' to enter parameter mode
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Char('-')));
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         // In parameter mode, RET back command is shown
         assert_eq!(tr.commands[0].key, "RET");
 
         // Press 'a' to toggle -a (Stage all)
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Char('a')));
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert!(tr.switches.iter().any(|sw| sw.key == "-a" && sw.checked));
-        // After pressing letter, returns to parent transient window!
+        // After pressing letter, returns to parent action menu!
         assert!(tr.commands.iter().any(|cmd| cmd.key == "c"));
 
         // Press '-' again to toggle -s (Signoff)
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Char('-')));
-        let tr = app.transient_popup(tab).unwrap();
+        let tr = app.action_menu_popup(tab).unwrap();
         assert_eq!(tr.commands[0].key, "RET");
 
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Char('s')));
-        let tr = app.transient_popup(tab).unwrap();
-        // Back in parent transient window with normal commands
+        let tr = app.action_menu_popup(tab).unwrap();
+        // Back in parent action menu with normal commands
         assert!(tr.commands.iter().any(|cmd| cmd.key == "c"));
         // Both switches remain checked!
         assert!(tr.switches.iter().any(|sw| sw.key == "-a" && sw.checked));

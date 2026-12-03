@@ -21,10 +21,10 @@ pub use tabbar::{ControlsSide, MenuStyle, Region};
 pub use theme::Themes;
 pub(crate) use theme::mix;
 pub use winter_model::view::{
-    ButtonView, ColumnAlign, CompletionRow, CompletionView, DropListRow, DropListView, FindView,
-    InfoView, InputView, KeyHintView, NoticeKind, PanelView, PickerItem, PickerPlacement,
-    PickerView, SwitchKind, TokenInspectView, ToolbarColumn, ToolbarItem, ToolbarTone, ToolbarView,
-    TransientView,
+    ActionMenuView, ButtonView, ColumnAlign, CompletionRow, CompletionView, DropListRow,
+    DropListView, FindView, InfoView, InputView, KeyHintView, NoticeKind, PanelView, PickerItem,
+    PickerPlacement, PickerView, SwitchKind, TokenInspectView, ToolbarColumn, ToolbarItem,
+    ToolbarTone, ToolbarView,
 };
 pub use winter_theme::{
     ColorOverrides, DIM_FACTOR, KdlColors, PAGE_DETAIL_MIX, PAGE_DIM_MIX, Rgb as ThemeRgb,

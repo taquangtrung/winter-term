@@ -1231,11 +1231,11 @@ impl App {
                 .find(|paint| paint.tab == pick.tab)
                 .and_then(|paint| paint.caret_cell);
         }
-        // A list a transient's choice asked for is drawn where the transient
+        // A list an action menu's choice asked for is drawn where the action menu
         // was, at its size.
         let origin = self.parts.editor_pick().and_then(|pick| pick.origin);
         if let (Some(view), Some(rect)) = (palette_view.as_mut(), origin) {
-            view.placement = PickerPlacement::Transient(rect);
+            view.placement = PickerPlacement::ActionMenu(rect);
         } else if let (Some(view), Some(picker)) = (palette_view.as_mut(), self.parts.picker()) {
             let at_bottom = picker.preview_kind() == misty::picker::PreviewKind::Live
                 || self.parts.editor_pick().is_some_and(|pick| {
@@ -1254,7 +1254,7 @@ impl App {
             };
         }
         // An editor's question opens on the editor card in its pane too,
-        // where no transient card was left for it.
+        // where no action menu card was left for it.
         if let (Some(view), Some(prompt)) = (input_view.as_mut(), self.parts.editor_prompt()) {
             view.pane = pane_rect_of(&bounds, prompt.tab);
         }
@@ -1291,8 +1291,8 @@ impl App {
         let focused_pane = pane_rect_of(&bounds, focused);
         // Misty draws the key menu over the frame, centred in the focused
         // pane, holding where it was dragged and the size it grew to.
-        self.parts.drawn_transient = self
-            .transient_popup(focused)
+        self.parts.drawn_action_menu = self
+            .action_menu_popup(focused)
             .map(|tr| tr.with_anchor_rect(focused_pane));
         // Misty draws the key-hint dialog centered over the whole window.
         self.parts.drawn_key_hint = self.key_hint_popup(focused);
@@ -1535,14 +1535,14 @@ impl App {
         })
     }
 
-    /// A transient popup window (action commands with parameters / switches).
-    pub(in crate::window) fn transient_popup(
+    /// An action menu (action commands with parameters / switches).
+    pub(in crate::window) fn action_menu_popup(
         &self,
         focused: TabId,
-    ) -> Option<crate::render::TransientView> {
+    ) -> Option<crate::render::ActionMenuView> {
         self.open_tabs
             .page(&focused)
-            .and_then(|slot| slot.page.transient())
+            .and_then(|slot| slot.page.action_menu())
     }
 
     /// The key-hint popup for the focused tab.
@@ -1554,7 +1554,7 @@ impl App {
     /// a prefix's keys once it has waited that delay too, else a terminal
     /// prefix that has stalled.
     fn key_hint_popup(&self, focused: TabId) -> Option<KeyHintView> {
-        if self.transient_popup(focused).is_some() {
+        if self.action_menu_popup(focused).is_some() {
             return None;
         }
         let sequence_view = self

@@ -33,7 +33,7 @@ impl GitEditor {
     }
 
     /// Pop the current popup state from the menu stack.
-    /// If the stack becomes empty, the transient popup is dismissed.
+    /// If the stack becomes empty, the action menu is dismissed.
     pub(super) fn pop_popup(&mut self) -> EditorOutcome {
         self.menus.stack.pop();
         self.menus.selected = 0;

@@ -2634,7 +2634,7 @@ fn test_the_caret_in_an_edited_name_is_the_windows_and_takes_the_modes_shape() {
 
 /// The keys the open actions menu lists.
 fn offered_keys(editor: &DirEditor) -> Vec<String> {
-    let menu = editor.transient().expect("the menu is open");
+    let menu = editor.action_menu().expect("the menu is open");
     menu.commands
         .into_iter()
         .map(|command| command.key)
@@ -2646,11 +2646,11 @@ fn test_the_actions_menu_offers_what_applies_and_runs_the_letter_pressed() {
     let tree = TempTree::new("actions-menu");
     tree.touch("notes.txt");
     let mut editor = DirEditor::new(tree.0.clone());
-    assert_eq!(editor.transient(), None);
+    assert_eq!(editor.action_menu(), None);
     editor.on_key(&press(KeyCode::Char('a')));
     let menu = editor
-        .transient()
-        .expect("the menu shows at once, as a transient window");
+        .action_menu()
+        .expect("the menu shows at once, as an action menu");
     assert_eq!(menu.title, "Dir: Actions");
     let keys = offered_keys(&editor);
     for key in ["o", "e", "h", "r", "c", "m", "d", "D", "p", "z"] {
@@ -2663,14 +2663,14 @@ fn test_the_actions_menu_offers_what_applies_and_runs_the_letter_pressed() {
     );
     // A key the menu does not offer leaves it open, and says so.
     editor.on_key(&press(KeyCode::Char('q')));
-    assert!(editor.transient().is_some());
+    assert!(editor.action_menu().is_some());
     assert_eq!(editor.notice.take(), Some(DirNotice::NoSuchAction));
     // A letter offered runs its action and closes the menu.
     assert!(matches!(
         editor.on_key(&press(KeyCode::Char('r'))),
         EditorOutcome::Prompt(_)
     ));
-    assert_eq!(editor.transient(), None);
+    assert_eq!(editor.action_menu(), None);
 }
 
 #[test]
@@ -2686,7 +2686,7 @@ fn test_turning_down_a_question_the_actions_menu_asked_goes_back_to_it() {
         answer: None,
         tag: request.tag,
     });
-    assert!(editor.transient().is_some(), "the actions menu is back");
+    assert!(editor.action_menu().is_some(), "the actions menu is back");
 }
 
 #[test]
@@ -2699,7 +2699,7 @@ fn test_escape_closes_the_actions_menu_doing_nothing() {
         editor.on_key(&press(KeyCode::Escape)),
         EditorOutcome::Consumed
     );
-    assert_eq!(editor.transient(), None);
+    assert_eq!(editor.action_menu(), None);
     assert!(std::path::Path::new(&tree.0).join("notes.txt").exists());
 }
 
@@ -2889,10 +2889,10 @@ fn test_the_actions_menu_is_walked_with_the_arrows_and_enter_runs_the_one_select
     tree.touch("notes.txt");
     let mut editor = DirEditor::new(tree.0.clone());
     editor.on_key(&press(KeyCode::Char('a')));
-    assert_eq!(editor.transient().expect("open").selected, 0);
+    assert_eq!(editor.action_menu().expect("open").selected, 0);
     editor.on_key(&press(KeyCode::Up));
     assert_eq!(
-        editor.transient().expect("open").selected,
+        editor.action_menu().expect("open").selected,
         0,
         "held at the first"
     );
@@ -2900,7 +2900,7 @@ fn test_the_actions_menu_is_walked_with_the_arrows_and_enter_runs_the_one_select
     for _ in 0..3 {
         editor.on_key(&press(KeyCode::Down));
     }
-    let menu = editor.transient().expect("open");
+    let menu = editor.action_menu().expect("open");
     assert_eq!(menu.commands[menu.selected].key, "r");
     assert!(
         matches!(
@@ -2909,7 +2909,7 @@ fn test_the_actions_menu_is_walked_with_the_arrows_and_enter_runs_the_one_select
         ),
         "the rename asks for a name"
     );
-    assert_eq!(editor.transient(), None);
+    assert_eq!(editor.action_menu(), None);
 }
 
 #[test]

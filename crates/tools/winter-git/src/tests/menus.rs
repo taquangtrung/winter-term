@@ -124,14 +124,14 @@ fn test_turning_down_a_menu_s_question_goes_back_to_the_menu() {
         panic!("expected a prompt");
     };
     assert!(
-        editor.transient().is_none(),
+        editor.action_menu().is_none(),
         "the menu gave way to the question"
     );
     editor.on_prompt(PromptReply {
         answer: None,
         tag: request.tag,
     });
-    let menu = editor.transient().expect("the menu is back");
+    let menu = editor.action_menu().expect("the menu is back");
     assert_eq!(menu.title, Popup::Branch.title());
 }
 
@@ -150,7 +150,7 @@ fn test_turning_down_a_list_a_menu_asked_for_goes_back_to_the_menu() {
         answer: None,
         tag: request.tag,
     });
-    assert!(editor.transient().is_some(), "the Branch menu is back");
+    assert!(editor.action_menu().is_some(), "the Branch menu is back");
 }
 
 #[test]
@@ -166,7 +166,7 @@ fn test_a_question_asked_after_another_key_is_not_the_menu_s() {
         answer: None,
         tag: request.tag,
     });
-    assert!(editor.transient().is_none());
+    assert!(editor.action_menu().is_none());
 }
 
 #[test]

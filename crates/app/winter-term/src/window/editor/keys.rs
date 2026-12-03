@@ -19,7 +19,7 @@ use crate::window::picker::sources::{BrowserSource, Chooser, Choosing, Entry, Li
 use crate::window::runtime::jobs::STOP_TASKS_KEY;
 
 use super::EditorKind;
-use super::prompt::{ActivePick, ActivePrompt, TransientCard};
+use super::prompt::{ActionMenuCard, ActivePick, ActivePrompt};
 use crate::window::editor::notice::{FileFailure, HostNotice};
 use crate::window::terminal::notice::TerminalNotice;
 use winter_text::TextEditor;
@@ -75,19 +75,19 @@ impl App {
             })
             .collect();
         // A card held for a list is the last key's: this key asks anew.
-        self.parts.transient_card = None;
-        let card = self.transient_card_rect();
+        self.parts.action_menu_card = None;
+        let card = self.action_menu_card_rect();
         let Some(slot) = self.open_tabs.page_mut(&tab_id) else {
             return false;
         };
         slot.page.set_neighbors(neighbors);
         slot.view.keyed = true;
-        let had_transient = slot.page.transient().is_some();
+        let had_action_menu = slot.page.action_menu().is_some();
         let outcome = slot.page.on_key(&key.canonical());
-        // A key that closes a transient leaves its card for the list the
+        // A key that closes an action menu leaves its card for the list the
         // choice asks for, which may come back only once a job has run.
-        if had_transient && slot.page.transient().is_none() {
-            self.parts.transient_card = card.map(|rect| TransientCard { rect, tab: tab_id });
+        if had_action_menu && slot.page.action_menu().is_none() {
+            self.parts.action_menu_card = card.map(|rect| ActionMenuCard { rect, tab: tab_id });
         }
         let Some(slot) = self.open_tabs.page_mut(&tab_id) else {
             return false;
@@ -101,14 +101,14 @@ impl App {
         self.act_on_editor_outcome(tab_id, outcome)
     }
 
-    /// The card of the transient `tab_id`'s last key closed, for the list or
+    /// The card of the action menu `tab_id`'s last key closed, for the list or
     /// question that key asked for: spent on the first that comes.
-    pub(in crate::window) fn take_transient_card(
+    pub(in crate::window) fn take_action_menu_card(
         &mut self,
         tab_id: TabId,
     ) -> Option<(f32, f32, f32, f32)> {
         self.parts
-            .transient_card
+            .action_menu_card
             .take()
             .filter(|card| card.tab == tab_id)
             .map(|card| card.rect)
@@ -466,9 +466,9 @@ impl App {
                     self.term.search.match_index = 0;
                     self.term.search.match_total = 0;
                 }
-                // A question a transient's choice asked opens on its card.
+                // A question an action menu's choice asked opens on its card.
                 let mut prompt = ActivePrompt::new(tab_id, request);
-                prompt.origin = self.take_transient_card(tab_id);
+                prompt.origin = self.take_action_menu_card(tab_id);
                 self.open_overlay(Overlay::EditorPrompt(Box::new(prompt)));
                 true
             }
@@ -487,7 +487,7 @@ impl App {
                     listing.push(Entry::new(row, WindowOutcome::AnswerEditor(item)));
                 }
                 let pick = ActivePick {
-                    origin: self.take_transient_card(tab_id),
+                    origin: self.take_action_menu_card(tab_id),
                     placement: request.placement,
                     tab: tab_id,
                     tag: request.tag,
@@ -506,7 +506,7 @@ impl App {
                     title: request.title,
                 };
                 let pick = ActivePick {
-                    origin: self.take_transient_card(tab_id),
+                    origin: self.take_action_menu_card(tab_id),
                     placement: PickPlacement::Centered,
                     tab: tab_id,
                     tag: request.tag,

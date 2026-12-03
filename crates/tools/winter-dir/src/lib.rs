@@ -1377,11 +1377,11 @@ impl Page for DirEditor {
         self.dispatch_key(key)
     }
 
-    fn transient(&self) -> Option<winter_model::view::TransientView> {
-        self.actions_transient()
+    fn action_menu(&self) -> Option<winter_model::view::ActionMenuView> {
+        self.actions_action_menu()
     }
 
-    fn select_transient_row(&mut self, row: usize) {
+    fn select_action_menu_row(&mut self, row: usize) {
         if self.actions_menu {
             self.actions_selected = row;
         }
