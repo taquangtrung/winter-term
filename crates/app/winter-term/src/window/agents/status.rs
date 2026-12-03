@@ -193,6 +193,21 @@ impl App {
         task_of(self.tabs.program_title(tab)?)
     }
 
+    /// How the agent in `tab` stands, the one answer every view shows: as
+    /// its hook or title last said, waiting on its shells while it waits
+    /// with shells left running in the background (as the spinners last
+    /// found them); `None` for a tab running no agent, or a stopped one.
+    pub(in crate::window) fn tab_standing(&self, tab: TabId) -> Option<Standing> {
+        match self.tabs.agents.of(tab)? {
+            AgentState::Working => Some(Standing::Working),
+            AgentState::Waiting if self.busy.background.contains_key(&tab) => {
+                Some(Standing::Shells)
+            }
+            AgentState::Waiting => Some(Standing::Waiting),
+            AgentState::Stopped => None,
+        }
+    }
+
     /// Terminals running an agent started by hand, with how each stands.
     /// Managed agents have their own rows, and stopped agents leave plain
     /// shells behind for the Terminals section.
@@ -209,14 +224,11 @@ impl App {
                         .is_some_and(|session| record::branch_of_session(session).is_some())
                 })
             })
-            .filter_map(|(tab, state)| {
-                let standing = match state {
-                    AgentState::Stopped => return None,
-                    AgentState::Waiting => Standing::Waiting,
-                    AgentState::Working => Standing::Working,
-                };
+            .filter_map(|(tab, _)| {
+                let standing = self.tab_standing(*tab)?;
                 let facts = self.open_tabs.terminal(tab)?.title_facts();
-                let background = Background::of(standing, facts.shells);
+                let shells = self.busy.background.get(tab).cloned().unwrap_or_default();
+                let background = Background::of(standing, shells);
                 let kind = self
                     .agent_kind_in(&facts.programs)
                     .map(|kind| kind.name.clone());

@@ -50,7 +50,6 @@ use super::picker::sources::listing::ListingAction;
 use super::picker::sources::{Entry, IconRow, Listing};
 use super::picker::{AgentRequest, WindowOutcome};
 use crate::config::AgentKind;
-use crate::control::AgentState;
 use misty::picker::ActionId;
 
 // ========================================================================
@@ -371,20 +370,19 @@ impl App {
         });
     }
 
-    /// How `agent` stands, as the Agents view shows it: as its tab last
-    /// said, else as its session is.
+    /// How `agent` stands, as every view shows it: as its tab stands (see
+    /// [`App::tab_standing`]), else as its session is.
     pub(in crate::window) fn agent_standing(&self, agent: &Agent) -> Standing {
         let session = agent.session();
-        let state = self
+        let standing = self
             .open_tabs
             .terminals()
             .filter(|(_, terminal)| terminal.mux_session() == Some(session.as_str()))
-            .find_map(|(tab, _)| self.tabs.agents.of(*tab));
-        match (state, agent.running) {
-            (Some(AgentState::Working), _) => Standing::Working,
-            (Some(AgentState::Waiting), _) => Standing::Waiting,
-            (_, true) => Standing::Running,
-            (_, false) => Standing::Stopped,
+            .find_map(|(tab, _)| self.tab_standing(*tab));
+        match (standing, agent.running) {
+            (Some(standing), _) => standing,
+            (None, true) => Standing::Running,
+            (None, false) => Standing::Stopped,
         }
     }
 
@@ -619,14 +617,16 @@ fn place_columns(folder: Option<&Path>, task: Option<String>) -> [String; 3] {
 
 /// Where an agent standing at `standing` is listed, `unread` when it
 /// waits and its tab has not been seen since: the ones that need the user
-/// first, then those at work, then the rest.
+/// first, then those waiting on their shells, then those at work, then the
+/// rest.
 fn standing_rank(standing: Standing, unread: bool) -> u8 {
     match standing {
-        Standing::Waiting if unread => 0,
+        standing if standing.waits() && unread => 0,
         Standing::Waiting => 1,
-        Standing::Working => 2,
-        Standing::Running => 3,
-        Standing::Stopped => 4,
+        Standing::Shells => 2,
+        Standing::Working => 3,
+        Standing::Running => 4,
+        Standing::Stopped => 5,
     }
 }
 
@@ -760,6 +760,7 @@ mod tests {
         let ranks = [
             standing_rank(Standing::Waiting, true),
             standing_rank(Standing::Waiting, false),
+            standing_rank(Standing::Shells, false),
             standing_rank(Standing::Working, false),
             standing_rank(Standing::Running, false),
             standing_rank(Standing::Stopped, false),

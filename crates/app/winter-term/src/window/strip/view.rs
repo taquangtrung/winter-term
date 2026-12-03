@@ -12,18 +12,16 @@ use misty::widgets::{
     DropZone, TabBadge, TabClose, TabDrag, TabId as MistyTab, TabStrip, TabStripHit,
     TabStripResponse, TabStyle, TabWidth, draw_drop_target,
 };
-use misty::{
-    AccessAction, EventCx, FocusId, Frame, Input, Point, Rect, SolidFill, ThemeToken, Widget,
-};
+use misty::{AccessAction, EventCx, FocusId, Frame, Input, Point, Rect, SolidFill, Widget};
 
 use winter_model::layout::{FocusDir, Panel, Region, TabId};
 
 use super::busy::background_note;
 use super::sidebar::{SidebarBar, SidebarResponse};
 use super::{StripHit, TabDrop};
-use crate::control::AgentState;
 use crate::window::App;
 use crate::window::appearance::ui_theme;
+use crate::window::panels::views::sessions::Standing;
 
 // ========================================================================
 // Constants
@@ -624,15 +622,14 @@ impl App {
         // An agent at work spins; one waiting for you out of sight carries
         // the accent dot until you see it, and one waiting with shells left
         // running in the background their badge.
-        let agent = self.tabs.agents.of(tab);
+        let standing = self.tab_standing(tab);
         StripTab {
             attention: self.tabs.agents.unseen(tab) || self.tab_waiting_for_password(tab),
-            badge: self
-                .busy
-                .background
-                .get(&tab)
-                .map(|shells| shells_badge(shells)),
-            busy: self.busy.spinning.contains(&tab) || agent == Some(AgentState::Working),
+            badge: match (standing, self.busy.background.get(&tab)) {
+                (Some(Standing::Shells), Some(shells)) => shells_badge(Standing::Shells, shells),
+                _ => None,
+            },
+            busy: self.busy.spinning.contains(&tab) || standing == Some(Standing::Working),
             icon: crate::icons::name_for(&self.tab_icon_kind(tab)),
             modified: self.open_tabs.page(&tab).is_some_and(|slot| {
                 slot.page
@@ -703,12 +700,13 @@ impl App {
 // Functions
 // ========================================================================
 
-/// The badge of `shells` a waiting agent left running in the background:
-/// a spinner in the muted color, apart from a working agent's busy one,
-/// counting them.
-fn shells_badge(shells: &[String]) -> TabBadge {
+/// The badge of `shells` an agent standing at `standing` left running in the
+/// background: a spinner in its color (see [`Standing::spinner`]), counting
+/// them; `None` for a standing that turns none.
+fn shells_badge(standing: Standing, shells: &[String]) -> Option<TabBadge> {
     let count = u32::try_from(shells.len()).unwrap_or(u32::MAX);
-    TabBadge::spinner(ThemeToken::Muted, background_note(shells)).with_count(count)
+    let color = standing.spinner()?;
+    Some(TabBadge::spinner(color, background_note(shells)).with_count(count))
 }
 
 /// What screen readers know strip `index` by.
@@ -750,6 +748,7 @@ mod tests {
     use winter_model::layout::Edge;
 
     use super::*;
+    use crate::control::AgentState;
 
     /// The Winter tabs on the first strip, in order, and the one shown.
     fn first_strip(app: &App) -> (Vec<TabId>, Option<TabId>) {
@@ -820,10 +819,12 @@ mod tests {
         app.take_hook_state(tab, AgentState::Waiting);
         let shells = vec!["npm run dev".to_string(), "cargo watch".to_string()];
         app.busy.background.insert(tab, shells);
+        assert_eq!(app.tab_standing(tab), Some(Standing::Shells));
         let waiting = app.strip_tab(tab, 0, Region::Main);
         assert!(waiting.badge.is_some());
         assert!(!waiting.busy);
         app.busy.background.clear();
+        assert_eq!(app.tab_standing(tab), Some(Standing::Waiting));
         assert!(app.strip_tab(tab, 0, Region::Main).badge.is_none());
     }
 

@@ -281,11 +281,16 @@ pub(in crate::window) struct Detected {
     pub(in crate::window) unread: bool,
 }
 
-/// How an agent stands, as the view shows it.
+/// How an agent stands, as every view shows it: the tab strip, this view,
+/// the Sessions gallery, the agent list, and the status bar, each asking
+/// [`App::tab_standing`](crate::window::App::tab_standing) and showing it as
+/// [`Standing::spinner`] and [`Standing::meaning`] say.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::window) enum Standing {
     /// Its session is live; its tab says no more.
     Running,
+    /// It waits for you, with shells it left running in the background.
+    Shells,
     /// Its session is gone.
     Stopped,
     /// It waits for you.
@@ -339,6 +344,7 @@ impl Standing {
     pub(in crate::window) fn label(self) -> &'static str {
         match self {
             Standing::Running => RUNNING,
+            Standing::Shells => SHELLS,
             Standing::Stopped => STOPPED,
             Standing::Waiting => WAITING,
             Standing::Working => WORKING,
@@ -349,10 +355,26 @@ impl Standing {
     pub(in crate::window) fn meaning(self) -> &'static str {
         match self {
             Standing::Running => "Running",
+            Standing::Shells => "Waiting, shells running in the background",
             Standing::Stopped => "Stopped: Enter opens it again",
             Standing::Waiting => "Waiting for you",
             Standing::Working => "Working on a request",
         }
+    }
+
+    /// The color its spinner turns in, while one turns: the busy color for
+    /// an agent at work, the muted one for one waiting on its shells.
+    pub(in crate::window) fn spinner(self) -> Option<ThemeToken> {
+        match self {
+            Standing::Working => Some(ThemeToken::Busy),
+            Standing::Shells => Some(ThemeToken::Muted),
+            Standing::Running | Standing::Stopped | Standing::Waiting => None,
+        }
+    }
+
+    /// Whether it waits for you, shells running or not.
+    pub(in crate::window) fn waits(self) -> bool {
+        matches!(self, Standing::Shells | Standing::Waiting)
     }
 }
 
@@ -366,7 +388,9 @@ impl Background {
     pub(in crate::window) fn of(standing: Standing, commands: Vec<String>) -> Self {
         let commands = match standing {
             Standing::Working => Vec::new(),
-            Standing::Running | Standing::Stopped | Standing::Waiting => commands,
+            Standing::Running | Standing::Shells | Standing::Stopped | Standing::Waiting => {
+                commands
+            }
         };
         let note = format!("{SHELLS_NOTE}: {}", commands.join(", "));
         let shells = match commands.len() {
@@ -1533,21 +1557,21 @@ fn fit_path(folder: &str, width: usize) -> String {
 /// Status mark for an agent: a waiting one's is the dot its tab wears
 /// until its tab is seen, and nothing after; `None` then.
 fn agent_mark(standing: Standing, unread: bool) -> Option<Mark> {
-    let (icon, color) = match standing {
-        // In the theme's busy color, so a card at work stands out from those
-        // at rest, as a busy tab does.
-        Standing::Working => (IconKind::Spinner, ThemeToken::Busy),
-        Standing::Waiting if unread => {
-            return Some(Mark {
-                color: ThemeToken::Accent,
-                icon: None,
-                meaning: format!("{}, not seen yet", standing.meaning()),
-                text: UNREAD_DOT.to_string(),
-            });
-        }
-        Standing::Waiting => return None,
-        Standing::Running => (IconKind::Symbol { name: RUNNING_ICON }, ThemeToken::Muted),
-        Standing::Stopped => (IconKind::Symbol { name: STOPPED_ICON }, ThemeToken::Muted),
+    if standing.waits() && unread {
+        return Some(Mark {
+            color: ThemeToken::Accent,
+            icon: None,
+            meaning: format!("{}, not seen yet", standing.meaning()),
+            text: UNREAD_DOT.to_string(),
+        });
+    }
+    // A spinner in the color its tab's turns in, so a card at work, or
+    // waiting on its shells, reads as its tab does.
+    let (icon, color) = match (standing.spinner(), standing) {
+        (Some(color), _) => (IconKind::Spinner, color),
+        (None, Standing::Running) => (IconKind::Symbol { name: RUNNING_ICON }, ThemeToken::Muted),
+        (None, Standing::Stopped) => (IconKind::Symbol { name: STOPPED_ICON }, ThemeToken::Muted),
+        (None, _) => return None,
     };
     Some(Mark {
         color,
@@ -1779,6 +1803,15 @@ mod tests {
             ["agent/open", "agent/stopped"],
             "one with no tab after"
         );
+    }
+
+    #[test]
+    fn test_a_card_waiting_on_its_shells_spins_as_its_tab_does_until_unseen() {
+        let shells = agent_mark(Standing::Shells, false).expect("a mark");
+        assert_eq!(shells.icon, Some(IconKind::Spinner));
+        assert_eq!(Some(shells.color), Standing::Shells.spinner());
+        let unseen = agent_mark(Standing::Shells, true).expect("a mark");
+        assert_eq!(unseen.color, ThemeToken::Accent, "the dot its tab wears");
     }
 
     #[test]

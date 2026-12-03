@@ -606,13 +606,13 @@ fn work_of(agent: &Agent) -> Option<Work> {
     })
 }
 
-/// The badge color of how an agent stands: the accent while it works, a
-/// warning while it waits for you.
+/// The badge color of how an agent stands: its spinner's color while one
+/// turns (see [`Standing::spinner`]), a warning while it waits for you.
 fn tone(standing: Standing) -> ThemeToken {
-    match standing {
-        Standing::Working => ThemeToken::Accent,
-        Standing::Waiting => ThemeToken::Warning,
-        Standing::Running | Standing::Stopped => ThemeToken::Muted,
+    match (standing.spinner(), standing) {
+        (Some(color), _) => color,
+        (None, Standing::Waiting) => ThemeToken::Warning,
+        (None, _) => ThemeToken::Muted,
     }
 }
 

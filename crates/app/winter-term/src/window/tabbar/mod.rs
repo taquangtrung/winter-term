@@ -21,6 +21,7 @@ use crate::window::editor::EditorKind;
 use crate::window::editor::buffers::shown_path;
 use crate::window::layout::bands::{HeaderButton, header_button};
 use crate::window::panels::ViewKind;
+use crate::window::panels::views::sessions::Standing;
 use crate::window::status::mode_label_and_name;
 use crate::window::strip::StripHit;
 use winter_model::editor::PATH_TRAIL;
@@ -459,7 +460,9 @@ impl App {
         if self.busy.spinning.contains(&tab) {
             said.push(RUNNING.to_string());
         }
-        if let Some(shells) = self.busy.background.get(&tab) {
+        if self.tab_standing(tab) == Some(Standing::Shells)
+            && let Some(shells) = self.busy.background.get(&tab)
+        {
             said.push(crate::window::strip::busy::background_note(shells));
         }
         if self.tabs.agents.unseen(tab) || self.tab_waiting_for_password(tab) {

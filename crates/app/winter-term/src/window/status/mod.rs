@@ -28,8 +28,8 @@ use winter_model::modal::EditMode;
 use winter_model::mode::Mode;
 use winter_terminal::session::Host;
 
-use crate::control::AgentState;
 use crate::window::App;
+use crate::window::panels::views::sessions::Standing;
 
 // ========================================================================
 // Constants
@@ -52,6 +52,7 @@ const PROJECT_ICON: &str = "symbols/project";
 const AGENTS_ICON: &str = "symbols/hubot";
 const UNKNOWN_AGENT: &str = "agent";
 const WORKING: &str = "working";
+const SHELLS: &str = "on shells";
 const WAITING: &str = "waiting";
 const AGENTS_CLICK_NOTE: &str = "Click to show them in Sidebar: Sessions";
 const COUNTS_SEPARATOR: &str = " \u{00b7} ";
@@ -117,11 +118,19 @@ struct SegmentSources<'a> {
 }
 
 /// How the agents in the window's terminals stand, for the agents segment:
-/// how many work and how many wait for you, and the same by kind.
+/// how many stand each way, and the same by kind.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub(in crate::window) struct AgentSummary {
-    /// Working and waiting, by the kind `settings.kdl` names.
-    by_kind: BTreeMap<String, (usize, usize)>,
+    /// The counts by the kind `settings.kdl` names.
+    by_kind: BTreeMap<String, Counts>,
+    /// The counts across every kind.
+    total: Counts,
+}
+
+/// How many agents work, wait on their shells, and wait for you.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct Counts {
+    shells: usize,
     waiting: usize,
     working: usize,
 }
@@ -383,30 +392,19 @@ impl App {
         }
     }
 
-    /// How the agents in the window's terminals stand: each working or
-    /// waiting, by the kind its programs say it is.
+    /// How the agents in the window's terminals stand (see
+    /// [`App::tab_standing`]), by the kind its programs say each is.
     pub(in crate::window) fn agent_summary(&self) -> AgentSummary {
         let mut summary = AgentSummary::default();
         for (tab, terminal) in self.open_tabs.terminals() {
-            let working = match self.tabs.agents.of(*tab) {
-                Some(AgentState::Working) => true,
-                Some(AgentState::Waiting) => false,
-                Some(AgentState::Stopped) | None => continue,
+            let Some(standing) = self.tab_standing(*tab) else {
+                continue;
             };
             let kind = self
                 .agent_kind_in(&terminal.title_facts().programs)
                 .map_or_else(|| UNKNOWN_AGENT.to_string(), |kind| kind.name.clone());
-            let counts = summary.by_kind.entry(kind).or_default();
-            match working {
-                true => {
-                    counts.0 += 1;
-                    summary.working += 1;
-                }
-                false => {
-                    counts.1 += 1;
-                    summary.waiting += 1;
-                }
-            }
+            summary.by_kind.entry(kind).or_default().add(standing);
+            summary.total.add(standing);
         }
         summary
     }
@@ -442,21 +440,19 @@ impl App {
 // ========================================================================
 
 impl AgentSummary {
-    /// How many work and how many wait, across every kind, a count of none
-    /// left out: `2 working · 1 waiting`.
+    /// How many stand each way, across every kind, a count of none left
+    /// out: `2 working · 1 waiting`.
     fn counts(&self) -> String {
-        said_counts(self.working, self.waiting, COUNTS_SEPARATOR)
+        self.total.said(COUNTS_SEPARATOR)
     }
 
-    /// Each kind of agent with how many of it work and how many wait, for
-    /// the tooltip, a count of none left out (`2 working, 1 waiting`). Empty
+    /// Each kind of agent with how many of it stand each way, for the
+    /// tooltip, a count of none left out (`2 working, 1 waiting`). Empty
     /// while no agent runs.
     fn kinds(&self) -> Vec<(&str, String)> {
         self.by_kind
             .iter()
-            .map(|(kind, (working, waiting))| {
-                (kind.as_str(), said_counts(*working, *waiting, ", "))
-            })
+            .map(|(kind, counts)| (kind.as_str(), counts.said(", ")))
             .collect()
     }
 
@@ -476,15 +472,40 @@ impl AgentSummary {
 // Functions
 // ========================================================================
 
-/// `working` and `waiting` in words, joined by `separator`, a count of none
-/// left out.
-fn said_counts(working: usize, waiting: usize, separator: &str) -> String {
-    [(working, WORKING), (waiting, WAITING)]
+// ========================================================================
+// Counts Implementations
+// ========================================================================
+
+impl Counts {
+    /// Count one more agent standing at `standing`; a running or stopped
+    /// one, which no tab reports, counts nowhere.
+    fn add(&mut self, standing: Standing) {
+        match standing {
+            Standing::Working => self.working += 1,
+            Standing::Shells => self.shells += 1,
+            Standing::Waiting => self.waiting += 1,
+            Standing::Running | Standing::Stopped => {}
+        }
+    }
+
+    /// Whether it counts none.
+    fn is_empty(&self) -> bool {
+        self.working + self.shells + self.waiting == 0
+    }
+
+    /// The counts in words, joined by `separator`, a count of none left out.
+    fn said(&self, separator: &str) -> String {
+        [
+            (self.working, WORKING),
+            (self.shells, SHELLS),
+            (self.waiting, WAITING),
+        ]
         .into_iter()
         .filter(|(count, _)| *count > 0)
         .map(|(count, words)| format!("{count} {words}"))
         .collect::<Vec<_>>()
         .join(separator)
+    }
 }
 
 /// The symbol and display name for `(mode, editor_mode)`.
@@ -622,7 +643,7 @@ fn editor_segments(sources: &SegmentSources) -> Vec<StatusSegment> {
 /// while no agent runs.
 fn agents_segment(sources: &SegmentSources) -> Vec<StatusSegment> {
     let summary = &sources.agents;
-    if summary.working + summary.waiting == 0 {
+    if summary.total.is_empty() {
         return Vec::new();
     }
     vec![with_icon(
@@ -790,11 +811,15 @@ mod tests {
     #[test]
     fn test_the_agents_segment_is_one_part_with_the_agents_icon_never_a_brand() {
         let segment = |working: usize, waiting: usize| {
+            let counts = Counts {
+                shells: 0,
+                waiting,
+                working,
+            };
             let sources = SegmentSources {
                 agents: AgentSummary {
-                    by_kind: BTreeMap::from([("claude".to_string(), (working, waiting))]),
-                    waiting,
-                    working,
+                    by_kind: BTreeMap::from([("claude".to_string(), counts)]),
+                    total: counts,
                 },
                 editor: None,
                 extension_icons: &HashMap::new(),
@@ -814,22 +839,42 @@ mod tests {
     }
 
     #[test]
+    fn test_the_agents_segment_counts_an_agent_waiting_on_its_shells_apart() {
+        let (mut app, tab) = crate::window::test_support::app_pane_and_id();
+        app.take_hook_state(tab, crate::control::AgentState::Waiting);
+        assert_eq!(app.agent_summary().counts(), "1 waiting");
+        app.busy
+            .background
+            .insert(tab, vec!["npm run dev".to_string()]);
+        assert_eq!(app.agent_summary().counts(), "1 on shells");
+    }
+
+    #[test]
     fn test_the_agents_segment_counts_each_kind_and_names_them_on_hover() {
         let mut summary = AgentSummary::default();
         assert!(summary.kinds().is_empty(), "no agent runs: no segment");
-        summary.by_kind.insert("claude".to_string(), (2, 1));
-        summary.by_kind.insert("codex".to_string(), (0, 1));
+        let counts = |working, shells, waiting| Counts {
+            shells,
+            waiting,
+            working,
+        };
+        summary
+            .by_kind
+            .insert("claude".to_string(), counts(2, 1, 1));
+        summary.by_kind.insert("codex".to_string(), counts(0, 0, 1));
         assert_eq!(
             summary.kinds(),
             [
-                ("claude", "2 working, 1 waiting".to_string()),
+                ("claude", "2 working, 1 on shells, 1 waiting".to_string()),
                 ("codex", "1 waiting".to_string())
             ],
             "a count of none left out"
         );
         assert_eq!(
             summary.tooltip(),
-            format!("claude: 2 working, 1 waiting\ncodex: 1 waiting\n{AGENTS_CLICK_NOTE}")
+            format!(
+                "claude: 2 working, 1 on shells, 1 waiting\ncodex: 1 waiting\n{AGENTS_CLICK_NOTE}"
+            )
         );
         assert_eq!(
             StatusSegmentKind::from_name("agents"),
