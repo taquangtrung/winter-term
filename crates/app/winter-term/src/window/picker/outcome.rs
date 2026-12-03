@@ -72,7 +72,7 @@ pub(in crate::window) enum WindowOutcome {
     /// Put a language server first for its languages and install it, by
     /// its name.
     InstallServer(String),
-    /// Go to a place Seek or the outline found, in the focused tab.
+    /// Go to a place Skim or the outline found, in the focused tab.
     Jump(usize),
     /// Kill the buffer a tab shows.
     KillBuffer(TabId),

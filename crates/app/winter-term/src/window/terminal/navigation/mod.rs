@@ -8,7 +8,7 @@
 //! - [`quick_select`]: one-key jumps to visible block boundaries.
 //! - [`open`]: opening what the cursor points at.
 //! - [`reading`]: sentence bands and rainbow parens.
-//! - [`seek`]: the scrollback's lines, for Seek.
+//! - [`skim`]: the scrollback's lines, for Skim.
 //! - [`export`]: the scrollback as text, ANSI, or HTML.
 //! - [`vim`]: word and line motion helpers over the grid.
 
@@ -20,7 +20,7 @@ pub(crate) mod operators;
 mod quick_select;
 pub(crate) mod reading;
 pub(crate) mod search;
-pub(crate) mod seek;
+pub(crate) mod skim;
 pub(crate) mod vim;
 
 use std::collections::HashMap;

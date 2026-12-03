@@ -341,8 +341,8 @@ pub enum Action {
     ToggleHistoryPalette,
     /// Show or hide the pane switcher.
     TogglePaneSwitcher,
-    /// Show or hide Seek over the pane.
-    ToggleSeek,
+    /// Show or hide Skim over the pane.
+    ToggleSkim,
     /// Jump to target in current buffer view (fuzzy completion dialog).
     Jump,
     /// Record, stop recording, or replay a keyboard macro.

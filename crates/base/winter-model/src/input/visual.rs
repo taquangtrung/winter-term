@@ -96,7 +96,7 @@ pub(super) fn resolve_visual(key: &Key, pending: &mut PendingPrefix, window: &Ke
             (Mods::NONE, KeyCode::Char('N')) => Action::SelectSearchMatch { forward: false },
             (Mods::NONE, KeyCode::Char('p')) => Action::JumpToPrompt,
             (Mods::NONE, KeyCode::Char('P')) => Action::JumpToPreviousPrompt,
-            (Mods::NONE, KeyCode::Char('s')) => Action::ToggleSeek,
+            (Mods::NONE, KeyCode::Char('s')) => Action::ToggleSkim,
             (Mods::NONE, KeyCode::Char('x')) => Action::OpenUnderCursor,
             _ => Action::Ignore,
         },

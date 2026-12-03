@@ -562,8 +562,8 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     action("font_decrease", "Font Size: Decrease"),
     action("font_increase", "Font Size: Increase"),
     action("font_reset", "Font Size: Reset"),
-    window("seek", "Seek: This Tab", |app, focused| {
-        app.open_seek(focused)
+    window("skim", "Skim: This Tab", |app, focused| {
+        app.open_skim(focused)
     }),
     window(
         "outline",

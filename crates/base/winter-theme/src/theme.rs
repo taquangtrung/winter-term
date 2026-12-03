@@ -138,7 +138,7 @@ pub struct Theme {
     /// Background of the row the Normal-mode cursor is on (Vim's `cursorline`).
     /// Only painted where a cell has no background color of its own.
     pub cursor_line_bg: Rgb,
-    /// Background of the target row during jump preview (e.g. Buffer Jump, Outline, Seek).
+    /// Background of the target row during jump preview (e.g. Buffer Jump, Outline, Skim).
     /// Only painted where a cell has no background color of its own.
     pub jump_target_bg: Rgb,
     /// Color of the line drawn between adjacent panes.

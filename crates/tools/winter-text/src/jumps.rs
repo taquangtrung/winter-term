@@ -1,4 +1,4 @@
-//! The lines a tab offers Seek to jump between, and their syntax colors:
+//! The lines a tab offers Skim to jump between, and their syntax colors:
 //! every line with text on it, by its number, colored as the editor colors
 //! it, the grammar walked from the top in the time a frame gives.
 

@@ -117,7 +117,7 @@ Marks and jumps belong to each tab. Registers are shared, so a yank in one tab p
 | `g<` `g>` | Move the tab left, right |
 | `gx` or `M-.` | Open what is under the cursor: a URL in the browser, a directory in Dir, a file at its `path:line` |
 | `gy` | Yank the block under the cursor |
-| `gs` | Seek over the pane (see [Pickers](pickers.md)) |
+| `gs` | Skim over the pane (see [Pickers](pickers.md)) |
 | `gn` `gN` | Select the next, previous match |
 | `gp` `gP` | Jump to this prompt, the previous one |
 
@@ -180,7 +180,7 @@ These work in every mode.
 | `C-M-r` | Reopen the last picker |
 | `C-M-m` | Notifications |
 | `C-M-'` | Scratch |
-| `C-j` | Seek this tab |
+| `C-j` | Skim this tab |
 | `C-S-o` | Outline of the file |
 | `C-M-o` | Go to a symbol the project defines |
 | `C-S-h` / `C-S-l` / `C-S-j` | Left sidebar, right sidebar, bottom panel (see [Panels](basics.md#panels)) |

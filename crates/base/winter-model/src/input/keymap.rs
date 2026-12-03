@@ -1887,7 +1887,7 @@ mod tests {
         );
         assert_eq!(a, Action::DeleteSearchMatch { forward: true });
 
-        // `gs` (Seek)
+        // `gs` (Skim)
         let mut pending = PendingPrefix::None;
         resolve_with(
             Mode::Normal,
@@ -1919,7 +1919,7 @@ mod tests {
             None,
             false,
         );
-        assert_eq!(a, Action::ToggleSeek);
+        assert_eq!(a, Action::ToggleSkim);
 
         // `gp` (Prompt jump)
         let mut pending = PendingPrefix::None;

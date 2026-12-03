@@ -1,4 +1,4 @@
-//! Seek over a terminal: the lines of the active pane's scrollback and grid.
+//! Skim over a terminal: the lines of the active pane's scrollback and grid.
 //!
 //! Extracts non-blank lines from the full scrollback and viewport into
 //! line-indexed palette entries, supporting real-time live preview navigation.
@@ -11,7 +11,7 @@ use winter_emulator::Grid;
 
 /// Extract all non-blank lines across `grid`'s full scrollback and viewport as
 /// `(abs_row, text)` pairs, with trailing whitespace trimmed per line.
-pub(in crate::window) fn extract_seek_lines(grid: &Grid) -> Vec<(usize, String)> {
+pub(in crate::window) fn extract_skim_lines(grid: &Grid) -> Vec<(usize, String)> {
     let total_rows = grid.scrollback_len() + grid.rows();
     let mut lines = Vec::new();
 
@@ -44,7 +44,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_extract_seek_lines_skips_blank_rows_and_trims_trailing_whitespace() {
+    fn test_extract_skim_lines_skips_blank_rows_and_trims_trailing_whitespace() {
         let mut grid = Grid::new(20, 3);
         grid.move_to(0, 0);
         for ch in "first line   ".chars() {
@@ -56,7 +56,7 @@ mod tests {
             grid.print(ch);
         }
 
-        let lines = extract_seek_lines(&grid);
+        let lines = extract_skim_lines(&grid);
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0], (0, "first line".to_string()));
         assert_eq!(lines[1], (2, "third line".to_string()));

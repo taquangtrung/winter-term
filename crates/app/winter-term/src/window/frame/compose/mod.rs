@@ -43,8 +43,8 @@ use crate::window::{App, Selection};
 // Constants
 // ========================================================================
 
-/// Seek's picker name: while it is open, its pane lights what it matches.
-const SEEK: &str = "seek";
+/// Skim's picker name: while it is open, its pane lights what it matches.
+const SKIM: &str = "skim";
 
 // ========================================================================
 // Frame composition helpers
@@ -412,7 +412,7 @@ struct PaneViewInput<'a> {
     /// Every open tab: the grid each editor last painted into, and each
     /// terminal with its mode.
     tabs: &'a OpenTabs,
-    /// The terminal tab actively previewing a jump or Seek, if any.
+    /// The terminal tab actively previewing a jump or Skim, if any.
     jumping_terminal: Option<TabId>,
     window_focused: bool,
 }
@@ -1022,11 +1022,11 @@ impl App {
     /// the live search otherwise, so an editor's matches stay lit after `Enter`
     /// exactly as a terminal's do. A search is of the focused tab alone: the
     /// other panes in view light nothing.
-    /// While Seek is open over tab `id`, what its query matches on screen:
+    /// While Skim is open over tab `id`, what its query matches on screen:
     /// every match, and the selected row's as the current one, as a `/`
-    /// search lights them. `None` while Seek is not open.
-    fn seek_highlight_cells(&self, id: TabId) -> Option<(Cells, Cells)> {
-        let picker = self.parts.picker().filter(|picker| picker.id() == SEEK)?;
+    /// search lights them. `None` while Skim is not open.
+    fn skim_highlight_cells(&self, id: TabId) -> Option<(Cells, Cells)> {
+        let picker = self.parts.picker().filter(|picker| picker.id() == SKIM)?;
         let query = misty::picker::Query::parse(picker.query());
         if query.is_empty() {
             return Some(Default::default());
@@ -1059,7 +1059,7 @@ impl App {
         if id != focused {
             return Default::default();
         }
-        if let Some(cells) = self.seek_highlight_cells(id) {
+        if let Some(cells) = self.skim_highlight_cells(id) {
             return cells;
         }
         let typed = self
@@ -1385,7 +1385,7 @@ impl App {
             gutters: &gutters,
             sticky_headers: &sticky,
             tabs: &self.open_tabs,
-            jumping_terminal: self.term.seek_origin.map(|(tab, _)| tab),
+            jumping_terminal: self.term.skim_origin.map(|(tab, _)| tab),
             window_focused: self.input.focus.window,
         });
         // Misty's quick pick draws the picker over the frame.
@@ -1473,7 +1473,7 @@ impl App {
         let mut view = session
             .as_ref()
             .map(|(_, shown)| session_view(shown, &self.pickers.panel, &look));
-        // Seek's and the outline's rows are drawn in their editor's syntax
+        // Skim's and the outline's rows are drawn in their editor's syntax
         // colors, the rows shown worked out as they show; ones not reached
         // in time come on the next frame.
         if let (Some(v), Some((id, shown)), Some(live)) =

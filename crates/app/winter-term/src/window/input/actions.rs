@@ -11,8 +11,8 @@ use crate::window::terminal::notice::TerminalNotice;
 use crate::window::terminal::prompt_edit::PromptDelete;
 use crate::window::{App, FONT_SIZE_STEP, SEARCH_DEBOUNCE_MILLIS};
 
-/// Seek's picker name: its chord closes it when it is open.
-const SEEK: &str = "seek";
+/// Skim's picker name: its chord closes it when it is open.
+const SKIM: &str = "skim";
 
 // ========================================================================
 // App: action handling
@@ -427,14 +427,14 @@ impl App {
                     self.run_command("go_to_pane", focused);
                 }
             }
-            // `gs` is Seek's too.
-            Action::Jump | Action::ToggleSeek => {
-                if self.is_picker_open(SEEK) {
+            // `gs` is Skim's too.
+            Action::Jump | Action::ToggleSkim => {
+                if self.is_picker_open(SKIM) {
                     self.dismiss_overlay();
                     return;
                 }
                 if self.close_open_palette() {
-                    self.open_seek(focused);
+                    self.open_skim(focused);
                 }
             }
             Action::CopyCwd => self.copy_pane_cwd(focused),

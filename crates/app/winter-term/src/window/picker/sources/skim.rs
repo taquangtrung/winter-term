@@ -1,9 +1,9 @@
-//! The live pickers, about the pane they sit at the bottom of: Seek
+//! The live pickers, about the pane they sit at the bottom of: Skim
 //! (`C-j`, or `gs` in a terminal), which searches the tab's text as it is
 //! typed and shows each match in place before going to it, and the outline
 //! (`C-S-o`), the file's headings and definitions.
 //!
-//! Seek lists a terminal's lines, an editor's own places (the text editor's
+//! Skim lists a terminal's lines, an editor's own places (the text editor's
 //! lines, Dir's entries), each row a line's number and its text, matched on
 //! the text. Going to a row is a jump, recorded so `C-o` comes back.
 
@@ -31,8 +31,8 @@ use crate::window::terminal::navigation;
 // Constants
 // ========================================================================
 
-/// Seek's picker, by its id.
-const SEEK_PICKER: &str = "seek";
+/// Skim's picker, by its id.
+const SKIM_PICKER: &str = "skim";
 
 /// The outline's picker, by its id.
 const OUTLINE_PICKER: &str = "outline";
@@ -55,17 +55,17 @@ const OUTLINE_NUMBER_WIDTH: usize = 5;
 /// editor's syntax colors.
 pub(in crate::window) struct LiveLines {
     /// How many characters of indent lead each row's text, by the row's
-    /// place: the outline's nesting, left uncolored. Empty for Seek's.
+    /// place: the outline's nesting, left uncolored. Empty for Skim's.
     indents: Vec<usize>,
-    /// The picker the rows are: Seek's lines, or the outline's entries.
+    /// The picker the rows are: Skim's lines, or the outline's entries.
     picker: &'static str,
     /// The target each row is, by the row's place in the listing.
     targets: Vec<usize>,
     tab: TabId,
 }
 
-/// Seek's listing, and the place each of its rows goes to.
-struct SeekListing {
+/// Skim's listing, and the place each of its rows goes to.
+struct SkimListing {
     listing: Listing,
     targets: Vec<usize>,
 }
@@ -81,20 +81,20 @@ struct OutlineListing {
 // ========================================================================
 
 impl App {
-    /// Open Seek over the tab `focused`: its lines or its places, the one
+    /// Open Skim over the tab `focused`: its lines or its places, the one
     /// the cursor is on selected.
-    pub(in crate::window) fn open_seek(&mut self, focused: TabId) {
+    pub(in crate::window) fn open_skim(&mut self, focused: TabId) {
         if let Some(slot) = self.open_tabs.page_mut(&focused) {
             let Some(targets) = slot.page.jump_targets() else {
                 return;
             };
-            let title = format!("Seek: {}", slot.page.title());
+            let title = format!("Skim: {}", slot.page.title());
             let cursor = slot.page.jump_cursor();
-            let listing = seek_listing(title, targets);
+            let listing = skim_listing(title, targets);
             let start = cursor.and_then(|cursor| nearest(&listing.targets, cursor));
             self.pickers.live = Some(LiveLines {
                 indents: Vec::new(),
-                picker: SEEK_PICKER,
+                picker: SKIM_PICKER,
                 targets: listing.targets.clone(),
                 tab: focused,
             });
@@ -109,14 +109,14 @@ impl App {
         let origin = self
             .nav_cursor(focused)
             .unwrap_or_else(|| (grid.to_absolute_row(grid.cursor().0), grid.cursor().1));
-        let lines = navigation::seek::extract_seek_lines(grid);
-        self.term.seek_origin = Some((focused, origin));
+        let lines = navigation::skim::extract_skim_lines(grid);
+        self.term.skim_origin = Some((focused, origin));
         self.open_tabs.set_mode(&focused, Mode::Normal);
         let targets = lines
             .into_iter()
             .map(|(row, line)| JumpTarget::new(row, format!("{:>5}  {line}", row + 1)))
             .collect();
-        let listing = seek_listing("Seek: Terminal".to_string(), targets);
+        let listing = skim_listing("Skim: Terminal".to_string(), targets);
         let start = nearest(&listing.targets, origin.0);
         self.open_live(listing.listing, start);
     }
@@ -157,16 +157,16 @@ impl App {
 // Functions
 // ========================================================================
 
-/// Seek over `targets`: a line's number as the label and its text as the
+/// Skim over `targets`: a line's number as the label and its text as the
 /// description, matched on the text; an entry of a listing (an icon says
 /// it is one) by its name.
-fn seek_listing(title: String, targets: Vec<JumpTarget>) -> SeekListing {
+fn skim_listing(title: String, targets: Vec<JumpTarget>) -> SkimListing {
     let listing_rows = targets.iter().any(|target| target.icon.is_some());
     let on = match listing_rows {
         true => MatchOn::LABEL,
         false => MatchOn::DESCRIPTION,
     };
-    let listing = Listing::new(SEEK_PICKER, title)
+    let listing = Listing::new(SKIM_PICKER, title)
         .placeholder("Text on the line")
         .takes_word_at_point()
         .match_on(on)
@@ -193,7 +193,7 @@ fn seek_listing(title: String, targets: Vec<JumpTarget>) -> SeekListing {
         let entry = Entry::new(row, WindowOutcome::Jump(target.target));
         listing.push(entry.with_preview(Preview::Target(target.target)));
     }
-    SeekListing {
+    SkimListing {
         listing,
         targets: places,
     }
@@ -312,18 +312,18 @@ mod tests {
     #[test]
     fn test_a_line_is_its_number_then_its_text_matched_on_the_text() {
         let targets = vec![JumpTarget::new(11, "   12  fn twelve() {}".to_string())];
-        let mut seek = seek_listing("Seek".to_string(), targets);
+        let mut skim = skim_listing("Skim".to_string(), targets);
         assert_eq!(
-            seek.listing.matching(),
+            skim.listing.matching(),
             Matching::Words(MatchOn::DESCRIPTION)
         );
-        let misty::picker::Feed::Fixed(rows) = seek.listing.feed("") else {
+        let misty::picker::Feed::Fixed(rows) = skim.listing.feed("") else {
             panic!("fixed rows");
         };
         assert_eq!(rows[0].label, "12");
         assert_eq!(rows[0].description, "fn twelve() {}");
         assert_eq!(
-            Source::row_font(&seek.listing),
+            Source::row_font(&skim.listing),
             Some(LabelFont::Cells),
             "code on the grid"
         );
@@ -356,22 +356,22 @@ mod tests {
     }
 
     #[test]
-    fn test_seek_over_a_listing_matches_the_entry_name() {
+    fn test_skim_over_a_listing_matches_the_entry_name() {
         let icon = winter_model::paint::IconKind::File {
             name: "a.rs".to_string(),
         };
         let targets = vec![JumpTarget::new(0, "    1    a.rs".to_string()).with_icon(icon)];
-        let seek = seek_listing("Seek".to_string(), targets);
-        assert_eq!(seek.listing.matching(), Matching::Words(MatchOn::LABEL));
+        let skim = skim_listing("Skim".to_string(), targets);
+        assert_eq!(skim.listing.matching(), Matching::Words(MatchOn::LABEL));
         assert_eq!(
-            Source::row_font(&seek.listing),
+            Source::row_font(&skim.listing),
             None,
             "names, set as labels"
         );
     }
 
     #[test]
-    fn test_seek_starts_on_the_place_nearest_the_cursor() {
+    fn test_skim_starts_on_the_place_nearest_the_cursor() {
         assert_eq!(nearest(&[2, 10, 30], 12), Some(1));
         assert_eq!(nearest(&[], 12), None);
     }

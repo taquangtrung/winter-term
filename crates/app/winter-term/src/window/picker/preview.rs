@@ -1,7 +1,7 @@
 //! Previews: a live picker's in the pane it is about, and the side panel's
 //! inside the picker.
 //!
-//! A live picker (Seek, the outline) moves its pane's view to the selected
+//! A live picker (Skim, the outline) moves its pane's view to the selected
 //! row's place, and puts it back if the picker is put away. The side panel
 //! shows a file read off the window's thread, centred on the row's line;
 //! nothing is opened, so a preview leaves no buffer behind.
@@ -141,7 +141,7 @@ impl App {
             slot.page.on_jump(JumpStep::Confirm(target));
             return;
         }
-        if let Some((_, origin)) = self.term.seek_origin.take() {
+        if let Some((_, origin)) = self.term.skim_origin.take() {
             self.vim.tab_mut(focused).jump_list.push(origin);
         }
         self.set_nav_cursor(focused, (target, 0));
@@ -154,7 +154,7 @@ impl App {
     pub(in crate::window) fn cancel_jump(&mut self, focused: TabId) {
         if let Some(slot) = self.open_tabs.page_mut(&focused) {
             slot.page.on_jump(JumpStep::Cancel);
-        } else if let Some((tab, origin)) = self.term.seek_origin.take()
+        } else if let Some((tab, origin)) = self.term.skim_origin.take()
             && tab == focused
         {
             self.set_nav_cursor(focused, origin);

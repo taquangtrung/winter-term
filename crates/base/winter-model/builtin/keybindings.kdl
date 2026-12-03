@@ -221,7 +221,7 @@ commands {
     notifications "C-M-m"
     scratch "C-M-'"
     // Search the focused tab's text as you type, going to each match in place.
-    seek "C-j"
+    skim "C-j"
     // Back to the most recently used terminal tab of the focused pane.
     reveal_terminal "C-S-m"
     // The symbols of the focused file, as VS Code's Go to Symbol.

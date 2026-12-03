@@ -356,7 +356,7 @@ impl WindowAction {
             "toggle_command_palette" => WindowAction::TogglePalette,
             "toggle_history_palette" => WindowAction::ToggleHistoryPalette,
             "go_to_pane" => WindowAction::TogglePaneSwitcher,
-            "seek" => WindowAction::Jump,
+            "skim" => WindowAction::Jump,
             "next_block" => WindowAction::NextBlock,
             "prev_block" => WindowAction::PrevBlock,
             "macro_start_recording" => WindowAction::MacroStartRecording,

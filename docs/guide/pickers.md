@@ -1,6 +1,6 @@
 # Pickers
 
-Every list Winter offers is a picker: the command palette, the file finders, project search, PDF text search, the recent list, the buffer list, Seek, the outline, and every question with a list of answers. A picker opens at once and fills as rows arrive.
+Every list Winter offers is a picker: the command palette, the file finders, project search, PDF text search, the recent list, the buffer list, Skim, the outline, and every question with a list of answers. A picker opens at once and fills as rows arrive.
 
 ## Typing a query
 
@@ -54,7 +54,7 @@ A **project** is the nearest folder at or above the tab's directory that holds a
 
 **Buffer: Switch to…** lists every buffer: terminals, buried buffers and terminals, then shown ones. `[+]` marks unsaved edits.
 
-**Seek** (`Seek: This Tab`, or `gs` in a terminal's Normal mode) searches the tab in front as you type, showing each match in place. `Enter` goes there, `C-o` comes back, and `Esc` puts the pane back.
+**Skim** (`Skim: This Tab`, or `gs` in a terminal's Normal mode) searches the tab in front as you type, showing each match in place. `Enter` goes there, `C-o` comes back, and `Esc` puts the pane back.
 
 **Todo** (`Project: Find Todo…`) lists the TODO comments across the project; see [Todo](todo.md) for the page that lists them.
 

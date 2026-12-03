@@ -200,7 +200,7 @@ pub(in crate::window) fn content_rows(full_rows: usize) -> usize {
 
 /// The application state, driven by misty's `Application` trait.
 pub struct App {
-    /// What terminal tabs keep beyond their sessions: the `/` search and the selection, live search, next-error, Seek, the yank flash, and their image blocks.
+    /// What terminal tabs keep beyond their sessions: the `/` search and the selection, live search, next-error, Skim, the yank flash, and their image blocks.
     pub(in crate::window) term: TerminalState,
     /// What the keyboard and the pointer are in the middle of: modifiers held, hover and drags, the wheel, keys pending, a macro being recorded, input methods, focus, and the clipboards.
     pub(in crate::window) input: InputState,
@@ -358,9 +358,9 @@ pub(in crate::window) struct TerminalState {
     /// The active selection and the Visual-mode state behind it (see
     /// [`SelectionState`]).
     pub(in crate::window) selection: SelectionState,
-    /// Where a terminal's cursor was before Seek moved it, restored if Seek
+    /// Where a terminal's cursor was before Skim moved it, restored if Skim
     /// is put away.
-    pub(in crate::window) seek_origin: Option<(TabId, (usize, usize))>,
+    pub(in crate::window) skim_origin: Option<(TabId, (usize, usize))>,
     /// The span a yank just took and the instant its highlight burns out. The
     /// span is kept so the expiry only clears a selection still showing what
     /// the yank copied, never one made since.
