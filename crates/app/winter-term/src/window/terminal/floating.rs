@@ -162,13 +162,22 @@ impl App {
         }
     }
 
-    /// Show `project`'s Floating Terminal in place of the one shown,
-    /// starting it when it has none.
+    /// Show `project`'s Floating Terminal in place of the one shown. One
+    /// whose shell ended since the header listed it is never started again
+    /// here, only by `C-;`: the header drops it instead.
     fn switch_floating_terminal(&mut self, project: Option<PathBuf>) {
         if self
             .shown_floating()
             .is_some_and(|floating| floating.project == project)
         {
+            return;
+        }
+        let runs = self.parts.floating.iter().any(|floating| {
+            floating.project == project && self.open_tabs.terminal(&floating.tab).is_some()
+        });
+        if !runs {
+            self.list_floating_projects();
+            self.dirty = true;
             return;
         }
         self.hide_floating_terminal();
@@ -762,6 +771,25 @@ mod tests {
         let pane_project = app.tab_project(pane).expect("the pane names its folder");
         assert!(!switcher.contains(&pane_project), "{switcher:?}");
         assert_eq!(app.parts.floating.len(), 2, "none started by listing");
+    }
+
+    #[test]
+    fn test_switching_to_a_project_whose_shell_ended_starts_none() {
+        let (mut app, _) = app_pane_and_id();
+        let (a, b) = (PathBuf::from("/projects/a"), PathBuf::from("/projects/b"));
+        app.show_floating_for(Some(a.clone()), idle_terminal());
+        let ended = app.parts.floating[0].tab;
+        app.show_floating_for(Some(b.clone()), idle_terminal());
+        app.drop_tab_state(ended);
+        let running = app.open_tabs.terminals().count();
+        app.switch_floating_terminal(Some(a.clone()));
+        let shown = app.shown_floating().expect("still shown");
+        assert_eq!(shown.project, Some(b), "the one shown stays");
+        assert!(
+            !shown.switcher.contains(&Some(a)),
+            "dropped from the header"
+        );
+        assert_eq!(app.open_tabs.terminals().count(), running, "none started");
     }
 
     #[test]
