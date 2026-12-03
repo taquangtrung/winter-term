@@ -16,6 +16,7 @@
 #![deny(missing_docs)]
 
 pub mod agent_hooks;
+pub mod agent_jobs;
 pub mod config;
 pub mod control;
 pub mod diagnose;

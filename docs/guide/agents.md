@@ -90,7 +90,7 @@ For Codex, in `~/.codex/config.toml`: `notify = ["winter", "agent", "report", "w
 
 Asking needs a Winter from after this change, and in an agent's mux session, its mux server too: an older one drops the report, and the agent shows as working until its turn ends.
 
-This works for an agent in any of Winter's terminals, one `Agent: New…` started included: its report goes to the mux server, which keeps it, so a window that opens the agent later still shows how it stands. Outside Winter the command does nothing, so the hooks can stay. Once an agent has reported, a bell or a desktop notification it prints also marks it waiting, unless it is asking, which says more.
+This works for an agent in any of Winter's terminals, one `Agent: New…` started included, and for a Claude Code session its own background daemon runs while the terminal shows it through a client: its report goes to the mux server, which keeps it, so a window that opens the agent later still shows how it stands. Outside Winter the command does nothing, so the hooks can stay. Once an agent has reported, a bell or a desktop notification it prints also marks it waiting, unless it is asking, which says more.
 
 ## Landing an agent's work
 

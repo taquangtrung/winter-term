@@ -1506,6 +1506,20 @@ impl Terminal {
         }
     }
 
+    /// The process leading this terminal's foreground, while a program other
+    /// than the shell owns it, such as an agent's: Linux and macOS, `None`
+    /// elsewhere.
+    pub fn foreground_pid(&self) -> Option<u32> {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            self.foreground_leader()
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        {
+            None
+        }
+    }
+
     /// The leader of the process group in this terminal's foreground, while
     /// one other than the shell's owns it.
     #[cfg(any(target_os = "linux", target_os = "macos"))]

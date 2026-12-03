@@ -93,7 +93,9 @@ impl AgentStates {
 
 impl App {
     /// Take in `report`, from the hook of an agent in one of this window's
-    /// terminals: the one whose shell is among the reporter's ancestors.
+    /// terminals: the one whose shell is among the reporter's ancestors, else
+    /// the one showing the session it came from, for a session run apart
+    /// from its terminal (see [`crate::agent_jobs`]).
     pub(in crate::window) fn take_agent_report(&mut self, report: &AgentReport) {
         let tab = self
             .open_tabs
@@ -103,10 +105,30 @@ impl App {
                     .child_pid()
                     .is_some_and(|pid| report.ancestors.contains(&pid))
             })
-            .map(|(tab, _)| *tab);
+            .map(|(tab, _)| *tab)
+            .or_else(|| {
+                let dir = crate::agent_jobs::claude_sessions()?;
+                self.tab_showing_job(dir, &report.ancestors)
+            });
         if let Some(tab) = tab {
             self.take_hook_state(tab, report.state);
         }
+    }
+
+    /// The terminal whose foreground program is the client attached to the
+    /// session among `ancestors`, as Claude Code's process files in `dir`
+    /// link them by the session's job.
+    fn tab_showing_job(&self, dir: &Path, ancestors: &[u32]) -> Option<TabId> {
+        let job = crate::agent_jobs::session_job(dir, ancestors)?;
+        self.open_tabs
+            .terminals()
+            .find(|(_, terminal)| {
+                terminal
+                    .foreground_pid()
+                    .and_then(|pid| crate::agent_jobs::parked_job(dir, pid))
+                    .is_some_and(|parked| parked == job)
+            })
+            .map(|(tab, _)| *tab)
     }
 
     /// `state`, as the hook of the agent in `tab` reports it: through

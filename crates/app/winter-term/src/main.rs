@@ -213,6 +213,13 @@ fn run_window(profiling: bool) -> ExitCode {
     winter_base::crash_log::enable();
     winter_app::watchdog::start();
     winter_app::diagnose::set_profiling(profiling);
+    // Claude Code's process files, which link a session in its daemon to
+    // the terminal showing it.
+    if let Some(home) = winter_base::paths::home_dir() {
+        winter_app::agent_jobs::use_claude_sessions(winter_app::agent_jobs::claude_sessions_dir(
+            &home,
+        ));
+    }
     winter_app::read_disabled();
     let app = winter_app::window::App::new();
     let options = app.window_options();
