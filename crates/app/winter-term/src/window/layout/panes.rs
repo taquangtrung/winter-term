@@ -1,5 +1,6 @@
 //! Pane creation, splitting, closing, and per-frame pane upkeep.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -482,6 +483,15 @@ impl App {
             grid.set_word_wrap(word_wrap);
             grid.set_wrap_indent(wrap_indent);
         }
+        // Only output in sight is drawn: a terminal out of sight (behind
+        // another tab, buried, a Floating Terminal put away) printing, as an
+        // agent's spinner does many times a second, costs no frame.
+        let in_sight: HashSet<TabId> = self
+            .pane_rects()
+            .into_iter()
+            .map(|(id, _)| id)
+            .chain(self.floating_terminal_shown())
+            .collect();
         let now = Instant::now();
         for (id, terminal) in self.open_tabs.terminals_mut() {
             any |= terminal.settle_history(now);
@@ -496,7 +506,7 @@ impl App {
                     format!("tab {} ({})", id.0, program.as_deref().unwrap_or("shell"))
                 });
                 terminal.grid_mut().detect_urls();
-                any = true;
+                any |= in_sight.contains(id);
                 drained.push(*id);
                 // A program that finished leaves the title it set behind; it
                 // goes, before any the shell sets in its place below.
@@ -558,7 +568,11 @@ impl App {
             self.take_hook_state(id, state);
         }
         if !new_titles.is_empty() || !exited.is_empty() {
+            // A strip shows each tab's title: a new one is drawn, one set
+            // again as it was is not.
+            any |= !exited.is_empty();
             for (id, title) in new_titles {
+                any |= self.tabs.program_title(id) != Some(title.as_str());
                 // An agent without hooks says how it stands in its title.
                 self.note_agent_title(id, &title);
                 self.tabs.set_program_title(id, title);
@@ -688,6 +702,46 @@ impl RuntimeState {
 mod tests {
     use super::*;
     use crate::window::test_support::*;
+
+    /// A terminal that prints `hi` and then waits a while, quiet.
+    fn printing_terminal() -> Terminal {
+        let mut command = winter_pty::CommandBuilder::new("sh");
+        command.args(["-c", "printf hi; sleep 5"]);
+        Terminal::with_command(20, 5, command, 1000).expect("test terminal spawn")
+    }
+
+    /// Drain `app`'s panes until `tab` has printed, or a while has passed:
+    /// whether any drain asked for a frame.
+    fn drain_until_printed(app: &mut App, tab: TabId) -> bool {
+        let deadline = Instant::now() + std::time::Duration::from_secs(3);
+        let mut asked = false;
+        while Instant::now() < deadline {
+            asked |= app.drain_all_panes();
+            let printed = app
+                .open_tabs
+                .terminal(&tab)
+                .is_some_and(|terminal| terminal.grid().to_text().contains("hi"));
+            if printed {
+                return asked;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("the terminal never printed");
+    }
+
+    #[test]
+    fn test_output_out_of_sight_draws_no_frame_and_in_sight_draws_one() {
+        let mut app = App::new();
+        let hidden = app.alloc_tab_id();
+        app.open_tabs.insert_terminal(hidden, printing_terminal());
+        assert!(
+            !drain_until_printed(&mut app, hidden),
+            "a tab no pane shows"
+        );
+        let shown = app.layout().focused();
+        app.open_tabs.insert_terminal(shown, printing_terminal());
+        assert!(drain_until_printed(&mut app, shown), "the tab in front");
+    }
 
     #[test]
     fn test_a_new_pane_takes_the_wrap_settings_from_the_config() {
