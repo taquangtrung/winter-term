@@ -894,6 +894,35 @@ mod tests {
     }
 
     #[test]
+    fn test_f3_records_a_macro_and_f4_ends_it_then_replays_it() {
+        let mut app = App::new();
+        app.keymap = winter_model::input::Keymap::default();
+        // `C-=` makes the font bigger, which a replay can be seen doing again.
+        let bigger = input::Key::with_ctrl(KeyCode::Char('='));
+        app.route_key(true, input::Key::plain(KeyCode::F(3)));
+        assert!(app.input.macro_state.is_recording());
+        app.route_key(true, bigger);
+        app.route_key(true, input::Key::plain(KeyCode::F(4)));
+        assert!(!app.input.macro_state.is_recording());
+        // The F4 that ended it is left out, or each replay would replay again.
+        assert_eq!(app.input.macro_state.last_macro, vec![bigger]);
+        let recorded = app.font_size();
+        app.route_key(true, input::Key::plain(KeyCode::F(4)));
+        assert!(app.font_size() > recorded, "F4 again replays it");
+    }
+
+    #[test]
+    fn test_an_open_picker_keeps_its_f3_from_the_macro() {
+        let mut app = App::new();
+        app.keymap = winter_model::input::Keymap::default();
+        let focused = app.layout().focused();
+        app.handle_action(Action::TogglePalette, focused);
+        assert!(app.parts.picker().is_some());
+        app.route_key(true, input::Key::plain(KeyCode::F(3)));
+        assert!(!app.input.macro_state.is_recording());
+    }
+
+    #[test]
     fn test_a_close_pane_chord_closes_that_pane_from_an_editor_pane_too() {
         // 1 | 2 over 3, with the focus in 2: the chord closing pane 3 was
         // offered to the focused editor first and never reached the window.

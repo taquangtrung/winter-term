@@ -930,7 +930,9 @@ mod tests {
     #[test]
     fn test_kitty_f1_through_f4() {
         assert_eq!(kitty(KeyCode::F(1)), Action::SendBytes(b"\x1b[P".to_vec()));
-        assert_eq!(kitty(KeyCode::F(4)), Action::SendBytes(b"\x1b[S".to_vec()));
+        // F4 is the macro key at a prompt, so its bytes are asked of the
+        // encoder, as a full-screen program, which gets the key, hears them.
+        assert_eq!(encode(&key(KeyCode::F(4)), 1, None), b"\x1b[S".to_vec());
     }
     #[test]
     fn test_kitty_arrows_keep_their_legacy_shape() {

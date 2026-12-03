@@ -161,14 +161,31 @@ pub enum WindowAction {
     NextBlock,
     /// Move to the previous command block.
     PrevBlock,
-    /// Start recording keyboard macro (`C-x (`).
+    /// Start recording a keyboard macro (`F3`).
     MacroStartRecording,
-    /// Stop recording keyboard macro (`C-x )`).
+    /// Stop recording the keyboard macro.
     MacroStopRecording,
-    /// Replay keyboard macro (`C-x e`).
+    /// Replay the last keyboard macro.
     MacroReplay,
+    /// Stop recording, or replay the last macro when none is being
+    /// recorded (`F4`).
+    MacroEndOrReplay,
 }
 impl WindowAction {
+    /// Whether a full-screen (alt-screen) app gets this action's key instead:
+    /// a scroll ([`Self::is_scroll`]), or a keyboard macro, whose function
+    /// keys such apps use as their own (mc's `F3` to view, htop's to search).
+    pub(super) fn yields_to_full_screen(self) -> bool {
+        self.is_scroll()
+            || matches!(
+                self,
+                WindowAction::MacroStartRecording
+                    | WindowAction::MacroStopRecording
+                    | WindowAction::MacroReplay
+                    | WindowAction::MacroEndOrReplay
+            )
+    }
+
     /// Whether this action scrolls Winter's own scrollback. These bindings are
     /// bypassed when a full-screen (alt-screen) app is running so the key
     /// reaches the app instead, scrolling a TUI app's non-existent scrollback
@@ -213,9 +230,6 @@ impl WindowAction {
                 | WindowAction::Jump
                 | WindowAction::NextBlock
                 | WindowAction::PrevBlock
-                | WindowAction::MacroStartRecording
-                | WindowAction::MacroStopRecording
-                | WindowAction::MacroReplay
         )
     }
 }
@@ -311,6 +325,7 @@ impl WindowAction {
             WindowAction::MacroStartRecording => Action::Macro(MacroStep::Record(None)),
             WindowAction::MacroStopRecording => Action::Macro(MacroStep::Stop),
             WindowAction::MacroReplay => Action::Macro(MacroStep::Replay(None)),
+            WindowAction::MacroEndOrReplay => Action::Macro(MacroStep::EndOrReplay),
         }
     }
 
@@ -362,6 +377,7 @@ impl WindowAction {
             "macro_start_recording" => WindowAction::MacroStartRecording,
             "macro_stop_recording" => WindowAction::MacroStopRecording,
             "macro_replay" => WindowAction::MacroReplay,
+            "macro_end_or_replay" => WindowAction::MacroEndOrReplay,
             _ => return None,
         })
     }

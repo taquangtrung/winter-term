@@ -903,6 +903,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     action("macro_start_recording", "Macro: Start Recording"),
     action("macro_stop_recording", "Macro: Stop Recording"),
     action("macro_replay", "Macro: Replay Last Macro"),
+    action("macro_end_or_replay", "Macro: Stop Recording or Replay"),
     editor("query_replace", "Edit: Query Replace…"),
     window("yank_block", "Block: Yank Source", |app, focused| {
         app.yank_block_source(focused)

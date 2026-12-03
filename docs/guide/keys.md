@@ -187,7 +187,7 @@ These work in every mode.
 | `C-M-z` / `M-S-z` | Find a file in the project, in the working directory |
 | `C-M-g` | Search the project as you type |
 | `C-S-Up` / `C-S-Down` | Previous, next prompt |
-| `F3` / `S-F3` / `F4` | Start, stop, replay a keyboard macro |
+| `F3` / `F4` | Start recording a keyboard macro; stop it, or replay the last one (a full-screen program such as mc or htop gets both keys instead) |
 | `F1 h` / `F1 k` | Keys of this tab, what a key runs |
 
 Commands with no default key are in the command picker (`M-x`), and yours to bind. The history picker has no default key now; bind `toggle_history_palette` to give it one. Each command shows the key that runs it in the tab the picker was opened from, so a key bound only in some files shows only there.

@@ -360,7 +360,7 @@ impl Keymap {
     /// `is_alt_screen` is true), else a palette-only named command.
     pub fn direct_action(&self, key: &Key, is_alt_screen: bool) -> Option<Action> {
         if let Some(action) = find_chord(&self.direct, key) {
-            return (!(is_alt_screen && action.is_scroll())).then(|| action.to_action());
+            return (!(is_alt_screen && action.yields_to_full_screen())).then(|| action.to_action());
         }
         find_chord(&self.named, key).map(Action::RunCommand)
     }
@@ -653,11 +653,32 @@ mod tests {
     use super::super::actions::{IndexKind, window_action_by_name};
     use super::super::insert::encode;
     use super::super::{
-        EditAction, KeyCode, Mode, PendingPrefix, TextObject, TextObjectSpec, resolve_with,
+        EditAction, KeyCode, MacroStep, Mode, PendingPrefix, TextObject, TextObjectSpec,
+        resolve_with,
     };
     use super::*;
     use crate::input::test_support::*;
     use crate::layout::{Direction, FocusDir};
+
+    #[test]
+    fn test_f3_and_f4_are_macros_except_in_a_full_screen_program() {
+        let keymap = Keymap::default();
+        let f3 = Key::plain(KeyCode::F(3));
+        let f4 = Key::plain(KeyCode::F(4));
+        assert_eq!(
+            keymap.direct_action(&f3, false),
+            Some(Action::Macro(MacroStep::Record(None)))
+        );
+        assert_eq!(
+            keymap.direct_action(&f4, false),
+            Some(Action::Macro(MacroStep::EndOrReplay))
+        );
+        // mc views with F3 and htop searches with it: theirs on the alt screen.
+        assert_eq!(keymap.direct_action(&f3, true), None);
+        assert_eq!(keymap.direct_action(&f4, true), None);
+        // Not global, so an open picker gets F3 first.
+        assert_eq!(keymap.global_action(&f3), None);
+    }
 
     #[test]
     fn test_no_built_in_key_leads_with_c_x() {

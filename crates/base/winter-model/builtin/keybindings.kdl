@@ -277,10 +277,11 @@ commands {
     lsp_definition "M-." when="editor && normal"
     open_with "C-M-S-e"
 
-    // Keyboard macros, on Emacs's function keys.
+    // Keyboard macros, on Emacs's function keys: F3 starts recording, F4
+    // stops it, or replays the last macro when none is being recorded. A
+    // full-screen program (mc, htop) gets both keys instead.
     macro_start_recording "F3"
-    macro_stop_recording "S-F3"
-    macro_replay "F4"
+    macro_end_or_replay "F4"
 
     // Jump between prompt blocks, as Terminal.app and iTerm2 step through
     // their marks on macOS.

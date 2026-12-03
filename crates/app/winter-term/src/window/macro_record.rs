@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use crate::window::notice::WindowNotice;
-use winter_model::input::{Key, MacroStep};
+use winter_model::input::{Action, Key, MacroStep};
 
 /// State for macro recording and playback.
 #[derive(Clone, Debug, Default)]
@@ -41,6 +41,27 @@ impl crate::window::App {
             MacroStep::Record(reg) => self.start_macro_recording(reg),
             MacroStep::Replay(reg) => self.replay_macro(reg),
             MacroStep::Stop => self.stop_macro_recording(),
+            MacroStep::EndOrReplay => match self.input.macro_state.is_recording() {
+                true => {
+                    self.drop_ending_key();
+                    self.stop_macro_recording();
+                }
+                false => self.replay_macro(None),
+            },
+        }
+    }
+
+    /// Leave out of the recording the key that ends it, when that key is
+    /// bound to [`MacroStep::EndOrReplay`]: kept, it would set off a replay
+    /// each time the macro is played back.
+    fn drop_ending_key(&mut self) {
+        let ending = Action::Macro(MacroStep::EndOrReplay);
+        let buffer = &mut self.input.macro_state.buffer;
+        if buffer
+            .last()
+            .is_some_and(|key| self.keymap.direct_action(key, false) == Some(ending.clone()))
+        {
+            buffer.pop();
         }
     }
 

@@ -94,6 +94,9 @@ pub enum MacroStep {
     Replay(Option<char>),
     /// Stop recording, keeping what was recorded.
     Stop,
+    /// Stop recording if a macro is being recorded, else play the last one
+    /// back, as Emacs's `F4` does.
+    EndOrReplay,
 }
 
 // ========================================================================
