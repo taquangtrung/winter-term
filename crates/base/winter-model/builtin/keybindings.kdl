@@ -103,7 +103,7 @@ commands {
     new_terminal "s-t" platform="macos"
     // One terminal over the middle of the window, put away and brought
     // back with the same key, its program running while out of sight.
-    floating_terminal "C-;" "C-j"
+    floating_terminal "C-j"
     reopen_closed_tab "C-S-t"
     new_window "C-M-S-n"
     new_window "s-n" platform="macos"

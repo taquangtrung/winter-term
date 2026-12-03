@@ -164,7 +164,7 @@ impl App {
 
     /// Show `project`'s Floating Terminal in place of the one shown. One
     /// whose shell ended since the header listed it is never started again
-    /// here, only by `C-;`: the header drops it instead.
+    /// here, only by `C-j`: the header drops it instead.
     fn switch_floating_terminal(&mut self, project: Option<PathBuf>) {
         if self
             .shown_floating()
@@ -850,8 +850,8 @@ mod tests {
         );
         app.route_key(false, key(KeyCode::Char('a'), false));
 
-        app.route_key(true, key(KeyCode::Char(';'), true));
-        assert_eq!(app.floating_terminal_shown(), None, "C-; puts it away");
+        app.route_key(true, key(KeyCode::Char('j'), true));
+        assert_eq!(app.floating_terminal_shown(), None, "C-j puts it away");
     }
 
     #[test]

@@ -154,7 +154,7 @@ These work in every mode.
 | `M-S-k/j` | Scroll a line up, down |
 | `M-S-a` or `M-S-,` / `M-S-e` or `M-S-.` | Scroll to the top, bottom |
 | `C-S-n` / `C-S-w` | New terminal, close tab |
-| `C-;` or `C-j` | Show or put away the [Floating Terminal](terminal.md#floating-terminal) |
+| `C-j` | Show or put away the [Floating Terminal](terminal.md#floating-terminal) |
 | `C-S-t` | Reopen the last closed tab |
 | `C-M-S-n` | New window |
 | `C-]` / `C-[`, `C-PageDown` / `C-PageUp` | Next, previous tab |
