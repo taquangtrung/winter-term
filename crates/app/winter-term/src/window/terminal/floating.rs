@@ -31,7 +31,6 @@ use misty::{
 
 use winter_model::input::Action;
 use winter_model::layout::TabId;
-use winter_model::paint::IconKind;
 use winter_terminal::session::Terminal;
 
 use crate::render::PanePaint;
@@ -52,17 +51,10 @@ const INSET: f32 = 8.0;
 /// The thickness of the line under its header, in logical pixels.
 const HEADER_LINE: f32 = 1.0;
 
-/// The symbols a project's tab in the header wears: a terminal for one
-/// whose Floating Terminal runs, a plus for one not started yet, which a
-/// click starts; and what each means, for its tooltip.
-const RUNNING_ICON: &str = "terminal";
-const IDLE_ICON: &str = "add";
-const RUNNING_NOTE: &str = "Running";
-const IDLE_NOTE: &str = "Not started yet: choosing it starts one";
-
 /// What the header calls the window's own Floating Terminal, for tabs in
-/// no project.
+/// no project, and what its tooltip says of it.
 const WINDOW_LABEL: &str = "Window";
+const WINDOW_NOTE: &str = "for tabs in no project";
 
 // ========================================================================
 // Data Structures
@@ -184,37 +176,35 @@ impl App {
     }
 
     /// Note on the shown Floating Terminal the projects its header lists:
-    /// those of the window's tabs, pane by pane, then of each workspace put
-    /// aside's by name, then any other with a Floating Terminal running,
-    /// each once. Worked out on showing, not each frame, as finding a
-    /// folder's project reads the disk.
+    /// those whose Floating Terminal runs, in the order of the window's
+    /// tabs, pane by pane, then of each workspace put aside's by name, then
+    /// any other, each once. A project not started is left out: one starts
+    /// only when toggled by hand. Worked out on showing, not each frame, as
+    /// finding a folder's project reads the disk.
     fn list_floating_projects(&mut self) {
         let mut tabs = self.layout().members();
         let mut parked: Vec<_> = self.workspace.parked.iter().collect();
         parked.sort_by(|a, b| a.0.cmp(b.0));
         tabs.extend(parked.into_iter().flat_map(|(_, layout)| layout.members()));
-        let mut projects: Vec<Option<PathBuf>> = Vec::new();
-        let running = self
+        let running: Vec<Option<PathBuf>> = self
             .parts
             .floating
             .iter()
-            .map(|floating| floating.project.clone());
-        let found: Vec<Option<PathBuf>> = tabs
+            .filter(|floating| self.open_tabs.terminal(&floating.tab).is_some())
+            .map(|floating| floating.project.clone())
+            .collect();
+        let found = tabs
             .into_iter()
             .filter_map(|tab| self.tab_project(tab))
-            .collect();
-        for project in found.into_iter().chain(running) {
+            .filter(|project| running.contains(project));
+        let mut projects: Vec<Option<PathBuf>> = Vec::new();
+        for project in found.chain(running.iter().cloned()) {
             if !projects.contains(&project) {
                 projects.push(project);
             }
         }
-        let icons: Vec<String> = [RUNNING_ICON, IDLE_ICON]
-            .into_iter()
-            .filter_map(|name| crate::icons::name_for(&IconKind::Symbol { name }))
-            .collect();
         if let Some(floating) = self.shown_floating_mut() {
             let mut strip = tab_strip(false);
-            crate::icons::add_to(strip.icons_mut(), &icons);
             let tabs: Vec<MistyTab> = projects
                 .iter()
                 .map(|project| strip.push(name_of(project)))
@@ -572,7 +562,6 @@ impl App {
         let hovered = self
             .shown_floating()
             .is_some_and(|floating| floating.close_hovered);
-        self.mark_floating_tabs();
         let (Some(floating), Some(renderer)) = (&self.parts.drawn_floating, &self.renderer) else {
             return;
         };
@@ -623,42 +612,9 @@ impl App {
         }
     }
 
-    /// Put on each project's tab in the shown Floating Terminal's header the
-    /// symbol of whether its Floating Terminal runs, as it is now.
-    fn mark_floating_tabs(&mut self) {
-        let Some(shown) = self.shown_floating() else {
-            return;
-        };
-        let icons: Vec<Option<String>> = shown
-            .switcher
-            .iter()
-            .map(|project| {
-                let name = self.floating_mark(project).0;
-                crate::icons::name_for(&IconKind::Symbol { name })
-            })
-            .collect();
-        if let Some(floating) = self.shown_floating_mut() {
-            for (tab, icon) in floating.strip_tabs.clone().into_iter().zip(icons) {
-                floating.strip.set_icon(tab, icon);
-            }
-        }
-    }
-
-    /// The symbol of `project`'s tab in the header and what it means:
-    /// running, or not started yet.
-    fn floating_mark(&self, project: &Option<PathBuf>) -> (&'static str, &'static str) {
-        let running = self.parts.floating.iter().any(|floating| {
-            floating.project == *project && self.open_tabs.terminal(&floating.tab).is_some()
-        });
-        match running {
-            true => (RUNNING_ICON, RUNNING_NOTE),
-            false => (IDLE_ICON, IDLE_NOTE),
-        }
-    }
-
     /// What the pointer over a project's tab in the shown Floating
     /// Terminal's header says, and where that tab was drawn: the project,
-    /// and whether its Floating Terminal runs.
+    /// and the folder its shell started in.
     pub(in crate::window) fn floating_name_tooltip(&self) -> Option<(String, Rect)> {
         let shown = self.shown_floating()?;
         let (x, y) = self.input.pointer.cursor_pos;
@@ -668,8 +624,11 @@ impl App {
         let at = shown.strip_tabs.iter().position(|id| *id == tab)?;
         let project = shown.switcher.get(at)?;
         let rect = shown.strip.tab_rect(tab)?;
-        let note = self.floating_mark(project).1;
-        Some((format!("{}: {note}", name_of(project)), rect))
+        let tip = match project {
+            Some(root) => format!("{}: {}", name_of(project), root.display()),
+            None => format!("{WINDOW_LABEL}: {WINDOW_NOTE}"),
+        };
+        Some((tip, rect))
     }
 }
 
@@ -789,8 +748,8 @@ mod tests {
     }
 
     #[test]
-    fn test_its_header_lists_each_project_once_and_marks_the_running_ones() {
-        let (mut app, _) = app_pane_and_id();
+    fn test_its_header_lists_each_running_project_once_and_none_not_started() {
+        let (mut app, pane) = app_pane_and_id();
         let (a, b) = (PathBuf::from("/projects/a"), PathBuf::from("/projects/b"));
         app.show_floating_for(Some(a.clone()), idle_terminal());
         app.show_floating_for(Some(b.clone()), idle_terminal());
@@ -799,9 +758,10 @@ mod tests {
             let times = switcher.iter().filter(|listed| **listed == project).count();
             assert_eq!(times, 1, "{project:?} in {switcher:?}");
         }
-        assert_eq!(app.floating_mark(&Some(a)).1, RUNNING_NOTE);
-        let other = Some(PathBuf::from("/projects/c"));
-        assert_eq!(app.floating_mark(&other).1, IDLE_NOTE);
+        // The pane's own project has none started, so it is left out.
+        let pane_project = app.tab_project(pane).expect("the pane names its folder");
+        assert!(!switcher.contains(&pane_project), "{switcher:?}");
+        assert_eq!(app.parts.floating.len(), 2, "none started by listing");
     }
 
     #[test]
