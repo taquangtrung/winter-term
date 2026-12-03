@@ -34,7 +34,7 @@ Dir (`C-S-d`, or `Dir: Open Working Directory`) lists a directory as a foldable 
 | `=` | Compare the two marked entries |
 | `a` | The actions menu |
 | `Z` / `c` | Extract or compress, compress the marked entries into one archive |
-| `i` | Rename many entries by editing their names |
+| `C-S-e` | Rename many entries by editing their names |
 
 ## Notes
 
@@ -44,5 +44,5 @@ Dir (`C-S-d`, or `Dir: Open Working Directory`) lists a directory as a foldable 
 - Click **Size** or **Age** over the columns to sort by it; click it again to sort by name. An arrow marks the column the listing is sorted by.
 - Directory sizes are kept once walked, in every Dir tab, so a tab opened later shows them at once. `M-S-r` walks the ones shown again.
 - The **actions menu** (`a`) lists every action for the targets, each with one letter: `o` open, `e` open in its application, `h` open in Hex, `r` `c` `m` rename, copy, move, `d` `D` trash, delete, `p` permissions, `u` `z` extract, compress, and in a repository `M` `git mv` and `a` `git add -f`.
-- **Renaming in place** (`i`) makes every name editable text with the editor's keys. `ZZ`, `C-s`, or `Enter` applies the renames (asking first for more than one); `ZQ` or `q` throws them away. Swapping two names works.
+- **Renaming in place** (`C-S-e`) makes every name editable text with the editor's keys. `C-S-e` again, `ZZ`, `C-s`, or `Enter` applies the renames (asking first for more than one); `ZQ` or `q` throws them away. Swapping two names works.
 - `Dir: Open Two-Pane File Manager` opens two listings side by side: copy and move go to the other one, and `=` compares the two directories.

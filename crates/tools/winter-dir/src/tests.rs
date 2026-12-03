@@ -82,12 +82,9 @@ fn ctrl(code: KeyCode) -> Key {
     }
 }
 
-/// Toggle the name editor: `i` opens it, `C-S-c` saves and leaves it.
+/// Toggle the name editor: `C-S-e` opens it, and again saves and leaves it.
 fn toggle_edit(editor: &mut DirEditor) -> EditorOutcome {
-    match editor.edit.is_some() {
-        true => editor.on_key(&ctrl_shift('c')),
-        false => editor.on_key(&press(KeyCode::Char('i'))),
-    }
+    editor.on_key(&ctrl_shift('e'))
 }
 
 /// The listed entries, without `.` and `..`, as most tests read them.

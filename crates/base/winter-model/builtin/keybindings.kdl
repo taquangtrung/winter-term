@@ -359,7 +359,7 @@ commands {
     open_remote "M-g r" in="git"
 
     // Dir: edit the listed names as text, as Emacs's wdired.
-    toggle_edit "i" in="dir"
+    toggle_edit "C-S-e" in="dir"
 }
 
 // Git's own commands. Its single-key commands (s, c, b, ...) are built in;

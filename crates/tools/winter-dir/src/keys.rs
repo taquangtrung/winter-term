@@ -367,7 +367,7 @@ pub(super) const KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::Edit,
             id: "edit",
-            keys: &["i"],
+            keys: &["C-S-e"],
             label: "Toggle edit mode (edit names as text)",
         },
     ],
@@ -382,7 +382,7 @@ pub(super) const EDIT_KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::Edit,
             id: "edit",
-            keys: &["C-S-c"],
+            keys: &["C-S-e", "C-S-c"],
             label: "Save renames and exit edit mode",
         },
         Binding {

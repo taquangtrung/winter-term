@@ -361,6 +361,25 @@ mod tests {
     }
 
     #[test]
+    fn test_no_built_in_dir_key_is_one_rename_mode_types() {
+        // The window takes Dir's block's keys before Dir does, in rename
+        // mode too, where the names are text typed with plain keys and Vim's
+        // modes: a plain `i` there left rename mode rather than entering
+        // Insert.
+        let defaults = winter_model::input::default_bindings_maps();
+        let typed: Vec<&String> = defaults
+            .get("dir")
+            .map(|block| {
+                block
+                    .keys()
+                    .filter(|spec| !spec.contains('-') || spec.len() == 1)
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert!(typed.is_empty(), "plain keys bound for Dir: {typed:?}");
+    }
+
+    #[test]
     fn test_no_page_key_leads_with_c_x() {
         // `C-x` is the program's in a terminal, so Winter keeps it free
         // everywhere, a page's own keys too.
@@ -433,7 +452,7 @@ mod tests {
             ("editor.insert", "none", "undo"),
             ("dir", "M-z", "toggle_archive"),
             ("dir", "M-S-z", "toggle_archive"),
-            ("dir", "i", "toggle_edit"),
+            ("dir", "C-S-e", "toggle_edit"),
             ("window", "C-S-n", "new_terminal"),
             ("dir.edit", "none", "throw_away"),
         ]));
@@ -445,7 +464,7 @@ mod tests {
             "unbound"
         );
         assert_eq!(
-            rest["dir"].get("i").map(String::as_str),
+            rest["dir"].get("C-S-e").map(String::as_str),
             Some("toggle_edit"),
             "a named command stays"
         );
