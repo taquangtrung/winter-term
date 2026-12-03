@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use winter_model::layout::TabId;
 
+use crate::control::AgentState;
 use crate::window::App;
 
 // ========================================================================
@@ -14,6 +15,10 @@ use crate::window::App;
 /// How long a tab is busy before its strip shows it. Most jobs and commands
 /// finish inside this, and a spinner flashed for each would only flicker.
 const SPINNER_DELAY: Duration = Duration::from_millis(400);
+
+/// How often a waiting agent's background shells are looked for again while
+/// its tab spins for them, to stop once the last one ends.
+const SHELLS_AGAIN: Duration = Duration::from_secs(1);
 
 // ========================================================================
 // Data Structures
@@ -43,15 +48,23 @@ fn long_busy(busy_since: &HashMap<TabId, Instant>, now: Instant) -> HashSet<TabI
         .collect()
 }
 
+/// Whether an agent standing as `state` has work going in the background:
+/// it waits, and `shells` (read only then, as it walks the processes) finds
+/// shells it left running. While it works its own output says so.
+fn waits_on_shells(state: Option<AgentState>, shells: impl FnOnce() -> Vec<String>) -> bool {
+    state == Some(AgentState::Waiting) && !shells().is_empty()
+}
+
 // ========================================================================
 // App: busy tabs
 // ========================================================================
 
 impl App {
     /// Bring the busy tabs up to date with what is running at `now`: a job
-    /// asked for by a tab, or a command working in its shell (one that has
+    /// asked for by a tab, a command working in its shell (one that has
     /// printed lately: an agent waiting at its own prompt is no work, and a
-    /// spinner turning for it would redraw the window for nothing). Marks the
+    /// spinner turning for it would redraw the window for nothing), or a
+    /// waiting agent's shells left running in the background. Marks the
     /// frame dirty when a spinner starts or stops, and returns when one next
     /// starts or stops on its own.
     pub(in crate::window) fn update_spinners(&mut self, now: Instant) -> Option<Instant> {
@@ -64,11 +77,20 @@ impl App {
         );
         let mut quiet_at: Option<Instant> = None;
         for (tab, terminal) in self.open_tabs.terminals() {
-            if !terminal.working(now) {
-                continue;
-            }
+            let until = match terminal.working(now) {
+                true => terminal.working_until(),
+                // The agent's report that it waits starts this; its shells
+                // are read again only while the tab spins for them.
+                false if waits_on_shells(self.tabs.agents.of(*tab), || {
+                    terminal.title_facts().shells
+                }) =>
+                {
+                    Some(now + SHELLS_AGAIN)
+                }
+                false => continue,
+            };
             busy.insert(*tab);
-            if let Some(until) = terminal.working_until() {
+            if let Some(until) = until {
                 quiet_at = Some(quiet_at.map_or(until, |at| at.min(until)));
             }
         }
@@ -109,5 +131,18 @@ mod tests {
             (TabId(2), now - Duration::from_millis(900)),
         ]);
         assert_eq!(long_busy(&busy, now), HashSet::from([TabId(2)]));
+    }
+
+    #[test]
+    fn test_a_waiting_agent_spins_only_while_its_background_shells_run() {
+        let shells = || vec!["npm run dev".to_string()];
+        assert!(waits_on_shells(Some(AgentState::Waiting), shells));
+        assert!(!waits_on_shells(Some(AgentState::Waiting), Vec::new));
+        assert!(!waits_on_shells(Some(AgentState::Stopped), shells));
+        assert!(!waits_on_shells(None, shells), "no agent");
+        // Working, its own output spins the tab; the processes go unread.
+        assert!(!waits_on_shells(Some(AgentState::Working), || {
+            panic!("read while working")
+        }));
     }
 }

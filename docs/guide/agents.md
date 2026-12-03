@@ -57,7 +57,7 @@ An agent's tab says how it stands:
 
 | Tab | Meaning |
 |---|---|
-| A spinner | Working on a request |
+| A spinner | Working on a request, or waiting with shells it left running in the background (Linux and macOS) |
 | A dot in the accent color | Started waiting for you out of sight, and you have not looked since: a question, a permission, or a finished turn |
 
 An agent starts waiting out of sight when its tab is behind another tab, buried, or Winter is in the background. The dot goes once the tab is in front with Winter focused, so an idle agent you have seen shows nothing.
