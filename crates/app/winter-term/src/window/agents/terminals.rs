@@ -102,7 +102,7 @@ impl App {
     /// while nothing it left runs, its shells' spinner saying more until
     /// they end.
     pub(in crate::window) fn tab_shows_unseen(&self, tab: TabId) -> bool {
-        self.tabs.agents.unseen(tab) && self.tab_standing(tab) != Some(Standing::Shells)
+        self.tabs.agents.unseen(tab) && self.tab_standing(tab) != Some(Standing::Background)
     }
 
     /// Whether `tab` is a terminal waiting for a password while out of sight.

@@ -53,7 +53,7 @@ const AGENTS_ICON: &str = "symbols/hubot";
 const UNKNOWN_AGENT: &str = "agent";
 const ASKING: &str = "asking";
 const WORKING: &str = "working";
-const SHELLS: &str = "on shells";
+const SHELLS: &str = "in the background";
 const WAITING: &str = "waiting";
 const AGENTS_CLICK_NOTE: &str = "Click to show them in Sidebar: Sessions";
 const COUNTS_SEPARATOR: &str = " \u{00b7} ";
@@ -486,7 +486,7 @@ impl Counts {
         match standing {
             Standing::Asking(_) => self.asking += 1,
             Standing::Working => self.working += 1,
-            Standing::Shells => self.shells += 1,
+            Standing::Background => self.shells += 1,
             Standing::Waiting => self.waiting += 1,
             Standing::Running | Standing::Stopped => {}
         }
@@ -852,7 +852,7 @@ mod tests {
         app.busy
             .background
             .insert(tab, vec!["npm run dev".to_string()]);
-        assert_eq!(app.agent_summary().counts(), "1 on shells");
+        assert_eq!(app.agent_summary().counts(), "1 in the background");
         let asking = crate::control::AgentState::Asking(crate::control::AskKind::Question);
         app.take_hook_state(tab, asking);
         assert_eq!(app.agent_summary().counts(), "1 asking");
@@ -875,7 +875,7 @@ mod tests {
         assert_eq!(
             summary.kinds(),
             [
-                ("claude", "2 working, 1 on shells, 1 waiting".to_string()),
+                ("claude", "2 working, 1 in the background, 1 waiting".to_string()),
                 ("codex", "1 waiting".to_string())
             ],
             "a count of none left out"
@@ -883,7 +883,7 @@ mod tests {
         assert_eq!(
             summary.tooltip(),
             format!(
-                "claude: 2 working, 1 on shells, 1 waiting\ncodex: 1 waiting\n{AGENTS_CLICK_NOTE}"
+                "claude: 2 working, 1 in the background, 1 waiting\ncodex: 1 waiting\n{AGENTS_CLICK_NOTE}"
             )
         );
         assert_eq!(

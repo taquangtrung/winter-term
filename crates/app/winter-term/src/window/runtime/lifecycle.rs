@@ -268,6 +268,7 @@ impl App {
             tabs: TabsState::default(),
             vim: VimState::default(),
             busy: Busy::default(),
+            subagents: Default::default(),
         }
     }
     /// Let the threads feeding this app wake misty's event loop, through

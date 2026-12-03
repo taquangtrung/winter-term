@@ -596,6 +596,7 @@ impl App {
             self.dirty = true;
         }
         let spinner_tick = self.update_spinners(Instant::now());
+        let subagent_tick = self.follow_subagents(Instant::now());
 
         // Typing into a search or an editor's question, handed on once it
         // pauses.
@@ -647,6 +648,7 @@ impl App {
             picker_tick,
             picker_spin,
             spinner_tick,
+            subagent_tick,
             toast_tick,
             idle_tick,
             focus_flash,

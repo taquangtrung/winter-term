@@ -47,10 +47,10 @@ const WAITING: StateBadge = ("bell", ThemeToken::Warning, "Waiting");
 /// The symbol of an agent asking you, should its own not be known.
 const ASKING_FALLBACK: &str = "question";
 const WORKING: StateBadge = ("pulse", ThemeToken::Busy, "Working");
-const SHELLS: StateBadge = (
+const BACKGROUND: StateBadge = (
     "server-process",
     ThemeToken::Muted,
-    "Waiting, shells running in the background",
+    "Waiting, work running in the background",
 );
 const RUNNING: StateBadge = ("play-circle", ThemeToken::Muted, "Running");
 const STOPPED: StateBadge = ("stop-circle", ThemeToken::Muted, "Stopped");
@@ -405,7 +405,7 @@ fn tile_of_agent(row: AgentRow) -> OverviewTile {
         ),
         (Standing::Waiting, true) => WAITING_UNSEEN,
         (Standing::Waiting, _) => WAITING,
-        (Standing::Shells, _) => SHELLS,
+        (Standing::Background, _) => BACKGROUND,
         (Standing::Working, _) => WORKING,
         (Standing::Running, _) => RUNNING,
         (Standing::Stopped, _) => STOPPED,
@@ -684,9 +684,9 @@ mod tests {
         let stopped = agent_tile("b", "p", Standing::Stopped).tile;
         assert!(!stopped.busy);
         // Waiting on its shells, it spins in the color its tab's spinner does.
-        let shells = agent_tile("c", "p", Standing::Shells).tile;
+        let shells = agent_tile("c", "p", Standing::Background).tile;
         assert!(shells.busy);
-        assert_eq!(Some(shells.spinner), Standing::Shells.spinner());
+        assert_eq!(Some(shells.spinner), Standing::Background.spinner());
         assert_ne!(shells.spinner, working.spinner);
         assert_eq!(working.lines.len(), TILE_LINES, "project, task, folder");
         assert!(icon_of("claude").is_some() && icon_of("someone-else").is_some());
@@ -697,7 +697,7 @@ mod tests {
         let badges = [
             WAITING_UNSEEN,
             WAITING,
-            SHELLS,
+            BACKGROUND,
             WORKING,
             RUNNING,
             STOPPED,

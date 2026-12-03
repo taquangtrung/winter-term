@@ -19,7 +19,6 @@ use misty::{
 use winter_model::layout::{FocusDir, Panel, Region, TabId};
 use winter_model::paint::IconKind;
 
-use super::busy::background_note;
 use super::sidebar::{SidebarBar, SidebarResponse};
 use super::{StripHit, TabDrop};
 use crate::window::App;
@@ -609,9 +608,9 @@ impl App {
             // of the dot, which would hide it.
             attention: asking.is_none()
                 && (self.tab_shows_unseen(tab) || self.tab_waiting_for_password(tab)),
-            badge: match (standing, self.busy.background.get(&tab)) {
-                (Some(Standing::Asking(_)), _) => asking,
-                (Some(Standing::Shells), Some(shells)) => shells_badge(Standing::Shells, shells),
+            badge: match standing {
+                Some(Standing::Asking(_)) => asking,
+                Some(Standing::Background) => self.background_badge(tab),
                 _ => None,
             },
             busy: self.busy.spinning.contains(&tab) || standing == Some(Standing::Working),
@@ -627,6 +626,27 @@ impl App {
                 Region::Panel(_) => self.strip_title(tab),
             },
         }
+    }
+
+    /// The badge of what `tab`'s agent left running in the background: a
+    /// spinner in its color (see [`Standing::spinner`]), then its subagents
+    /// counted in the subtasks color and its shells in the spinner's, a
+    /// count of none left out; `None` with nothing running.
+    fn background_badge(&self, tab: TabId) -> Option<TabBadge> {
+        let shells = self
+            .busy
+            .background
+            .get(&tab)
+            .map_or(&[][..], Vec::as_slice);
+        let helpers = self.subagents.of(tab);
+        let color = Standing::Background.spinner()?;
+        let count = |items: &[String]| u32::try_from(items.len()).unwrap_or(u32::MAX);
+        let counts = [
+            (count(helpers), ThemeToken::Subtasks),
+            (count(shells), color),
+        ];
+        let note = self.background_note(tab, shells);
+        Some(TabBadge::spinner(color, note).with_counts(counts))
     }
 
     /// The tab misty says is dragged off strip `index`.
@@ -684,15 +704,6 @@ impl App {
 // ========================================================================
 // Functions
 // ========================================================================
-
-/// The badge of `shells` an agent standing at `standing` left running in the
-/// background: a spinner in its color (see [`Standing::spinner`]), counting
-/// them; `None` for a standing that turns none.
-fn shells_badge(standing: Standing, shells: &[String]) -> Option<TabBadge> {
-    let count = u32::try_from(shells.len()).unwrap_or(u32::MAX);
-    let color = standing.spinner()?;
-    Some(TabBadge::spinner(color, background_note(shells)).with_count(count))
-}
 
 /// The badge of an agent standing at `standing` when it asks you something:
 /// the symbol of what it asks, in the warning color, its words its meaning
@@ -877,13 +888,41 @@ mod tests {
     }
 
     #[test]
+    fn test_an_agent_waiting_on_subagents_counts_them_beside_its_shells() {
+        let mut app = App::new();
+        let tab = app.layout().focused();
+        app.take_hook_state(tab, AgentState::Waiting);
+        app.subagents
+            .insert(tab, vec!["Draft the spec".to_string()]);
+        assert_eq!(app.tab_standing(tab), Some(Standing::Background));
+        let note = "Waiting, 1 subagent running: Draft the spec";
+        let running = ThemeToken::Running;
+        let expected = |shells: u32, note: &str| {
+            TabBadge::spinner(running, note)
+                .with_counts([(1, ThemeToken::Subtasks), (shells, running)])
+        };
+        assert_eq!(
+            app.strip_tab(tab, 0, Region::Main).badge,
+            Some(expected(0, note))
+        );
+        app.busy
+            .background
+            .insert(tab, vec!["npm run dev".to_string()]);
+        let both = "Waiting, 1 shell running: npm run dev; 1 subagent running: Draft the spec";
+        assert_eq!(
+            app.strip_tab(tab, 0, Region::Main).badge,
+            Some(expected(1, both))
+        );
+    }
+
+    #[test]
     fn test_an_agent_waiting_on_its_shells_wears_their_badge_not_the_spinner() {
         let mut app = App::new();
         let tab = app.layout().focused();
         app.take_hook_state(tab, AgentState::Waiting);
         let shells = vec!["npm run dev".to_string(), "cargo watch".to_string()];
         app.busy.background.insert(tab, shells);
-        assert_eq!(app.tab_standing(tab), Some(Standing::Shells));
+        assert_eq!(app.tab_standing(tab), Some(Standing::Background));
         let waiting = app.strip_tab(tab, 0, Region::Main);
         assert!(waiting.badge.is_some());
         assert!(!waiting.busy);

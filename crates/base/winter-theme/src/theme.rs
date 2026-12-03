@@ -28,6 +28,12 @@ const BUSY_MIX: f32 = 0.3;
 const RUNNING_ON_DARK: Rgb = Rgb::new(0xcb, 0xa6, 0xf7);
 const RUNNING_ON_LIGHT: Rgb = Rgb::new(0x88, 0x39, 0xef);
 
+/// The teal of an agent's subagents, counted beside the running spinner,
+/// where a theme names no color for them: for a dark background, then a
+/// light one.
+const SUBTASKS_ON_DARK: Rgb = Rgb::new(0x94, 0xe2, 0xd5);
+const SUBTASKS_ON_LIGHT: Rgb = Rgb::new(0x17, 0x92, 0x99);
+
 /// How far a detail column the user turned on (a file's size, mode, and
 /// date, a commit's author and age) is blended from the foreground toward
 /// the background: easy to read, a step behind the names beside it.
@@ -173,6 +179,9 @@ pub struct Theme {
     /// waits (an agent's shells and subagents), or `None` for purple: see
     /// [`Self::running`].
     pub running: Option<Rgb>,
+    /// The count of an agent's subagents beside the running spinner, or
+    /// `None` for teal: see [`Self::subtasks`].
+    pub subtasks: Option<Rgb>,
     /// Color of the scrollbar thumb (the active pane's; inactive panes dim it).
     pub scrollbar: Rgb,
     /// Color of the scrollbar thumb when hovered or dragged. Falls back to
@@ -475,6 +484,7 @@ impl Theme {
             menu_hover_bg: none,
             busy: None,
             running: None,
+            subtasks: None,
             scrollbar: none,
             scrollbar_hover: None,
             search_current_bg: none,
@@ -544,6 +554,16 @@ impl Theme {
             .unwrap_or(match self.background.luminance() < DARK_LUMINANCE {
                 true => RUNNING_ON_DARK,
                 false => RUNNING_ON_LIGHT,
+            })
+    }
+
+    /// The count of an agent's subagents: the theme's own, else teal,
+    /// deeper on a light background.
+    pub fn subtasks(&self) -> Rgb {
+        self.subtasks
+            .unwrap_or(match self.background.luminance() < DARK_LUMINANCE {
+                true => SUBTASKS_ON_DARK,
+                false => SUBTASKS_ON_LIGHT,
             })
     }
 

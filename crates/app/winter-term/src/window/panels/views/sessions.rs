@@ -41,6 +41,7 @@ const PICK_NOTE: &str = "Press its number to select it, 0 for the last";
 /// running in the background`.
 const SHELL: &str = "shell";
 const SHELLS: &str = "shells";
+const BACKGROUND: &str = "background";
 const SHELLS_WHERE: &str = "running in the background";
 
 /// How an agent's line of background subagents counts them, and what it
@@ -293,8 +294,9 @@ pub(in crate::window) enum Standing {
     Asking(AskKind),
     /// Its session is live; its tab says no more.
     Running,
-    /// It waits for you, with shells it left running in the background.
-    Shells,
+    /// It waits for you, with work it left running in the background:
+    /// shells, subagents, or both.
+    Background,
     /// Its session is gone.
     Stopped,
     /// It waits for you.
@@ -349,7 +351,7 @@ impl Standing {
         match self {
             Standing::Asking(_) => ASKING,
             Standing::Running => RUNNING,
-            Standing::Shells => SHELLS,
+            Standing::Background => BACKGROUND,
             Standing::Stopped => STOPPED,
             Standing::Waiting => WAITING,
             Standing::Working => WORKING,
@@ -364,7 +366,7 @@ impl Standing {
             Standing::Asking(AskKind::Plan) => "Asking you to approve its plan",
             Standing::Asking(AskKind::Question) => "Asking you a question",
             Standing::Running => "Running",
-            Standing::Shells => "Waiting, shells running in the background",
+            Standing::Background => "Waiting, work running in the background",
             Standing::Stopped => "Stopped: Enter opens it again",
             Standing::Waiting => "Waiting for you",
             Standing::Working => "Working on a request",
@@ -376,7 +378,7 @@ impl Standing {
     pub(in crate::window) fn spinner(self) -> Option<ThemeToken> {
         match self {
             Standing::Working => Some(ThemeToken::Busy),
-            Standing::Shells => Some(ThemeToken::Running),
+            Standing::Background => Some(ThemeToken::Running),
             Standing::Asking(_) | Standing::Running | Standing::Stopped | Standing::Waiting => None,
         }
     }
@@ -390,7 +392,7 @@ impl Standing {
             Standing::Asking(AskKind::Plan) => Some("checklist"),
             Standing::Asking(AskKind::Question) => Some("question"),
             Standing::Running
-            | Standing::Shells
+            | Standing::Background
             | Standing::Stopped
             | Standing::Waiting
             | Standing::Working => None,
@@ -399,7 +401,7 @@ impl Standing {
 
     /// Whether it waits for you, shells running or not.
     pub(in crate::window) fn waits(self) -> bool {
-        matches!(self, Standing::Shells | Standing::Waiting)
+        matches!(self, Standing::Background | Standing::Waiting)
     }
 }
 
@@ -415,7 +417,7 @@ impl Background {
             Standing::Working => Vec::new(),
             Standing::Asking(_)
             | Standing::Running
-            | Standing::Shells
+            | Standing::Background
             | Standing::Stopped
             | Standing::Waiting => commands,
         };
@@ -1859,9 +1861,9 @@ mod tests {
     #[test]
     fn test_a_card_waiting_on_its_shells_spins_as_its_tab_does_seen_or_not() {
         for unread in [false, true] {
-            let shells = agent_mark(Standing::Shells, unread).expect("a mark");
+            let shells = agent_mark(Standing::Background, unread).expect("a mark");
             assert_eq!(shells.icon, Some(IconKind::Spinner), "unread: {unread}");
-            assert_eq!(Some(shells.color), Standing::Shells.spinner());
+            assert_eq!(Some(shells.color), Standing::Background.spinner());
         }
         let done = agent_mark(Standing::Waiting, true).expect("a mark");
         assert_eq!(done.color, ThemeToken::Accent, "the dot, once nothing runs");

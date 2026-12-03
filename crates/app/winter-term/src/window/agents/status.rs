@@ -11,7 +11,8 @@
 //! dot until its tab is seen.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use winter_emulator::Grid;
 use winter_model::layout::TabId;
@@ -20,7 +21,7 @@ use winter_model::path::abbreviate_home;
 use super::super::App;
 use super::super::notice::WindowNotice;
 use super::super::panels::views::sessions::{Background, Detected, Standing};
-use super::record;
+use super::{record, subagents};
 use crate::config::AgentKind;
 use crate::control::{AgentReport, AgentState};
 
@@ -216,19 +217,70 @@ impl App {
     }
 
     /// How the agent in `tab` stands, the one answer every view shows: as
-    /// its hook or title last said, waiting on its shells while it waits
-    /// with shells left running in the background (as the spinners last
-    /// found them); `None` for a tab running no agent, or a stopped one.
+    /// its hook or title last said, waiting on background work while it
+    /// waits with shells or subagents left running (as the spinners and
+    /// the subagents' folders last said); `None` for a tab running no
+    /// agent, or a stopped one.
     pub(in crate::window) fn tab_standing(&self, tab: TabId) -> Option<Standing> {
         match self.tabs.agents.of(tab)? {
             AgentState::Asking(kind) => Some(Standing::Asking(kind)),
             AgentState::Working => Some(Standing::Working),
-            AgentState::Waiting if self.busy.background.contains_key(&tab) => {
-                Some(Standing::Shells)
+            AgentState::Waiting
+                if self.busy.background.contains_key(&tab)
+                    || !self.subagents.of(tab).is_empty() =>
+            {
+                Some(Standing::Background)
             }
             AgentState::Waiting => Some(Standing::Waiting),
             AgentState::Stopped => None,
         }
+    }
+
+    /// Follow the subagents of every agent tab running Claude at `now`, for
+    /// every view to show whether or not the Sessions sidebar is open:
+    /// when the window is next to look.
+    pub(in crate::window) fn follow_subagents(&mut self, now: Instant) -> Option<Instant> {
+        let agents: HashMap<TabId, PathBuf> = subagents::home()
+            .map(|home| {
+                self.tabs
+                    .agents
+                    .states
+                    .keys()
+                    .filter_map(|tab| {
+                        let facts = self.open_tabs.terminal(tab)?.title_facts();
+                        let kind = self.agent_kind_in(&facts.programs)?;
+                        let cwd = facts.cwd.filter(|_| kind.name == subagents::CLAUDE)?;
+                        Some((*tab, subagents::project_dir(&home, Path::new(&cwd))))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let (changed, next) = self.subagents.follow(agents, now);
+        self.dirty |= changed;
+        next
+    }
+
+    /// What an agent tab's work left running in the background means, as
+    /// its tooltip and screen readers say it: its `shells`, then its
+    /// subagents, each counted and listed.
+    pub(in crate::window) fn background_note(&self, tab: TabId, shells: &[String]) -> String {
+        let helpers = self.subagents.of(tab);
+        let mut parts = Vec::new();
+        if !shells.is_empty() {
+            parts.push(crate::window::strip::busy::background_note(shells));
+        }
+        if !helpers.is_empty() {
+            let count = match helpers.len() {
+                1 => "1 subagent".to_string(),
+                n => format!("{n} subagents"),
+            };
+            let listed = format!("{count} running: {}", helpers.join(", "));
+            parts.push(match shells.is_empty() {
+                true => format!("Waiting, {listed}"),
+                false => listed,
+            });
+        }
+        parts.join("; ")
     }
 
     /// Terminals running an agent started by hand, with how each stands.

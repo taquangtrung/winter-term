@@ -466,10 +466,13 @@ impl App {
         if let Some(standing @ Standing::Asking(_)) = self.tab_standing(tab) {
             said.push(standing.meaning().to_string());
         }
-        if self.tab_standing(tab) == Some(Standing::Shells)
-            && let Some(shells) = self.busy.background.get(&tab)
-        {
-            said.push(crate::window::strip::busy::background_note(shells));
+        if self.tab_standing(tab) == Some(Standing::Background) {
+            let shells = self
+                .busy
+                .background
+                .get(&tab)
+                .map_or(&[][..], Vec::as_slice);
+            said.push(self.background_note(tab, shells));
         }
         if self.tab_shows_unseen(tab) || self.tab_waiting_for_password(tab) {
             said.push(WAITING.to_string());

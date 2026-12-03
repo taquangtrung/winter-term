@@ -243,6 +243,8 @@ pub struct App {
     pub(in crate::window) tabs: TabsState,
     /// Which tabs are busy, and the spinner their strip titles wear.
     pub(in crate::window) busy: Busy,
+    /// The subagents each agent tab has at work, watched for every view.
+    pub(in crate::window) subagents: agents::subagents::Subagents,
     /// The cursor's blink phase and the clock blinking text keeps.
     pub(in crate::window) blink: Blinking,
     /// The GPU textures the canvas has uploaded, and the ids that name them.
