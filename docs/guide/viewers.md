@@ -27,7 +27,7 @@ Hex shows a file's bytes, sixteen to a row, beside the characters they read as. 
 | `i` | Turn editing on or off |
 | `0`-`9`, `a`-`f` | While editing, write half of the byte |
 | `u` | While editing, take the last byte back |
-| `C-s` or `w` | Write the file |
+| `C-S-s` | Write the file |
 
 ## Markdown preview
 

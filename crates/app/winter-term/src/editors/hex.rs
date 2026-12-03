@@ -1,8 +1,8 @@
 //! Hex: a file's bytes, sixteen to a row, as an offset, the bytes in hex, and
 //! the characters they read as.
 //! `i` turns editing on and off: a hex digit writes the half of the byte under
-//! the cursor, `u` takes the last byte written back, and `C-s` (or `w`)
-//! writes the file.
+//! the cursor, `u` takes the last byte written back, and `C-S-s`, Winter's
+//! save, writes the file.
 //!
 //! Misty draws the viewer as a view: the rows of bytes that fit around the
 //! cursor, the cursor's byte lit in both columns, beside an inspector card
@@ -65,7 +65,7 @@ const WORD_ABOUT: &str = "low byte first (little-endian) / high byte first (big-
 /// What the heading's badges mean, for their tooltips.
 const EDITING_ABOUT: &str = "Typing hex digits writes the byte at the cursor";
 const READ_ONLY_ABOUT: &str = "The bytes are only shown; i edits them";
-const MODIFIED_ABOUT: &str = "Changed since it was read; w writes it";
+const MODIFIED_ABOUT: &str = "Changed since it was read; C-S-s writes it";
 
 /// The blank text columns at each side of a row.
 const ROW_PAD_COLS: usize = 1;
@@ -131,7 +131,7 @@ const KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::Save,
             id: "save",
-            keys: &["C-s", "w"],
+            keys: &["C-S-s"],
             label: "Write the file",
         },
     ],
@@ -412,7 +412,7 @@ impl HexEditor {
             }
         }
         let state = match (self.editing, self.dirty) {
-            (_, true) => "modified: w writes it",
+            (_, true) => "modified: C-S-s writes it",
             (true, false) => "editing: hex digits write the byte",
             (false, false) => "read only: i edits",
         };
@@ -801,6 +801,15 @@ mod tests {
         });
     }
 
+    /// `C-S-s`, Winter's save, as the window reports it.
+    fn save(editor: &mut HexEditor) {
+        editor.on_key(&Key {
+            ctrl: true,
+            shift: true,
+            ..Key::plain(KeyCode::Char('S'))
+        });
+    }
+
     #[test]
     fn test_buried_clean_it_lets_the_bytes_go_and_reads_them_afresh_when_shown() {
         let dir = std::env::temp_dir().join(format!("winter-hex-shed-{}", std::process::id()));
@@ -870,7 +879,7 @@ mod tests {
             std::fs::write(&path, b"keep me").expect("file");
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o200)).expect("chmod");
             let mut editor = HexEditor::new(path.clone());
-            press(&mut editor, KeyCode::Char('w'), false);
+            save(&mut editor);
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))
                 .expect("chmod back");
             assert_eq!(std::fs::read(&path).expect("reads"), b"keep me");
@@ -913,7 +922,7 @@ mod tests {
         assert_eq!(editor.bytes[1], b'e');
         press(&mut editor, KeyCode::Char('4'), false);
         press(&mut editor, KeyCode::Char('1'), false);
-        press(&mut editor, KeyCode::Char('s'), true);
+        save(&mut editor);
         assert_eq!(std::fs::read(&path).expect("written")[..2], *b"HA");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -970,7 +979,7 @@ mod tests {
         press(&mut editor, KeyCode::Char('u'), false);
         assert_eq!(editor.bytes[1], 0x00, "taken back");
         press(&mut editor, KeyCode::Char('a'), false);
-        press(&mut editor, KeyCode::Char('w'), false);
+        save(&mut editor);
         assert_eq!(std::fs::read(&path).expect("reads")[1] >> 4, 0xa, "written");
         // `i` is no hex digit, so it turns editing off again.
         press(&mut editor, KeyCode::Char('i'), false);
