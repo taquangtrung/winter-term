@@ -417,7 +417,10 @@ impl App {
                 EditOutcome::Cancel => self.parts.overlay = None,
                 _ => {}
             },
-            Some(Overlay::Gallery(_) | Overlay::Picker(_) | Overlay::Rename(_)) | None => {
+            Some(
+                Overlay::DatePicker(_) | Overlay::Gallery(_) | Overlay::Picker(_) | Overlay::Rename(_),
+            )
+            | None => {
                 return false;
             }
         }

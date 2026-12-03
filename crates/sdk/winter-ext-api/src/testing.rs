@@ -51,6 +51,11 @@ pub struct Recorder {
     pub commands: Vec<String>,
     /// What was put on the clipboard.
     pub copied: Vec<String>,
+    /// The day each date picker is answered with as it opens, as the user
+    /// would choose it: empty to choose none; `None` to leave it open.
+    date: Option<String>,
+    /// The date pickers opened: each one's title and the day it opened on.
+    pub dates: Vec<(String, Option<String>)>,
     /// The file in front, as [`Host::document`] answers.
     document: Option<Document>,
     /// The web requests made, each under its tag.
@@ -128,6 +133,13 @@ impl Recorder {
     /// opens, as the user would.
     pub fn choosing(mut self, action: impl Into<String>) -> Self {
         self.choose = Some(action.into());
+        self
+    }
+
+    /// A recorder choosing `day` (`2026-12-08`, or empty for none) in each
+    /// date picker as it opens, as the user would.
+    pub fn choosing_date(mut self, day: impl Into<String>) -> Self {
+        self.date = Some(day.into());
         self
     }
 }
@@ -238,6 +250,20 @@ impl Host for Recorder {
         if let (Some(action), Some(row)) = (self.choose.clone(), last) {
             let choice = PickerChoice::new(action, row);
             events(self, id, PickerEvent::Chosen(choice));
+        }
+    }
+
+    fn open_date_picker(
+        &mut self,
+        id: PickerId,
+        title: &str,
+        initial: Option<&str>,
+        mut events: PickerEvents,
+    ) {
+        self.dates
+            .push((title.to_string(), initial.map(str::to_string)));
+        if let Some(day) = self.date.clone() {
+            events(self, id, PickerEvent::Chosen(PickerChoice::new(day, 0)));
         }
     }
 

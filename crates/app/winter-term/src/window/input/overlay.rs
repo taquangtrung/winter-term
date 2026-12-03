@@ -62,6 +62,8 @@ pub(in crate::window) enum Overlay {
     Error(ErrorDialog),
     /// Tiles to choose from over the window: `Agent: Gallery` / `Sessions: Gallery`.
     Gallery(Box<crate::window::agents::overview::GalleryOverlay>),
+    /// A month's calendar an extension asked a day of.
+    DatePicker(Box<crate::window::frame::date_picker::DateOverlay>),
 }
 
 /// An error the window reports in a dialog rather than a toast, so it is read
@@ -172,7 +174,7 @@ impl Overlay {
             | Self::Password(_)
             | Self::Secret(_)
             | Self::ThemeName(_) => true,
-            Self::Gallery(_) | Self::Picker(_) | Self::Rename(_) => false,
+            Self::DatePicker(_) | Self::Gallery(_) | Self::Picker(_) | Self::Rename(_) => false,
         }
     }
 
@@ -199,6 +201,7 @@ impl Overlay {
             Self::Rename(input) => input.tab == tab,
             Self::EditorPrompt(prompt) => prompt.tab == tab,
             Self::Error(_)
+            | Self::DatePicker(_)
             | Self::Gallery(_)
             | Self::Password(_)
             | Self::Secret(_)
@@ -228,6 +231,7 @@ impl Overlay {
             Self::EditorPrompt(prompt) => (prompt.tab, prompt.request.tag),
             Self::Confirm(_)
             | Self::Error(_)
+            | Self::DatePicker(_)
             | Self::Gallery(_)
             | Self::Password(_)
             | Self::Rename(_)

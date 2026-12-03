@@ -295,6 +295,7 @@ impl App {
         self.draw_cards(frame);
         self.draw_picker(frame);
         self.draw_gallery(frame);
+        self.draw_date_picker(frame);
         self.draw_dialog(frame);
         self.draw_menus(frame);
         self.draw_tooltip(frame);
@@ -361,6 +362,7 @@ impl App {
             let mut ecx = cx.event_cx(window);
             // An open gallery is modal: it takes every input while it is up.
             self.offer_to_gallery(input, &mut ecx)
+                || self.offer_to_date_picker(input, &mut ecx)
                 || moved && self.offer_to_title_bar(input, &mut ecx)
                 || self.offer_to_menus(input, &mut ecx)
                 || pointer

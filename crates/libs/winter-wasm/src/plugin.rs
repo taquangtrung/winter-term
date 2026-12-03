@@ -129,6 +129,7 @@ enum Action {
     InstallServer(String),
     Notify(String),
     OfferInline(OfferInline),
+    OpenDatePicker(OpenDatePicker),
     OpenFile(OpenFile),
     OpenPicker(OpenPicker),
     OpenTerminal(RunProgram),
@@ -213,6 +214,14 @@ struct ServerNotify {
 struct OpenFile {
     line: Option<u32>,
     path: String,
+}
+
+/// A date picker to open, known to the guest by `number`: its title, and
+/// the day it opens on.
+struct OpenDatePicker {
+    initial: Option<String>,
+    number: u64,
+    title: String,
 }
 
 /// A picker to open, known to the guest by `number`.
@@ -369,6 +378,19 @@ impl Plugin {
         }
     }
 
+    /// A fresh id for the picker the guest numbers `number`, noted, and
+    /// what tells the guest what happens in it.
+    fn picker_events(self: &Arc<Self>, number: u64) -> (PickerId, PickerEvents) {
+        let (plugin, id) = (Arc::clone(self), PickerId::fresh());
+        self.pickers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(number, id);
+        let events: PickerEvents =
+            Box::new(move |host, _, event| plugin.picker_event(host, number, event));
+        (id, events)
+    }
+
     /// Tell the guest what happened in the picker it numbers `picker`, on
     /// Winter's thread; a picker done with is forgotten.
     fn picker_event(self: &Arc<Self>, host: &mut dyn Host, picker: u64, event: PickerEvent) {
@@ -495,14 +517,12 @@ impl Plugin {
                 Action::OpenUrl(url) => host.open_url(&url),
                 Action::OpenView(name) => host.open_view(&name),
                 Action::OpenPicker(open) => {
-                    let (plugin, number, id) = (Arc::clone(self), open.number, PickerId::fresh());
-                    self.pickers
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .insert(number, id);
-                    let events: PickerEvents =
-                        Box::new(move |host, _, event| plugin.picker_event(host, number, event));
-                    host.open_picker(id, convert::to_picker_spec(open.spec), events);
+                    let events = self.picker_events(open.number);
+                    host.open_picker(events.0, convert::to_picker_spec(open.spec), events.1);
+                }
+                Action::OpenDatePicker(open) => {
+                    let (id, events) = self.picker_events(open.number);
+                    host.open_date_picker(id, &open.title, open.initial.as_deref(), events);
                 }
                 Action::PushRows(push) => {
                     let pickers = self.pickers.lock().unwrap_or_else(|e| e.into_inner());
@@ -880,6 +900,14 @@ impl host::Host for State {
         self.actions.push(Action::OpenPicker(OpenPicker {
             number: picker,
             spec,
+        }));
+    }
+
+    fn open_date_picker(&mut self, picker: u64, title: String, initial: Option<String>) {
+        self.actions.push(Action::OpenDatePicker(OpenDatePicker {
+            initial,
+            number: picker,
+            title,
         }));
     }
 

@@ -562,6 +562,17 @@ impl Host for Deferred {
         self.later(move |host| host.push_rows(picker, rows, done));
     }
 
+    fn open_date_picker(
+        &mut self,
+        id: PickerId,
+        title: &str,
+        initial: Option<&str>,
+        events: PickerEvents,
+    ) {
+        let (title, initial) = (title.to_string(), initial.map(str::to_string));
+        self.later(move |host| host.open_date_picker(id, &title, initial.as_deref(), events));
+    }
+
     fn repaint(&self) -> Repaint {
         crate::extensions::repaint()
     }

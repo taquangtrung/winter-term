@@ -51,6 +51,7 @@ use winter_model::modal::EditOutcome;
 use super::App;
 use super::editor::EditorKind;
 use super::extension_folder::FolderQuestion;
+use super::frame::date_picker::DateOverlay;
 use super::input::overlay::{Overlay, SecretInput};
 use super::picker::sources::{ExtensionChoice, ExtensionSource, PickerLink};
 use crate::window::notice::{
@@ -882,6 +883,26 @@ impl Host for ExtensionHost<'_> {
         self.app.open_picker(Box::new(source));
     }
 
+    fn open_date_picker(
+        &mut self,
+        id: PickerId,
+        title: &str,
+        initial: Option<&str>,
+        events: PickerEvents,
+    ) {
+        let link = PickerLink::new(Vec::new(), false);
+        self.app.host.extensions.pickers.insert(
+            id,
+            ExtensionPicker {
+                events: Some(events),
+                extension: self.extension,
+                link: link.clone(),
+            },
+        );
+        let open = DateOverlay::new(id, title, initial, link);
+        self.app.open_overlay(Overlay::DatePicker(Box::new(open)));
+    }
+
     fn push_rows(&mut self, picker: PickerId, rows: Vec<PickerRow>, done: bool) {
         if let Some(open) = self.app.host.extensions.pickers.get(&picker) {
             open.link.push(rows, done);
@@ -955,8 +976,8 @@ mod tests {
     use crate::config::Config;
     use crate::config::StatusSegmentKind;
     use crate::extensions::tests::{
-        ASK, ASKED, BOARD, CHOICES, CHOOSE, CHOSE, CLICKED, LOUD, OPENED, PONG, PRESSED, RUN_TAG,
-        SAVED, SHOWN, SHOWN_ABOUT, SHOWN_SHORT, TIMER, heard,
+        ASK, ASKED, BOARD, CHOICES, CHOOSE, CHOSE, CLICKED, DATED, LOUD, OPENED, PONG, PRESSED,
+        RUN_TAG, SAVED, SHOWN, SHOWN_ABOUT, SHOWN_SHORT, TIMER, heard,
     };
     use crate::window::commands::{command_label, window_commands};
     use crate::window::editor::EditorKind;
@@ -1497,6 +1518,36 @@ mod tests {
             app.parts.notice_text(),
             Some(format!("{CHOSE} {}", CHOICES[1]).as_str()),
             "the one selected, not the first"
+        );
+    }
+
+    #[test]
+    fn test_an_extension_s_date_picker_hands_back_the_day_chosen_or_none() {
+        let mut app = App::new();
+        let focused = app.layout().focused();
+        let mut window = misty::testing::TestWindow::new(800, 600);
+        let mut press = |app: &mut App, code| {
+            let key = misty::Input::Key(misty::Key::new(code, misty::Mods::NONE));
+            app.offer_to_date_picker(&key, &mut window.cx())
+        };
+        app.run_command("probe.date", focused);
+        assert!(matches!(app.parts.overlay, Some(Overlay::DatePicker(_))));
+        assert!(
+            press(&mut app, misty::KeyCode::Char('l')),
+            "it takes the keys"
+        );
+        press(&mut app, misty::KeyCode::Enter);
+        assert!(app.parts.overlay.is_none(), "put away once chosen");
+        assert_eq!(
+            app.parts.notice_text(),
+            Some(format!("{DATED} 2026-12-09").as_str())
+        );
+        app.run_command("probe.date", focused);
+        press(&mut app, misty::KeyCode::Delete);
+        assert_eq!(
+            app.parts.notice_text(),
+            Some(format!("{DATED} ").as_str()),
+            "none"
         );
     }
 

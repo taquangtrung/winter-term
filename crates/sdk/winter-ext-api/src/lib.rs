@@ -1144,6 +1144,21 @@ pub trait Host {
     /// no more to come.
     fn push_rows(&mut self, picker: PickerId, rows: Vec<PickerRow>, done: bool);
 
+    /// Open the date picker `id`, of the extension's own: a month's
+    /// calendar titled `title`, its cursor on `initial` (`2026-12-08`) or
+    /// else today. A picker of days, it tells `events` as a picker does: a
+    /// day chosen as [`PickerEvent::Chosen`] with the day as the choice's
+    /// action (`2026-12-08`), none chosen on purpose with an empty action,
+    /// and [`PickerEvent::Closed`] when it is put away. [`ask_date`] is the
+    /// typed way to call this.
+    fn open_date_picker(
+        &mut self,
+        id: PickerId,
+        title: &str,
+        initial: Option<&str>,
+        events: PickerEvents,
+    );
+
     /// Offer `items` in Winter's picker, titled `title`, and do `picked`
     /// with the place of the one chosen. Put away without a choice, or
     /// replaced by another list, nothing is done. [`pick`] is the typed way
@@ -2336,6 +2351,37 @@ pub fn pick<T: Send + 'static>(
             }
         }),
     );
+}
+
+/// Ask for a day in Winter's date picker, titled `title`, its cursor on
+/// `initial` (`2026-12-08`) or else today, then `done` with the day chosen
+/// (`2026-12-08`), or `None` when the user chose none on purpose, to take
+/// a date away. Put away without a choice, nothing is done.
+///
+/// ```
+/// use winter_ext_api::{ask_date, Host};
+///
+/// fn set_due(host: &mut dyn Host) {
+///     ask_date(host, "Due date", None, |host, day| match day {
+///         Some(day) => host.notify(&format!("Due {day}")),
+///         None => host.notify("No due date"),
+///     });
+/// }
+/// ```
+pub fn ask_date(
+    host: &mut dyn Host,
+    title: &str,
+    initial: Option<&str>,
+    done: impl FnOnce(&mut dyn Host, Option<String>) + Send + 'static,
+) {
+    let mut done = Some(done);
+    let events: PickerEvents = Box::new(move |host, _, event| {
+        if let (PickerEvent::Chosen(choice), Some(done)) = (event, done.take()) {
+            let day = Some(choice.action).filter(|day| !day.is_empty());
+            done(host, day);
+        }
+    });
+    host.open_date_picker(PickerId::fresh(), title, initial, events);
 }
 
 // ========================================================================

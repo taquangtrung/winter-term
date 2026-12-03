@@ -17,6 +17,9 @@ const SOMEDAY_MAYBE_FILE: &str = "SomedayMaybe.md";
 const PROJECTS_DIR: &str = "Projects";
 const ARCHIVE_DIR: &str = "Archive";
 
+/// What marks a task's due date among its indented lines, lowercased.
+const DUE_MARK: &str = "due:";
+
 // ========================================================================
 // Data Structures
 // ========================================================================
@@ -164,6 +167,42 @@ impl GtdStore {
                 .strip_prefix(task.keyword.as_str())?;
             Some(format!("{indent}- [{mark}] {}{rest}", keyword.as_str()))
         })
+    }
+
+    /// Gives `task` the due date `due` (`2026-12-08`) in its file, or takes
+    /// its due date away for `None`: its `Due:` line among the indented
+    /// lines under it is written over or taken out, or one is put first
+    /// under it. The rest of its lines are left as written.
+    pub fn set_due(&self, task: &GtdTask, due: Option<&str>) -> Result<(), std::io::Error> {
+        let content = fs::read_to_string(&task.file_path)?;
+        let mut lines: Vec<String> = content.lines().map(str::to_string).collect();
+        let Some(start) = task
+            .line_number
+            .checked_sub(1)
+            .filter(|at| *at < lines.len())
+        else {
+            return Ok(());
+        };
+        let children = lines[start + 1..]
+            .iter()
+            .take_while(|line| line.starts_with("    ") || line.starts_with('\t'))
+            .count();
+        let due_line = (start + 1..=start + children)
+            .find(|at| lines[*at].to_ascii_lowercase().contains(DUE_MARK));
+        let written = due.map(|day| format!("    + Due: {day}"));
+        match (due_line, written) {
+            (Some(at), Some(written)) => lines[at] = written,
+            (Some(at), None) => {
+                lines.remove(at);
+            }
+            (None, Some(written)) => lines.insert(start + 1, written),
+            (None, None) => return Ok(()),
+        }
+        let mut result = lines.join("\n");
+        if content.ends_with('\n') {
+            result.push('\n');
+        }
+        fs::write(&task.file_path, result)
     }
 
     /// Whether `task` is in a file under `Archive/`, put away.
@@ -471,6 +510,39 @@ fn sanitize_archive_name(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_a_due_date_is_added_changed_and_taken_away_under_its_task() {
+        let dir = std::env::temp_dir().join(format!("gtd-due-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("the folder");
+        let store = GtdStore::new(dir.clone());
+        let inbox = dir.join(INBOX_FILE);
+        fs::write(
+            &inbox,
+            "- [ ] TODO Write it\n    + [ ] A step\n- [ ] TODO Other\n",
+        )
+        .expect("the inbox");
+        let first = || store.load_all_tasks().into_iter().next().expect("a task");
+        store.set_due(&first(), Some("2026-12-08")).expect("added");
+        assert_eq!(first().due.as_deref(), Some("2026-12-08"));
+        store
+            .set_due(&first(), Some("2026-12-10"))
+            .expect("changed");
+        assert_eq!(
+            fs::read_to_string(&inbox).expect("read"),
+            "- [ ] TODO Write it\n    + Due: 2026-12-10\n    + [ ] A step\n- [ ] TODO Other\n",
+            "one Due line, the step and the next task left as they were"
+        );
+        store.set_due(&first(), None).expect("taken away");
+        assert_eq!(first().due, None);
+        assert!(
+            fs::read_to_string(&inbox)
+                .expect("read")
+                .contains("    + [ ] A step")
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn test_ensure_inbox_file_creates_file_and_returns_line() {

@@ -467,6 +467,13 @@ interface host {
     open-picker: func(picker: u64, spec: picker-spec);
     /// Give the picker numbered `picker` more rows; `done` once no more come.
     push-rows: func(picker: u64, rows: list<picker-row>, done: bool);
+    /// Open the date picker the guest numbers `picker`: a month's calendar
+    /// titled `title`, its cursor on `initial` (`2026-12-08`) or else today.
+    /// A day chosen comes back through the guest's `tell-picker` as a choice
+    /// whose action is the day, an empty action for none chosen on purpose,
+    /// and its closing as a picker's does.
+    @since(version = 0.1.1)
+    open-date-picker: func(picker: u64, title: string, initial: option<string>);
     /// Say the header of the view being drawn, while its `render` or `page`
     /// runs; one not said has none.
     @since(version = 0.1.1)

@@ -330,8 +330,8 @@ pub(crate) mod tests {
         CompletionItem, Completions, Diagnostic, Event, HeaderItem, HeaderPlace, Host, Icon,
         InlineAnswer, InlineEdit, InlineOffer, InlineProvider, InlineRequest, Line, PathStep,
         PickItem, PickerEvent, PickerEvents, PickerRow, PickerSpec, ServerSpec, SettingValue,
-        Severity, Status, Styled, TextRange, Tone, View, ViewHeader, ViewKey, open_picker, pick,
-        spawn,
+        Severity, Status, Styled, TextRange, Tone, View, ViewHeader, ViewKey, ask_date,
+        open_picker, pick, spawn,
     };
 
     use super::*;
@@ -449,6 +449,11 @@ pub(crate) mod tests {
     pub(crate) const CHOOSE: &str = "Probe: Choose";
     pub(crate) const CHOICES: [&str; 2] = ["first", "second"];
     pub(crate) const CHOSE: &str = "probe chose";
+
+    /// What `probe.date` titles its date picker, and says before the day
+    /// chosen.
+    pub(crate) const WHEN: &str = "Probe: When";
+    pub(crate) const DATED: &str = "probe dated";
 
     /// What `probe.ask` titles its picker, and says before what was chosen.
     pub(crate) const ASK: &str = "Probe: Ask";
@@ -619,6 +624,11 @@ pub(crate) mod tests {
                 ];
                 pick(host, CHOOSE, choices, |host, choice| {
                     host.notify(&format!("{CHOSE} {choice}"))
+                });
+            });
+            registry.command("date", WHEN, |host: &mut dyn Host| {
+                ask_date(host, WHEN, Some("2026-12-08"), |host, day| {
+                    host.notify(&format!("{DATED} {}", day.unwrap_or_default()))
                 });
             });
             registry.command("ask", ASK, |host: &mut dyn Host| {

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use winter_ext_api::{
-    HeaderItem, Host, Line, PickItem, Styled, Tone, View, ViewHeader, ViewKey, pick,
+    HeaderItem, Host, Line, PickItem, Styled, Tone, View, ViewHeader, ViewKey, ask_date, pick,
 };
 
 use super::board::{self, BoardCursor, COLUMNS};
@@ -49,6 +49,10 @@ const NO_CARDS: &str = "None";
 /// The keys switching the layout and choosing the project.
 const LAYOUT_KEY: &str = "b";
 const PROJECT_KEY: &str = "p";
+
+/// The key setting the selected task's due date, and what its picker asks.
+const DUE_KEY: &str = "t";
+const DUE_TITLE: &str = "Due date";
 
 // ========================================================================
 // Data Structures
@@ -96,6 +100,7 @@ impl GtdView {
             ),
             ViewKey::new("toggle", "Mark done or not", &["SPC"]),
             ViewKey::new("move", "Move to a project", &["m"]),
+            ViewKey::new("set_due", "Set the due date", &[DUE_KEY]),
             ViewKey::new("move_on", "Move to the next column", &["L"]),
             ViewKey::new("move_back", "Move to the previous column", &["H"]),
             ViewKey::new("toggle_board", "Show as a board or a list", &[LAYOUT_KEY]),
@@ -217,6 +222,34 @@ impl GtdView {
                     host.notify(&format!("Moved to {project}: {}", task.title));
                 }
                 Err(err) => host.notify(&format!("Failed to move the task: {err}")),
+            },
+        );
+    }
+
+    /// Ask in Winter's date picker for the selected task's due date, on the
+    /// one it has, then write it under the task, or take it away when none
+    /// is chosen.
+    fn set_due_selected(&mut self, host: &mut dyn Host) {
+        let Some(task) = self.selected_task().cloned() else {
+            return;
+        };
+        let store = GtdStore::new(self.store.base_dir().to_path_buf());
+        let stale = Arc::clone(&self.stale);
+        let due = task.due.clone();
+        ask_date(
+            host,
+            DUE_TITLE,
+            due.as_deref(),
+            move |host, day| match store.set_due(&task, day.as_deref()) {
+                Ok(()) => {
+                    stale.store(true, Ordering::Relaxed);
+                    let said = match &day {
+                        Some(day) => format!("Due {day}: {}", task.title),
+                        None => format!("No due date: {}", task.title),
+                    };
+                    host.notify(&said);
+                }
+                Err(err) => host.notify(&format!("Failed to set the due date: {err}")),
             },
         );
     }
@@ -436,6 +469,7 @@ impl View for GtdView {
                 host.notify("Tasks read again");
             }
             "move" => self.move_selected(host),
+            "set_due" => self.set_due_selected(host),
             "move_on" => self.move_state(host, 1),
             "move_back" => self.move_state(host, -1),
             "toggle_board" => {
@@ -744,6 +778,30 @@ mod tests {
         let page = view.page().expect("a page");
         assert!(page.contains("Write it") && !page.contains("+app"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_due_date_chosen_in_the_picker_is_written_under_the_task() {
+        let dir = folder("due");
+        let mut view = board_view(&dir);
+        let mut host = Recorder::default().choosing_date("2026-12-08");
+        view.on_action(&mut host, "next_list");
+        view.on_action(&mut host, "set_due");
+        assert_eq!(
+            host.dates,
+            [(DUE_TITLE.to_string(), None)],
+            "asked, on no day yet"
+        );
+        assert_eq!(line(&dir, 1), "    + Due: 2026-12-08");
+        let mut clearing = Recorder::default().choosing_date("");
+        view.load();
+        view.on_action(&mut clearing, "set_due");
+        assert_eq!(
+            clearing.dates[0].1.as_deref(),
+            Some("2026-12-08"),
+            "opened on its day"
+        );
+        assert_eq!(line(&dir, 1), "- [ ] NEXT Ship it", "taken away");
     }
 
     #[test]

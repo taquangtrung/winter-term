@@ -7,6 +7,7 @@ pub(in crate::window) mod action_menu;
 pub(crate) mod blink;
 pub(crate) mod canvas;
 pub(crate) mod compose;
+pub(in crate::window) mod date_picker;
 pub(in crate::window) mod dialog;
 pub(in crate::window) mod find;
 pub(in crate::window) mod frame_grid;

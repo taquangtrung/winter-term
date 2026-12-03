@@ -515,6 +515,17 @@ impl Host for GuestHost {
         host::push_rows(picker.number(), &rows, done);
     }
 
+    fn open_date_picker(
+        &mut self,
+        id: PickerId,
+        title: &str,
+        initial: Option<&str>,
+        events: PickerEvents,
+    ) {
+        PICKERS.with(|open| open.borrow_mut().insert(id.number(), events));
+        host::open_date_picker(id.number(), title, initial);
+    }
+
     fn repaint(&self) -> Repaint {
         Repaint::new(host::request_repaint)
     }

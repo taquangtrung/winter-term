@@ -401,7 +401,7 @@ impl App {
         let line = text.lines().next().unwrap_or_default();
         self.dirty = true;
         match &mut self.parts.overlay {
-            Some(Overlay::Confirm(_) | Overlay::Error(_)) => {}
+            Some(Overlay::Confirm(_) | Overlay::DatePicker(_) | Overlay::Error(_)) => {}
             Some(Overlay::Picker(_)) => self.paste_into_palette(line),
             Some(Overlay::Gallery(open)) => open.paste(line),
             Some(Overlay::Password(input)) => input.field.paste(text),
@@ -597,7 +597,7 @@ mod tests {
             Overlay::EditorPrompt(prompt) => Some(prompt.field.text().to_string()),
             Overlay::Picker(overlay) => Some(overlay.quick.picker().query().to_string()),
             Overlay::Gallery(open) => Some(open.query().to_string()),
-            Overlay::Confirm(_) | Overlay::Error(_) => None,
+            Overlay::Confirm(_) | Overlay::DatePicker(_) | Overlay::Error(_) => None,
         }
     }
 
