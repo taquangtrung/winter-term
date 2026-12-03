@@ -32,6 +32,19 @@ const LIST_STYLE: &str = "<style>
 .empty { color: var(--muted); padding: 24px 10px; }
 </style>";
 
+/// The look a board adds: its columns side by side, their cards wrapping.
+const BOARD_STYLE: &str = "<style>
+.board { display: flex; gap: 10px; align-items: flex-start; }
+.column { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px;
+  padding: 6px; border-radius: 8px; border: 1px solid var(--border); }
+.column-head { display: flex; gap: 6px; padding: 2px 4px; color: var(--muted); }
+.column.on .column-head { color: var(--accent); }
+.card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px;
+  border-radius: 6px; border: 1px solid var(--border); }
+.card.selected { background: var(--tint); border-color: var(--accent); }
+.column .empty { padding: 6px 4px; }
+</style>";
+
 // ========================================================================
 // Data Structures
 // ========================================================================
@@ -105,6 +118,40 @@ impl ListPage {
 // Functions
 // ========================================================================
 
+/// A board of `columns`, each a title and its items drawn by `card` as the
+/// inside of their cards; the column at `on` lit, and its card at `row`
+/// lit and kept in view. A column with no items says `empty`.
+pub fn board<T>(
+    columns: &[(&str, Vec<T>)],
+    (on, row): (usize, usize),
+    empty: &str,
+    card: impl Fn(&T) -> String,
+) -> String {
+    let mut html = format!("{LIST_STYLE}{BOARD_STYLE}<div class=\"board\">");
+    for (at, (title, items)) in columns.iter().enumerate() {
+        let class = if at == on { "column on" } else { "column" };
+        let _ = write!(
+            html,
+            "<div class=\"{class}\"><div class=\"column-head\">{}{}</div>",
+            span("main", title),
+            badge("muted", &items.len().to_string())
+        );
+        if items.is_empty() {
+            let _ = write!(html, "<div class=\"empty\">{}</div>", escape(empty));
+        }
+        for (index, item) in items.iter().enumerate() {
+            let attributes = match at == on && index == row {
+                true => "class=\"card selected\" data-current",
+                false => "class=\"card\"",
+            };
+            let _ = write!(html, "<div {attributes}>{}</div>", card(item));
+        }
+        html.push_str("</div>");
+    }
+    html.push_str("</div>");
+    html
+}
+
 /// `text` in a span of `class`, as text, its markup escaped.
 pub fn span(class: &str, text: &str) -> String {
     format!("<span class=\"{class}\">{}</span>", escape(text))
@@ -153,6 +200,16 @@ mod tests {
             span("muted", "a & b"),
             "<span class=\"muted\">a &amp; b</span>"
         );
+    }
+
+    #[test]
+    fn test_a_board_lights_one_card_in_the_column_it_is_on() {
+        let columns = [("A", vec![1, 2]), ("B", vec![3, 4]), ("C", Vec::new())];
+        let page = board(&columns, (1, 1), "None", |item| format!("card {item}"));
+        assert_eq!(page.matches("data-current").count(), 1);
+        assert!(page.contains("<div class=\"card selected\" data-current>card 4</div>"));
+        assert_eq!(page.matches("class=\"column on\"").count(), 1);
+        assert!(page.contains("None"), "the empty column says so");
     }
 
     #[test]

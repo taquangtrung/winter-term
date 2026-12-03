@@ -1,11 +1,16 @@
-//! Interactive GTD view rendered inside a Winter tab.
+//! Interactive GTD view rendered inside a Winter tab: the tasks as the GTD
+//! lists, one at a time, or as a board of the states they go through.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
-use winter_ext_api::{HeaderItem, Host, Line, Styled, Tone, View, ViewHeader, ViewKey};
+use winter_ext_api::{
+    HeaderItem, Host, Line, PickItem, Styled, Tone, View, ViewHeader, ViewKey, pick,
+};
 
+use super::board::{self, BoardCursor, COLUMNS};
 use super::capture::choose_project;
 use super::model::{GtdKeyword, GtdList, GtdPriority, GtdTask};
 use super::page::{ListPage, badge, span};
@@ -28,12 +33,42 @@ const ALL_LISTS: [GtdList; 6] = [
 /// Rows above the first task: the title, the lists, and a rule.
 const HEADER_ROWS: usize = 3;
 
+/// Sets the header's project control apart from its layouts.
+const GROUP_SEPARATOR: &str = "\u{2502}";
+
+/// What the project control and the project picker call every project.
+const ALL_PROJECTS: &str = "All Projects";
+
+/// What the picker of projects to show is headed by.
+const PROJECT_PICKER_TITLE: &str = "Show a Project";
+
+/// What a column with no cards says.
+const NO_CARDS: &str = "None";
+
+/// The keys switching the layout and choosing the project.
+const LAYOUT_KEY: &str = "b";
+const PROJECT_KEY: &str = "p";
+
 // ========================================================================
 // Data Structures
 // ========================================================================
 
+/// How the view lays the tasks out.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Layout {
+    /// A column for each state, every open task a card in one.
+    Board,
+    /// One GTD list at a time, chosen by the tabs.
+    List,
+}
+
 pub struct GtdView {
     active_list_index: usize,
+    board: BoardCursor,
+    layout: Layout,
+    /// The project whose tasks are shown, `None` for every task's: set
+    /// from a picker, which reaches the view only through this.
+    project: Arc<Mutex<Option<String>>>,
     /// Whether the tasks are to be read again before the view is next
     /// drawn: at first, and after a task is moved from a picker, which
     /// reaches the view only through this.
@@ -52,10 +87,20 @@ impl GtdView {
     pub fn keys() -> Vec<ViewKey> {
         let mut keys = list_keys("Open the task");
         keys.extend([
-            ViewKey::new("next_list", "Next list", &["l", "<right>", "TAB"]),
-            ViewKey::new("previous_list", "Previous list", &["h", "<left>", "S-TAB"]),
+            ViewKey::new("next_list", "Next list or column", &["l", "<right>", "TAB"]),
+            ViewKey::new(
+                "previous_list",
+                "Previous list or column",
+                &["h", "<left>", "S-TAB"],
+            ),
             ViewKey::new("toggle", "Mark done or not", &["SPC"]),
             ViewKey::new("move", "Move to a project", &["m"]),
+            ViewKey::new("move_on", "Move to the next column", &["L"]),
+            ViewKey::new("move_back", "Move to the previous column", &["H"]),
+            ViewKey::new("toggle_board", "Show as a board or a list", &[LAYOUT_KEY]),
+            ViewKey::new("show_board", "Show as a board", &[]),
+            ViewKey::new("show_list", "Show as a list", &[]),
+            ViewKey::new("choose_project", "Show one project", &[PROJECT_KEY]),
         ]);
         keys.extend(crate::places::keys());
         keys
@@ -65,6 +110,9 @@ impl GtdView {
     pub fn new(gtd_dir: PathBuf) -> Self {
         Self {
             active_list_index: 0,
+            board: BoardCursor::default(),
+            layout: Layout::List,
+            project: Arc::new(Mutex::new(None)),
             stale: Arc::new(AtomicBool::new(true)),
             selection: SelectionState::new(),
             store: GtdStore::new(gtd_dir),
@@ -83,8 +131,38 @@ impl GtdView {
         ALL_LISTS[self.active_list_index]
     }
 
+    /// The project shown, if one is.
+    fn project(&self) -> Option<String> {
+        self.project.lock().ok().and_then(|project| project.clone())
+    }
+
+    /// The tasks of the list shown, in the project shown.
     fn current_tasks(&self) -> Vec<&GtdTask> {
-        self.store.tasks_for_list(&self.tasks, self.active_list())
+        let project = self.project();
+        let mut tasks = self.store.tasks_for_list(&self.tasks, self.active_list());
+        tasks.retain(|task| in_project(task, project.as_deref()));
+        tasks
+    }
+
+    /// The board's columns: every task not archived, in the project shown.
+    fn board_columns(&self) -> [Vec<&GtdTask>; COLUMNS.len()] {
+        let project = self.project();
+        let tasks: Vec<&GtdTask> = self
+            .tasks
+            .iter()
+            .filter(|task| !self.store.is_archived(task) && in_project(task, project.as_deref()))
+            .collect();
+        board::columns(&tasks)
+    }
+
+    /// The task the cursor is on, in either layout.
+    fn selected_task(&self) -> Option<&GtdTask> {
+        match self.layout {
+            Layout::Board => self.board_columns()[self.board.column]
+                .get(self.board.row())
+                .copied(),
+            Layout::List => self.current_tasks().get(self.selection.selected).copied(),
+        }
     }
 
     fn reload(&mut self) {
@@ -92,6 +170,8 @@ impl GtdView {
         self.tasks = self.store.load_all_tasks();
         let total = self.current_tasks().len();
         self.selection.clamp(total);
+        let counts = self.board_columns().map(|column| column.len());
+        self.board.clamp(counts);
     }
 
     fn next_list(&mut self) {
@@ -111,11 +191,7 @@ impl GtdView {
     /// Ask which project the selected task goes to, then move it there:
     /// how a task captured to the inbox is filed during a review.
     fn move_selected(&mut self, host: &mut dyn Host) {
-        let Some(task) = self
-            .current_tasks()
-            .get(self.selection.selected)
-            .map(|task| (*task).clone())
-        else {
+        let Some(task) = self.selected_task().cloned() else {
             return;
         };
         let store = GtdStore::new(self.store.base_dir().to_path_buf());
@@ -132,6 +208,96 @@ impl GtdView {
             },
         );
     }
+
+    /// Move the selected task `step` columns on, giving it that column's
+    /// keyword; on the board, the cursor follows its card.
+    fn move_state(&mut self, host: &mut dyn Host, step: isize) {
+        let Some(task) = self.selected_task().cloned() else {
+            return;
+        };
+        let Some(keyword) = board::moved(task.keyword, step) else {
+            return;
+        };
+        if let Err(err) = self.store.set_keyword(&task, keyword) {
+            host.notify(&format!("Failed to move the task: {err}"));
+            return;
+        }
+        self.reload();
+        if self.layout == Layout::Board {
+            let column = board::column_of(keyword);
+            let row = self.board_columns()[column].iter().position(|card| {
+                card.file_path == task.file_path && card.line_number == task.line_number
+            });
+            self.board.column = column;
+            self.board.rows[column] = row.unwrap_or_default();
+        }
+    }
+
+    /// Ask which project to show, of those the tasks name, or every one.
+    fn choose_shown_project(&mut self, host: &mut dyn Host) {
+        let names: BTreeSet<&str> = self
+            .tasks
+            .iter()
+            .filter(|task| !self.store.is_archived(task))
+            .filter_map(|task| task.project.as_deref())
+            .collect();
+        let choices = std::iter::once((PickItem::new(ALL_PROJECTS), None))
+            .chain(
+                names
+                    .into_iter()
+                    .map(|name| (PickItem::new(name), Some(name.to_string()))),
+            )
+            .collect();
+        let project = Arc::clone(&self.project);
+        let stale = Arc::clone(&self.stale);
+        pick(host, PROJECT_PICKER_TITLE, choices, move |_, chosen| {
+            if let Ok(mut shown) = project.lock() {
+                *shown = chosen;
+            }
+            stale.store(true, Ordering::Relaxed);
+        });
+    }
+
+    /// The lines of the list shown.
+    fn render_list(&mut self, rows: usize, columns: usize) -> Vec<Line> {
+        let mut lines = Vec::new();
+        let tabs: Vec<(&str, bool)> = ALL_LISTS
+            .iter()
+            .enumerate()
+            .map(|(i, l)| (l.title(), i == self.active_list_index))
+            .collect();
+        lines.push(render_tabs(&tabs));
+        lines.push(render_separator(columns));
+
+        let visible_task_rows = rows.saturating_sub(HEADER_ROWS).max(1);
+        self.selection.fit(visible_task_rows);
+        let current = self.current_tasks();
+        if current.is_empty() {
+            lines.push(vec![Styled::new(Tone::Dim, "   No tasks in this list.")]);
+            return lines;
+        }
+        let start = self.selection.scroll;
+        let end = (start + visible_task_rows).min(current.len());
+        for (idx, task) in current[start..end].iter().enumerate() {
+            lines.push(task_line(task, start + idx == self.selection.selected));
+        }
+        lines
+    }
+
+    /// The lines of the board: each column's title, then its cards.
+    fn render_board(&self) -> Vec<Line> {
+        let mut lines = Vec::new();
+        for (at, cards) in self.board_columns().iter().enumerate() {
+            let on = at == self.board.column;
+            let tone = if on { Tone::Accent } else { Tone::Heading };
+            let title = format!(" {} ({})", COLUMNS[at].0, cards.len());
+            lines.push(vec![Styled::new(tone, title)]);
+            for (row, card) in cards.iter().enumerate() {
+                lines.push(task_line(card, on && row == self.board.row()));
+            }
+        }
+        lines
+    }
 }
 
 // ========================================================================
@@ -141,118 +307,30 @@ impl GtdView {
 impl View for GtdView {
     fn render(&mut self, rows: usize, columns: usize) -> Vec<Line> {
         self.load();
-        let mut lines = Vec::new();
-
-        // 1. Title bar
-        lines.push(vec![
+        let mut lines = vec![vec![
             Styled::new(Tone::Heading, " GTD Tasks "),
             Styled::new(Tone::Dim, format!("({} total tasks)", self.tasks.len())),
-        ]);
-
-        // 2. Tab bar
-        let tabs: Vec<(&str, bool)> = ALL_LISTS
-            .iter()
-            .enumerate()
-            .map(|(i, l)| (l.title(), i == self.active_list_index))
-            .collect();
-        lines.push(render_tabs(&tabs));
-        lines.push(render_separator(columns));
-
-        // 3. Task list
-        let visible_task_rows = rows.saturating_sub(HEADER_ROWS).max(1);
-        self.selection.fit(visible_task_rows);
-        let current = self.current_tasks();
-
-        if current.is_empty() {
-            lines.push(vec![Styled::new(Tone::Dim, "   No tasks in this list.")]);
-        } else {
-            let start = self.selection.scroll;
-            let end = (start + visible_task_rows).min(current.len());
-
-            for (idx, task) in current[start..end].iter().enumerate() {
-                let actual_index = start + idx;
-                let is_selected = actual_index == self.selection.selected;
-                let pointer = if is_selected { " ▶ " } else { "   " };
-
-                let check = if task.checked { "[✓] " } else { "[ ] " };
-                let keyword_str = format!("{:7} ", task.keyword.as_str());
-
-                let mut task_line = Vec::new();
-                task_line.push(Styled::new(
-                    if is_selected {
-                        Tone::Accent
-                    } else {
-                        Tone::Normal
-                    },
-                    pointer,
-                ));
-                task_line.push(Styled::new(
-                    if task.checked {
-                        Tone::Dim
-                    } else {
-                        Tone::Normal
-                    },
-                    check,
-                ));
-
-                let kw_tone = match task.keyword {
-                    GtdKeyword::Next => Tone::Accent,
-                    GtdKeyword::Todo => Tone::Normal,
-                    GtdKeyword::Waiting => Tone::Warning,
-                    GtdKeyword::Someday => Tone::Dim,
-                    GtdKeyword::Done => Tone::Dim,
-                    GtdKeyword::Cancelled => Tone::Dim,
-                };
-                task_line.push(Styled::new(kw_tone, keyword_str));
-
-                if let Some(priority) = task.priority {
-                    let p_str = format!("[#{}] ", priority.as_str());
-                    let p_tone = match priority {
-                        GtdPriority::A => Tone::Error,
-                        GtdPriority::B => Tone::Warning,
-                        GtdPriority::C => Tone::Info,
-                    };
-                    task_line.push(Styled::new(p_tone, p_str));
-                }
-
-                task_line.push(Styled::new(
-                    if task.checked {
-                        Tone::Dim
-                    } else {
-                        Tone::Normal
-                    },
-                    task.title.clone(),
-                ));
-
-                for ctx in &task.contexts {
-                    task_line.push(Styled::new(Tone::Dim, format!(" @{ctx}")));
-                }
-
-                if let Some(ref proj) = task.project {
-                    task_line.push(Styled::new(Tone::Info, format!(" +{proj}")));
-                }
-
-                if let Some(ref due) = task.due {
-                    task_line.push(Styled::new(Tone::Warning, format!(" ⚑ due:{due}")));
-                }
-
-                if !task.subtasks.is_empty() {
-                    let done_subs = task.subtasks.iter().filter(|s| s.checked).count();
-                    task_line.push(Styled::new(
-                        Tone::Dim,
-                        format!(" [{}/{}]", done_subs, task.subtasks.len()),
-                    ));
-                }
-
-                lines.push(task_line);
-            }
-        }
-
+        ]];
+        lines.extend(match self.layout {
+            Layout::Board => self.render_board(),
+            Layout::List => self.render_list(rows, columns),
+        });
         lines
     }
 
     fn page(&mut self) -> Option<String> {
         self.load();
+        if self.layout == Layout::Board {
+            let columns: Vec<(&str, Vec<&GtdTask>)> = COLUMNS
+                .iter()
+                .zip(self.board_columns())
+                .map(|((title, _), cards)| (*title, cards))
+                .collect();
+            let cursor = (self.board.column, self.board.row());
+            return Some(super::page::board(&columns, cursor, NO_CARDS, |task| {
+                task_html(task)
+            }));
+        }
         let tabs: Vec<(&str, bool)> = ALL_LISTS
             .iter()
             .enumerate()
@@ -264,69 +342,60 @@ impl View for GtdView {
             &current,
             selected,
             "No tasks in this list.",
-            |task| {
-                let mut row = span("muted", if task.checked { "☑" } else { "☐" });
-                let keyword = match task.keyword {
-                    GtdKeyword::Next => "accent",
-                    GtdKeyword::Todo => "",
-                    GtdKeyword::Waiting => "warning",
-                    GtdKeyword::Someday | GtdKeyword::Done | GtdKeyword::Cancelled => "muted",
-                };
-                row.push_str(&badge(keyword, task.keyword.as_str()));
-                if let Some(priority) = task.priority {
-                    let class = match priority {
-                        GtdPriority::A => "error",
-                        GtdPriority::B => "warning",
-                        GtdPriority::C => "info",
-                    };
-                    row.push_str(&badge(class, &format!("#{}", priority.as_str())));
-                }
-                let title = if task.checked { "main done" } else { "main" };
-                row.push_str(&span(title, &task.title));
-                for context in &task.contexts {
-                    row.push_str(&span("muted", &format!("@{context}")));
-                }
-                if let Some(project) = &task.project {
-                    row.push_str(&span("info", &format!("+{project}")));
-                }
-                if let Some(due) = &task.due {
-                    row.push_str(&span("warning", &format!("⚑ {due}")));
-                }
-                if !task.subtasks.is_empty() {
-                    let done = task.subtasks.iter().filter(|sub| sub.checked).count();
-                    row.push_str(&span("muted", &format!("{done}/{}", task.subtasks.len())));
-                }
-                row
-            },
+            |task| task_html(task),
         );
         Some(page.finish())
     }
 
     fn header(&mut self) -> Option<ViewHeader> {
         let count = HeaderItem::label(format!("{} tasks", self.tasks.len()), Tone::Dim);
+        let project = self.project();
+        let controls = vec![
+            HeaderItem::button(
+                project.as_deref().unwrap_or(ALL_PROJECTS),
+                "choose_project",
+                format!("Show a Project ({PROJECT_KEY})"),
+            ),
+            HeaderItem::label(GROUP_SEPARATOR, Tone::Dim),
+            HeaderItem::choice(
+                "List",
+                self.layout == Layout::List,
+                "show_list",
+                format!("List ({LAYOUT_KEY})"),
+            ),
+            HeaderItem::choice(
+                "Board",
+                self.layout == Layout::Board,
+                "show_board",
+                format!("Board ({LAYOUT_KEY})"),
+            ),
+        ];
         let path = crate::places::path(crate::places::GTD_VIEW);
-        Some(ViewHeader::new(path, vec![count], Vec::new()))
+        Some(ViewHeader::new(path, vec![count], controls))
     }
 
     fn on_action(&mut self, host: &mut dyn Host, action: &str) {
         if crate::places::go(host, action) {
             return;
         }
-        let current = self.current_tasks();
-        let count = current.len();
-
+        let board = self.layout == Layout::Board;
         match action {
+            "down" if board => {
+                let count = self.board_columns()[self.board.column].len();
+                self.board.step_row(1, count);
+            }
+            "up" if board => self.board.step_row(-1, 0),
+            "next_list" if board => self.board.step_column(1),
+            "previous_list" if board => self.board.step_column(-1),
             "down" => {
+                let count = self.current_tasks().len();
                 self.selection.move_down(count);
             }
-            "up" => {
-                self.selection.move_up();
-            }
+            "up" => self.selection.move_up(),
             "next_list" => self.next_list(),
             "previous_list" => self.prev_list(),
             "toggle" => {
-                let current = self.current_tasks();
-                if let Some(task) = current.get(self.selection.selected) {
+                if let Some(task) = self.selected_task() {
                     if let Err(err) = self.store.toggle_task_done(task) {
                         host.notify(&format!("Failed to toggle task: {err}"));
                     } else {
@@ -335,8 +404,7 @@ impl View for GtdView {
                 }
             }
             "open" => {
-                let current = self.current_tasks();
-                if let Some(task) = current.get(self.selection.selected) {
+                if let Some(task) = self.selected_task() {
                     host.open_file(&task.file_path, Some(task.line_number));
                 }
             }
@@ -345,7 +413,243 @@ impl View for GtdView {
                 host.notify("Tasks read again");
             }
             "move" => self.move_selected(host),
+            "move_on" => self.move_state(host, 1),
+            "move_back" => self.move_state(host, -1),
+            "toggle_board" => {
+                self.layout = if board { Layout::List } else { Layout::Board };
+            }
+            "show_board" => self.layout = Layout::Board,
+            "show_list" => self.layout = Layout::List,
+            "choose_project" => self.choose_shown_project(host),
             _ => {}
         }
+    }
+}
+
+// ========================================================================
+// Functions
+// ========================================================================
+
+/// Whether `task` is in `project`, any task being in `None`.
+fn in_project(task: &GtdTask, project: Option<&str>) -> bool {
+    project.is_none_or(|project| task.project.as_deref() == Some(project))
+}
+
+/// `task` as a line of the view's lines, pointed at when `selected`.
+fn task_line(task: &GtdTask, selected: bool) -> Line {
+    let pointer = if selected { " ▶ " } else { "   " };
+    let check = if task.checked { "[✓] " } else { "[ ] " };
+    let text = if task.checked {
+        Tone::Dim
+    } else {
+        Tone::Normal
+    };
+    let keyword_tone = match task.keyword {
+        GtdKeyword::Next => Tone::Accent,
+        GtdKeyword::Todo => Tone::Normal,
+        GtdKeyword::Waiting => Tone::Warning,
+        GtdKeyword::Someday | GtdKeyword::Done | GtdKeyword::Cancelled => Tone::Dim,
+    };
+
+    let mut line = vec![
+        Styled::new(if selected { Tone::Accent } else { Tone::Normal }, pointer),
+        Styled::new(text, check),
+        Styled::new(keyword_tone, format!("{:7} ", task.keyword.as_str())),
+    ];
+    if let Some(priority) = task.priority {
+        let tone = match priority {
+            GtdPriority::A => Tone::Error,
+            GtdPriority::B => Tone::Warning,
+            GtdPriority::C => Tone::Info,
+        };
+        line.push(Styled::new(tone, format!("[#{}] ", priority.as_str())));
+    }
+    line.push(Styled::new(text, task.title.clone()));
+    for ctx in &task.contexts {
+        line.push(Styled::new(Tone::Dim, format!(" @{ctx}")));
+    }
+    if let Some(ref proj) = task.project {
+        line.push(Styled::new(Tone::Info, format!(" +{proj}")));
+    }
+    if let Some(ref due) = task.due {
+        line.push(Styled::new(Tone::Warning, format!(" ⚑ due:{due}")));
+    }
+    if !task.subtasks.is_empty() {
+        let done_subs = task.subtasks.iter().filter(|s| s.checked).count();
+        line.push(Styled::new(
+            Tone::Dim,
+            format!(" [{}/{}]", done_subs, task.subtasks.len()),
+        ));
+    }
+    line
+}
+
+/// `task` as the inside of a row or a card of the view's page.
+fn task_html(task: &GtdTask) -> String {
+    let mut row = span("muted", if task.checked { "☑" } else { "☐" });
+    let keyword = match task.keyword {
+        GtdKeyword::Next => "accent",
+        GtdKeyword::Todo => "",
+        GtdKeyword::Waiting => "warning",
+        GtdKeyword::Someday | GtdKeyword::Done | GtdKeyword::Cancelled => "muted",
+    };
+    row.push_str(&badge(keyword, task.keyword.as_str()));
+    if let Some(priority) = task.priority {
+        let class = match priority {
+            GtdPriority::A => "error",
+            GtdPriority::B => "warning",
+            GtdPriority::C => "info",
+        };
+        row.push_str(&badge(class, &format!("#{}", priority.as_str())));
+    }
+    let title = if task.checked { "main done" } else { "main" };
+    row.push_str(&span(title, &task.title));
+    for context in &task.contexts {
+        row.push_str(&span("muted", &format!("@{context}")));
+    }
+    if let Some(project) = &task.project {
+        row.push_str(&span("info", &format!("+{project}")));
+    }
+    if let Some(due) = &task.due {
+        row.push_str(&span("warning", &format!("⚑ {due}")));
+    }
+    if !task.subtasks.is_empty() {
+        let done = task.subtasks.iter().filter(|sub| sub.checked).count();
+        row.push_str(&span("muted", &format!("{done}/{}", task.subtasks.len())));
+    }
+    row
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::Path;
+
+    use winter_ext_api::testing::Recorder;
+
+    use super::*;
+
+    /// A GTD folder named `name` under the system's temporary folder: an
+    /// open task in a project, one in the next actions, and one archived.
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("gtd-board-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("Archive")).expect("create the folder");
+        fs::write(
+            dir.join("NextActions.md"),
+            "- [ ] TODO Write it +app\n- [ ] NEXT Ship it\n",
+        )
+        .expect("write the next actions");
+        fs::write(dir.join("Archive").join("Old.md"), "- [x] DONE Gone\n")
+            .expect("write the archive");
+        dir
+    }
+
+    fn line(dir: &Path, at: usize) -> String {
+        let content = fs::read_to_string(dir.join("NextActions.md")).expect("read the tasks");
+        content.lines().nth(at).unwrap_or_default().to_string()
+    }
+
+    fn board_view(dir: &Path) -> GtdView {
+        let mut view = GtdView::new(dir.to_path_buf());
+        view.on_action(&mut Recorder::default(), "toggle_board");
+        view.load();
+        view
+    }
+
+    #[test]
+    fn test_the_board_shows_every_open_task_in_its_column_and_none_archived() {
+        let dir = folder("columns");
+        let mut view = board_view(&dir);
+        let columns = view.board_columns();
+        let titles: Vec<Vec<&str>> = columns
+            .iter()
+            .map(|cards| cards.iter().map(|card| card.title.as_str()).collect())
+            .collect();
+        assert_eq!(titles[1], ["Write it"]);
+        assert_eq!(titles[2], ["Ship it"]);
+        let page = view.page().expect("a page");
+        assert!(!page.contains("Gone"), "an archived task is put away");
+        assert_eq!(
+            page.matches("data-current").count(),
+            0,
+            "the cursor's column is empty"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_moving_a_card_rewrites_its_keyword_and_the_cursor_follows_it() {
+        let dir = folder("move");
+        let mut view = board_view(&dir);
+        let mut host = Recorder::default();
+        view.on_action(&mut host, "next_list");
+        view.on_action(&mut host, "move_on");
+        assert_eq!(line(&dir, 0), "- [ ] NEXT Write it +app");
+        assert_eq!(view.board.column, 2);
+        let selected = view.selected_task().map(|task| task.title.clone());
+        assert_eq!(
+            selected.as_deref(),
+            Some("Write it"),
+            "not Ship it, above it"
+        );
+
+        view.on_action(&mut host, "move_on");
+        view.on_action(&mut host, "move_on");
+        assert_eq!(
+            line(&dir, 0),
+            "- [x] DONE Write it +app",
+            "done checks its box"
+        );
+        view.on_action(&mut host, "move_on");
+        assert_eq!(
+            line(&dir, 0),
+            "- [x] DONE Write it +app",
+            "the board ends at Done"
+        );
+        view.on_action(&mut host, "move_back");
+        assert_eq!(
+            line(&dir, 0),
+            "- [ ] WAITING Write it +app",
+            "and leaving it clears it"
+        );
+        assert!(host.said.is_empty(), "{:?}", host.said);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_choosing_a_project_shows_only_its_tasks() {
+        let dir = folder("project");
+        let mut view = board_view(&dir);
+        let mut host = Recorder::default().choosing("open");
+        view.on_action(&mut host, "choose_project");
+        let page = view.page().expect("a page");
+        assert!(page.contains("Write it") && !page.contains("Ship it"));
+        let header = view.header().expect("a header");
+        assert_eq!(header.controls[0].text, "app");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_the_header_lights_the_layout_shown() {
+        let dir = folder("header");
+        let mut view = GtdView::new(dir.clone());
+        let lit = |view: &mut GtdView| -> Vec<String> {
+            let header = view.header().expect("a header");
+            header
+                .controls
+                .into_iter()
+                .filter(|control| control.chosen == Some(true))
+                .map(|control| control.text)
+                .collect()
+        };
+        assert_eq!(lit(&mut view), ["List"]);
+        view.on_action(&mut Recorder::default(), "show_board");
+        assert_eq!(lit(&mut view), ["Board"]);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

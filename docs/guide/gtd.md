@@ -5,9 +5,12 @@ GTD (`Agenda: GTD Tasks`) lists the tasks you keep in Markdown files, sorted int
 | Key | Action |
 |---|---|
 | `j` / `k` | Next, previous task |
-| `l` / `h`, `Right` / `Left`, or `Tab` / `S-Tab` | Next, previous list |
+| `l` / `h`, `Right` / `Left`, or `Tab` / `S-Tab` | Next, previous list, or column on the board |
+| `L` / `H` | Move the task to the next, previous column |
 | `Space` | Mark done, or open again |
 | `m` | Move the task to a project |
+| `b` | Show as a board, or as lists again |
+| `p` | Show one project's tasks, or all again |
 | `Enter` | Open the task in its file |
 | `r` | Read the files again |
 
@@ -29,3 +32,9 @@ A task is a checkbox line with a keyword (`TODO`, `NEXT`, `WAITING`, `SOMEDAY`, 
 The folder holds `Inbox.md`, `NextActions.md`, `WaitingFor.md`, `SomedayMaybe.md`, one file a project under `Projects/`, and `Archive/`. It is the `GTD` folder inside the one Agenda keeps its files in, which Winter asks for the first time you use Agenda (see [Calendar](calendar.md)).
 
 A task with a due date also shows on that day in the [Calendar](calendar.md). The keys are rebound in the `agenda.gtd` block of `keybindings.kdl`.
+
+## Board
+
+`b`, or Board at the header's right end, lays the tasks out as a board: a column for each state, Someday, To Do, Next, Waiting, and Done, each task a card in its keyword's column. `L` moves the card to the next column and `H` to the previous one, changing its keyword in its file; Done checks its box. `L` and `H` work in the lists too. Archived tasks stay off the board.
+
+`p`, or the project button in the header, chooses a project to show, in the board and the lists alike. A task is in a project when it names it (`+winter`) or is in its file under `Projects/`.

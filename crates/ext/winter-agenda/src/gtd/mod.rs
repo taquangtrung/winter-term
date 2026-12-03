@@ -1,6 +1,7 @@
 //! GTD (Getting Things Done): the tasks kept in Markdown files under one
 //! folder, sorted into the standard lists.
 
+pub(crate) mod board;
 pub mod capture;
 pub mod model;
 pub(crate) mod page;

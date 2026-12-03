@@ -133,28 +133,67 @@ impl GtdStore {
 
     /// Toggles a task between done and open in its source Markdown file.
     pub fn toggle_task_done(&self, task: &GtdTask) -> Result<(), std::io::Error> {
+        self.rewrite_task_line(task, |line| {
+            Some(if task.checked {
+                line.replacen("- [x]", "- [ ]", 1)
+                    .replacen("- [X]", "- [ ]", 1)
+                    .replacen("DONE", "NEXT", 1)
+                    .replacen("CANCELLED", "TODO", 1)
+            } else {
+                line.replacen("- [ ]", "- [x]", 1)
+                    .replacen("TODO", "DONE", 1)
+                    .replacen("NEXT", "DONE", 1)
+                    .replacen("WAITING", "DONE", 1)
+                    .replacen("SOMEDAY", "DONE", 1)
+            })
+        })
+    }
+
+    /// Gives `task` the keyword `keyword` in its file, its box checked when
+    /// the keyword closes it and cleared when not: how a card moves on the
+    /// board. The rest of its line is left as written.
+    pub fn set_keyword(&self, task: &GtdTask, keyword: GtdKeyword) -> Result<(), std::io::Error> {
+        let mark = if keyword.is_closed() { 'x' } else { ' ' };
+        self.rewrite_task_line(task, |line| {
+            let body = line.trim_start();
+            let indent = &line[..line.len() - body.len()];
+            let rest = body
+                .strip_prefix("- [")?
+                .get(2..)?
+                .trim_start()
+                .strip_prefix(task.keyword.as_str())?;
+            Some(format!("{indent}- [{mark}] {}{rest}", keyword.as_str()))
+        })
+    }
+
+    /// Whether `task` is in a file under `Archive/`, put away.
+    pub fn is_archived(&self, task: &GtdTask) -> bool {
+        task.file_path.parent() == Some(self.base_dir.join(ARCHIVE_DIR).as_path())
+    }
+
+    /// Writes `task`'s line as `rewrite` makes it from what its file holds;
+    /// a line no longer there is left alone, and one `rewrite` cannot read
+    /// is an error.
+    fn rewrite_task_line(
+        &self,
+        task: &GtdTask,
+        rewrite: impl FnOnce(&str) -> Option<String>,
+    ) -> Result<(), std::io::Error> {
         let content = fs::read_to_string(&task.file_path)?;
         let mut lines: Vec<String> = content.lines().map(|s| s.to_string()).collect();
-        if task.line_number == 0 || task.line_number > lines.len() {
+        let Some(line) = task
+            .line_number
+            .checked_sub(1)
+            .and_then(|at| lines.get_mut(at))
+        else {
             return Ok(());
-        }
-
-        let target_idx = task.line_number - 1;
-        let line = &lines[target_idx];
-        let new_line = if task.checked {
-            line.replacen("- [x]", "- [ ]", 1)
-                .replacen("- [X]", "- [ ]", 1)
-                .replacen("DONE", "NEXT", 1)
-                .replacen("CANCELLED", "TODO", 1)
-        } else {
-            line.replacen("- [ ]", "- [x]", 1)
-                .replacen("TODO", "DONE", 1)
-                .replacen("NEXT", "DONE", 1)
-                .replacen("WAITING", "DONE", 1)
-                .replacen("SOMEDAY", "DONE", 1)
         };
-
-        lines[target_idx] = new_line;
+        *line = rewrite(line).ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("line {} no longer holds the task", task.line_number),
+            )
+        })?;
         let mut result = lines.join("\n");
         if content.ends_with('\n') {
             result.push('\n');
