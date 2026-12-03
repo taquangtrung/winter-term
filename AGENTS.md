@@ -82,6 +82,7 @@ Every clickable part lights under the pointer, so the user can see what a click 
 A key runs its command only where that command works. Built-in keys live in `crates/base/winter-model/builtin/keybindings.kdl`.
 
 - **Bind in the command's context.** A command that works only in some files or tabs binds with a `when` condition naming them (`lang == latex`, `focus == git`), never everywhere. Several of one kind join with `|` (`lang == latex|bibtex`); other either-or is two lines.
+- **Plain keys over text are Vim's.** Where text is edited or moved through (the text editor, a terminal's Normal mode, Git's message editor, Dir's rename mode), Vim's keys keep their meaning, `ZZ` and `ZQ` included. What Winter adds there (finish, cancel, save, a window command) is a chord, never a plain key, which the window would take before the text: finish is `C-c C-c` or `C-S-c`, cancel `C-c C-k`, save `C-S-s`. `q` leaves a view and never throws work away.
 - **Share a key across contexts, not over them.** Commands may share a key when their contexts never overlap, as SyncTeX forward (LaTeX, BibTeX) and Markdown: Preview Beside (Markdown) share `F6` and `F7`. Outside them the key stays free.
 - **Global only if it works everywhere.** A key bound without a condition must do something useful wherever it is pressed.
 - **One meaning per key.** A key means the same in every tool and every menu:
