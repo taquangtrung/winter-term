@@ -119,9 +119,6 @@ pub(in crate::window) struct FloatingPaint {
     pub(in crate::window) frame: Rect,
     /// Its cells.
     pub(in crate::window) paint: PanePaint,
-    /// What its header says after the projects' names: its terminal's
-    /// title.
-    pub(in crate::window) title: String,
 }
 
 /// What the shown Floating Terminal's header lists, gathered before drawing.
@@ -355,12 +352,6 @@ impl App {
             .floating
             .iter()
             .any(|floating| floating.tab == tab)
-    }
-
-    /// What the Floating Terminal on `tab` is headed by after the projects'
-    /// names, its own among them: its terminal's title.
-    pub(in crate::window) fn floating_title(&self, tab: TabId) -> String {
-        self.tab_title(tab)
     }
 
     /// Where the Floating Terminal's frame goes: centered in the panes' band,
@@ -638,18 +629,6 @@ impl App {
             });
             segments.push(segment);
             x += segment.width + gap;
-        }
-        if !floating.title.is_empty() {
-            let span = Span::new(floating.title.as_str(), TextColor::Token(ThemeToken::Muted));
-            let text = Paragraph::new().with(span);
-            let width = frame.paragraph_width(&text).ceil() + 1.0;
-            let height = frame.measure_paragraph(&text, width);
-            let y = (strip.y + (inner_height - height) / 2.0).round();
-            frame.overlay(|frame| {
-                frame.clipped(room, |frame| {
-                    frame.draw_paragraph(&text, Rect::new(x + pad, y, width, height), theme);
-                });
-            });
         }
         if let Some(floating) = self.shown_floating_mut() {
             floating.close = Some(close);
@@ -969,24 +948,9 @@ mod tests {
         )
         .unwrap();
 
-        let (mut app, _) = app_pane_and_id();
-        app.show_floating_for(Some(main.clone()), idle_terminal());
-        let tab = app.floating_terminal_shown().expect("shows");
-        assert_eq!(
-            app.floating_title(tab),
-            app.tab_title(tab),
-            "the name is apart"
-        );
         assert_eq!(name_of(&Some(main)), "shop");
         assert_eq!(name_of(&Some(worktree)), "shop (agent-1)");
         assert_eq!(name_of(&None), WINDOW_LABEL);
-        app.show_floating_for(None, idle_terminal());
-        let tab = app.floating_terminal_shown().expect("shows");
-        assert_eq!(
-            app.floating_title(tab),
-            app.tab_title(tab),
-            "the window's own"
-        );
         let _ = std::fs::remove_dir_all(&base);
     }
 

@@ -1329,10 +1329,8 @@ impl App {
         let preedit = self.preedit_overlay(focused);
         let active = self.active_pane();
         let floating = self.floating_terminal_shown().map(|tab| {
-            let title = self.floating_title(tab);
             (
                 tab,
-                title,
                 self.floating_terminal_frame(),
                 self.floating_terminal_text(),
             )
@@ -1414,7 +1412,7 @@ impl App {
             cursor: self.blink.phase,
             text: self.blink.text.is_visible(),
         };
-        self.parts.drawn_floating = floating.and_then(|(tab, title, frame, text)| {
+        self.parts.drawn_floating = floating.and_then(|(tab, frame, text)| {
             let view = floating::floating_pane_view(
                 &self.open_tabs,
                 tab,
@@ -1424,11 +1422,7 @@ impl App {
                 self.input.focus.window,
             )?;
             let paint = renderer.paint_pane(&view).into_iter().next()?;
-            Some(FloatingPaint {
-                frame,
-                paint,
-                title,
-            })
+            Some(FloatingPaint { frame, paint })
         });
 
         self.update_ime_anchor(focused);
