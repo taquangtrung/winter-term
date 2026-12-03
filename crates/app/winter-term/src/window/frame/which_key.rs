@@ -3,8 +3,8 @@
 //! backdrop, with keycap badges, optional checkboxes, and a close button.
 
 use misty::widgets::{
-    draw_backdrop, draw_frame_header, draw_keycap, draw_styled_label, frame_header_height,
-    frame_title, styled_label_width, Checkbox, FrameHeader, Popup, PopupFrame,
+    Checkbox, FrameHeader, Popup, PopupFrame, draw_backdrop, draw_frame_header, draw_keycap,
+    draw_styled_label, frame_header_height, frame_title, styled_label_width,
 };
 use misty::{
     EventCx, Frame, Input, MeasureCx, Point, PointerButton, Rect, Rgba, Span, StyledText,
@@ -12,8 +12,8 @@ use misty::{
 };
 
 use crate::render::WhichKeyView;
-use crate::window::appearance::ui_theme;
 use crate::window::App;
+use crate::window::appearance::ui_theme;
 
 // ========================================================================
 // Constants
@@ -278,7 +278,8 @@ impl KeyHintDialog {
         let title = frame_title(view.title.as_str(), theme);
         let mut header = FrameHeader::new(frame, theme, &title);
         header.close_lit = self.hovered_close;
-        draw_frame_header(frame, theme, &parts, &header);
+        // In the overlay, as the box is: under it the header would not show.
+        frame.overlay(|frame| draw_frame_header(frame, theme, &parts, &header));
         let close = parts.close.unwrap_or_default();
 
         let content = popup.content(&theme.shape, scale_factor);
@@ -516,8 +517,8 @@ fn draw_footer(
 
 #[cfg(test)]
 mod tests {
-    use misty::testing::{drawn_text, TestWindow};
     use misty::ButtonInput;
+    use misty::testing::{TestWindow, drawn_text};
 
     use super::*;
 
