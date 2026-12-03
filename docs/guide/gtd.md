@@ -31,7 +31,7 @@ A task is a checkbox line with a keyword (`TODO`, `NEXT`, `WAITING`, `SOMEDAY`, 
 
 The folder holds `Inbox.md`, `NextActions.md`, `WaitingFor.md`, `SomedayMaybe.md`, one file a project under `Projects/`, and `Archive/`. It is the `GTD` folder inside the one Agenda keeps its files in, which Winter asks for the first time you use Agenda (see [Calendar](calendar.md)).
 
-A task with a due date also shows on that day in the [Calendar](calendar.md). The status bar counts the open tasks due in the next 3 days, overdue ones included (`3 due`), and hides when there are none; pointing at it lists them with their days, and a click opens Today. The keys are rebound in the `agenda.gtd` block of `keybindings.kdl`.
+A task with a due date also shows on that day in the [Calendar](calendar.md). The status bar counts the open tasks due in the next 3 days, overdue ones included (`3 due`), and hides when there are none; pointing at it lists them with their days, and a click opens Today. To count a week ahead instead, set `due-days 7` in the `agenda` block of `settings.kdl` (from 1, today alone, up to 31). The keys are rebound in the `agenda.gtd` block of `keybindings.kdl`.
 
 ## Board
 

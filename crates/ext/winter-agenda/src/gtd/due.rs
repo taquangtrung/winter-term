@@ -1,6 +1,6 @@
 //! The tasks due soon, as the status bar segment counts them: the open
-//! tasks due within the next [`DUE_DAYS`] days, today's among them, and
-//! those already overdue.
+//! tasks due within the next few days (the `due-days` setting, today's
+//! among them), and those already overdue.
 
 use chrono::{Duration, NaiveDate};
 use winter_ext_api::Status;
@@ -12,8 +12,11 @@ use super::store::GtdStore;
 // Constants
 // ========================================================================
 
-/// How many days ahead, today included, a task counts as due soon.
-pub const DUE_DAYS: i64 = 3;
+/// How many days ahead, today included, a task counts as due soon, unless
+/// the settings say otherwise, and the fewest and most they may say.
+pub const DEFAULT_DUE_DAYS: i64 = 3;
+pub const MIN_DUE_DAYS: i64 = 1;
+pub const MAX_DUE_DAYS: i64 = 31;
 
 /// How a task's due date is written.
 const DUE_FORMAT: &str = "%Y-%m-%d";
@@ -25,15 +28,16 @@ const DAY_FORMAT: &str = "%a %-d %b";
 // Functions
 // ========================================================================
 
-/// The open tasks of `tasks` due before the [`DUE_DAYS`] days from `today`
-/// are over, overdue ones included, each with its due day, soonest first;
+/// The open tasks of `tasks` due before the `days` days from `today` are
+/// over, overdue ones included, each with its due day, soonest first;
 /// those archived by `store` are left out.
 pub fn due_soon<'a>(
     tasks: &'a [GtdTask],
     store: &GtdStore,
     today: NaiveDate,
+    days: i64,
 ) -> Vec<(&'a GtdTask, NaiveDate)> {
-    let last = today + Duration::days(DUE_DAYS - 1);
+    let last = today + Duration::days(days - 1);
     let mut soon: Vec<(&GtdTask, NaiveDate)> = tasks
         .iter()
         .filter(|task| !task.keyword.is_closed() && !store.is_archived(task))
@@ -46,10 +50,10 @@ pub fn due_soon<'a>(
     soon
 }
 
-/// What the segment says of `soon`, the tasks due soon on `today`: their
-/// count, and in its tooltip each with its day, the overdue marked; `None`
-/// for none, so the segment hides.
-pub fn due_status(soon: &[(&GtdTask, NaiveDate)], today: NaiveDate) -> Option<Status> {
+/// What the segment says of `soon`, the tasks due in the `days` days from
+/// `today`: their count, and in its tooltip each with its day, the overdue
+/// marked; `None` for none, so the segment hides.
+pub fn due_status(soon: &[(&GtdTask, NaiveDate)], today: NaiveDate, days: i64) -> Option<Status> {
     if soon.is_empty() {
         return None;
     }
@@ -59,7 +63,10 @@ pub fn due_status(soon: &[(&GtdTask, NaiveDate)], today: NaiveDate) -> Option<St
         1 => "1 GTD task".to_string(),
         n => format!("{n} GTD tasks"),
     };
-    let mut tooltip = format!("{tasks} due in the next {DUE_DAYS} days");
+    let mut tooltip = match days {
+        1 => format!("{tasks} due today"),
+        n => format!("{tasks} due in the next {n} days"),
+    };
     if overdue > 0 {
         tooltip.push_str(&format!(", {overdue} overdue"));
     }
@@ -147,11 +154,11 @@ mod tests {
                 "/gtd/Archive/Old.md",
             ),
         ];
-        let soon = due_soon(&tasks, &store, today);
+        let soon = due_soon(&tasks, &store, today, DEFAULT_DUE_DAYS);
         let titles: Vec<&str> = soon.iter().map(|(task, _)| task.title.as_str()).collect();
         assert_eq!(titles, ["Late", "Today", "Last day in"], "soonest first");
 
-        let status = due_status(&soon, today).expect("something due");
+        let status = due_status(&soon, today, DEFAULT_DUE_DAYS).expect("something due");
         assert_eq!(status.text, "3 due");
         let tooltip = status.tooltip.expect("a tooltip");
         assert!(tooltip.starts_with("3 GTD tasks due in the next 3 days, 1 overdue"));
@@ -159,6 +166,18 @@ mod tests {
             tooltip.contains("Late: overdue since Tue 1 Dec"),
             "{tooltip}"
         );
-        assert_eq!(due_status(&[], today), None, "nothing due: hidden");
+        assert_eq!(
+            due_status(&[], today, DEFAULT_DUE_DAYS),
+            None,
+            "nothing due: hidden"
+        );
+        let week = due_soon(&tasks, &store, today, 7);
+        assert_eq!(
+            week.len(),
+            4,
+            "a week reaches the one too far for three days"
+        );
+        let tooltip = due_status(&week, today, 7).and_then(|status| status.tooltip);
+        assert!(tooltip.is_some_and(|said| said.starts_with("4 GTD tasks due in the next 7 days")));
     }
 }

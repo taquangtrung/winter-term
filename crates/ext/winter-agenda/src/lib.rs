@@ -19,7 +19,7 @@ pub mod places;
 pub mod today;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -52,6 +52,10 @@ const DAY_SECONDS: i64 = 86_400;
 /// The setting naming the folder Agenda keeps its files in, and the
 /// folders of the events and of the tasks inside it.
 const FOLDER_SETTING: &str = "folder";
+
+/// The setting of how many days ahead, today included, the status bar counts
+/// the GTD tasks due.
+const DUE_DAYS_SETTING: &str = "due-days";
 const CALENDAR_DIR: &str = "Calendar";
 const GTD_DIR: &str = "GTD";
 
@@ -71,6 +75,14 @@ static FOLDER: Mutex<String> = Mutex::new(String::new());
 
 /// How far the local time is ahead of UTC, in seconds, as Winter last said.
 static UTC_OFFSET: AtomicI32 = AtomicI32::new(0);
+
+/// How many days ahead the status bar counts the GTD tasks due, as the
+/// settings say.
+static DUE_DAYS: AtomicI64 = AtomicI64::new(gtd::due::DEFAULT_DUE_DAYS);
+
+/// Whether the status bar has counted the tasks due yet: until it has, a
+/// change to the settings reads nothing.
+static COUNTED: AtomicBool = AtomicBool::new(false);
 
 // ========================================================================
 // Data Structures
@@ -96,6 +108,11 @@ impl Extension for Agenda {
             FOLDER_SETTING,
             SettingValue::Text(String::new()),
             "The folder the events (in Calendar) and the GTD tasks (in GTD) are kept in",
+        );
+        registry.setting(
+            DUE_DAYS_SETTING,
+            SettingValue::Number(gtd::due::DEFAULT_DUE_DAYS),
+            "How many days ahead, today included, the status bar counts the GTD tasks due",
         );
         let calendar_icon = || Icon::Named(CALENDAR_ICON.to_string());
         let gtd_icon = || Icon::Named(GTD_ICON.to_string());
@@ -183,11 +200,17 @@ fn hear(host: &mut dyn Host, event: &Event) {
                 &mut *FOLDER.lock().unwrap_or_else(PoisonError::into_inner),
                 named.clone(),
             );
+            let days = settings
+                .number(DUE_DAYS_SETTING)
+                .unwrap_or(gtd::due::DEFAULT_DUE_DAYS)
+                .clamp(gtd::due::MIN_DUE_DAYS, gtd::due::MAX_DUE_DAYS);
+            let days_before = DUE_DAYS.swap(days, Ordering::Relaxed);
             learn_offset(host);
             host.watch_file(&gtd_dir());
-            // Counted once shown, not as Winter starts; again only when the
-            // folder moved under a segment already counting.
-            if !before.is_empty() && before != named {
+            // Counted once shown, not as Winter starts; again when what is
+            // counted changed under a segment already counting.
+            let changed = before != named || days_before != days;
+            if changed && COUNTED.load(Ordering::Relaxed) {
                 show_due(host);
             }
         }
@@ -211,8 +234,10 @@ fn show_due(host: &mut dyn Host) {
     let store = GtdStore::new(gtd_dir());
     let tasks = store.load_all_tasks();
     let today = today();
-    let soon = gtd::due::due_soon(&tasks, &store, today);
-    host.set_status(DUE_SEGMENT, gtd::due::due_status(&soon, today));
+    let days = DUE_DAYS.load(Ordering::Relaxed);
+    let soon = gtd::due::due_soon(&tasks, &store, today, days);
+    host.set_status(DUE_SEGMENT, gtd::due::due_status(&soon, today, days));
+    COUNTED.store(true, Ordering::Relaxed);
     host.set_timer(DUE_SEGMENT, until_tomorrow());
 }
 
