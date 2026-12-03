@@ -50,14 +50,17 @@ impl DirEditor {
         self.edit = Some(Rows::new(names, line, mode));
     }
 
-    /// Keys while the names are editable text. `C-S-e` or `C-S-c` saves the renames
-    /// and leaves edit mode, and `q` with nothing part-typed discards them;
-    /// everything else goes to the modal keys, whose lines are the listing's
-    /// rows, so the cursor follows the line.
+    /// Keys while the names are editable text, as the Git tool's message
+    /// editor takes them: `C-c C-c` or `C-S-c` saves the renames and leaves
+    /// edit mode, `C-c C-k` throws them away, and so does `q` with nothing
+    /// part-typed; everything else goes to the modal keys, whose lines are
+    /// the listing's rows, so the cursor follows the line.
     pub(super) fn on_edit_key(&mut self, key: &Key) -> EditorOutcome {
         if let Some(first) = self.pending.take() {
-            if table::lookup(&EDIT_KEYS, &[first, *key]) == TableMatch::Exact(Act::Edit) {
-                return self.apply_edits();
+            match table::lookup(&EDIT_KEYS, &[first, *key]) {
+                TableMatch::Exact(Act::Edit) => return self.apply_edits(),
+                TableMatch::Exact(Act::ThrowAway) => self.discard_edit(),
+                _ => {}
             }
             return EditorOutcome::Consumed;
         }

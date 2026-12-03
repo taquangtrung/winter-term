@@ -1467,7 +1467,7 @@ fn ctrl_shift(c: char) -> Key {
 }
 
 #[test]
-fn test_ctrl_shift_c_applies_and_ctrl_shift_k_throws_away_the_renames_mid_typing() {
+fn test_the_git_tool_s_keys_apply_and_throw_away_the_renames_mid_typing() {
     let tree = TempTree::new("edit-ctrl-shift");
     tree.touch("notes.txt");
     let mut editor = DirEditor::new(tree.0.clone());
@@ -1476,7 +1476,9 @@ fn test_ctrl_shift_c_applies_and_ctrl_shift_k_throws_away_the_renames_mid_typing
     for ch in "kept.md".chars() {
         editor.on_key(&press(KeyCode::Char(ch)));
     }
-    editor.on_key(&ctrl_shift('k'));
+    // `C-c C-k`, as the Git tool's message editor cancels.
+    editor.on_key(&ctrl(KeyCode::Char('c')));
+    editor.on_key(&ctrl(KeyCode::Char('k')));
     assert!(editor.edit.is_none(), "thrown away while still typing");
     assert!(tree.path("notes.txt").exists() && !tree.path("kept.md").exists());
 
@@ -1485,9 +1487,14 @@ fn test_ctrl_shift_c_applies_and_ctrl_shift_k_throws_away_the_renames_mid_typing
     for ch in "renamed.md".chars() {
         editor.on_key(&press(KeyCode::Char(ch)));
     }
-    editor.on_key(&ctrl_shift('c'));
+    // `C-c C-c`, as it finishes; `C-S-c` does the same.
+    editor.on_key(&ctrl(KeyCode::Char('c')));
+    editor.on_key(&ctrl(KeyCode::Char('c')));
     assert!(editor.edit.is_none());
     assert!(tree.path("renamed.md").exists() && !tree.path("notes.txt").exists());
+    toggle_edit(&mut editor);
+    editor.on_key(&ctrl_shift('c'));
+    assert!(editor.edit.is_none(), "C-S-c applies too");
 }
 
 #[test]
