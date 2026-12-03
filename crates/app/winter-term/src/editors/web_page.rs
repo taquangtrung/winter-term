@@ -2,7 +2,8 @@
 //! [`View::page`](winter_ext_api::View::page) returns). Winter's own pages are
 //! misty views instead (see `winter_model::editor::PageView`). The page's HTML
 //! is wrapped in a stylesheet of the theme's colors, laid out and painted by
-//! the web engine, and drawn as a picture over the tab.
+//! the web engine, and drawn as a picture over the tab. The element a click
+//! would act on lights under the pointer, and the pointer keeps the arrow.
 //! It is sealed: nothing it names is fetched, and no script runs. A click is
 //! told to the page's editor only as the action the element under it names in
 //! `data-action`. A page taller than the pane scrolls, its `data-current`
@@ -60,6 +61,9 @@ pub(super) struct PageView {
     page: Option<WebPage>,
     /// The pane's size, in pixels.
     pane: (f32, f32),
+    /// Where the pointer is over the pane, in pixels from its top left;
+    /// `None` while it is elsewhere.
+    pointer: Option<(f32, f32)>,
     /// Screen pixels to a logical pixel.
     scale: f32,
     /// How far down the page the pane's top is, in pixels.
@@ -147,14 +151,31 @@ impl PageView {
         self.tiles.clone()
     }
 
-    /// The action the element under pane cell `at` names, if any.
+    /// Light the element under the pointer, `at` pixels from the pane's
+    /// top left, or none once it left (`None`); whether that changed what
+    /// is drawn.
+    pub(super) fn hover(&mut self, at: Option<(f32, f32)>) -> bool {
+        self.pointer = at;
+        let drawn = self.drawn_per_pane();
+        let at = at.map(|(x, y)| (x * drawn, (y + self.scroll) * drawn));
+        let lit = self.page.as_mut().is_some_and(|page| page.hover_at(at));
+        if lit {
+            self.paint_scene();
+        }
+        lit
+    }
+
+    /// The action the element under the pointer names, else the one under
+    /// pane cell `at`'s middle, if any.
     pub(super) fn action_at(&self, at: Point) -> Option<String> {
         let (rows, cols) = self.grid;
         if rows == 0 || cols == 0 {
             return None;
         }
-        let x = (at.col as f32 + 0.5) * self.pane.0 / cols as f32;
-        let y = (at.row as f32 + 0.5) * self.pane.1 / rows as f32;
+        let (x, y) = self.pointer.unwrap_or((
+            (at.col as f32 + 0.5) * self.pane.0 / cols as f32,
+            (at.row as f32 + 0.5) * self.pane.1 / rows as f32,
+        ));
         let drawn = self.drawn_per_pane();
         self.page
             .as_ref()?
@@ -278,9 +299,22 @@ impl PageView {
         self.scroll = scroll.clamp(0.0, self.max_scroll()).round();
     }
 
-    /// Paint the page the pane's size, under a key of its own, so the host
-    /// uploads it once: drawn at its own scale, shown the pane's size.
+    /// Paint the page the pane's size, the element under the pointer lit
+    /// where it now is, as the page moved under it.
     fn paint(&mut self) {
+        let drawn = self.drawn_per_pane();
+        let at = self
+            .pointer
+            .map(|(x, y)| (x * drawn, (y + self.scroll) * drawn));
+        if let Some(page) = self.page.as_mut() {
+            page.hover_at(at);
+        }
+        self.paint_scene();
+    }
+
+    /// Paint the page as it is styled, under a key of its own, so the host
+    /// uploads it once: drawn at its own scale, shown the pane's size.
+    fn paint_scene(&mut self) {
         let (drawn, top) = (self.drawn_size(), self.scroll * self.drawn_per_pane());
         let Some(page) = self.page.as_mut() else {
             return;
@@ -303,7 +337,8 @@ impl PageView {
 // ========================================================================
 
 /// The theme as a stylesheet for a page: its colors as CSS variables a page
-/// styles itself with, and a body in them.
+/// styles itself with, a body in them, and every element a click acts on
+/// lit under the pointer, as misty lights a control.
 fn stylesheet(theme: &Theme) -> String {
     let tint = |alpha: u8| {
         theme
@@ -323,6 +358,7 @@ fn stylesheet(theme: &Theme) -> String {
          --border: {border}; --tint: {band}; --info: {info}; --warning: {warning}; \
          --error: {error}; }}
 html {{ background: var(--bg); }}
+[data-action]:hover {{ background: var(--tint); }}
 body {{ margin: 0; padding: 12px 16px; color: var(--fg); background: var(--bg);
   font-family: sans-serif; font-size: 14px; line-height: 1.4; }}"
     )
@@ -352,6 +388,44 @@ mod tests {
                 format!("<div style=\"height: 40px\"{marked}>row {at}</div>")
             })
             .collect()
+    }
+
+    /// Two controls 15px tall, `a` over `b`, inside the body's 12px by 16px
+    /// padding: both in the pane's first row, 30px tall.
+    const TWO_CONTROLS: &str = "<div data-action=\"a\" style=\"height: 15px\">a</div>\
+                                <div data-action=\"b\" style=\"height: 15px\">b</div>";
+
+    #[test]
+    fn test_a_press_runs_the_control_under_the_pointer_not_the_one_mid_cell() {
+        let mut view = PageView::default();
+        view.set_appearance(&Theme::dark(), 1.0);
+        view.set_pane_size((400.0, 300.0));
+        view.show(TWO_CONTROLS.to_string(), (10, 40));
+        let first_row = Point {
+            col: 4,
+            drag: false,
+            row: 0,
+        };
+        assert_eq!(
+            view.action_at(first_row).as_deref(),
+            Some("a"),
+            "the row's middle"
+        );
+        view.hover(Some((40.0, 34.0)));
+        assert_eq!(view.action_at(first_row).as_deref(), Some("b"));
+    }
+
+    #[test]
+    fn test_the_control_under_the_pointer_lights_and_goes_out_as_it_leaves() {
+        let mut view = PageView::default();
+        view.set_appearance(&Theme::dark(), 1.0);
+        view.set_pane_size((400.0, 300.0));
+        view.show(TWO_CONTROLS.to_string(), (10, 40));
+        let painted = view.tiles()[0].key;
+        assert!(view.hover(Some((40.0, 18.0))), "lit");
+        assert_ne!(view.tiles()[0].key, painted, "painted anew");
+        assert!(!view.hover(Some((42.0, 19.0))), "still the same control");
+        assert!(view.hover(None), "put out");
     }
 
     #[test]

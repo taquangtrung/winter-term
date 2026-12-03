@@ -576,6 +576,22 @@ pub trait Page: AsAny {
         EditorOutcome::Ignored
     }
 
+    /// Hear where the pointer is over the editor's drawing ([`Page::tiles`]),
+    /// in pixels from its top left, or that it left the pane (`None`): for
+    /// an editor that lights what is under the pointer and takes a press
+    /// where it lands rather than in its cell. Whether it is to be drawn
+    /// again.
+    fn on_pointer_pixels(&mut self, _at: Option<(f32, f32)>) -> bool {
+        false
+    }
+
+    /// Whether the pointer over the pane is the text cursor, for an editor
+    /// whose content can be selected as text. An editor drawing only
+    /// controls, an extension's page, keeps the arrow.
+    fn takes_text_pointer(&self) -> bool {
+        true
+    }
+
     /// Hand back what the clipboard holds, for an editor that asked for it.
     fn on_paste(&mut self, _text: String) -> EditorOutcome {
         EditorOutcome::Consumed

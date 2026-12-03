@@ -10,7 +10,7 @@ use winter_model::input::{Key, KeyCode};
 use winter_model::layout::{Edge, Panel, TabId};
 use winter_model::paint::Point;
 
-use crate::render::grid_area;
+use crate::render::{grid_area, text_area};
 use crate::window::layout::bands::{HeaderButton, header_button};
 use crate::window::terminal::pointer::ScrollbarDrag;
 use crate::window::{
@@ -528,6 +528,7 @@ impl App {
             .filter(|tab| under.map(|(id, _)| id) != Some(*tab));
         if let Some(tab) = left {
             self.dirty |= self.offer_hover_to_editor(tab, None);
+            self.offer_pointer_pixels(tab, None);
         }
         self.input.pointer.hovered_editor = under.map(|(id, _)| id);
         if let Some((tab, (row, col))) = under {
@@ -537,6 +538,20 @@ impl App {
                 row,
             };
             self.dirty |= self.offer_hover_to_editor(tab, Some(at));
+            if let Some((_, rect)) = self.pane_at_pixel(x, y) {
+                let ch = self.renderer.as_ref().map_or(20.0, |r| r.cell_size().1);
+                let drawing = text_area(rect, ch, self.pane_pad());
+                self.offer_pointer_pixels(tab, Some((x - drawing.x, y - drawing.y)));
+            }
+        }
+    }
+
+    /// Tell the editor of `tab` where the pointer is over its drawing, as
+    /// the canvas places it (see `editor_canvas_placements`), or that it
+    /// left.
+    fn offer_pointer_pixels(&mut self, tab: TabId, at: Option<(f32, f32)>) {
+        if let Some(slot) = self.open_tabs.page_mut(&tab) {
+            self.dirty |= slot.page.on_pointer_pixels(at);
         }
     }
 
@@ -549,6 +564,7 @@ impl App {
         }
         if let Some(tab) = self.input.pointer.hovered_editor.take() {
             self.dirty |= self.offer_hover_to_editor(tab, None);
+            self.offer_pointer_pixels(tab, None);
         }
         if self.input.pointer.hovered_pane.take().is_some() {
             self.dirty = true;
@@ -844,7 +860,7 @@ impl App {
             if self
                 .open_tabs
                 .page(&tab_id)
-                .is_some_and(|slot| !slot.page.is_view())
+                .is_some_and(|slot| !slot.page.is_view() && slot.page.takes_text_pointer())
             {
                 return true;
             }

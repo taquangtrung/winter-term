@@ -194,6 +194,22 @@ impl WebPage {
         None
     }
 
+    /// Light what is under `(x, y)`, or nothing for `None`, as the pointer
+    /// does, the page styled again; whether that changed what it lights.
+    pub(crate) fn hover_at(&mut self, at: Option<(f32, f32)>) -> bool {
+        // Read from the page's top, as `action_at` reads.
+        self.document
+            .set_viewport_scroll(blitz_dom::Point { x: 0.0, y: 0.0 });
+        let changed = match at {
+            Some((x, y)) => self.document.set_hover_to(x / self.scale, y / self.scale),
+            None => self.document.clear_hover(),
+        };
+        if changed {
+            self.document.resolve(0.0);
+        }
+        changed
+    }
+
     /// The top and bottom of the first element marked `marker`, an
     /// attribute's name, if there is one.
     pub(crate) fn span_of(&self, marker: &str) -> Option<(f32, f32)> {

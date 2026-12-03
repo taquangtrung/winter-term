@@ -390,6 +390,14 @@ impl Page for ExtensionEditor {
         self.page.tiles()
     }
 
+    fn on_pointer_pixels(&mut self, at: Option<(f32, f32)>) -> bool {
+        self.page.hover(at)
+    }
+
+    fn takes_text_pointer(&self) -> bool {
+        !self.page.is_shown()
+    }
+
     fn set_appearance(&mut self, appearance: &Appearance) {
         self.page.set_appearance(appearance.theme, appearance.scale);
     }
@@ -716,6 +724,10 @@ mod tests {
         editor.set_pane_size((400.0, 300.0));
         editor.content(10, 40, false);
         assert_eq!(editor.tiles().len(), 1, "drawn as a picture over the pane");
+        assert!(
+            !editor.takes_text_pointer(),
+            "the arrow over a page's controls"
+        );
         let on_the_block = Point {
             col: 20,
             drag: false,
