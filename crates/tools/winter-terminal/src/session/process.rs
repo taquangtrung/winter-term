@@ -54,14 +54,39 @@ pub(super) struct Under {
 /// commands Claude Code's shells among them run.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(super) fn read_under(leader: u32) -> Under {
-    let pids = walk(leader, os::children);
+    let mut parents = std::collections::HashMap::new();
+    let pids = walk(leader, |pid| {
+        let children = os::children(pid);
+        for child in &children {
+            parents.entry(*child).or_insert(pid);
+        }
+        children
+    });
     Under {
         programs: pids.iter().filter_map(|pid| os::name(*pid)).collect(),
-        shells: pids
-            .iter()
-            .filter_map(|pid| agent_command(&os::argv(*pid)))
-            .collect(),
+        shells: outermost_shells(&pids, |pid| parents.get(&pid).copied(), |pid| os::argv(pid)),
     }
+}
+
+/// What each of Claude Code's shells among `pids` runs, counting a shell
+/// once: a copy of one it forked (for a pipe, a `$(...)`, a subshell) has
+/// its command line until it starts a program of its own, so a shell whose
+/// `parent` is one of them is that shell again, not another.
+fn outermost_shells(
+    pids: &[u32],
+    parent: impl Fn(u32) -> Option<u32>,
+    argv: impl Fn(u32) -> Vec<String>,
+) -> Vec<String> {
+    let commands: Vec<(u32, String)> = pids
+        .iter()
+        .filter_map(|pid| Some((*pid, agent_command(&argv(*pid))?)))
+        .collect();
+    let is_shell = |pid: u32| commands.iter().any(|(shell, _)| *shell == pid);
+    commands
+        .iter()
+        .filter(|(pid, _)| !parent(*pid).is_some_and(is_shell))
+        .map(|(_, command)| command.clone())
+        .collect()
 }
 
 /// What a shell Claude Code started runs, from its command line `argv`: the
@@ -454,6 +479,32 @@ mod tests {
             _ => Vec::new(),
         };
         assert_eq!(walk(1, wide).len(), MAX_PROGRAMS);
+    }
+
+    #[test]
+    fn test_a_shell_s_forked_copy_is_counted_once_with_it() {
+        let shell = |command: &str| {
+            vec![
+                "bash".to_string(),
+                "-c".to_string(),
+                format!("source ~/.claude/shell-snapshots/s.sh && eval '{command}'"),
+            ]
+        };
+        // 1 is Claude, 2 and 3 its shells, 4 a copy 2 forked for a pipe.
+        let argv = |pid: u32| match pid {
+            2 | 4 => shell("npm run dev | tee log"),
+            3 => shell("cargo watch"),
+            _ => vec!["node".to_string()],
+        };
+        let parent = |pid: u32| match pid {
+            2 | 3 => Some(1),
+            4 => Some(2),
+            _ => None,
+        };
+        assert_eq!(
+            outermost_shells(&[1, 2, 3, 4], parent, argv),
+            ["npm run dev | tee log", "cargo watch"]
+        );
     }
 
     #[test]
