@@ -112,24 +112,7 @@ impl PaneStrip {
         let kind = match region {
             Region::Panel(Panel::Sidebar(_)) => StripKind::Sidebar(SidebarBar::new()),
             Region::Main | Region::Panel(Panel::Bottom) => {
-                // Pill tabs of one width, the widest title's, so none stands out,
-                // with a rounded active tab and no vertical cell borders, with close
-                // buttons shown under the pointer only.
-                let strip = TabStrip::new()
-                    .with_tab_style(TabStyle::Filled)
-                    .with_tab_width(TabWidth::Equal)
-                    .with_min_tab_width(PREFERRED_MIN_TAB_WIDTH)
-                    .with_shrink_min_width(HARD_MIN_TAB_WIDTH)
-                    .with_active_tab_radius(ACTIVE_TAB_RADIUS)
-                    .with_active_tab_edges(false)
-                    .with_tab_borders(false);
-                let mut strip = match region {
-                    Region::Main => strip.with_close_buttons(TabClose::Hovered),
-                    Region::Panel(_) => strip
-                        .with_close_buttons(TabClose::Never)
-                        .with_new_tab_button(false),
-                };
-                strip.set_height_ratio(Some(STRIP_HEIGHT_RATIO));
+                let strip = tab_strip(matches!(region, Region::Main));
                 StripKind::Tabs(Box::new(strip))
             }
         };
@@ -729,6 +712,30 @@ fn asking_badge(standing: Standing) -> Option<TabBadge> {
         RowIcon::tinted(svg, ThemeToken::Warning),
         standing.meaning(),
     ))
+}
+
+/// A strip of tabs as Winter draws every one: pill tabs of one width, the
+/// widest title's, so none stands out, with a rounded active tab and no
+/// vertical cell borders. A `closable` one (a pane's) has close buttons
+/// under the pointer and a new-tab button; any other (a panel's, the
+/// Floating Terminal's projects) has neither.
+pub(in crate::window) fn tab_strip(closable: bool) -> TabStrip {
+    let strip = TabStrip::new()
+        .with_tab_style(TabStyle::Filled)
+        .with_tab_width(TabWidth::Equal)
+        .with_min_tab_width(PREFERRED_MIN_TAB_WIDTH)
+        .with_shrink_min_width(HARD_MIN_TAB_WIDTH)
+        .with_active_tab_radius(ACTIVE_TAB_RADIUS)
+        .with_active_tab_edges(false)
+        .with_tab_borders(false);
+    let mut strip = match closable {
+        true => strip.with_close_buttons(TabClose::Hovered),
+        false => strip
+            .with_close_buttons(TabClose::Never)
+            .with_new_tab_button(false),
+    };
+    strip.set_height_ratio(Some(STRIP_HEIGHT_RATIO));
+    strip
 }
 
 /// What screen readers know strip `index` by.

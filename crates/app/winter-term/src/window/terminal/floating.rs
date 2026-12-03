@@ -21,18 +21,22 @@
 
 use std::path::{Path, PathBuf};
 
-use misty::widgets::{FrameHeader, PopupFrame, draw_frame_header, frame_header_height};
+use misty::widgets::{
+    FrameHeader, PopupFrame, TabId as MistyTab, TabStrip, TabStripHit, TabStripResponse,
+    draw_frame_header, frame_header_height,
+};
 use misty::{
-    CellMetrics, Emphasis, Frame, Input, MeasureCx, Paragraph, Point, PointerButton, Rect, Span,
-    TextColor, ThemeToken,
+    CellMetrics, EventCx, Frame, Input, MeasureCx, Paragraph, Point, PointerButton, Rect, Widget,
 };
 
 use winter_model::input::Action;
 use winter_model::layout::TabId;
+use winter_model::paint::IconKind;
 use winter_terminal::session::Terminal;
 
 use crate::render::PanePaint;
 use crate::window::App;
+use crate::window::strip::view::tab_strip;
 
 // ========================================================================
 // Constants
@@ -48,21 +52,13 @@ const INSET: f32 = 8.0;
 /// The thickness of the line under its header, in logical pixels.
 const HEADER_LINE: f32 = 1.0;
 
-/// How far in from the header's left end its title starts, in cells, as a
-/// picker's does.
-const TITLE_INSET_CELLS: f32 = 1.0;
-
-/// The room around each project's name in the header, in cells, and the
-/// room between names.
-const SEGMENT_PAD_CELLS: f32 = 0.5;
-const SEGMENT_GAP_CELLS: f32 = 0.5;
-
-/// The marks of a project's Floating Terminal in the header: running, and
-/// not started yet; and what each means, for its tooltip.
-const RUNNING_MARK: &str = "\u{25cf}";
-const IDLE_MARK: &str = "\u{25cb}";
+/// The symbols a project's tab in the header wears: a terminal for one
+/// whose Floating Terminal runs, a plus for one not started yet, which a
+/// click starts; and what each means, for its tooltip.
+const RUNNING_ICON: &str = "terminal";
+const IDLE_ICON: &str = "add";
 const RUNNING_NOTE: &str = "Running";
-const IDLE_NOTE: &str = "Not started yet";
+const IDLE_NOTE: &str = "Not started yet: choosing it starts one";
 
 /// What the header calls the window's own Floating Terminal, for tabs in
 /// no project.
@@ -87,10 +83,10 @@ pub(in crate::window) struct FloatingTerminal {
     /// While it shows, the projects its header lists to switch between, in
     /// order, as worked out when it was shown.
     pub(in crate::window) switcher: Vec<Option<PathBuf>>,
-    /// Where each of those was drawn last, in the same order.
-    pub(in crate::window) segments: Vec<Rect>,
-    /// The one of those under the pointer.
-    pub(in crate::window) segment_hovered: Option<usize>,
+    /// Those projects as tabs, drawn as every strip of tabs is.
+    pub(in crate::window) strip: TabStrip,
+    /// The strip's tab for each of those projects, in the same order.
+    pub(in crate::window) strip_tabs: Vec<MistyTab>,
 }
 
 // ========================================================================
@@ -104,8 +100,8 @@ impl FloatingTerminal {
             close: None,
             close_hovered: false,
             project,
-            segment_hovered: None,
-            segments: Vec::new(),
+            strip: tab_strip(false),
+            strip_tabs: Vec::new(),
             shown,
             switcher: Vec::new(),
             tab,
@@ -119,23 +115,6 @@ pub(in crate::window) struct FloatingPaint {
     pub(in crate::window) frame: Rect,
     /// Its cells.
     pub(in crate::window) paint: PanePaint,
-}
-
-/// What the shown Floating Terminal's header lists, gathered before drawing.
-#[derive(Default)]
-struct FloatingNames {
-    /// The name under the pointer.
-    hovered: Option<usize>,
-    /// Each project's name, in the header's order.
-    names: Vec<FloatingName>,
-}
-
-/// One project's name in the header.
-struct FloatingName {
-    /// Whether its Floating Terminal is the one shown.
-    shown: bool,
-    /// Its mark and its name.
-    text: String,
 }
 
 // ========================================================================
@@ -229,10 +208,26 @@ impl App {
                 projects.push(project);
             }
         }
+        let icons: Vec<String> = [RUNNING_ICON, IDLE_ICON]
+            .into_iter()
+            .filter_map(|name| crate::icons::name_for(&IconKind::Symbol { name }))
+            .collect();
         if let Some(floating) = self.shown_floating_mut() {
+            let mut strip = tab_strip(false);
+            crate::icons::add_to(strip.icons_mut(), &icons);
+            let tabs: Vec<MistyTab> = projects
+                .iter()
+                .map(|project| strip.push(name_of(project)))
+                .collect();
+            let shown = projects
+                .iter()
+                .position(|project| *project == floating.project);
+            if let Some(&tab) = shown.and_then(|at| tabs.get(at)) {
+                strip.activate(tab);
+            }
+            floating.strip = strip;
+            floating.strip_tabs = tabs;
             floating.switcher = projects;
-            floating.segments.clear();
-            floating.segment_hovered = None;
         }
     }
 
@@ -464,53 +459,64 @@ impl App {
         }
     }
 
-    /// Hand `input` to a shown Floating Terminal: a press outside it puts it
-    /// away, and the pointer goes no further while it shows; whether it
-    /// took `input`.
-    pub(in crate::window) fn offer_to_floating_terminal(&mut self, input: &Input) -> bool {
+    /// Hand `input` to a shown Floating Terminal: its header's tabs switch
+    /// projects as a strip's tabs do, a press outside it puts it away, and
+    /// the pointer goes no further while it shows; whether it took `input`.
+    pub(in crate::window) fn offer_to_floating_terminal(
+        &mut self,
+        input: &Input,
+        cx: &mut EventCx<'_>,
+    ) -> bool {
         if self.floating_terminal_shown().is_none() {
             return false;
         }
-        let on_close = |at: Point| {
-            self.shown_floating()
-                .and_then(|floating| floating.close)
-                .is_some_and(|close| close.contains(at))
+        let close = self.shown_floating().and_then(|floating| floating.close);
+        let on_close = |at: Point| close.is_some_and(|close| close.contains(at));
+        let frame = self.floating_terminal_frame();
+        let close_lit = match input {
+            Input::PointerMoved(at) => Some(on_close(*at)),
+            Input::PointerLeft => Some(false),
+            _ => None,
         };
-        let on_name = |at: Point| {
-            self.shown_floating().and_then(|floating| {
-                let index = floating
-                    .segments
-                    .iter()
-                    .position(|rect| rect.contains(at))?;
-                Some((index, floating.switcher.get(index)?.clone()))
-            })
-        };
-        match input {
-            Input::PointerButton(press) if press.pressed && press.button == PointerButton::Left => {
-                if let Some((_, project)) = on_name(press.position) {
-                    self.switch_floating_terminal(project);
+        if let Some(lit) = close_lit {
+            self.light_floating_close(lit);
+        }
+        let pressed_close = matches!(input, Input::PointerButton(press)
+            if press.pressed && press.button == PointerButton::Left && on_close(press.position));
+        let outside = matches!(input, Input::PointerButton(press)
+            if press.pressed && !frame.contains(press.position));
+        if !pressed_close && !outside {
+            let response = match self.shown_floating_mut() {
+                Some(floating) => floating.strip.handle(input, cx),
+                None => TabStripResponse::Ignored,
+            };
+            match response {
+                TabStripResponse::Activated(tab) => {
+                    let project = self.shown_floating().and_then(|floating| {
+                        let at = floating.strip_tabs.iter().position(|id| *id == tab)?;
+                        floating.switcher.get(at).cloned()
+                    });
+                    if let Some(project) = project {
+                        self.switch_floating_terminal(project);
+                    }
+                    self.dirty = true;
                     return true;
                 }
-                if on_close(press.position)
-                    || !self.floating_terminal_frame().contains(press.position)
-                {
+                TabStripResponse::Ignored => {}
+                _ => {
+                    self.dirty = true;
+                    return true;
+                }
+            }
+        }
+        match input {
+            Input::PointerButton(press) if press.pressed && press.button == PointerButton::Left => {
+                if pressed_close || outside {
                     self.hide_floating_terminal();
                 }
                 true
             }
-            Input::PointerMoved(at) => {
-                let hovered = on_close(*at);
-                let name = on_name(*at).map(|(index, _)| index);
-                self.light_floating_close(hovered);
-                self.light_floating_name(name);
-                true
-            }
-            Input::PointerLeft => {
-                self.light_floating_close(false);
-                self.light_floating_name(None);
-                false
-            }
-            Input::PointerButton(_) | Input::Wheel(_) => true,
+            Input::PointerMoved(_) | Input::PointerButton(_) | Input::Wheel(_) => true,
             _ => false,
         }
     }
@@ -522,17 +528,6 @@ impl App {
             && floating.close_hovered != hovered
         {
             floating.close_hovered = hovered;
-            self.dirty = true;
-        }
-    }
-
-    /// Light the project's name `index` in the shown Floating Terminal's
-    /// header, or none, as the pointer is over it.
-    fn light_floating_name(&mut self, index: Option<usize>) {
-        if let Some(floating) = self.shown_floating_mut()
-            && floating.segment_hovered != index
-        {
-            floating.segment_hovered = index;
             self.dirty = true;
         }
     }
@@ -560,7 +555,7 @@ impl App {
         let hovered = self
             .shown_floating()
             .is_some_and(|floating| floating.close_hovered);
-        let names = self.floating_names();
+        self.mark_floating_tabs();
         let (Some(floating), Some(renderer)) = (&self.parts.drawn_floating, &self.renderer) else {
             return;
         };
@@ -592,90 +587,70 @@ impl App {
         header.close_lit = hovered;
         frame.overlay(|frame| draw_frame_header(frame, theme, &parts, &header));
         let close = parts.close.unwrap_or_default();
-        // Each project's name as a picker heads itself: on the box's own
-        // color (filled only where the theme asks), from a cell in from the
-        // left, centered above the line, cut short of the close button; the
-        // shown one in the text color, the rest muted, the one under the
-        // pointer lit. The shown one's terminal title follows, muted.
-        let cell = frame.cell_metrics().width;
-        let inner_height = (strip.height - line).max(0.0);
-        let room = Rect::new(strip.x, strip.y, (close.x - strip.x).max(0.0), inner_height);
-        let pad = (SEGMENT_PAD_CELLS * cell).round();
-        let gap = (SEGMENT_GAP_CELLS * cell).round();
-        let mut x = strip.x + (TITLE_INSET_CELLS * cell).round() - pad;
-        let mut segments = Vec::with_capacity(names.names.len());
-        for (index, name) in names.names.iter().enumerate() {
-            let color = match name.shown {
-                true => ThemeToken::Foreground,
-                false => ThemeToken::Muted,
-            };
-            let span = Span::new(name.text.as_str(), TextColor::Token(color));
-            let text = Paragraph::new().with(match (name.shown, theme.emphasis) {
-                (true, Emphasis::Bold) => span.bold(),
-                _ => span,
-            });
-            let width = frame.paragraph_width(&text).ceil() + 1.0;
-            let height = frame.measure_paragraph(&text, width);
-            let segment = Rect::new(x, strip.y, width + 2.0 * pad, inner_height);
-            let y = (strip.y + (inner_height - height) / 2.0).round();
-            let lit = names.hovered == Some(index);
-            frame.overlay(|frame| {
-                frame.clipped(room, |frame| {
-                    if lit {
-                        frame.fill_rect(segment, theme.hover);
-                    }
-                    frame.draw_paragraph(&text, Rect::new(x + pad, y, width, height), theme);
-                });
-            });
-            segments.push(segment);
-            x += segment.width + gap;
-        }
+        // The projects as tabs, as every strip of tabs is drawn, across the
+        // header above its line, short of the close button.
+        let room = Rect::new(
+            strip.x,
+            strip.y,
+            (close.x - strip.x).max(0.0),
+            (strip.height - line).max(0.0),
+        );
+        let ratio = room.height / frame.cell_metrics().height.max(1.0);
+        let theme = theme.clone();
         if let Some(floating) = self.shown_floating_mut() {
             floating.close = Some(close);
-            floating.segments = segments;
+            floating.strip.set_height_ratio(Some(ratio));
+            frame.overlay(|frame| {
+                floating.strip.draw(frame, room, &theme);
+            });
         }
     }
 
-    /// What the shown Floating Terminal's header lists: each project's name
-    /// after its mark, which one shows, and the one under the pointer.
-    fn floating_names(&self) -> FloatingNames {
+    /// Put on each project's tab in the shown Floating Terminal's header the
+    /// symbol of whether its Floating Terminal runs, as it is now.
+    fn mark_floating_tabs(&mut self) {
         let Some(shown) = self.shown_floating() else {
-            return FloatingNames::default();
+            return;
         };
-        let names = shown
+        let icons: Vec<Option<String>> = shown
             .switcher
             .iter()
-            .map(|project| FloatingName {
-                shown: *project == shown.project,
-                text: format!("{} {}", self.floating_mark(project).0, name_of(project)),
+            .map(|project| {
+                let name = self.floating_mark(project).0;
+                crate::icons::name_for(&IconKind::Symbol { name })
             })
             .collect();
-        FloatingNames {
-            hovered: shown.segment_hovered,
-            names,
+        if let Some(floating) = self.shown_floating_mut() {
+            for (tab, icon) in floating.strip_tabs.clone().into_iter().zip(icons) {
+                floating.strip.set_icon(tab, icon);
+            }
         }
     }
 
-    /// The mark of `project`'s Floating Terminal in the header and what it
-    /// means: running, or not started yet.
+    /// The symbol of `project`'s tab in the header and what it means:
+    /// running, or not started yet.
     fn floating_mark(&self, project: &Option<PathBuf>) -> (&'static str, &'static str) {
         let running = self.parts.floating.iter().any(|floating| {
             floating.project == *project && self.open_tabs.terminal(&floating.tab).is_some()
         });
         match running {
-            true => (RUNNING_MARK, RUNNING_NOTE),
-            false => (IDLE_MARK, IDLE_NOTE),
+            true => (RUNNING_ICON, RUNNING_NOTE),
+            false => (IDLE_ICON, IDLE_NOTE),
         }
     }
 
-    /// What the pointer over a project's name in the shown Floating
-    /// Terminal's header says, and where that name was drawn: the project,
+    /// What the pointer over a project's tab in the shown Floating
+    /// Terminal's header says, and where that tab was drawn: the project,
     /// and whether its Floating Terminal runs.
     pub(in crate::window) fn floating_name_tooltip(&self) -> Option<(String, Rect)> {
         let shown = self.shown_floating()?;
-        let index = shown.segment_hovered?;
-        let project = shown.switcher.get(index)?;
-        let rect = *shown.segments.get(index)?;
+        let (x, y) = self.input.pointer.cursor_pos;
+        let Some(TabStripHit::Tab(tab)) = shown.strip.hit_test(Point::new(x, y)) else {
+            return None;
+        };
+        let at = shown.strip_tabs.iter().position(|id| *id == tab)?;
+        let project = shown.switcher.get(at)?;
+        let rect = shown.strip.tab_rect(tab)?;
         let note = self.floating_mark(project).1;
         Some((format!("{}: {note}", name_of(project)), rect))
     }
@@ -750,6 +725,12 @@ mod tests {
 
     use crate::window::test_support::{app_pane_and_id, idle_terminal, insert_dead_pane};
 
+    /// Offer `input` to `app`'s Floating Terminal, as the window does.
+    fn offer(app: &mut App, input: &Input) -> bool {
+        let mut window = misty::testing::TestWindow::new(800, 600);
+        app.offer_to_floating_terminal(input, &mut window.cx())
+    }
+
     #[test]
     fn test_toggling_hides_and_brings_back_the_same_terminal_in_no_pane() {
         let (mut app, pane) = app_pane_and_id();
@@ -799,6 +780,10 @@ mod tests {
         app.show_floating_for(Some(b.clone()), idle_terminal());
         let listed = app.shown_floating().expect("shown").switcher.clone();
         assert_eq!(listed, [first.clone(), Some(a.clone()), Some(b.clone())]);
+        // The header's tabs are those projects, the shown one's active.
+        let shown = app.shown_floating().expect("shown");
+        assert_eq!(shown.strip_tabs.len(), listed.len());
+        assert_eq!(shown.strip.active(), shown.strip_tabs.last().copied());
         let ctrl = |ch| Key {
             alt: false,
             code: KeyCode::Char(ch),
@@ -879,7 +864,7 @@ mod tests {
     #[test]
     fn test_a_press_outside_puts_it_away_and_the_pointer_stops_at_it() {
         let (mut app, _) = app_pane_and_id();
-        assert!(!app.offer_to_floating_terminal(&Input::PointerMoved(Point::new(1.0, 1.0))));
+        assert!(!offer(&mut app, &Input::PointerMoved(Point::new(1.0, 1.0))));
         app.show_floating_for(None, idle_terminal());
         let frame = app.floating_terminal_frame();
         let inside = Point::new(frame.x + frame.width / 2.0, frame.y + frame.height / 2.0);
@@ -891,12 +876,12 @@ mod tests {
                 pressed: true,
             })
         };
-        assert!(app.offer_to_floating_terminal(&press(inside)));
+        assert!(offer(&mut app, &press(inside)));
         assert!(
             app.floating_terminal_shown().is_some(),
             "a press inside keeps it"
         );
-        assert!(app.offer_to_floating_terminal(&press(Point::new(0.0, 0.0))));
+        assert!(offer(&mut app, &press(Point::new(0.0, 0.0))));
         assert_eq!(
             app.floating_terminal_shown(),
             None,
@@ -979,10 +964,10 @@ mod tests {
         };
 
         let over = Point::new(close.x + 10.0, close.y + 10.0);
-        assert!(app.offer_to_floating_terminal(&Input::PointerMoved(over)));
+        assert!(offer(&mut app, &Input::PointerMoved(over)));
         assert!(lit(&app), "lit under the pointer");
         let away = Point::new(frame.x + 10.0, frame.y + frame.height / 2.0);
-        app.offer_to_floating_terminal(&Input::PointerMoved(away));
+        offer(&mut app, &Input::PointerMoved(away));
         assert!(!lit(&app), "dark again off it");
 
         let press = Input::PointerButton(ButtonInput {
@@ -991,7 +976,7 @@ mod tests {
             position: over,
             pressed: true,
         });
-        assert!(app.offer_to_floating_terminal(&press));
+        assert!(offer(&mut app, &press));
         assert_eq!(
             app.floating_terminal_shown(),
             None,
