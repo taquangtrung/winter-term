@@ -7,8 +7,8 @@ use std::panic::{self, AssertUnwindSafe};
 use std::time::{Duration, Instant};
 
 use misty::{
-    AccessAction, AppContext, Application, Frame, HangWatch, Input, KeyScheme, MeasureCx, Widget,
-    WindowId,
+    AccessAction, AppContext, Application, CursorIcon, Frame, HangWatch, Input, KeyScheme,
+    MeasureCx, Point, Widget, WindowId,
 };
 
 use winter_model::guard::{describe_panic, install_panic_hook};
@@ -155,6 +155,10 @@ impl Application for App {
     /// the Vim and Emacs keys, as Winter's own views do.
     fn key_scheme(&self) -> KeyScheme {
         KeyScheme::VIM_AND_EMACS
+    }
+
+    fn cursor_at(&self, _window: WindowId, point: Point) -> CursorIcon {
+        self.cursor_icon_at(point.x, point.y)
     }
 
     fn render(&mut self, _window: WindowId, frame: &mut Frame) {

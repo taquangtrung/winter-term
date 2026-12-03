@@ -84,6 +84,15 @@ enum DialogAction {
 // App: the dialog
 // ========================================================================
 
+impl OpenDialog {
+    /// Whether `point` is over the field the dialog asks for text in.
+    pub(in crate::window) fn field_contains(&self, point: misty::Point) -> bool {
+        self.dialog
+            .content_rect()
+            .is_some_and(|field| field.contains(point))
+    }
+}
+
 impl App {
     /// Draw the dialog the last frame worked out over `frame`, building it
     /// afresh when what it asks has changed.
@@ -141,14 +150,6 @@ impl App {
             DialogResponse::Activated(index) => open.actions.get(index).copied(),
             _ => None,
         };
-        let over_field = input
-            .position()
-            .zip(open.dialog.content_rect())
-            .is_some_and(|(point, field)| field.contains(point));
-        cx.set_cursor(match over_field {
-            true => misty::CursorIcon::Text,
-            false => misty::CursorIcon::Default,
-        });
         match chosen {
             Some(DialogAction::Button(index)) => self.click_dialog_button(index),
             Some(DialogAction::Key(key)) => {

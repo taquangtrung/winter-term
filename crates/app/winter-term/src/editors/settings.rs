@@ -337,6 +337,10 @@ impl Page for SettingsEditor {
         self.draw(frame, area, theme);
     }
 
+    fn cursor_at(&self, point: misty::Point) -> Option<misty::CursorIcon> {
+        self.view.cursor_at(point)
+    }
+
     fn view_input(&mut self, input: &Input, cx: &mut EventCx<'_>) -> Option<EditorOutcome> {
         self.handle(input, cx).then_some(EditorOutcome::Consumed)
     }

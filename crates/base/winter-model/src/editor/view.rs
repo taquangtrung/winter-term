@@ -27,7 +27,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use misty::ScrollStep;
-use misty::{AccessAction, EventCx, FocusId, Frame, HostedView, Input, Rect, Theme, ViewHost};
+use misty::{
+    AccessAction, CursorIcon, EventCx, FocusId, Frame, HostedView, Input, Point, Rect, Theme,
+    ViewHost,
+};
 
 // ========================================================================
 // Constants
@@ -97,6 +100,12 @@ impl<S: HostedView> PageView<S> {
     /// Draw the view over `area` of `frame` in `theme`.
     pub fn draw_view(&mut self, frame: &mut Frame, area: Rect, theme: &Theme) {
         self.host.draw(&self.state, frame, area, theme);
+    }
+
+    /// The pointer's shape over `point`, as the view was last drawn
+    /// ([`ViewHost::cursor_at`]).
+    pub fn cursor_at(&self, point: Point) -> Option<CursorIcon> {
+        self.host.cursor_at(point)
     }
 
     /// Draw the view over `area` of `frame` in `theme` as
@@ -194,6 +203,12 @@ impl<S: HostedView> ViewSlot<S> {
             host: Some(ViewHost::new(id)),
             id,
         }
+    }
+
+    /// The pointer's shape over `point`, as the view was last drawn
+    /// ([`ViewHost::cursor_at`]).
+    pub fn cursor_at(&self, point: Point) -> Option<CursorIcon> {
+        self.host.as_ref()?.cursor_at(point)
     }
 
     /// The view, taken out to lend the page to it: a fresh one should a

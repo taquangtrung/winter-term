@@ -364,22 +364,16 @@ impl App {
         if let Input::PointerButton(button) = input
             && !button.pressed
         {
-            self.end_tab_drag(button.position);
+            self.end_tab_drag();
         }
         taken
     }
 
     /// End a tab's drag as the button is let go, however the strip answered
-    /// (a drop among its tabs, back where it was, or elsewhere), and give the
-    /// pointer its shape for where it is now rather than at the next move.
-    fn end_tab_drag(&mut self, at: Point) {
-        if self.parts.tab_drag.take().is_none() {
-            return;
-        }
-        self.dirty = true;
-        let icon = self.cursor_icon_at(at.x, at.y);
-        if let Some(window) = &self.window {
-            window.set_cursor(icon);
+    /// (a drop among its tabs, back where it was, or elsewhere).
+    fn end_tab_drag(&mut self) {
+        if self.parts.tab_drag.take().is_some() {
+            self.dirty = true;
         }
     }
 

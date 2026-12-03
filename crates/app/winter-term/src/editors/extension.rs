@@ -394,8 +394,9 @@ impl Page for ExtensionEditor {
         self.page.hover(at)
     }
 
-    fn takes_text_pointer(&self) -> bool {
-        !self.page.is_shown()
+    /// The arrow over a page, which draws controls, not text.
+    fn cursor_at(&self, _point: misty::Point) -> Option<misty::CursorIcon> {
+        self.page.is_shown().then_some(misty::CursorIcon::Default)
     }
 
     fn set_appearance(&mut self, appearance: &Appearance) {
@@ -724,8 +725,9 @@ mod tests {
         editor.set_pane_size((400.0, 300.0));
         editor.content(10, 40, false);
         assert_eq!(editor.tiles().len(), 1, "drawn as a picture over the pane");
-        assert!(
-            !editor.takes_text_pointer(),
+        assert_eq!(
+            editor.cursor_at(misty::Point::new(20.0, 20.0)),
+            Some(misty::CursorIcon::Default),
             "the arrow over a page's controls"
         );
         let on_the_block = Point {

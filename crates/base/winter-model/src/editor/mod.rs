@@ -585,11 +585,13 @@ pub trait Page: AsAny {
         false
     }
 
-    /// Whether the pointer over the pane is the text cursor, for an editor
-    /// whose content can be selected as text. An editor drawing only
-    /// controls, an extension's page, keeps the arrow.
-    fn takes_text_pointer(&self) -> bool {
-        true
+    /// The pointer's shape over `point` of the pane, in window coordinates,
+    /// for a page whose pane is not rows of text: its view's (a field's
+    /// text beam, a divider's resize arrow), or the arrow over a drawing
+    /// of controls. `None`, the default, leaves the window's: the text beam
+    /// over rows of text, the arrow over a view.
+    fn cursor_at(&self, _point: misty::Point) -> Option<misty::CursorIcon> {
+        None
     }
 
     /// Hand back what the clipboard holds, for an editor that asked for it.

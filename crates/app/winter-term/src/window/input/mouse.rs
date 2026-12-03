@@ -11,6 +11,7 @@ use winter_model::layout::{Edge, Panel, TabId};
 use winter_model::paint::Point;
 
 use crate::render::{grid_area, text_area};
+use crate::window::input::overlay::Overlay;
 use crate::window::layout::bands::{HeaderButton, header_button};
 use crate::window::terminal::pointer::ScrollbarDrag;
 use crate::window::{
@@ -493,9 +494,6 @@ impl App {
                 }
                 self.copy_selection();
                 self.copy_selection_to_primary();
-                if let Some(window) = &self.window {
-                    window.set_cursor(CursorIcon::Default);
-                }
                 self.dirty = true;
             }
             (true, PointerButton::Middle) => {
@@ -572,9 +570,6 @@ impl App {
         if self.input.pointer.scrollbar_hover.take().is_some() {
             self.dirty = true;
         }
-        if let Some(window) = &self.window {
-            window.set_cursor(CursorIcon::Default);
-        }
     }
 
     /// Track the pointer: hover highlights, drag-selection extension, split
@@ -587,8 +582,8 @@ impl App {
         if self.input.pointer.scrollbar_keyed.take().is_some() {
             self.dirty = true;
         }
+        // The window behind a dialog sees nothing of the pointer.
         if self.parts.dialog_open() {
-            self.hover_dialog(x, y);
             return;
         }
 
@@ -712,10 +707,6 @@ impl App {
         });
         if reports_motion {
             self.forward_mouse_motion(focused);
-            let icon = self.cursor_icon_at(x, y);
-            if let Some(window) = &self.window {
-                window.set_cursor(icon);
-            }
             return;
         }
 
@@ -767,13 +758,9 @@ impl App {
             self.hover_editor(x, y);
         }
 
-        // Update hovered hyperlink and cursor icon (divider resize, tab drag, or pointer).
+        // The link under the pointer, which lights and takes the hand.
         let new_url = self.hovered_link_at(x, y);
         self.input.pointer.hovered_url = new_url;
-        let icon = self.cursor_icon_at(x, y);
-        if let Some(window) = &self.window {
-            window.set_cursor(icon);
-        }
     }
 
     /// A press while a dialog is up that the dialog left: one on the
@@ -797,25 +784,28 @@ impl App {
         self.manage_window_at(x, y);
     }
 
-    /// The pointer moving while a dialog is up that misty's dialog left:
-    /// over the window's edges, whose resize shape shows; the window behind
-    /// sees nothing (no hover, drag, or report to a program).
-    fn hover_dialog(&mut self, x: f32, y: f32) {
-        let icon = self.cursor_icon_at(x, y);
-        if let Some(window) = &self.window {
-            window.set_cursor(icon);
-        }
-    }
-
-    /// Determine the cursor icon that should be displayed at `(x, y)`.
+    /// The pointer's shape at `(x, y)`, which misty asks after every input
+    /// and every frame: what is on top there decides, a dialog or the
+    /// gallery over the rest, then the window's edges and dividers, then
+    /// the pane, whose view or page has the shape of its own part.
     pub(in crate::window) fn cursor_icon_at(&self, x: f32, y: f32) -> CursorIcon {
-        // Under a dialog only the window's edges take the pointer here;
-        // misty's dialog sets the shape over itself.
+        if let Some(edge) = self.edge_resize_direction(x, y) {
+            return edge.cursor();
+        }
+        // Under a dialog only its own field takes the text beam.
         if self.parts.dialog_open() {
-            return match self.edge_resize_direction(x, y) {
-                Some(edge) => edge.cursor(),
-                None => CursorIcon::Default,
+            let over_field = self
+                .parts
+                .dialog
+                .as_ref()
+                .is_some_and(|open| open.field_contains(misty::Point::new(x, y)));
+            return match over_field {
+                true => CursorIcon::Text,
+                false => CursorIcon::Default,
             };
+        }
+        if let Some(Overlay::Gallery(open)) = &self.parts.overlay {
+            return open.cursor_at(misty::Point::new(x, y));
         }
 
         let is_tab_dragging = self.parts.tab_drag.is_some();
@@ -824,8 +814,6 @@ impl App {
             || self.input.pointer.scrollbar_hover.is_some()
         {
             CursorIcon::Default
-        } else if let Some(edge) = self.edge_resize_direction(x, y) {
-            edge.cursor()
         } else if is_tab_dragging {
             CursorIcon::Grabbing
         } else {
@@ -839,6 +827,8 @@ impl App {
                     // their hover light saying they can be clicked.
                     if self.input.pointer.hovered_url.is_some() {
                         CursorIcon::Pointer
+                    } else if let Some(icon) = self.page_cursor_at(x, y) {
+                        icon
                     } else if self.is_text_cursor_at(x, y) {
                         CursorIcon::Text
                     } else {
@@ -846,6 +836,19 @@ impl App {
                     }
                 }
             }
+        }
+    }
+
+    /// The shape the page under `(x, y)` gives for its own part there: a
+    /// view's (the arrow where it has none), or a page drawing controls.
+    /// `None` leaves rows of text to the window.
+    fn page_cursor_at(&self, x: f32, y: f32) -> Option<CursorIcon> {
+        let (tab, _) = self.pane_at_pixel(x, y)?;
+        let page = &self.open_tabs.page(&tab)?.page;
+        let icon = page.cursor_at(misty::Point::new(x, y));
+        match page.is_view() {
+            true => Some(icon.unwrap_or_default()),
+            false => icon,
         }
     }
 
@@ -860,7 +863,7 @@ impl App {
             if self
                 .open_tabs
                 .page(&tab_id)
-                .is_some_and(|slot| !slot.page.is_view() && slot.page.takes_text_pointer())
+                .is_some_and(|slot| !slot.page.is_view())
             {
                 return true;
             }

@@ -1368,6 +1368,13 @@ impl Page for ProcEditor {
         }
     }
 
+    fn cursor_at(&self, point: misty::Point) -> Option<misty::CursorIcon> {
+        match &self.details {
+            Some(details) => details.cursor_at(point),
+            None => self.view.cursor_at(point),
+        }
+    }
+
     fn view_input(&mut self, input: &Input, cx: &mut EventCx<'_>) -> Option<EditorOutcome> {
         let used = match &mut self.details {
             Some(details) => details.view_input(input, cx),

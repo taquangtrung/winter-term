@@ -298,6 +298,10 @@ impl Page for LauncherEditor {
         self.view.draw_view(frame, area, theme);
     }
 
+    fn cursor_at(&self, point: misty::Point) -> Option<misty::CursorIcon> {
+        self.view.cursor_at(point)
+    }
+
     fn view_input(&mut self, input: &Input, cx: &mut EventCx<'_>) -> Option<EditorOutcome> {
         let used = self.view.view_input(input, cx);
         let chosen = self.view.state_mut().chosen.take();

@@ -1236,6 +1236,26 @@ mod tests {
     }
 
     #[test]
+    fn test_an_extension_s_page_keeps_the_arrow_through_the_window() {
+        // Asked through the guard around every page, as the window asks.
+        let mut app = App::new();
+        let view = crate::extensions::view("probe.sheet").expect("the probe's sheet");
+        app.open_page(EditorKind::Extension("probe.sheet"), |_| {
+            Box::new(ExtensionEditor::new(view))
+        });
+        let sheet = app.layout().focused();
+        painted(&mut app, sheet);
+        let (_, rect) = app
+            .pane_rects()
+            .into_iter()
+            .find(|(id, _)| *id == sheet)
+            .expect("its pane");
+        let pane = App::layout_rect_to_pane(rect);
+        let (x, y) = (pane.x + pane.width / 2.0, pane.y + pane.height / 2.0);
+        assert_eq!(app.cursor_icon_at(x, y), misty::CursorIcon::Default);
+    }
+
+    #[test]
     fn test_a_view_takes_its_keys_and_acts_through_the_window_once_done() {
         let mut app = App::new();
         let focused = app.layout().focused();

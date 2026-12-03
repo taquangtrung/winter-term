@@ -7,8 +7,8 @@
 use std::cell::{Cell, RefCell};
 
 use misty::{
-    AppContext, CellMetrics, ColorScheme, CursorIcon, Font, ImeFocus, MeasureCx, OptionAsAlt, Rect,
-    ResizeEdge, UiFont, WindowGeometry, WindowId,
+    AppContext, CellMetrics, ColorScheme, Font, ImeFocus, MeasureCx, OptionAsAlt, Rect, ResizeEdge,
+    UiFont, WindowGeometry, WindowId,
 };
 
 // ========================================================================
@@ -66,8 +66,6 @@ enum Request {
     Redraw,
     /// Resize the window from this edge with the pointer.
     Resize(ResizeEdge),
-    /// Show this pointer shape.
-    SetCursor(CursorIcon),
     /// Draw misty's widgets in this font.
     SetFont(Font),
     /// Draw misty's proportional text in this font.
@@ -189,11 +187,6 @@ impl WindowHandle {
         self.ask(Request::Redraw);
     }
 
-    /// Shows `icon` over the window.
-    pub(in crate::window) fn set_cursor(&self, icon: CursorIcon) {
-        self.ask(Request::SetCursor(icon));
-    }
-
     /// Lets the user move the window with the pointer held down.
     pub(in crate::window) fn drag_window(&self) {
         self.ask(Request::Drag);
@@ -274,7 +267,6 @@ impl WindowHandle {
                 }
                 Request::Redraw => cx.event_cx(id).request_redraw(),
                 Request::Resize(edge) => cx.event_cx(id).drag_resize_window(edge),
-                Request::SetCursor(icon) => cx.event_cx(id).set_cursor(icon),
                 Request::SetFont(font) => cx.event_cx(id).set_font(font),
                 Request::SetUiFont(ui_font) => cx.event_cx(id).set_ui_font(ui_font),
                 Request::SetTitle(title) => cx.event_cx(id).set_title(title),

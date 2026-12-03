@@ -150,6 +150,12 @@ enum Section {
 // ========================================================================
 
 impl GalleryOverlay {
+    /// The pointer's shape over `point` of the gallery, the arrow where its
+    /// view has none.
+    pub(in crate::window) fn cursor_at(&self, point: misty::Point) -> misty::CursorIcon {
+        self.page.cursor_at(point).unwrap_or_default()
+    }
+
     /// What is typed into the filter field.
     #[cfg(test)]
     pub(in crate::window) fn query(&self) -> &str {

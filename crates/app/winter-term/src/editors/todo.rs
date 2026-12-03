@@ -255,6 +255,10 @@ impl Page for TodoPage {
         self.view.draw_view(frame, area, theme);
     }
 
+    fn cursor_at(&self, point: misty::Point) -> Option<misty::CursorIcon> {
+        self.view.cursor_at(point)
+    }
+
     /// The view's clicks and tabs, and what they asked of the window; its
     /// keys go on to [`Page::on_key`].
     fn view_input(&mut self, input: &Input, cx: &mut EventCx<'_>) -> Option<EditorOutcome> {

@@ -401,6 +401,14 @@ impl<H: Held> Page for Guarded<H> {
         self.write(|editor| editor.on_hover(at))
     }
 
+    fn on_pointer_pixels(&mut self, at: Option<(f32, f32)>) -> bool {
+        self.write(|editor| editor.on_pointer_pixels(at))
+    }
+
+    fn cursor_at(&self, point: misty::Point) -> Option<misty::CursorIcon> {
+        self.read(|editor| editor.cursor_at(point))
+    }
+
     fn on_paste(&mut self, text: String) -> EditorOutcome {
         self.write_once(|editor| editor.on_paste(text), EditorOutcome::Consumed)
     }
@@ -901,6 +909,14 @@ mod tests {
             self.calls.set(self.calls.get() + 1);
             EditorOutcome::Consumed
         }
+
+        fn on_pointer_pixels(&mut self, at: Option<(f32, f32)>) -> bool {
+            at.is_some()
+        }
+
+        fn cursor_at(&self, _point: misty::Point) -> Option<misty::CursorIcon> {
+            Some(misty::CursorIcon::Grab)
+        }
     }
 
     impl Editor for Faulty {}
@@ -986,6 +1002,19 @@ mod tests {
             editor.gutter_lanes(),
             [GutterLane::Icon, GutterLane::Text { width: 3 }]
         );
+    }
+
+    #[test]
+    fn test_the_pointer_reaches_the_editor_through_the_guard() {
+        // Unforwarded, the guard keeps the window's shape and drops the
+        // pointer's pixels, and an extension's page neither lights nor
+        // keeps the arrow.
+        let (mut editor, _) = faulty(false, false);
+        assert_eq!(
+            editor.cursor_at(misty::Point::new(1.0, 1.0)),
+            Some(misty::CursorIcon::Grab)
+        );
+        assert!(editor.on_pointer_pixels(Some((1.0, 1.0))));
     }
 
     #[test]
