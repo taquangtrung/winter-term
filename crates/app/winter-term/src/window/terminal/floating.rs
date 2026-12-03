@@ -12,6 +12,12 @@
 //! toggle shows the one of the focused tab's project, so a build left
 //! running in one project is there again on going back to it; a tab in no
 //! project has the window's own. One shows at a time.
+//!
+//! Its header lists every project of the window's tabs, pane by pane, then
+//! those of the workspaces put aside, each marked as running or not started
+//! yet: a click on one, or `C-]` and `C-[` (the next and previous tab's keys)
+//! switches to that project's, starting it when it has none. None is made
+//! by hand; each project has its one.
 
 use std::path::{Path, PathBuf};
 
@@ -46,6 +52,22 @@ const HEADER_LINE: f32 = 1.0;
 /// picker's does.
 const TITLE_INSET_CELLS: f32 = 1.0;
 
+/// The room around each project's name in the header, in cells, and the
+/// room between names.
+const SEGMENT_PAD_CELLS: f32 = 0.5;
+const SEGMENT_GAP_CELLS: f32 = 0.5;
+
+/// The marks of a project's Floating Terminal in the header: running, and
+/// not started yet; and what each means, for its tooltip.
+const RUNNING_MARK: &str = "\u{25cf}";
+const IDLE_MARK: &str = "\u{25cb}";
+const RUNNING_NOTE: &str = "Running";
+const IDLE_NOTE: &str = "Not started yet";
+
+/// What the header calls the window's own Floating Terminal, for tabs in
+/// no project.
+const WINDOW_LABEL: &str = "Window";
+
 // ========================================================================
 // Data Structures
 // ========================================================================
@@ -62,6 +84,33 @@ pub(in crate::window) struct FloatingTerminal {
     pub(in crate::window) shown: bool,
     /// Its terminal among the open tabs, in no pane.
     pub(in crate::window) tab: TabId,
+    /// While it shows, the projects its header lists to switch between, in
+    /// order, as worked out when it was shown.
+    pub(in crate::window) switcher: Vec<Option<PathBuf>>,
+    /// Where each of those was drawn last, in the same order.
+    pub(in crate::window) segments: Vec<Rect>,
+    /// The one of those under the pointer.
+    pub(in crate::window) segment_hovered: Option<usize>,
+}
+
+// ========================================================================
+// FloatingTerminal Implementations
+// ========================================================================
+
+impl FloatingTerminal {
+    /// `project`'s Floating Terminal on `tab`, over the window if `shown`.
+    pub(in crate::window) fn new(project: Option<PathBuf>, tab: TabId, shown: bool) -> Self {
+        Self {
+            close: None,
+            close_hovered: false,
+            project,
+            segment_hovered: None,
+            segments: Vec::new(),
+            shown,
+            switcher: Vec::new(),
+            tab,
+        }
+    }
 }
 
 /// The Floating Terminal as the last frame resolved it, for misty to draw.
@@ -70,8 +119,26 @@ pub(in crate::window) struct FloatingPaint {
     pub(in crate::window) frame: Rect,
     /// Its cells.
     pub(in crate::window) paint: PanePaint,
-    /// What its header calls it: its project, and its terminal's title.
+    /// What its header says after the projects' names: its terminal's
+    /// title.
     pub(in crate::window) title: String,
+}
+
+/// What the shown Floating Terminal's header lists, gathered before drawing.
+#[derive(Default)]
+struct FloatingNames {
+    /// The name under the pointer.
+    hovered: Option<usize>,
+    /// Each project's name, in the header's order.
+    names: Vec<FloatingName>,
+}
+
+/// One project's name in the header.
+struct FloatingName {
+    /// Whether its Floating Terminal is the one shown.
+    shown: bool,
+    /// Its mark and its name.
+    text: String,
 }
 
 // ========================================================================
@@ -101,10 +168,91 @@ impl App {
             Some(at) => {
                 self.parts.floating[at].shown = true;
                 self.resize_floating_terminal();
+                self.list_floating_projects();
             }
             None => self.open_floating_terminal(project),
         }
         self.dirty = true;
+    }
+
+    /// `C-]` or `C-[` while a Floating Terminal shows: switch to the next or
+    /// previous project's in its header, by `step`, stopping at the ends.
+    pub(in crate::window) fn step_floating_terminal(&mut self, step: isize) {
+        let Some(shown) = self.shown_floating() else {
+            return;
+        };
+        let at = shown
+            .switcher
+            .iter()
+            .position(|project| *project == shown.project);
+        let target = at
+            .and_then(|at| at.checked_add_signed(step))
+            .and_then(|at| shown.switcher.get(at))
+            .cloned();
+        if let Some(project) = target {
+            self.switch_floating_terminal(project);
+        }
+    }
+
+    /// Show `project`'s Floating Terminal in place of the one shown,
+    /// starting it when it has none.
+    fn switch_floating_terminal(&mut self, project: Option<PathBuf>) {
+        if self
+            .shown_floating()
+            .is_some_and(|floating| floating.project == project)
+        {
+            return;
+        }
+        self.hide_floating_terminal();
+        self.toggle_floating_terminal_for(project);
+    }
+
+    /// Note on the shown Floating Terminal the projects its header lists:
+    /// those of the window's tabs, pane by pane, then of each workspace put
+    /// aside's by name, then any other with a Floating Terminal running,
+    /// each once. Worked out on showing, not each frame, as finding a
+    /// folder's project reads the disk.
+    fn list_floating_projects(&mut self) {
+        let mut tabs = self.layout().members();
+        let mut parked: Vec<_> = self.workspace.parked.iter().collect();
+        parked.sort_by(|a, b| a.0.cmp(b.0));
+        tabs.extend(parked.into_iter().flat_map(|(_, layout)| layout.members()));
+        let mut projects: Vec<Option<PathBuf>> = Vec::new();
+        let running = self
+            .parts
+            .floating
+            .iter()
+            .map(|floating| floating.project.clone());
+        let found: Vec<Option<PathBuf>> = tabs
+            .into_iter()
+            .filter_map(|tab| self.tab_project(tab))
+            .collect();
+        for project in found.into_iter().chain(running) {
+            if !projects.contains(&project) {
+                projects.push(project);
+            }
+        }
+        if let Some(floating) = self.shown_floating_mut() {
+            floating.switcher = projects;
+            floating.segments.clear();
+            floating.segment_hovered = None;
+        }
+    }
+
+    /// The project of `tab`, by the folder it works in: `Some(None)` for a
+    /// folder in no project, `None` for a tab that names no folder.
+    fn tab_project(&self, tab: TabId) -> Option<Option<PathBuf>> {
+        let dir = self
+            .open_tabs
+            .page(&tab)
+            .and_then(|slot| slot.page.cwd())
+            .or_else(|| {
+                self.open_tabs
+                    .terminal(&tab)
+                    .and_then(|terminal| terminal.cwd())
+                    .map(PathBuf::from)
+            })?;
+        Some(winter_base::project::repository_root(&dir))
     }
 
     /// The root of the focused tab's project: the working tree it is in, of
@@ -180,14 +328,11 @@ impl App {
         }
         let tab = self.alloc_tab_id();
         self.open_tabs.insert_terminal(tab, terminal);
-        self.parts.floating.push(FloatingTerminal {
-            close: None,
-            close_hovered: false,
-            project,
-            shown: true,
-            tab,
-        });
+        self.parts
+            .floating
+            .push(FloatingTerminal::new(project, tab, true));
         self.resize_floating_terminal();
+        self.list_floating_projects();
     }
 
     /// Put the Floating Terminal out of sight, its program still running.
@@ -212,21 +357,10 @@ impl App {
             .any(|floating| floating.tab == tab)
     }
 
-    /// What the Floating Terminal on `tab` is headed by: its project's name
-    /// (with its worktree's folder for another worktree of it), then its
-    /// terminal's title; the title alone for the window's own.
+    /// What the Floating Terminal on `tab` is headed by after the projects'
+    /// names, its own among them: its terminal's title.
     pub(in crate::window) fn floating_title(&self, tab: TabId) -> String {
-        let title = self.tab_title(tab);
-        let project = self
-            .parts
-            .floating
-            .iter()
-            .find(|floating| floating.tab == tab)
-            .and_then(|floating| floating.project.as_deref());
-        match project {
-            Some(root) => format!("{}: {title}", project_label(root)),
-            None => title,
-        }
+        self.tab_title(tab)
     }
 
     /// Where the Floating Terminal's frame goes: centered in the panes' band,
@@ -313,6 +447,16 @@ impl App {
                 self.hide_floating_terminal();
                 None
             }
+            // The next and previous tab's keys step through the projects'
+            // Floating Terminals, as through a strip's tabs.
+            Action::NextTab => {
+                self.step_floating_terminal(1);
+                None
+            }
+            Action::PrevTab => {
+                self.step_floating_terminal(-1);
+                None
+            }
             action if arranges_panes(action) => {
                 self.hide_floating_terminal();
                 Some(self.layout().focused())
@@ -333,23 +477,38 @@ impl App {
                 .and_then(|floating| floating.close)
                 .is_some_and(|close| close.contains(at))
         };
+        let on_name = |at: Point| {
+            self.shown_floating().and_then(|floating| {
+                let index = floating
+                    .segments
+                    .iter()
+                    .position(|rect| rect.contains(at))?;
+                Some((index, floating.switcher.get(index)?.clone()))
+            })
+        };
         match input {
-            Input::PointerButton(press)
-                if press.pressed
-                    && press.button == PointerButton::Left
-                    && (on_close(press.position)
-                        || !self.floating_terminal_frame().contains(press.position)) =>
-            {
-                self.hide_floating_terminal();
+            Input::PointerButton(press) if press.pressed && press.button == PointerButton::Left => {
+                if let Some((_, project)) = on_name(press.position) {
+                    self.switch_floating_terminal(project);
+                    return true;
+                }
+                if on_close(press.position)
+                    || !self.floating_terminal_frame().contains(press.position)
+                {
+                    self.hide_floating_terminal();
+                }
                 true
             }
             Input::PointerMoved(at) => {
                 let hovered = on_close(*at);
+                let name = on_name(*at).map(|(index, _)| index);
                 self.light_floating_close(hovered);
+                self.light_floating_name(name);
                 true
             }
             Input::PointerLeft => {
                 self.light_floating_close(false);
+                self.light_floating_name(None);
                 false
             }
             Input::PointerButton(_) | Input::Wheel(_) => true,
@@ -364,6 +523,17 @@ impl App {
             && floating.close_hovered != hovered
         {
             floating.close_hovered = hovered;
+            self.dirty = true;
+        }
+    }
+
+    /// Light the project's name `index` in the shown Floating Terminal's
+    /// header, or none, as the pointer is over it.
+    fn light_floating_name(&mut self, index: Option<usize>) {
+        if let Some(floating) = self.shown_floating_mut()
+            && floating.segment_hovered != index
+        {
+            floating.segment_hovered = index;
             self.dirty = true;
         }
     }
@@ -391,6 +561,7 @@ impl App {
         let hovered = self
             .shown_floating()
             .is_some_and(|floating| floating.close_hovered);
+        let names = self.floating_names();
         let (Some(floating), Some(renderer)) = (&self.parts.drawn_floating, &self.renderer) else {
             return;
         };
@@ -423,31 +594,104 @@ impl App {
             frame.fill_rect(under, theme.border);
         });
         let close = draw_popup_close(frame, theme, strip, hovered);
-        // The title as a picker heads itself: on the box's own color (filled
-        // only where the theme asks), a cell in from the left, centered above
-        // the line, cut short of the close button.
-        let span = Span::new(
-            floating.title.as_str(),
-            TextColor::Token(ThemeToken::Foreground),
-        );
-        let title = Paragraph::new().with(match theme.emphasis {
-            Emphasis::Bold => span.bold(),
-            _ => span,
-        });
-        let width = frame.paragraph_width(&title).ceil() + 1.0;
-        let height = frame.measure_paragraph(&title, width);
+        // Each project's name as a picker heads itself: on the box's own
+        // color (filled only where the theme asks), from a cell in from the
+        // left, centered above the line, cut short of the close button; the
+        // shown one in the text color, the rest muted, the one under the
+        // pointer lit. The shown one's terminal title follows, muted.
+        let cell = frame.cell_metrics().width;
         let inner_height = (strip.height - line).max(0.0);
-        let x = strip.x + (TITLE_INSET_CELLS * frame.cell_metrics().width).round();
-        let y = (strip.y + (inner_height - height) / 2.0).round();
         let room = Rect::new(strip.x, strip.y, (close.x - strip.x).max(0.0), inner_height);
-        frame.overlay(|frame| {
-            frame.clipped(room, |frame| {
-                frame.draw_paragraph(&title, Rect::new(x, y, width, height), theme);
+        let pad = (SEGMENT_PAD_CELLS * cell).round();
+        let gap = (SEGMENT_GAP_CELLS * cell).round();
+        let mut x = strip.x + (TITLE_INSET_CELLS * cell).round() - pad;
+        let mut segments = Vec::with_capacity(names.names.len());
+        for (index, name) in names.names.iter().enumerate() {
+            let color = match name.shown {
+                true => ThemeToken::Foreground,
+                false => ThemeToken::Muted,
+            };
+            let span = Span::new(name.text.as_str(), TextColor::Token(color));
+            let text = Paragraph::new().with(match (name.shown, theme.emphasis) {
+                (true, Emphasis::Bold) => span.bold(),
+                _ => span,
             });
-        });
+            let width = frame.paragraph_width(&text).ceil() + 1.0;
+            let height = frame.measure_paragraph(&text, width);
+            let segment = Rect::new(x, strip.y, width + 2.0 * pad, inner_height);
+            let y = (strip.y + (inner_height - height) / 2.0).round();
+            let lit = names.hovered == Some(index);
+            frame.overlay(|frame| {
+                frame.clipped(room, |frame| {
+                    if lit {
+                        frame.fill_rect(segment, theme.hover);
+                    }
+                    frame.draw_paragraph(&text, Rect::new(x + pad, y, width, height), theme);
+                });
+            });
+            segments.push(segment);
+            x += segment.width + gap;
+        }
+        if !floating.title.is_empty() {
+            let span = Span::new(floating.title.as_str(), TextColor::Token(ThemeToken::Muted));
+            let text = Paragraph::new().with(span);
+            let width = frame.paragraph_width(&text).ceil() + 1.0;
+            let height = frame.measure_paragraph(&text, width);
+            let y = (strip.y + (inner_height - height) / 2.0).round();
+            frame.overlay(|frame| {
+                frame.clipped(room, |frame| {
+                    frame.draw_paragraph(&text, Rect::new(x + pad, y, width, height), theme);
+                });
+            });
+        }
         if let Some(floating) = self.shown_floating_mut() {
             floating.close = Some(close);
+            floating.segments = segments;
         }
+    }
+
+    /// What the shown Floating Terminal's header lists: each project's name
+    /// after its mark, which one shows, and the one under the pointer.
+    fn floating_names(&self) -> FloatingNames {
+        let Some(shown) = self.shown_floating() else {
+            return FloatingNames::default();
+        };
+        let names = shown
+            .switcher
+            .iter()
+            .map(|project| FloatingName {
+                shown: *project == shown.project,
+                text: format!("{} {}", self.floating_mark(project).0, name_of(project)),
+            })
+            .collect();
+        FloatingNames {
+            hovered: shown.segment_hovered,
+            names,
+        }
+    }
+
+    /// The mark of `project`'s Floating Terminal in the header and what it
+    /// means: running, or not started yet.
+    fn floating_mark(&self, project: &Option<PathBuf>) -> (&'static str, &'static str) {
+        let running = self.parts.floating.iter().any(|floating| {
+            floating.project == *project && self.open_tabs.terminal(&floating.tab).is_some()
+        });
+        match running {
+            true => (RUNNING_MARK, RUNNING_NOTE),
+            false => (IDLE_MARK, IDLE_NOTE),
+        }
+    }
+
+    /// What the pointer over a project's name in the shown Floating
+    /// Terminal's header says, and where that name was drawn: the project,
+    /// and whether its Floating Terminal runs.
+    pub(in crate::window) fn floating_name_tooltip(&self) -> Option<(String, Rect)> {
+        let shown = self.shown_floating()?;
+        let index = shown.segment_hovered?;
+        let project = shown.switcher.get(index)?;
+        let rect = *shown.segments.get(index)?;
+        let note = self.floating_mark(project).1;
+        Some((format!("{}: {note}", name_of(project)), rect))
     }
 }
 
@@ -466,6 +710,14 @@ fn project_label(root: &Path) -> String {
     match winter_base::project::repository_name(root) {
         Some(name) if name != folder => format!("{name} ({folder})"),
         _ => folder,
+    }
+}
+
+/// What the header calls `project`: its name, or the window's for none.
+fn name_of(project: &Option<PathBuf>) -> String {
+    match project {
+        Some(root) => project_label(root),
+        None => WINDOW_LABEL.to_string(),
     }
 }
 
@@ -534,6 +786,52 @@ mod tests {
     }
 
     #[test]
+    fn test_its_header_lists_each_project_once_and_marks_the_running_ones() {
+        let (mut app, _) = app_pane_and_id();
+        let (a, b) = (PathBuf::from("/projects/a"), PathBuf::from("/projects/b"));
+        app.show_floating_for(Some(a.clone()), idle_terminal());
+        app.show_floating_for(Some(b.clone()), idle_terminal());
+        let switcher = &app.shown_floating().expect("shown").switcher;
+        for project in [Some(a.clone()), Some(b.clone())] {
+            let times = switcher.iter().filter(|listed| **listed == project).count();
+            assert_eq!(times, 1, "{project:?} in {switcher:?}");
+        }
+        assert_eq!(app.floating_mark(&Some(a)).1, RUNNING_NOTE);
+        let other = Some(PathBuf::from("/projects/c"));
+        assert_eq!(app.floating_mark(&other).1, IDLE_NOTE);
+    }
+
+    #[test]
+    fn test_the_next_and_previous_tab_keys_step_through_the_projects_to_the_ends() {
+        let (mut app, pane) = app_pane_and_id();
+        let (a, b) = (PathBuf::from("/projects/a"), PathBuf::from("/projects/b"));
+        // The pane's own project comes first in the header; it runs one too,
+        // so no step starts a shell.
+        let first = app.tab_project(pane).expect("the pane names its folder");
+        app.show_floating_for(first.clone(), idle_terminal());
+        app.show_floating_for(Some(a.clone()), idle_terminal());
+        app.show_floating_for(Some(b.clone()), idle_terminal());
+        let listed = app.shown_floating().expect("shown").switcher.clone();
+        assert_eq!(listed, [first.clone(), Some(a.clone()), Some(b.clone())]);
+        let ctrl = |ch| Key {
+            alt: false,
+            code: KeyCode::Char(ch),
+            ctrl: true,
+            shift: false,
+            sup: false,
+        };
+        let shown = |app: &App| app.shown_floating().and_then(|f| f.project.clone());
+        app.route_key(true, ctrl(']'));
+        assert_eq!(shown(&app), Some(b.clone()), "stops at the last");
+        app.route_key(true, ctrl('['));
+        assert_eq!(shown(&app), Some(a), "back to the one before");
+        app.route_key(true, ctrl('['));
+        app.route_key(true, ctrl('['));
+        assert_eq!(shown(&app), first, "stops at the first");
+        assert_eq!(app.parts.floating.len(), 3, "none made by stepping");
+    }
+
+    #[test]
     fn test_its_key_puts_it_away_from_inside_and_typing_reaches_it() {
         let (mut app, _) = app_pane_and_id();
         let terminal = Terminal::with_command(40, 10, CommandBuilder::new("cat"), 1000)
@@ -576,7 +874,7 @@ mod tests {
 
         app.toggle_floating_terminal_for(None);
         assert_eq!(
-            app.floating_terminal_yields(&Action::NextTab, tab),
+            app.floating_terminal_yields(&Action::ZoomPane, tab),
             Some(pane),
             "a pane action goes to the focused tab"
         );
@@ -665,16 +963,16 @@ mod tests {
         .unwrap();
 
         let (mut app, _) = app_pane_and_id();
-        app.show_floating_for(Some(main), idle_terminal());
-        let tab = app.floating_terminal_shown().expect("shows");
-        let title = app.tab_title(tab);
-        assert_eq!(app.floating_title(tab), format!("shop: {title}"));
-        app.show_floating_for(Some(worktree), idle_terminal());
+        app.show_floating_for(Some(main.clone()), idle_terminal());
         let tab = app.floating_terminal_shown().expect("shows");
         assert_eq!(
             app.floating_title(tab),
-            format!("shop (agent-1): {}", app.tab_title(tab))
+            app.tab_title(tab),
+            "the name is apart"
         );
+        assert_eq!(name_of(&Some(main)), "shop");
+        assert_eq!(name_of(&Some(worktree)), "shop (agent-1)");
+        assert_eq!(name_of(&None), WINDOW_LABEL);
         app.show_floating_for(None, idle_terminal());
         let tab = app.floating_terminal_shown().expect("shows");
         assert_eq!(

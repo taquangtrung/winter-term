@@ -12,7 +12,7 @@ Winter uses one set of words from the UI to the code to the docs. Use them in ev
 | Pane | One leaf of the window's split tree: a strip of tabs, one shown. A split is the divider between panes, never a pane. |
 | Tab | One entry in a pane's strip. It is a terminal, a page, or an editor. |
 | Terminal | A tab running a program on a PTY. Its screen and scrollback are not a buffer. |
-| Floating Terminal | One terminal over the middle of the window, toggled with `C-;`, its program running while put away. In no pane, never a tab in a strip. One per project (a working tree of any version control tool, an agent's worktree its own), the focused tab's project choosing which; a tab in no project has the window's own. One shows at a time. |
+| Floating Terminal | One terminal over the middle of the window, toggled with `C-;`, its program running while put away. In no pane, never a tab in a strip. One per project (a working tree of any version control tool, an agent's worktree its own), the focused tab's project choosing which; a tab in no project has the window's own. One shows at a time; its header lists the projects, and a click or `C-]` / `C-[` switches to another's. None is made by hand. |
 | Page | A tab drawn by Winter showing Winter's own state (Settings, Notifications, System). One of each per window, never buried. |
 | Editor | A page whose contents are a buffer: a file, a directory, a repository, a build, a picker's rows saved as a list. The one that edits files is the **text editor**. |
 | Buffer | An editor's contents, shared by every tab showing it and buried when its last tab closes. Never a kind of tab, never a terminal. |

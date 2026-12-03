@@ -326,6 +326,9 @@ impl App {
         if let Some(url) = &self.input.pointer.hovered_url {
             return Some(below(url.clone(), None));
         }
+        if let Some((text, rect)) = self.floating_name_tooltip() {
+            return Some(below(text, Some(rect)));
+        }
         let strip = || self.strip_part_rect(cx, cy);
         let keyed = |label: &str, command: &str| with_keys(label, &self.keymap.chord_hint(command));
         match self.tabs.strip_hover {

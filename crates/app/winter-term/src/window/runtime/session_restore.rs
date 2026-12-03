@@ -301,13 +301,10 @@ impl App {
             self.open_tabs.insert_terminal(id, terminal);
             match place {
                 TerminalPlace::Buried => self.open_tabs.bury(id),
-                TerminalPlace::Floating { project } => self.parts.floating.push(FloatingTerminal {
-                    close: None,
-                    close_hovered: false,
-                    project: project.map(PathBuf::from),
-                    shown: false,
-                    tab: id,
-                }),
+                TerminalPlace::Floating { project } => self
+                    .parts
+                    .floating
+                    .push(FloatingTerminal::new(project.map(PathBuf::from), id, false)),
             }
             restored.push(id);
         }
