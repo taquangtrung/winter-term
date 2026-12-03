@@ -444,8 +444,8 @@ pub(in crate::window) struct WindowParts {
     /// The key menu as the last frame worked it out, for misty to draw and
     /// take the pointer by.
     pub(in crate::window) drawn_transient: Option<crate::render::TransientView>,
-    /// The which-key popup misty draws.
-    pub(in crate::window) which_key: misty::widgets::WhichKey,
+    /// The window-centered key-hint dialog.
+    pub(in crate::window) which_key: frame::which_key::KeyHintDialog,
     /// The which-key popup as the last frame worked it out, for misty to
     /// draw and take clicks by.
     pub(in crate::window) drawn_which_key: Option<crate::render::WhichKeyView>,

@@ -1286,11 +1286,8 @@ impl App {
         self.parts.drawn_transient = self
             .transient_popup(focused)
             .map(|tr| tr.with_anchor_rect(focused_pane));
-        // Misty draws the which-key popup over the frame.
-        self.parts.drawn_which_key = self.which_key_popup(focused).map(|view| WhichKeyView {
-            anchor_rect: focused_pane,
-            ..view
-        });
+        // Misty draws the key-hint dialog centered over the whole window.
+        self.parts.drawn_which_key = self.which_key_popup(focused);
         self.parts.drawn_token_inspect =
             rects
                 .iter()

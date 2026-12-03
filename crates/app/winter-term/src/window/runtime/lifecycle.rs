@@ -185,8 +185,6 @@ impl App {
             config,
             parts: WindowParts {
                 cards: toast_cards(),
-                which_key: misty::widgets::WhichKey::new()
-                    .with_placement(misty::widgets::WhichKeyPlacement::Centered),
                 tooltip: misty::widgets::Tooltip::new()
                     .with_placement(misty::widgets::TooltipPlacement::CenteredAbove),
                 // The bar on the terminal's own background, as part of the
