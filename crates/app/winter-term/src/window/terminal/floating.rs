@@ -21,10 +21,10 @@
 
 use std::path::{Path, PathBuf};
 
-use misty::widgets::{Popup, draw_popup_close, fill_popup_header};
+use misty::widgets::{FrameHeader, PopupFrame, draw_frame_header, frame_header_height};
 use misty::{
-    CellMetrics, Emphasis, Frame, Input, Paragraph, Point, PointerButton, Rect, Span, TextColor,
-    ThemeToken,
+    CellMetrics, Emphasis, Frame, Input, MeasureCx, Paragraph, Point, PointerButton, Rect, Span,
+    TextColor, ThemeToken,
 };
 
 use winter_model::input::Action;
@@ -397,15 +397,23 @@ impl App {
     /// How tall the Floating Terminal's header is: a popup header's height, as
     /// the picker's, for the window's cells.
     fn floating_header_height(&self) -> f32 {
-        let (width, height) = self
-            .renderer
-            .as_ref()
-            .map_or((0.0, 0.0), |renderer| renderer.cell_size());
-        Popup::header_height(CellMetrics {
-            baseline: 0.0,
-            height,
-            width,
-        })
+        // Every popup's header height, by what the last frame measured in;
+        // before the first, by the cells alone.
+        let measured = self.window.as_ref().and_then(|window| window.measure());
+        let cx = measured.unwrap_or_else(|| {
+            let (width, height) = self
+                .renderer
+                .as_ref()
+                .map_or((0.0, 0.0), |renderer| renderer.cell_size());
+            let scale_factor = self.renderer.as_ref().map_or(1.0, |r| r.scale_factor());
+            let cell = CellMetrics {
+                baseline: 0.0,
+                height,
+                width,
+            };
+            MeasureCx::cells(cell, scale_factor)
+        });
+        frame_header_height(&cx)
     }
 
     /// Fit the shown Floating Terminal's grid to its frame, as the window's size
@@ -582,18 +590,17 @@ impl App {
             }
         });
         let scale_factor = renderer.scale_factor();
-        let strip = Popup::with_rect(floating.frame).header_strip(
-            &theme.shape,
-            scale_factor,
-            header_height,
-        );
+        // Every popup's header (its fill, line, and close button); the
+        // projects' names, its switcher, go where its title would.
+        let parts =
+            PopupFrame::default().parts(floating.frame, &theme.shape, scale_factor, header_height);
+        let strip = parts.strip;
         let line = (HEADER_LINE * scale_factor as f32).round().max(1.0);
-        let under = Rect::new(strip.x, strip.y + strip.height - line, strip.width, line);
-        frame.overlay(|frame| {
-            fill_popup_header(frame, theme, strip);
-            frame.fill_rect(under, theme.border);
-        });
-        let close = draw_popup_close(frame, theme, strip, hovered);
+        let untitled = Paragraph::new();
+        let mut header = FrameHeader::new(frame, theme, &untitled);
+        header.close_lit = hovered;
+        frame.overlay(|frame| draw_frame_header(frame, theme, &parts, &header));
+        let close = parts.close.unwrap_or_default();
         // Each project's name as a picker heads itself: on the box's own
         // color (filled only where the theme asks), from a cell in from the
         // left, centered above the line, cut short of the close button; the
