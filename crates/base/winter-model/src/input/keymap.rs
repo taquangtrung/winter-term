@@ -9,7 +9,7 @@ use super::actions::{EditBinding, IndexAction, WindowAction};
 use super::chord::{find_chord, format_key, format_sequence, parse_chord_sequence};
 use super::keyfile::blocks_for_platform;
 use super::sequence::{MAX_SEQUENCE_LEN, SequenceMap, SequenceMatch};
-use super::{Action, Key};
+use super::{Action, Key, KeyCode, Mods};
 
 // ========================================================================
 // Data Structures
@@ -360,7 +360,8 @@ impl Keymap {
     /// `is_alt_screen` is true), else a palette-only named command.
     pub fn direct_action(&self, key: &Key, is_alt_screen: bool) -> Option<Action> {
         if let Some(action) = find_chord(&self.direct, key) {
-            return (!(is_alt_screen && action.yields_to_full_screen())).then(|| action.to_action());
+            return (!(is_alt_screen && action.yields_to_full_screen()))
+                .then(|| action.to_action());
         }
         find_chord(&self.named, key).map(Action::RunCommand)
     }
@@ -537,6 +538,62 @@ impl Report {
     }
 }
 
+/// The blocks whose keys Winter takes while a terminal has the keyboard,
+/// before the program in it sees them: the window's, the prompt's line
+/// editing, and Insert mode's. Normal and Visual are Winter's own modes,
+/// whose keys never reach the program.
+const TERMINAL_BLOCKS: [&str; 3] = [WINDOW_BLOCK, EDITING_BLOCK, "insert"];
+
+/// The control characters past the letters that a chord sends a terminal
+/// program: `C-@`, `C-[` (Escape), `C-\`, `C-]`, `C-^`, `C-_`.
+const CONTROL_PUNCTUATION: [char; 6] = ['@', '[', '\\', ']', '^', '_'];
+
+/// What the user's `blocks` bind that programs in terminals lose: a binding
+/// in a block Winter takes keys by in a terminal ([`TERMINAL_BLOCKS`]) that
+/// starts with a control character, which shells and editors read (`C-a`,
+/// `C-r`, nano's `C-x`), a sequence led by one included, as a warning each,
+/// in spec order. A binding that unbinds (`none`) takes nothing, and one
+/// the same as in `defaults` is Winter's own choice, made knowingly (its
+/// `C-j`, `C-[`, `C-]`), not the user's.
+pub fn terminal_clashes(blocks: &Blocks, defaults: &Blocks) -> Vec<String> {
+    let mut clashes = Vec::new();
+    for block in TERMINAL_BLOCKS {
+        let Some(bindings) = blocks.get(block) else {
+            continue;
+        };
+        let default = defaults.get(block);
+        for (spec, name) in in_spec_order(bindings) {
+            if default.and_then(|default| default.get(spec)) == Some(name) {
+                continue;
+            }
+            let Some(first) = parse_chord_sequence(spec).and_then(|keys| keys.first().copied())
+            else {
+                continue;
+            };
+            if is_control_character(&first) {
+                clashes.push(format!(
+                    "{block}: \"{spec}\" ({name}) takes {} from programs in terminals \
+                     (shells, nano, Emacs, an agent's own keys); bind it to another key",
+                    format_key(&first)
+                ));
+            }
+        }
+    }
+    clashes
+}
+
+/// Whether `key` sends a terminal program a control character: Ctrl and a
+/// letter, or one of [`CONTROL_PUNCTUATION`], with no other modifier.
+fn is_control_character(key: &Key) -> bool {
+    match key.chord() {
+        // key-table: what a chord sends a program, not a binding
+        (Mods::CTRL, KeyCode::Char(c)) => {
+            c.is_ascii_alphabetic() || CONTROL_PUNCTUATION.contains(&c)
+        }
+        _ => false,
+    }
+}
+
 /// Parse a block's specs in spec order, so a block merges the same way
 /// however the map holding it iterates, reporting each spec that is not up
 /// to `max_len` chords.
@@ -659,6 +716,41 @@ mod tests {
     use super::*;
     use crate::input::test_support::*;
     use crate::layout::{Direction, FocusDir};
+
+    #[test]
+    fn test_a_user_key_taking_a_terminal_program_s_control_character_is_warned_of() {
+        let block = |pairs: &[(&str, &str)]| {
+            pairs
+                .iter()
+                .map(|(spec, name)| (spec.to_string(), name.to_string()))
+                .collect::<HashMap<_, _>>()
+        };
+        let blocks = HashMap::from([
+            (
+                "window".to_string(),
+                block(&[
+                    ("C-x C-o", "agenda.gtd.open"),
+                    ("C-S-x", "close_tab"),
+                    ("M-x", "toggle_command_palette"),
+                    ("F10", "agenda.gtd.open"),
+                    ("none", "open_settings"),
+                ]),
+            ),
+            ("insert".to_string(), block(&[("C-]", "next_tab")])),
+            // An editor's own block never sees a terminal's keys.
+            ("dir".to_string(), block(&[("C-x", "toggle_edit")])),
+        ]);
+        let clashes = terminal_clashes(&blocks, &default_bindings_for("linux"));
+        assert_eq!(clashes.len(), 2, "{clashes:?}");
+        // Winter's own `C-j`, `C-[`, `C-]`, restated, are no one's mistake.
+        let shipped = default_bindings_for("linux");
+        assert_eq!(terminal_clashes(&shipped, &shipped), Vec::<String>::new());
+        assert!(clashes[0].contains("\"C-x C-o\"") && clashes[0].contains("takes C-x"));
+        assert!(
+            clashes[1].contains("\"C-]\""),
+            "a control character past the letters"
+        );
+    }
 
     #[test]
     fn test_f3_and_f4_are_macros_except_in_a_full_screen_program() {

@@ -10,7 +10,7 @@ use crate::editors;
 use crate::window::commands;
 use winter_model::input::{
     Blocks, Catalog, Key, KeyCode, Keymap, Mods, PendingPrefix, SequenceStep, WhenMap,
-    default_bindings_maps, default_when_bindings, format_sequence, table,
+    default_bindings_maps, default_when_bindings, format_sequence, table, terminal_clashes,
 };
 use winter_model::layout::TabId;
 use winter_model::modal::EditMode;
@@ -110,6 +110,9 @@ pub(in crate::window) fn keymap_from_blocks(blocks: &Blocks) -> (Keymap, Option<
     cherry_problems.sort();
     problems.extend(cherry_problems);
     problems.extend(keymap_problems);
+    // A key a terminal's program needs, taken by Winter in a terminal, is
+    // worth a word too, though it works as bound.
+    problems.extend(terminal_clashes(blocks, &default_bindings_maps()));
     for problem in &problems {
         eprintln!("winter: keybindings.kdl: {problem}");
     }
@@ -702,6 +705,23 @@ mod tests {
         assert_eq!(
             keymap.editor_chord_hint("editor", "problem_next"),
             "M-g M-n"
+        );
+    }
+
+    #[test]
+    fn test_a_key_a_terminal_program_needs_is_warned_of_and_still_bound() {
+        let window = HashMap::from([("C-x C-o".to_string(), "open_settings".to_string())]);
+        let blocks = HashMap::from([("window".to_string(), window)]);
+        let (keymap, notice) = keymap_from_blocks(&blocks);
+        let notice = notice.expect("a warning");
+        assert!(
+            notice.contains("takes C-x from programs in terminals"),
+            "{notice}"
+        );
+        assert_eq!(
+            keymap.chord_hint("open_settings"),
+            "C-x C-o",
+            "bound all the same"
         );
     }
 

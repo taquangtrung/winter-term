@@ -27,7 +27,7 @@ pub use keyfile::{
 };
 pub use keymap::{
     Blocks, Catalog, Keymap, SequenceStep, command_action, default_bindings_for,
-    default_bindings_maps,
+    default_bindings_maps, terminal_clashes,
 };
 pub use motion::{
     BlockNav, CursorMove, FindChar, GotoMark, InsertAt, TextObject, TextObjectSpec, VisualKind,
