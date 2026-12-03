@@ -25,7 +25,7 @@ use crate::window::input::sequence::{keymap_from_blocks, when_keys_of};
 use crate::window::layout::open_tabs::OpenTabs;
 use crate::window::layout::tabs::TabsState;
 use crate::window::notice::{Failure, WindowNotice};
-use crate::window::notices::status_bar_icons;
+use crate::window::notices::{status_bar_icons, toast_cards};
 use crate::window::picker::PickerMemory;
 use crate::window::recent::RecentLists;
 use crate::window::strip::busy::Busy;
@@ -184,9 +184,7 @@ impl App {
         Self {
             config,
             parts: WindowParts {
-                cards: misty::widgets::Toasts::new()
-                    .with_corner(misty::widgets::Corner::TopRight)
-                    .with_severity_mark(misty::widgets::SeverityMark::Icon),
+                cards: toast_cards(),
                 which_key: misty::widgets::WhichKey::new()
                     .with_placement(misty::widgets::WhichKeyPlacement::Centered),
                 tooltip: misty::widgets::Tooltip::new()

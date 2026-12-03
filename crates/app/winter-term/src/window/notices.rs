@@ -8,8 +8,8 @@ use std::time::{Instant, SystemTime};
 use crate::render::{NoticeKind, StatusBell, StatusNotice};
 
 use crate::editors::notifications::NotificationsEditor;
-use misty::widgets::ToastsResponse;
-use misty::{Routing, Widget};
+use misty::widgets::{Corner, SeverityMark, Toasts, ToastsResponse};
+use misty::{Routing, Svg, Widget};
 use winter_model::input::Key;
 use winter_model::layout::TabId;
 use winter_model::notify::{LoggedNotice, Notice, Severity};
@@ -37,6 +37,14 @@ const BELL_UNREAD_ICON: &str = "symbols/bell-dot";
 /// What the dialog reporting an error is titled, after who reports it.
 const ERROR_TITLE: &str = "Error";
 
+/// The bundled symbol icons used on toast cards for each severity.
+const TOAST_SEVERITY_ICONS: [(Severity, &str); 4] = [
+    (Severity::Error, "symbols/error"),
+    (Severity::Info, "symbols/info"),
+    (Severity::Refusal, "symbols/circle-slash"),
+    (Severity::Warning, "symbols/warning"),
+];
+
 // ========================================================================
 // Free functions
 // ========================================================================
@@ -59,6 +67,20 @@ pub(in crate::window) fn status_bar_icons() -> misty::IconSet {
         }
     }
     icons
+}
+
+/// The toast cards widget for the window's top-right corner, with bundled
+/// severity SVG icons.
+pub(in crate::window) fn toast_cards() -> Toasts {
+    let mut cards = Toasts::new()
+        .with_corner(Corner::TopRight)
+        .with_severity_mark(SeverityMark::Icon);
+    for (severity, name) in TOAST_SEVERITY_ICONS {
+        if let Some(svg) = crate::icons::named_svg(name).and_then(|bytes| Svg::parse(&bytes).ok()) {
+            cards = cards.with_icon(severity, svg);
+        }
+    }
+    cards
 }
 
 /// How the renderer colors a severity.
@@ -601,5 +623,17 @@ mod tests {
             Some("Copied 1 line, 5 characters".into())
         );
         assert_eq!(app.parts.notifier.log().iter().count(), 0);
+    }
+
+    #[test]
+    fn test_every_toast_severity_icon_is_bundled() {
+        for (severity, name) in TOAST_SEVERITY_ICONS {
+            let bytes = crate::icons::named_svg(name)
+                .unwrap_or_else(|| panic!("missing bundled icon {name} for {severity:?}"));
+            assert!(
+                Svg::parse(&bytes).is_ok(),
+                "bundled icon {name} failed to parse as SVG"
+            );
+        }
     }
 }
