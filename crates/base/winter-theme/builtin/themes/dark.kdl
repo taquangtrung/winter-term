@@ -10,7 +10,7 @@ colors {
     background "#262a32"
     busy "#62b8ff"
     running "#fab387"
-    processes "#cba6f7"
+    processes "#89b4fa"
     subtasks "#94e2d5"
     active-indicator "#1a75e8"
     active-pane-border "#b8641e"

@@ -29,10 +29,10 @@ const BUSY_MIX: f32 = 0.3;
 const RUNNING_ON_DARK: Rgb = Rgb::new(0xfa, 0xb3, 0x87);
 const RUNNING_ON_LIGHT: Rgb = Rgb::new(0xfe, 0x64, 0x0b);
 
-/// The purple of the count of an agent's shells after that spinner, where a
+/// The blue of the count of an agent's shells after that spinner, where a
 /// theme names no color for it: for a dark background, then a light one.
-const PROCESSES_ON_DARK: Rgb = Rgb::new(0xcb, 0xa6, 0xf7);
-const PROCESSES_ON_LIGHT: Rgb = Rgb::new(0x88, 0x39, 0xef);
+const PROCESSES_ON_DARK: Rgb = Rgb::new(0x89, 0xb4, 0xfa);
+const PROCESSES_ON_LIGHT: Rgb = Rgb::new(0x1e, 0x66, 0xf5);
 
 /// The teal of an agent's subagents, counted beside the running spinner,
 /// where a theme names no color for them: for a dark background, then a
@@ -186,7 +186,7 @@ pub struct Theme {
     /// [`Self::running`].
     pub running: Option<Rgb>,
     /// The count of an agent's shells after the running spinner, or `None`
-    /// for purple: see [`Self::processes`].
+    /// for blue: see [`Self::processes`].
     pub processes: Option<Rgb>,
     /// The count of an agent's subagents beside the running spinner, or
     /// `None` for teal: see [`Self::subtasks`].
@@ -567,7 +567,7 @@ impl Theme {
             })
     }
 
-    /// The count of an agent's shells: the theme's own, else purple, deeper
+    /// The count of an agent's shells: the theme's own, else blue, deeper
     /// on a light background.
     pub fn processes(&self) -> Rgb {
         self.processes

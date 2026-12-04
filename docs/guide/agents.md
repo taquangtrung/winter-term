@@ -59,8 +59,8 @@ An agent's tab says how it stands:
 |---|---|
 | A symbol in the warning color | Stopped until you answer it: a shield asks for permission, a question mark asks a question, a checklist wants its plan approved, a pencil asks for input. It stays while you look, and pointing at the tab says which |
 | A spinner | Working on a request |
-| An orange spinner, then a teal and a purple number | Waiting, with work it left running in the background: the teal number counts Claude Code's subagents, the purple one its shells (Linux and macOS); a count of none is left out, and pointing at the tab names them all |
-| A dot in the accent color | Finished its turn out of sight, and you have not looked since; while shells or subagents it left are still running, their orange spinner shows instead, and the dot comes once they end |
+| A teal or gray spinner, then a teal and a blue number | Waiting, with work it left running in the background: the spinner is teal while subagents work for it, gray while only its shells run; the teal number counts Claude Code's subagents, the blue one its shells (Linux and macOS); a count of none is left out, and pointing at the tab names them all |
+| A dot in the accent color | Finished its turn out of sight, and you have not looked since; while shells or subagents it left are still running, their spinner shows instead, and the dot comes once they end |
 
 An agent starts waiting out of sight when its tab is behind another tab, buried, or Winter is in the background. The dot goes once the tab is in front with Winter focused, so an idle agent you have seen shows nothing.
 
