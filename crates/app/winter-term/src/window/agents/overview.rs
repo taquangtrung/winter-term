@@ -314,6 +314,9 @@ impl App {
     /// Show the collected tiles for `found` over the window.
     pub(in crate::window) fn show_overview(&mut self, found: Overviewed) {
         self.runtime.agents.set_sessions(found.sessions);
+        // An agent nothing has said of yet, waiting at its prompt since a
+        // reload, is an agent here as in the Sessions view.
+        self.take_in_running_agents();
         let mut tiles: Vec<OverviewTile> = self
             .agent_rows(found.agents)
             .into_iter()
@@ -734,6 +737,58 @@ mod tests {
         let waiting = tile_of_terminal(terminal_entry("sudo apt update", Ran::Waiting));
         assert!(!waiting.tile.busy);
         assert_eq!(state_of(&waiting.tile), Some("Waiting for password"));
+    }
+
+    /// Regression: the gallery listed an agent that had set no title since
+    /// a reload among the terminals, while the Sessions view had it as an
+    /// agent.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_the_sessions_gallery_takes_in_an_agent_nothing_has_said_of_yet() {
+        use std::time::{Duration, Instant};
+
+        use winter_pty::CommandBuilder;
+        use winter_terminal::session::Terminal;
+
+        use crate::config::AgentKind;
+        use crate::window::test_support::app_pane_and_id;
+
+        let (mut app, _) = app_pane_and_id();
+        app.config.agents.agents = vec![AgentKind {
+            command: "sleep".to_string(),
+            name: "sleep".to_string(),
+            resume: None,
+        }];
+        let mut shell = CommandBuilder::new("bash");
+        shell.args(["--norc", "--noprofile", "-i"]);
+        let mut terminal =
+            Terminal::with_command(40, 10, shell, 1000).expect("test terminal spawn");
+        terminal.write(b"sleep 30\n");
+        let tab = app.alloc_tab_id();
+        app.open_tabs.insert_terminal(tab, terminal);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let running = || {
+            app.open_tabs
+                .terminal(&tab)
+                .is_some_and(|terminal| terminal.title_facts().programs.contains(&"sleep".into()))
+        };
+        while !running() {
+            assert!(Instant::now() < deadline, "the agent never started");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert_eq!(app.tabs.agents.of(tab), None, "nothing has said of it");
+
+        app.show_overview(Overviewed {
+            agents: Vec::new(),
+            scope: OverviewScope::Sessions,
+            sessions: Vec::new(),
+        });
+
+        assert!(app.tabs.agents.of(tab).is_some(), "taken in as an agent");
+        assert!(
+            app.terminal_entries().iter().all(|entry| entry.tab != tab),
+            "not among the terminals"
+        );
     }
 
     #[test]

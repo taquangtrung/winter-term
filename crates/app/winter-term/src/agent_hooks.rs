@@ -39,8 +39,11 @@ const MATCHER_KEY: &str = "matcher";
 /// (`None` for every one), and the command it runs. A permission, a
 /// question, a plan to approve, and an MCP server's request each stop it
 /// on what it asks; the tool going on, or the request answered, sets it
-/// working again; the turn's end leaves it waiting.
-const CLAUDE_HOOKS: [(&str, Option<&str>, &str); 9] = [
+/// working again; the turn's end leaves it waiting, as does a session
+/// starting: Claude Code ends one on `/clear` and `/resume` too, and the
+/// agent waits in the next. A compaction starts one mid turn, so it is left
+/// out.
+const CLAUDE_HOOKS: [(&str, Option<&str>, &str); 10] = [
     ("UserPromptSubmit", None, "winter agent report working"),
     (
         "PermissionRequest",
@@ -62,6 +65,11 @@ const CLAUDE_HOOKS: [(&str, Option<&str>, &str); 9] = [
     ("ElicitationResult", None, "winter agent report working"),
     ("Stop", None, "winter agent report waiting"),
     ("SessionEnd", None, "winter agent report stopped"),
+    (
+        "SessionStart",
+        Some("startup|resume|clear"),
+        "winter agent report waiting",
+    ),
 ];
 
 /// Hooks an earlier Winter added, by event and command, that now say the
@@ -374,7 +382,7 @@ mod tests {
         let first = install(&home.0).expect("installed");
         assert_eq!(
             first.agents,
-            [(Agent::ClaudeCode, Outcome::Added(8, 1, settings.clone()))]
+            [(Agent::ClaudeCode, Outcome::Added(9, 1, settings.clone()))]
         );
         let written = fs::read_to_string(&settings).expect("read");
         assert!(
@@ -404,6 +412,14 @@ mod tests {
         assert_eq!(
             root["hooks"]["PermissionRequest"][0]["hooks"][0]["command"],
             "winter agent report asking permission"
+        );
+        // A session started again after `/clear` waits; one a compaction
+        // starts mid turn is not heard of.
+        let started = &root["hooks"]["SessionStart"][0];
+        assert_eq!(started["matcher"], "startup|resume|clear");
+        assert_eq!(
+            started["hooks"][0]["command"],
+            "winter agent report waiting"
         );
         assert!(
             root["hooks"].get("Notification").is_none(),

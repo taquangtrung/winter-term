@@ -81,7 +81,8 @@ The agent says how it stands best itself, through its hooks. Any agent can, with
     "PostToolUse": [{ "hooks": [{ "type": "command", "command": "winter agent report working" }] }],
     "ElicitationResult": [{ "hooks": [{ "type": "command", "command": "winter agent report working" }] }],
     "Stop": [{ "hooks": [{ "type": "command", "command": "winter agent report waiting" }] }],
-    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "winter agent report stopped" }] }]
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "winter agent report stopped" }] }],
+    "SessionStart": [{ "matcher": "startup|resume|clear", "hooks": [{ "type": "command", "command": "winter agent report waiting" }] }]
   }
 }
 ```
