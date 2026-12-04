@@ -629,10 +629,10 @@ impl App {
     }
 
     /// The badge of what `tab`'s agent left running in the background: a
-    /// calm spinner in its color (see [`Standing::spinner`]), then its
-    /// subagents counted in the subtasks color and its shells in the
-    /// processes one, a count of none left out; `None` with nothing
-    /// running.
+    /// calm spinner, in the subtasks color while subagents work for it and
+    /// muted while only its shells run, then its subagents counted in the
+    /// subtasks color and its shells in the processes one, a count of none
+    /// left out; `None` with nothing running.
     fn background_badge(&self, tab: TabId) -> Option<TabBadge> {
         let shells = self
             .busy
@@ -640,7 +640,10 @@ impl App {
             .get(&tab)
             .map_or(&[][..], Vec::as_slice);
         let helpers = self.subagents.of(tab);
-        let color = Standing::Background.spinner()?;
+        let color = match helpers.is_empty() {
+            true => ThemeToken::Muted,
+            false => ThemeToken::Subtasks,
+        };
         let count = |items: &[String]| u32::try_from(items.len()).unwrap_or(u32::MAX);
         let counts = [
             (count(helpers), ThemeToken::Subtasks),
@@ -897,9 +900,8 @@ mod tests {
             .insert(tab, vec!["Draft the spec".to_string()]);
         assert_eq!(app.tab_standing(tab), Some(Standing::Background));
         let note = "Waiting, 1 subagent running: Draft the spec";
-        let running = ThemeToken::Running;
         let expected = |shells: u32, note: &str| {
-            TabBadge::spinner(running, note)
+            TabBadge::spinner(ThemeToken::Subtasks, note)
                 .with_counts([(1, ThemeToken::Subtasks), (shells, ThemeToken::Processes)])
                 .calm()
         };
@@ -926,7 +928,16 @@ mod tests {
         app.busy.background.insert(tab, shells);
         assert_eq!(app.tab_standing(tab), Some(Standing::Background));
         let waiting = app.strip_tab(tab, 0, Region::Main);
-        assert!(waiting.badge.is_some());
+        let note = "Waiting, 2 shells running: npm run dev, cargo watch";
+        assert_eq!(
+            waiting.badge,
+            Some(
+                TabBadge::spinner(ThemeToken::Muted, note)
+                    .with_counts([(0, ThemeToken::Subtasks), (2, ThemeToken::Processes)])
+                    .calm()
+            ),
+            "only shells spin muted"
+        );
         assert!(!waiting.busy);
         app.busy.background.clear();
         assert_eq!(app.tab_standing(tab), Some(Standing::Waiting));
