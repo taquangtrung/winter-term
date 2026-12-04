@@ -1468,7 +1468,7 @@ fn ctrl_shift(c: char) -> Key {
 }
 
 #[test]
-fn test_the_git_tool_s_keys_apply_and_throw_away_the_renames_mid_typing() {
+fn test_save_applies_and_cancel_throws_away_the_renames_mid_typing() {
     let tree = TempTree::new("edit-ctrl-shift");
     tree.touch("notes.txt");
     let mut editor = DirEditor::new(tree.0.clone());
@@ -1488,14 +1488,17 @@ fn test_the_git_tool_s_keys_apply_and_throw_away_the_renames_mid_typing() {
     for ch in "renamed.md".chars() {
         editor.on_key(&press(KeyCode::Char(ch)));
     }
-    // `C-c C-c`, as it finishes; `C-S-c` does the same.
-    editor.on_key(&ctrl(KeyCode::Char('c')));
-    editor.on_key(&ctrl(KeyCode::Char('c')));
+    // `C-S-s`, as a file is saved.
+    editor.on_key(&ctrl_shift('s'));
     assert!(editor.edit.is_none());
     assert!(tree.path("renamed.md").exists() && !tree.path("notes.txt").exists());
+
+    // `C-c C-c` and `C-S-c` no longer save.
     toggle_edit(&mut editor);
+    editor.on_key(&ctrl(KeyCode::Char('c')));
+    editor.on_key(&ctrl(KeyCode::Char('c')));
     editor.on_key(&ctrl_shift('c'));
-    assert!(editor.edit.is_none(), "C-S-c applies too");
+    assert!(editor.edit.is_some(), "still editing");
 }
 
 #[test]

@@ -50,9 +50,9 @@ impl DirEditor {
         self.edit = Some(Rows::new(names, line, mode));
     }
 
-    /// Keys while the names are editable text, as the Git tool's message
-    /// editor takes them: `C-c C-c`, `C-S-c`, or Vim's `ZZ` saves the
-    /// renames and leaves edit mode, `C-c C-k` or `ZQ` throws them away;
+    /// Keys while the names are editable text: `C-S-s`, as a file is saved,
+    /// or Vim's `ZZ` saves the renames and leaves edit mode, `C-c C-k` or
+    /// `ZQ` throws them away;
     /// everything else goes to the modal keys, whose lines are the
     /// listing's rows, so the cursor follows the line.
     pub(super) fn on_edit_key(&mut self, key: &Key) -> EditorOutcome {
