@@ -583,7 +583,9 @@ impl App {
     /// open (a half-typed command, a search, a quick-select); only when there
     /// is none, and a program is running (or the shell is mid
     /// tab-completion), is it written to the PTY. So an agent CLI like
-    /// Claude Code gets its Escape with a second press.
+    /// Claude Code gets its Escape with a second press. In a Floating Terminal
+    /// with no program on the alternate screen, that Escape puts it away
+    /// instead.
     fn route_bare_escape(&mut self, press: &KeyPress) -> KeyRoute {
         let focused = press.focused;
         let bare_esc = press.key.chord() == (Mods::NONE, KeyCode::Escape);
@@ -617,10 +619,16 @@ impl App {
             .open_tabs
             .terminal_tab_mut(&focused)
             .is_some_and(|tab| std::mem::take(&mut tab.pending_tab_completion));
-        let has_foreground_process = self
-            .open_tabs
-            .terminal(&focused)
-            .is_some_and(|p| p.has_foreground_process());
+        let terminal = self.open_tabs.terminal(&focused);
+        let has_foreground_process = terminal.is_some_and(|p| p.has_foreground_process());
+        let full_screen = terminal.is_some_and(|p| p.grid().is_alt_screen());
+        if self.floating_terminal_shown() == Some(focused)
+            && !full_screen
+            && !pending_tab_completion
+        {
+            self.hide_floating_terminal();
+            return KeyRoute::Handled;
+        }
         if !escape_forwarded_to_pty(has_foreground_process, pending_tab_completion) {
             return KeyRoute::Pass;
         }
@@ -755,6 +763,7 @@ mod tests {
     use crate::window::input::overlay::RenameInput;
     use crate::window::test_support::*;
     use winter_model::mode::Mode;
+    use winter_pty::CommandBuilder;
     use winter_terminal::session::Terminal;
 
     use super::*;
@@ -1157,6 +1166,45 @@ mod tests {
             !echoed_escape(&mut app, id, Duration::from_millis(300)),
             "Winter spent this Escape"
         );
+    }
+
+    #[test]
+    fn test_escape_in_normal_mode_puts_a_floating_terminal_away_unless_full_screen_or_pending() {
+        let (mut app, _) = app_pane_and_id();
+        let terminal = Terminal::with_command(40, 10, CommandBuilder::new("cat"), 1000)
+            .expect("test terminal spawn");
+        app.show_floating_for(None, terminal);
+        let tab = app.floating_terminal_shown().expect("shown");
+        app.open_tabs.set_mode(&tab, Mode::Normal);
+
+        app.input.keys.prefix = winter_model::input::PendingPrefix::Count(3);
+        app.route_key(true, esc());
+        assert_eq!(
+            app.floating_terminal_shown(),
+            Some(tab),
+            "the count is cancelled first"
+        );
+
+        app.open_tabs
+            .terminal_mut(&tab)
+            .unwrap()
+            .grid_mut()
+            .enter_alt_screen();
+        app.route_key(true, esc());
+        assert_eq!(
+            app.floating_terminal_shown(),
+            Some(tab),
+            "a full-screen program has it"
+        );
+
+        app.open_tabs
+            .terminal_mut(&tab)
+            .unwrap()
+            .grid_mut()
+            .leave_alt_screen();
+        app.route_key(true, esc());
+        assert_eq!(app.floating_terminal_shown(), None, "put away");
+        assert!(app.open_tabs.terminal(&tab).is_some(), "still running");
     }
 
     #[test]
