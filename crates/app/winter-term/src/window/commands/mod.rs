@@ -817,6 +817,16 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Terminal: Toggle Floating Terminal",
         |app, _| app.toggle_floating_terminal(),
     ),
+    window(
+        "dock_floating_terminal",
+        "Terminal: Dock Floating Terminal",
+        |app, _| app.dock_floating_terminal(),
+    ),
+    window(
+        "kill_floating_terminal",
+        "Terminal: Kill Floating Terminal",
+        |app, _| app.kill_floating_terminal(),
+    ),
     window("switch_to_buffer", "Buffer: Switch to…", |app, _| {
         app.open_buffer_list()
     }),

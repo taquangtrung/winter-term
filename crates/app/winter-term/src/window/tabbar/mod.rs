@@ -163,7 +163,7 @@ impl App {
 
 /// `label` with the keys that run it after it, as `keys`, or alone when no
 /// keys do.
-fn with_keys(label: &str, keys: &str) -> String {
+pub(in crate::window) fn with_keys(label: &str, keys: &str) -> String {
     match keys.is_empty() {
         true => label.to_string(),
         false => format!("{label} ({keys})"),

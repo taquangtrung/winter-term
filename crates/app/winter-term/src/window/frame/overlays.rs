@@ -354,7 +354,8 @@ impl App {
             let sb_x = pr.x + pr.width - click_width;
             // The scrollbar must be separated from any adjacent separator bar, ending
             // before the divider hit zone so hovering over the separator bar allows resize.
-            let has_divider_right = self.layout().divider_at(pr.x + pr.width, cy, vp).is_some();
+            let has_divider_right = self.floating_terminal_shown().is_none()
+                && self.layout().divider_at(pr.x + pr.width, cy, vp).is_some();
             let in_x = if has_divider_right {
                 cx >= sb_x && cx < pr.x + pr.width - reach
             } else {

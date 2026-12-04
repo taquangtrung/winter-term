@@ -191,12 +191,13 @@ impl SidebarBar {
             let is_active = self.active == Some(item.tab);
             let is_hovered = self.hovered == Some(item.tab);
 
-            let pill_fill = match (is_active, is_hovered) {
-                (_, true) => Some(theme.hover),
-                (true, false) => Some(active_fill),
-                (false, false) => None,
-            };
-            if let Some(fill) = pill_fill {
+            if is_hovered && !is_active {
+                frame.draw_box(slot.pill, &theme.tab_hover_box(frame.scale_factor()));
+            } else if is_active || is_hovered {
+                let fill = match is_hovered {
+                    true => theme.hover,
+                    false => active_fill,
+                };
                 let style = BoxStyle {
                     border: None,
                     corner_radius: radius,

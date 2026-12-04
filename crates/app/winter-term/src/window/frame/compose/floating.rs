@@ -2,7 +2,7 @@
 //! frame, as the focused pane's would be, with the marks a pane's overlays
 //! lay on it (searches, labels, a selection), worked out as a pane's are.
 
-use misty::Rect;
+use misty::{Rect, ScrollbarShow};
 
 use winter_model::layout::TabId;
 use winter_model::mode::Mode;
@@ -24,8 +24,14 @@ pub(super) struct FloatingMarks<'a> {
     pub(super) bracket_colors: &'a [(usize, usize, (u8, u8, u8))],
     /// The `f`/`t` jump labels.
     pub(super) find_labels: &'a [(usize, usize, char)],
+    /// The URL currently under the pointer, if any.
+    pub(super) hovered_url: Option<&'a str>,
     /// The quick-select labels.
     pub(super) quick_labels: &'a [(usize, usize, char)],
+    /// Whether the Floating Terminal's scrollbar is being dragged.
+    pub(super) scrollbar_active: bool,
+    /// Whether the pointer is hovering over the Floating Terminal's scrollbar.
+    pub(super) scrollbar_hover: bool,
     /// The search's current match, and every match.
     pub(super) search_current: &'a [(usize, usize)],
     pub(super) search_matches: &'a [(usize, usize)],
@@ -78,6 +84,18 @@ pub(super) fn floating_pane_view<'a>(
         &config.cursor,
         blinks.cursor,
     );
+    let hovered_link = marks
+        .hovered_url
+        .map(|url| grid.find_link_id(url))
+        .unwrap_or(0);
+    let scrollbar_opacity = match config.scrollbar {
+        ScrollbarShow::Always => 1.0,
+        ScrollbarShow::Never => 0.0,
+        ScrollbarShow::Auto if window_focused || marks.scrollbar_hover || marks.scrollbar_active => {
+            1.0
+        }
+        ScrollbarShow::Auto => 0.0,
+    };
     Some(PaneView {
         area: rect,
         blink_visible: blinks.text,
@@ -97,7 +115,7 @@ pub(super) fn floating_pane_view<'a>(
         focused: true,
         grid,
         gutter: Vec::new(),
-        hovered_link: 0,
+        hovered_link,
         jump_target_row: None,
         labels: (!marks.quick_labels.is_empty()).then_some(marks.quick_labels),
         line_flash: None,
@@ -108,9 +126,9 @@ pub(super) fn floating_pane_view<'a>(
         rect,
         scroll_offset: grid.scroll_offset(),
         scrollback_len: grid.history_len(),
-        scrollbar_active: false,
-        scrollbar_hover: false,
-        scrollbar_opacity: 0.0,
+        scrollbar_active: marks.scrollbar_active,
+        scrollbar_hover: marks.scrollbar_hover,
+        scrollbar_opacity,
         search_current: marks.search_current,
         search_matches: marks.search_matches,
         selection: selection.map(|s| (s.start_row, s.start_col, s.end_row, s.end_col)),
@@ -151,7 +169,10 @@ mod tests {
             let marks = FloatingMarks {
                 bracket_colors: &[],
                 find_labels: &labels,
+                hovered_url: None,
                 quick_labels: &labels,
+                scrollbar_active: false,
+                scrollbar_hover: false,
                 search_current: &found[..1],
                 search_matches: &found,
                 selection: Some(selected),

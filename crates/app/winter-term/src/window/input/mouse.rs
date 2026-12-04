@@ -188,7 +188,10 @@ impl App {
     /// press is for. A press on a divider, or one while a button's press went
     /// to a program, moves no focus.
     fn focus_pressed_pane(&mut self, pressed: bool, focused: TabId) -> TabId {
-        if !pressed || self.input.pointer.forwarded_button.is_some() {
+        if self.floating_terminal_shown().is_some()
+            || !pressed
+            || self.input.pointer.forwarded_button.is_some()
+        {
             return focused;
         }
         let (x, y) = self.input.pointer.cursor_pos;
@@ -213,7 +216,7 @@ impl App {
             self.press_in_dialog(button);
             return;
         }
-        let focused = self.layout().focused();
+        let focused = self.key_target();
 
         // Tabbar/menubar clicks take precedence over the panes (including
         // mouse-tracking apps), and any click resolves an open menu.
@@ -265,7 +268,8 @@ impl App {
             self.input.pointer.forwarded_button.is_some(),
         );
 
-        let on_divider_press = pressed
+        let on_divider_press = self.floating_terminal_shown().is_none()
+            && pressed
             && button == PointerButton::Left
             && self.input.pointer.forwarded_button.is_none()
             && {
@@ -324,13 +328,14 @@ impl App {
                 let viewport = self.viewport_rect();
                 let reach = self.layout().divider_reach();
                 let click_width = SCROLLBAR_CLICK_WIDTH * self.layout().scale();
-                'scroll: for (id, rect) in self.pane_rects() {
+                'scroll: for (id, rect) in self.pointer_rects() {
                     let pr = Self::layout_rect_to_pane(rect);
                     let sb_x = pr.x + pr.width - click_width;
-                    let has_divider_right = self
-                        .layout()
-                        .divider_at(pr.x + pr.width, y, viewport)
-                        .is_some();
+                    let has_divider_right = self.floating_terminal_shown().is_none()
+                        && self
+                            .layout()
+                            .divider_at(pr.x + pr.width, y, viewport)
+                            .is_some();
                     let in_x = if has_divider_right {
                         x >= sb_x && x < pr.x + pr.width - reach
                     } else {
@@ -355,7 +360,9 @@ impl App {
                                     tab: id,
                                     grab_offset,
                                 });
-                                self.set_focus(id);
+                                if !self.is_floating_terminal(id) {
+                                    self.set_focus(id);
+                                }
                                 self.dirty = true;
                                 break 'scroll;
                             }
@@ -389,7 +396,7 @@ impl App {
                 }
 
                 // Divider click: start a drag; only reached if not clicking on an active scrollbar.
-                let on_divider = {
+                let on_divider = self.floating_terminal_shown().is_none() && {
                     let viewport = self.viewport_rect();
                     self.layout().divider_at(x, y, viewport).is_some()
                 };
@@ -400,7 +407,9 @@ impl App {
                 }
 
                 if let Some((tab_id, pane_rect)) = self.pane_at_pixel(x, y) {
-                    self.set_focus(tab_id);
+                    if !self.is_floating_terminal(tab_id) {
+                        self.set_focus(tab_id);
+                    }
                     // An editor's toolbar is drawn in the window's font,
                     // off the pane's cells, so a press on it is told
                     // which button by where the button was drawn.
@@ -489,7 +498,7 @@ impl App {
                 self.input.pointer.press_cell = None;
                 let was_dragging_sb = self.input.pointer.scrollbar_drag.take().is_some();
                 if was_dragging_sb {
-                    let rects = self.pane_rects();
+                    let rects = self.pointer_rects();
                     self.input.pointer.scrollbar_hover = self.hovered_scrollbar_pane(&rects);
                 }
                 self.copy_selection();
@@ -612,12 +621,7 @@ impl App {
 
             // Scrollbar drag: update scroll position proportionally.
             if let Some(drag) = self.input.pointer.scrollbar_drag {
-                if let Some((_, rect)) = self
-                    .pane_rects()
-                    .into_iter()
-                    .find(|(id, _)| *id == drag.tab)
-                {
-                    let pr = Self::layout_rect_to_pane(rect);
+                if let Some(pr) = self.pane_rect(drag.tab) {
                     let ch = self
                         .renderer
                         .as_ref()
@@ -654,39 +658,41 @@ impl App {
             }
         }
 
-        let tb_button = self.toolbar_button_at(x, y);
-        if tb_button != self.input.pointer.hovered_toolbar_button {
-            self.input.pointer.hovered_toolbar_button = tb_button;
-            self.dirty = true;
-        }
-        // A gutter mark's tooltip is looked for on the next frame.
-        let gutter = self.gutter_row_at(x, y);
-        if gutter != self.input.pointer.hovered_gutter {
-            self.input.pointer.hovered_gutter = gutter;
-            self.dirty = true;
-        }
+        if self.floating_terminal_shown().is_none() {
+            let tb_button = self.toolbar_button_at(x, y);
+            if tb_button != self.input.pointer.hovered_toolbar_button {
+                self.input.pointer.hovered_toolbar_button = tb_button;
+                self.dirty = true;
+            }
+            // A gutter mark's tooltip is looked for on the next frame.
+            let gutter = self.gutter_row_at(x, y);
+            if gutter != self.input.pointer.hovered_gutter {
+                self.input.pointer.hovered_gutter = gutter;
+                self.dirty = true;
+            }
 
-        let hp = self.hovered_pane(&self.pane_bounds());
-        if self.input.pointer.hovered_pane != hp {
-            self.input.pointer.hovered_pane = hp;
-            self.dirty = true;
+            let hp = self.hovered_pane(&self.pane_bounds());
+            if self.input.pointer.hovered_pane != hp {
+                self.input.pointer.hovered_pane = hp;
+                self.dirty = true;
+            }
+
+            // The pane strips' hover, which also carries a tab's full title as a
+            // tooltip, since a strip may have had to cut it short.
+            let strip_before = self.tabs.strip_hover;
+            self.update_strip_hover(x, y);
+            if self.tabs.strip_hover != strip_before {
+                self.dirty = true;
+            }
         }
 
         let sb_hover = if let Some(drag) = self.input.pointer.scrollbar_drag {
             Some(drag.tab)
         } else {
-            self.hovered_scrollbar_pane(&self.pane_rects())
+            self.hovered_scrollbar_pane(&self.pointer_rects())
         };
         if self.input.pointer.scrollbar_hover != sb_hover {
             self.input.pointer.scrollbar_hover = sb_hover;
-            self.dirty = true;
-        }
-
-        // The pane strips' hover, which also carries a tab's full title as a
-        // tooltip, since a strip may have had to cut it short.
-        let strip_before = self.tabs.strip_hover;
-        self.update_strip_hover(x, y);
-        if self.tabs.strip_hover != strip_before {
             self.dirty = true;
         }
 
@@ -694,7 +700,7 @@ impl App {
         // a press it was handed under drag tracking (?1002), and bare motion
         // under any-event tracking (?1003) unless Shift is held or a Shift
         // selection is being dragged, which are Winter's.
-        let focused = self.layout().focused();
+        let focused = self.key_target();
         let reports_motion = self.open_tabs.terminal(&focused).is_some_and(|p| {
             match self.input.pointer.forwarded_button.is_some() {
                 true => p.mouse_drag_tracking(),
@@ -754,7 +760,7 @@ impl App {
             }
         }
 
-        if !self.input.pointer.mouse_down {
+        if !self.input.pointer.mouse_down && self.floating_terminal_shown().is_none() {
             self.hover_editor(x, y);
         }
 
@@ -785,12 +791,15 @@ impl App {
     }
 
     /// The pointer's shape at `(x, y)`, which misty asks after every input
-    /// and every frame: what is on top there decides, a dialog or the
-    /// gallery over the rest, then the window's edges and dividers, then
-    /// the pane, whose view or page has the shape of its own part.
+    /// and every frame: stacking layers decide top-down (menus, dialogs,
+    /// overlays, action menu, key hint, Floating Terminal), before the
+    /// tiled panes and dividers underneath.
     pub(in crate::window) fn cursor_icon_at(&self, x: f32, y: f32) -> CursorIcon {
         if let Some(edge) = self.edge_resize_direction(x, y) {
             return edge.cursor();
+        }
+        if self.parts.menus.dropdown.is_some() || self.parts.menus.context.is_some() {
+            return CursorIcon::Default;
         }
         // Under a dialog only its own field takes the text beam.
         if self.parts.dialog_open() {
@@ -804,8 +813,36 @@ impl App {
                 false => CursorIcon::Default,
             };
         }
-        if let Some(Overlay::Gallery(open)) = &self.parts.overlay {
-            return open.cursor_at(misty::Point::new(x, y));
+        if let Some(overlay) = &self.parts.overlay {
+            return match overlay {
+                Overlay::Gallery(open) => open.cursor_at(misty::Point::new(x, y)),
+                Overlay::Confirm(_)
+                | Overlay::DatePicker(_)
+                | Overlay::EditorPrompt(_)
+                | Overlay::Error(_)
+                | Overlay::Password(_)
+                | Overlay::Picker(_)
+                | Overlay::Rename(_)
+                | Overlay::Secret(_)
+                | Overlay::ThemeName(_) => CursorIcon::Default,
+            };
+        }
+        if self.parts.drawn_action_menu.is_some() || self.parts.drawn_key_hint.is_some() {
+            return CursorIcon::Default;
+        }
+        if self.floating_terminal_shown().is_some() {
+            if self.input.pointer.scrollbar_drag.is_some()
+                || self.input.pointer.scrollbar_hover.is_some()
+            {
+                return CursorIcon::Default;
+            }
+            if self.input.pointer.hovered_url.is_some() {
+                return CursorIcon::Pointer;
+            }
+            return match self.is_text_cursor_at(x, y) {
+                true => CursorIcon::Text,
+                false => CursorIcon::Default,
+            };
         }
 
         let is_tab_dragging = self.parts.tab_drag.is_some();
@@ -909,10 +946,17 @@ impl App {
         let scroll_lines = rows.trunc() as isize;
 
         let (x, y) = self.input.pointer.cursor_pos;
+        if self.floating_terminal_shown().is_some()
+            && !self
+                .floating_terminal_frame()
+                .contains(misty::Point::new(x, y))
+        {
+            return;
+        }
         let focused = self
             .pane_at_pixel(x, y)
             .map(|(id, _)| id)
-            .unwrap_or_else(|| self.layout().focused());
+            .unwrap_or_else(|| self.key_target());
         // A touchpad measures in pixels, which an editor that scrolls by the
         // pixel follows exactly rather than in whole rows.
         if let WheelDelta::Pixels(pixels) = delta

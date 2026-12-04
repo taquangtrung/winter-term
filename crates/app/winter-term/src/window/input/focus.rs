@@ -154,7 +154,7 @@ impl App {
     /// closed tab, the window losing or gaining the keyboard.
     pub(in crate::window) fn sync_focus_reports(&mut self) {
         let now = FocusSpot {
-            tab: self.layout().focused(),
+            tab: self.key_target(),
             window: self.input.focus.window,
         };
         let reports = focus_reports(self.input.focus.reported, now);

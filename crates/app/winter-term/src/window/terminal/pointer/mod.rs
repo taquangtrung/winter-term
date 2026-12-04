@@ -8,7 +8,7 @@ pub(in crate::window) use clipboard::Clipboards;
 
 use std::time::Instant;
 
-use misty::Rect;
+use misty::{Point, Rect};
 use winter_model::input::VisualKind;
 use winter_model::layout::{Panel, TabId};
 
@@ -198,8 +198,13 @@ impl App {
 
     /// The pane under pixel (`x`, `y`), its gutter included, and the rect
     /// its content draws in: a point over the gutter lands on the content's
-    /// first column.
+    /// first column. A shown Floating Terminal sits above the tiled panes and
+    /// occludes everything beneath it.
     pub(in crate::window) fn pane_at_pixel(&self, x: f32, y: f32) -> Option<(TabId, Rect)> {
+        if let Some(tab) = self.floating_terminal_shown() {
+            let text = self.floating_terminal_text();
+            return text.contains(Point::new(x, y)).then_some((tab, text));
+        }
         for (id, bounds) in self.pane_bounds() {
             let pr = Self::layout_rect_to_pane(bounds);
             if x >= pr.x && x < pr.x + pr.width && y >= pr.y && y < pr.y + pr.height {
@@ -212,10 +217,23 @@ impl App {
 
     /// The on-screen rectangle of one shown tab, below its pane's strip.
     pub(in crate::window) fn pane_rect(&self, tab: TabId) -> Option<Rect> {
+        if self.floating_terminal_shown() == Some(tab) {
+            return Some(self.floating_terminal_text());
+        }
         self.pane_rects()
             .into_iter()
             .find(|(id, _)| *id == tab)
             .map(|(_, rect)| Self::layout_rect_to_pane(rect))
+    }
+
+    /// The content rectangles on the active stacking layer for pointer and
+    /// scrollbar hit-testing: the Floating Terminal alone while it shows,
+    /// otherwise the tiled panes.
+    pub(in crate::window) fn pointer_rects(&self) -> Vec<(TabId, Rect)> {
+        match self.floating_terminal_shown() {
+            Some(tab) => vec![(tab, self.floating_terminal_text())],
+            None => self.pane_rects(),
+        }
     }
 
     /// The cell a held drag is pointing at, clamped into the pane the drag

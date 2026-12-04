@@ -1421,10 +1421,20 @@ impl App {
             text: self.blink.text.is_visible(),
         };
         self.parts.drawn_floating = floating.and_then(|(tab, frame, text)| {
+            let scrollbar_active = self
+                .input
+                .pointer
+                .scrollbar_drag
+                .is_some_and(|drag| drag.tab == tab);
+            let scrollbar_hover =
+                scrollbar_active || self.input.pointer.scrollbar_hover == Some(tab);
             let marks = floating::FloatingMarks {
                 bracket_colors: &overlays.bracket_colors[floating_marks],
                 find_labels: &overlays.find_labels,
+                hovered_url: self.input.pointer.hovered_url.as_deref(),
                 quick_labels: &overlays.quick_select,
+                scrollbar_active,
+                scrollbar_hover,
                 search_current: &overlays.search_current[floating_marks],
                 search_matches: &overlays.search_matches[floating_marks],
                 selection: self.term.selection.span.as_ref(),

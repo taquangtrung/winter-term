@@ -751,7 +751,7 @@ fn strip_id(index: usize) -> FocusId {
 
 /// Minimum tab width for `tab_count` tabs: stepping down from the preferred
 /// width until reaching the hard floor. A sidebar's square icons ignore it.
-fn min_tab_width(tab_count: usize) -> f32 {
+pub(in crate::window) fn min_tab_width(tab_count: usize) -> f32 {
     let extra = tab_count.saturating_sub(FULL_WIDTH_TAB_LIMIT) as f32;
     (PREFERRED_MIN_TAB_WIDTH - extra * TAB_WIDTH_STEP).max(HARD_MIN_TAB_WIDTH)
 }
