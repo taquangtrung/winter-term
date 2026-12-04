@@ -1873,6 +1873,24 @@ fn test_a_marked_row_s_gutter_mark_says_it_is_marked() {
 }
 
 #[test]
+fn test_an_edited_row_s_pencil_names_the_name_it_had() {
+    let tree = TempTree::new("gutter-edited");
+    tree.touch("name.txt");
+    let mut editor = DirEditor::new(tree.0.clone());
+    editor.content(10, 80, false);
+    toggle_edit(&mut editor);
+    assert_eq!(editor.gutter_tooltip(2), None, "nothing changed yet");
+    editor.on_key(&press(KeyCode::Char('S')));
+    for ch in "new.txt".chars() {
+        editor.on_key(&press(KeyCode::Char(ch)));
+    }
+    assert_eq!(
+        editor.gutter_tooltip(2).as_deref(),
+        Some("Renamed from name.txt, not saved yet")
+    );
+}
+
+#[test]
 fn test_the_status_names_the_mode_the_editor_is_in_and_what_is_marked() {
     let empty = TempTree::new("edit-header-empty");
     let empty_editor = DirEditor::new(empty.0.clone());

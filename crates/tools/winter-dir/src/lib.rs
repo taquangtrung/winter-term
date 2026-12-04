@@ -1207,6 +1207,12 @@ impl Page for DirEditor {
     fn gutter_tooltip(&self, row: usize) -> Option<String> {
         let index = self.list.view().scroll() + row;
         let shown = self.rows.get(index)?;
+        if self
+            .edited_name(index, shown)
+            .is_some_and(|edited| edited.changed)
+        {
+            return Some(format!("Renamed from {}, not saved yet", shown.entry.name));
+        }
         if self.marks.contains(&shown.entry.path) {
             return Some(MARKED_ABOUT.to_string());
         }

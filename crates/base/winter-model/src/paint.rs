@@ -415,10 +415,9 @@ pub enum Style {
     IndentGuide,
     /// The number of the line the cursor is on.
     LineNumberActive,
-    /// Flagged on the selection's background: a name changed in place, not
-    /// yet saved. A selection itself is a [`Span::selected`] run, which
-    /// keeps its own color.
-    Marked,
+    /// A name changed in place, not yet saved: in the renamed color, its
+    /// gutter wearing a pencil, with no background of its own.
+    Edited,
     /// Work that ended badly: a build that failed, said in bold red.
     Failed,
     /// A sentence in a reading wash, on the faint band of the tone numbered,

@@ -16,7 +16,7 @@ Most of these are from [vscode-icons](https://github.com/vscode-icons/vscode-ico
 
 ## `gutter/`: gutter marks
 
-`marked.svg`, drawn in a listing's gutter beside an entry marked for an operation. Winter's own work.
+`marked.svg`, drawn in a listing's gutter beside an entry marked for an operation, and `edited.svg`, beside a name changed in edit mode and not saved yet. Winter's own work.
 
 ## `symbols/`: LSP and UI symbols
 

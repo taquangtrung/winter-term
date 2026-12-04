@@ -32,6 +32,9 @@ const INDENT: usize = 2;
 /// The icon of an entry marked for an operation, in the gutter's mark lane.
 const MARKED: IconKind = IconKind::Gutter { mark: "marked" };
 
+/// The icon of an entry whose name is changed in edit mode, not yet saved.
+const EDITED: IconKind = IconKind::Gutter { mark: "edited" };
+
 /// Shown where a value does not apply, such as a directory's size while
 /// sizes are off.
 const NO_VALUE: &str = "-";
@@ -195,7 +198,7 @@ pub fn entry_row(
         Some(edited) => (
             edited.text.clone(),
             if edited.changed {
-                Style::Marked
+                Style::Edited
             } else {
                 name_style(row.entry.kind)
             },
@@ -232,14 +235,20 @@ pub fn entry_row(
             format!("{}{}", " ".repeat(gap), trailing),
         ));
     }
-    // A mark for an operation over the git state: the name says the row is
-    // marked too, and the operation is what the user is about to do.
+    // A rename about to be saved, then a mark for an operation, over the git
+    // state: what the user is about to do comes first.
     let git = style.git.map(|status| {
         GutterMark::Icon(IconKind::Git {
             status: status.icon_stem().to_string(),
         })
     });
-    let marks = vec![style.marked.then_some(GutterMark::Icon(MARKED)).or(git)];
+    let edited = edit.is_some_and(|edited| edited.changed);
+    let mark = match (edited, style.marked) {
+        (true, _) => Some(GutterMark::Icon(EDITED)),
+        (false, true) => Some(GutterMark::Icon(MARKED)),
+        (false, false) => git,
+    };
+    let marks = vec![mark];
     (spans, icons, marks)
 }
 
@@ -711,41 +720,35 @@ mod tests {
     }
 
     #[test]
-    fn test_an_edited_name_is_marked_until_it_matches_the_entry_again() {
-        // A pending rename is something selected for an operation, which is
-        // what the marked style is for; matching again puts the kind's own
-        // style back.
+    fn test_an_edited_name_wears_its_color_and_a_pencil_until_it_matches_again() {
+        // A pending rename is what the user is about to do, so its pencil
+        // stands over a mark for an operation; matching again puts the
+        // kind's own style and the mark back.
         let file = row("notes.txt", EntryKind::File, 0, false);
+        let marked = RowStyle {
+            marked: true,
+            ..RowStyle::default()
+        };
         let changed = EditedName {
             text: "draft.md".to_string(),
             changed: true,
         };
-        let spans = entry_row(
-            &file,
-            Some(&changed),
-            RowStyle::default(),
-            SystemTime::UNIX_EPOCH,
-        )
-        .0;
+        let (spans, _, marks) = entry_row(&file, Some(&changed), marked, SystemTime::UNIX_EPOCH);
         assert!(
-            spans.iter().any(|span| span.style == Style::Marked),
+            spans.iter().any(|span| span.style == Style::Edited),
             "got {spans:?}"
         );
+        assert_eq!(marks, [Some(GutterMark::Icon(EDITED))]);
 
         let same = EditedName {
             text: "notes.txt".to_string(),
             changed: false,
         };
-        let spans = entry_row(
-            &file,
-            Some(&same),
-            RowStyle::default(),
-            SystemTime::UNIX_EPOCH,
-        )
-        .0;
+        let (spans, _, marks) = entry_row(&file, Some(&same), marked, SystemTime::UNIX_EPOCH);
         assert!(
-            spans.iter().all(|span| span.style != Style::Marked),
+            spans.iter().all(|span| span.style != Style::Edited),
             "got {spans:?}"
         );
+        assert_eq!(marks, [Some(GutterMark::Icon(MARKED))]);
     }
 }

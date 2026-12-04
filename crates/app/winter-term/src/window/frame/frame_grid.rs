@@ -498,10 +498,9 @@ pub(in crate::window) fn span_style(style: paint::Style, theme: &Theme) -> Style
             foreground: mix_rgb(theme.divider, theme.background, INDENT_GUIDE_MIX),
             ..Style::default()
         },
-        // A name changed in place, flagged with the selection's background.
-        paint::Style::Marked => Style {
-            background: theme_rgb(theme.selection_bg),
-            foreground: theme_rgb(theme.foreground.readable_on(theme.selection_bg)),
+        // A name changed in place, in the color of a renamed file.
+        paint::Style::Edited => Style {
+            foreground: color_or(theme, theme.git.renamed, theme.ansi[ANSI_YELLOW]),
             ..Style::default()
         },
         paint::Style::Operation => heading_style(theme, theme.git.unmerged, ANSI_MAGENTA),
