@@ -1,4 +1,4 @@
-//! Managed agents (see `docs/design/agent-workspace.md`): `Agent: New…`
+//! Managed agents (see `docs/design/agent-workspace.md`): `Agent: New`
 //! starts an agent on a branch and in a worktree of its own, in a mux
 //! session that keeps it running when its tab closes and when Winter quits,
 //! and `Agent: List` shows every agent, running or stopped, opening a stopped
@@ -190,7 +190,7 @@ pub(in crate::window) struct Start {
 /// How an agent came to start in its session.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Begun {
-    /// In a worktree just made for it, by `Agent: New…`.
+    /// In a worktree just made for it, by `Agent: New`.
     Made,
     /// In a worktree just made for an agent started by hand, by
     /// `Agent: Manage`.
@@ -260,7 +260,7 @@ impl Default for Inbox {
 // ========================================================================
 
 impl App {
-    /// `Agent: New…`: which agent to start, of those `settings.kdl` offers,
+    /// `Agent: New`: which agent to start, of those `settings.kdl` offers,
     /// in the repository the focused tab is in.
     pub(in crate::window) fn open_agent_new(&mut self) {
         let mut listing = Listing::new(NEW_PICKER, NEW_TITLE).placeholder("Agent");

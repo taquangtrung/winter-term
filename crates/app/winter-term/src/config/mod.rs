@@ -332,7 +332,7 @@ impl Placement {
 /// (Open Beside) goes there.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OpenConfig {
-    /// A new agent's terminal, from `Agent: New…`.
+    /// A new agent's terminal, from `Agent: New`.
     pub agents: Placement,
     /// The commit message `git commit` waits on, with its staged changes.
     pub commit_message: Placement,
@@ -378,7 +378,7 @@ pub struct LspConfig {
     pub written: Vec<ServerSetting>,
 }
 
-/// The agents `Agent: New…` offers, and where their worktrees go, with
+/// The agents `Agent: New` offers, and where their worktrees go, with
 /// what `settings.kdl`'s `agents` block says of them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AgentsConfig {
@@ -396,7 +396,7 @@ pub struct AgentsConfig {
     pub written: Vec<AgentSetting>,
 }
 
-/// An agent `Agent: New…` can start.
+/// An agent `Agent: New` can start.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AgentKind {
     /// The line typed into its shell to start it.
@@ -536,7 +536,7 @@ pub struct Config {
     pub compile: CompileConfig,
     /// How the text editor completes what is typed.
     pub completion: CompletionConfig,
-    /// The agents `Agent: New…` offers, and where their worktrees go.
+    /// The agents `Agent: New` offers, and where their worktrees go.
     pub agents: AgentsConfig,
     /// The language servers.
     pub lsp: LspConfig,

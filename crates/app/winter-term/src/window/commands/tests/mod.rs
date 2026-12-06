@@ -39,6 +39,12 @@ fn test_each_command_id_is_made_of_its_title_s_words() {
         })
     };
     for builtin in BUILTIN {
+        assert!(
+            !builtin.title.contains('…'),
+            "{}: a title has no ellipsis: \"{}\"",
+            builtin.id,
+            builtin.title
+        );
         let words: Vec<String> = builtin
             .title
             .split(|c: char| !c.is_ascii_alphanumeric())

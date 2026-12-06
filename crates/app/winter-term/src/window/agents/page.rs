@@ -44,7 +44,7 @@ const LOOKING: &str = "Looking for agents…";
 
 /// What the page says with no agent, and under it, how to start one.
 const NO_AGENTS: &str = "No agents";
-const NO_AGENTS_DETAIL: &str = "Agent: New… starts one on a branch and in a folder of its own";
+const NO_AGENTS_DETAIL: &str = "Agent: New starts one on a branch and in a folder of its own";
 
 /// What the base column shows for an agent made before Winter kept it.
 const NO_BASE: &str = "an unknown branch";

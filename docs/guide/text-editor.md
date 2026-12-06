@@ -40,7 +40,7 @@ Coming back to the editor (from another pane, tab, or window) puts it in Normal 
 - `y`, `d`, `c`, and `x` put what they take on the system clipboard, and `p` pastes from it. `"+` names it too.
 - `"a` to `"z` are Winter's own registers, shared with the terminals' Normal mode.
 - `"_` takes nothing, so `"_dd` deletes without touching the clipboard.
-- `Clipboard: Paste from Clipboard Ring…` lists everything copied this session.
+- `Clipboard: Paste from Clipboard Ring` lists everything copied this session.
 
 ## Search
 
@@ -82,7 +82,7 @@ Several cursors edit at once; every key that types, edits, or moves acts at each
 A language server answers the editor's questions about your code. None starts by itself:
 
 - `LSP: Start the Language Server for This File` starts one for the file in front.
-- `LSP: Install a Language Server…` lists the servers for the file and installs the one you choose.
+- `LSP: Install a Language Server` lists the servers for the file and installs the one you choose.
 - `lsp { auto-start "rust" }` starts a language's server when one of its files opens.
 - `LSP: Stop`, `LSP: Restart`, and `LSP: Show Running Language Servers` do what they say.
 
@@ -216,6 +216,6 @@ In a file with conflict markers, `M-n` and `M-p` step between conflicts. With th
 - Saving keeps the file's permissions, line endings, and final newline.
 - A file changed by another program is reloaded if you have no edits, your cursor staying on its line. With edits, they are kept, a notice says the file changed, and saving asks before overwriting.
 - `File: Revert` (`M-S-r`) reads the file again from disk. With unsaved edits it asks first; an undo brings them back.
-- Every save keeps a copy; `File: Local History…` lists them so you can compare and take changes back.
+- Every save keeps a copy; `File: Local History` lists them so you can compare and take changes back.
 - The editor refuses files that are binary, not UTF-8, or over four megabytes; open them in [Hex](viewers.md#hex).
 - `File: Open Scratchpad` opens a scratch file for notes.

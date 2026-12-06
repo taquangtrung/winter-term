@@ -1,6 +1,6 @@
 //! Burying the tools' tabs left out of sight: a Git, Dir, Diff, or Compile
 //! tab behind another in its strip for `tabs { bury-after }` leaves the
-//! strip, its buffer kept for its key or `Buffer: Switch to…` to bring back.
+//! strip, its buffer kept for its key or `Buffer: Switch to` to bring back.
 //! The event loop wakes once at the earliest hidden tool's deadline in
 //! `prepare_wait` (never polling), and a tab on screen, or holding unsaved
 //! changes, stays. `Tab: Bury Hidden Tools` buries them all at once.

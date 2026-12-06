@@ -4,12 +4,12 @@ A workspace is a project the window can switch to and back from, coming back as 
 
 | Command | What it does |
 |---|---|
-| `Workspace: Mark Folder as Workspace…` | Make the project in front a workspace |
-| `Workspace: Switch…` | Go to a workspace |
-| `Workspace: Open Recent…` | Go to a recent workspace (bind `workspace_recent` for a key) |
+| `Workspace: Mark Folder as Workspace` | Make the project in front a workspace |
+| `Workspace: Switch` | Go to a workspace |
+| `Workspace: Open Recent` | Go to a recent workspace (bind `workspace_recent` for a key) |
 | `Workspace: Add Folder` | Add the project in front to this workspace |
-| `Workspace: Rename…` | Rename this workspace |
-| `Workspace: Remove…` | Forget a workspace; its folders are left alone |
+| `Workspace: Rename` | Rename this workspace |
+| `Workspace: Remove` | Forget a workspace; its folders are left alone |
 
 Leaving a layout that is in no workspace closes it, asking first about running programs and unsaved edits. Quitting saves every open workspace.
 

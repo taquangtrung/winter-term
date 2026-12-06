@@ -61,7 +61,7 @@ const TITLE: &str = "Sessions";
 
 /// What it says before sessions are known, and when none exist.
 const LOOKING: &str = "Looking for sessions…";
-const NONE: &str = "No sessions: start an agent with Agent: New…";
+const NONE: &str = "No sessions: start an agent with Agent: New";
 
 /// What an agent started by hand says on hover, after its folder.
 const BY_HAND_NOTE: &str = "Agent: Manage gives it a branch of its own";

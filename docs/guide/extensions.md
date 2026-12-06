@@ -4,7 +4,7 @@ An extension adds commands, status bar segments, completion, pickers, and tabs t
 
 ## Installing
 
-Run `Extensions: Install From File…` in the command picker, or `winter extension install <file.wasm>`. An extension cannot take the id or namespace of one Winter ships. Winter shows what the extension asks to reach and installs it only once you approve. Restart Winter for it to run.
+Run `Extensions: Install From File` in the command picker, or `winter extension install <file.wasm>`. An extension cannot take the id or namespace of one Winter ships. Winter shows what the extension asks to reach and installs it only once you approve. Restart Winter for it to run.
 
 Winter runs only the exact file you approved. A file changed since, or copied in by hand, is not run until you review it again.
 

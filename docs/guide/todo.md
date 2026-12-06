@@ -18,4 +18,4 @@ The tabs at the top count the comments for each keyword; choose one to see only 
 
 Set the keywords with `todo-keywords "TODO" "FIXME" "NEXT"` in `settings.kdl`. The text editor colors the same keywords.
 
-`Project: Find Todo…` lists the same comments in a picker; see [Pickers](pickers.md).
+`Project: Find Todo` lists the same comments in a picker; see [Pickers](pickers.md).

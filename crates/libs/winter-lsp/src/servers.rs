@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 const REPOSITORY: &str = ".git";
 
 /// The palette command that installs a server, as an error names it.
-pub const INSTALL_COMMAND_TITLE: &str = "LSP: Install a Language Server…";
+pub const INSTALL_COMMAND_TITLE: &str = "LSP: Install a Language Server";
 
 // ========================================================================
 // Data Structures

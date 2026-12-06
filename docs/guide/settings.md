@@ -79,7 +79,7 @@ open {
 | `git` | Git's status and comparisons |
 | `commit-message` | The message `git commit` waits on, with what is staged |
 | `dir` | A directory listing |
-| `agents` | A new agent's terminal, from `Agent: New…` |
+| `agents` | A new agent's terminal, from `Agent: New` |
 | `todo` | The Todo page |
 
 Beside picks the pane already showing the same tool, else one showing a page or an editor. It never covers an agent or a program at work: with no free pane, it splits one off beside yours. Pages such as Settings and Keyboard Shortcuts always open here. Open Beside, `Markdown: Preview Beside`, and SyncTeX's other-pane key always open beside, choosing the pane the same way.

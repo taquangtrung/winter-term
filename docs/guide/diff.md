@@ -5,7 +5,7 @@ Diff compares two texts side by side, three against the middle one, or merges tw
 - the text editor's `Diff:` commands;
 - `=` on two or three marked files in Dir;
 - `=` on a file in Git (the last commit against your working copy);
-- `Merge: Merge Another File into This One…`;
+- `Merge: Merge Another File into This One`;
 - `Merge: Resolve Conflicts in a 3-Way Merge`, for a file with conflicts.
 
 Each text has its color: A red, B green, the third blue. The current region is marked in the gutter, with its changed words drawn louder.

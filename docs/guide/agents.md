@@ -1,10 +1,10 @@
 # Agents
 
-Winter runs AI coding agents (Claude Code, Codex, Gemini, or any other command-line agent) in its own terminals. An agent started with `Agent: New…` gets a branch and a checkout of its own, so several can work at once without touching each other's files, and it keeps running when you close its tab or quit Winter.
+Winter runs AI coding agents (Claude Code, Codex, Gemini, or any other command-line agent) in its own terminals. An agent started with `Agent: New` gets a branch and a checkout of its own, so several can work at once without touching each other's files, and it keeps running when you close its tab or quit Winter.
 
 | Command | Action |
 |---|---|
-| `Agent: New…` | Start an agent in the repository you are in |
+| `Agent: New` | Start an agent in the repository you are in |
 | `Agent: List` (`C-M-a`) | Every agent, the ones waiting for you first; `Enter` shows one |
 | `Agent: Gallery` | Every agent as a tile over the window: how it stands, its project, what it is doing, and its folder; type to filter, arrows/`Tab`/`C-n`/`C-p`/`M-hjkl` move, `C-f`/`C-b` move the caret and then the tiles, `Enter` shows one, `Esc` closes |
 | `Sessions: Gallery` (`C-S-a`) | Every agent and terminal session (including background mux sessions) as a tile over the window; type to filter, arrows/`Tab`/`C-n`/`C-p`/`M-hjkl` move, `C-f`/`C-b` move the caret and then the tiles, `Enter` shows or attaches one, `Esc` closes |
@@ -22,7 +22,7 @@ Winter runs AI coding agents (Claude Code, Codex, Gemini, or any other command-l
 
 ## Starting an agent
 
-`Agent: New…` asks which agent to run, then:
+`Agent: New` asks which agent to run, then:
 
 - Makes a branch for it from the branch you are on, named after the agent and a number: `agent/claude-1`.
 - Checks that branch out in a folder beside the repository: `myapp.worktrees/agent/claude-1` next to `myapp`.
@@ -32,7 +32,7 @@ The agent works only in its own folder, so your checkout stays as it was. Its wo
 
 ## Moving an agent you started by hand
 
-An agent you started yourself, by typing `claude` in a terminal, runs in your checkout. `Agent: Manage`, in its tab, gives it a branch and a folder of its own, as `Agent: New…` would:
+An agent you started yourself, by typing `claude` in a terminal, runs in your checkout. `Agent: Manage`, in its tab, gives it a branch and a folder of its own, as `Agent: New` would:
 
 - It makes the branch and folder first, so if that fails, the agent keeps running where it was.
 - It ends the agent, which leaves your terminal at its shell, and starts it again in the new folder with its resume line.
@@ -91,7 +91,7 @@ For Codex, in `~/.codex/config.toml`: `notify = ["winter", "agent", "report", "w
 
 Asking needs a Winter from after this change, and in an agent's mux session, its mux server too: an older one drops the report, and the agent shows as working until its turn ends.
 
-This works for an agent in any of Winter's terminals, one `Agent: New…` started included, and for a Claude Code session its own background daemon runs while the terminal shows it through a client: its report goes to the mux server, which keeps it, so a window that opens the agent later still shows how it stands. Outside Winter the command does nothing, so the hooks can stay. Once an agent has reported, a bell or a desktop notification it prints also marks it waiting, unless it is asking, which says more.
+This works for an agent in any of Winter's terminals, one `Agent: New` started included, and for a Claude Code session its own background daemon runs while the terminal shows it through a client: its report goes to the mux server, which keeps it, so a window that opens the agent later still shows how it stands. Outside Winter the command does nothing, so the hooks can stay. Once an agent has reported, a bell or a desktop notification it prints also marks it waiting, unless it is asking, which says more.
 
 ## Landing an agent's work
 

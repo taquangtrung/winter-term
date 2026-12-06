@@ -426,16 +426,16 @@ impl From<WindowNotice> for Notice {
                 Notice::info(format!("attached to '{host}:{session}'"))
             }
             Buried(name) => Notice::info(format!(
-                "{name} runs on, buried: back from Buffer: Switch to…"
+                "{name} runs on, buried: back from Buffer: Switch to"
             )),
             BuriedTools(count) => Notice::info(format!(
-                "buried {count} hidden tool {}: back from Buffer: Switch to…",
+                "buried {count} hidden tool {}: back from Buffer: Switch to",
                 if count == 1 { "tab" } else { "tabs" }
             )),
             CannotDraw(name) => Notice::error(format!("{name}: cannot draw this")),
             ConfigProblem(problem) => Notice::error(problem),
             ConfigSlip(slip) => Notice::warning(slip),
-            NoAgents => Notice::info("no agent is running: start one with Agent: New…"),
+            NoAgents => Notice::info("no agent is running: start one with Agent: New"),
             NoHiddenTools => Notice::info("no hidden tool tab to bury"),
             CreateFailed(FileFailure { error, path }) => {
                 Notice::error(format!("{}: {error}", abbreviate_home(&path)))

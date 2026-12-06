@@ -84,7 +84,7 @@ impl App {
         let mut fields = vec![
             SettingsField::choice("theme", "Theme", theme_options, theme_index)
                 .in_section("Appearance")
-                .with_note("Color palette for the terminal, the bars, and the menus. To add a custom one, run \"Theme: Create New…\" from the command palette"),
+                .with_note("Color palette for the terminal, the bars, and the menus. To add a custom one, run \"Theme: Create New\" from the command palette"),
             SettingsField::choice("menu_style", "Menu style", menu_options, menu_index)
                 .with_note("Modern hamburger menu or a classic menubar"),
             {
@@ -478,7 +478,7 @@ impl App {
             placement_field("open.dir", "Directory listing", open.dir)
                 .with_note("Dir, opened from a file or a terminal"),
             placement_field("open.agents", "New agent", open.agents)
-                .with_note("The terminal Agent: New… starts its agent in"),
+                .with_note("The terminal Agent: New starts its agent in"),
             placement_field("open.todo", "Todo", open.todo)
                 .with_note("Beside keeps the list in sight while its rows open files"),
             SettingsField::toggle(

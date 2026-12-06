@@ -33,7 +33,7 @@ Winter uses one set of words from the UI to the code to the docs. Use them in ev
 | Gallery | A popup of tiles to choose from, over the window, as `Sessions: Gallery` shows the agents and terminals. Never a picker: it has no sources, and the app filters its tiles. |
 | Tile | One item of a gallery or a tile grid: an icon, a title, a few lines under it, a badge, and a spinner while it works. Never a row, which is a picker's. |
 | Tool | A feature with its own guide page, such as Dir, Git, or Compile. Never a kind of tab. |
-| Agent | A coding agent (Claude Code, Codex, …) running in a terminal. A managed agent, started with `Agent: New…`, has a branch, a worktree, and a mux session of its own; its record is rebuilt from those each time. Never a kind of tab. |
+| Agent | A coding agent (Claude Code, Codex, …) running in a terminal. A managed agent, started with `Agent: New`, has a branch, a worktree, and a mux session of its own; its record is rebuilt from those each time. Never a kind of tab. |
 
 A design doc may add terms for what it plans; use its words for that work, and add them here once built. Stored names kept for compatibility, such as `tool` in the status bar segment or `editor` as the text editor's kind in `keybindings.kdl`, stay as they are.
 
@@ -94,7 +94,7 @@ A key runs its command only where that command works. Built-in keys live in `cra
   - `M-S-r` (and `C-r`) reads again what the tab shows.
   - `j` / `k` step to the next or previous row or control, and `Down` / `Up` always do the same: a table binding one binds the other (`test_every_vim_step_is_also_bound_to_its_arrow`).
   - In a menu, its own letter again runs its default, as `Z z` stashes everything, and `l` lists.
-- **A command's id is its title's words.** The title is `Group: What It Does` in Title Case, the group the feature it belongs to (`Pane: Go to…`). The id is snake_case, read in English order, made only of the title's words, a word's start (`prev`, `dir`), words run together (`sexp`, `fullscreen`), or a plural: `go_to_pane`, `navigate_recent`, `skim_text`. It never names where the command is built (`editor_`). A title that changes renames the id with it, in every keymap at once (`test_each_command_id_is_made_of_its_title_s_words`).
+- **A command's id is its title's words.** The title is `Group: What It Does` in Title Case, the group the feature it belongs to (`Pane: Go to`), with no `…` even when it asks for more. The id is snake_case, read in English order, made only of the title's words, a word's start (`prev`, `dir`), words run together (`sexp`, `fullscreen`), or a plural: `go_to_pane`, `navigate_recent`, `skim_text`. It never names where the command is built (`editor_`). A title that changes renames the id with it, in every keymap at once (`test_each_command_id_is_made_of_its_title_s_words`).
 - **Test it.** A conditional binding has a test that its key runs the command in its context and nothing outside it, as `when.rs` does for `F6`.
 
 ## Pages

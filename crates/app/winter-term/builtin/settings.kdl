@@ -282,7 +282,7 @@ status-bar {
 tabs {
     // Bury a Git, Dir, Diff, or Compile tab once it has been out of sight
     // this many minutes: it leaves its strip, and its buffer stays for its
-    // key or "Buffer: Switch to…" to bring back. A tab on screen is never
+    // key or "Buffer: Switch to" to bring back. A tab on screen is never
     // buried, nor one holding unsaved changes. 0 buries none. Default: 10.
     bury-after 10
 }
@@ -358,7 +358,7 @@ copilot {
 // Language servers. None starts by itself: LSP: Start (palette) starts the
 // one for the file in front, and every open file of its project is handed
 // to it. A language's server is the first listed here that is installed.
-// LSP: Install a Language Server… lists the servers for the file in front,
+// LSP: Install a Language Server lists the servers for the file in front,
 // runs the chosen one's install command in a terminal tab, and puts it first
 // for its languages.
 //
@@ -508,7 +508,7 @@ lsp {
 // tool opens here, and Open Beside, Markdown: Preview Beside, and SyncTeX
 // always open beside.
 open {
-    // A new agent's terminal, from "Agent: New…". Default: "here".
+    // A new agent's terminal, from "Agent: New". Default: "here".
     agents "here"
     // The commit message `git commit` waits on, with what is staged.
     // Default: "here".
@@ -543,7 +543,7 @@ compile {
     latex-on-save #false
 }
 
-// The agents `Agent: New…` offers. Each runs on a branch of its own
+// The agents `Agent: New` offers. Each runs on a branch of its own
 // (agent/<name>-<n>), in a worktree beside the repository, in a mux
 // session that keeps it running when its tab closes and when Winter quits.
 // `Agent: List` shows every agent, running or stopped.

@@ -83,7 +83,7 @@ impl App {
             .and_then(|terminal| terminal.mux_session().map(str::to_string));
         let Some(branch) = session.as_deref().and_then(record::branch_of_session) else {
             self.notify(WindowNotice::AgentFailed(
-                "this tab runs no agent Agent: New… started: Agent: List shows them".to_string(),
+                "this tab runs no agent Agent: New started: Agent: List shows them".to_string(),
             ));
             return;
         };
