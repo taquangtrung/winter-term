@@ -422,8 +422,9 @@ pub(in crate::window) struct WindowParts {
     pub(in crate::window) toolbar_icons: misty::IconSet,
     /// The find card the last frame worked out, for misty to draw.
     pub(in crate::window) drawn_find: Option<crate::render::FindView>,
-    /// Where misty drew the find card, for the pointer.
-    pub(in crate::window) find_rect: Option<misty::Rect>,
+    /// The find card misty draws, and where it went, for the pointer;
+    /// `None` while no search is typed.
+    pub(in crate::window) find_card: Option<misty::widgets::FindCard>,
     /// Each pane's cells as the last frame resolved them, for misty to draw.
     pub(in crate::window) drawn_panes: Vec<crate::render::PanePaint>,
     /// The separators between the panes the last frame drew.
