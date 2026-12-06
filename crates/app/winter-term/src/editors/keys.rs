@@ -171,19 +171,19 @@ const KEYS: KeyTable<Command> = KeyTable {
         Binding {
             action: Command::Change,
             id: "change",
-            keys: &["c"],
+            keys: &["M-c"],
             label: "Change the Keybinding",
         },
         Binding {
             action: Command::Add,
             id: "add_keys",
-            keys: &["a"],
+            keys: &["M-a"],
             label: "Add Another Key",
         },
         Binding {
             action: Command::ThisPlatform,
             id: "change_on_this_platform",
-            keys: &["S-c"],
+            keys: &["M-S-c"],
             label: "Change the Keybinding on This Platform Alone",
         },
         Binding {
@@ -1499,6 +1499,14 @@ mod tests {
         }
     }
 
+    /// `c` with Alt held: the page's keys that ask for new keys.
+    fn alt(c: char) -> Key {
+        Key {
+            alt: true,
+            ..press(KeyCode::Char(c))
+        }
+    }
+
     fn ctrl_shift(c: char) -> Key {
         Key {
             ctrl: true,
@@ -1782,7 +1790,7 @@ mod tests {
     #[test]
     fn test_c_captures_new_keys_and_enter_asks_for_them_to_be_saved() {
         let mut editor = rebinding();
-        editor.on_key(&press(KeyCode::Char('c')));
+        editor.on_key(&alt('c'));
         assert!(editor.capture.is_some());
         editor.on_key(&ctrl_shift('n'));
         editor.on_key(&press(KeyCode::Char('x')));
@@ -1801,7 +1809,7 @@ mod tests {
     #[test]
     fn test_a_adds_a_key_beside_the_command_s_own() {
         let mut editor = rebinding();
-        editor.on_key(&press(KeyCode::Char('a')));
+        editor.on_key(&alt('a'));
         editor.on_key(&ctrl_shift('n'));
         editor.on_key(&press(KeyCode::Enter));
         assert_eq!(editor.take_requests(), [rebind(&["C-S-t", "C-S-n"], None)]);
@@ -1809,9 +1817,10 @@ mod tests {
     }
 
     #[test]
-    fn test_shift_c_binds_on_this_platform_alone() {
+    fn test_alt_shift_c_binds_on_this_platform_alone() {
         let mut editor = rebinding();
         editor.on_key(&Key {
+            alt: true,
             shift: true,
             ..press(KeyCode::Char('C'))
         });
@@ -1835,13 +1844,13 @@ mod tests {
     #[test]
     fn test_escape_or_no_keys_while_capturing_changes_nothing() {
         let mut editor = rebinding();
-        editor.on_key(&press(KeyCode::Char('c')));
+        editor.on_key(&alt('c'));
         editor.on_key(&ctrl_shift('n'));
         editor.on_key(&press(KeyCode::Escape));
         assert!(editor.capture.is_none());
         assert!(editor.take_requests().is_empty());
         assert_eq!(editor.commands[0].chord, "C-S-t");
-        editor.on_key(&press(KeyCode::Char('c')));
+        editor.on_key(&alt('c'));
         editor.on_key(&press(KeyCode::Enter));
         assert!(editor.take_requests().is_empty());
         assert!(editor.take_notice().is_some(), "says why");
@@ -1850,7 +1859,7 @@ mod tests {
     #[test]
     fn test_the_capture_dialog_warns_of_a_chord_another_command_has() {
         let mut editor = rebinding();
-        editor.on_key(&press(KeyCode::Char('c')));
+        editor.on_key(&alt('c'));
         editor.on_key(&Key {
             ctrl: true,
             ..press(KeyCode::Char(','))
@@ -1865,7 +1874,7 @@ mod tests {
         let mut window = TestWindow::new(1400, 900);
         as_page(&mut editor, |page| {
             drawn(page, &window);
-            page.on_key(&press(KeyCode::Char('c')));
+            page.on_key(&alt('c'));
             let chord = misty::Key::new(misty::KeyCode::Char(','), misty::Mods::CTRL);
             let taken = page.view_input(&Input::Key(chord), &mut window.cx());
             assert_eq!(
@@ -1889,7 +1898,7 @@ mod tests {
     #[test]
     fn test_only_a_command_asking_for_keys_opens_the_capture_dialog() {
         let mut editor = rebinding();
-        for c in ['q', 'w', 'e', 'z'] {
+        for c in ['q', 'w', 'e', 'z', 'c', 'a'] {
             editor.on_key(&press(KeyCode::Char(c)));
         }
         let shown = shown_text(&mut editor);
@@ -1898,7 +1907,7 @@ mod tests {
             "a key no command has asks nothing"
         );
         assert!(!shown.contains(CAPTURE_HELP), "{shown}");
-        editor.on_key(&press(KeyCode::Char('c')));
+        editor.on_key(&alt('c'));
         let shown = shown_text(&mut editor);
         assert!(
             shown.contains("Change the Keybinding"),
@@ -1990,7 +1999,10 @@ mod tests {
             .find(|(_, node)| node.label() == Some(USER_SYMBOL_TOOLTIP))
             .and_then(|(_, node)| node.bounds())
             .expect("the mark is placed");
-        assert!(mark.width() >= 8.0 && mark.height() >= 8.0, "drawn a line square: {mark:?}");
+        assert!(
+            mark.width() >= 8.0 && mark.height() >= 8.0,
+            "drawn a line square: {mark:?}"
+        );
         let shown = text_of(&frame);
         assert!(
             !shown.lines().any(|line| line == "-"),
@@ -2225,13 +2237,18 @@ mod tests {
             .iter()
             .position(|shown| shown.index == index)
             .unwrap();
-        for key in ['c', 'a', 'd', 'x'] {
-            editor.on_key(&press(KeyCode::Char(key)));
+        for key in [
+            alt('c'),
+            alt('a'),
+            press(KeyCode::Char('d')),
+            press(KeyCode::Char('x')),
+        ] {
+            editor.on_key(&key);
             assert!(
                 editor.capture.is_none() && editor.take_requests().is_empty(),
-                "{key}"
+                "{key:?}"
             );
-            assert_eq!(editor.notice.take(), Some(KeysNotice::BuiltIn), "{key}");
+            assert_eq!(editor.notice.take(), Some(KeysNotice::BuiltIn), "{key:?}");
         }
     }
 

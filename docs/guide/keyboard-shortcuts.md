@@ -11,15 +11,15 @@
 | `Enter` | Run the command |
 | `/` or `i` | Filter by name, id, or key; `Esc` leaves the filter |
 | `M-k` | In the filter, record keys to find what they run |
-| `c` | Give the command new keys |
-| `a` | Add another key |
-| `S-c` | Give it keys on this platform only |
+| `M-c` | Give the command new keys |
+| `M-a` | Add another key |
+| `M-S-c` | Give it keys on this platform only |
 | `d` | Take its keys away |
 | `x` | Reset it to the built-in keys |
 
 The header shows how many commands there are, or how many the filter keeps; click `Preferences` in it to go to the [Settings](settings.md#the-settings-page) page in the same tab. The `×` at the filter's right end clears it.
 
-The footer shows where the selected command runs, where its keys come from, and any command sharing its keys; rest the pointer on another command to see its. Right-click a command, or press its key from the table above, to run it, change or add keys, or take them away. Changing or adding keys, from the menu or with `c`, `a`, or `S-c`, opens a dialog asking for them: press them (a sequence like `M-g o` works, and so does a key the window uses, such as `C-,`), then `Enter` or Save to save, `BS` to take the last key back, or `Esc` or Cancel to give up. No other key opens it. A key another command in the same place already uses is shown in amber.
+The footer shows where the selected command runs, where its keys come from, and any command sharing its keys; rest the pointer on another command to see its. Right-click a command, or press its key from the table above, to run it, change or add keys, or take them away. Changing or adding keys, from the menu or with `M-c`, `M-a`, or `M-S-c`, opens a dialog asking for them: press them (a sequence like `M-g o` works, and so does a key the window uses, such as `C-,`), then `Enter` or Save to save, `BS` to take the last key back, or `Esc` or Cancel to give up. No other key opens it. A key another command in the same place already uses is shown in amber.
 
 Every change is written to `keybindings.kdl`, leaving the rest of the file as you wrote it. Vim's motions are listed for reference but are built in.
 
