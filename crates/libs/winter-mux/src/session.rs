@@ -608,12 +608,16 @@ mod tests {
         // Regression: the reader thread discarded the spawned child's handle,
         // so it could never `wait()` on it, and every exit was reported as a
         // hardcoded `Some(0)` regardless of how the shell actually exited.
+        // A plain `sh` exiting by itself: the user's shell reads their rc
+        // files, slow under load and never the test's to read.
         let (sink, rx) = channel_sink();
         let mut mgr = SessionManager::new(sink);
-        mgr.create("exit-code-test", 80, 24).unwrap();
-        mgr.write("exit-code-test", b"exit 42\n").unwrap();
+        let mut exits = CommandBuilder::new("sh");
+        exits.args(["-c", "exit 42"]);
+        mgr.create_with("exit-code-test", 80, 24, exits, None, None)
+            .unwrap();
 
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         let mut exit_code = None;
         while std::time::Instant::now() < deadline {
             match rx.recv_timeout(std::time::Duration::from_millis(200)) {
