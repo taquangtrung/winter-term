@@ -7,7 +7,7 @@
 //! the Python ones in `clients/client-py/tests/test_vectors.py`, and the
 //! Rust codec and `clients/client.sh` here.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::str::FromStr;
 
@@ -34,8 +34,14 @@ const ST: &str = "\x1b\\";
 // Harness
 // ========================================================================
 
+/// `relative` under this crate: the directory cargo names as it runs the
+/// test, else the one the test was built in. A binary built from a copy of
+/// the crate elsewhere into the same target directory, which cargo takes as
+/// fresh, still finds the files beside the crate it is run for.
 fn crate_path(relative: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join(relative)
+    let root = std::env::var_os("CARGO_MANIFEST_DIR")
+        .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")), PathBuf::from);
+    root.join(relative)
 }
 
 /// Every vector in the shared file.
