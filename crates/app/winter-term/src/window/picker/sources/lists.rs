@@ -584,10 +584,8 @@ mod tests {
         let bounds = frame.bounds();
         picker.draw(&mut frame, bounds, &theme);
         let text = drawn_text(&frame).join("\n");
-        // Each heading is drawn in capitals, apart from the rows under it.
         for heading in [SECTION_TABS, SECTION_BUFFERS, SECTION_FILES, SECTION_DIRS] {
-            let drawn = heading.to_uppercase();
-            assert!(text.contains(&drawn), "{drawn:?} in {text:?}");
+            assert!(text.contains(heading), "{heading:?} in {text:?}");
         }
 
         let selected_section = |picker: &Picker<WindowOutcome, Preview>| {

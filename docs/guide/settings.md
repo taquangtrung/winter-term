@@ -86,7 +86,7 @@ Beside picks the pane already showing the same tool, else one showing a page or 
 
 ## Themes
 
-A theme is a KDL file under `themes/`, with an optional `base "dark"` or `base "light"` and a `colors` block over it. A `colors` block in `settings.kdl` works too. Recolor syntax by TextMate scope, such as `syntax { entity.name.function "#bf73df" }`; `Developer: Inspect Tokens and Scopes` shows the scopes under the cursor.
+A theme is a KDL file under `themes/`, with an optional `base "dark"` or `base "light"` and a `colors` block over it. A `colors` block in `settings.kdl` works too. `section-heading` colors the headings over a picker's sections, such as Quick Open's Tabs and Files. Recolor syntax by TextMate scope, such as `syntax { entity.name.function "#bf73df" }`; `Developer: Inspect Tokens and Scopes` shows the scopes under the cursor.
 
 ## Updating without losing your session
 

@@ -40,6 +40,11 @@ const PROCESSES_ON_LIGHT: Rgb = Rgb::new(0x1e, 0x66, 0xf5);
 const SUBTASKS_ON_DARK: Rgb = Rgb::new(0x94, 0xe2, 0xd5);
 const SUBTASKS_ON_LIGHT: Rgb = Rgb::new(0x17, 0x92, 0x99);
 
+/// The purple of the heading over a section of a picker's rows, where a
+/// theme names no color for it: for a dark background, then a light one.
+const SECTION_HEADING_ON_DARK: Rgb = Rgb::new(0xc6, 0x78, 0xdd);
+const SECTION_HEADING_ON_LIGHT: Rgb = Rgb::new(0xa6, 0x26, 0xa4);
+
 /// How far a detail column the user turned on (a file's size, mode, and
 /// date, a commit's author and age) is blended from the foreground toward
 /// the background: easy to read, a step behind the names beside it.
@@ -191,6 +196,9 @@ pub struct Theme {
     /// The count of an agent's subagents beside the running spinner, or
     /// `None` for teal: see [`Self::subtasks`].
     pub subtasks: Option<Rgb>,
+    /// The heading over a section of a picker's rows (Quick Open's Tabs and
+    /// Files), or `None` for purple: see [`Self::section_heading`].
+    pub section_heading: Option<Rgb>,
     /// Color of the scrollbar thumb (the active pane's; inactive panes dim it).
     pub scrollbar: Rgb,
     /// Color of the scrollbar thumb when hovered or dragged. Falls back to
@@ -495,6 +503,7 @@ impl Theme {
             running: None,
             processes: None,
             subtasks: None,
+            section_heading: None,
             scrollbar: none,
             scrollbar_hover: None,
             search_current_bg: none,
@@ -584,6 +593,16 @@ impl Theme {
             .unwrap_or(match self.background.luminance() < DARK_LUMINANCE {
                 true => SUBTASKS_ON_DARK,
                 false => SUBTASKS_ON_LIGHT,
+            })
+    }
+
+    /// The heading over a section of a picker's rows: the theme's own, else
+    /// purple, deeper on a light background.
+    pub fn section_heading(&self) -> Rgb {
+        self.section_heading
+            .unwrap_or(match self.background.luminance() < DARK_LUMINANCE {
+                true => SECTION_HEADING_ON_DARK,
+                false => SECTION_HEADING_ON_LIGHT,
             })
     }
 

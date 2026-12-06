@@ -150,6 +150,7 @@ fn misty_theme(theme: &Theme) -> MistyTheme {
     misty.running = rgb(theme.running());
     misty.processes = rgb(theme.processes());
     misty.subtasks = rgb(theme.subtasks());
+    misty.section_heading = rgb(theme.section_heading());
     misty.cursor_line = rgb(theme.cursor_line_bg);
     misty.danger = rgb(theme.ansi[ANSI_RED]);
     misty.data = rgb(theme.ansi[ANSI_GREEN]);
