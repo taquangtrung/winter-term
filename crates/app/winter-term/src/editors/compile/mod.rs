@@ -57,10 +57,10 @@ pub const RERUN_COMMAND: &str = "compile_rerun";
 
 /// The command that opens the next place the output points at: what `F8`
 /// asks of the tab.
-pub const NEXT_PLACE_COMMAND: &str = "next_error";
+pub const NEXT_PLACE_COMMAND: &str = "next_reference";
 
 /// The command that opens the previous place, `S-F8`'s.
-pub const PREVIOUS_PLACE_COMMAND: &str = "prev_error";
+pub const PREVIOUS_PLACE_COMMAND: &str = "prev_reference";
 
 /// The editor's questions.
 const ASK_COMMAND: &str = "compile-command";

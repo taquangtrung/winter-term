@@ -672,7 +672,7 @@ mod tests {
             ("C-c C-r", "lsp_rename"),
             ("C-c C-/", "lsp_references"),
             ("M-,", "lsp_hover"),
-            ("M-\\", "lsp_code_action"),
+            ("M-\\", "lsp_quick_fix"),
             ("M-<left>", "navigate_back"),
         ] {
             assert_eq!(
@@ -697,7 +697,7 @@ mod tests {
         // list of the editor's commands was empty.
         let mut editor = HashMap::new();
         editor.insert("M-g M-n".to_string(), "problem_next".to_string());
-        editor.insert("M-g M-c".to_string(), "editor_goto_offset".to_string());
+        editor.insert("M-g M-c".to_string(), "navigate_to_offset".to_string());
         let mut blocks = HashMap::new();
         blocks.insert("editor".to_string(), editor);
         let (keymap, notice) = keymap_from_blocks(&blocks);

@@ -28,7 +28,7 @@ const SYSTEM_PAGES: [(&str, &str); 4] = [
     (RESOURCE_MONITOR, "system_monitor"),
     (PROCESS_MONITOR, "process_monitor"),
     (PORT_MONITOR, "ports_monitor"),
-    (STARTUP_PROGRAMS, "startup_monitor"),
+    (STARTUP_PROGRAMS, "startup_programs"),
 ];
 
 /// The first action a System page in the path's list is told back as,

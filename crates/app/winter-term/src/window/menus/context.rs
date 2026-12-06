@@ -35,8 +35,8 @@ use crate::window::terminal::notice::TerminalNotice;
 /// The pane's entries, every menu's last group: the command each runs, and
 /// what it is called.
 const PANE_ENTRIES: [(&str, &str); 3] = [
-    ("split_vertical", "Split Right"),
-    ("split_horizontal", "Split Down"),
+    ("split_right", "Split Right"),
+    ("split_down", "Split Down"),
     ("close_tab", "Close Tab"),
 ];
 

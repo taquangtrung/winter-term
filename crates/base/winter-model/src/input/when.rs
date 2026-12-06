@@ -477,9 +477,9 @@ mod tests {
             ("F6", "bibtex", Some("synctex_forward")),
             ("F6", "markdown", Some("markdown_preview")),
             ("F6", "rust", None),
-            ("S-F6", "latex", Some("synctex_forward_beside")),
+            ("S-F6", "latex", Some("synctex_forward_other_pane")),
             ("S-F6", "markdown", Some("markdown_preview")),
-            ("F7", "bibtex", Some("synctex_forward_beside")),
+            ("F7", "bibtex", Some("synctex_forward_other_pane")),
             ("F7", "markdown", Some("markdown_preview")),
             ("F7", "rust", None),
             ("M-S-c", "latex", Some("latex_find_citation")),
@@ -511,7 +511,7 @@ mod tests {
         assert_eq!(
             found("terminal", "insert"),
             None,
-            "the window's open_under_cursor"
+            "the window's open_path_at_cursor"
         );
     }
 

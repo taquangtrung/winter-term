@@ -34,7 +34,7 @@ const WORKSPACE_ITEMS: &[ItemDef] = &[
 const SEARCH_ITEMS: &[ItemDef] = &[
     leaf("project_files", "Find File in Project"),
     leaf("project_search", "Search Project"),
-    leaf("skim", "Skim This Tab"),
+    leaf("skim_text", "Skim Text"),
     SEPARATOR,
     leaf("search_blocks", "Search Blocks"),
     leaf("quick_select", "Quick Select"),
@@ -57,8 +57,8 @@ const VIEW_ITEMS: &[ItemDef] = &[
     leaf("toggle_right_sidebar", "Right Sidebar"),
     leaf("toggle_bottom_panel", "Bottom Panel"),
     SEPARATOR,
-    leaf("split_vertical", "Split Right"),
-    leaf("split_horizontal", "Split Down"),
+    leaf("split_right", "Split Right"),
+    leaf("split_down", "Split Down"),
     leaf("zoom_pane", "Zoom Pane"),
     leaf("close_pane", "Close Pane"),
     SEPARATOR,
@@ -74,7 +74,7 @@ const TOOLS_ITEMS: &[ItemDef] = &[
     leaf("todo", "Todos"),
     SEPARATOR,
     leaf("agent_new", "New Agent…"),
-    leaf("agent_page", "Show All Agents"),
+    leaf("show_all_agents", "Show All Agents"),
     SEPARATOR,
     leaf("process_monitor", "Process Monitor"),
     leaf("system_monitor", "Resource Monitor"),
@@ -101,8 +101,8 @@ const FOCUS_PANE_ITEMS: &[ItemDef] = &[
 
 const MOVE_TAB_ITEMS: &[ItemDef] = &[
     leaf("move_tab_left", "Move Tab Left"),
-    leaf("move_tab_down", "Move Tab Down"),
-    leaf("move_tab_up", "Move Tab Up"),
+    leaf("move_tab_below", "Move Tab Down"),
+    leaf("move_tab_above", "Move Tab Up"),
     leaf("move_tab_right", "Move Tab Right"),
 ];
 
@@ -162,7 +162,7 @@ const CLASSIC_MENUS: &[MenuDef] = &[
         title: "Edit",
         items: &[
             leaf("project_search", "Search Project"),
-            leaf("skim", "Skim This Tab"),
+            leaf("skim_text", "Skim Text"),
             SEPARATOR,
             leaf("search_blocks", "Search Blocks"),
             leaf("quick_select", "Quick Select"),
@@ -191,8 +191,8 @@ const CLASSIC_MENUS: &[MenuDef] = &[
     MenuDef {
         title: "Window",
         items: &[
-            leaf("split_vertical", "Split Right"),
-            leaf("split_horizontal", "Split Down"),
+            leaf("split_right", "Split Right"),
+            leaf("split_down", "Split Down"),
             leaf("zoom_pane", "Zoom Pane"),
             leaf("close_pane", "Close Pane"),
             SEPARATOR,

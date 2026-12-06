@@ -244,7 +244,7 @@ impl PendingPrefix {
                     (";", "previous change"),
                     (",", "next change"),
                     ("x", "open under cursor"),
-                    ("s", "skim"),
+                    ("s", "skim text"),
                     ("p", "jump to prompt"),
                     ("P", "jump to prev prompt"),
                     ("n", "select next search match"),

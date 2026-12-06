@@ -93,7 +93,7 @@ impl Keymap {
     /// Build a keymap from the `window` and `editing` blocks, layered onto
     /// the built-in defaults, trusting every command name. A configured
     /// binding replaces every default chord for that same action, so
-    /// rebinding `split_vertical` drops its default chord; actions left
+    /// rebinding `split_right` drops its default chord; actions left
     /// unmentioned keep their defaults.
     pub fn from_config(
         window: Option<&HashMap<String, String>>,
@@ -802,7 +802,7 @@ mod tests {
         // keybindings worked.
         for name in [
             "copy_selection",
-            "paste_from_clipboard",
+            "clipboard_paste",
             "font_decrease",
             "font_increase",
             "font_reset",
@@ -900,7 +900,7 @@ mod tests {
         // `M-h` is `focus_left` by default; binding it to something else must
         // move it, not leave the default answering first.
         let mut bindings = HashMap::new();
-        bindings.insert("M-h".to_string(), "split_vertical".to_string());
+        bindings.insert("M-h".to_string(), "split_right".to_string());
         let keymap = Keymap::from_config(Some(&bindings), None);
         let alt_h = Key::with_alt(KeyCode::Char('h'));
         assert_eq!(
@@ -942,7 +942,7 @@ mod tests {
     #[test]
     fn test_config_rebinds_window_action_and_drops_default() {
         let mut bindings = HashMap::new();
-        bindings.insert("C-w b".to_string(), "split_horizontal".to_string());
+        bindings.insert("C-w b".to_string(), "split_down".to_string());
         let keymap = Keymap::from_config(Some(&bindings), None);
 
         // The rebound sequence now splits horizontally.
@@ -954,7 +954,7 @@ mod tests {
             keymap.resolve_sequence(&[ctrl_w, key(KeyCode::Char('b'))], None),
             SequenceStep::Run(Action::SplitPane(Direction::Horizontal))
         );
-        // The default M-S-- is dropped because split_horizontal was rebound.
+        // The default M-S-- is dropped because split_down was rebound.
         let shift_alt_minus = Key {
             alt: true,
             code: KeyCode::Char('-'),
@@ -1186,7 +1186,7 @@ mod tests {
     #[test]
     fn test_config_custom_leader_and_direct_focus() {
         let mut bindings = HashMap::new();
-        bindings.insert("M-y".to_string(), "split_horizontal".to_string());
+        bindings.insert("M-y".to_string(), "split_down".to_string());
         bindings.insert("C-b o".to_string(), "close_other_panes".to_string());
         let keymap = Keymap::from_config(Some(&bindings), None);
 
@@ -1305,7 +1305,7 @@ mod tests {
                 None,
                 false
             ),
-            Action::RunCommand("next_error".to_string())
+            Action::RunCommand("next_reference".to_string())
         );
     }
 
@@ -1357,17 +1357,17 @@ mod tests {
 
     #[test]
     fn test_rebinding_a_palette_command_drops_its_default_chord() {
-        // `file_browser` is on C-S-e by default; a file naming it again moves
+        // `browse_files` is on C-S-e by default; a file naming it again moves
         // it, as rebinding a window action does, rather than adding a chord.
         let mut bindings = HashMap::new();
-        bindings.insert("F5".to_string(), "file_browser".to_string());
+        bindings.insert("F5".to_string(), "browse_files".to_string());
         let keymap = Keymap::from_config(Some(&bindings), None);
         let ctrl_shift_e = Key {
             ctrl: true,
             shift: true,
             ..key(KeyCode::Char('e'))
         };
-        let file_browser = Some(Action::RunCommand("file_browser".to_string()));
+        let file_browser = Some(Action::RunCommand("browse_files".to_string()));
         assert_eq!(
             keymap.direct_action(&key(KeyCode::F(5)), false),
             file_browser
@@ -1413,7 +1413,7 @@ mod tests {
         bindings.insert("F5".to_string(), "mux_new_session".to_string());
         let keymap = Keymap::from_config(Some(&bindings), None);
         assert_eq!(keymap.chord_hint("mux_new_session"), "F5");
-        assert_eq!(keymap.chord_hint("cd_recent"), "");
+        assert_eq!(keymap.chord_hint("go_to_recent_dir"), "");
     }
     #[test]
     fn test_specific_index_binding_targets_a_fixed_pane() {
@@ -2129,8 +2129,8 @@ mod tests {
     fn test_move_tab_sequences_and_hints() {
         let bindings: HashMap<String, String> = [
             ("M-g M-h", "move_tab_left"),
-            ("M-g M-j", "move_tab_down"),
-            ("M-g M-k", "move_tab_up"),
+            ("M-g M-j", "move_tab_below"),
+            ("M-g M-k", "move_tab_above"),
             ("M-g M-l", "move_tab_right"),
         ]
         .into_iter()
@@ -2138,8 +2138,8 @@ mod tests {
         .collect();
         let win = Keymap::from_config(Some(&bindings), None);
         assert_eq!(win.chord_hint("move_tab_left"), "M-g M-h");
-        assert_eq!(win.chord_hint("move_tab_down"), "M-g M-j");
-        assert_eq!(win.chord_hint("move_tab_up"), "M-g M-k");
+        assert_eq!(win.chord_hint("move_tab_below"), "M-g M-j");
+        assert_eq!(win.chord_hint("move_tab_above"), "M-g M-k");
         assert_eq!(win.chord_hint("move_tab_right"), "M-g M-l");
 
         let alt_g = Key::with_alt(KeyCode::Char('g'));
@@ -2202,7 +2202,7 @@ mod tests {
             ("C-c C-/", "lsp_references"),
             ("M-,", "lsp_hover"),
             ("K", "lsp_hover"),
-            ("M-\\", "lsp_code_action"),
+            ("M-\\", "lsp_quick_fix"),
             ("C-S-M-i", "lsp_format"),
             ("M-<left>", "navigate_back"),
         ] {

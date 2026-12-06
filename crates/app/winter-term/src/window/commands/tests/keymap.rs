@@ -120,7 +120,7 @@ fn test_check_blocks_reports_what_could_never_run() {
     let blocks = blocks_of(&[
         (
             "window",
-            &[("M-q q", "split_vertical"), ("M-z", "no_such_command")],
+            &[("M-q q", "split_right"), ("M-z", "no_such_command")],
         ),
         ("editing", &[("C-x C-y", "prompt_undo")]),
         ("git", &[("M-g r", "open_remot")]),

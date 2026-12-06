@@ -17,7 +17,7 @@ pub const HIDE_SCOPES: &str = "hide_scopes";
 pub const SYNCTEX_FORWARD: &str = "synctex_forward";
 
 /// The same, the PDF shown in the other pane.
-pub const SYNCTEX_FORWARD_BESIDE: &str = "synctex_forward_beside";
+pub const SYNCTEX_FORWARD_BESIDE: &str = "synctex_forward_other_pane";
 
 /// The PDF viewer command name that goes back to the LaTeX source of the spot
 /// under the cursor or reading line (SyncTeX backward).
@@ -64,7 +64,7 @@ pub const WRITING_COMMANDS: &[&str] = &[
     "markdown_renumber",
     "markdown_word_count",
     "markdown_insert_link",
-    "latex_new_environment",
+    "latex_start_environment",
     "latex_rename_environment",
     "latex_toggle_display",
     "latex_insert_link",
@@ -80,7 +80,7 @@ pub const WRITING_COMMANDS: &[&str] = &[
 
 /// The text editor's command that copies the selected lines, or the whole
 /// file, as rich text in the theme's syntax colors.
-pub const COPY_RICH: &str = "editor_copy_rich";
+pub const COPY_RICH: &str = "copy_rich_text";
 
 /// The text editor's command that sends the selection, or the cursor's
 /// line, to the terminal beside it, to run.
@@ -91,10 +91,10 @@ pub const QUERY_REPLACE: &str = "query_replace";
 
 /// The text editor's command that grows the selection to the next piece
 /// of code holding it.
-pub const EXPAND_SELECTION: &str = "editor_expand_selection";
+pub const EXPAND_SELECTION: &str = "expand_selection";
 
 /// The text editor's command that gives the selection's last growth back.
-pub const SHRINK_SELECTION: &str = "editor_shrink_selection";
+pub const SHRINK_SELECTION: &str = "shrink_selection";
 
 /// The text editor's command that stops pinning what the top of the view
 /// is inside over it, or starts again.
@@ -102,10 +102,10 @@ pub const TOGGLE_STICKY_SCROLL: &str = "editor_toggle_sticky_scroll";
 
 /// The text editor's command that lists what can be done with the thing at
 /// the cursor: an address, a path, a commit, a name.
-pub const ACT_AT_POINT: &str = "editor_act_at_point";
+pub const ACT_AT_POINT: &str = "act_at_cursor";
 
 /// The text editor's command that offers the undo tree's other branches.
-pub const UNDO_BRANCHES: &str = "editor_undo_branches";
+pub const UNDO_BRANCHES: &str = "restore_undone_branch";
 
 /// The text editor's command that hides its inlay hints, or shows them.
 pub const TOGGLE_INLAY_HINTS: &str = "editor_toggle_inlay_hints";
@@ -141,13 +141,13 @@ pub const LSP_PEEK_REFERENCES: &str = "lsp_peek_references";
 pub const LSP_HOVER: &str = "lsp_hover";
 
 /// Show the signature of the call being typed.
-pub const LSP_SIGNATURE: &str = "lsp_signature_help";
+pub const LSP_SIGNATURE: &str = "lsp_signature";
 
 /// Rename it everywhere.
 pub const LSP_RENAME: &str = "lsp_rename";
 
 /// Offer the fixes and refactorings there.
-pub const LSP_CODE_ACTION: &str = "lsp_code_action";
+pub const LSP_CODE_ACTION: &str = "lsp_quick_fix";
 
 /// Format the file.
 pub const LSP_FORMAT: &str = "lsp_format";
@@ -233,7 +233,7 @@ pub const PROBLEM_COMMANDS: &[&str] = &[
 ];
 
 /// Change every occurrence of the word under the cursor at once.
-pub const EDITOR_CHANGE_OCCURRENCES: &str = "editor_change_occurrences";
+pub const EDITOR_CHANGE_OCCURRENCES: &str = "change_occurrences";
 
 /// Expand the word before the cursor (Hippie Expand / dabbrev-expand).
 pub const EDITOR_EXPAND_WORD: &str = "editor_expand_word";
@@ -242,7 +242,7 @@ pub const EDITOR_EXPAND_WORD: &str = "editor_expand_word";
 pub const EDITOR_TOGGLE_OCCURRENCES: &str = "editor_toggle_occurrences";
 
 /// On to the next occurrence of the word under the cursor.
-pub const EDITOR_NEXT_OCCURRENCE: &str = "editor_next_occurrence";
+pub const EDITOR_NEXT_OCCURRENCE: &str = "next_occurrence";
 
 /// Light every occurrence of the selection, or the word under the cursor, in
 /// a color of its own.
@@ -255,22 +255,22 @@ pub const EDITOR_HIGHLIGHT_DELETE: &str = "editor_highlight_delete";
 pub const EDITOR_HIGHLIGHT_DELETE_ALL: &str = "editor_highlight_delete_all";
 
 /// Back to the occurrence before.
-pub const EDITOR_PREV_OCCURRENCE: &str = "editor_prev_occurrence";
+pub const EDITOR_PREV_OCCURRENCE: &str = "prev_occurrence";
 
 /// To the start of the function or module the cursor is in.
-pub const EDITOR_DEFINITION_START: &str = "editor_definition_start";
+pub const EDITOR_DEFINITION_START: &str = "function_start";
 
 /// To its end.
-pub const EDITOR_DEFINITION_END: &str = "editor_definition_end";
+pub const EDITOR_DEFINITION_END: &str = "function_end";
 
 /// Select the function or module the cursor is in.
-pub const EDITOR_SELECT_DEFINITION: &str = "editor_select_definition";
+pub const EDITOR_SELECT_DEFINITION: &str = "select_function";
 
 /// On to the next block the indentation makes, as a fold.
-pub const EDITOR_NEXT_FOLD: &str = "editor_next_fold";
+pub const EDITOR_NEXT_FOLD: &str = "next_fold";
 
 /// Back to the block before.
-pub const EDITOR_PREV_FOLD: &str = "editor_prev_fold";
+pub const EDITOR_PREV_FOLD: &str = "prev_fold";
 
 /// Compare the buffer with another file, in the diff tool.
 pub const DIFF_FILE: &str = "diff_buffer_file";
@@ -288,7 +288,7 @@ pub const MERGE_FILE: &str = "merge_file";
 pub const MERGE_CONFLICTS_3WAY: &str = "merge_conflicts_3way";
 
 /// Insert a math or Greek symbol picked from a list.
-pub const WRITING_INSERT_SYMBOL: &str = "editor_insert_symbol";
+pub const WRITING_INSERT_SYMBOL: &str = "insert_symbol";
 
 /// Look the word under the cursor up in the dictionary.
 pub const DICTIONARY_LOOKUP: &str = "dictionary_lookup";
@@ -315,10 +315,10 @@ pub const EDITOR_RECENTER: &str = "editor_recenter";
 pub const EDITOR_FLASH_LINE: &str = "editor_flash_line";
 
 /// Go to a character offset from the file's start.
-pub const EDITOR_GOTO_OFFSET: &str = "editor_goto_offset";
+pub const EDITOR_GOTO_OFFSET: &str = "navigate_to_offset";
 
 /// Say the character offset the cursor is at.
-pub const EDITOR_SHOW_OFFSET: &str = "editor_show_offset";
+pub const EDITOR_SHOW_OFFSET: &str = "display_offset";
 
 /// Run `cargo fix` on the Rust project the file is in.
 pub const RUST_CARGO_FIX: &str = "rust_cargo_fix";
@@ -327,22 +327,22 @@ pub const RUST_CARGO_FIX: &str = "rust_cargo_fix";
 pub const EDITOR_DELETE_LINE: &str = "editor_delete_line";
 
 /// Sort the selected lines (or whole file) alphabetically A to Z.
-pub const EDITOR_SORT_LINES_ASC: &str = "editor_sort_lines_asc";
+pub const EDITOR_SORT_LINES_ASC: &str = "sort_lines_asc";
 
 /// Sort the selected lines (or whole file) alphabetically Z to A.
-pub const EDITOR_SORT_LINES_DESC: &str = "editor_sort_lines_desc";
+pub const EDITOR_SORT_LINES_DESC: &str = "sort_lines_desc";
 
 /// Remove duplicate lines from the selection (or whole file), keeping the first occurrence.
-pub const EDITOR_DEDUPE_LINES: &str = "editor_dedupe_lines";
+pub const EDITOR_DEDUPE_LINES: &str = "deduplicate_lines";
 
 /// Reverse the order of the selected lines (or whole file).
-pub const EDITOR_REVERSE_LINES: &str = "editor_reverse_lines";
+pub const EDITOR_REVERSE_LINES: &str = "reverse_lines";
 
 /// Open git blame for the current file.
-pub const EDITOR_GIT_BLAME: &str = "editor_git_blame";
+pub const EDITOR_GIT_BLAME: &str = "git_blame";
 
 /// Jump directly to a character or 2-char pattern in the buffer (Hop / Avy).
-pub const EDITOR_JUMP_CHAR: &str = "editor_jump_char";
+pub const EDITOR_JUMP_CHAR: &str = "navigate_to_char";
 
 /// List the copies of the file its saves kept, to compare one with it.
 pub const FILE_HISTORY: &str = "file_history";
@@ -371,19 +371,19 @@ pub const CURSOR_SKIP: &str = "cursor_skip";
 pub const CURSOR_REMOVE_LAST: &str = "cursor_remove_last";
 
 /// Take away every cursor but the main one.
-pub const CURSOR_CLEAR: &str = "cursor_clear";
+pub const CURSOR_CLEAR: &str = "keep_main_cursor";
 
 /// Step to the previous location where text was modified in the current buffer (`g;`).
-pub const CHANGE_LIST_OLDER: &str = "change_list_older";
+pub const CHANGE_LIST_OLDER: &str = "older_change";
 
 /// Step forward to the next location where text was modified (`g,`).
-pub const CHANGE_LIST_NEWER: &str = "change_list_newer";
+pub const CHANGE_LIST_NEWER: &str = "newer_change";
 
 /// Swap the words adjacent to or around the cursor (`M-t` / `C-M-t`).
-pub const TRANSPOSE_WORDS: &str = "transpose_words";
+pub const TRANSPOSE_WORDS: &str = "swap_words";
 
 /// Swap the current line with the line above it (`C-x C-t`).
-pub const TRANSPOSE_LINES: &str = "transpose_lines";
+pub const TRANSPOSE_LINES: &str = "swap_lines";
 
 /// Uppercase the word under the cursor and advance to the next word (`M-u`).
 pub const UPPERCASE_WORD: &str = "uppercase_word";
@@ -395,7 +395,7 @@ pub const LOWERCASE_WORD: &str = "lowercase_word";
 pub const CAPITALIZE_WORD: &str = "capitalize_word";
 
 /// Toggle the paragraph under the cursor between wrapped and single line (`C-M-w`).
-pub const TOGGLE_WRAP_PARAGRAPH: &str = "toggle_wrap_paragraph";
+pub const TOGGLE_WRAP_PARAGRAPH: &str = "wrap_or_join_paragraph";
 
 /// Select the paragraph under the cursor (`M-i`).
 pub const SELECT_PARAGRAPH: &str = "select_paragraph";
@@ -413,7 +413,7 @@ pub const SEXP_UP_BACKWARD: &str = "sexp_up_backward";
 pub const SEXP_UP_FORWARD: &str = "sexp_up_forward";
 
 /// Jump into inner child bracket pair forward (`C-M-d`).
-pub const SEXP_DOWN_FORWARD: &str = "sexp_down_forward";
+pub const SEXP_DOWN_FORWARD: &str = "sexp_down";
 
 /// Slurp the next sibling expression into current enclosing brackets (`C-S-0`).
 pub const SEXP_SLURP_FORWARD: &str = "sexp_slurp_forward";
@@ -434,7 +434,7 @@ pub const SEXP_SPLICE: &str = "sexp_splice";
 pub const SEXP_RAISE: &str = "sexp_raise";
 
 /// Collapse contiguous whitespace to 1 space or delete if already 1 space (`M-SPC`).
-pub const ONE_SPACE_OR_EMPTY: &str = "one_space_or_empty";
+pub const ONE_SPACE_OR_EMPTY: &str = "one_space_or_none";
 
 /// Delete the word forward from the cursor (`M-d`).
 pub const DELETE_WORD_FORWARD: &str = "delete_word_forward";
@@ -446,7 +446,7 @@ pub const TOGGLE_EXECUTABLE: &str = "toggle_executable";
 pub const TOGGLE_HIDDEN: &str = "toggle_hidden";
 
 /// Extract archive or compress in place.
-pub const ARCHIVE_EXTRACT: &str = "archive_extract";
+pub const ARCHIVE_EXTRACT: &str = "extract_or_compress";
 
 /// Compress selected items to an archive.
 pub const ARCHIVE_COMPRESS: &str = "archive_compress";

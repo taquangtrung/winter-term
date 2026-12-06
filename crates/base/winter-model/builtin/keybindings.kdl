@@ -44,7 +44,7 @@
 //
 // A command that isn't one of the window's own is looked up against the
 // command palette's names instead (e.g. mux_new_session, export_block_svg,
-// cd_recent) and dispatches the same way selecting that palette entry would.
+// go_to_recent_dir) and dispatches the same way selecting that palette entry would.
 //
 // Pane/tab commands for one specific index are close_pane_N / focus_pane_N /
 // goto_tab_N (N = 1..9); each binds exact chords to that one pane/tab, so you
@@ -54,10 +54,10 @@
 commands {
     // Split the focused pane (Windows Terminal's Alt+Shift+-), and as
     // iTerm2 splits on macOS.
-    split_horizontal "M-S--"
-    split_horizontal "s-S-d" platform="macos"
-    split_vertical "M-S-\\"
-    split_vertical "s-d" platform="macos"
+    split_down "M-S--"
+    split_down "s-S-d" platform="macos"
+    split_right "M-S-\\"
+    split_right "s-d" platform="macos"
 
     // Zoom the focused pane to fill the window (toggle).
     zoom_pane "M-S-="
@@ -73,8 +73,8 @@ commands {
     focus_up "M-k"
     focus_right "M-l"
     move_tab_left "M-g M-h"
-    move_tab_down "M-g M-j"
-    move_tab_up "M-g M-k"
+    move_tab_below "M-g M-j"
+    move_tab_above "M-g M-k"
     move_tab_right "M-g M-l"
 
     // Scroll the terminal screen: Shift+PageUp and Shift+PageDown as in
@@ -120,8 +120,8 @@ commands {
 
     // Walk the file:line references the last command printed (compiler
     // errors, test failures), opening each in the text editor.
-    next_error "F8"
-    prev_error "S-F8"
+    next_reference "F8"
+    prev_reference "S-F8"
     // Run one of the project's builds in its Compile tab (VS Code's Run
     // Build Task): the LaTeX document a .tex file belongs to, the project's
     // .winter/tasks.kdl, or what its files suggest.
@@ -135,7 +135,7 @@ commands {
     // same keys show it rendered in the pane beside instead. Each binds only
     // in the files it works on, so elsewhere the keys stay free.
     synctex_forward "F6" when="lang == latex|bibtex"
-    synctex_forward_beside "S-F6" "F7" when="lang == latex|bibtex"
+    synctex_forward_other_pane "S-F6" "F7" when="lang == latex|bibtex"
     markdown_preview "F6" "S-F6" "F7" when="lang == markdown"
     // A citation from the project's .bib files, searched by its key, title,
     // authors, or year, inserted at the cursor.
@@ -186,9 +186,9 @@ commands {
     // Clipboard, and the focused tab's directory copied as text.
     copy_selection "C-S-c"
     copy_selection "s-c" platform="macos"
-    paste_from_clipboard "C-S-v"
-    paste_from_clipboard "s-v" platform="macos"
-    copy_cwd "M-'"
+    clipboard_paste "C-S-v"
+    clipboard_paste "s-v" platform="macos"
+    copy_working_dir "M-'"
 
     // Settings and font size.
     open_settings "C-," "C-M-,"
@@ -210,7 +210,7 @@ commands {
     // theme rule of the token under the cursor.
     tab_keys "F1 h"
     describe_key "F1 k"
-    editor_show_scopes "F1 M-f"
+    inspect_tokens "F1 M-f"
 
     // Palettes.
     toggle_command_palette "M-x"
@@ -220,14 +220,14 @@ commands {
     notifications "C-M-m"
     scratch "C-M-'"
     // Search the focused tab's text as you type, going to each match in place.
-    skim "C-M-s"
+    skim_text "C-M-s"
     // Back to the most recently used terminal tab of the focused pane.
     reveal_terminal "C-S-m"
     // The symbols of the focused file, as VS Code's Go to Symbol.
     outline "C-S-o"
     outline "s-S-o" platform="macos"
     // The symbols the focused tab's project defines, read by their grammars.
-    workspace_symbols "C-M-o"
+    project_symbols "C-M-o"
     // The panels around the main area: each shows and focuses its panel, or
     // hides it when it has the keyboard. An empty bottom panel opens with a
     // shell, an empty sidebar with the launcher. macOS keeps the Ctrl keys
@@ -239,8 +239,8 @@ commands {
     // Every tab open now, then the files and directories opened lately, as
     // one list to go back to any of them from. The pane switcher
     // (`go_to_pane`) is still in the command palette as "Go to Pane".
-    recent_list "C-S-z"
-    recent_list "s-S-z" platform="macos"
+    navigate_recent "C-S-z"
+    navigate_recent "s-S-z" platform="macos"
     // Every file in the focused tab's project (its git repository, else its
     // directory), to fuzzy-find one and open it. Held by the window, so it
     // never reaches the shell, where C-M-z would arrive as ESC C-z and
@@ -259,8 +259,8 @@ commands {
     // Editors: a pane holding an editor tab instead of a terminal. The file
     // browser and Git sit where VS Code keeps its Explorer and Source Control.
     dir "C-S-d"
-    file_browser "C-S-f"
-    file_browser "s-S-e" platform="macos"
+    browse_files "C-S-f"
+    browse_files "s-S-e" platform="macos"
     git_status "C-S-g"
     process_monitor "C-S-,"
     system_monitor "C-S-."
@@ -271,7 +271,7 @@ commands {
     // Every buffer, to pick one to show.
     switch_to_buffer "C-M-S-b"
     // Open the path under the cursor, or open it with another program.
-    open_under_cursor "M-."
+    open_path_at_cursor "M-."
     // In the text editor, the definition of the name under the cursor: its
     // language server's answer, else what the project's files define.
     lsp_definition "M-." when="editor && normal"
@@ -281,7 +281,7 @@ commands {
     // stops it, or replays the last macro when none is being recorded. A
     // full-screen program (mc, htop) gets both keys instead.
     macro_start_recording "F3"
-    macro_end_or_replay "F4"
+    macro_stop_or_replay "F4"
 
     // Jump between prompt blocks, as Terminal.app and iTerm2 step through
     // their marks on macOS.
@@ -331,8 +331,8 @@ commands {
     lsp_type_definition "C-c C-[" in="editor"
     lsp_implementation "C-c C-]" in="editor"
     lsp_declaration "C-c C-\\" in="editor"
-    lsp_signature_help "C-S-SPC" in="editor"
-    lsp_code_action "M-\\" "C-." in="editor"
+    lsp_signature "C-S-SPC" in="editor"
+    lsp_quick_fix "M-\\" "C-." in="editor"
     lsp_format "C-S-M-i" in="editor"
     navigate_back "M-<left>" in="editor"
     navigate_forward "M-<right>" in="editor"
@@ -345,8 +345,8 @@ commands {
     problem_next_error "M-g S-M-n" in="editor"
     problem_prev_error "M-g S-M-p" in="editor"
     problem_list "C-M-p" in="editor"
-    editor_goto_offset "M-g M-c" in="editor"
-    editor_show_offset "M-g c" in="editor"
+    navigate_to_offset "M-g M-c" in="editor"
+    display_offset "M-g c" in="editor"
     bibtex_sort_year_ascending "C-M-S-s" in="editor"
 
     // The completion menu: TAB and RET take the highlighted entry, or the

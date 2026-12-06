@@ -69,7 +69,7 @@ Search is literal text. A lower-case query matches any case; a capital makes it 
 
 Several cursors edit at once; every key that types, edits, or moves acts at each. Bind these commands in `keybindings.kdl` with `in="editor"`:
 
-- `Cursors: Add at the Next Occurrence` (like VS Code's `C-d`), `Cursors: Add at Every Occurrence`.
+- `Cursors: Add at the Next Occurrence` (like VS Code's `C-d`), `Cursors: Add at All Occurrences`.
 - `Cursors: Add on the Line Below`, `Cursors: Add on the Line Above`.
 - `Cursors: Skip to the Next Occurrence`, `Cursors: Remove the One Added Last`.
 

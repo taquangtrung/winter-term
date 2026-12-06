@@ -28,6 +28,35 @@ fn test_each_command_is_listed_once_and_runs_as_its_kind_says() {
 }
 
 #[test]
+fn test_each_command_id_is_made_of_its_title_s_words() {
+    // A word of the id is a title word, the start of one (`prev`), a run
+    // of them written as one (`sexp`, `fullscreen`), or one made plural.
+    let in_title = |part: &str, words: &[String]| {
+        let singular = part.strip_suffix('s').unwrap_or(part);
+        (0..words.len()).any(|start| {
+            let run = words[start..].concat();
+            run.starts_with(part) || run.starts_with(singular)
+        })
+    };
+    for builtin in BUILTIN {
+        let words: Vec<String> = builtin
+            .title
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(str::to_ascii_lowercase)
+            .collect();
+        for part in builtin.id.split('_') {
+            assert!(
+                in_title(part, &words),
+                "{}: `{part}` is not in its title \"{}\"",
+                builtin.id,
+                builtin.title
+            );
+        }
+    }
+}
+
+#[test]
 fn test_an_editor_s_command_chosen_in_the_palette_reaches_the_editor_in_front() {
     let dir = std::env::temp_dir().join(format!("winter-commands-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("dir");

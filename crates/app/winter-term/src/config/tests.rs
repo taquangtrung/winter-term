@@ -393,11 +393,11 @@ fn test_parse_lines_naming_one_command_add_up_across_lists() {
         "",
         r#"
 commands {
-    split_horizontal "M-S--"
+    split_down "M-S--"
 }
 commands {
     "example.word_count" "C-S-t"
-    split_horizontal "M-|"
+    split_down "M-|"
 }
 "#,
     );
@@ -405,8 +405,8 @@ commands {
         .keybindings
         .get("window")
         .expect("window block created");
-    assert_eq!(window.get("M-S--"), Some(&"split_horizontal".to_string()));
-    assert_eq!(window.get("M-|"), Some(&"split_horizontal".to_string()));
+    assert_eq!(window.get("M-S--"), Some(&"split_down".to_string()));
+    assert_eq!(window.get("M-|"), Some(&"split_down".to_string()));
     assert_eq!(window.get("C-S-t"), Some(&"example.word_count".to_string()));
 }
 
@@ -416,7 +416,7 @@ fn test_parse_a_line_naming_an_editor_binds_in_its_block() {
         "",
         r#"
 commands {
-    editor_goto_offset "M-g M-c" in="editor"
+    navigate_to_offset "M-g M-c" in="editor"
 }
 "#,
     );
@@ -426,7 +426,7 @@ commands {
         .expect("editor block created");
     assert_eq!(
         editor.get("M-g M-c"),
-        Some(&"editor_goto_offset".to_string())
+        Some(&"navigate_to_offset".to_string())
     );
     assert!(!config.keybindings.contains_key("window"));
 }
@@ -449,7 +449,7 @@ fn test_parse_with_keys_merges_separate_files() {
     let keys = r#"
 commands {
     focus_down "j" in="normal"
-    split_vertical "C-w v"
+    split_right "C-w v"
 }
 "#;
     let config = Config::parse_with_keys(settings, keys);
@@ -466,7 +466,7 @@ commands {
             .keybindings
             .get("window")
             .and_then(|m| m.get("C-w v")),
-        Some(&"split_vertical".to_string())
+        Some(&"split_right".to_string())
     );
 }
 

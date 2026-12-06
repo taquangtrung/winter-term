@@ -54,7 +54,7 @@ A **project** is the nearest folder at or above the tab's directory that holds a
 
 **Buffer: Switch to…** lists every buffer: terminals, buried buffers and terminals, then shown ones. `[+]` marks unsaved edits.
 
-**Skim** (`Skim: This Tab`, or `gs` in a terminal's Normal mode) searches the tab in front as you type, showing each match in place. `Enter` goes there, `C-o` comes back, and `Esc` puts the pane back.
+**Skim** (`Navigate: Skim Text…`, or `gs` in a terminal's Normal mode) searches the tab in front as you type, showing each match in place. `Enter` goes there, `C-o` comes back, and `Esc` puts the pane back.
 
 **Todo** (`Project: Find Todo…`) lists the TODO comments across the project; see [Todo](todo.md) for the page that lists them.
 

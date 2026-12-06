@@ -9,7 +9,7 @@ Both are [KDL](https://kdl.dev/). Anything you leave out keeps its default. Chan
 
 ## The Settings page
 
-`C-,` or `C-M-,` (or `Preferences: Settings`) opens every setting as a page, which writes the same file. Each change applies at once.
+`C-,` or `C-M-,` (or `Preferences: Open Settings`) opens every setting as a page, which writes the same file. Each change applies at once.
 
 | Key | Action |
 |---|---|

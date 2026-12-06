@@ -235,7 +235,7 @@ mod tests {
         // Run, `C-,` would have opened the settings page over the window.
         let mut app = App::new();
         let said = described(&mut app, &[ctrl(',')]).expect("said");
-        assert_eq!(said, "C-, runs Preferences: Settings");
+        assert_eq!(said, "C-, runs Preferences: Open Settings");
         assert!(app.parts.overlay.is_none(), "nothing opened");
     }
 

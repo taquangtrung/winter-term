@@ -139,7 +139,7 @@ mod tests {
 
     const FILE: &str = r#"// My keys.
 commands {
-    split_horizontal "M-S--" // the one I use most
+    split_down "M-S--" // the one I use most
     "example.word_count" "C-S-t" "F10"
     "example.flag_todos" "C-S-c"
     new_terminal "s-t" platform="macos"

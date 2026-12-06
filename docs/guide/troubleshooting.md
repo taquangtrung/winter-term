@@ -32,9 +32,9 @@ These work whether profiling is on or not; the slow moments are there only once 
 
 | Command | What it does |
 |---|---|
-| `Developer: Show What the Window Is Doing` | Opens the recent slow moments and every thread's stack in a tab. |
+| `Developer: Show the Window's Stacks` | Opens the recent slow moments and every thread's stack in a tab. |
 | `Developer: Write a Profiling Report` | Opens a report to attach to an issue: versions, system, GPU, the programs running in your tabs, stacks, `settings.kdl`, and the last lines of the logs. |
-| `winter profile stacks` | Prints what `Developer: Show What the Window Is Doing` shows. Works on a frozen window. |
+| `winter profile stacks` | Prints what `Developer: Show the Window's Stacks` shows. Works on a frozen window. |
 | `winter profile report [file]` | Writes the report to a file. Works on a frozen window. |
 
 - The window pauses for a few seconds while its stacks are read.

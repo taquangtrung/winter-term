@@ -57,19 +57,19 @@
 //! ```kdl
 //! // Window management and app-level shortcuts. The key is one or two chords;
 //! // a two-chord binding sets the leader (default `C+w`). Actions:
-//! // split_vertical, split_horizontal, close_pane, close_other_panes,
+//! // split_right, split_down, close_pane, close_other_panes,
 //! // focus_left, focus_down, focus_up, focus_right, zoom_pane,
-//! // move_tab_left, move_tab_down, move_tab_up, move_tab_right,
+//! // move_tab_left, move_tab_below, move_tab_above, move_tab_right,
 //! // move_tab_left_in_strip, move_tab_right_in_strip,
 //! // prev_tab, next_tab, new_terminal, close_tab, close_other_tabs, close_tabs_to_left,
 //! // close_tabs_to_right, copy_selection,
-//! // paste_from_clipboard, open_settings, font_increase, font_decrease,
+//! // clipboard_paste, open_settings, font_increase, font_decrease,
 //! // font_reset, toggle_command_palette, toggle_history_palette,
 //! // go_to_pane, next_block, prev_block. Pane/tab actions targeting one
 //! // specific index use close_pane_N / focus_pane_N / goto_tab_N (N = 1..9):
 //! // each binds one exact chord to that one pane/tab index.
 //! window {
-//!     "S+M+-" "split_vertical"
+//!     "S+M+-" "split_right"
 //!     "C-S-q" "close_pane"
 //!     "C+h" "focus_left"
 //!     "C+," "open_settings"

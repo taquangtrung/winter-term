@@ -482,8 +482,8 @@ pub mod test_support {
         };
         let window = block(&[
             ("M-g M-h", "move_tab_left"),
-            ("M-g M-j", "move_tab_down"),
-            ("M-g M-k", "move_tab_up"),
+            ("M-g M-j", "move_tab_below"),
+            ("M-g M-k", "move_tab_above"),
             ("M-g M-l", "move_tab_right"),
             ("C-x (", "macro_start_recording"),
             ("C-x )", "macro_stop_recording"),
@@ -719,7 +719,7 @@ mod tests {
         // Named-command chords: each must parse from the sample keymap and
         // answer in Insert too, where there is no Normal-mode cursor, and
         // from inside an editor.
-        for (spec, command) in [("C-M-g", "project_search"), ("C-S-f", "file_browser")] {
+        for (spec, command) in [("C-M-g", "project_search"), ("C-S-f", "browse_files")] {
             let chord = chord::parse_chord(spec).expect("a chord");
             let expected = Action::RunCommand(command.to_string());
             for mode in [Mode::Insert, Mode::Normal, Mode::Visual] {
@@ -738,7 +738,7 @@ mod tests {
         // The keys that reach a buried buffer have to answer from inside
         // whatever is showing instead of it, which after a pane was merged
         // away is a terminal in Insert mode.
-        for (key, alt, command) in [('q', true, "kill_buffer"), ('z', false, "recent_list")] {
+        for (key, alt, command) in [('q', true, "kill_buffer"), ('z', false, "navigate_recent")] {
             let chord = Key {
                 alt,
                 code: KeyCode::Char(key),

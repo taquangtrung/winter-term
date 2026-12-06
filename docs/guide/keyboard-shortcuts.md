@@ -23,4 +23,4 @@ Every change is written to `keybindings.kdl`, leaving the rest of the file as yo
 
 ## Describe Key
 
-`Help: Describe Key` tells you what a key does without doing it: run it, then press a key. `C-,` says `C-, runs Preferences: Settings`; in an editor, its own keys say what they do there.
+`Help: Describe Key` tells you what a key does without doing it: run it, then press a key. `C-,` says `C-, runs Preferences: Open Settings`; in an editor, its own keys say what they do there.

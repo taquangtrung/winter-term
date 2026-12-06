@@ -8,7 +8,7 @@ Compile (`C-S-b`, or `Compile: Run a Task…`) runs a build and turns every plac
 - A build stays in Output when its tab closes, with its problems; `d` on it there removes it. Output keeps the 20 newest finished builds.
 - Open files are saved before a build starts.
 - When a build fails, a card says how many errors and warnings it had, and its first error opens. `compile { jump-to-error #false }` stops the jump.
-- `Compile: Run the Last Build Again` reruns the newest build from anywhere.
+- `Compile: Recompile the Last Build` reruns the newest build from anywhere.
 
 ## Keys
 

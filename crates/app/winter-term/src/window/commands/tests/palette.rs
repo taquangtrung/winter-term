@@ -118,7 +118,10 @@ fn test_a_command_bound_only_in_a_context_shows_the_key_that_runs_it_there() {
     };
     assert_eq!(hint("markdown_preview", &editing("markdown")), "F6");
     assert_eq!(hint("synctex_forward", &editing("latex")), "F6");
-    assert_eq!(hint("synctex_forward_beside", &editing("bibtex")), "S-F6");
+    assert_eq!(
+        hint("synctex_forward_other_pane", &editing("bibtex")),
+        "S-F6"
+    );
     assert_eq!(
         hint("synctex_forward", &editing("markdown")),
         "",

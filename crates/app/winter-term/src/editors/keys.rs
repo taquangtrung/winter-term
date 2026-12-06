@@ -1400,7 +1400,7 @@ mod tests {
 
     fn filtering() -> Keys {
         let mut editor = Keys::from_rows(vec![
-            row("split_vertical", "S-M--", "Pane: Split Vertically"),
+            row("split_right", "S-M--", "Pane: Split Vertically"),
             row("new_terminal", "C-S-t", "Tab: New Tab"),
             row("open_settings", "C-,", "Settings: Open"),
         ]);
@@ -1491,7 +1491,7 @@ mod tests {
     fn test_the_filter_narrows_the_list_by_name_id_or_chord() {
         let mut editor = filtering();
         type_filter(&mut editor, "split");
-        assert_eq!(listed(&editor), ["split_vertical"]);
+        assert_eq!(listed(&editor), ["split_right"]);
         editor.filter = Field::line("");
         editor.apply_filter();
         type_filter(&mut editor, "C-,");
