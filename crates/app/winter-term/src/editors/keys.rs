@@ -25,11 +25,11 @@ use crate::window::winter_key;
 use misty::layout::Align;
 use misty::picker::Query;
 use misty::view::{
-    Dialog, Extent, Press, Space, Text, badge, column, dialog, divider, row, text, text_field,
-    untitled_page,
+    Dialog, Extent, Press, Space, Text, badge, canvas, column, dialog, divider, row, text,
+    text_field, untitled_page,
 };
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect};
-use misty::{Paragraph, TextColor, Theme, ThemeToken};
+use misty::{Paragraph, Svg, TextColor, Theme, ThemeToken};
 use winter_model::editor::{
     EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, Notice, Page, PageView,
     header_view, menu_groups, present,
@@ -91,10 +91,10 @@ const HEADING_ID: &str = "Id";
 const HEADING_SOURCE: &str = "Source";
 const TITLE: &str = "Keyboard Shortcuts";
 
-/// What a command bound to nothing shows, and each source's badge.
-const NO_CHORD: &str = "-";
-const SOURCE_DEFAULT: &str = "default";
-const SOURCE_USER: &str = "user";
+/// The symbol marking a binding of the user's own in the source column,
+/// and what its tooltip says; a built-in binding, or none, is unmarked.
+const USER_SYMBOL: &str = "symbols/edit";
+const USER_SYMBOL_TOOLTIP: &str = "Your keys, in keybindings.kdl";
 
 /// What a row's tooltip says of where the command's binding comes from,
 /// and of a key another command of its block has too.
@@ -340,6 +340,8 @@ pub struct Keys {
     shown: Vec<ShownRow>,
     /// The keys pressed so far of a sequence of the editor's own (`g g`).
     typed: Vec<Key>,
+    /// The symbol marking a binding of the user's own, if it is bundled.
+    user_symbol: Option<Svg>,
     /// What a button asked of the window, until the window takes it.
     outcome: Option<EditorOutcome>,
 }
@@ -585,6 +587,8 @@ impl Keys {
             selected: 0,
             shown,
             typed: Vec::new(),
+            user_symbol: crate::icons::named_svg(USER_SYMBOL)
+                .and_then(|bytes| Svg::parse(&bytes).ok()),
         }
     }
 
@@ -1096,20 +1100,18 @@ impl Keys {
         let selected = at == self.selected;
         let contested = self.contested.contains(&shown.index);
         let name = lit(&command.label, &shown.matched.label);
-        let chords: Vec<Element<'_, Self>> = match command.chord.is_empty() {
-            true => vec![text(NO_CHORD).muted().into()],
-            false => command
-                .chords()
-                .map(|chord| match contested {
-                    true => badge(chord, ThemeToken::Warning),
-                    false => text(chord).into(),
-                })
-                .collect(),
-        };
-        let source: Element<'_, Self> = match command.source {
-            Source::Default => text(SOURCE_DEFAULT).muted().into(),
-            Source::Unbound => text("").monospace().into(),
-            Source::User => text(SOURCE_USER).color(ThemeToken::Accent).into(),
+        let chords: Vec<Element<'_, Self>> = command
+            .chords()
+            .map(|chord| match contested {
+                true => badge(chord, ThemeToken::Warning),
+                false => text(chord).into(),
+            })
+            .collect();
+        let source = match (command.source, &self.user_symbol) {
+            (Source::User, Some(symbol)) => symbol_view(symbol, ThemeToken::Accent)
+                .image_name(USER_SYMBOL_TOOLTIP)
+                .tooltip(USER_SYMBOL_TOOLTIP),
+            _ => column(Vec::new()),
         };
         let line = table_row([
             name.into(),
@@ -1360,6 +1362,18 @@ fn contested(commands: &[CommandRow]) -> HashSet<usize> {
         .filter(|indices| indices.len() > 1)
         .flatten()
         .collect()
+}
+
+/// `symbol` tinted `color`, a line of text square.
+fn symbol_view(symbol: &Svg, color: ThemeToken) -> Element<'_, Keys> {
+    let drawn = canvas(move |frame: &mut MistyFrame, area: Rect, theme: &Theme| {
+        let side = area.width.min(area.height);
+        let square = Rect::new(area.x, area.y + (area.height - side) / 2.0, side, side);
+        frame.draw_icon(symbol, square, theme.color(color));
+    });
+    Element::from(drawn)
+        .width(Extent::Cells(1.0))
+        .height(Extent::Cells(1.0))
 }
 
 /// A row of the commands' table: the command's name taking the room the
@@ -1941,13 +1955,46 @@ mod tests {
             "New Tab",
             "C-S-t",
             "new_terminal",
-            SOURCE_DEFAULT,
         ] {
             assert!(shown.contains(words), "{words:?} in {shown:?}");
         }
         assert!(
             !shown.contains("Add a Key"),
             "no buttons; what a row offers is in its context menu: {shown:?}"
+        );
+    }
+
+    #[test]
+    fn test_only_a_binding_of_the_user_s_own_is_marked_and_no_key_shows_nothing() {
+        let mut mine = row("new_terminal", "C-S-n", "New Tab");
+        mine.source = Source::User;
+        let mut none = row("reload", "", "Reload");
+        none.source = Source::Unbound;
+        let mut editor = Keys::from_rows(vec![mine, row("close_tab", "C-w", "Close Tab"), none]);
+        assert!(editor.user_symbol.is_some(), "{USER_SYMBOL} is bundled");
+        let window = TestWindow::new(1400, 900);
+        let frame = as_page(&mut editor, |page| drawn(page, &window));
+        let tree = misty::testing::access_tree(&frame, "page");
+        let marks = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| {
+                node.role() == misty::accesskit::Role::Image
+                    && node.label() == Some(USER_SYMBOL_TOOLTIP)
+            })
+            .count();
+        assert_eq!(marks, 1, "one mark, for the user's own binding");
+        let mark = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(USER_SYMBOL_TOOLTIP))
+            .and_then(|(_, node)| node.bounds())
+            .expect("the mark is placed");
+        assert!(mark.width() >= 8.0 && mark.height() >= 8.0, "drawn a line square: {mark:?}");
+        let shown = text_of(&frame);
+        assert!(
+            !shown.lines().any(|line| line == "-"),
+            "no dash for no key: {shown}"
         );
     }
 
