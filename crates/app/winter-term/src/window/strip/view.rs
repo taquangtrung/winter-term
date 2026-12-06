@@ -633,7 +633,7 @@ impl App {
     /// muted while only its shells run, then its subagents counted in the
     /// subtasks color and its shells in the processes one, a count of none
     /// left out; `None` with nothing running.
-    fn background_badge(&self, tab: TabId) -> Option<TabBadge> {
+    pub(in crate::window) fn background_badge(&self, tab: TabId) -> Option<TabBadge> {
         let shells = self
             .busy
             .background
@@ -713,7 +713,7 @@ impl App {
 /// the symbol of what it asks, in the warning color, its words its meaning
 /// (see [`Standing::asking_symbol`]); `None` for any other standing, or a
 /// symbol not bundled.
-fn asking_badge(standing: Standing) -> Option<TabBadge> {
+pub(in crate::window) fn asking_badge(standing: Standing) -> Option<TabBadge> {
     let name = standing.asking_symbol()?;
     let name = crate::icons::name_for(&IconKind::Symbol { name })?;
     let svg = crate::icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok())?;

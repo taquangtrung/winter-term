@@ -22,12 +22,12 @@
 use std::path::{Path, PathBuf};
 
 use misty::widgets::{
-    FrameHeader, PopupFrame, draw_frame_header, draw_styled_label, frame_header_height,
-    styled_label_width,
+    FrameHeader, PopupFrame, TabId as MistyTab, TabStrip, TabStripHit, TabStripResponse,
+    draw_frame_header, frame_header_height,
 };
 use misty::{
-    CellMetrics, ControlSize, EventCx, Frame, Input, MeasureCx, Paragraph, Point, PointerButton,
-    Rect, Span, StyledText, Svg, TextColor, ThemeToken,
+    CellMetrics, EventCx, Frame, Input, MeasureCx, Paragraph, Point, PointerButton, Rect, Svg,
+    Widget,
 };
 
 use winter_model::input::Action;
@@ -38,7 +38,7 @@ use crate::icons;
 use crate::render::PanePaint;
 use crate::window::App;
 use crate::window::panels::views::sessions::Standing;
-use crate::window::strip::view::min_tab_width;
+use crate::window::strip::view::{asking_badge, min_tab_width, tab_strip};
 use crate::window::tabbar::with_keys;
 
 // ========================================================================
@@ -54,30 +54,6 @@ const INSET: f32 = 8.0;
 
 /// The thickness of the line under its header, in logical pixels.
 const HEADER_LINE: f32 = 1.0;
-
-/// Left padding before the header's project pills, in logical pixels.
-const HEADER_EDGE_PAD: f32 = 10.0;
-
-/// Right padding before the header's close button, in logical pixels.
-const HEADER_RIGHT_PAD: f32 = 8.0;
-
-/// Horizontal gap between adjacent project tabs and their divider, in logical pixels.
-const PILL_GAP: f32 = 6.0;
-
-/// Horizontal padding inside each project tab, in logical pixels.
-const PILL_PAD_X: f32 = 8.0;
-
-/// Terminal symbol icon size as a share of the UI label line height.
-const TAB_ICON_SHARE: f32 = 0.85;
-
-/// Horizontal gap between a tab's terminal icon and its label, in logical pixels.
-const TAB_ICON_GAP: f32 = 5.0;
-
-/// Thickness of the vertical border drawn between project tabs, in logical pixels.
-const TAB_DIVIDER_WIDTH: f32 = 1.0;
-
-/// Ellipsis appended when a Floating Terminal tab label is shortened to fit.
-const ELLIPSIS: char = '…';
 
 /// Bundled monochrome terminal symbol drawn on each Floating Terminal tab.
 const TERMINAL_SYMBOL: &str = "symbols/terminal";
@@ -101,14 +77,14 @@ pub(in crate::window) struct FloatingTerminal {
     pub(in crate::window) close: Option<Rect>,
     /// Whether the pointer is over the close button.
     pub(in crate::window) close_hovered: bool,
-    /// Index in `switcher` of the project pill currently under the pointer.
-    pub(in crate::window) hovered_pill: Option<usize>,
-    /// Where each project pill in `switcher` was drawn last, in the same order.
-    pub(in crate::window) pills: Vec<Rect>,
     /// The root of the project it belongs to, `None` for the window's own.
     pub(in crate::window) project: Option<PathBuf>,
     /// Whether it is over the window now.
     pub(in crate::window) shown: bool,
+    /// Those projects as tabs, drawn as every strip of tabs is.
+    pub(in crate::window) strip: TabStrip,
+    /// The strip's tab for each of those projects, in the same order.
+    pub(in crate::window) strip_tabs: Vec<MistyTab>,
     /// While it shows, the projects its header lists to switch between, in
     /// order, as worked out when it was shown.
     pub(in crate::window) switcher: Vec<Option<PathBuf>>,
@@ -126,10 +102,10 @@ impl FloatingTerminal {
         Self {
             close: None,
             close_hovered: false,
-            hovered_pill: None,
-            pills: Vec::new(),
             project,
             shown,
+            strip: tab_strip(false),
+            strip_tabs: Vec::new(),
             switcher: Vec::new(),
             tab,
         }
@@ -249,8 +225,29 @@ impl App {
             }
         }
         if let Some(floating) = self.shown_floating_mut() {
-            floating.hovered_pill = None;
-            floating.pills.clear();
+            let mut strip = tab_strip(false);
+            if let Some(bytes) = icons::named_svg(TERMINAL_SYMBOL)
+                && let Ok(svg) = Svg::parse(&bytes)
+            {
+                strip.icons_mut().insert(TERMINAL_SYMBOL.to_string(), svg);
+            }
+            let tabs: Vec<MistyTab> = projects
+                .iter()
+                .map(|project| {
+                    let id = strip.push(name_of(project));
+                    strip.set_icon(id, Some(TERMINAL_SYMBOL.to_string()));
+                    id
+                })
+                .collect();
+            let shown = projects
+                .iter()
+                .position(|project| *project == floating.project);
+            if let Some(&tab) = shown.and_then(|at| tabs.get(at)) {
+                strip.activate(tab);
+            }
+            strip.set_min_tab_width(min_tab_width(projects.len()));
+            floating.strip = strip;
+            floating.strip_tabs = tabs;
             floating.switcher = projects;
         }
     }
@@ -541,24 +538,20 @@ impl App {
     }
 
     /// Hand `input` to a shown Floating Terminal as a stacking window: its
-    /// header's project pills and close button take chrome events, a press
+    /// header's project tabs and close button take chrome events, a press
     /// outside dismisses it, pointer events over its text area pass through
     /// to the terminal mouse handler, and events over the header or outside
     /// area are absorbed so nothing reaches the tiled panes underneath.
     pub(in crate::window) fn offer_to_floating_terminal(
         &mut self,
         input: &Input,
-        _cx: &mut EventCx<'_>,
+        cx: &mut EventCx<'_>,
     ) -> bool {
         if self.floating_terminal_shown().is_none() {
             return false;
         }
         let close = self.shown_floating().and_then(|floating| floating.close);
         let on_close = |at: Point| close.is_some_and(|close| close.contains(at));
-        let pill_hit = input.position().and_then(|at| {
-            self.shown_floating()
-                .and_then(|floating| floating.pills.iter().position(|rect| rect.contains(at)))
-        });
         let frame = self.floating_terminal_frame();
         let text = self.floating_terminal_text();
         let close_lit = match input {
@@ -569,36 +562,35 @@ impl App {
         if let Some(lit) = close_lit {
             self.light_floating_close(lit);
         }
-        let pill_lit = match input {
-            Input::PointerMoved(_) => Some(pill_hit),
-            Input::PointerLeft => Some(None),
-            _ => None,
-        };
-        if let Some(hovered) = pill_lit {
-            self.light_floating_pill(hovered);
-        }
         let pressed_close = matches!(input, Input::PointerButton(press)
             if press.pressed && press.button == PointerButton::Left && on_close(press.position));
         let outside = matches!(input, Input::PointerButton(press)
             if press.pressed && !frame.contains(press.position));
         let continuing_gesture =
             self.input.pointer.mouse_down || self.input.pointer.forwarded_button.is_some();
-        if !pressed_close
-            && !outside
-            && !continuing_gesture
-            && let Input::PointerButton(press) = input
-            && press.pressed
-            && press.button == PointerButton::Left
-            && let Some(at) = pill_hit
-        {
-            let project = self
-                .shown_floating()
-                .and_then(|floating| floating.switcher.get(at).cloned());
-            if let Some(project) = project {
-                self.switch_floating_terminal(project);
+        if !pressed_close && !outside && !continuing_gesture {
+            let response = match self.shown_floating_mut() {
+                Some(floating) => floating.strip.handle(input, cx),
+                None => TabStripResponse::Ignored,
+            };
+            match response {
+                TabStripResponse::Activated(tab) => {
+                    let project = self.shown_floating().and_then(|floating| {
+                        let at = floating.strip_tabs.iter().position(|id| *id == tab)?;
+                        floating.switcher.get(at).cloned()
+                    });
+                    if let Some(project) = project {
+                        self.switch_floating_terminal(project);
+                    }
+                    self.dirty = true;
+                    return true;
+                }
+                TabStripResponse::Ignored => {}
+                _ => {
+                    self.dirty = true;
+                    return true;
+                }
             }
-            self.dirty = true;
-            return true;
         }
         match input {
             Input::PointerButton(press) if press.pressed && press.button == PointerButton::Left => {
@@ -644,16 +636,6 @@ impl App {
         }
     }
 
-    /// Light the Floating Terminal's hovered project pill, if changed.
-    fn light_floating_pill(&mut self, hovered: Option<usize>) {
-        if let Some(floating) = self.shown_floating_mut()
-            && floating.hovered_pill != hovered
-        {
-            floating.hovered_pill = hovered;
-            self.dirty = true;
-        }
-    }
-
     /// End the Floating Terminal on `tab`, its shell having exited, if it is
     /// one; whether it was.
     pub(in crate::window) fn reap_floating_terminal(&mut self, tab: TabId) -> bool {
@@ -670,83 +652,93 @@ impl App {
         true
     }
 
-    /// Icon tint color for a Floating Terminal's project tab, reflecting its
-    /// running state and whether it is active or hovered.
-    fn floating_tab_icon_tint(
-        &self,
-        project: &Option<PathBuf>,
-        active: bool,
-        hovered: bool,
-        theme: &misty::Theme,
-    ) -> misty::Rgb {
-        let standing_tint = self
-            .parts
-            .floating
+    /// Sync each project tab's standing badge, spinner, and attention mark on
+    /// the shown Floating Terminal's header strip.
+    fn sync_floating_strip(&mut self) {
+        let Some(shown) = self.shown_floating() else {
+            return;
+        };
+        let entries: Vec<_> = shown
+            .switcher
             .iter()
-            .find(|floating| floating.project == *project)
-            .and_then(|floating| {
-                let tab = floating.tab;
-                let standing = self.tab_standing(tab);
-                let attention = self.tab_shows_unseen(tab) || self.tab_waiting_for_password(tab);
-                let busy =
-                    self.busy.spinning.contains(&tab) || standing == Some(Standing::Working);
-                match (standing, busy, attention) {
-                    (Some(Standing::Asking(_)), _, _) | (_, _, true) => Some(theme.warning),
-                    (_, true, _) => Some(theme.accent),
-                    _ => None,
-                }
-            });
-        standing_tint.unwrap_or_else(|| match (active, hovered) {
-            (true, _) => theme.accent,
-            (false, true) => theme.foreground,
-            (false, false) => theme.muted,
-        })
+            .zip(shown.strip_tabs.iter())
+            .map(|(project, &misty_id)| {
+                let tab = self
+                    .parts
+                    .floating
+                    .iter()
+                    .find(|f| f.project == *project)
+                    .map(|f| f.tab);
+                let (busy, attention, badge) = match tab {
+                    Some(tab) => {
+                        let standing = self.tab_standing(tab);
+                        let asking = standing.and_then(asking_badge);
+                        let attention = asking.is_none()
+                            && (self.tab_shows_unseen(tab) || self.tab_waiting_for_password(tab));
+                        let badge = match standing {
+                            Some(Standing::Asking(_)) => asking,
+                            Some(Standing::Background) => self.background_badge(tab),
+                            _ => None,
+                        };
+                        let busy =
+                            self.busy.spinning.contains(&tab) || standing == Some(Standing::Working);
+                        (busy, attention, badge)
+                    }
+                    None => (false, false, None),
+                };
+                (misty_id, busy, attention, badge)
+            })
+            .collect();
+        let window_focused = self.input.focus.window;
+        if let Some(floating) = self.shown_floating_mut() {
+            for (misty_id, busy, attention, badge) in entries {
+                floating.strip.set_busy(misty_id, busy);
+                floating.strip.set_attention(misty_id, attention);
+                floating.strip.set_badge(misty_id, badge);
+            }
+            floating.strip.set_focused(true);
+            floating.strip.set_window_active(window_focused);
+        }
     }
 
     /// Draw the shown Floating Terminal the last frame resolved over `frame`:
-    /// a floating box in the terminal's background, headed by its project
-    /// switcher tabs (each with a terminal icon and a divider between them)
-    /// and close button.
+    /// a floating box in the terminal's background, headed by its project tab
+    /// strip (each with the terminal symbol, no `+` button) and close button.
     pub(in crate::window) fn draw_floating_terminal(&mut self, frame: &mut Frame) {
+        self.sync_floating_strip();
         let header_height = self.floating_header_height();
-        let hovered_close = self
+        let hovered = self
             .shown_floating()
             .is_some_and(|floating| floating.close_hovered);
-        let hovered_pill = self
-            .shown_floating()
-            .and_then(|floating| floating.hovered_pill);
         let (Some(floating), Some(renderer)) = (&self.parts.drawn_floating, &self.renderer) else {
             return;
         };
-        let theme = renderer.misty_theme().clone();
+        let theme = renderer.misty_theme();
         let background = renderer.theme().background;
-        let scale_factor = renderer.scale_factor();
         let style = theme.shape.floating_box(
             misty::Rgb::new(background.r, background.g, background.b),
             theme.border,
-            scale_factor,
+            renderer.scale_factor(),
         );
         frame.draw_box(floating.frame, &style);
         let paint = &floating.paint;
         let origin = Point::new(paint.origin.0, paint.origin.1);
         frame.clipped(floating.frame, |frame| {
-            frame.draw_cells_in(paint, origin, &renderer.grid_font(), &theme);
+            frame.draw_cells_in(paint, origin, &renderer.grid_font(), theme);
             for fill in &paint.fills {
                 frame.fill_rect(fill.rect, fill.color);
             }
         });
-        let parts = PopupFrame::default().parts(
-            floating.frame,
-            &theme.shape,
-            scale_factor,
-            header_height,
-        );
+        let scale_factor = renderer.scale_factor();
+        let parts =
+            PopupFrame::default().parts(floating.frame, &theme.shape, scale_factor, header_height);
         let strip = parts.strip;
         let line = (HEADER_LINE * scale_factor as f32).round().max(1.0);
         let untitled = Paragraph::new();
-        let mut header = FrameHeader::new(frame, &theme, &untitled);
-        header.close_lit = hovered_close;
-        frame.overlay(|frame| draw_frame_header(frame, &theme, &parts, &header));
+        let mut header = FrameHeader::new(frame, theme, &untitled);
+        header.close_lit = hovered;
+        header.fill = Some(theme.surface);
+        frame.overlay(|frame| draw_frame_header(frame, theme, &parts, &header));
         let close = parts.close.unwrap_or_default();
         let room = Rect::new(
             strip.x,
@@ -754,140 +746,20 @@ impl App {
             (close.x - strip.x).max(0.0),
             (strip.height - line).max(0.0),
         );
-
-        if self.parts.toolbar_icons.get(TERMINAL_SYMBOL).is_none()
-            && let Some(bytes) = icons::named_svg(TERMINAL_SYMBOL)
-            && let Ok(svg) = Svg::parse(&bytes)
-        {
-            self.parts
-                .toolbar_icons
-                .insert(TERMINAL_SYMBOL.to_string(), svg);
-        }
-        let has_icon = self.parts.toolbar_icons.get(TERMINAL_SYMBOL).is_some();
-        let entries: Vec<(String, bool, misty::Rgb)> = self
-            .shown_floating()
-            .map(|shown| {
-                shown
-                    .switcher
-                    .iter()
-                    .enumerate()
-                    .map(|(index, project)| {
-                        let active = *project == shown.project;
-                        let hovered = hovered_pill == Some(index);
-                        let tint = self.floating_tab_icon_tint(project, active, hovered, &theme);
-                        (name_of(project), active, tint)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        let scale = scale_factor as f32;
-        let cx = MeasureCx::new(frame, &theme);
-        let text_h = cx.label_line;
-        let pill_h = cx.control_height(ControlSize::Compact).min(room.height);
-        let pill_top = room.y + ((room.height - pill_h) / 2.0).round();
-        let text_top = room.y + ((room.height - text_h) / 2.0).round();
-        let edge_pad = (HEADER_EDGE_PAD * scale).round();
-        let right_pad = (HEADER_RIGHT_PAD * scale).round();
-        let pill_gap = (PILL_GAP * scale).round();
-        let pill_pad_x = (PILL_PAD_X * scale).round();
-        let icon_size = (text_h * TAB_ICON_SHARE).round().max(1.0);
-        let icon_top = room.y + ((room.height - icon_size) / 2.0).round();
-        let icon_gap = (TAB_ICON_GAP * scale).round();
-        let divider_w = (TAB_DIVIDER_WIDTH * scale).round().max(1.0);
-        let icon_w = match has_icon {
-            true => icon_size + icon_gap,
-            false => 0.0,
-        };
-        let styled_for = |label: &str, active: bool, hovered: bool| {
-            let tone = match active || hovered {
-                true => ThemeToken::Foreground,
-                false => ThemeToken::Muted,
-            };
-            let span = Span::new(label, TextColor::Token(tone));
-            let span = match active {
-                true => span.bold(),
-                false => span,
-            };
-            StyledText::from(span)
-        };
-        let natural_widths: Vec<f32> = entries
-            .iter()
-            .enumerate()
-            .map(|(index, (label, active, _))| {
-                let styled = styled_for(label, *active, hovered_pill == Some(index));
-                let label_w = styled_label_width(frame, &theme, &styled);
-                (2.0 * pill_pad_x + icon_w + label_w).ceil()
-            })
-            .collect();
-        let divider_total =
-            entries.len().saturating_sub(1) as f32 * (pill_gap + divider_w);
-        let available = (room.width - edge_pad - right_pad - divider_total).max(0.0);
-        let min_width = (min_tab_width(entries.len()) * scale).round();
-        let tab_widths = allocate_tab_widths(&natural_widths, min_width, available);
-        let mut pills = Vec::with_capacity(entries.len());
-
-        frame.overlay(|frame| {
-            let mut x = room.x + edge_pad;
-            for (index, ((label, active, icon_tint), &tab_w)) in
-                entries.iter().zip(&tab_widths).enumerate()
-            {
-                if index > 0 {
-                    let divider_x = x + (pill_gap / 2.0).floor();
-                    if divider_x + divider_w <= room.x + room.width {
-                        frame.fill_rect(
-                            Rect::new(divider_x, pill_top, divider_w, pill_h),
-                            theme.border,
-                        );
-                    }
-                    x += pill_gap + divider_w;
-                }
-                if tab_w <= 0.0 {
-                    break;
-                }
-                let is_hovered = hovered_pill == Some(index);
-                let pill = Rect::new(x, pill_top, tab_w, pill_h);
-                if !*active && is_hovered {
-                    frame.draw_box(pill, &theme.tab_hover_box(scale_factor));
-                }
-                let mut content_x = x + pill_pad_x;
-                if has_icon && content_x + icon_size <= x + tab_w {
-                    let icon_rect = Rect::new(content_x, icon_top, icon_size, icon_size);
-                    frame.draw_named_icon(
-                        &self.parts.toolbar_icons,
-                        TERMINAL_SYMBOL,
-                        icon_rect,
-                        *icon_tint,
-                    );
-                    content_x += icon_w;
-                }
-                let label_room = (x + tab_w - content_x - pill_pad_x).max(0.0);
-                let display = fit_tab_label(label, label_room, |text| {
-                    let styled = styled_for(text, *active, is_hovered);
-                    styled_label_width(frame, &theme, &styled)
-                });
-                let styled = styled_for(&display, *active, is_hovered);
-                let text_clip = Rect::new(content_x, room.y, label_room, room.height);
-                draw_styled_label(
-                    frame,
-                    &theme,
-                    &styled,
-                    Point::new(content_x, text_top),
-                    text_clip,
-                );
-                pills.push(pill);
-                x += tab_w;
-            }
-        });
+        let ratio = room.height / frame.cell_metrics().height.max(1.0);
+        let theme = theme.clone();
         if let Some(floating) = self.shown_floating_mut() {
             floating.close = Some(close);
-            floating.pills = pills;
+            floating.strip.set_height_ratio(Some(ratio));
+            frame.overlay(|frame| {
+                floating.strip.draw(frame, room, &theme);
+            });
         }
     }
 
     /// What the pointer over the shown Floating Terminal's header says, and
     /// where that part was drawn: the close button's command and key, or a
-    /// project pill's name, root, and current subfolder.
+    /// project tab's name, root, and current subfolder.
     pub(in crate::window) fn floating_name_tooltip(&self) -> Option<(String, Rect)> {
         let shown = self.shown_floating()?;
         let (x, y) = self.input.pointer.cursor_pos;
@@ -898,12 +770,12 @@ impl App {
             let tip = with_keys(HIDE_LABEL, &self.keymap.chord_hint(TOGGLE_COMMAND));
             return Some((tip, close));
         }
-        let (at, &rect) = shown
-            .pills
-            .iter()
-            .enumerate()
-            .find(|(_, rect)| rect.contains(point))?;
+        let Some(TabStripHit::Tab(tab)) = shown.strip.hit_test(point) else {
+            return None;
+        };
+        let at = shown.strip_tabs.iter().position(|id| *id == tab)?;
         let project = shown.switcher.get(at)?;
+        let rect = shown.strip.tab_rect(tab)?;
         let cwd = self
             .parts
             .floating
@@ -951,73 +823,6 @@ fn name_of(project: &Option<PathBuf>) -> String {
         Some(root) => project_label(root),
         None => WINDOW_LABEL.to_string(),
     }
-}
-
-/// Allocate header widths across tabs using water-filling with a progressive
-/// minimum width: each tab aims for at least `min_width` (or its natural width
-/// if wider), and when the header is tight, shorter tabs keep their target
-/// width while longer tabs share the remaining room equally.
-fn allocate_tab_widths(natural: &[f32], min_width: f32, available: f32) -> Vec<f32> {
-    if natural.is_empty() || available <= 0.0 {
-        return vec![0.0; natural.len()];
-    }
-    let desired: Vec<f32> = natural.iter().map(|&w| w.max(min_width)).collect();
-    let total: f32 = desired.iter().sum();
-    if total <= available {
-        return desired;
-    }
-    let mut order: Vec<usize> = (0..desired.len()).collect();
-    order.sort_by(|&a, &b| desired[a].total_cmp(&desired[b]));
-
-    let mut widths = vec![0.0; desired.len()];
-    let mut remaining = available;
-    for (pos, &idx) in order.iter().enumerate() {
-        let left = (order.len() - pos) as f32;
-        let share = (remaining / left).floor();
-        if desired[idx] <= share {
-            widths[idx] = desired[idx];
-            remaining = (remaining - desired[idx]).max(0.0);
-        } else {
-            for &rest in &order[pos..] {
-                widths[rest] = share;
-            }
-            break;
-        }
-    }
-    widths
-}
-
-/// Fit `label` into `max_width` using `measure`, trimming trailing characters
-/// and appending an ellipsis when it does not fit whole.
-fn fit_tab_label(label: &str, max_width: f32, measure: impl Fn(&str) -> f32) -> String {
-    if max_width <= 0.0 {
-        return String::new();
-    }
-    if measure(label) <= max_width {
-        return label.to_string();
-    }
-    let chars: Vec<char> = label.chars().collect();
-    let mut lo = 0usize;
-    let mut hi = chars.len();
-    while lo < hi {
-        let mid = (lo + hi).div_ceil(2);
-        let head: String = chars[..mid].iter().collect();
-        let candidate = format!("{}{ELLIPSIS}", head.trim_end());
-        if measure(&candidate) <= max_width {
-            lo = mid;
-        } else {
-            hi = mid - 1;
-        }
-    }
-    if lo == 0 {
-        let single = ELLIPSIS.to_string();
-        return match measure(&single) <= max_width {
-            true => single,
-            false => String::new(),
-        };
-    }
-    let head: String = chars[..lo].iter().collect();
-    format!("{}{ELLIPSIS}", head.trim_end())
 }
 
 /// Whether `action` arranges the panes or the tabs in them, which the
@@ -1157,8 +962,13 @@ mod tests {
         app.show_floating_for(Some(b.clone()), idle_terminal());
         let listed = app.shown_floating().expect("shown").switcher.clone();
         assert_eq!(listed, [first.clone(), Some(a.clone()), Some(b.clone())]);
-        let shown = app.shown_floating().expect("shown");
-        assert_eq!(shown.project, Some(b.clone()));
+        let shown = app.shown_floating_mut().expect("shown");
+        assert_eq!(shown.strip_tabs.len(), listed.len());
+        assert_eq!(shown.strip.active(), shown.strip_tabs.last().copied());
+        assert!(
+            shown.strip.icons_mut().get(TERMINAL_SYMBOL).is_some(),
+            "dedicated terminal symbol is loaded on the strip"
+        );
         let ctrl = |ch| Key {
             alt: false,
             code: KeyCode::Char(ch),
@@ -1330,75 +1140,6 @@ mod tests {
         assert_eq!(rect, close);
         assert!(tip.starts_with(HIDE_LABEL), "unexpected tooltip: {tip}");
         assert!(tip.contains("C-j"), "tooltip should name toggle key: {tip}");
-    }
-
-    #[test]
-    fn test_project_pills_light_on_hover_and_switch_on_click() {
-        let (mut app, _) = app_pane_and_id();
-        let (a, b) = (PathBuf::from("/work/a"), PathBuf::from("/work/b"));
-        app.show_floating_for(Some(a.clone()), idle_terminal());
-        app.show_floating_for(Some(b.clone()), idle_terminal());
-        let frame = app.floating_terminal_frame();
-        let pill_a = Rect::new(frame.x + 28.0, frame.y + 4.0, 50.0, 20.0);
-        let pill_b = Rect::new(frame.x + 84.0, frame.y + 4.0, 50.0, 20.0);
-        app.shown_floating_mut().expect("shown").pills = vec![pill_a, pill_b];
-
-        let over_a = Point::new(pill_a.x + 10.0, pill_a.y + 10.0);
-        assert!(offer(&mut app, &Input::PointerMoved(over_a)));
-        assert_eq!(
-            app.shown_floating().expect("shown").hovered_pill,
-            Some(0),
-            "hover lights the first project pill"
-        );
-        app.input.pointer.cursor_pos = (over_a.x, over_a.y);
-        let (tip, rect) = app.floating_name_tooltip().expect("pill tooltip");
-        assert_eq!(rect, pill_a);
-        assert!(tip.contains("/work/a"), "unexpected pill tooltip: {tip}");
-
-        let click_a = Input::PointerButton(ButtonInput {
-            button: PointerButton::Left,
-            mods: Mods::NONE,
-            position: over_a,
-            pressed: true,
-        });
-        assert!(offer(&mut app, &click_a));
-        assert_eq!(
-            app.shown_floating().expect("shown").project,
-            Some(a),
-            "clicking pill switches to that project's Floating Terminal"
-        );
-    }
-
-    #[test]
-    fn test_allocate_tab_widths_applies_min_width_and_trims_long_ones() {
-        assert_eq!(
-            allocate_tab_widths(&[60.0, 60.0, 100.0], 120.0, 500.0),
-            vec![120.0, 120.0, 120.0],
-            "short tabs expand to the minimum width when room allows"
-        );
-        assert_eq!(
-            allocate_tab_widths(&[60.0, 60.0, 300.0], 100.0, 360.0),
-            vec![100.0, 100.0, 160.0],
-            "short tabs hold the minimum width while the long tab takes the remaining room"
-        );
-        assert_eq!(
-            allocate_tab_widths(&[50.0, 200.0, 250.0], 80.0, 280.0),
-            vec![80.0, 100.0, 100.0],
-            "multiple long tabs split the remaining room equally"
-        );
-        assert!(
-            min_tab_width(2) > min_tab_width(6),
-            "minimum tab width steps down as tab count grows"
-        );
-    }
-
-    #[test]
-    fn test_fit_tab_label_truncates_with_ellipsis_when_narrow() {
-        let measure = |s: &str| s.chars().count() as f32 * 10.0;
-        assert_eq!(fit_tab_label("winter", 60.0, measure), "winter");
-        assert_eq!(fit_tab_label("winter-term", 60.0, measure), "winte…");
-        assert_eq!(fit_tab_label("winter", 10.0, measure), "…");
-        assert_eq!(fit_tab_label("winter", 0.0, measure), "");
     }
 
     #[test]
