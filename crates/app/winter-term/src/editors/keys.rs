@@ -25,10 +25,11 @@ use crate::window::winter_key;
 use misty::layout::Align;
 use misty::picker::Query;
 use misty::view::{
-    Extent, Press, Space, Text, badge, column, divider, row, text, text_field, untitled_page,
+    Dialog, Extent, Press, Space, Text, badge, column, dialog, divider, row, text, text_field,
+    untitled_page,
 };
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect};
-use misty::{Theme, ThemeToken};
+use misty::{Paragraph, TextColor, Theme, ThemeToken};
 use winter_model::editor::{
     EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, Notice, Page, PageView,
     header_view, menu_groups, present,
@@ -65,15 +66,20 @@ const NOUN: &str = "commands";
 /// pixels.
 const HEADER_GAP_PX: f32 = 6.0;
 
-/// The capture line's own keys, and what it says of a chord another
-/// command has.
+/// The capture dialog's own keys, what it says before any key is pressed,
+/// and what it says of a chord another command has.
 const CAPTURE_HELP: &str = "RET saves, Esc cancels, BS removes the last key";
-const CAPTURE_TAKEN: &str = "also bound to";
+const CAPTURE_WAITING: &str = "Waiting for keys\u{2026}";
+const CAPTURE_TAKEN: &str = "Also bound to";
 
-/// What the capture line calls each kind of capture.
-const CAPTURE_REPLACE: &str = "New keys for";
-const CAPTURE_ADD: &str = "Another key for";
-const CAPTURE_PLATFORM: &str = "Keys on this platform for";
+/// What the capture dialog asks for each kind of capture.
+const CAPTURE_REPLACE: &str = "Press the new keys for";
+const CAPTURE_ADD: &str = "Press another key for";
+const CAPTURE_PLATFORM: &str = "Press the keys on this platform for";
+
+/// The capture dialog's buttons.
+const CAPTURE_SAVE: &str = "Save";
+const CAPTURE_CANCEL: &str = "Cancel";
 
 /// Said when the filter lets nothing through.
 const EMPTY_FILTERED: &str = "No command matches the filter";
@@ -105,9 +111,6 @@ const WINDOW_SCOPE: &str = "anywhere in the window";
 const CHORD_COLS: f32 = 28.0;
 const SOURCE_COLS: f32 = 9.0;
 const ID_COLS: f32 = 30.0;
-
-/// What marks the place typing goes in the filter and the capture line.
-const CARET: &str = "\u{258f}";
 
 /// About how many of the pane's text rows a command's row takes, for how
 /// far a page key moves: misty lays the rows out and scrolls them itself.
@@ -658,15 +661,7 @@ impl Keys {
         };
         match key.chord() {
             // key-table: the capture line's own keys, fixed so a capture can always end.
-            (Mods::NONE, KeyCode::Enter) => {
-                let (index, kind) = (capture.index, capture.kind);
-                let keys = std::mem::take(&mut capture.keys);
-                self.capture = None;
-                match keys.is_empty() {
-                    true => self.notice = Some(KeysNotice::NoKeysPressed),
-                    false => self.save_captured(index, kind, format_sequence(&keys)),
-                }
-            }
+            (Mods::NONE, KeyCode::Enter) => self.finish_capture(),
             (Mods::NONE, KeyCode::Escape) => self.capture = None, // key-table: the capture's own
             // key-table: the capture's own, as `Enter` and `Escape` are.
             (Mods::NONE, KeyCode::Backspace) => {
@@ -680,6 +675,20 @@ impl Keys {
             }
         }
         EditorOutcome::Consumed
+    }
+
+    /// End the capture, saving the keys pressed, or saying none were.
+    fn finish_capture(&mut self) {
+        let Some(capture) = self.capture.take() else {
+            return;
+        };
+        match capture.keys.is_empty() {
+            true => self.notice = Some(KeysNotice::NoKeysPressed),
+            false => {
+                let chord = format_sequence(&capture.keys);
+                self.save_captured(capture.index, capture.kind, chord);
+            }
+        }
     }
 
     /// Save `chord`, captured for command `index`, as `kind` asks: in place
@@ -1019,36 +1028,51 @@ impl Keys {
         column([line, self.filter_view()]).gap(Space::Px(HEADER_GAP_PX))
     }
 
-    /// The capture line, while keys are captured: what for, the keys so
-    /// far, what else they run, and its own keys.
-    fn capture_view(&self) -> Option<Element<'_, Self>> {
+    /// The dialog over the page while keys are captured, opened only by a
+    /// command that asks for new keys: what for, the keys so far, what
+    /// else they run, and its own keys. A click on Save or Cancel ends it
+    /// as `RET` or `Esc` does.
+    fn capture_dialog(&self) -> Option<Dialog<'_, Self>> {
         let capture = self.capture.as_ref()?;
         let label = self
             .commands
             .get(capture.index)
             .map_or("", |command| command.label.as_str());
-        let what = match capture.kind {
-            CaptureKind::Add => CAPTURE_ADD,
-            CaptureKind::Platform => CAPTURE_PLATFORM,
-            CaptureKind::Replace => CAPTURE_REPLACE,
+        let (asked, command) = match capture.kind {
+            CaptureKind::Add => (CAPTURE_ADD, Command::Add),
+            CaptureKind::Platform => (CAPTURE_PLATFORM, Command::ThisPlatform),
+            CaptureKind::Replace => (CAPTURE_REPLACE, Command::Change),
         };
-        let mut parts = vec![text(format!("{what} {label}:")).into()];
-        if !capture.keys.is_empty() {
-            parts.push(text(format_sequence(&capture.keys)).into());
-        }
-        parts.push(text(CARET).color(ThemeToken::Accent).into());
+        let title = table::menu_typed(&KEYS, command).map_or(TITLE, |(_, title)| title);
+        let foreground = TextColor::Token(ThemeToken::Foreground);
+        let keys = match capture.keys.is_empty() {
+            true => Paragraph::plain(CAPTURE_WAITING, TextColor::Token(ThemeToken::Muted)),
+            false => Paragraph::plain(
+                format_sequence(&capture.keys),
+                TextColor::Token(ThemeToken::Accent),
+            ),
+        };
+        let mut body = vec![
+            Paragraph::plain(format!("{asked} {label}"), foreground),
+            keys,
+        ];
         let conflicts = self.capture_conflicts();
         if !conflicts.is_empty() {
             let taken = format!("{CAPTURE_TAKEN} {}", conflicts.join(", "));
-            parts.push(text(taken).color(ThemeToken::Warning).into());
+            body.push(Paragraph::plain(
+                taken,
+                TextColor::Token(ThemeToken::Warning),
+            ));
         }
-        parts.push(column(Vec::new()).grow(1.0));
-        parts.push(text(CAPTURE_HELP).muted().into());
+        body.push(Paragraph::plain(
+            CAPTURE_HELP,
+            TextColor::Token(ThemeToken::Muted),
+        ));
         Some(
-            row(parts)
-                .padding(1.0, 0.25)
-                .corners(misty::view::Corners::Control)
-                .border(ThemeToken::Accent),
+            dialog(title, body)
+                .button(CAPTURE_CANCEL, |keys: &mut Self| keys.capture = None)
+                .primary(CAPTURE_SAVE, |keys: &mut Self| keys.finish_capture())
+                .on_close(|keys: &mut Self| keys.capture = None),
         )
     }
 
@@ -1152,8 +1176,7 @@ impl HostedView for Keys {
     /// details at the foot, where a keyboard user, who sees no tooltip,
     /// reads them.
     fn view(&self) -> Element<'_, Self> {
-        let mut table: Vec<Element<'_, Self>> = self.capture_view().into_iter().collect();
-        table.push(self.heading_view());
+        let mut table = vec![self.heading_view()];
         table.push(divider());
         if self.shown.is_empty() && !self.commands.is_empty() {
             table.push(text(EMPTY_FILTERED).muted().into());
@@ -1167,10 +1190,17 @@ impl HostedView for Keys {
                 .map(|(at, shown)| self.row_view(at, shown)),
         );
         let table = column(table).gap(Space::Cells(0.25));
-        let shown = untitled_page().header(self.header_view()).scrolling(table);
-        match self.shown.get(self.selected) {
+        let shown = untitled_page()
+            .header(self.header_view())
+            .content_padding(Space::Cells(0.0))
+            .scrolling(table);
+        let page: Element<'_, Self> = match self.shown.get(self.selected) {
             Some(row) => shown.footer(text(self.details(row.index)).muted()).into(),
             None => shown.into(),
+        };
+        match self.capture_dialog() {
+            Some(asked) => page.overlay(asked),
+            None => page,
         }
     }
 }
@@ -1222,6 +1252,19 @@ impl Page for KeysEditor {
     /// The pointer, and while the filter field types, the keys it takes;
     /// every other key goes on to the page's keymap ([`Page::on_key`]).
     fn view_input(&mut self, input: &Input, cx: &mut EventCx<'_>) -> Option<EditorOutcome> {
+        // Keys captured or recorded are the page's, every one, ahead of the
+        // window's own (`C-,`), so any key can be bound or looked up.
+        if let Input::Key(key) = input
+            && let Some(key) = winter_key(*key)
+        {
+            let keys = self.view.state_mut();
+            if keys.capture.is_some() {
+                return Some(keys.capture_key(&key));
+            }
+            if keys.recording.is_some() && keys.focus == Focus::Filter {
+                return Some(keys.filter_key(&key));
+            }
+        }
         let keys = self.view.state();
         let to_view = match input {
             Input::Key(key) | Input::KeyReleased(key) => keys.field_takes(*key),
@@ -1239,6 +1282,13 @@ impl Page for KeysEditor {
         let used = self.view.view_input(input, cx);
         self.sync_field();
         let asked = self.view.state_mut().outcome.take();
+        // A right press selects the row under it, and is left to the window
+        // to open the context menu of what it selected.
+        if let Input::PointerButton(button) = input
+            && button.button == misty::PointerButton::Right
+        {
+            return None;
+        }
         asked.or(used.then_some(EditorOutcome::Consumed))
     }
 
@@ -1784,7 +1834,7 @@ mod tests {
     }
 
     #[test]
-    fn test_the_capture_line_warns_of_a_chord_another_command_has() {
+    fn test_the_capture_dialog_warns_of_a_chord_another_command_has() {
         let mut editor = rebinding();
         editor.on_key(&press(KeyCode::Char('c')));
         editor.on_key(&Key {
@@ -1792,7 +1842,60 @@ mod tests {
             ..press(KeyCode::Char(','))
         });
         assert_eq!(editor.capture_conflicts(), ["Settings: Open"]);
-        assert!(shown_text(&mut editor).contains("also bound to Settings: Open"));
+        assert!(shown_text(&mut editor).contains("Also bound to Settings: Open"));
+    }
+
+    #[test]
+    fn test_a_capture_takes_a_window_chord_before_the_window_does() {
+        let mut editor = rebinding();
+        let mut window = TestWindow::new(1400, 900);
+        as_page(&mut editor, |page| {
+            drawn(page, &window);
+            page.on_key(&press(KeyCode::Char('c')));
+            let chord = misty::Key::new(misty::KeyCode::Char(','), misty::Mods::CTRL);
+            let taken = page.view_input(&Input::Key(chord), &mut window.cx());
+            assert_eq!(
+                taken,
+                Some(EditorOutcome::Consumed),
+                "the capture's, not the window's"
+            );
+            let capture = page
+                .view
+                .state()
+                .capture
+                .as_ref()
+                .map(|capture| capture.keys.clone());
+            assert_eq!(
+                capture.map(|keys| format_sequence(&keys)).as_deref(),
+                Some("C-,")
+            );
+        });
+    }
+
+    #[test]
+    fn test_only_a_command_asking_for_keys_opens_the_capture_dialog() {
+        let mut editor = rebinding();
+        for c in ['q', 'w', 'e', 'z'] {
+            editor.on_key(&press(KeyCode::Char(c)));
+        }
+        let shown = shown_text(&mut editor);
+        assert!(
+            editor.capture.is_none(),
+            "a key no command has asks nothing"
+        );
+        assert!(!shown.contains(CAPTURE_HELP), "{shown}");
+        editor.on_key(&press(KeyCode::Char('c')));
+        let shown = shown_text(&mut editor);
+        assert!(
+            shown.contains("Change the Keybinding"),
+            "the dialog's title: {shown}"
+        );
+        assert!(shown.contains(CAPTURE_WAITING), "{shown}");
+        editor.on_key(&press(KeyCode::Escape));
+        assert!(
+            !shown_text(&mut editor).contains(CAPTURE_HELP),
+            "Esc closes it"
+        );
     }
 
     #[test]
@@ -1870,6 +1973,45 @@ mod tests {
             editor.details(at("Close Tab")),
             format!("Runs {WINDOW_SCOPE}, {DETAIL_DEFAULT}")
         );
+    }
+
+    #[test]
+    fn test_a_right_press_selects_its_row_and_leaves_the_menu_to_the_window() {
+        let mut editor = rebinding();
+        editor.selected = 1;
+        let mut window = TestWindow::new(1400, 900);
+        as_page(&mut editor, |page| {
+            let frame = drawn(page, &window);
+            let tree = misty::testing::access_tree(&frame, "page");
+            let table = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == misty::accesskit::Role::ScrollView)
+                .and_then(|(_, node)| node.bounds())
+                .expect("the table scrolls");
+            // The first row, under the column headings.
+            let cell = frame.cell_metrics().height;
+            let point = misty::Point::new(table.x0 as f32 + 40.0, table.y0 as f32 + 2.5 * cell);
+            let press = Input::PointerButton(misty::ButtonInput::press(
+                misty::PointerButton::Right,
+                point,
+            ));
+            assert_eq!(
+                page.view_input(&press, &mut window.cx()),
+                None,
+                "the window's"
+            );
+            let selected = page
+                .view
+                .state()
+                .selected_command()
+                .map(|row| row.action.clone());
+            assert_eq!(
+                selected.as_deref(),
+                Some("new_terminal"),
+                "the row under it"
+            );
+        });
     }
 
     #[test]
