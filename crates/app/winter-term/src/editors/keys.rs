@@ -1163,7 +1163,11 @@ impl Keys {
         ])
         .on_pointer_press(move |keys: &mut Self, press: Press| {
             keys.click(at, (press.clicks >= 2).then_some(Command::Run));
-        });
+        })
+        // Screen readers hear each row by its command, and a click from
+        // one selects it, as the pointer's does.
+        .on_press(move |keys: &mut Self, _| keys.click(at, None))
+        .access_name(&command.label);
         // The footer says the selected row's details.
         match selected {
             true => line
@@ -2068,6 +2072,22 @@ mod tests {
             !shown.lines().any(|line| line == "-"),
             "no dash for no key: {shown}"
         );
+    }
+
+    #[test]
+    fn test_screen_readers_hear_each_row_by_its_command() {
+        let mut editor = rebinding();
+        let window = TestWindow::new(1400, 900);
+        let frame = as_page(&mut editor, |page| drawn(page, &window));
+        let tree = misty::testing::access_tree(&frame, "page");
+        for label in ["New Tab", "Settings: Open"] {
+            assert!(
+                tree.nodes
+                    .iter()
+                    .any(|(_, node)| node.label() == Some(label)),
+                "{label} is read"
+            );
+        }
     }
 
     #[test]
