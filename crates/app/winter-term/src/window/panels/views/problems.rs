@@ -379,7 +379,7 @@ fn scope_view<'a>(
         true => chip
             .background(ThemeToken::SelectedRow)
             .border(ThemeToken::Accent),
-        false => chip.hover_background(ThemeToken::Hover),
+        false => chip.role(misty::Role::Quiet),
     }
 }
 

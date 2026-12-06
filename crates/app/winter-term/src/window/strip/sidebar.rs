@@ -21,7 +21,7 @@ const ACCENT_HEIGHT: f32 = 2.0;
 /// Share of the icon pill width covered by the bottom accent indicator.
 const ACCENT_WIDTH_SHARE: f32 = 0.65;
 
-/// Mix share of `theme.hover` into `theme.surface` for the active pill at rest.
+/// Mix share of `theme.control` into `theme.surface` for the active pill at rest.
 const ACTIVE_PILL_SHARE: f32 = 0.75;
 
 /// Diameter of the unseen-attention indicator dot, in logical pixels.
@@ -178,7 +178,7 @@ impl SidebarBar {
         self.slots = layout_slots(bar, &tabs, scale);
         self.bar = bar;
 
-        let active_fill = theme.surface.mix(theme.hover, ACTIVE_PILL_SHARE);
+        let active_fill = theme.surface.mix(theme.control, ACTIVE_PILL_SHARE);
         let accent_color = match self.focused && self.window_focused {
             true => theme.accent,
             false => theme.accent.mix(theme.surface, INACTIVE_ACCENT_SHARE),
@@ -191,21 +191,18 @@ impl SidebarBar {
             let is_active = self.active == Some(item.tab);
             let is_hovered = self.hovered == Some(item.tab);
 
-            if is_hovered && !is_active {
-                frame.draw_box(slot.pill, &theme.tab_hover_box(frame.scale_factor()));
-            } else if is_active || is_hovered {
-                let fill = match is_hovered {
-                    true => theme.hover,
-                    false => active_fill,
-                };
-                let style = BoxStyle {
-                    border: None,
-                    corner_radius: radius,
-                    fill: Rgba::from(fill),
-                    shadow: None,
-                };
-                frame.draw_box(slot.pill, &style);
+            // A tab of the strip is an item: lit under the pointer, over
+            // the active one's own quiet fill.
+            let state = misty::Interaction {
+                hover: f32::from(u8::from(is_hovered)),
+                ..misty::Interaction::default()
+            };
+            let mut look = theme.look(misty::Role::Item, state, frame.scale_factor());
+            look.corner_radius = radius;
+            if is_active {
+                look.fill = Some(active_fill);
             }
+            frame.draw_look(slot.pill, &look);
 
             let icon_color = match is_active || is_hovered {
                 true => theme.foreground,

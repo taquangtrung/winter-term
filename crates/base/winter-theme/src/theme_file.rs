@@ -88,12 +88,23 @@ pub struct ColorOverrides {
 }
 
 /// A theme file: an optional `base` preset (`dark`/`light`) plus a `colors`
-/// block layered over it, in the same color schema as the settings file.
+/// block layered over it, in the same color schema as the settings file,
+/// and a `states` block of how strongly the pointer lights a control.
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 struct KdlThemeFile {
     base: Option<String>,
     colors: Option<KdlColors>,
+    states: Option<KdlStates>,
+}
+
+/// A theme file's `states` block: the alphas, out of 255, of the hover and
+/// the press layer laid over a control.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+struct KdlStates {
+    hover: Option<u8>,
+    press: Option<u8>,
 }
 
 // ========================================================================
@@ -512,6 +523,10 @@ pub fn parse_theme_file(text: &str) -> Result<Theme, String> {
     };
     if let Some(colors) = kdl.colors {
         ColorOverrides::from_kdl(colors).apply(&mut theme);
+    }
+    if let Some(states) = kdl.states {
+        theme.hover_layer = states.hover.or(theme.hover_layer);
+        theme.press_layer = states.press.or(theme.press_layer);
     }
     Ok(theme)
 }

@@ -70,12 +70,13 @@ pub fn heading<'a, A: 'static>(
 
 /// A table row the cursor is on, marked, or another, lit under the pointer.
 pub fn marked<A: 'static>(line: Element<'_, A>, selected: bool) -> Element<'_, A> {
+    let line = line.role(misty::Role::Item);
     match selected {
         true => line
             .background(ThemeToken::CursorLine)
             .border(ThemeToken::Accent)
             .corners(misty::view::Corners::Control),
-        false => line.hover_background(ThemeToken::CursorLine),
+        false => line,
     }
 }
 

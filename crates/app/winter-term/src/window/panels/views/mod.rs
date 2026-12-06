@@ -908,9 +908,9 @@ fn row_view<S: PanelView>(list: &PanelList, at: usize) -> Element<'_, S> {
     };
     let mut built = body
         .padding_px(ROW_PADDING_PX.0 + INDENT_PX * shown.depth as f32, pad_y)
-        // Outlined rather than filled under the pointer, so the selected
-        // row's fill still shows and the two never read alike.
-        .hover_border(ThemeToken::Border)
+        // Lit under the pointer over its own fill, so a selected row stays
+        // selected under the light.
+        .role(misty::Role::Item)
         .on_pointer_press(move |state: &mut S, press: Press| {
             let at_once = state
                 .list()
@@ -1012,8 +1012,7 @@ fn fold_button<S: PanelView>(open: bool, at: usize, width: f32) -> Element<'stat
         .justify(Justify::Center)
         .width(Extent::Px(width))
         .corners(Corners::Control)
-        .hover_background(ThemeToken::Hover)
-        .hover_border(ThemeToken::Border)
+        .role(misty::Role::Quiet)
         .tooltip(tip)
         .on_pointer_press(move |state: &mut S, _| state.list_mut().click_fold(at))
 }

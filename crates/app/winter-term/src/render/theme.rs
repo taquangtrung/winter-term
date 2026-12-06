@@ -27,10 +27,6 @@ const ANSI_YELLOW: usize = 3;
 /// How much of the foreground muted text keeps, the rest the background's.
 const MUTED_SHARE: f32 = 0.7;
 
-/// Share of the foreground mixed into `menu_hover_bg` for `misty.hover`, so
-/// hover highlights remain visible over a selected row.
-const HOVER_LIFT_SHARE: f32 = 0.08;
-
 /// Minimum WCAG contrast ratio for fuzzy-matched text on a popup surface.
 const MATCH_MIN_CONTRAST: f64 = 4.5;
 
@@ -154,7 +150,12 @@ fn misty_theme(theme: &Theme) -> MistyTheme {
     misty.cursor_line = rgb(theme.cursor_line_bg);
     misty.danger = rgb(theme.ansi[ANSI_RED]);
     misty.data = rgb(theme.ansi[ANSI_GREEN]);
-    misty.hover = mix(theme.foreground, theme.menu_hover_bg, HOVER_LIFT_SHARE);
+    if let Some(hover) = theme.hover_layer {
+        misty.states.hover = hover;
+    }
+    if let Some(press) = theme.press_layer {
+        misty.states.press = press;
+    }
     let match_base = match is_light(theme) {
         true => theme.active_indicator,
         false => full_strength(theme.active_indicator),
@@ -225,9 +226,17 @@ mod tests {
         assert_eq!(misty.background, rgb(dark.background));
         assert_eq!(misty.foreground, rgb(dark.foreground));
         assert_eq!(misty.selected_row, rgb(dark.menu_hover_bg));
-        assert_ne!(
-            misty.hover, misty.selected_row,
-            "hover visible over selected row"
+        let lit = misty::Interaction {
+            hover: 1.0,
+            selected: true,
+            ..misty::Interaction::default()
+        };
+        let row = misty
+            .look(misty::Role::Item, lit, 1.0)
+            .over(misty.background);
+        assert!(
+            row.contrast(misty.selected_row) >= 1.1,
+            "hover visible over a selected row"
         );
         assert_ne!(misty.selected_row, misty.selection, "rows apart from text");
         let light = misty_theme(&Theme::light());

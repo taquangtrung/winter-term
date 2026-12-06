@@ -199,6 +199,13 @@ pub struct Theme {
     /// The heading over a section of a picker's rows (Quick Open's Tabs and
     /// Files), or `None` for purple: see [`Self::section_heading`].
     pub section_heading: Option<Rgb>,
+    /// How strongly the pointer lights a control, as the foreground's alpha
+    /// out of 255 laid over it, or `None` for the toolkit's own for the
+    /// background's brightness: a theme file's `states { hover … }`.
+    pub hover_layer: Option<u8>,
+    /// How strongly a press lights a control, as [`Self::hover_layer`]
+    /// says: a theme file's `states { press … }`.
+    pub press_layer: Option<u8>,
     /// Color of the scrollbar thumb (the active pane's; inactive panes dim it).
     pub scrollbar: Rgb,
     /// Color of the scrollbar thumb when hovered or dragged. Falls back to
@@ -504,6 +511,8 @@ impl Theme {
             processes: None,
             subtasks: None,
             section_heading: None,
+            hover_layer: None,
+            press_layer: None,
             scrollbar: none,
             scrollbar_hover: None,
             search_current_bg: none,

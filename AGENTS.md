@@ -74,8 +74,8 @@ A state (asking, waiting, working, running, stopped, done, failed) shows as a sy
 
 Every clickable part lights under the pointer, so the user can see what a click will hit. Only a link gets the hand cursor.
 
-- **Lit by default.** misty gives anything with a press handler (`on_press`, `on_pointer_press`) the theme's hover light. Do not add a hover of your own unless the part needs a different one.
-- **Outline where a fill would hide the selection.** List and tree rows take `Element::hover_border`, so the selected row's fill still shows under the pointer.
+- **One look for every state.** Hover and press are a translucent layer of the foreground over whatever is under the part, so they read on any fill, a selected row's included. misty gives anything with a press handler (`on_press`, `on_pointer_press`) the quiet role's light; give a row, a card, or a tab `Element::role(Role::Item)`. Draw a part of your own through `theme.look(role, interaction)` and `Frame::draw_look`, never a hover color or a mix of your own.
+- **A part inside a part lights a step stronger.** Only the innermost part under the pointer is lit; the row around it holds the hover, and stays lit as an item does. Give an inner part its own `Interaction` rather than reusing its container's.
 - **Opt out only for a field.** `Element::unlit()` is for a part that answers the pointer another way, as a text field does with its caret.
 - **Test it.** Each page's test asserts `misty::testing::unlit_controls` (through `view_tests::unlit` or `control_faults_in`) is empty, next to `unnamed_controls`.
 

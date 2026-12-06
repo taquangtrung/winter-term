@@ -120,7 +120,7 @@ pub(super) fn card_shell<'a, S: PanelView>(
         false => card
             .background(ThemeToken::Surface)
             .border(ThemeToken::Border)
-            .hover_border(ThemeToken::Accent),
+            .role(misty::Role::Item),
     };
     match tooltip {
         Some(tip) => card.tooltip(tip),
@@ -152,8 +152,7 @@ pub(super) fn action_button<'a, S: PanelView>(
             .width(Extent::Auto)
             .padding_px(ACTION_PAD_PX.0, ACTION_PAD_PX.1)
             .corners(Corners::Control)
-            .hover_background(ThemeToken::Hover)
-            .hover_border(ThemeToken::Border)
+            .role(misty::Role::Quiet)
             .tooltip(tooltip)
             .on_pointer_press(on_press),
     )

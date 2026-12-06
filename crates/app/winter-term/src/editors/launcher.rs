@@ -233,7 +233,7 @@ impl Choices {
             false => card
                 .background(ThemeToken::Surface)
                 .border(ThemeToken::Border)
-                .hover_border(ThemeToken::Accent),
+                .role(misty::Role::Item),
         }
     }
 }

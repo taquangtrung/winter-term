@@ -209,7 +209,7 @@ fn draw_toolbar(
         let pill = Rect::new(x + at, metrics.pill_top, slot_w, metrics.pill_h);
         if is_hovered {
             frame.clipped(clip, |frame| {
-                fill(frame, pill, Rgba::from(theme.hover), metrics.pill_radius);
+                frame.draw_look(pill, &pill_look(theme, metrics.pill_radius, frame));
             });
         }
         if let Some(name) = icon_name {
@@ -289,7 +289,7 @@ fn draw_toolbar(
                 metrics.pill_h,
             );
             if is_hovered {
-                fill(frame, pill, Rgba::from(theme.hover), metrics.pill_radius);
+                frame.draw_look(pill, &pill_look(theme, metrics.pill_radius, frame));
             }
             column_buttons.push((pill.x, pill.x + pill.width, button));
         }
@@ -521,6 +521,19 @@ fn color(tone: ToolbarTone) -> TextColor {
 }
 
 /// `rect` filled with `color` and rounded by `corner_radius`.
+/// The look of a toolbar's pill under the pointer: a quiet part, lit, in
+/// the pill's round corners.
+fn pill_look(theme: &Theme, corner_radius: f32, frame: &Frame) -> misty::Look {
+    let lit = misty::Interaction {
+        hover: 1.0,
+        ..misty::Interaction::default()
+    };
+    misty::Look {
+        corner_radius,
+        ..theme.look(misty::Role::Quiet, lit, frame.scale_factor())
+    }
+}
+
 fn fill(frame: &mut Frame, rect: Rect, color: Rgba, corner_radius: f32) {
     let style = BoxStyle {
         border: None,

@@ -1128,7 +1128,7 @@ impl Keys {
                 .border(ThemeToken::Accent)
                 .corners(misty::view::Corners::Control),
             false => line
-                .hover_background(ThemeToken::CursorLine)
+                .role(misty::Role::Item)
                 .tooltip(self.details(shown.index)),
         }
     }
