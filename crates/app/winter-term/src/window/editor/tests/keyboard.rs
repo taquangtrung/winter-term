@@ -55,15 +55,31 @@ fn test_f1_h_lists_the_focused_editor_s_own_keys() {
     let mut app = App::new();
     let tab = app.show_page(EditorKind::Sys, Box::new(SysEditor::new()));
     app.open_tab_keys(tab);
-    app.settle_picker();
-    let view = app.parts.picker().expect("the list opens").view();
+    assert!(app.parts.picker().is_none(), "a list to read, not a picker");
+    let view = app.key_hint_popup(tab).expect("the dialog shows the keys");
     assert_eq!(view.title, "Keys: Resource Monitor");
     let refresh = view
-        .rows
+        .items
         .iter()
-        .find(|row| row.row.label == "Refresh Now")
+        .find(|(_, label)| label == "Refresh Now")
         .expect("the editor's own key is listed");
-    assert_eq!(refresh.row.hint, "r / C-r / M-S-r");
+    assert_eq!(refresh.0, "r / C-r / M-S-r");
+}
+
+#[test]
+fn test_the_tab_s_key_list_turns_pages_and_q_puts_it_away() {
+    let mut app = App::new();
+    let tab = app.show_page(EditorKind::Sys, Box::new(SysEditor::new()));
+    app.open_tab_keys(tab);
+    app.parts.drawn_key_hint = app.key_hint_popup(tab);
+    app.route_key(true, Key::plain(KeyCode::Char('j')));
+    assert!(
+        app.parts.key_help.is_some(),
+        "another key is the list's own"
+    );
+    app.route_key(true, Key::plain(KeyCode::Char('q')));
+    assert!(app.parts.key_help.is_none());
+    assert!(app.key_hint_popup(tab).is_none(), "put away");
 }
 
 #[test]

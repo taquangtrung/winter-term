@@ -279,9 +279,10 @@ impl App {
 
         // Each layer takes the key or passes it on, in this order: the first
         // to take it is the only one that sees it.
-        let layers: [KeyLayer; 14] = [
+        let layers: [KeyLayer; 15] = [
             Self::route_paste_key,
             Self::route_rename_key,
+            Self::route_key_hint_key,
             Self::route_pending_sequence_key,
             Self::route_modal_key,
             Self::route_dismissing_escape,
@@ -374,6 +375,37 @@ impl App {
         KeyRoute::Handled
     }
 
+    /// While the key-hint dialog shows, Page Down and Page Up turn its
+    /// pages, leaving the prefix it explains waiting. While it shows a
+    /// tab's keys, which are only read, `]` and `[` turn them too, `q` and
+    /// `Esc` put it away, and every other key is its own.
+    fn route_key_hint_key(&mut self, press: &KeyPress) -> KeyRoute {
+        let help = self.parts.key_help.is_some();
+        if !help && self.parts.drawn_key_hint.is_none() {
+            return KeyRoute::Pass;
+        }
+        match press.key.chord() {
+            (Mods::NONE, KeyCode::PageDown) => {
+                self.turn_key_hint_page(true);
+                return KeyRoute::Handled;
+            }
+            (Mods::NONE, KeyCode::PageUp) => {
+                self.turn_key_hint_page(false);
+                return KeyRoute::Handled;
+            }
+            _ if !help => return KeyRoute::Pass,
+            (Mods::NONE, KeyCode::Char(']')) => {
+                self.turn_key_hint_page(true);
+            }
+            (Mods::NONE, KeyCode::Char('[')) => {
+                self.turn_key_hint_page(false);
+            }
+            (Mods::NONE, KeyCode::Char('q') | KeyCode::Escape) => self.close_key_help(),
+            _ => {}
+        }
+        KeyRoute::Handled
+    }
+
     /// A sequence part-way typed takes the next key ahead of everything, the
     /// global chords included: continuing it is the key's only reading. A
     /// dialog that came up meanwhile ends it, and the key is the dialog's.
@@ -418,7 +450,10 @@ impl App {
                 _ => {}
             },
             Some(
-                Overlay::DatePicker(_) | Overlay::Gallery(_) | Overlay::Picker(_) | Overlay::Rename(_),
+                Overlay::DatePicker(_)
+                | Overlay::Gallery(_)
+                | Overlay::Picker(_)
+                | Overlay::Rename(_),
             )
             | None => {
                 return false;

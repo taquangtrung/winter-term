@@ -1563,7 +1563,10 @@ impl App {
     /// hint, a menu at once (the menus are how the editors are learned) and
     /// a prefix's keys once it has waited that delay too, else a terminal
     /// prefix that has stalled.
-    fn key_hint_popup(&self, focused: TabId) -> Option<KeyHintView> {
+    pub(in crate::window) fn key_hint_popup(&self, focused: TabId) -> Option<KeyHintView> {
+        if let Some(help) = &self.parts.key_help {
+            return Some(help.clone());
+        }
         if self.action_menu_popup(focused).is_some() {
             return None;
         }

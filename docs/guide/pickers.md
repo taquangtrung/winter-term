@@ -60,4 +60,3 @@ A **project** is the nearest folder at or above the tab's directory that holds a
 
 **Todo** (`Project: Find Todo`) lists the TODO comments across the project; see [Todo](todo.md) for the page that lists them.
 
-**Keys of this tab** (`Help: Keys of This Tab`) lists the keys of the tab in front.

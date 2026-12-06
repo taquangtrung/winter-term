@@ -1,12 +1,11 @@
 //! The keys of the focused tab (`F1 h`): an editor's own, else the
-//! window's.
+//! window's, shown in the key-hint dialog a page at a time.
 
-use misty::picker::{Resume, Row, RowKey};
 use winter_model::layout::TabId;
 
+use crate::render::KeyHintView;
 use crate::window::App;
 use crate::window::commands::BUILTIN;
-use crate::window::picker::sources::{Entry, Listing};
 
 // ========================================================================
 // Constants
@@ -23,37 +22,34 @@ const WINDOW_KEYS: &str = "Window";
 // ========================================================================
 
 impl App {
-    /// List the keys of the focused tab: an editor's own, read from the tables
-    /// it dispatches by, else every window command bound to a key.
+    /// Show the keys of the focused tab: an editor's own, read from the
+    /// tables it dispatches by, else every window command bound to a key.
     pub(in crate::window) fn open_tab_keys(&mut self, focused: TabId) {
-        let (title, rows): (String, Vec<Row>) = match self.open_tabs.page(&focused) {
+        let (title, items): (String, Vec<(String, String)>) = match self.open_tabs.page(&focused) {
             Some(slot) => {
-                let rows = slot
+                let items = slot
                     .page
                     .keys()
                     .into_iter()
-                    .map(|help| Row::new(RowKey(0), help.label).with_hint(help.keys))
+                    .map(|help| (help.keys, help.label))
                     .collect();
-                (format!("{KEYS_TITLE}: {}", slot.page.title()), rows)
+                (format!("{KEYS_TITLE}: {}", slot.page.title()), items)
             }
             None => {
-                let rows = BUILTIN
+                let items = BUILTIN
                     .iter()
-                    .map(|builtin| (builtin, self.keymap.chord_hint(builtin.id)))
-                    .filter(|(_, chord)| !chord.is_empty())
-                    .map(|(builtin, chord)| Row::new(RowKey(0), builtin.title).with_hint(chord))
+                    .map(|builtin| (self.keymap.chord_hint(builtin.id), builtin.title))
+                    .filter(|(chord, _)| !chord.is_empty())
+                    .map(|(chord, title)| (chord, title.to_string()))
                     .collect();
-                (format!("{KEYS_TITLE}: {WINDOW_KEYS}"), rows)
+                (format!("{KEYS_TITLE}: {WINDOW_KEYS}"), items)
             }
         };
-        // A key list is read, not chosen from.
-        let mut listing = Listing::new("tab_keys", title)
-            .placeholder("Key or command")
-            .resume(Resume::Never);
-        for row in rows {
-            listing.push(Entry::read_only(row));
-        }
-        self.open_picker(Box::new(listing));
+        self.parts.key_help = Some(KeyHintView {
+            anchor_rect: None,
+            items,
+            title,
+        });
         self.dirty = true;
     }
 }

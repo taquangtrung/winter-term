@@ -57,8 +57,8 @@ const TEST_WINDOW: (u32, u32) = (800, 600);
 
 /// The shares of the window's width and height a picker takes, in the middle
 /// of the window.
-const PICKER_WIDTH_SHARE: f32 = 0.7;
-const PICKER_HEIGHT_SHARE: f32 = 0.6;
+pub(in crate::window) const PICKER_WIDTH_SHARE: f32 = 0.7;
+pub(in crate::window) const PICKER_HEIGHT_SHARE: f32 = 0.6;
 
 // ========================================================================
 // Data Structures

@@ -453,6 +453,9 @@ pub(in crate::window) struct WindowParts {
     /// The key-hint popup as the last frame worked it out, for misty to
     /// draw and take clicks by.
     pub(in crate::window) drawn_key_hint: Option<crate::render::KeyHintView>,
+    /// The focused tab's keys, while `Help: Keys of This Tab` shows them in
+    /// the key-hint dialog.
+    pub(in crate::window) key_help: Option<crate::render::KeyHintView>,
     /// Each pane's popups as the last frame worked them out, for misty to
     /// draw.
     pub(in crate::window) pane_popups: Vec<frame::pane_popups::PanePopups>,
