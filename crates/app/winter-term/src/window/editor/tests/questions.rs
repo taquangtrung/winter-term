@@ -155,7 +155,7 @@ fn test_closing_a_tab_with_a_program_running_asks_first_and_yes_ends_it() {
         "Enter stops it: stopping it is what killing the terminal asks"
     );
     assert_eq!(
-        busy.parts.confirm_prompt().map(|prompt| prompt.then),
+        busy.parts.confirm_prompt().map(|prompt| prompt.then.clone()),
         Some(Asker::Window(PendingClose::Kill(tab)))
     );
 }
@@ -227,7 +227,7 @@ fn test_quitting_with_a_program_running_asks_and_a_yes_goes_through_without_aski
 
     assert!(app.ask_before_quitting());
     assert_eq!(
-        app.parts.confirm_prompt().map(|prompt| prompt.then),
+        app.parts.confirm_prompt().map(|prompt| prompt.then.clone()),
         Some(Asker::Window(PendingClose::Quit))
     );
     assert!(!app.runtime.exit.requested, "nothing has been closed yet");

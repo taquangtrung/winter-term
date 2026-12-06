@@ -14,6 +14,7 @@ use winter_model::editor::PromptReply;
 use winter_model::layout::TabId;
 use winter_model::notify::Notice;
 
+use crate::extensions::manage::Review;
 use crate::window::App;
 use crate::window::WindowParts;
 use crate::window::editor::{ActivePick, ActivePrompt, PendingClose};
@@ -108,7 +109,7 @@ pub(in crate::window) struct ConfirmPrompt {
 }
 
 /// Who asked a confirmation, and so acts on its answer.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(in crate::window) enum Asker {
     /// An editor, which hears the answer in `on_confirm`.
     Editor {
@@ -118,6 +119,9 @@ pub(in crate::window) enum Asker {
         /// The editor's tab.
         tab: TabId,
     },
+    /// The extension installer, which installs the component reviewed on
+    /// a yes and leaves it out on a no.
+    Install(Box<Review>),
     /// The window, which carries out what waits on a yes.
     Window(PendingClose),
 }
@@ -193,8 +197,9 @@ impl Overlay {
     /// Whether this belongs to tab `tab`, so it goes when the tab does.
     fn belongs_to(&self, tab: TabId) -> bool {
         match self {
-            Self::Confirm(prompt) => match prompt.then {
-                Asker::Editor { tab: asker, .. } => asker == tab,
+            Self::Confirm(prompt) => match &prompt.then {
+                Asker::Editor { tab: asker, .. } => *asker == tab,
+                Asker::Install(_) => false,
                 Asker::Window(pending) => pending.subject() == Some(tab),
             },
             Self::Picker(overlay) => overlay.pick.as_ref().is_some_and(|pick| pick.tab == tab),

@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use misty::picker::{Row, RowKey};
+use misty::Confirmation;
 use winter_model::path::expand_home;
 
 use crate::editors::extensions::ExtensionsPage;
@@ -16,7 +16,7 @@ use crate::extensions::manage::{self, Places, Review};
 use super::App;
 use super::editor::EditorKind;
 use super::picker::WindowOutcome;
-use super::picker::sources::{BrowserSource, Chooser, Choosing, Entry, Listing};
+use super::picker::sources::{BrowserSource, Chooser, Choosing};
 use crate::window::notice::WindowNotice;
 
 // ========================================================================
@@ -28,6 +28,12 @@ const INSTALL_FROM: &str = "~";
 
 /// What the installer's browser is headed by.
 const INSTALL_TITLE: &str = "Install an extension: choose its component";
+
+/// What the install question says before what the component asks, what it
+/// says when it asks nothing, and what its yes button says.
+const ASKS_HEADING: &str = "Installing it grants:";
+const NOTHING_ASKED: &str = "nothing beyond its own directory";
+const INSTALL_YES: &str = "Install";
 
 // ========================================================================
 // Data Structures
@@ -86,29 +92,8 @@ impl App {
         if review.new.is_empty() && review.previous.is_some() {
             return self.install_reviewed(review, places);
         }
-        let heading = review.package.heading();
-        let mut list = Listing::new("extension_review", format!("Install {heading}?"));
-        if let Some(description) = &review.package.description {
-            list.push(Entry::read_only(Row::new(RowKey(0), description.clone())));
-        }
-        let asks = match review.new.lines() {
-            lines if lines.is_empty() => vec!["nothing beyond its own directory".to_string()],
-            lines => lines,
-        };
-        for line in asks {
-            list.push(Entry::read_only(
-                Row::new(RowKey(0), line).with_hint("asked"),
-            ));
-        }
-        let id = review.package.id.clone();
-        let allow = Row::new(RowKey(0), "Allow: install it, granting these");
-        list.push(Entry::new(
-            allow,
-            request(ExtensionRequest::Install(Box::new(review))),
-        ));
-        let refuse = Row::new(RowKey(0), "Refuse: leave it uninstalled");
-        list.push(Entry::new(refuse, request(ExtensionRequest::Refuse(id))));
-        self.open_picker(Box::new(list));
+        let asked = review_question(&review);
+        self.ask_to_install(asked, review);
         Ok(())
     }
 
@@ -130,6 +115,79 @@ impl App {
 // Functions
 // ========================================================================
 
+/// The question asking to install `review`'s component: what it is, then
+/// what it asks that was not granted before, its yes installing it.
+fn review_question(review: &Review) -> Confirmation {
+    let heading = review.package.heading();
+    let asks = match review.new.lines() {
+        lines if lines.is_empty() => vec![NOTHING_ASKED.to_string()],
+        lines => lines,
+    };
+    let mut paragraphs: Vec<String> = review.package.description.iter().cloned().collect();
+    paragraphs.push(format!("{ASKS_HEADING}\n{}", asks.join("\n")));
+    Confirmation::new(
+        format!("Install {heading}?"),
+        paragraphs.join("\n\n"),
+        INSTALL_YES,
+    )
+}
+
 fn request(asked: ExtensionRequest) -> WindowOutcome {
     WindowOutcome::Extension(asked)
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::extensions::manage::module_with;
+    use crate::window::input::overlay::Asker;
+
+    /// A component `notes`, asking to read `~/Notes`, written to fresh
+    /// places named `name`, and those places.
+    fn component(name: &str) -> (PathBuf, Places) {
+        let root =
+            std::env::temp_dir().join(format!("winter-install-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("scratch");
+        let file = root.join("notes.wasm");
+        let package = "package id=\"notes\" description=\"Keeps notes\" \
+                       { permissions { read \"~/Notes\" } }";
+        std::fs::write(&file, module_with(package)).expect("built");
+        let places = Places {
+            approvals: root.join("approvals.kdl"),
+            extensions: root.join("extensions"),
+        };
+        (file, places)
+    }
+
+    #[test]
+    fn test_the_install_question_says_what_it_is_and_what_it_grants() {
+        let (file, places) = component("question");
+        let review = manage::review(&file, &places).expect("reads");
+        let asked = review_question(&review);
+        assert_eq!(asked.title(), "Install notes (notes)?");
+        assert!(
+            asked.message().contains("Keeps notes"),
+            "{}",
+            asked.message()
+        );
+        assert!(asked.message().contains(ASKS_HEADING));
+        assert!(asked.message().contains("~/Notes"), "{}", asked.message());
+        assert_eq!(asked.yes(), INSTALL_YES);
+        assert!(!asked.is_destructive(), "installing loses nothing");
+    }
+
+    #[test]
+    fn test_a_component_asking_something_new_is_asked_in_a_dialog_not_a_picker() {
+        let (file, places) = component("dialog");
+        let mut app = App::new();
+        app.review_component(&file, &places).expect("reviewed");
+        assert!(app.parts.picker().is_none(), "no list to pick from");
+        let then = app.parts.confirm_prompt().map(|prompt| prompt.then.clone());
+        assert!(matches!(then, Some(Asker::Install(_))), "{then:?}");
+    }
 }

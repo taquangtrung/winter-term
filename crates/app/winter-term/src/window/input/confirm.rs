@@ -9,9 +9,11 @@ use winter_model::button::ButtonGroup;
 use winter_model::input::Key;
 use winter_model::layout::TabId;
 
+use crate::extensions::manage::Review;
 use crate::render::InputView;
 use crate::window::App;
 use crate::window::editor::PendingClose;
+use crate::window::extension_installs::ExtensionRequest;
 use crate::window::input::overlay::{Asker, ConfirmPrompt, Overlay};
 
 // ========================================================================
@@ -44,6 +46,12 @@ impl App {
     pub(in crate::window) fn confirm_for_editor(&mut self, tab: TabId, asked: Confirmation) {
         let card = self.take_action_menu_card(tab);
         self.confirm(asked, Asker::Editor { card, tab });
+    }
+
+    /// Ask `asked` for the extension installer, installing `review` on a
+    /// yes and leaving it out on a no.
+    pub(in crate::window) fn ask_to_install(&mut self, asked: Confirmation, review: Review) {
+        self.confirm(asked, Asker::Install(Box::new(review)));
     }
 
     /// Route one key into the confirmation up: `Tab` moves between its
@@ -79,6 +87,13 @@ impl App {
                     self.act_on_editor_outcome(tab, outcome);
                 }
             }
+            Asker::Install(review) => {
+                let asked = match yes {
+                    true => ExtensionRequest::Install(review),
+                    false => ExtensionRequest::Refuse(review.package.id.clone()),
+                };
+                self.carry_out_extension(asked);
+            }
             Asker::Window(pending) => self.answer_close_prompt(pending, yes),
         }
     }
@@ -86,9 +101,9 @@ impl App {
     /// The dialog for the confirmation up, if one is.
     pub(in crate::window) fn confirm_view(&self) -> Option<InputView> {
         let prompt = self.parts.confirm_prompt()?;
-        let card = match prompt.then {
-            Asker::Editor { card, .. } => card,
-            Asker::Window(_) => None,
+        let card = match &prompt.then {
+            Asker::Editor { card, .. } => *card,
+            Asker::Install(_) | Asker::Window(_) => None,
         };
         Some(InputView {
             buttons: prompt.buttons.to_view(),
