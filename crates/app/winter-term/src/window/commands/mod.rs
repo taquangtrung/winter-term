@@ -336,10 +336,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         |app, _| app.clear_clip_ring(),
     ),
     editor("diff_buffer_file", "Diff: Compare Buffer with File"),
-    editor(
-        "diff_buffer_revision",
-        "Diff: Compare Buffer with Revision",
-    ),
+    editor("diff_buffer_revision", "Diff: Compare Buffer with Revision"),
     editor("diff_buffer_files", "Diff: Compare Buffer with Two Files"),
     editor("merge_file", "Merge: Merge Another File into This One"),
     editor(
@@ -590,11 +587,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("picker_resume", "Picker: Resume Last Session", |app, _| {
         app.resume_picker()
     }),
-    window(
-        "locate_files",
-        "File: Locate Across the Drive",
-        |app, _| app.open_locate(),
-    ),
+    window("locate_files", "File: Locate Across the Drive", |app, _| {
+        app.open_locate()
+    }),
     window("project_todos", "Project: Find Todo", |app, _| {
         app.open_todo_list()
     }),
@@ -835,9 +830,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Terminal: Broadcast Input to Every Pane (Toggle)",
         |app, _| app.toggle_broadcast(),
     ),
-    window("go_to_pane", "Pane: Go to", |app, _| {
-        app.open_pane_picker()
-    }),
+    window("go_to_pane", "Pane: Go to", |app, _| app.open_pane_picker()),
     action("scroll_page_up", "Scroll: Page Up"),
     action("scroll_page_down", "Scroll: Page Down"),
     action("scroll_line_up", "Scroll: Line Up"),
