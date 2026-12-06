@@ -516,9 +516,9 @@ mod tests {
         // session that reused its name, and that exit killed it.
         let (sink, _rx) = channel_sink();
         let mut mgr = SessionManager::new(sink);
-        let old = mgr.create("a", 80, 24).unwrap();
+        let old = quiet(&mut mgr, "a", 80, 24).unwrap();
         assert_eq!(mgr.kill("a"), Some(old.clone()));
-        let new = mgr.create("a", 80, 24).unwrap();
+        let new = quiet(&mut mgr, "a", 80, 24).unwrap();
         assert_ne!(old, new);
         assert!(!mgr.is_current(&old));
         assert!(mgr.is_current(&new));
@@ -534,6 +534,18 @@ mod tests {
         assert!(!mgr.has("a"));
     }
 
+    /// A session named `name` running `cat`, which waits on its input and
+    /// exits as the session ends: the default shell would read the user's
+    /// rc files, slow under load and never a test's to read.
+    fn quiet(
+        mgr: &mut SessionManager,
+        name: &str,
+        cols: u16,
+        rows: u16,
+    ) -> anyhow::Result<SessionId> {
+        mgr.create_with(name, cols, rows, CommandBuilder::new("cat"), None, None)
+    }
+
     fn grid(cols: u16, rows: u16) -> Geometry {
         Geometry {
             cell_px: None,
@@ -546,7 +558,7 @@ mod tests {
     fn test_create_and_list_sessions() {
         let (sink, _rx) = channel_sink();
         let mut mgr = SessionManager::new(sink);
-        mgr.create("test", 80, 24).unwrap();
+        quiet(&mut mgr, "test", 80, 24).unwrap();
         assert!(mgr.has("test"));
         assert_eq!(mgr.session_names(), vec!["test"]);
     }
@@ -555,8 +567,8 @@ mod tests {
     fn test_create_duplicate_is_ok() {
         let (sink, _rx) = channel_sink();
         let mut mgr = SessionManager::new(sink);
-        mgr.create("dup", 80, 24).unwrap();
-        mgr.create("dup", 80, 24).unwrap();
+        quiet(&mut mgr, "dup", 80, 24).unwrap();
+        quiet(&mut mgr, "dup", 80, 24).unwrap();
         assert_eq!(mgr.session_names().len(), 1);
     }
 
@@ -564,7 +576,7 @@ mod tests {
     fn test_kill_removes_session() {
         let (sink, _rx) = channel_sink();
         let mut mgr = SessionManager::new(sink);
-        mgr.create("temp", 80, 24).unwrap();
+        quiet(&mut mgr, "temp", 80, 24).unwrap();
         mgr.kill("temp");
         assert!(!mgr.has("temp"));
     }
@@ -670,7 +682,7 @@ mod tests {
     fn test_record_output_accumulates_session_history() {
         let (sink, _rx) = channel_sink();
         let mut mgr = SessionManager::new(sink);
-        let id = mgr.create("hist", 80, 24).unwrap();
+        let id = quiet(&mut mgr, "hist", 80, 24).unwrap();
         mgr.record_output(&id, b"echo one\n");
         mgr.record_output(&id, b"echo two\n");
         assert_eq!(
@@ -742,7 +754,7 @@ mod tests {
     fn test_geometry_tracks_create_and_resize() {
         let (sink, _rx) = channel_sink();
         let mut mgr = SessionManager::new(sink);
-        mgr.create("geo", 100, 40).unwrap();
+        quiet(&mut mgr, "geo", 100, 40).unwrap();
         assert_eq!(mgr.geometry("geo"), Some((100, 40)));
         mgr.resize("geo", grid(120, 50)).unwrap();
         assert_eq!(mgr.geometry("geo"), Some((120, 50)));
@@ -756,8 +768,8 @@ mod tests {
         // the PTY actually was.
         let (sink, _rx) = channel_sink();
         let mut mgr = SessionManager::new(sink);
-        mgr.create("beta", 80, 24).unwrap();
-        mgr.create("alpha", 132, 43).unwrap();
+        quiet(&mut mgr, "beta", 80, 24).unwrap();
+        quiet(&mut mgr, "alpha", 132, 43).unwrap();
         let info = mgr.session_info();
         assert_eq!(info.len(), 2);
         assert_eq!(
