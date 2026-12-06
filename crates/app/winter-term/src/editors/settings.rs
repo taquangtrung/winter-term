@@ -30,14 +30,16 @@ use misty::{
 };
 
 use winter_model::editor::{
-    EditorOutcome, EditorRequest, EditorStatus, Page, PageView, SettingEdit,
+    EditorOutcome, EditorRequest, EditorStatus, HeaderPart, Page, PageView, SettingEdit,
+    header_view,
 };
-use winter_model::input::Key as WinterKey;
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
+use winter_model::input::{Key as WinterKey, format_sequence};
 use winter_model::modal::EditMode;
 use winter_model::paint::{Frame, Row};
 use winter_model::settings_page::{Control, Scope, SettingsField, SettingsPage, TextKind};
 
+use super::preferences::{self, SETTINGS};
 use crate::window::winter_key;
 
 // ========================================================================
@@ -47,9 +49,20 @@ use crate::window::winter_key;
 /// What the page and its tab are called.
 const TITLE: &str = "Settings";
 
-/// The scope tabs' names.
+/// The scopes' names.
 const USER_SCOPE: &str = "User";
 const WORKSPACE_SCOPE: &str = "Workspace";
+
+/// What the header's count calls the rows.
+const NOUN: &str = "settings";
+
+/// The header's scope choices, as their presses are told back.
+const USER_ACTION: u16 = 0;
+const WORKSPACE_ACTION: u16 = 1;
+
+/// What each scope choice's tooltip says it does.
+const USER_TOOLTIP: &str = "Edit Your Settings";
+const WORKSPACE_TOOLTIP: &str = "Edit the Workspace's Settings";
 
 /// The section rows before any named one go under.
 const FIRST_SECTION: &str = "General";
@@ -181,9 +194,13 @@ struct SettingsState {
     fields: SettingsPage,
     /// The text the rows are kept to.
     filter: String,
+    /// The keys in force that reach the filter, as its hint shows them.
+    find_keys: String,
+    /// What a press in the header asked of the window, until it takes it.
+    outcome: Option<EditorOutcome>,
     /// What the page has asked of the window, not yet taken.
     requests: Vec<EditorRequest>,
-    /// The scope tabs' names: the user's, then the workspace's, if any.
+    /// The scopes' names: the user's, then the workspace's, if any.
     scope_names: Vec<String>,
     /// Misty's sections, built from the rows with the values in force.
     sections: Vec<SettingsSection>,
@@ -203,6 +220,8 @@ impl SettingsEditor {
         let mut state = SettingsState {
             fields: SettingsPage::new(Vec::new()),
             filter: String::new(),
+            find_keys: typed_keys(Act::Find),
+            outcome: None,
             requests: Vec::new(),
             scope_names: Vec::new(),
             sections: Vec::new(),
@@ -342,13 +361,15 @@ impl Page for SettingsEditor {
     }
 
     fn view_input(&mut self, input: &Input, cx: &mut EventCx<'_>) -> Option<EditorOutcome> {
-        self.handle(input, cx).then_some(EditorOutcome::Consumed)
+        let used = self.handle(input, cx);
+        let asked = self.view.state_mut().outcome.take();
+        asked.or(used.then_some(EditorOutcome::Consumed))
     }
 
     fn view_access_action(&mut self, action: AccessAction) -> Option<EditorOutcome> {
-        self.view
-            .access_action(action)
-            .then_some(EditorOutcome::Consumed)
+        let used = self.view.access_action(action);
+        let asked = self.view.state_mut().outcome.take();
+        asked.or(used.then_some(EditorOutcome::Consumed))
     }
 
     fn view_about_to_wait(&mut self, cx: &mut EventCx<'_>) -> Option<Instant> {
@@ -391,6 +412,39 @@ impl SettingsState {
             None => Vec::new(),
         };
         self.fields = fields;
+    }
+
+    /// What a press on the header's part `action` asks: a scope chosen, or
+    /// the other Preferences page in this one's place.
+    fn press_header(&mut self, action: u16) {
+        match action {
+            USER_ACTION => self.choose_scope(Scope::User),
+            WORKSPACE_ACTION => self.choose_scope(Scope::Workspace),
+            _ => self.outcome = preferences::place_outcome(SETTINGS, action),
+        }
+    }
+
+    /// The header's controls: a choice of the scope edits go to, while the
+    /// window has a workspace.
+    fn scope_controls(&self) -> Vec<HeaderPart> {
+        let [user, workspace] = self.scope_names.as_slice() else {
+            return Vec::new();
+        };
+        let user_chosen = self.fields.scope == Scope::User;
+        let choice = |name: &str, chosen: bool, action: u16, tooltip: &str, act: Act| {
+            let tooltip = format!("{tooltip} ({})", typed_keys(act));
+            HeaderPart::choice(name, chosen, (!chosen).then_some(action), tooltip)
+        };
+        vec![
+            choice(user, user_chosen, USER_ACTION, USER_TOOLTIP, Act::UserScope),
+            choice(
+                workspace,
+                !user_chosen,
+                WORKSPACE_ACTION,
+                WORKSPACE_TOOLTIP,
+                Act::WorkspaceScope,
+            ),
+        ]
     }
 
     /// Send edits to `scope`, when the window has a workspace to send them
@@ -464,22 +518,26 @@ impl HostedView for SettingsState {
             .filter(&self.filter, |state: &mut Self, filter| {
                 state.filter = filter
             })
+            .filter_hint(&self.find_keys)
             .on_change(|state: &mut Self, change| state.answer(change));
-        if self.scope_names.is_empty() {
-            return page.into();
-        }
-        let (overridden, scope) = (&self.fields.overridden, self.fields.scope);
-        page.scopes(
-            &self.scope_names,
-            scope_index(scope),
-            |state: &mut Self, at| {
-                state.choose_scope(match at {
-                    0 => Scope::User,
-                    _ => Scope::Workspace,
-                });
-            },
-            move |id| Self::scope_of(overridden, scope, id),
-        )
+        let page = match self.scope_names.is_empty() {
+            true => page,
+            false => {
+                let (overridden, scope) = (&self.fields.overridden, self.fields.scope);
+                page.scope_of(move |id| Self::scope_of(overridden, scope, id))
+            }
+        };
+        let (found, total) = page.count();
+        let header = preferences::header(
+            SETTINGS,
+            preferences::count(found, total, NOUN),
+            self.scope_controls(),
+        );
+        page.header(header_view(
+            &header,
+            |_: &mut Self, _| {},
+            |state: &mut Self, action| state.press_header(action),
+        ))
         .into()
     }
 }
@@ -548,12 +606,12 @@ fn setting_of(field: &SettingsField) -> Setting {
     }
 }
 
-/// The index of `scope` among the page's scope tabs.
-fn scope_index(scope: Scope) -> usize {
-    match scope {
-        Scope::User => 0,
-        Scope::Workspace => 1,
-    }
+/// The keys in force that run `act` in Normal mode, as a hint or a
+/// tooltip names them.
+fn typed_keys(act: Act) -> String {
+    table::menu_typed(&KEYS, act)
+        .map(|(keys, _)| format_sequence(&keys))
+        .unwrap_or_default()
 }
 
 // ========================================================================

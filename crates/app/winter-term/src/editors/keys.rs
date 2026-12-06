@@ -18,21 +18,24 @@ use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use super::notice::KeysNotice;
+use super::preferences::{self, KEYBOARD_SHORTCUTS};
 use crate::config::schema::WINDOW_BLOCK;
 use crate::editors::{COMMAND_BLOCKS, UNBOUND, key_tables};
+use crate::window::winter_key;
 use misty::layout::Align;
 use misty::picker::Query;
-use misty::view::{Extent, Press, Space, Text, badge, column, divider, page, row, text};
+use misty::view::{
+    Extent, Press, Space, Text, badge, column, divider, row, text, text_field, untitled_page,
+};
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect};
 use misty::{Theme, ThemeToken};
-use winter_field::{Field, FieldNotice};
 use winter_model::editor::{
     EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, Notice, Page, PageView,
-    menu_groups, present,
+    header_view, menu_groups, present,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, TableMatch};
 use winter_model::input::{Key, KeyCode, Keymap, MAX_SEQUENCE_LEN, Mods, format_sequence};
-use winter_model::modal::{EditMode, EditOutcome};
+use winter_model::modal::EditMode;
 use winter_model::paint::{Frame, Row};
 
 // ========================================================================
@@ -45,13 +48,22 @@ pub(super) const BUILT_IN: &str = "Vim's motions are built in, so they cannot be
 /// Joins the keys of one entry, in its keybinding column.
 const CHORD_SEPARATOR: &str = " / ";
 
-/// What the filter shows before anything is typed, by where the keys are.
-const FILTER_PLACEHOLDER: &str = "type a command's name, id, or keybinding, or record keys";
-const FILTER_PLACEHOLDER_NORMAL: &str = "filter by a command's name, id, or keybinding";
+/// What the filter shows before anything is typed.
+const FILTER_PLACEHOLDER: &str = "Filter commands by name, id, or keys";
+
+/// The filter field's id, for the page to give it the keyboard.
+const FILTER_ID: &str = "keys.filter";
 
 /// What the filter says while keys are recorded, and before any are.
 const RECORD_LABEL: &str = "Recording keys";
-const RECORD_PLACEHOLDER: &str = "press the keys to look up";
+const RECORD_PLACEHOLDER: &str = "Press the keys to look up";
+
+/// What the header's count calls the rows.
+const NOUN: &str = "commands";
+
+/// The room between the header and the filter field under it, in logical
+/// pixels.
+const HEADER_GAP_PX: f32 = 6.0;
 
 /// The capture line's own keys, and what it says of a chord another
 /// command has.
@@ -66,8 +78,7 @@ const CAPTURE_PLATFORM: &str = "Keys on this platform for";
 /// Said when the filter lets nothing through.
 const EMPTY_FILTERED: &str = "No command matches the filter";
 
-/// The page's heading, the table's column headings, and the editor's title.
-const HEADING: &str = "Keyboard Shortcuts";
+/// The table's column headings, and the editor's title.
 const HEADING_CHORD: &str = "Keybinding";
 const HEADING_COMMAND: &str = "Command";
 const HEADING_ID: &str = "Id";
@@ -151,7 +162,7 @@ const KEYS: KeyTable<Command> = KeyTable {
         Binding {
             action: Command::Filter,
             id: "filter",
-            keys: &["i"],
+            keys: &["/", "i"],
             label: "Type into the Filter",
         },
         Binding {
@@ -249,6 +260,16 @@ enum Focus {
     List,
 }
 
+/// What the page asks of the filter field's keyboard, for the page's view
+/// to do once the state is done with an input.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum FieldFocus {
+    /// Give the field the keyboard, to type into.
+    Give,
+    /// Take it away, the keys back over the list.
+    Take,
+}
+
 /// Where a command's binding comes from.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Source {
@@ -273,6 +294,9 @@ enum CaptureKind {
 
 /// A page listing what Winter can do and how to ask for it.
 pub struct KeysEditor {
+    /// Whether a pointer press may have moved the keyboard since the last
+    /// frame: the next one says whether the filter field took it.
+    pressed: bool,
     /// The page's view and what it shows.
     view: PageView<Keys>,
 }
@@ -288,8 +312,12 @@ pub struct Keys {
     /// to as well, as indices into `commands`, marked as a warning: only
     /// one of them runs.
     contested: HashSet<usize>,
-    /// The filter line.
-    filter: Field,
+    /// What the filter field asks the view, until the view does it.
+    field_focus: Option<FieldFocus>,
+    /// The filter's text.
+    filter: String,
+    /// The keys in force that reach the filter, as its hint shows them.
+    find_keys: String,
     focus: Focus,
     /// A report of the editor's own.
     notice: Option<KeysNotice>,
@@ -388,7 +416,34 @@ impl KeysEditor {
     /// The page showing `keys`.
     fn of(keys: Keys) -> Self {
         Self {
-            view: PageView::new(keys),
+            pressed: false,
+            view: PageView::with_keys(keys),
+        }
+    }
+
+    /// Give the filter field the keyboard, or take it away, as the state
+    /// last asked.
+    fn sync_field(&mut self) {
+        match self.view.state_mut().field_focus.take() {
+            Some(FieldFocus::Give) => self.view.focus(FILTER_ID),
+            Some(FieldFocus::Take) => self.view.blur(),
+            None => {}
+        }
+    }
+
+    /// Where the keys are once the frame after a pointer press shows what
+    /// took the keyboard: in the filter when its field did, else over the
+    /// list.
+    fn settle_after_press(&mut self) {
+        if std::mem::take(&mut self.pressed) {
+            let typing = self.view.typing();
+            let keys = self.view.state_mut();
+            if keys.capture.is_none() {
+                keys.focus = match typing {
+                    true => Focus::Filter,
+                    false => Focus::List,
+                };
+            }
         }
     }
 
@@ -513,7 +568,11 @@ impl Keys {
             capture: None,
             contested: contested(&commands),
             commands,
-            filter: Field::line(""),
+            field_focus: None,
+            filter: String::new(),
+            find_keys: table::menu_typed(&KEYS, Command::Filter)
+                .map(|(keys, _)| format_sequence(&keys))
+                .unwrap_or_default(),
             focus: Focus::List,
             notice: None,
             recording: None,
@@ -542,7 +601,7 @@ impl Keys {
     /// is still listed.
     fn apply_filter(&mut self) {
         let was_on = self.selected();
-        let query = self.filter.text().trim().to_string();
+        let query = self.filter.trim().to_string();
         self.shown = self
             .commands
             .iter()
@@ -706,7 +765,7 @@ impl Keys {
             Some(_) => None,
             None => Some(Vec::new()),
         };
-        self.filter = Field::line("");
+        self.filter.clear();
         self.apply_filter();
     }
 
@@ -721,7 +780,7 @@ impl Keys {
             keys.clear();
         }
         keys.push(*key);
-        self.filter = Field::line(&format_sequence(keys));
+        self.filter = format_sequence(keys);
         self.apply_filter();
     }
 
@@ -747,13 +806,13 @@ impl Keys {
             Command::Add => self.start_capture(CaptureKind::Add),
             Command::Change => self.start_capture(CaptureKind::Replace),
             Command::Down => self.move_by(1),
-            Command::Filter => self.focus = Focus::Filter,
+            Command::Filter => self.enter_filter(),
             Command::First => self.selected = 0,
             Command::Last => self.selected = self.shown.len().saturating_sub(1),
             Command::PageDown => self.move_by(self.half_page()),
             Command::PageUp => self.move_by(-self.half_page()),
             Command::Record => {
-                self.focus = Focus::Filter;
+                self.enter_filter();
                 self.toggle_recording();
             }
             Command::Remove => self.remove_binding(),
@@ -765,11 +824,11 @@ impl Keys {
         EditorOutcome::Consumed
     }
 
-    /// A key in Insert mode, typed into the filter, the list narrowed to
-    /// match: `RET` runs the selected command, and `Esc` goes back to Normal
-    /// mode over the list, keeping what is typed. Nothing else leaves Insert
-    /// mode. A key the filter has no use for, such as a window's `C-]`, is
-    /// left to the window.
+    /// A key in Insert mode that the filter field left: `M-k` starts or
+    /// stops recording, a key recorded goes into the filter, and the rest,
+    /// such as a window's `C-]`, are left to the window. What is typed, and
+    /// `RET` and `Esc`, go to the field itself (see
+    /// [`KeysEditor::view_input`]).
     fn filter_key(&mut self, key: &Key) -> EditorOutcome {
         if table::find(&KEYS, key) == Some(Command::Record) {
             self.toggle_recording();
@@ -779,21 +838,36 @@ impl Keys {
             self.record_key(key);
             return EditorOutcome::Consumed;
         }
-        let before = self.filter.text().to_string();
-        match self.filter.on_key(&key.typed()) {
-            EditOutcome::Submit => return self.run_row(),
-            // `Esc` leaves Insert mode, as in Vim, keeping what is typed.
-            EditOutcome::Cancel => {
-                self.filter = Field::line(&before);
-                self.focus = Focus::List;
-            }
-            EditOutcome::Ignored => return EditorOutcome::Ignored,
-            _ => {}
-        }
-        if self.filter.text() != before {
-            self.apply_filter();
-        }
-        EditorOutcome::Consumed
+        EditorOutcome::Ignored
+    }
+
+    /// Put the keys in the filter, its field taking them.
+    fn enter_filter(&mut self) {
+        self.focus = Focus::Filter;
+        self.field_focus = Some(FieldFocus::Give);
+    }
+
+    /// Put the keys back over the list, keeping what is typed: `Esc` in
+    /// the filter, as in Vim.
+    fn leave_filter(&mut self) {
+        self.focus = Focus::List;
+        self.field_focus = Some(FieldFocus::Take);
+    }
+
+    /// The filter typed as `text`, the list narrowed to match.
+    fn set_filter(&mut self, text: String) {
+        self.filter = text;
+        self.apply_filter();
+    }
+
+    /// Whether the filter field takes `key`: while the keys are in the
+    /// filter, it is typed, unless keys are recorded or captured, or it is
+    /// the key that records them.
+    fn field_takes(&self, key: misty::Key) -> bool {
+        let filtering =
+            self.focus == Focus::Filter && self.capture.is_none() && self.recording.is_none();
+        filtering
+            && winter_key(key).is_none_or(|key| table::find(&KEYS, &key) != Some(Command::Record))
     }
 
     /// A key in Normal mode over the list, a sequence of the editor's own
@@ -848,10 +922,7 @@ impl Keys {
     }
 
     fn take_notice(&mut self) -> Option<Notice> {
-        self.notice
-            .take()
-            .map(KeysNotice::into_notice)
-            .or_else(|| self.filter.take_notice().map(FieldNotice::into_notice))
+        self.notice.take().map(KeysNotice::into_notice)
     }
 
     fn take_requests(&mut self) -> Vec<EditorRequest> {
@@ -905,66 +976,47 @@ impl Keys {
             .collect()
     }
 
-    /// The filter line: what is typed with the caret while the keys are in
-    /// it, or what to type, led by a label only while keys are recorded;
-    /// lined with the accent while typed into, and a click puts the keys
-    /// in it.
+    /// The filter field, as the Settings page has it: a search box, its
+    /// hint the keys that reach it, led by a label while keys are recorded.
+    /// `RET` in it runs the selected command, and `Esc` leaves it.
     fn filter_view(&self) -> Element<'_, Self> {
-        let typing = self.focus == Focus::Filter && self.capture.is_none();
-        let label =
-            self.recording
-                .as_ref()
-                .map(|_| match table::menu_typed(&KEYS, Command::Record) {
-                    Some((keys, _)) => {
-                        format!("{RECORD_LABEL} ({} to stop)", format_sequence(&keys))
-                    }
-                    None => RECORD_LABEL.to_string(),
-                });
-        let typed = self.filter.text();
-        let shown: Text<'_> = match (typed.is_empty(), typing) {
-            (true, _) => {
-                let placeholder = match (self.recording.is_some(), typing) {
-                    (true, _) => RECORD_PLACEHOLDER,
-                    (false, true) => FILTER_PLACEHOLDER,
-                    (false, false) => FILTER_PLACEHOLDER_NORMAL,
-                };
-                let caret = if typing { CARET } else { "" };
-                text(caret)
-                    .color(ThemeToken::Accent)
-                    .then(placeholder)
-                    .muted()
-            }
-            (false, false) => text(typed.to_string()),
-            (false, true) => {
-                let at = self.filter.col();
-                let before: String = typed.chars().take(at).collect();
-                let after: String = typed.chars().skip(at).collect();
-                text(before)
-                    .then(CARET)
-                    .color(ThemeToken::Accent)
-                    .then(after)
-            }
+        let placeholder = match self.recording {
+            Some(_) => RECORD_PLACEHOLDER,
+            None => FILTER_PLACEHOLDER,
         };
+        let field = text_field(&self.filter)
+            .search()
+            .placeholder(placeholder)
+            .hint(&self.find_keys)
+            .on_change(|keys: &mut Self, typed| keys.set_filter(typed))
+            .on_submit(|keys: &mut Self| keys.outcome = Some(keys.run_row()))
+            .on_cancel(|keys: &mut Self| keys.leave_filter());
+        let field = Element::from(field).id(FILTER_ID).grow(1.0);
+        let Some(_) = self.recording else {
+            return field;
+        };
+        let label = match table::menu_typed(&KEYS, Command::Record) {
+            Some((keys, _)) => format!("{RECORD_LABEL} ({} to stop)", format_sequence(&keys)),
+            None => RECORD_LABEL.to_string(),
+        };
+        row([text(label).muted().into(), field])
+            .gap(Space::Cells(1.0))
+            .align(Align::Center)
+    }
 
-        let mut parts: Vec<Element<'_, Self>> = Vec::new();
-        if let Some(label) = label {
-            parts.push(text(label).muted().into());
-        }
-        parts.push(shown.into());
-        row(parts)
-            .padding(1.0, 0.25)
-            .corners(misty::view::Corners::Control)
-            .border(match typing {
-                true => ThemeToken::Accent,
-                false => ThemeToken::Border,
-            })
-            // A field: it answers the pointer with its caret, not a light.
-            .unlit()
-            .on_pointer_press(|keys: &mut Self, _| {
-                if keys.capture.is_none() {
-                    keys.focus = Focus::Filter;
-                }
-            })
+    /// The page's header, the path to it and how many commands it lists,
+    /// with the filter field under it.
+    fn header_view(&self) -> Element<'_, Self> {
+        let count = preferences::count(self.shown.len(), self.commands.len(), NOUN);
+        let header = preferences::header(KEYBOARD_SHORTCUTS, count, Vec::new());
+        let line = header_view(
+            &header,
+            |_: &mut Self, _| {},
+            |keys: &mut Self, action| {
+                keys.outcome = preferences::place_outcome(KEYBOARD_SHORTCUTS, action);
+            },
+        );
+        column([line, self.filter_view()]).gap(Space::Px(HEADER_GAP_PX))
     }
 
     /// The capture line, while keys are captured: what for, the keys so
@@ -1100,8 +1152,7 @@ impl HostedView for Keys {
     /// details at the foot, where a keyboard user, who sees no tooltip,
     /// reads them.
     fn view(&self) -> Element<'_, Self> {
-        let mut table = vec![self.filter_view()];
-        table.extend(self.capture_view());
+        let mut table: Vec<Element<'_, Self>> = self.capture_view().into_iter().collect();
         table.push(self.heading_view());
         table.push(divider());
         if self.shown.is_empty() && !self.commands.is_empty() {
@@ -1116,9 +1167,7 @@ impl HostedView for Keys {
                 .map(|(at, shown)| self.row_view(at, shown)),
         );
         let table = column(table).gap(Space::Cells(0.25));
-        let shown = page(HEADING)
-            .action(text(self.total()).muted())
-            .scrolling(table);
+        let shown = untitled_page().header(self.header_view()).scrolling(table);
         match self.shown.get(self.selected) {
             Some(row) => shown.footer(text(self.details(row.index)).muted()).into(),
             None => shown.into(),
@@ -1161,21 +1210,41 @@ impl Page for KeysEditor {
     }
 
     fn draw_view(&mut self, frame: &mut MistyFrame, area: Rect, theme: &Theme) {
+        self.sync_field();
         self.view.draw_view(frame, area, theme);
+        self.settle_after_press();
     }
 
     fn cursor_at(&self, point: misty::Point) -> Option<misty::CursorIcon> {
         self.view.cursor_at(point)
     }
 
+    /// The pointer, and while the filter field types, the keys it takes;
+    /// every other key goes on to the page's keymap ([`Page::on_key`]).
     fn view_input(&mut self, input: &Input, cx: &mut EventCx<'_>) -> Option<EditorOutcome> {
+        let keys = self.view.state();
+        let to_view = match input {
+            Input::Key(key) | Input::KeyReleased(key) => keys.field_takes(*key),
+            Input::Ime(_) => keys.focus == Focus::Filter && keys.capture.is_none(),
+            _ => true,
+        };
+        if !to_view {
+            return None;
+        }
+        if let Input::PointerButton(button) = input
+            && button.pressed
+        {
+            self.pressed = true;
+        }
         let used = self.view.view_input(input, cx);
+        self.sync_field();
         let asked = self.view.state_mut().outcome.take();
         asked.or(used.then_some(EditorOutcome::Consumed))
     }
 
     fn view_access_action(&mut self, action: AccessAction) -> Option<EditorOutcome> {
         let used = self.view.access_action(action);
+        self.sync_field();
         let asked = self.view.state_mut().outcome.take();
         asked.or(used.then_some(EditorOutcome::Consumed))
     }
@@ -1185,7 +1254,9 @@ impl Page for KeysEditor {
     }
 
     fn on_key(&mut self, key: &Key) -> EditorOutcome {
-        self.view.state_mut().on_key(key)
+        let outcome = self.view.state_mut().on_key(key);
+        self.sync_field();
+        outcome
     }
 
     fn take_notice(&mut self) -> Option<Notice> {
@@ -1384,10 +1455,16 @@ mod tests {
         }
     }
 
+    /// Types `text` into the filter, as its field hands on each edit.
     fn type_filter(editor: &mut Keys, text: &str) {
-        for c in text.chars() {
-            editor.on_key(&press(KeyCode::Char(c)));
-        }
+        editor.enter_filter();
+        let typed = format!("{}{text}", editor.filter);
+        editor.set_filter(typed);
+    }
+
+    /// `c` typed on misty's side, as the window hands it to the view.
+    fn typed(c: char) -> Input {
+        Input::Key(misty::Key::new(misty::KeyCode::Char(c), misty::Mods::NONE))
     }
 
     fn listed(editor: &Keys) -> Vec<&str> {
@@ -1428,7 +1505,7 @@ mod tests {
     #[test]
     fn test_the_list_keys_move_through_the_commands_and_stop_at_the_ends() {
         let mut editor = filtering();
-        editor.on_key(&press(KeyCode::Escape));
+        editor.leave_filter();
         editor.on_key(&press(KeyCode::Char('j')));
         assert_eq!(editor.selected_command().unwrap().action, "open_settings");
         for _ in 0..5 {
@@ -1492,45 +1569,79 @@ mod tests {
         let mut editor = filtering();
         type_filter(&mut editor, "split");
         assert_eq!(listed(&editor), ["split_right"]);
-        editor.filter = Field::line("");
-        editor.apply_filter();
+        editor.set_filter(String::new());
         type_filter(&mut editor, "C-,");
         assert_eq!(listed(&editor), ["open_settings"]);
         assert_eq!(
-            editor.on_key(&press(KeyCode::Enter)),
+            editor.run_row(),
             EditorOutcome::RunAction("open_settings".to_string()),
-            "RET in the filter runs the first it lets through"
+            "the first it lets through runs"
         );
     }
 
     #[test]
-    fn test_escape_leaves_the_filter_keeping_it_and_only_escape_does() {
+    fn test_the_filter_field_takes_what_is_typed_and_esc_leaves_it_keeping_it() {
         let mut editor = filtering();
-        type_filter(&mut editor, "tab");
-        assert_eq!(editor.focus, Focus::Filter, "j, k and the rest type");
-        editor.on_key(&press(KeyCode::Escape));
-        assert_eq!(editor.focus, Focus::List);
-        assert_eq!(editor.filter.text(), "tab");
-        assert_eq!(editor.status().mode, Some(EditMode::Normal));
+        let mut window = TestWindow::new(1400, 900);
+        as_page(&mut editor, |page| {
+            drawn(page, &window);
+            page.on_key(&press(KeyCode::Char('/')));
+            drawn(page, &window);
+            for c in "tab".chars() {
+                page.view_input(&typed(c), &mut window.cx());
+            }
+            assert_eq!(page.view.state().filter, "tab", "j, k and the rest type");
+            assert_eq!(page.status().mode, Some(EditMode::Insert));
+            let enter = Input::Key(misty::Key::new(misty::KeyCode::Enter, misty::Mods::NONE));
+            assert!(
+                matches!(
+                    page.view_input(&enter, &mut window.cx()),
+                    Some(EditorOutcome::RunAction(_))
+                ),
+                "RET in the filter runs the first it lets through"
+            );
+            let esc = Input::Key(misty::Key::new(misty::KeyCode::Esc, misty::Mods::NONE));
+            page.view_input(&esc, &mut window.cx());
+            drawn(page, &window);
+            assert_eq!(page.view.state().filter, "tab", "kept");
+            assert_eq!(page.status().mode, Some(EditMode::Normal));
+            assert_eq!(
+                page.view_input(&typed('j'), &mut window.cx()),
+                None,
+                "the keymap's"
+            );
+        });
     }
 
     #[test]
     fn test_the_filter_leaves_the_window_s_tab_keys_to_the_window() {
         let mut editor = filtering();
-        type_filter(&mut editor, "tab");
-        for c in ['[', ']'] {
-            let key = Key {
-                ctrl: true,
-                ..press(KeyCode::Char(c))
-            };
-            let outcome = editor.on_key(&key);
-            assert!(
-                matches!(outcome, EditorOutcome::Ignored),
-                "C-{c} is the window's"
-            );
-            assert_eq!(editor.filter.text(), "tab", "C-{c} types nothing");
-            assert_eq!(editor.focus, Focus::Filter, "C-{c} stays in the filter");
-        }
+        let mut window = TestWindow::new(1400, 900);
+        as_page(&mut editor, |page| {
+            drawn(page, &window);
+            page.on_key(&press(KeyCode::Char('i')));
+            drawn(page, &window);
+            page.view_input(&typed('t'), &mut window.cx());
+            for c in ['[', ']'] {
+                let chord = misty::Key::new(misty::KeyCode::Char(c), misty::Mods::CTRL);
+                let used = page.view_input(&Input::Key(chord), &mut window.cx());
+                assert_eq!(used, None, "the field leaves C-{c}");
+                let key = Key {
+                    ctrl: true,
+                    ..press(KeyCode::Char(c))
+                };
+                assert!(
+                    matches!(page.on_key(&key), EditorOutcome::Ignored),
+                    "C-{c} is the window's"
+                );
+                assert_eq!(page.view.state().filter, "t", "C-{c} types nothing");
+                assert_eq!(
+                    page.view.state().focus,
+                    Focus::Filter,
+                    "C-{c} stays in the filter"
+                );
+            }
+        });
     }
 
     #[test]
@@ -1539,10 +1650,7 @@ mod tests {
         type_filter(&mut editor, "zzzz");
         assert!(listed(&editor).is_empty());
         assert!(shown_text(&mut editor).contains(EMPTY_FILTERED));
-        assert_eq!(
-            editor.on_key(&press(KeyCode::Enter)),
-            EditorOutcome::Consumed
-        );
+        assert_eq!(editor.run_row(), EditorOutcome::Consumed);
     }
 
     #[test]
@@ -1725,7 +1833,7 @@ mod tests {
         let mut editor = rebinding();
         let shown = shown_text(&mut editor);
         for words in [
-            HEADING,
+            KEYBOARD_SHORTCUTS,
             "2 commands",
             "New Tab",
             "C-S-t",
@@ -1851,11 +1959,11 @@ mod tests {
         let mut editor = Keys::new(&Keymap::default(), entries(""), &HashMap::new());
         editor.on_key(&press(KeyCode::Char('i')));
         type_filter(&mut editor, "tab:");
-        editor.on_key(&press(KeyCode::Escape));
+        editor.leave_filter();
         editor.on_key(&press(KeyCode::Char('j')));
         assert_eq!(editor.selected_command().unwrap().action, "b_tab");
         editor.refresh(&Keymap::default(), entries("C-S-b"), &HashMap::new());
-        assert_eq!(editor.filter.text(), "tab:");
+        assert_eq!(editor.filter, "tab:");
         assert_eq!(editor.selected_command().unwrap().action, "b_tab");
         assert_eq!(
             editor.selected_command().unwrap().chord,

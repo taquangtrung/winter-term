@@ -44,6 +44,7 @@ pub mod launcher;
 pub mod list;
 mod notice;
 pub mod notifications;
+mod preferences;
 pub mod preview;
 pub mod settings;
 pub mod todo;

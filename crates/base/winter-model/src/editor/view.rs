@@ -142,6 +142,12 @@ impl<S: HostedView> PageView<S> {
         self.host.focus(name);
     }
 
+    /// Take the keyboard from every element of the view, for the page's
+    /// own keys leaving a field.
+    pub fn blur(&mut self) {
+        self.host.blur();
+    }
+
     /// Whether the focused control took text in the last frame drawn: a
     /// text field, its caret drawn.
     pub fn typing(&self) -> bool {
