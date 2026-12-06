@@ -28,7 +28,7 @@ mod scan;
 
 /// File extensions per kind of prose, matched without case: `latex`,
 /// `bibtex`, `markdown`, `plaintext`. Any other is code in the language
-/// iris tells by it, if one with comments.
+/// syntactic tells by it, if one with comments.
 const PROSE_EXTENSIONS: [(&[&str], Prose); 4] = [
     (&["bib"], Prose::Bibtex),
     (&["cls", "latex", "ltx", "sty", "tex"], Prose::Latex),
@@ -45,7 +45,7 @@ const PROSE_EXTENSIONS: [(&[&str], Prose); 4] = [
 pub enum Prose {
     /// A BibTeX database: field values but people and identifiers.
     Bibtex,
-    /// Source code in the language with this id, as iris names it: its
+    /// Source code in the language with this id, as syntactic names it: its
     /// comments only.
     Comments(&'static str),
     /// A LaTeX document or package.

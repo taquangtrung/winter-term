@@ -14,5 +14,5 @@ rust-version.workspace = true
 include = ["Cargo.toml", "src/**/*.rs", "data/*"]
 
 [dependencies]
-iris.workspace = true
+syntactic.workspace = true
 winter-base.workspace = true

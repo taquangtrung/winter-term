@@ -11,7 +11,7 @@ categories = ["text-editors"]
 rust-version.workspace = true
 
 [dependencies]
-iris.workspace = true
+syntactic.workspace = true
 serde_json.workspace = true
 misty.workspace = true
 cherry = { workspace = true, features = ["misty", "syntax-textmate"] }

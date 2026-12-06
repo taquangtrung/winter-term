@@ -78,7 +78,7 @@ misty = "0.0.2"
 cherry = { version = "0.0.2", default-features = false }
 # Syntax coloring: VS Code's TextMate grammars, tokenized as VS Code does,
 # with `grammars` bundling them.
-iris = { version = "0.0.1", features = ["grammars"] }
+syntactic = { version = "0.0.1", features = ["grammars"] }
 winter-dir = { version = "0.1.0", path = "crates/tools/winter-dir" }
 winter-git = { version = "0.1.0", path = "crates/tools/winter-git" }
 winter-monitor = { version = "0.1.0", path = "crates/tools/winter-monitor" }

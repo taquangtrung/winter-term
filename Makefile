@@ -29,7 +29,7 @@ help:
 	@echo "                             windows -> target/winter-terminal-$(VERSION)-setup.exe"
 	@echo "                             macos   -> target/winter-terminal-$(VERSION).dmg"
 	@echo "  make install             Build, package, install system-wide, and add app-menu launcher"
-	@echo "  make install CRATES=local  The same, built against the local misty, Cherry, and iris checkouts"
+	@echo "  make install CRATES=local  The same, built against the local misty, Cherry, and syntactic checkouts"
 	@echo "  make uninstall           Remove the installed package"
 	@echo "  make desktop             Install a dev app-menu launcher pointing at the debug build"
 	@echo "  make dev                 Build (debug) and run winter directly"
@@ -43,7 +43,7 @@ help:
 	@echo "  make demo CMD='ls -la'   Run the integrated winter pipeline on a command"
 	@echo "  make clean               Remove build artifacts"
 	@echo ""
-	@echo "build, dev, test, lint, and demo use the local misty, Cherry, and iris checkouts"
+	@echo "build, dev, test, lint, and demo use the local misty, Cherry, and syntactic checkouts"
 	@echo "when .cargo/local.toml patches them in; release, package, and install use"
 	@echo "the versions Cargo.toml names on crates.io. CRATES=local or CRATES=published"
 	@echo "picks one for any target: make dev CRATES=published, make install CRATES=local."
@@ -51,7 +51,7 @@ help:
 FEATURES ?=
 FEATURE_FLAGS := $(if $(FEATURES),--features $(FEATURES),)
 
-# Where misty, Cherry, and iris come from. The development targets build against
+# Where misty, Cherry, and syntactic come from. The development targets build against
 # the sibling checkouts that the machine-local, gitignored `.cargo/local.toml`
 # patches in, when it exists; the release targets (release, package, install)
 # use crates.io, as Cargo.toml names them. `CRATES=local` or
@@ -64,7 +64,7 @@ $(error CRATES is local or published, not $(CRATES))
 endif
 LOCAL_CRATES := $(wildcard .cargo/local.toml)
 ifeq ($(CRATES)$(LOCAL_CRATES),local)
-$(error CRATES=local needs .cargo/local.toml patching in the misty, Cherry, and iris checkouts)
+$(error CRATES=local needs .cargo/local.toml patching in the misty, Cherry, and syntactic checkouts)
 endif
 LOCAL_FLAGS := $(if $(LOCAL_CRATES),--config $(LOCAL_CRATES),)
 CRATE_FLAGS := $(if $(filter published,$(CRATES)),,$(LOCAL_FLAGS))

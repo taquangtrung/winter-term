@@ -78,7 +78,7 @@ pub(super) fn is_commit_message(path: &Path) -> bool {
 
 /// The id of the language the file at `path` is in, by its name (git's
 /// message and rebase files by theirs) or its extension; `None` for one
-/// iris knows nothing of.
+/// syntactic knows nothing of.
 pub(super) fn language_id(path: &Path) -> Option<String> {
     crate::syntax::grammars()
         .language_id(path, "")

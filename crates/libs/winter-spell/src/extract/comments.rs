@@ -1,12 +1,12 @@
 //! Comments in source code, as the language's TextMate grammar reads them
-//! through iris: a docstring counts as one, a comment marker inside a
+//! through syntactic: a docstring counts as one, a comment marker inside a
 //! string does not.
 
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use iris::{Grammar, Language, Languages, Registry, Tokenizer};
+use syntactic::{Grammar, Language, Languages, Registry, Tokenizer};
 
 // ========================================================================
 // Constants
@@ -19,7 +19,7 @@ const BY_EXTENSION: &str = "code";
 // Data Structures
 // ========================================================================
 
-/// The languages iris knows and their grammars, each compiled once.
+/// The languages syntactic knows and their grammars, each compiled once.
 struct Grammars {
     /// The grammars compiled so far, by scope; `None` for one that failed.
     compiled: Mutex<HashMap<String, Option<Arc<Grammar>>>>,
@@ -68,7 +68,7 @@ pub(super) fn comment_ranges(code: &str, language: &str) -> Vec<Range<usize>> {
         .languages
         .get(language)
         .and_then(|language| grammars.grammar_of(language))
-        .map(|grammar| iris::comment_ranges(&mut Tokenizer::new(grammar), code))
+        .map(|grammar| syntactic::comment_ranges(&mut Tokenizer::new(grammar), code))
         .unwrap_or_default()
 }
 

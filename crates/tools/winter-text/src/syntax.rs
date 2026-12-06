@@ -1,5 +1,5 @@
 //! Winter's colors for text, through Cherry: the grammars, tokenizing, and
-//! the passes that name a line's runs more closely are Cherry's and iris's;
+//! the passes that name a line's runs more closely are Cherry's and syntactic's;
 //! what is Winter's is the theme's scope table ([`SCOPE_RULES`]), which a
 //! run's scopes are matched against for its color and its weight, and the
 //! numbering of the window's styles as Cherry's highlights.
@@ -15,7 +15,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use cherry::HighlightId;
 use cherry::syntax::{LineHighlighter, ScopeStyle, TextMateGrammars};
-use iris::ScopeRules;
+use syntactic::ScopeRules;
 use winter_model::paint::{Style, SyntaxStyle};
 use winter_theme::{SCOPE_RULES, ScopeRule};
 
@@ -175,7 +175,7 @@ fn closest_row(stack: &[&str], wanted: impl Fn(&ScopeRule) -> bool) -> Option<u1
         .map(|index| index as u16)
 }
 
-/// The scope table's selectors, as iris matches them, parsed once.
+/// The scope table's selectors, as syntactic matches them, parsed once.
 fn scope_rules() -> &'static ScopeRules {
     static RULES: OnceLock<ScopeRules> = OnceLock::new();
     RULES.get_or_init(|| ScopeRules::new(SCOPE_RULES.iter().map(|rule| rule.scope)))
@@ -264,7 +264,7 @@ mod tests {
             .collect()
     }
 
-    /// The language iris reads the file at `path` as.
+    /// The language syntactic reads the file at `path` as.
     fn read_as(path: &str) -> Option<&'static str> {
         grammars().language_id(path, "")
     }
