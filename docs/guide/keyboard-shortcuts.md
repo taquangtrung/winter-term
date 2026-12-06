@@ -14,8 +14,8 @@
 | `M-c` | Give the command new keys |
 | `M-a` | Add another key |
 | `M-S-c` | Give it keys on this platform only |
-| `d` | Take its keys away |
-| `x` | Reset it to the built-in keys |
+| `X` | Take its keys away, built-in ones too, asking first |
+| `x` | Reset it to the built-in keys, asking first |
 
 The header shows how many commands there are, or how many the filter keeps; click `Preferences` in it to go to the [Settings](settings.md#the-settings-page) page in the same tab. The `×` at the filter's right end clears it.
 

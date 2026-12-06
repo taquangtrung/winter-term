@@ -29,7 +29,7 @@ use misty::view::{
     text_field, untitled_page,
 };
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect};
-use misty::{Paragraph, Svg, TextColor, Theme, ThemeToken};
+use misty::{Confirmation, Paragraph, Svg, TextColor, Theme, ThemeToken};
 use winter_model::editor::{
     EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, Notice, Page, PageView,
     header_view, menu_groups, present,
@@ -76,6 +76,12 @@ const CAPTURE_TAKEN: &str = "Also bound to";
 const CAPTURE_REPLACE: &str = "Press the new keys for";
 const CAPTURE_ADD: &str = "Press another key for";
 const CAPTURE_PLATFORM: &str = "Press the keys on this platform for";
+
+/// What the questions before taking keys away ask, and their yes buttons.
+const REMOVE_TITLE: &str = "Take the keys away?";
+const REMOVE_YES: &str = "Take Away";
+const RESET_TITLE: &str = "Reset the keys?";
+const RESET_YES: &str = "Reset";
 
 /// The capture dialog's buttons.
 const CAPTURE_SAVE: &str = "Save";
@@ -189,7 +195,7 @@ const KEYS: KeyTable<Command> = KeyTable {
         Binding {
             action: Command::Remove,
             id: "remove_keys",
-            keys: &["d"],
+            keys: &["X"],
             label: "Take the Keybinding Away",
         },
         Binding {
@@ -284,6 +290,15 @@ enum Source {
     User,
 }
 
+/// What a question the page asked waits on, for command `index`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Asked {
+    /// Take its keys away, its built-in ones too.
+    Remove(usize),
+    /// Take the user's own binding away, its built-in one in force again.
+    Reset(usize),
+}
+
 /// What the keys captured are for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum CaptureKind {
@@ -307,6 +322,8 @@ pub struct KeysEditor {
 /// What the Keys page shows and where its keys are: every command, the
 /// filter, and a capture under way, the state its view is built from.
 pub struct Keys {
+    /// What the question the page asked waits on, until it is answered.
+    asked: Option<Asked>,
     /// The new keys being pressed for a command's binding, while they are.
     capture: Option<Capture>,
     /// Every command, sorted by name.
@@ -570,6 +587,7 @@ impl Keys {
             })
             .collect();
         Self {
+            asked: None,
             capture: None,
             contested: contested(&commands),
             commands,
@@ -716,34 +734,58 @@ impl Keys {
         }
     }
 
-    /// Take the selected command's keys away, its built-in ones too.
-    fn remove_binding(&mut self) {
+    /// Ask before taking the selected command's keys away, its built-in
+    /// ones too.
+    fn remove_binding(&mut self) -> EditorOutcome {
         let Some(command) = self.selected_command() else {
-            return;
+            return EditorOutcome::Consumed;
         };
         if !command.rebindable {
             self.notice = Some(KeysNotice::BuiltIn);
-            return;
+            return EditorOutcome::Consumed;
         }
-        self.save_binding(self.selected(), vec![UNBOUND.to_string()], None);
+        let message = format!("{} will run only from the command picker.", command.label);
+        self.asked = Some(Asked::Remove(self.selected()));
+        EditorOutcome::Confirm(Confirmation::destructive(REMOVE_TITLE, message, REMOVE_YES))
     }
 
-    /// Take the user's own binding of the selected command away, so its
-    /// built-in one is in force again; say so where there is none.
-    fn reset_binding(&mut self) {
+    /// Ask before taking the user's own binding of the selected command
+    /// away, so its built-in one is in force again; say so where there is
+    /// none.
+    fn reset_binding(&mut self) -> EditorOutcome {
         let Some(command) = self.selected_command() else {
-            return;
+            return EditorOutcome::Consumed;
         };
         if !command.rebindable {
             self.notice = Some(KeysNotice::BuiltIn);
-            return;
+            return EditorOutcome::Consumed;
         }
         match command.source {
-            Source::User => self.save_binding(self.selected(), Vec::new(), None),
+            Source::User => {
+                let message = format!(
+                    "{} goes back to its built-in keys; yours leave keybindings.kdl.",
+                    command.label
+                );
+                self.asked = Some(Asked::Reset(self.selected()));
+                EditorOutcome::Confirm(Confirmation::destructive(RESET_TITLE, message, RESET_YES))
+            }
             Source::Default | Source::Unbound => {
                 self.notice = Some(KeysNotice::AlreadyBuiltIn);
+                EditorOutcome::Consumed
             }
         }
+    }
+
+    /// Carry out what the question asked, on a yes.
+    fn confirmed(&mut self, yes: bool) -> EditorOutcome {
+        match (self.asked.take(), yes) {
+            (Some(Asked::Remove(index)), true) => {
+                self.save_binding(index, vec![UNBOUND.to_string()], None);
+            }
+            (Some(Asked::Reset(index)), true) => self.save_binding(index, Vec::new(), None),
+            _ => {}
+        }
+        EditorOutcome::Consumed
     }
 
     /// Ask the window to bind command `index` to `chords` in the user's
@@ -828,8 +870,8 @@ impl Keys {
                 self.enter_filter();
                 self.toggle_recording();
             }
-            Command::Remove => self.remove_binding(),
-            Command::Reset => self.reset_binding(),
+            Command::Remove => return self.remove_binding(),
+            Command::Reset => return self.reset_binding(),
             Command::Run => return self.run_row(),
             Command::ThisPlatform => self.start_capture(CaptureKind::Platform),
             Command::Up => self.move_by(-1),
@@ -1317,6 +1359,10 @@ impl Page for KeysEditor {
 
     fn take_requests(&mut self) -> Vec<EditorRequest> {
         self.view.state_mut().take_requests()
+    }
+
+    fn on_confirm(&mut self, yes: bool) -> EditorOutcome {
+        self.view.state_mut().confirmed(yes)
     }
 
     fn status(&self) -> EditorStatus {
@@ -1833,9 +1879,21 @@ mod tests {
     }
 
     #[test]
-    fn test_d_takes_the_keys_away_built_in_ones_too() {
+    fn test_shift_x_asks_then_takes_the_keys_away_built_in_ones_too() {
         let mut editor = rebinding();
-        editor.on_key(&press(KeyCode::Char('d')));
+        let asked = editor.on_key(&Key {
+            shift: true,
+            ..press(KeyCode::Char('X'))
+        });
+        assert!(matches!(asked, EditorOutcome::Confirm(_)), "asks first");
+        assert!(editor.take_requests().is_empty(), "nothing yet");
+        editor.confirmed(false);
+        assert!(editor.take_requests().is_empty(), "a no keeps them");
+        editor.on_key(&Key {
+            shift: true,
+            ..press(KeyCode::Char('X'))
+        });
+        editor.confirmed(true);
         assert_eq!(editor.take_requests(), [rebind(&[UNBOUND], None)]);
         let command = &editor.commands[0];
         assert_eq!((command.chord.as_str(), command.source), ("", Source::User));
@@ -1931,7 +1989,9 @@ mod tests {
         );
         assert_eq!(editor.notice.take(), Some(KeysNotice::AlreadyBuiltIn));
         editor.commands[0].source = Source::User;
-        editor.on_key(&press(KeyCode::Char('x')));
+        let asked = editor.on_key(&press(KeyCode::Char('x')));
+        assert!(matches!(asked, EditorOutcome::Confirm(_)), "asks first");
+        editor.confirmed(true);
         assert_eq!(editor.take_requests(), [rebind(&[], None)]);
     }
 
@@ -2240,7 +2300,10 @@ mod tests {
         for key in [
             alt('c'),
             alt('a'),
-            press(KeyCode::Char('d')),
+            Key {
+                shift: true,
+                ..press(KeyCode::Char('X'))
+            },
             press(KeyCode::Char('x')),
         ] {
             editor.on_key(&key);
