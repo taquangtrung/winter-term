@@ -1,6 +1,6 @@
 # Pickers
 
-Every list Winter offers is a picker: the command palette, the file finders, project search, PDF text search, the recent list, the buffer list, Skim, the outline, and every question with a list of answers. A picker opens at once and fills as rows arrive.
+Every list Winter offers is a picker: the command palette, the file finders, project search, PDF text search, Quick Open, the buffer list, Skim, the outline, and every question with a list of answers. A picker opens at once and fills as rows arrive.
 
 ## Typing a query
 
@@ -33,7 +33,7 @@ The query is words separated by spaces, matched in any order: `pick rs` finds `s
 | `C-M-z` | Files in the project |
 | `M-S-z` | Files under the working directory |
 | `C-M-g` | Search the project as you type |
-| `C-S-z` | Recent tabs, buried buffers, files, and directories |
+| `C-S-z` | Quick Open: open tabs, buried buffers, and recent files and directories |
 | `C-S-f` | Browse files (see [Files](files.md)) |
 | `C-S-o` | The file's outline (see [Text editor](text-editor.md#outline)) |
 | `C-M-o` | The functions, types, and sections the project defines |
@@ -51,6 +51,8 @@ A **project** is the nearest folder at or above the tab's directory that holds a
 - `C-S-s` keeps the results in a list; `Enter` on a line opens it there.
 
 **PDF text search** (`PDF: Search Text`) finds text inside the project's PDFs as you type. `Enter` opens the PDF at the page.
+
+**Quick Open** (`C-S-z`) lists what you have or had open, in any project: the open tabs, the buried buffers, then the files and directories you opened lately. It searches no project's files; `Project: Find File` (`C-M-z`) does. See [One window, any project](basics.md#one-window-any-project).
 
 **Buffer: Switch to** lists every buffer: terminals, buried buffers and terminals, then shown ones. `[+]` marks unsaved edits.
 

@@ -236,11 +236,11 @@ commands {
     toggle_bottom_panel "s-j" platform="macos"
     toggle_left_sidebar "C-S-h"
     toggle_right_sidebar "C-S-l"
-    // Every tab open now, then the files and directories opened lately, as
-    // one list to go back to any of them from. The pane switcher
-    // (`go_to_pane`) is still in the command palette as "Go to Pane".
-    navigate_recent "C-S-z"
-    navigate_recent "s-S-z" platform="macos"
+    // Quick Open: every tab open now, the buried buffers, then the files and
+    // directories opened lately, as one list to go back to any of them from.
+    // The pane switcher (`go_to_pane`) is in the command palette as "Pane: Go to".
+    quick_open "C-S-z"
+    quick_open "s-S-z" platform="macos"
     // Every file in the focused tab's project (its git repository, else its
     // directory), to fuzzy-find one and open it. Held by the window, so it
     // never reaches the shell, where C-M-z would arrive as ESC C-z and

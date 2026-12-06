@@ -14,6 +14,14 @@ Splitting a pane (`M-S--` or `M-S-\`) opens a launcher in the new pane: `RET` or
 
 All window keys work from any tab: split, zoom, close, and `M-h/j/k/l` to move between panes. See [Keys](keys.md#window-pane-and-tab-keys).
 
+## One window, any project
+
+A window is not opened on a folder. Each tab has a directory of its own, and its project is the repository or `.winter` folder that holds it. Tabs side by side can be in different projects, or in none.
+
+- Commands that work on a project use the focused tab's: `Project: Find File`, project search, Todo, and the Floating Terminal.
+- Commands that work on the window reach all it has, in any project: Quick Open (`C-S-z`) and `Buffer: Switch to`.
+- A [workspace](workspaces.md) is optional: a project, or a few, that you mark to switch to and back from.
+
 ## Panels
 
 Around the panes sit three panels: a left sidebar, a right sidebar, and a bottom panel. A panel shows views, one at a time, chosen from the switcher along its top. A view is a list built for its panel; it is no tab, and tabs stay among the panes.

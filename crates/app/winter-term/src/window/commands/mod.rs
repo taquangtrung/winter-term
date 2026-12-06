@@ -824,7 +824,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("kill_buffer", "Buffer: Kill", |app, focused| {
         app.kill_buffer(focused)
     }),
-    window("navigate_recent", "Navigate: Recent", |app, _| {
+    window("quick_open", "Navigate: Quick Open", |app, _| {
         app.open_recent_list()
     }),
     window("search_blocks", "Block: Search", |app, _| {

@@ -183,7 +183,7 @@ These work in every mode.
 | `C-S-o` | Outline of the file |
 | `C-M-o` | Go to a symbol the project defines |
 | `C-S-h` / `C-S-l` / `C-S-j` | Left sidebar, right sidebar, bottom panel (see [Panels](basics.md#panels)) |
-| `C-S-z` | Recent tabs, buffers, files, and directories |
+| `C-S-z` | Quick Open: tabs, buffers, recent files and directories |
 | `C-M-z` / `M-S-z` | Find a file in the project, in the working directory |
 | `C-M-g` | Search the project as you type |
 | `C-S-Up` / `C-S-Down` | Previous, next prompt |

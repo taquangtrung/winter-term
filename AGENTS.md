@@ -94,7 +94,7 @@ A key runs its command only where that command works. Built-in keys live in `cra
   - `M-S-r` (and `C-r`) reads again what the tab shows.
   - `j` / `k` step to the next or previous row or control, and `Down` / `Up` always do the same: a table binding one binds the other (`test_every_vim_step_is_also_bound_to_its_arrow`).
   - In a menu, its own letter again runs its default, as `Z z` stashes everything, and `l` lists.
-- **A command's id is its title's words.** The title is `Group: What It Does` in Title Case, the group the feature it belongs to (`Pane: Go to`), with no `…` even when it asks for more. The id is snake_case, read in English order, made only of the title's words, a word's start (`prev`, `dir`), words run together (`sexp`, `fullscreen`), or a plural: `go_to_pane`, `navigate_recent`, `skim_text`. It never names where the command is built (`editor_`). A title that changes renames the id with it, in every keymap at once (`test_each_command_id_is_made_of_its_title_s_words`).
+- **A command's id is its title's words.** The title is `Group: What It Does` in Title Case, the group the feature it belongs to (`Pane: Go to`), with no `…` even when it asks for more. The id is snake_case, read in English order, made only of the title's words, a word's start (`prev`, `dir`), words run together (`sexp`, `fullscreen`), or a plural: `go_to_pane`, `quick_open`, `skim_text`. It never names where the command is built (`editor_`). A title that changes renames the id with it, in every keymap at once (`test_each_command_id_is_made_of_its_title_s_words`).
 - **Test it.** A conditional binding has a test that its key runs the command in its context and nothing outside it, as `when.rs` does for `F6`.
 
 ## Pages

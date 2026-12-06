@@ -738,7 +738,7 @@ mod tests {
         // The keys that reach a buried buffer have to answer from inside
         // whatever is showing instead of it, which after a pane was merged
         // away is a terminal in Insert mode.
-        for (key, alt, command) in [('q', true, "kill_buffer"), ('z', false, "navigate_recent")] {
+        for (key, alt, command) in [('q', true, "kill_buffer"), ('z', false, "quick_open")] {
             let chord = Key {
                 alt,
                 code: KeyCode::Char(key),

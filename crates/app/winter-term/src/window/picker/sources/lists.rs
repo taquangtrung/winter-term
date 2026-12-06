@@ -37,14 +37,14 @@ pub(in crate::window) const KILL_BUFFER: ListingAction = ListingAction {
 };
 
 /// What each listing is headed by.
-const RECENT_TITLE: &str = "Recent";
+const QUICK_OPEN_TITLE: &str = "Quick Open";
 const BUFFERS_TITLE: &str = "Buffers";
 const PANES_TITLE: &str = "Panes: a tab's number goes straight to it";
 const RECENT_DIRS_TITLE: &str = "Recent directories: Enter changes to one";
 const CLIP_RING_TITLE: &str = "Clipboard ring: Enter pastes one";
 const HISTORY_TITLE: &str = "Shell history: newest first, Enter inserts it";
 
-/// Section headings in the recent picker.
+/// Section headings in Quick Open.
 const SECTION_TABS: &str = "Tabs";
 const SECTION_BUFFERS: &str = "Buffers";
 const SECTION_FILES: &str = "Files";
@@ -76,7 +76,7 @@ impl App {
     /// or buffer.
     pub(in crate::window) fn recent_listing(&self) -> MultiSource<WindowOutcome, Preview> {
         let saved = crate::config::load_state();
-        MultiSource::new("recent", RECENT_TITLE)
+        MultiSource::new("recent", QUICK_OPEN_TITLE)
             .placeholder("Tab, buffer, file, or directory")
             .preview(PreviewKind::Panel)
             .section(SECTION_TABS, self.recent_tabs_source())
@@ -584,8 +584,10 @@ mod tests {
         let bounds = frame.bounds();
         picker.draw(&mut frame, bounds, &theme);
         let text = drawn_text(&frame).join("\n");
+        // Each heading is drawn in capitals, apart from the rows under it.
         for heading in [SECTION_TABS, SECTION_BUFFERS, SECTION_FILES, SECTION_DIRS] {
-            assert!(text.contains(heading), "{heading:?} in {text:?}");
+            let drawn = heading.to_uppercase();
+            assert!(text.contains(&drawn), "{drawn:?} in {text:?}");
         }
 
         let selected_section = |picker: &Picker<WindowOutcome, Preview>| {
