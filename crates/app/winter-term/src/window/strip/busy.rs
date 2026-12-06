@@ -166,20 +166,24 @@ mod tests {
     #[test]
     fn test_only_a_waiting_agent_s_background_shells_are_read() {
         let shells = || vec!["npm run dev".to_string()];
-        assert_eq!(background_shells(Some(AgentState::Waiting), shells), shells());
+        assert_eq!(
+            background_shells(Some(AgentState::Waiting), shells),
+            shells()
+        );
         assert!(background_shells(Some(AgentState::Stopped), shells).is_empty());
         assert!(background_shells(None, shells).is_empty(), "no agent");
         // Working, its own output spins the tab; the processes go unread.
-        let working = background_shells(Some(AgentState::Working), || {
-            panic!("read while working")
-        });
+        let working = background_shells(Some(AgentState::Working), || panic!("read while working"));
         assert!(working.is_empty());
     }
 
     #[test]
     fn test_the_badge_s_note_counts_and_names_the_shells() {
         let one = ["npm run dev".to_string()];
-        assert_eq!(background_note(&one), "Waiting, 1 shell running: npm run dev");
+        assert_eq!(
+            background_note(&one),
+            "Waiting, 1 shell running: npm run dev"
+        );
         let two = ["npm run dev".to_string(), "cargo watch".to_string()];
         assert_eq!(
             background_note(&two),
