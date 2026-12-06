@@ -4,7 +4,7 @@
 //! time. The keys are written as text.
 
 use misty::widgets::{PagedEntry, PagedPopup, PagedPopupResponse};
-use misty::{EventCx, Frame, Input, Rect, Theme, Widget};
+use misty::{AccessAction, EventCx, FocusId, Frame, Input, Rect, Theme, Widget};
 
 use crate::render::KeyHintView;
 use crate::window::App;
@@ -19,6 +19,9 @@ use crate::window::picker::{PICKER_HEIGHT_SHARE, PICKER_WIDTH_SHARE};
 const HINT_FOOTER: &str =
     "Press a key or click one \u{b7} Page Down and Page Up turn pages \u{b7} Esc dismisses";
 const HELP_FOOTER: &str = "] and [ turn pages \u{b7} q or Esc closes";
+
+/// What screen readers know the dialog as.
+const KEY_HINT_ID: FocusId = FocusId::new("winter.key_hint");
 
 /// Option prefixes marking a checked or unchecked toggle entry.
 const CHECKED_PREFIX: &str = "[x] ";
@@ -66,6 +69,23 @@ impl App {
         let help = self.parts.key_help.is_some();
         let bounds = frame.bounds();
         self.parts.key_hint.draw(frame, bounds, theme, view, help);
+        self.parts.key_hint.popup.access(frame, KEY_HINT_ID);
+    }
+
+    /// Do what a screen reader's `action` on the open key-hint dialog asks,
+    /// as the pointer's click on the same part would; whether it was the
+    /// dialog's.
+    pub(in crate::window) fn key_hint_access_action(&mut self, action: AccessAction) -> bool {
+        if !self.parts.key_hint.shown {
+            return false;
+        }
+        let answer = match self.parts.key_hint.popup.access_action(KEY_HINT_ID, action) {
+            PagedPopupResponse::Activated(index) => KeyHintResponse::Activated(index),
+            PagedPopupResponse::Closed => KeyHintResponse::Closed,
+            PagedPopupResponse::Handled => KeyHintResponse::Handled,
+            _ => return false,
+        };
+        self.answer_key_hint(answer)
     }
 
     /// Offer pointer `input` to the open key-hint dialog; returns whether it
@@ -76,7 +96,14 @@ impl App {
         input: &Input,
         cx: &mut EventCx<'_>,
     ) -> bool {
-        match self.parts.key_hint.handle(input, cx) {
+        let answer = self.parts.key_hint.handle(input, cx);
+        self.answer_key_hint(answer)
+    }
+
+    /// Act on what the dialog answered, from the pointer or a screen
+    /// reader; whether it was the dialog's.
+    fn answer_key_hint(&mut self, answer: KeyHintResponse) -> bool {
+        match answer {
             KeyHintResponse::Activated(_) if self.parts.key_help.is_some() => true,
             KeyHintResponse::Activated(index) => {
                 let key = self

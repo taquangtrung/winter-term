@@ -4,10 +4,17 @@
 //! bar.
 
 use misty::widgets::FindCard;
-use misty::{Frame, Point, Rect, Widget};
+use misty::{FocusId, Frame, Point, Rect, Widget};
 
 use crate::window::App;
 use crate::window::appearance::ui_theme;
+
+// ========================================================================
+// Constants
+// ========================================================================
+
+/// What screen readers know the find card as.
+const FIND_ID: FocusId = FocusId::new("winter.find");
 
 // ========================================================================
 // App: the find card misty draws
@@ -27,6 +34,7 @@ impl App {
         let card = self.parts.find_card.get_or_insert_with(FindCard::default);
         card.set_query(&view.label, &view.query, view.caret, view.caret_visible);
         card.draw(frame, pane, theme);
+        card.access(frame, FIND_ID);
     }
 
     /// Whether `(x, y)` is on the find card as last drawn.
