@@ -1,5 +1,5 @@
 //! Winter's colors: the [`Theme`] every part of the window draws in, the
-//! KDL theme files it is read from (with the built-in dark and light
+//! Tydal theme files it is read from (with the built-in dark and light
 //! themes), and the TextMate syntax scopes a theme colors.
 
 #![forbid(unsafe_code)]

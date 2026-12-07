@@ -15,7 +15,7 @@ use tydal_value::{Member, Value, ValueKind};
 use winter_ext_api::{Registry, SettingValue, Settings};
 
 use super::document::{entry_text, filtered, member, members};
-use super::schema::{KdlConfig, tdl_bool, tdl_key, tdl_string};
+use super::schema::{SettingsFile, tdl_bool, tdl_key, tdl_string};
 
 // ========================================================================
 // Constants
@@ -165,10 +165,10 @@ impl<'de> de::Deserializer<'de> for &mut FieldNames {
 // Functions
 // ========================================================================
 
-/// The names of [`KdlConfig`]'s fields, as `settings.tdl` writes them.
+/// The names of [`SettingsFile`]'s fields, as `settings.tdl` writes them.
 fn own_settings() -> &'static [&'static str] {
     let mut names = FieldNames(&[]);
-    let _ = KdlConfig::deserialize(&mut names);
+    let _ = SettingsFile::deserialize(&mut names);
     names.0
 }
 

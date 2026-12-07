@@ -288,7 +288,7 @@ impl App {
         }
     }
 
-    /// Trust the focused project's `.winter/tasks.kdl`, as it reads now, to
+    /// Trust the focused project's `.winter/tasks.tdl`, as it reads now, to
     /// run its `on-save` tasks on its own.
     pub(in crate::window) fn trust_project_tasks(&mut self) {
         let root = project::root(&self.focused_start_dir());

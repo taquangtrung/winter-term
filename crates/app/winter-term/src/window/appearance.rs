@@ -307,7 +307,7 @@ impl App {
         window.set_transparent(renderer.is_translucent());
     }
     /// Validate `name`, save the currently active (resolved) theme's colors as
-    /// `themes/<name>.kdl`, and switch to it. Reports success or failure as a
+    /// `themes/<name>.tdl`, and switch to it. Reports success or failure as a
     /// status notice. Like the `theme_dark`/`theme_light`/`theme_auto` quick
     /// commands, this only previews the switch in `config.theme`; it does not
     /// persist the selection to `settings.tdl`.

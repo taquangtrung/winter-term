@@ -185,7 +185,7 @@ fn test_scrollback_lines_zero_is_ignored() {
 }
 
 #[test]
-fn test_to_kdl_roundtrips_scrollback_lines() {
+fn test_to_tdl_roundtrips_scrollback_lines() {
     let mut config = Config::default();
     config.scrollback_lines = Some(20_000);
     let parsed = Config::parse(&config.to_tdl());
@@ -448,7 +448,7 @@ fn test_opacity_clamped() {
 
 #[test]
 fn test_parse_invalid_returns_default() {
-    let config = Config::parse("this is not valid kdl {{{{");
+    let config = Config::parse("this is not valid tydal {{{{");
     assert_eq!(config.font_size, 15.0);
 }
 
@@ -538,7 +538,7 @@ fn test_cursor_defaults_to_block_for_nav_bar_for_insert() {
 }
 
 #[test]
-fn test_cursor_block_roundtrips_through_kdl() {
+fn test_cursor_block_roundtrips_through_a_save() {
     let mut config = Config::default();
     config.cursor.normal = CursorShape::Underline;
     config.cursor.visual = CursorShape::Bar;
@@ -549,7 +549,7 @@ fn test_cursor_block_roundtrips_through_kdl() {
 }
 
 #[test]
-fn test_to_kdl_roundtrips_scalar_settings() {
+fn test_to_tdl_roundtrips_scalar_settings() {
     let mut config = Config::default();
     config.theme = ThemeSetting::Light;
     config.menu_style = MenuStyle::Classic;
@@ -569,7 +569,7 @@ fn test_to_kdl_roundtrips_scalar_settings() {
 }
 
 #[test]
-fn test_to_kdl_roundtrips_shell() {
+fn test_to_tdl_roundtrips_shell() {
     let mut config = Config::default();
     config.shell = Some("/usr/bin/fish".to_string());
     let parsed = Config::parse(&config.to_tdl());
@@ -577,9 +577,9 @@ fn test_to_kdl_roundtrips_shell() {
 }
 
 #[test]
-fn test_to_kdl_omits_shell_when_none() {
-    let kdl = Config::default().to_tdl();
-    assert!(!kdl.contains("shell"), "shell should not appear when None");
+fn test_to_tdl_omits_shell_when_none() {
+    let text = Config::default().to_tdl();
+    assert!(!text.contains("shell"), "shell should not appear when None");
 }
 
 #[test]
@@ -642,7 +642,7 @@ fn test_active_shell_none_when_all_unset() {
 }
 
 #[test]
-fn test_to_kdl_roundtrips_all_shell_variants() {
+fn test_to_tdl_roundtrips_all_shell_variants() {
     let mut config = Config::default();
     config.shell_linux = Some("/usr/bin/fish".to_string());
     config.shell_macos = Some("/opt/homebrew/bin/fish".to_string());
@@ -737,7 +737,7 @@ fn test_translucent_colors_are_laid_over_the_background_and_saved_as_written() {
 }
 
 #[test]
-fn test_to_kdl_roundtrips_color_overrides() {
+fn test_to_tdl_roundtrips_color_overrides() {
     let mut config = Config::default();
     config.colors.background = ThemeRgb::parse_hex("#1a1a2e");
     config
@@ -775,12 +775,12 @@ fn test_to_kdl_roundtrips_color_overrides() {
 }
 
 #[test]
-fn test_to_kdl_without_overrides_writes_no_colors_block() {
+fn test_to_tdl_without_overrides_writes_no_colors_block() {
     let config = Config::default();
-    let kdl = config.to_tdl();
-    assert!(!kdl.contains("colors {"), "{kdl}");
+    let text = config.to_tdl();
+    assert!(!text.contains("colors {"), "{text}");
     // A pristine config still round-trips to its defaults.
-    let parsed = Config::parse(&kdl);
+    let parsed = Config::parse(&text);
     assert_eq!(parsed.theme, ThemeSetting::Dark);
     assert_eq!(parsed.font_size, 15.0);
 }
@@ -860,9 +860,9 @@ fn test_cursor_blink_parses_and_round_trips() {
     let no_blink = Config::parse("cursor {\n  blink: false\n}");
     assert!(!no_blink.cursor.blink);
 
-    // Round-trip via to_kdl / parse.
-    let kdl = no_blink.to_tdl();
-    let restored = Config::parse(&kdl);
+    // Round-trip via to_tdl / parse.
+    let text = no_blink.to_tdl();
+    let restored = Config::parse(&text);
     assert!(!restored.cursor.blink);
 }
 
@@ -877,8 +877,8 @@ fn test_clipboard_read_parses_and_round_trips() {
     let enabled = Config::parse("clipboard-read: true");
     assert!(enabled.clipboard_read);
 
-    let kdl = enabled.to_tdl();
-    let restored = Config::parse(&kdl);
+    let text = enabled.to_tdl();
+    let restored = Config::parse(&text);
     assert!(restored.clipboard_read);
 }
 
@@ -890,8 +890,8 @@ fn test_ligatures_parses_and_round_trips() {
     let lig = Config::parse("ligatures: true");
     assert!(lig.ligatures);
 
-    let kdl = lig.to_tdl();
-    let restored = Config::parse(&kdl);
+    let text = lig.to_tdl();
+    let restored = Config::parse(&text);
     assert!(restored.ligatures);
 }
 
@@ -916,8 +916,8 @@ fn test_url_underline_parses_and_round_trips() {
     let underline = Config::parse("url-underline: true");
     assert!(underline.url_underline);
 
-    let kdl = underline.to_tdl();
-    let restored = Config::parse(&kdl);
+    let text = underline.to_tdl();
+    let restored = Config::parse(&text);
     assert!(restored.url_underline);
 }
 
@@ -941,8 +941,8 @@ fn test_wrap_indent_parses_and_round_trips() {
     let disabled = Config::parse("wrap-indent: false");
     assert!(!disabled.wrap_indent);
 
-    let kdl = disabled.to_tdl();
-    let restored = Config::parse(&kdl);
+    let text = disabled.to_tdl();
+    let restored = Config::parse(&text);
     assert!(!restored.wrap_indent);
 }
 
@@ -1011,8 +1011,8 @@ fn test_wrap_words_parses_and_round_trips() {
     let disabled = Config::parse("wrap-words: false");
     assert!(!disabled.wrap_words);
 
-    let kdl = disabled.to_tdl();
-    let restored = Config::parse(&kdl);
+    let text = disabled.to_tdl();
+    let restored = Config::parse(&text);
     assert!(!restored.wrap_words);
 }
 
@@ -1024,8 +1024,8 @@ fn test_rainbow_parens_parses_and_round_trips() {
     let enabled = Config::parse("rainbow-parens: true");
     assert!(enabled.rainbow_parens);
 
-    let kdl = enabled.to_tdl();
-    let restored = Config::parse(&kdl);
+    let text = enabled.to_tdl();
+    let restored = Config::parse(&text);
     assert!(restored.rainbow_parens);
 }
 
@@ -1040,8 +1040,8 @@ fn test_sentence_highlight_parses_and_round_trips() {
     let enabled = Config::parse("sentence-highlight: true");
     assert!(enabled.sentence_highlight);
 
-    let kdl = enabled.to_tdl();
-    let restored = Config::parse(&kdl);
+    let text = enabled.to_tdl();
+    let restored = Config::parse(&text);
     assert!(restored.sentence_highlight);
 }
 
@@ -1121,8 +1121,8 @@ fn test_parse_checked_reports_nothing_for_a_good_file() {
 /// left out: it is legal here but documented to live in its own file.
 fn schema_keys(schema: &str) -> Vec<String> {
     let start = schema
-        .find("struct KdlConfig {")
-        .expect("the schema declares KdlConfig");
+        .find("struct SettingsFile {")
+        .expect("the schema declares SettingsFile");
     schema[start..]
         .lines()
         .skip(1)

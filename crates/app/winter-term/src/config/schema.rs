@@ -1,4 +1,4 @@
-//! The KDL document schema and the readers that turn it into settings.
+//! The settings file's schema and the readers that turn it into settings.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -17,17 +17,17 @@ use super::CursorConfig;
 pub(crate) const WINDOW_BLOCK: &str = "window";
 
 // ========================================================================
-// KDL schema
+// Settings file schema
 // ========================================================================
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub(super) struct KdlConfig {
-    pub(crate) agents: Option<KdlAgents>,
+pub(super) struct SettingsFile {
+    pub(crate) agents: Option<AgentsBlock>,
     pub(crate) colors: Option<FileColors>,
-    pub(crate) compile: Option<KdlCompile>,
-    pub(crate) completion: Option<KdlCompletion>,
-    pub(crate) cursor: Option<KdlCursor>,
+    pub(crate) compile: Option<CompileBlock>,
+    pub(crate) completion: Option<CompletionBlock>,
+    pub(crate) cursor: Option<CursorBlock>,
     pub(crate) dim_inactive: Option<bool>,
     pub(crate) editor_format_on_save: Option<bool>,
     pub(crate) editor_indent_guides: Option<bool>,
@@ -46,13 +46,13 @@ pub(super) struct KdlConfig {
     pub(crate) font_weight_bold: Option<String>,
     pub(crate) gutter_side: Option<String>,
     pub(crate) terminal_gutter: Option<bool>,
-    pub(crate) terminal: Option<KdlTerminal>,
+    pub(crate) terminal: Option<TerminalBlock>,
     pub(crate) ui_font: Option<String>,
     pub(crate) ui_font_size: Option<f32>,
-    pub(crate) lsp: Option<KdlLsp>,
+    pub(crate) lsp: Option<LspBlock>,
     pub(crate) menu_style: Option<String>,
     pub(crate) mux_terminals: Option<bool>,
-    pub(crate) open: Option<KdlOpen>,
+    pub(crate) open: Option<OpenBlock>,
     pub(crate) scroll_margin: Option<u64>,
     pub(crate) line_crossing_char_motions: Option<bool>,
     /// Read under its old name too, so a settings file written before
@@ -88,13 +88,13 @@ pub(super) struct KdlConfig {
     pub(crate) theme: Option<String>,
     #[serde(default, deserialize_with = "present_list")]
     pub(crate) todo_keywords: Option<Vec<String>>,
-    pub(crate) status_bar: Option<KdlStatusBar>,
-    pub(crate) notifications: Option<KdlNotifications>,
-    pub(crate) tabs: Option<KdlTabs>,
+    pub(crate) status_bar: Option<StatusBarBlock>,
+    pub(crate) notifications: Option<NotificationsBlock>,
+    pub(crate) tabs: Option<TabsBlock>,
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub(super) struct KdlCursor {
+pub(super) struct CursorBlock {
     pub(crate) blink: Option<bool>,
     pub(crate) hide_in_inactive: Option<bool>,
     pub(crate) insert: Option<String>,
@@ -103,7 +103,7 @@ pub(super) struct KdlCursor {
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub(super) struct KdlStatusBar {
+pub(super) struct StatusBarBlock {
     /// The segments in the order they hold on when the bar is short of
     /// room, the last to go first.
     #[serde(default, deserialize_with = "present_list")]
@@ -112,12 +112,12 @@ pub(super) struct KdlStatusBar {
     pub(crate) show: Option<bool>,
     pub(crate) show_mode: Option<bool>,
 }
-/// Reads [`KdlStatusBar::priority`] and [`KdlConfig::todo_keywords`]: see
+/// Reads [`StatusBarBlock::priority`] and [`SettingsFile::todo_keywords`]: see
 /// [`present_list`].
 struct PresentList;
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub(super) struct KdlCompile {
+pub(super) struct CompileBlock {
     /// Retired with the dock: a build shows in the bottom panel's Output
     /// view. Read and ignored.
     #[serde(default, rename = "dock")]
@@ -128,12 +128,12 @@ pub(super) struct KdlCompile {
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub(super) struct KdlTerminal {
+pub(super) struct TerminalBlock {
     pub(crate) show_header: Option<String>,
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub(super) struct KdlOpen {
+pub(super) struct OpenBlock {
     pub(crate) agents: Option<String>,
     pub(crate) commit_message: Option<String>,
     pub(crate) dir: Option<String>,
@@ -142,7 +142,7 @@ pub(super) struct KdlOpen {
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub(super) struct KdlCompletion {
+pub(super) struct CompletionBlock {
     pub(crate) auto: Option<bool>,
     pub(crate) backends: Option<HashMap<String, Names>>,
     pub(crate) delay_ms: Option<u64>,
@@ -151,7 +151,7 @@ pub(super) struct KdlCompletion {
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub(super) struct KdlAgents {
+pub(super) struct AgentsBlock {
     pub(crate) stop_on_quit: Option<bool>,
     pub(crate) worktrees: Option<String>,
     /// Read by hand (see `agents::read_agents`): passed over here.
@@ -161,7 +161,7 @@ pub(super) struct KdlAgents {
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub(super) struct KdlLsp {
+pub(super) struct LspBlock {
     pub(crate) auto_start: Option<Names>,
     /// Read by hand (see `servers::read_servers`): passed over here.
     #[serde(default, rename = "server")]
@@ -183,17 +183,16 @@ impl<'de> serde::Deserialize<'de> for Names {
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub(super) struct KdlNotifications {
+pub(super) struct NotificationsBlock {
     pub(crate) toasts: Option<bool>,
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub(super) struct KdlTabs {
+pub(super) struct TabsBlock {
     pub(crate) bury_after: Option<u64>,
 }
-/// A list of names that is there even when it holds none: the KDL reader
-/// gives an omitted node as `false`, a bare one as `true`, one name as a
-/// string, and several as a sequence.
+/// A list of names that is there even when it holds none: `true` for an
+/// empty one, one name on its own, or a list of them.
 pub(crate) fn present_list<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Vec<String>>, D::Error> {
@@ -276,21 +275,21 @@ pub(crate) fn cursor_shape_as_value(shape: CursorShape) -> &'static str {
 /// Apply the `cursor` block on top of `defaults`; any unset entry keeps its
 /// value there. Unknown shape strings fall back to `Block` via
 /// [`cursor_shape_from_value`].
-pub(super) fn cursor_config_from_kdl(kdl: KdlCursor, defaults: &CursorConfig) -> CursorConfig {
+pub(super) fn cursor_config_from_file(file: CursorBlock, defaults: &CursorConfig) -> CursorConfig {
     CursorConfig {
-        blink: kdl.blink.unwrap_or(defaults.blink),
-        hide_in_inactive: kdl.hide_in_inactive.unwrap_or(defaults.hide_in_inactive),
-        insert: kdl
+        blink: file.blink.unwrap_or(defaults.blink),
+        hide_in_inactive: file.hide_in_inactive.unwrap_or(defaults.hide_in_inactive),
+        insert: file
             .insert
             .as_deref()
             .map(cursor_shape_from_value)
             .unwrap_or(defaults.insert),
-        normal: kdl
+        normal: file
             .normal
             .as_deref()
             .map(cursor_shape_from_value)
             .unwrap_or(defaults.normal),
-        visual: kdl
+        visual: file
             .visual
             .as_deref()
             .map(cursor_shape_from_value)

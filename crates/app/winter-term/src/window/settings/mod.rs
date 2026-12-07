@@ -762,7 +762,7 @@ impl App {
             "shell" => {
                 let trimmed = value.trim();
                 let val = (!trimmed.is_empty()).then(|| trimmed.to_string());
-                // Clear the generic `shell` so `to_kdl` doesn't emit both the
+                // Clear the generic `shell` so `to_tdl` doesn't emit both the
                 // generic and the OS-specific key (which would be redundant).
                 self.config.shell = None;
                 #[cfg(target_os = "windows")]
@@ -995,7 +995,7 @@ fn placement_field(key: &str, label: &str, placement: Placement) -> SettingsFiel
 }
 
 /// The theme dropdown choices for the settings page: the three built-ins, then
-/// each `themes/*.kdl` file by name. Mirrors the values [`ThemeSetting`](crate::config::ThemeSetting) accepts.
+/// each `themes/*.tdl` file by name. Mirrors the values [`ThemeSetting`](crate::config::ThemeSetting) accepts.
 fn settings_theme_options() -> Vec<ChoiceOption> {
     let mut options = vec![
         ChoiceOption {
@@ -1091,7 +1091,7 @@ mod tests {
         // reads the sample config ever finds. The keys come from the schema
         // rather than a list here, because a list is what fell behind before.
         let keys = row_keys();
-        let missing: Vec<String> = schema_fields("KdlConfig")
+        let missing: Vec<String> = schema_fields("SettingsFile")
             .into_iter()
             .filter(|field| !NOT_ROWS.contains(&field.as_str()))
             .map(|field| {
@@ -1112,12 +1112,12 @@ mod tests {
         // checked by name instead of read from the schema.
         let keys = row_keys();
         for (block, prefix) in [
-            ("KdlCursor", "cursor."),
-            ("KdlNotifications", "notifications."),
-            ("KdlCompile", "compile."),
-            ("KdlOpen", "open."),
-            ("KdlTabs", "tabs."),
-            ("KdlTerminal", "terminal."),
+            ("CursorBlock", "cursor."),
+            ("NotificationsBlock", "notifications."),
+            ("CompileBlock", "compile."),
+            ("OpenBlock", "open."),
+            ("TabsBlock", "tabs."),
+            ("TerminalBlock", "terminal."),
         ] {
             for field in schema_fields(block) {
                 let row = format!("{prefix}{field}");

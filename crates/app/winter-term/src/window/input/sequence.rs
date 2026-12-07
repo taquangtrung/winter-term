@@ -726,7 +726,7 @@ mod tests {
     }
 
     #[test]
-    fn test_an_editors_own_key_is_rebound_from_keybindings_kdl() {
+    fn test_an_editors_own_key_is_rebound_from_keybindings_tdl() {
         let mut dir = HashMap::new();
         dir.insert("M-z".to_string(), "toggle_archive".to_string());
         let mut blocks = HashMap::new();

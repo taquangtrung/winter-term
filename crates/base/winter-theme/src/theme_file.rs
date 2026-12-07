@@ -1,10 +1,10 @@
-//! A theme in KDL: the `colors` block a settings or theme file holds, the
+//! A theme in Tydal: the `colors` block a settings or theme file holds, the
 //! overrides it comes to, how those are laid over a theme and written back,
 //! and the built-in themes, which are theme files themselves.
 //!
 //! Every scalar color (one value, as opposed to the `ansi`, `git`, `syntax`
 //! and `indexed` blocks) is named once, in the table `scalar_colors!` is
-//! given: its KDL name, and the theme field it sets. The schema field, the
+//! given: its name in a file, and the theme field it sets. The schema field, the
 //! override slot, the theme it is applied to, and both writers (a settings
 //! file's overrides, a theme file's full palette) all come from that one
 //! entry, so a color added there is read, applied and saved everywhere.
@@ -51,7 +51,7 @@ pub(crate) const LIGHT_THEME: &str = include_str!("../builtin/themes/light.tdl")
 // Data Structures
 // ========================================================================
 
-/// One scalar color: its KDL name, how to read it from a theme, and how to
+/// One scalar color: its name in a file, how to read it from a theme, and how to
 /// set it in one.
 #[derive(Clone, Copy, Debug)]
 pub struct ScalarColor {
@@ -63,7 +63,7 @@ pub struct ScalarColor {
     pub write: fn(&mut Theme, Rgb),
 }
 
-/// Per-color overrides parsed from the KDL `colors` block. Applied on top of the
+/// Per-color overrides parsed from a file's `colors` block. Applied on top of the
 /// active preset ([`Theme::dark`]/[`Theme::light`]); unset colors keep the preset.
 #[derive(Clone, Debug, Default)]
 pub struct ColorOverrides {
@@ -111,7 +111,7 @@ struct StatesBlock {
 // The scalar colors
 // ========================================================================
 
-/// Declare the scalar colors: for each, the schema field (its KDL name is the
+/// Declare the scalar colors: for each, the schema field (its name in a file is the
 /// field's in kebab case, which `name` must spell) and the theme's reader and
 /// writer. Generates [`FileColors`], [`SCALAR_COLORS`] and [`SCALAR_COUNT`].
 macro_rules! scalar_colors {

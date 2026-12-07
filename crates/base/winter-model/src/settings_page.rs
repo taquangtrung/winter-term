@@ -266,7 +266,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_each_control_writes_its_value_as_settings_kdl_does() {
+    fn test_each_control_writes_its_value_as_settings_tdl_does() {
         let choice = SettingsField::choice(
             "theme",
             "Theme",

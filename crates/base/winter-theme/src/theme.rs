@@ -1,6 +1,6 @@
 //! Terminal color theme: all visual colors used by the GPU renderer. The
 //! built-in presets are read from their theme files in `builtin/themes`; user
-//! overrides are applied by the app layer from the KDL config.
+//! overrides are applied by the app layer from the settings file.
 
 use std::sync::LazyLock;
 

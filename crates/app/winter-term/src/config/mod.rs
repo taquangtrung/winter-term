@@ -1,89 +1,57 @@
-//! KDL configuration parser: theme, fonts, keybindings, and appearance.
+//! The settings files: theme, fonts, keybindings, and appearance, written
+//! in Tydal.
 //!
 //! Configuration lives in `~/.config/winter-term/` (or `$XDG_CONFIG_HOME/winter-term`;
 //! `%APPDATA%\winter-term` on Windows) split across two files:
 //! - `settings.tdl`: appearance and behavior (theme, fonts, colors, menu style,
 //!   status bar).
-//! - `keybindings.tdl`: keybindings, as top-level mode blocks.
+//! - `keybindings.tdl`: keybindings, one `bindings` list of records.
 //!
-//! User themes live in `themes/<name>.kdl`; set `theme "<name>"` to select one
-//! (the reserved words `dark`/`light`/`auto` stay built-in). A theme file is an
-//! optional `base "dark"|"light"` plus a `colors` block layered over it:
-//! ```kdl
-//! base "dark"
+//! A `settings.kdl` or `keybindings.kdl` an older Winter wrote is converted
+//! once (see `convert`), its comments kept.
+//!
+//! User themes live in `themes/<name>.tdl`; set `theme: "<name>"` to select
+//! one (the reserved words `dark`/`light`/`auto` stay built-in). A theme
+//! file is an optional `base: dark` or `base: light` plus a `colors` block
+//! layered over it:
+//! ```text
+//! base: dark
 //! colors {
-//!     background "#282a36"
-//!     foreground "#f8f8f2"
+//!   background: "#282a36"
+//!   foreground: "#f8f8f2"
 //! }
 //! ```
 //!
 //! `settings.tdl`:
-//! ```kdl
-//! theme "auto"
-//! font "FiraCode Nerd Font"
-//! font-size "15"
-//! opacity "1.0"
-//! menu-style "modern"
-//! window-controls-side "right"
-//! window-title-template "Winter Term - {{ name }}"
+//! ```text
+//! theme: "auto"
+//! font: "FiraCode Nerd Font"
+//! font-size: 15
+//! menu-style: "modern"
 //! cursor {
-//!     insert "bar"
-//!     normal "block"
-//!     visual "block"
+//!   insert: "bar"
+//!   normal: "block"
 //! }
-//!
 //! colors {
-//!     background "#2a2f31"
-//!     foreground "#d8d8d8"
-//!     cursor-bg "#52ad70"
-//!     selection-bg "#2257a0"
-//!     split "#51554f"
-//!     visual-bell "#202020"
-//!     ansi {
-//!         black "#000000"
-//!         red "#c22727"
-//!     }
-//!     brights {
-//!         red "#d43f30"
-//!     }
-//!     indexed {
-//!         "136" "#af8700"
-//!     }
+//!   background: "#2a2f31"
+//!   ansi {
+//!     red: "#c22727"
+//!   }
+//!   indexed {
+//!     "136": "#af8700"
+//!   }
 //! }
 //! ```
 //!
-//! `keybindings.tdl` (action blocks at the top level; Normal/Insert/Visual
-//! mode motions are built-in and not configurable):
-//! ```kdl
-//! // Window management and app-level shortcuts. The key is one or two chords;
-//! // a two-chord binding sets the leader (default `C+w`). Actions:
-//! // split_right, split_down, close_pane, close_other_panes,
-//! // focus_left, focus_down, focus_up, focus_right, zoom_pane,
-//! // move_tab_left, move_tab_below, move_tab_above, move_tab_right,
-//! // move_tab_left_in_strip, move_tab_right_in_strip,
-//! // prev_tab, next_tab, new_terminal, close_tab, close_other_tabs, close_tabs_to_left,
-//! // close_tabs_to_right, copy_selection,
-//! // clipboard_paste, open_settings, font_increase, font_decrease,
-//! // font_reset, toggle_command_palette, toggle_history_palette,
-//! // go_to_pane, next_block, prev_block. Pane/tab actions targeting one
-//! // specific index use close_pane_N / focus_pane_N / goto_tab_N (N = 1..9):
-//! // each binds one exact chord to that one pane/tab index.
-//! window {
-//!     "S+M+-" "split_right"
-//!     "C-S-q" "close_pane"
-//!     "C+h" "focus_left"
-//!     "C+," "open_settings"
-//!     "M+q" "focus_pane_1"
-//! }
-//! // Prompt line edits and undo/redo. One chord per binding. Actions:
-//! // delete_word_backward, delete_word_forward, delete_to_line_start,
-//! // delete_to_line_end (Insert mode), and prompt_undo / prompt_redo (Insert,
-//! // Normal, and the palette).
-//! editing {
-//!     "C+Backspace" "delete_word_backward"
-//!     "C+/" "prompt_undo"
-//!     "C+\\" "prompt_redo"
-//! }
+//! `keybindings.tdl` (Vim's Normal, Insert, and Visual mode motions are
+//! built in and not configurable):
+//! ```text
+//! bindings: [
+//!   { command: split_right, keys: "M-S-\\" }
+//!   { command: focus_pane_1, keys: "M-q" }
+//!   { command: prompt_undo, keys: "C-/" }
+//!   { command: open_remote, keys: "M-g r", context: git }
+//! ]
 //! ```
 
 mod agents;
@@ -770,7 +738,7 @@ pub(crate) fn scrollbar_value(show: misty::ScrollbarShow) -> &'static str {
 }
 
 /// The selected theme: a built-in preset, the system-following `Auto`, or a
-/// user theme file `themes/<name>.kdl` referenced by name.
+/// user theme file `themes/<name>.tdl` referenced by name.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum ThemeSetting {
     /// Follow the system light or dark preference.
@@ -806,10 +774,6 @@ impl ThemeSetting {
         }
     }
 }
-
-// ========================================================================
-// KDL schema (KDL v2, deserialized via serde)
-// ========================================================================
 
 // ========================================================================
 // Implementation
@@ -887,7 +851,7 @@ impl PromptEditBindings {
         }
     }
 
-    /// The canonical spelling written back by [`Config::to_kdl`].
+    /// The canonical spelling written back by [`Config::to_tdl`].
     fn as_value(self) -> &'static str {
         match self {
             PromptEditBindings::Emacs => "emacs",

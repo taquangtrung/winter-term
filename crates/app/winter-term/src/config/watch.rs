@@ -1,5 +1,5 @@
 //! Filesystem watcher for the config directory: notifies the app when
-//! `settings.tdl`, `keybindings.tdl`, or a `themes/*.kdl` file
+//! `settings.tdl`, `keybindings.tdl`, or a `themes/*.tdl` file
 //! changes, so edits hot-reload as soon as they're saved instead of on the
 //! next poll tick.
 
@@ -18,7 +18,7 @@ use winter_base::watch::is_content_change;
 /// Watch the config directory for changes, returning a receiver a poller can
 /// drain non-blockingly (one message per filesystem event; the exact event
 /// is discarded since any change means "re-check everything"). Recursive, so
-/// it covers `themes/*.kdl` alongside the top-level files without needing to
+/// it covers `themes/*.tdl` alongside the top-level files without needing to
 /// know which theme is currently active or re-watch on a theme switch.
 ///
 /// The returned `RecommendedWatcher` must be kept alive for as long as

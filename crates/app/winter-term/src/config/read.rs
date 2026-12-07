@@ -16,7 +16,7 @@ use super::convert::{self, Shape};
 use super::document;
 use super::extensions;
 use super::schema::{
-    KdlConfig, controls_side_from_value, cursor_config_from_kdl, parse_keys, parse_when_keys,
+    SettingsFile, controls_side_from_value, cursor_config_from_file, parse_keys, parse_when_keys,
 };
 use super::servers::{merge_servers, read_servers};
 use super::{
@@ -35,8 +35,8 @@ pub(crate) const SETTINGS_FILE: &str = "settings.tdl";
 
 /// The files a user's settings and keybindings were in before Winter's were
 /// Tydal, converted to [`SETTINGS_FILE`] and [`KEYBINDINGS_FILE`] once.
-const OLD_SETTINGS_FILE: &str = "settings.kdl";
-const OLD_KEYBINDINGS_FILE: &str = "keybindings.kdl";
+const OLD_SETTINGS_FILE: &str = "settings.file";
+const OLD_KEYBINDINGS_FILE: &str = "keybindings.file";
 
 /// Winter's own settings: the defaults, which every settings file is read
 /// over. Also installed as the reference users copy from.
@@ -164,7 +164,7 @@ impl Config {
     pub fn parse_checked(text: &str) -> (Self, Option<String>) {
         let read = document::read(text).and_then(|root| {
             let split = extensions::split(&root);
-            let file: KdlConfig = document::deserialize(&split.own, text)?;
+            let file: SettingsFile = document::deserialize(&split.own, text)?;
             Ok((root, file))
         });
         let (root, file) = match read {
@@ -221,18 +221,18 @@ pub(super) fn builtin_settings() -> Config {
     BUILTIN.clone()
 }
 
-/// Read `kdl`, with the `server` and `agent` entries read from its text,
+/// Read `file`, with the `server` and `agent` entries read from its text,
 /// over `base`: a
 /// setting it leaves out, or gives a value that cannot be used, keeps
 /// `base`'s. Also returns the status-bar segment names that are none.
 fn read_settings(
-    kdl: KdlConfig,
+    file: SettingsFile,
     servers: Vec<ServerSetting>,
     agents: Vec<AgentSetting>,
     base: &Config,
 ) -> (Config, Vec<String>) {
     let mut unknown_segments = Vec::new();
-    let status_bar = match kdl.status_bar {
+    let status_bar = match file.status_bar {
         Some(sb) => {
             let mut segments_named = |names: Option<Vec<String>>, base: &[StatusSegmentKind]| {
                 names.map_or_else(
@@ -251,7 +251,7 @@ fn read_settings(
         }
         None => base.status_bar.clone(),
     };
-    let completion = match kdl.completion {
+    let completion = match file.completion {
         Some(block) => CompletionConfig {
             auto: block.auto.unwrap_or(base.completion.auto),
             backends: block.backends.map_or_else(
@@ -272,7 +272,7 @@ fn read_settings(
         },
         None => base.completion.clone(),
     };
-    let stop_on_quit = kdl
+    let stop_on_quit = file
         .agents
         .as_ref()
         .and_then(|block| block.stop_on_quit)
@@ -280,7 +280,7 @@ fn read_settings(
     let agents = AgentsConfig {
         agents: merge_agents(&base.agents.agents, &agents),
         stop_on_quit,
-        worktrees: kdl
+        worktrees: file
             .agents
             .and_then(|block| block.worktrees)
             .filter(|place| !place.trim().is_empty())
@@ -288,14 +288,14 @@ fn read_settings(
         written: agents,
     };
     let lsp = LspConfig {
-        auto_start: kdl
+        auto_start: file
             .lsp
             .and_then(|block| block.auto_start)
             .map_or_else(|| base.lsp.auto_start.clone(), |names| names.0),
         servers: merge_servers(&base.lsp.servers, &servers),
         written: servers,
     };
-    let compile = match kdl.compile {
+    let compile = match file.compile {
         Some(block) => CompileConfig {
             jump_to_error: block.jump_to_error.unwrap_or(base.compile.jump_to_error),
             latex_command: block
@@ -312,55 +312,55 @@ fn read_settings(
             .or_else(|| base.clone())
     };
     let config = Config {
-        colors: kdl
+        colors: file
             .colors
             .map_or_else(|| base.colors.clone(), ColorOverrides::from_file),
-        cursor: kdl.cursor.map_or(base.cursor, |cursor| {
-            cursor_config_from_kdl(cursor, &base.cursor)
+        cursor: file.cursor.map_or(base.cursor, |cursor| {
+            cursor_config_from_file(cursor, &base.cursor)
         }),
-        dim_inactive: kdl.dim_inactive.unwrap_or(base.dim_inactive),
+        dim_inactive: file.dim_inactive.unwrap_or(base.dim_inactive),
         extensions: base.extensions.clone(),
-        font_family: named(kdl.font, &base.font_family),
-        font_size: kdl
+        font_family: named(file.font, &base.font_family),
+        font_size: file
             .font_size
             .map_or(base.font_size, crate::render::clamp_font_size),
-        font_weight: named(kdl.font_weight, &base.font_weight),
-        font_weight_bold: named(kdl.font_weight_bold, &base.font_weight_bold),
-        ui_font_family: named(kdl.ui_font, &base.ui_font_family),
-        ui_font_size: kdl
+        font_weight: named(file.font_weight, &base.font_weight),
+        font_weight_bold: named(file.font_weight_bold, &base.font_weight_bold),
+        ui_font_family: named(file.ui_font, &base.ui_font_family),
+        ui_font_size: file
             .ui_font_size
             .map_or(base.ui_font_size, crate::render::clamp_font_size),
-        editor_indent_guides: kdl
+        editor_indent_guides: file
             .editor_indent_guides
             .unwrap_or(base.editor_indent_guides),
-        editor_format_on_save: kdl
+        editor_format_on_save: file
             .editor_format_on_save
             .unwrap_or(base.editor_format_on_save),
-        editor_insert_mode_keys: kdl
+        editor_insert_mode_keys: file
             .editor_insert_mode_keys
             .as_deref()
             .map_or(base.editor_insert_mode_keys, InsertModeKeys::from_value),
-        editor_literal_search: kdl
+        editor_literal_search: file
             .editor_literal_search
             .unwrap_or(base.editor_literal_search),
-        editor_wrap_indent: kdl
+        editor_wrap_indent: file
             .editor_wrap_indent
             .as_deref()
             .map_or(base.editor_wrap_indent, WrapIndent::from_value),
-        editor_wrap_words: kdl.editor_wrap_words.unwrap_or(base.editor_wrap_words),
-        editor_markup_markers: kdl
+        editor_wrap_words: file.editor_wrap_words.unwrap_or(base.editor_wrap_words),
+        editor_markup_markers: file
             .editor_markup_markers
             .as_deref()
             .map_or(base.editor_markup_markers, MarkupMarkers::from_value),
-        terminal_gutter: kdl.terminal_gutter.unwrap_or(base.terminal_gutter),
+        terminal_gutter: file.terminal_gutter.unwrap_or(base.terminal_gutter),
         // A word it does not know keeps the base's choice.
-        terminal_header: kdl
+        terminal_header: file
             .terminal
             .and_then(|block| block.show_header)
             .as_deref()
             .and_then(TerminalHeader::from_value)
             .unwrap_or(base.terminal_header),
-        gutter_side: kdl
+        gutter_side: file
             .gutter_side
             .as_deref()
             .map_or(base.gutter_side, GutterSide::from_value),
@@ -369,21 +369,21 @@ fn read_settings(
         keybindings_warning: None,
         keybindings_error: None,
         settings_warning: None,
-        menu_style: kdl
+        menu_style: file
             .menu_style
             .as_deref()
             .map_or(base.menu_style, |s| match s {
                 "classic" => MenuStyle::Classic,
                 _ => MenuStyle::Modern,
             }),
-        mux_terminals: kdl.mux_terminals.unwrap_or(base.mux_terminals),
+        mux_terminals: file.mux_terminals.unwrap_or(base.mux_terminals),
         completion,
         extension_settings: base.extension_settings.clone(),
         agents,
         lsp,
         compile,
         // 0 minutes buries no tab.
-        tabs: kdl.tabs.map_or_else(
+        tabs: file.tabs.map_or_else(
             || base.tabs.clone(),
             |block| TabsConfig {
                 bury_after: block.bury_after.map_or(base.tabs.bury_after, |minutes| {
@@ -391,13 +391,13 @@ fn read_settings(
                 }),
             },
         ),
-        notifications: kdl.notifications.map_or_else(
+        notifications: file.notifications.map_or_else(
             || base.notifications.clone(),
             |block| NotificationsConfig {
                 toasts: block.toasts.unwrap_or(base.notifications.toasts),
             },
         ),
-        open: kdl.open.map_or(base.open, |block| {
+        open: file.open.map_or(base.open, |block| {
             // A word it does not know keeps the base's placement.
             let placed = |value: Option<String>, base: Placement| {
                 value
@@ -413,95 +413,95 @@ fn read_settings(
                 todo: placed(block.todo, base.open.todo),
             }
         }),
-        // KDL reads `#nan` and `#inf` as numbers, and `clamp` lets NaN
-        // through: such a value keeps the setting's base instead.
-        opacity: kdl
+        // A number too large for an `f32` reads as infinite, and `clamp`
+        // would keep it: such a value keeps the setting's base instead.
+        opacity: file
             .opacity
             .filter(|opacity| opacity.is_finite())
             .map_or(base.opacity, |opacity| opacity.clamp(MIN_OPACITY, 1.0)),
-        option_as_alt: kdl
+        option_as_alt: file
             .option_as_alt
             .as_deref()
             .map_or(base.option_as_alt, OptionAsAlt::from_value),
-        scrollbar: kdl
+        scrollbar: file
             .scrollbar
             .as_deref()
             .map_or(base.scrollbar, super::scrollbar_from_value),
-        ligatures: kdl.ligatures.unwrap_or(base.ligatures),
-        clipboard_read: kdl.clipboard_read.unwrap_or(base.clipboard_read),
-        picker_word_at_point: kdl
+        ligatures: file.ligatures.unwrap_or(base.ligatures),
+        clipboard_read: file.clipboard_read.unwrap_or(base.clipboard_read),
+        picker_word_at_point: file
             .picker_word_at_point
             .unwrap_or(base.picker_word_at_point),
-        palette_match_underline: kdl
+        palette_match_underline: file
             .palette_match_underline
             .unwrap_or(base.palette_match_underline),
-        pane_border_width: kdl
+        pane_border_width: file
             .pane_border_width
             .filter(|width| width.is_finite())
             .map_or(base.pane_border_width, |w| w.max(MIN_PANE_BORDER_WIDTH)),
-        popup_input_height: kdl
+        popup_input_height: file
             .popup_input_height
             .filter(|rows| rows.is_finite())
             .map_or(base.popup_input_height, |rows| {
                 let (least, most) = crate::render::POPUP_INPUT_HEIGHT_RANGE;
                 rows.clamp(least, most)
             }),
-        paste_on_right_click: kdl
+        paste_on_right_click: file
             .paste_on_right_click
             .unwrap_or(base.paste_on_right_click),
-        prompt_edit_bindings: kdl
+        prompt_edit_bindings: file
             .prompt_edit_bindings
             .as_deref()
             .map_or(base.prompt_edit_bindings, PromptEditBindings::from_value),
-        rainbow_parens: kdl.rainbow_parens.unwrap_or(base.rainbow_parens),
-        restore_session: kdl.restore_session.unwrap_or(base.restore_session),
-        scroll_margin: kdl.scroll_margin.map_or(base.scroll_margin, |rows| {
+        rainbow_parens: file.rainbow_parens.unwrap_or(base.rainbow_parens),
+        restore_session: file.restore_session.unwrap_or(base.restore_session),
+        scroll_margin: file.scroll_margin.map_or(base.scroll_margin, |rows| {
             (rows as usize).min(MAX_SCROLL_MARGIN)
         }),
-        line_crossing_char_motions: kdl
+        line_crossing_char_motions: file
             .line_crossing_char_motions
             .unwrap_or(base.line_crossing_char_motions),
-        display_line_motions: kdl
+        display_line_motions: file
             .display_line_motions
             .unwrap_or(base.display_line_motions),
-        scrollback_lines: kdl
+        scrollback_lines: file
             .scrollback_lines
             .map(|n| n as usize)
             .filter(|&n| n > 0)
             .or(base.scrollback_lines),
-        sentence_highlight: kdl.sentence_highlight.unwrap_or(base.sentence_highlight),
-        shell: named(kdl.shell, &base.shell),
-        shell_windows: named(kdl.shell_windows, &base.shell_windows),
-        shell_linux: named(kdl.shell_linux, &base.shell_linux),
-        shell_macos: named(kdl.shell_macos, &base.shell_macos),
+        sentence_highlight: file.sentence_highlight.unwrap_or(base.sentence_highlight),
+        shell: named(file.shell, &base.shell),
+        shell_windows: named(file.shell_windows, &base.shell_windows),
+        shell_linux: named(file.shell_linux, &base.shell_linux),
+        shell_macos: named(file.shell_macos, &base.shell_macos),
         status_bar,
-        terminal_sticky_command: kdl
+        terminal_sticky_command: file
             .terminal_sticky_command
             .unwrap_or(base.terminal_sticky_command),
-        theme: kdl
+        theme: file
             .theme
             .as_deref()
             .map_or_else(|| base.theme.clone(), ThemeSetting::from_value),
-        title_bar_style: kdl
+        title_bar_style: file
             .title_bar_style
             .as_deref()
             .map_or(base.title_bar_style, TitleBarStyle::from_value),
-        todo_keywords: kdl
+        todo_keywords: file
             .todo_keywords
             .map(keywords_named)
             .filter(|keywords| !keywords.is_empty())
             .unwrap_or_else(|| base.todo_keywords.clone()),
-        url_underline: kdl.url_underline.unwrap_or(base.url_underline),
-        window_controls_side: kdl
+        url_underline: file.url_underline.unwrap_or(base.url_underline),
+        window_controls_side: file
             .window_controls_side
             .as_deref()
             .map_or(base.window_controls_side, controls_side_from_value),
-        window_title_template: kdl
+        window_title_template: file
             .window_title_template
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| base.window_title_template.clone()),
-        wrap_indent: kdl.wrap_indent.unwrap_or(base.wrap_indent),
-        wrap_words: kdl.wrap_words.unwrap_or(base.wrap_words),
+        wrap_indent: file.wrap_indent.unwrap_or(base.wrap_indent),
+        wrap_words: file.wrap_words.unwrap_or(base.wrap_words),
     };
     (config, unknown_segments)
 }

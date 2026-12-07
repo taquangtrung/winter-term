@@ -400,7 +400,7 @@ mod tests {
     }
 
     #[test]
-    fn test_every_id_is_a_name_one_types_in_keybindings_kdl() {
+    fn test_every_id_is_a_name_one_types_in_keybindings_tdl() {
         for table in key_tables() {
             for entry in table.listed() {
                 let is_name = !entry.id.is_empty()
