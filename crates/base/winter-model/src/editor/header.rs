@@ -552,7 +552,7 @@ mod tests {
             parts: Vec::new(),
             theme: misty::Theme::dark(),
         };
-        let mut window = misty::testing::TreeWindow::new(shown, "header", 600, 200);
+        let window = misty::testing::TreeWindow::new(shown, "header", 600, 200);
         let drawn = window.drawn_text();
         for words in ["Calendar", "December 2026"] {
             assert!(
