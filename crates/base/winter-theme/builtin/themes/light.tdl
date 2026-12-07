@@ -13,7 +13,7 @@ colors {
     running: "#fe640b"
     processes: "#1e66f5"
     subtasks: "#179299"
-    section-heading: "#a626a4"
+    section-heading: "#986801"
     active-indicator: "#1a75e8"
     active-pane-border: "#9c4f14"
     foreground: "#1e1e1e"
