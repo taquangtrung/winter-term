@@ -1,7 +1,8 @@
 //! The action menu a tool opens, drawn by misty: the card of switches and
 //! commands centred in the focused pane, its row lit where Winter's keys
-//! (or the pointer) put it. The card keeps where it was dragged and the
-//! size it grew to while the menu is up; a click on a row types the row's
+//! (or the pointer) put it, a picker's share of the pane whatever it
+//! lists. The card keeps where it was dragged and the size it grew to
+//! while the menu is up; a click on a row types the row's
 //! key, and a click outside puts the menu away.
 
 use crate::render::ActionMenuView;
@@ -12,6 +13,7 @@ use misty::{EventCx, Frame, Input, Rect, Widget};
 
 use crate::window::App;
 use crate::window::appearance::ui_theme;
+use crate::window::picker::{PICKER_HEIGHT_SHARE, PICKER_WIDTH_SHARE};
 
 // ========================================================================
 // App: the key menu misty draws
@@ -139,7 +141,9 @@ fn card_of(view: &ActionMenuView) -> ActionMenu {
         .iter()
         .map(|command| ActionMenuCommand::new(command.key.as_str(), command.label.as_str()))
         .collect();
+    // One size for every menu, a picker's share of the pane.
     ActionMenu::new(view.title.as_str(), switches, commands)
+        .with_area_share(PICKER_WIDTH_SHARE, PICKER_HEIGHT_SHARE)
 }
 
 /// The row at `index`, counting `switches` switches first.
