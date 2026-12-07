@@ -281,6 +281,14 @@ pub const SCOPE_RULES: &[ScopeRule] = &[
     fg("meta.mapping.key.json punctuation.definition.string"),
     fg("source.json punctuation.section.mapping"),
     fg("source.json punctuation.section.sequence"),
+    // Tydal and KDL in JSON's colors: a key (a block's, a field's, a
+    // node's, a property's), and Tydal's braces and brackets.
+    fg("source.tydal entity.name.tag"),
+    fg("source.tydal variable.other.property"),
+    fg("source.tydal punctuation.section.braces"),
+    fg("source.tydal punctuation.section.brackets"),
+    fg("source.kdl entity.name.tag"),
+    fg("source.kdl entity.other.attribute-name"),
     // TOML: a key, which VS Code's TOML grammar leaves in the text's color,
     // the dot inside one, a table's brackets (not an array of tables'), and
     // a boolean.

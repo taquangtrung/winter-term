@@ -361,8 +361,11 @@ mod tests {
             "settings.tdl",
             "lsp { rust { delay: 300ms, theme: dark } } # x",
         );
-        assert_eq!(color(tydal["lsp"]), color_row("entity.name.tag"));
-        assert_eq!(color(tydal["delay"]), color_row("variable.other.property"));
+        // Keys and brackets in JSON's colors.
+        let json = words("a.json", r#"{"lsp": [1]}"#);
+        assert_eq!(hue(tydal["lsp"]), hue(json["\"lsp\""]));
+        assert_eq!(hue(tydal["delay"]), hue(json["\"lsp\""]));
+        assert_eq!(hue(tydal["{"]), hue(json["{"]));
         assert_eq!(color(tydal["300"]), color_row("constant.numeric"));
         assert_eq!(color(tydal["ms"]), color_row("keyword.other.unit"));
         assert_eq!(color(tydal["x"]), color_row("comment"));
@@ -377,7 +380,8 @@ mod tests {
             "config.kdl",
             r##"colors { git { modified "#8fb1f5" } } // x"##,
         );
-        assert_eq!(color(kdl["colors"]), color_row("entity.name.tag"));
+        let json = words("a.json", r#"{"colors": 1}"#);
+        assert_eq!(hue(kdl["colors"]), hue(json["\"colors\""]), "a key's color");
         assert_eq!(hue(kdl["\"#8fb1f5\""]), hue_of("string"));
         assert_eq!(color(kdl["// x"]), color_row("comment"));
         let wit = words("winter.wit", "package winter:extension@0.1.0;");
