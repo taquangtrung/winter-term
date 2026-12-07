@@ -91,7 +91,9 @@ pub(super) fn floating_pane_view<'a>(
     let scrollbar_opacity = match config.scrollbar {
         ScrollbarShow::Always => 1.0,
         ScrollbarShow::Never => 0.0,
-        ScrollbarShow::Auto if window_focused || marks.scrollbar_hover || marks.scrollbar_active => {
+        ScrollbarShow::Auto
+            if window_focused || marks.scrollbar_hover || marks.scrollbar_active =>
+        {
             1.0
         }
         ScrollbarShow::Auto => 0.0,

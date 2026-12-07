@@ -155,7 +155,9 @@ fn test_closing_a_tab_with_a_program_running_asks_first_and_yes_ends_it() {
         "Enter stops it: stopping it is what killing the terminal asks"
     );
     assert_eq!(
-        busy.parts.confirm_prompt().map(|prompt| prompt.then.clone()),
+        busy.parts
+            .confirm_prompt()
+            .map(|prompt| prompt.then.clone()),
         Some(Asker::Window(PendingClose::Kill(tab)))
     );
 }

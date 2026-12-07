@@ -875,7 +875,10 @@ mod tests {
         assert_eq!(
             summary.kinds(),
             [
-                ("claude", "2 working, 1 in the background, 1 waiting".to_string()),
+                (
+                    "claude",
+                    "2 working, 1 in the background, 1 waiting".to_string()
+                ),
                 ("codex", "1 waiting".to_string())
             ],
             "a count of none left out"
