@@ -36,7 +36,7 @@ const STICKY_ROWS: usize = 3;
 
 /// How long the cursor rests on a word before its occurrences light, so
 /// they do not flicker on under every word it passes.
-const OCCURRENCE_DELAY: Duration = Duration::from_millis(250);
+const OCCURRENCE_DELAY: Duration = Duration::from_millis(300);
 
 thread_local! {
     /// The window thread's editor and the files of its documents.
