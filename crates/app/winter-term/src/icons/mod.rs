@@ -72,7 +72,7 @@ const EDITOR_ICONS: [(&str, &str); 35] = [
     ("ideas", "symbols/lightbulb"),
     ("image", "file/file_image"),
     ("journal", "symbols/note"),
-    ("keys", "file/file_key"),
+    ("keys", "symbols/record-keys"),
     ("launcher", "symbols/empty-window"),
     ("list", "file/file_log"),
     ("meetings", "symbols/comment-discussion-quote"),

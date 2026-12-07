@@ -44,7 +44,7 @@ const FULL_WIDTH_TAB_LIMIT: usize = 3;
 const TAB_WIDTH_STEP: f32 = 30.0;
 
 /// The symbol a tab whose file is not on disk wears, and its words.
-const MISSING_SYMBOL: &str = "circle-slash";
+const MISSING_SYMBOL: &str = "trash";
 const MISSING_NOTE: &str = "Not on disk";
 
 /// Top corner radius for the active tab, matching `Shape::MODERN`.
@@ -634,7 +634,7 @@ impl App {
         }
     }
 
-    /// The badge of a tab whose file is not on disk: a small slashed circle
+    /// The badge of a tab whose file is not on disk: a small trash can
     /// in the warning color, a state worth a glance, its words saying so; `None`
     /// for any other tab.
     pub(in crate::window) fn missing_badge(&self, tab: TabId) -> Option<TabBadge> {
