@@ -1857,7 +1857,7 @@ fn test_h_and_l_cross_lines_at_a_line_s_ends_unless_turned_off() {
     app.move_nav_cursor(input::CursorMove::Right, id);
     assert_eq!(app.nav_cursor(id), Some((3, 0)), "through the blank line");
 
-    app.config.cross_lines = false;
+    app.config.char_motions_cross_lines = false;
     app.set_nav_cursor(id, (0, 4));
     app.move_nav_cursor(input::CursorMove::Right, id);
     assert_eq!(app.nav_cursor(id), Some((0, 4)), "stops, as Vim's l");

@@ -144,13 +144,13 @@ editor-format-on-save #false
 // pane; 0 turns it off (default: 5).
 scroll-margin 5
 
-// Whether the horizontal motions may move to other lines, as Evil's
+// Whether the character motions may move to other lines, as Evil's
 // evil-cross-lines: h, l, and the arrows (and ~ in the text editor) go on
 // to the line before at a line's start and to the line after at its end,
 // in the text editor and a terminal's Normal mode (default on). Off, they
 // stop there, as Vim's do. After an operator they keep to the line, so dl
 // still deletes one character.
-cross-lines #true
+char-motions-cross-lines #true
 
 // Whether j and k step through the screen rows of a line that wraps, as
 // Vim's gj and gk do, in every editor (text, Dir, Git, a saved list, a
