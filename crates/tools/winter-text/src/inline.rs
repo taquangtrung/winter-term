@@ -23,7 +23,7 @@ use winter_model::input::Key;
 use winter_model::input::table;
 
 use super::keys::{INLINE_KEYS, InlineAct};
-use super::requests::draw_info_card;
+use super::requests::{Card, draw_info_card};
 use super::settings::{EditorSettings, InlineOffered};
 use super::{TextEditor, session};
 use crate::notice::TextNotice;
@@ -296,7 +296,13 @@ impl TextEditor {
         theme: &Theme,
     ) {
         if let Some(text) = self.next_edit_card() {
-            draw_info_card(frame, &text, None, cursor, bounds, theme);
+            // The edit's lines are code, on the cell grid.
+            let card = Card {
+                code: true,
+                footer: None,
+                text,
+            };
+            draw_info_card(frame, &card, cursor, bounds, theme);
         }
     }
 

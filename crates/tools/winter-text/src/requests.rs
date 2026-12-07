@@ -13,7 +13,9 @@ use std::time::{Duration, Instant};
 
 use cherry::Utf16Position;
 use misty::widgets::InfoCard;
-use misty::{Frame, Rect, StyledText, TextColor, Theme, ThemeToken, Widget};
+use misty::{
+    FontFamily, Frame, LabelFont, Rect, Span, StyledText, TextColor, Theme, ThemeToken, Widget,
+};
 use serde_json::{Value, json};
 use winter_lsp::protocol::{self, CodeAction, FileEdits, Location, TextEdit};
 use winter_lsp::{Port, ServerId};
@@ -107,11 +109,13 @@ enum Asked {
 
 /// A card at the cursor.
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct Card {
+pub(super) struct Card {
+    /// Whether it is code, set on the cell grid: a signature, an edit.
+    pub(super) code: bool,
     /// A line under the text, set apart: where the problems came from.
-    footer: Option<String>,
+    pub(super) footer: Option<String>,
     /// What it says.
-    text: String,
+    pub(super) text: String,
 }
 
 /// The places to go back and forward to.
@@ -372,14 +376,7 @@ impl TextEditor {
         let Some(card) = &self.lsp.card else {
             return false;
         };
-        draw_info_card(
-            frame,
-            &card.text,
-            card.footer.as_deref(),
-            cursor,
-            bounds,
-            theme,
-        );
+        draw_info_card(frame, card, cursor, bounds, theme);
         true
     }
 
@@ -536,6 +533,7 @@ impl TextEditor {
                 match protocol::hover_markdown(value) {
                     Some(text) if !text.trim().is_empty() => {
                         self.lsp.card = Some(Card {
+                            code: false,
                             footer: None,
                             text: text.trim().to_owned(),
                         });
@@ -561,7 +559,11 @@ impl TextEditor {
             Asked::Signature => {
                 match protocol::signature_text(value) {
                     Some(text) => {
-                        self.lsp.card = Some(Card { footer: None, text });
+                        self.lsp.card = Some(Card {
+                            code: true,
+                            footer: None,
+                            text,
+                        });
                     }
                     None => self.notice = Some(TextNotice::NoSignature),
                 }
@@ -887,26 +889,45 @@ impl TextEditor {
 // Functions
 // ========================================================================
 
-/// Draws a card saying `text`, `footer` set apart under it, hung from
-/// `cursor` within `bounds`.
+/// Draws `shown`, hung from `cursor` within `bounds`: code on the
+/// cell grid, else in the interface font with its fenced code blocks in the
+/// monospace family.
 pub(super) fn draw_info_card(
     frame: &mut Frame,
-    text: &str,
-    footer: Option<&str>,
+    shown: &Card,
     cursor: Rect,
     bounds: Rect,
     theme: &Theme,
 ) {
-    let color = TextColor::Token(ThemeToken::Foreground);
-    let lines = text
-        .lines()
-        .map(|line| StyledText::plain(line, color))
-        .collect();
-    let mut shown = InfoCard::new(lines, cursor);
-    if let Some(footer) = footer {
-        shown = shown.with_footer(footer);
+    let mut card = InfoCard::new(card_lines(&shown.text), cursor);
+    if let Some(footer) = &shown.footer {
+        card = card.with_footer(footer.as_str());
     }
-    shown.draw(frame, bounds, theme);
+    match shown.code {
+        true => frame.with_label_font(LabelFont::Cells, |frame| card.draw(frame, bounds, theme)),
+        false => card.draw(frame, bounds, theme),
+    }
+}
+
+/// `text` as a card's lines: the lines of a fenced code block, its fences
+/// included, in the monospace family, the rest in the interface font.
+fn card_lines(text: &str) -> Vec<StyledText> {
+    let color = TextColor::Token(ThemeToken::Foreground);
+    let mut fenced = false;
+    text.lines()
+        .map(|line| {
+            let fence = line.trim_start().starts_with("```");
+            let code = fenced || fence;
+            if fence {
+                fenced = !fenced;
+            }
+            let span = Span::new(line, color);
+            StyledText::from(match code {
+                true => span.family(FontFamily::Monospace),
+                false => span,
+            })
+        })
+        .collect()
 }
 
 // ========================================================================
@@ -1020,5 +1041,20 @@ mod tests {
         );
         let written = std::fs::read_to_string(&editor.path).expect("written");
         assert_eq!(written, "fn a() {}\n");
+    }
+
+    #[test]
+    fn test_a_hover_card_sets_its_fenced_code_in_the_monospace_family_only() {
+        let lines = card_lines("Docs\n```rust\nfn a()\n```\nMore");
+        let families: Vec<FontFamily> = lines
+            .iter()
+            .map(|line| line.spans()[0].family.clone())
+            .collect();
+        let mono = FontFamily::Monospace;
+        let words = Span::new("", TextColor::Token(ThemeToken::Foreground)).family;
+        assert_eq!(
+            families,
+            [words.clone(), mono.clone(), mono.clone(), mono, words]
+        );
     }
 }

@@ -5,7 +5,7 @@
 
 use crate::render::{CompletionView, DropListView, InfoView};
 use misty::widgets::{CompletionList, CompletionRow, DropList, DropRow, InfoCard};
-use misty::{Frame, Rect, StyledText, TextColor, Widget};
+use misty::{Frame, LabelFont, Rect, StyledText, TextColor, Widget};
 
 use crate::window::App;
 use crate::window::appearance::ui_theme;
@@ -59,21 +59,26 @@ impl App {
                 list.draw(frame, area, theme);
             }
             if let Some(view) = &popups.info {
-                let lines = match view.spans.is_empty() {
-                    true => view.text.lines().map(plain_line).collect(),
-                    false => view.spans.clone(),
+                // A card in syntax colors is code, on the cell grid.
+                let (lines, font) = match view.spans.is_empty() {
+                    true => (
+                        view.text.lines().map(plain_line).collect(),
+                        LabelFont::Proportional,
+                    ),
+                    false => (view.spans.clone(), LabelFont::Cells),
                 };
                 let mut card = InfoCard::new(lines, anchor(view.anchor));
                 if let Some(footer) = &view.footer {
                     card = card.with_footer(footer.as_str());
                 }
-                card.draw(frame, bounds, theme);
+                frame.with_label_font(font, |frame| card.draw(frame, bounds, theme));
             }
             if let Some(view) = &popups.completion {
                 let rows = view.rows.iter().map(completion_row).collect();
                 let mut list = CompletionList::new(rows, anchor(view.anchor));
                 list.set_selected(Some(view.selected));
-                list.draw(frame, bounds, theme);
+                // Completions are code, on the cell grid.
+                frame.with_label_font(LabelFont::Cells, |frame| list.draw(frame, bounds, theme));
             }
         }
     }
