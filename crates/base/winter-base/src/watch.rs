@@ -2,15 +2,17 @@
 //! a burst of changes out so it is read twice at most, once just after it
 //! starts and once after it has gone quiet; and [`FileWatch`], the watch on
 //! one file, or on every file under a folder, that an editor or a view keeps
-//! while it is shown.
+//! while it is shown; and [`PresenceWatch`], one watch over whether many
+//! files are there at all, which a tab strip shows whether or not they are.
 
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use notify::event::{AccessKind, AccessMode};
+use notify::event::{AccessKind, AccessMode, ModifyKind};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
 use crate::wake::wake_window;
@@ -65,6 +67,23 @@ pub struct FileWatch {
     /// Kept for as long as the file is watched: dropped, the notifications
     /// stop.
     _watcher: RecommendedWatcher,
+}
+
+/// One watch over whether files are there: the folders of every file it is
+/// given, telling which of them were made, removed, or renamed, never what
+/// was written into one, so a busy file costs nothing. A folder removed
+/// counts for every file in it. The watcher's thread wakes the window when
+/// there is news; it starts with the first file given.
+#[derive(Default)]
+pub struct PresenceWatch {
+    /// The folders watched, each with how many of the files are in it.
+    folders: HashMap<PathBuf, usize>,
+    /// The files whose presence may have changed since the last take.
+    news: Arc<Mutex<Vec<PathBuf>>>,
+    /// The files asked after, shared with the watcher's thread.
+    wanted: Arc<Mutex<HashSet<PathBuf>>>,
+    /// The watcher, once a file is given.
+    watcher: Option<RecommendedWatcher>,
 }
 
 /// One run of changes, from its first until it has gone quiet.
@@ -247,6 +266,105 @@ impl FileWatch {
     }
 }
 
+// ========================================================================
+// PresenceWatch
+// ========================================================================
+
+impl PresenceWatch {
+    /// Watch whether the file at `path` is there. A file on another
+    /// machine, one with no folder, or one where the platform cannot watch
+    /// is left out: it is looked at only when its holder looks.
+    pub fn watch(&mut self, path: &Path) {
+        if crate::remote::parse(path).is_some() {
+            return;
+        }
+        let Some(folder) = path
+            .parent()
+            .filter(|folder| !folder.as_os_str().is_empty())
+        else {
+            return;
+        };
+        if !lock(&self.wanted).insert(path.to_path_buf()) {
+            return;
+        }
+        let count = self.folders.entry(folder.to_path_buf()).or_default();
+        *count += 1;
+        if *count > 1 {
+            return;
+        }
+        if self.watcher.is_none() {
+            self.watcher = self.start();
+        }
+        if let Some(watcher) = self.watcher.as_mut() {
+            let _ = watcher.watch(folder, RecursiveMode::NonRecursive);
+        }
+    }
+
+    /// Stop watching whether the file at `path` is there, and its folder
+    /// once no other file given is in it.
+    pub fn unwatch(&mut self, path: &Path) {
+        if !lock(&self.wanted).remove(path) {
+            return;
+        }
+        let Some(folder) = path.parent() else {
+            return;
+        };
+        let Some(count) = self.folders.get_mut(folder) else {
+            return;
+        };
+        *count -= 1;
+        if *count == 0 {
+            self.folders.remove(folder);
+            if let Some(watcher) = self.watcher.as_mut() {
+                let _ = watcher.unwatch(folder);
+            }
+        }
+    }
+
+    /// The files whose presence may have changed since the last take, for
+    /// the holder to look at; empty while nothing happened.
+    pub fn take_news(&mut self) -> Vec<PathBuf> {
+        std::mem::take(&mut *lock(&self.news))
+    }
+
+    /// The watcher, telling of each file asked after that was made,
+    /// removed, or renamed, or whose folder was removed.
+    fn start(&self) -> Option<RecommendedWatcher> {
+        let (news, wanted) = (Arc::clone(&self.news), Arc::clone(&self.wanted));
+        notify::recommended_watcher(move |result: notify::Result<notify::Event>| {
+            let Ok(event) = result else {
+                return;
+            };
+            if !is_presence_change(&event.kind) {
+                return;
+            }
+            let found: Vec<PathBuf> = lock(&wanted)
+                .iter()
+                .filter(|file| {
+                    event
+                        .paths
+                        .iter()
+                        .any(|changed| changed == *file || file.parent() == Some(changed))
+                })
+                .cloned()
+                .collect();
+            if !found.is_empty() {
+                lock(&news).extend(found);
+                wake_window();
+            }
+        })
+        .ok()
+    }
+}
+
+impl std::fmt::Debug for PresenceWatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PresenceWatch")
+            .field("folders", &self.folders)
+            .finish_non_exhaustive()
+    }
+}
+
 impl std::fmt::Debug for FileWatch {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FileWatch").finish_non_exhaustive()
@@ -256,6 +374,26 @@ impl std::fmt::Debug for FileWatch {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// Whether `kind` may change whether a file is there: made, removed, or
+/// renamed, never only written or read.
+fn is_presence_change(kind: &EventKind) -> bool {
+    matches!(
+        kind,
+        EventKind::Any
+            | EventKind::Create(_)
+            | EventKind::Modify(ModifyKind::Name(_) | ModifyKind::Any)
+            | EventKind::Other
+            | EventKind::Remove(_)
+    )
+}
+
+/// `mutex`'s value, taken back from a thread that panicked holding it.
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 /// Whether `kind` is a file being changed rather than only looked at.
 /// Reading a watched file raises access events (git answering a status, the
@@ -325,6 +463,36 @@ mod tests {
         }
         assert!(seen, "the save over it was seen");
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn test_a_presence_watch_tells_nothing_of_writes_but_tells_a_removal() {
+        let folder =
+            std::env::temp_dir().join(format!("winter-presence-watch-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("folder");
+        let file = folder.join("watched.txt");
+        std::fs::write(&file, "one").expect("file");
+        let mut watch = PresenceWatch::default();
+        watch.watch(&file);
+        std::fs::write(&file, "two").expect("written in place");
+        std::fs::write(folder.join("other.txt"), "x").expect("another file");
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(watch.take_news().is_empty(), "a write is no news");
+        std::fs::remove_file(&file).expect("removed");
+        let end = Instant::now() + Duration::from_secs(5);
+        let mut news = Vec::new();
+        while Instant::now() < end && news.is_empty() {
+            news = watch.take_news();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let _ = std::fs::remove_dir_all(&folder);
+        if watch.watcher.is_none() {
+            // A platform that cannot watch has nothing to test.
+            return;
+        }
+        assert_eq!(news, [file.clone()], "the removal told");
+        watch.unwatch(&file);
+        assert!(watch.folders.is_empty(), "its folder let go");
     }
 
     #[test]

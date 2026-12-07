@@ -14,6 +14,7 @@ use std::time::Duration;
 use cherry::misty::EditorClipboard;
 use cherry::{CompletionTicket, DocumentId, Editor, EditorOptions, Position, ViewId};
 use misty::SystemClipboard;
+use winter_base::watch::PresenceWatch;
 use winter_lsp::ServerId;
 use winter_lsp::protocol::Diagnostic;
 use winter_model::text_file::{self, FileShape, FileStamp};
@@ -41,6 +42,9 @@ const OCCURRENCE_DELAY: Duration = Duration::from_millis(300);
 thread_local! {
     /// The window thread's editor and the files of its documents.
     static SESSION: RefCell<Session> = RefCell::new(Session::new());
+    /// The watch on whether the documents' files are there, apart from the
+    /// session so that asking it for news makes no session.
+    static PRESENCE: RefCell<PresenceWatch> = RefCell::new(PresenceWatch::default());
 }
 
 // ========================================================================
@@ -95,6 +99,9 @@ pub(crate) struct OpenFile {
     pub(crate) extension_synced: HashMap<ServerId, Synced>,
     /// Its text as last committed, and the marks of what changed since.
     pub(crate) git: GitBase,
+    /// Whether its file was not on disk when last looked at: read, written,
+    /// checked, or told of by the presence watch.
+    missing: bool,
     /// Where it is.
     pub(crate) path: PathBuf,
     /// What the file on disk was when a change there was last said of
@@ -202,8 +209,10 @@ impl Session {
         }
         self.tell_closed(document);
         self.stop_spelling(document);
-        if self.editor.close_document(document) {
-            self.files.remove(&document);
+        if self.editor.close_document(document)
+            && let Some(file) = self.files.remove(&document)
+        {
+            PRESENCE.with(|presence| presence.borrow_mut().unwatch(&file.path));
         }
     }
 
@@ -217,6 +226,7 @@ impl Session {
             .ok_or_else(|| io::Error::other("the document has no file"))?;
         let stamp = text_file::save(&file.path, &self.lines(document), file.shape)?;
         self.files.entry(document).and_modify(|open| {
+            open.missing = false;
             open.stamp = stamp;
             open.noted = None;
         });
@@ -236,6 +246,13 @@ impl Session {
             Ok(stamp) => Some(stamp),
             Err(error) if error.kind() == io::ErrorKind::NotFound => None,
             Err(_) => return DiskChange::None,
+        };
+        let missing = on_disk.is_none();
+        if let Some(file) = self.files.get_mut(&document) {
+            file.missing = missing;
+        }
+        let Some(file) = self.files.get(&document) else {
+            return DiskChange::None;
         };
         let never_read = file.stamp == FileStamp::default();
         if on_disk.as_ref() == Some(&file.stamp) || (on_disk.is_none() && never_read) {
@@ -260,6 +277,25 @@ impl Session {
         DiskChange::Reloaded
     }
 
+    /// Whether `document`'s file was not on disk when last looked at.
+    pub(crate) fn is_missing(&self, document: DocumentId) -> bool {
+        self.files.get(&document).is_some_and(|file| file.missing)
+    }
+
+    /// Looks at the files of `paths`, which the presence watch told of, and
+    /// notes which are there; whether any open file came or went.
+    fn look_at_presence(&mut self, paths: &[PathBuf]) -> bool {
+        let mut changed = false;
+        for file in self.files.values_mut() {
+            if paths.contains(&file.path) {
+                let missing = !file.path.exists();
+                changed |= file.missing != missing;
+                file.missing = missing;
+            }
+        }
+        changed
+    }
+
     /// Reads `document` from its file again, over any unsaved edits, which
     /// an undo brings back: the text as it is on disk, counted saved.
     pub(crate) fn read_again(&mut self, document: DocumentId) -> io::Result<()> {
@@ -271,6 +307,7 @@ impl Session {
         self.editor
             .reload_document(document, &loaded.lines.join("\n"));
         self.files.entry(document).and_modify(|open| {
+            open.missing = false;
             open.shape = loaded.shape;
             open.stamp = loaded.stamp;
             open.noted = None;
@@ -331,13 +368,14 @@ impl Session {
     /// A document read from the file at `path`, an empty one for a file not
     /// made yet, colored by the file's grammar.
     fn read(&mut self, path: &Path) -> io::Result<DocumentId> {
-        let (lines, shape, stamp) = match text_file::load(path) {
-            Ok(loaded) => (loaded.lines, loaded.shape, loaded.stamp),
+        let (lines, shape, stamp, missing) = match text_file::load(path) {
+            Ok(loaded) => (loaded.lines, loaded.shape, loaded.stamp, false),
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                (Vec::new(), FileShape::default(), FileStamp::default())
+                (Vec::new(), FileShape::default(), FileStamp::default(), true)
             }
             Err(error) => return Err(error),
         };
+        PRESENCE.with(|presence| presence.borrow_mut().watch(path));
         let document = self.editor.open_document(&lines.join("\n"));
         // The file's language by its name, its extension, or its first
         // line (a `#!`, a modeline), colored by the theme's scope table.
@@ -360,6 +398,7 @@ impl Session {
                 concealed: None,
                 extension_synced: HashMap::new(),
                 git: GitBase::default(),
+                missing,
                 noted: None,
                 path: path.to_path_buf(),
                 problems: Vec::new(),
@@ -382,6 +421,14 @@ impl Session {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// Whether an open file came onto disk or went from it since last asked, as
+/// the presence watch told: the window draws its tabs again when it did.
+/// Cheap while nothing happened, and it makes no session.
+pub fn take_presence_news() -> bool {
+    let paths = PRESENCE.with(|presence| presence.borrow_mut().take_news());
+    !paths.is_empty() && with(|session| session.look_at_presence(&paths))
+}
 
 /// `act` on the window thread's session.
 pub(crate) fn with<R>(act: impl FnOnce(&mut Session) -> R) -> R {

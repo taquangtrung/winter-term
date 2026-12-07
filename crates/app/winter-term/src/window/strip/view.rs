@@ -632,8 +632,8 @@ impl App {
         }
     }
 
-    /// The badge of a tab whose file was not on disk when it last looked:
-    /// a slashed circle in the warning color, its words saying so; `None`
+    /// The badge of a tab whose file is not on disk: a small slashed circle
+    /// in the warning color, a state worth a glance, its words saying so; `None`
     /// for any other tab.
     pub(in crate::window) fn missing_badge(&self, tab: TabId) -> Option<TabBadge> {
         let missing = self.open_tabs.page(&tab).is_some_and(|slot| {
@@ -641,7 +641,8 @@ impl App {
                 .as_editor()
                 .is_some_and(|editor| editor.is_missing_on_disk())
         });
-        missing.then(|| symbol_badge(MISSING_SYMBOL, MISSING_NOTE))?
+        let badge = missing.then(|| symbol_badge(MISSING_SYMBOL, MISSING_NOTE))??;
+        Some(badge.small())
     }
 
     /// The badge of what `tab`'s agent left running in the background: a

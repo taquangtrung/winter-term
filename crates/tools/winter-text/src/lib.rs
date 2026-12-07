@@ -71,7 +71,7 @@ pub use inline::{InlineAsk, InlineCall, InlineTold};
 pub use keys::{KEY_TABLES, is_cherry_block, set_user_keys};
 pub use language::known_languages;
 use notice::{FileFailure, TextConfirmation, TextNotice};
-pub use session::save_through;
+pub use session::{save_through, take_presence_news};
 pub use settings::history_dir;
 pub use sources::ExtensionCompleter;
 
@@ -127,8 +127,6 @@ pub struct TextEditor {
     /// C-c`, `ZZ`), rather than by the window: an unfinished plan aborts
     /// its rebase.
     finished: bool,
-    /// Whether its file was not on disk when the tab last looked.
-    missing: bool,
     /// Whether a save has the language server format the file first.
     format_on_save: bool,
     /// Whether the keyboard coming to the tab puts it in Normal mode: from
@@ -237,7 +235,6 @@ impl TextEditor {
             document,
             citations: Vec::new(),
             format_on_save: false,
-            missing: false,
             jump_origin: None,
             hints: hints::Hints::default(),
             symbols: symbols::Symbols::default(),
@@ -690,10 +687,7 @@ impl TextEditor {
     /// Writes the file: where it went, or why it could not.
     fn write(&mut self) -> EditorOutcome {
         match session::with(|session| session.save(self.document)) {
-            Ok(path) => {
-                self.missing = false;
-                EditorOutcome::Wrote(path)
-            }
+            Ok(path) => EditorOutcome::Wrote(path),
             Err(error) => {
                 self.notice = Some(TextNotice::WriteFailed(error.to_string()));
                 EditorOutcome::Consumed
@@ -731,7 +725,6 @@ impl TextEditor {
     /// Looks at the file on disk (see [`session::Session::check_disk`]);
     /// says what the user should know.
     fn check_disk(&mut self) {
-        self.missing = !self.path.exists();
         let name = name_of(&self.path);
         match session::with(|session| session.check_disk(self.document)) {
             DiskChange::ChangedUnderEdits => {
@@ -1278,10 +1271,7 @@ impl Editor for TextEditor {
             return Vec::new();
         }
         match session::with(|session| session.save(self.document)) {
-            Ok(path) => {
-                self.missing = false;
-                vec![path]
-            }
+            Ok(path) => vec![path],
             Err(error) => {
                 self.notice = Some(TextNotice::WriteFailed(error.to_string()));
                 Vec::new()
@@ -1342,7 +1332,7 @@ impl Editor for TextEditor {
     }
 
     fn is_missing_on_disk(&self) -> bool {
-        self.missing
+        session::with(|session| session.is_missing(self.document))
     }
 
     fn document(&self) -> Option<(PathBuf, String)> {
@@ -1762,6 +1752,37 @@ mod tests {
         assert!(path.exists(), "written back");
         assert!(!editor.is_missing_on_disk(), "on disk again");
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn test_a_tab_on_a_file_not_on_disk_is_missing_from_the_start() {
+        let path =
+            std::env::temp_dir().join(format!("winter-text-absent-{}.txt", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let editor = TextEditor::new(path, None).expect("opens");
+        assert!(editor.is_missing_on_disk(), "never shown, never checked");
+    }
+
+    #[test]
+    fn test_a_hidden_tab_s_file_deleted_is_told_by_the_presence_watch() {
+        let path =
+            std::env::temp_dir().join(format!("winter-text-hidden-{}.txt", std::process::id()));
+        std::fs::write(&path, "one\n").expect("written");
+        let editor = TextEditor::new(path.clone(), None).expect("opens");
+        assert!(!editor.is_missing_on_disk());
+        std::fs::remove_file(&path).expect("deleted");
+        let end = Instant::now() + std::time::Duration::from_secs(5);
+        let mut told = false;
+        while Instant::now() < end && !told {
+            told = take_presence_news();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        if !told {
+            // A platform that cannot watch has nothing to test.
+            return;
+        }
+        assert!(editor.is_missing_on_disk(), "never shown, yet told");
+        assert!(!take_presence_news(), "told once");
     }
 
     #[test]
