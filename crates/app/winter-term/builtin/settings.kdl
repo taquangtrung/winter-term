@@ -152,12 +152,12 @@ scroll-margin 5
 // still deletes one character.
 char-motions-cross-lines #true
 
-// Whether j and k step through the screen rows of a line that wraps, as
-// Vim's gj and gk do, in every editor (text, Dir, Git, a saved list, a
-// build, …), the cursor band then on the screen row alone. Off, they go a
-// whole line or row at a time; in the text editor gj and gk then go by
-// screen rows (default on).
-up-down-by-screen-rows #true
+// Whether j and k move by display lines, the screen rows a line wraps onto,
+// as Vim's gj and gk do, in every editor (text, Dir, Git, a saved list, a
+// build, …), the cursor band then on the display line alone. Off, they go
+// a whole line or row at a time; in the text editor gj and gk then go by
+// display lines (default on).
+display-line-motions #true
 
 // When the text editor hides markup's markers: the
 // ** of **bold**, the _ of _italic_, the backticks of `code`, the $ of

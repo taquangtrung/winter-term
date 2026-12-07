@@ -205,7 +205,7 @@ In a file with conflict markers, `M-n` and `M-p` step between conflicts. With th
 
 ## Display
 
-- **Wrapping:** long lines wrap at words; `M-z` turns it off for the tab. `editor-wrap-indent` sets the indent of wrapped rows. `j` and `k` move through a wrapped line's screen rows, and `gj` and `gk` by whole lines; `up-down-by-screen-rows #false` swaps them back.
+- **Wrapping:** long lines wrap at words; `M-z` turns it off for the tab. `editor-wrap-indent` sets the indent of wrapped rows. `j` and `k` move through a wrapped line's screen rows, and `gj` and `gk` by whole lines; `display-line-motions #false` swaps them back.
 - **Sticky scroll:** the function or heading you are inside stays pinned at the top. `Editor: Toggle Sticky Scroll` turns it off.
 - **Scroll margin:** `scroll-margin` rows (5 by default) stay above and below the cursor, like Vim's `scrolloff`.
 - **Colors:** `#rrggbb` colors are drawn on that color. `Editor: Toggle Color Swatches` turns it off.

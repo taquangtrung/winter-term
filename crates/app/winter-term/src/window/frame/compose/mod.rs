@@ -77,7 +77,7 @@ fn paint_editors(
             .with_kind_mut(|pdf: &mut PdfEditor| pdf.set_sentence_wash(sentences));
         let viewport_settings = ViewportSettings {
             margin: config.scroll_margin,
-            up_down_by_screen_rows: config.up_down_by_screen_rows,
+            display_line_motions: config.display_line_motions,
         };
         configure_viewports(&mut *slot.page, viewport_settings);
         let wrap = slot.view.wrap;

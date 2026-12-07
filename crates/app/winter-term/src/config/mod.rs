@@ -585,10 +585,10 @@ pub struct Config {
     /// after at its end, in the text editor and a terminal's Normal mode,
     /// rather than stopping as Vim's do. Default: `true`.
     pub char_motions_cross_lines: bool,
-    /// Whether `j` and `k` go by screen rows through a wrapped row in every
-    /// editor, as Vim's `gj` and `gk` do, rather than a whole row at a
-    /// time. Default: `true`.
-    pub up_down_by_screen_rows: bool,
+    /// Whether `j` and `k` go by display lines, the screen rows a wrapped
+    /// row takes, in every editor, as Vim's `gj` and `gk` do, rather than a
+    /// whole row at a time. Default: `true`.
+    pub display_line_motions: bool,
     /// Maximum scrollback rows per pane. `None` uses the compiled-in default (10 000).
     pub scrollback_lines: Option<usize>,
     /// Alternating background bands per sentence. Default: `false`.
@@ -849,7 +849,7 @@ impl Config {
             char_motions_cross_lines: self.char_motions_cross_lines,
             literal_search: self.editor_literal_search,
             markup_markers: self.editor_markup_markers,
-            up_down_by_screen_rows: self.up_down_by_screen_rows,
+            display_line_motions: self.display_line_motions,
             snippets_dir: Some(config_dir().join(SNIPPETS_DIR)),
             todo_keywords: self.todo_keywords.clone(),
             wrap_indent: self.editor_wrap_indent,
@@ -973,7 +973,7 @@ impl Config {
             restore_session: false,
             scroll_margin: DEFAULT_SCROLL_MARGIN,
             char_motions_cross_lines: true,
-            up_down_by_screen_rows: true,
+            display_line_motions: true,
             scrollback_lines: None,
             sentence_highlight: false,
             shell: None,

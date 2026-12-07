@@ -5,7 +5,7 @@
 //! [`Viewport`] is the window alone: how tall the pane is, where it is
 //! scrolled to, whether the wheel is holding it there, and which screen row
 //! of a wrapped cursor row the cursor is on, where `j` and `k` go by screen
-//! rows ([`ViewportSettings::up_down_by_screen_rows`]). An editor with a
+//! rows ([`ViewportSettings::display_line_motions`]). An editor with a
 //! cursor of its own (an editable buffer) or with none (a report read top to
 //! bottom) uses just this. [`ListView`] adds the cursor over a list of rows,
 //! kept on the same row by its key when the list is rebuilt under it, with
@@ -91,8 +91,8 @@ pub struct ViewportSettings {
     /// follows it, where the rows allow: the window's `scroll-margin`.
     pub margin: usize,
     /// Whether `j` and `k` go by screen rows through a wrapped row, as
-    /// Vim's `gj` and `gk` do: the window's `up-down-by-screen-rows`.
-    pub up_down_by_screen_rows: bool,
+    /// Vim's `gj` and `gk` do: the window's `display-line-motions`.
+    pub display_line_motions: bool,
 }
 
 /// What a list of rows was last searched for, and the search the host is
@@ -225,7 +225,7 @@ impl Viewport {
     /// tells them, through [`configure_viewports`].
     pub(crate) fn configure(&mut self, settings: ViewportSettings) {
         self.margin = settings.margin;
-        self.screen_rows = settings.up_down_by_screen_rows;
+        self.screen_rows = settings.display_line_motions;
     }
 
     /// The row `j` (`forward`) or `k` takes the cursor on row `cursor` of
@@ -807,14 +807,14 @@ pub mod test_support {
 
     /// Assert that `page`, painted `rows` by `cols` with wrapping on, its
     /// cursor on a row taking more than one screen row, moves as the
-    /// window's `up-down-by-screen-rows` says: off, `j` passes the whole row;
+    /// window's `display-line-motions` says: off, `j` passes the whole row;
     /// on, `j` bands its next screen row alone and `k` the one it left. Every editor with a cursor over rows calls it in its tests, so
     /// none moves its own way.
     pub fn assert_steps_screen_rows(page: &mut dyn Page, rows: usize, cols: usize) {
-        let band = |page: &mut dyn Page, up_down_by_screen_rows: bool| {
+        let band = |page: &mut dyn Page, display_line_motions: bool| {
             let settings = ViewportSettings {
                 margin: 0,
-                up_down_by_screen_rows,
+                display_line_motions,
             };
             configure_viewports(page, settings);
             let frame = page.content(rows, cols, true);
@@ -931,13 +931,13 @@ mod tests {
     }
 
     #[test]
-    fn test_up_down_by_screen_rows_step_through_a_wrapped_row_and_band_its_screen_row() {
+    fn test_display_line_motions_step_through_a_wrapped_row_and_band_its_screen_row() {
         // Row b wraps onto three screen rows; a and c take one each.
         let height = |row: usize| if row == 1 { 3 } else { 1 };
         let mut view = list(&["a", "b", "c"]);
         view.view_mut().configure(ViewportSettings {
             margin: 0,
-            up_down_by_screen_rows: true,
+            display_line_motions: true,
         });
         let down = |view: &mut ListView<&'static str>| {
             view.apply_motion(CursorMove::Down);
@@ -966,7 +966,7 @@ mod tests {
     }
 
     #[test]
-    fn test_without_up_down_by_screen_rows_a_wrapped_row_is_one_stop_banded_whole() {
+    fn test_without_display_line_motions_a_wrapped_row_is_one_stop_banded_whole() {
         let height = |row: usize| if row == 1 { 3 } else { 1 };
         let mut view = list(&["a", "b", "c"]);
         view.place(10, height);

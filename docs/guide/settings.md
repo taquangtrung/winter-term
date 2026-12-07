@@ -46,7 +46,7 @@ The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box,
 | `restore-session` | Reopen the last layout on launch |
 | `scroll-margin` | Rows kept above and below the cursor (5) |
 | `char-motions-cross-lines` | `h`, `l`, the arrows, and `~` go on to the next line at a line's ends, in the text editor and a terminal's Normal mode, as Evil's `evil-cross-lines` (on) |
-| `up-down-by-screen-rows` | `j` and `k` step through a wrapped line's screen rows in every editor, as Vim's `gj` and `gk` do (on) |
+| `display-line-motions` | `j` and `k` move by display lines, the screen rows a wrapped line takes, in every editor, as Vim's `gj` and `gk` do (on) |
 | `scrollback-lines` | How much scrollback to keep |
 | `mux-terminals` | Run every new terminal in a [mux session](terminal.md#multiplexer), so it outlives the window |
 | `shell`, `shell-linux`, `shell-macos`, `shell-windows` | The shell to run |

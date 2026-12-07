@@ -432,9 +432,9 @@ fn read_settings(
         char_motions_cross_lines: kdl
             .char_motions_cross_lines
             .unwrap_or(base.char_motions_cross_lines),
-        up_down_by_screen_rows: kdl
-            .up_down_by_screen_rows
-            .unwrap_or(base.up_down_by_screen_rows),
+        display_line_motions: kdl
+            .display_line_motions
+            .unwrap_or(base.display_line_motions),
         scrollback_lines: kdl
             .scrollback_lines
             .map(|n| n as usize)

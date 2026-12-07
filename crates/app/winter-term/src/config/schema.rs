@@ -60,7 +60,7 @@ pub(super) struct KdlConfig {
     /// Read under its old name too, so a settings file written before
     /// keeps loading.
     #[serde(alias = "screen-row-motions")]
-    pub(crate) up_down_by_screen_rows: Option<bool>,
+    pub(crate) display_line_motions: Option<bool>,
     pub(crate) scrollback_lines: Option<u64>,
     pub(crate) shell: Option<String>,
     pub(crate) shell_windows: Option<String>,

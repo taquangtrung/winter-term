@@ -181,8 +181,8 @@ impl App {
             .with_note("Rows an editor keeps above and below the cursor as it scrolls, held under half the pane"),
             SettingsField::toggle("char_motions_cross_lines", "Character motions cross lines", self.config.char_motions_cross_lines)
                 .with_note("h, l, the arrows, and ~ go on to the next line at a line's end, in the text editor and a terminal"),
-            SettingsField::toggle("up_down_by_screen_rows", "Up and down by screen rows", self.config.up_down_by_screen_rows)
-                .with_note("j and k step through a wrapped line's screen rows in every editor"),
+            SettingsField::toggle("display_line_motions", "Display line motions", self.config.display_line_motions)
+                .with_note("j and k move by the screen rows a wrapped line takes, in every editor"),
             SettingsField::toggle("status.enabled", "Show status bar", status.enabled)
                 .in_section("Status bar"),
             SettingsField::toggle("status.show_mode", "Show mode indicator", status.show_mode),
@@ -889,8 +889,8 @@ impl App {
             "char_motions_cross_lines" => {
                 self.config.char_motions_cross_lines = value == "true";
             }
-            "up_down_by_screen_rows" => {
-                self.config.up_down_by_screen_rows = value == "true";
+            "display_line_motions" => {
+                self.config.display_line_motions = value == "true";
                 self.dirty = true;
             }
             "window_controls_side" => {

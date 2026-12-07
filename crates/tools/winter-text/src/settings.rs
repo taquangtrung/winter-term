@@ -67,8 +67,8 @@ pub struct EditorSettings {
     /// `settings.kdl`, or `None` for none.
     pub snippets_dir: Option<std::path::PathBuf>,
     /// Whether `j` and `k` go by screen rows through a wrapped line, and
-    /// `gj` and `gk` by lines: the window's `up-down-by-screen-rows`.
-    pub up_down_by_screen_rows: bool,
+    /// `gj` and `gk` by lines: the window's `display-line-motions`.
+    pub display_line_motions: bool,
     /// How far the rows a wrapped line continues on are indented.
     pub wrap_indent: WrapIndent,
     /// Whether a wrapped line breaks at the last word that fits, rather

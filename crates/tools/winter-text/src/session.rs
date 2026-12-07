@@ -137,7 +137,7 @@ impl Session {
         let base = EditorOptions {
             char_motions_cross_lines: true,
             literal_search: true,
-            up_down_by_screen_rows: true,
+            display_line_motions: true,
             ..EditorOptions::default()
         };
         let mut editor = Editor::new(options(&base));

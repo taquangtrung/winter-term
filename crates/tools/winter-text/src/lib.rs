@@ -390,7 +390,7 @@ impl TextEditor {
                 indent_guides: settings.indent_guides,
                 char_motions_cross_lines: settings.char_motions_cross_lines,
                 literal_search: settings.literal_search,
-                up_down_by_screen_rows: settings.up_down_by_screen_rows,
+                display_line_motions: settings.display_line_motions,
                 break_indent: break_indent(settings.wrap_indent),
                 wrap_mode: match settings.wrap_words {
                     true => cherry::WrapMode::Words,
