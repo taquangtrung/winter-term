@@ -1,10 +1,14 @@
 //! The token inspector's card, drawn by misty: what the character under the
 //! cursor is, where it is, the theme rule its color comes from, and the
-//! scopes it sits in, outermost first, hung by the cursor.
+//! scopes it sits in, innermost first, hung by the cursor.
+//!
+//! The card reads as Winter's other cards do: its words in the interface
+//! font, in two columns measured from its labels, and only what is code (the
+//! character, the rule, the color, the scopes) in the monospace font.
 
 use crate::render::TokenInspectView;
-use misty::widgets::InfoCard;
-use misty::{Frame, Rect, Rgb, Span, StyledText, TextColor, ThemeToken, Widget};
+use misty::widgets::{Popup, PopupSide};
+use misty::{FontFamily, Frame, Paragraph, Rect, Rgb, Span, TextColor, Theme, ThemeToken};
 
 use crate::window::App;
 use crate::window::appearance::ui_theme;
@@ -13,11 +17,43 @@ use crate::window::appearance::ui_theme;
 // Constants
 // ========================================================================
 
-/// How many cells a row's label takes, its value after them.
-const LABEL_CELLS: usize = 10;
-
 /// What a row with no value of its own says.
 const NONE: &str = "none";
+
+/// The space around the card's rows, and between its label and value
+/// columns, in logical pixels.
+const PADDING: f32 = 10.0;
+const COLUMN_GAP: f32 = 16.0;
+
+/// The space above a section's heading, in logical pixels.
+const SECTION_GAP: f32 = 6.0;
+
+/// The widest the value column grows before its values wrap, in logical
+/// pixels.
+const MAX_VALUE_WIDTH: f32 = 420.0;
+
+/// The swatch before the color's hex, as a share of a line's height.
+const SWATCH_SHARE: f32 = 0.7;
+
+// ========================================================================
+// Data Structures
+// ========================================================================
+
+/// One row of the card.
+#[derive(Debug, PartialEq)]
+enum CardRow {
+    /// A label and its value, with the color the value names, if any, drawn
+    /// as a swatch before it.
+    Field {
+        label: &'static str,
+        swatch: Option<Rgb>,
+        value: Span,
+    },
+    /// A section's title.
+    Heading(&'static str),
+    /// One scope, across both columns.
+    Scope(Span),
+}
 
 // ========================================================================
 // App: the token card misty draws
@@ -33,8 +69,7 @@ impl App {
         let theme = ui_theme(self.renderer.as_ref());
         let (x, top, bottom) = view.anchor;
         let anchor = Rect::new(x, top, frame.cell_metrics().width, bottom - top);
-        let mut card = InfoCard::new(lines_of(view), anchor);
-        card.draw(frame, frame.bounds(), theme);
+        draw_card(frame, &rows_of(view), anchor, theme);
     }
 }
 
@@ -42,46 +77,153 @@ impl App {
 // Functions
 // ========================================================================
 
-/// The card's lines for `view`: the character, its place, and its grammar;
-/// the theme rule, its color in that color, and its style; then each scope.
-fn lines_of(view: &TokenInspectView) -> Vec<StyledText> {
-    let muted = TextColor::Token(ThemeToken::Muted);
+/// The card's rows for `view`: the character, its place, and its grammar;
+/// the theme rule, its color, and its style; then each scope, innermost
+/// first and bold, as it is the one the theme colors the token by.
+fn rows_of(view: &TokenInspectView) -> Vec<CardRow> {
     let plain = TextColor::Token(ThemeToken::Foreground);
-    let accent = TextColor::Token(ThemeToken::Accent);
-    let row = |label: &str, value: &str, color: TextColor| {
-        StyledText::new()
-            .with(Span::new(format!("{label:<LABEL_CELLS$}"), muted))
-            .with(Span::new(value.to_owned(), color))
+    let muted = TextColor::Token(ThemeToken::Muted);
+    let words = |text: &str| Span::new(text.to_owned(), plain);
+    let code = |text: Option<&str>| match text {
+        Some(text) => Span::new(text.to_owned(), plain).family(FontFamily::Monospace),
+        None => Span::new(NONE, muted),
     };
-    let heading = |title: &str| StyledText::from(Span::new(title.to_owned(), accent).bold());
-    let color = view
-        .foreground_hex
-        .as_deref()
-        .and_then(parse_hex)
-        .map_or(plain, |rgb| TextColor::Rgba(misty::Rgba::from(rgb)));
-    let mut lines = vec![
-        row("char", &view.character, plain),
-        row("position", &view.position, plain),
-        row("language", &view.language, plain),
-        heading("theme rule"),
-        row("rule", view.color_rule.as_deref().unwrap_or(NONE), plain),
-        row(
-            "color",
-            view.foreground_hex.as_deref().unwrap_or(NONE),
-            color,
+    let field = |label, value| CardRow::Field {
+        label,
+        swatch: None,
+        value,
+    };
+    let mut rows = vec![
+        field("Character", code(Some(&view.character))),
+        field("Position", words(&view.position)),
+        field("Language", words(&view.language)),
+        CardRow::Heading("Theme"),
+        field("Rule", code(view.color_rule.as_deref())),
+        CardRow::Field {
+            label: "Color",
+            swatch: view.foreground_hex.as_deref().and_then(parse_hex),
+            value: code(view.foreground_hex.as_deref()),
+        },
+        field(
+            "Style",
+            view.style.as_deref().map_or_else(|| code(None), words),
         ),
-        row("style", view.style.as_deref().unwrap_or(NONE), plain),
-        heading("scopes"),
+        CardRow::Heading("Scopes"),
     ];
     match view.scopes.is_empty() {
-        true => lines.push(StyledText::plain(NONE, muted)),
-        false => lines.extend(
-            view.scopes
-                .iter()
-                .map(|scope| StyledText::plain(scope.as_str(), plain)),
-        ),
+        true => rows.push(CardRow::Scope(code(None))),
+        false => rows.extend(view.scopes.iter().rev().enumerate().map(|(depth, scope)| {
+            let span = Span::new(scope.clone(), plain).family(FontFamily::Monospace);
+            CardRow::Scope(match depth {
+                0 => span.bold(),
+                _ => span,
+            })
+        })),
     }
-    lines
+    rows
+}
+
+/// Draws `rows` as a card over `frame`'s overlay, hung under `anchor` (over
+/// it where there is no room below): labels muted in a column as wide as
+/// the widest, values beside them, headings in the accent color.
+fn draw_card(frame: &mut Frame, rows: &[CardRow], anchor: Rect, theme: &Theme) {
+    let scale = frame.scale_factor() as f32;
+    let px = |logical: f32| (logical * scale).round();
+    let (padding, gap, section_gap) = (px(PADDING), px(COLUMN_GAP), px(SECTION_GAP));
+    let line = frame.ui_line_height();
+    let swatch_side = (line * SWATCH_SHARE).round();
+    let muted = TextColor::Token(ThemeToken::Muted);
+    let accent = TextColor::Token(ThemeToken::Accent);
+    let label_of = |text: &str| Paragraph::new().with(Span::new(text.to_owned(), muted));
+    let heading_of = |text: &str| Paragraph::new().with(Span::new(text.to_owned(), accent).bold());
+    let para = |span: &Span| Paragraph::new().with(span.clone());
+    let labels = rows.iter().filter_map(|row| match row {
+        CardRow::Field { label, .. } => Some(frame.paragraph_width(&label_of(label))),
+        _ => None,
+    });
+    let label_width = labels.fold(0.0_f32, f32::max).ceil();
+    let swatch_room = |swatch: &Option<Rgb>| match swatch {
+        Some(_) => swatch_side + px(PADDING / 2.0),
+        None => 0.0,
+    };
+    let natural = rows.iter().map(|row| match row {
+        CardRow::Field { swatch, value, .. } => {
+            label_width + gap + swatch_room(swatch) + frame.paragraph_width(&para(value))
+        }
+        CardRow::Heading(title) => frame.paragraph_width(&heading_of(title)),
+        CardRow::Scope(scope) => frame.paragraph_width(&para(scope)),
+    });
+    let max_inner = label_width + gap + px(MAX_VALUE_WIDTH);
+    let inner = natural.fold(0.0_f32, f32::max).min(max_inner).ceil();
+    let value_x = label_width + gap;
+    let heights: Vec<f32> = rows
+        .iter()
+        .enumerate()
+        .map(|(at, row)| match row {
+            CardRow::Field { swatch, value, .. } => frame
+                .measure_paragraph(&para(value), inner - value_x - swatch_room(swatch))
+                .max(line),
+            CardRow::Heading(_) if at > 0 => line + section_gap,
+            CardRow::Heading(_) => line,
+            CardRow::Scope(scope) => frame.measure_paragraph(&para(scope), inner).max(line),
+        })
+        .collect();
+    let inset = Popup::inset(&theme.shape, frame.scale_factor());
+    let width = inner + 2.0 * (padding + inset);
+    let height = heights.iter().sum::<f32>() + 2.0 * (padding + inset);
+    let popup = Popup::new(anchor, width, height, PopupSide::Below, frame.bounds());
+    let style = theme
+        .shape
+        .floating_box(theme.raised, theme.border, frame.scale_factor());
+    let content = popup.content(&theme.shape, frame.scale_factor());
+    let (left, mut top) = (content.x + padding, content.y + padding);
+    frame.overlay(|frame| {
+        frame.draw_box(popup.rect(), &style);
+        for (row, height) in rows.iter().zip(&heights) {
+            match row {
+                CardRow::Field {
+                    label,
+                    swatch,
+                    value,
+                } => {
+                    let rect = Rect::new(left, top, label_width, line);
+                    frame.draw_paragraph(&label_of(label), rect, theme);
+                    let mut x = left + value_x;
+                    if let Some(color) = swatch {
+                        let y = top + ((line - swatch_side) / 2.0).round();
+                        let rect = Rect::new(x, y, swatch_side, swatch_side);
+                        frame.fill_rect(rect, theme.border);
+                        frame.fill_rect(inset_by(rect, scale), *color);
+                        x += swatch_room(&Some(*color));
+                    }
+                    let rect = Rect::new(x, top, left + inner - x, *height);
+                    frame.draw_paragraph(&para(value), rect, theme);
+                }
+                CardRow::Heading(title) => {
+                    let y = top + height - line;
+                    let rect = Rect::new(left, y, inner, line);
+                    frame.draw_paragraph(&heading_of(title), rect, theme);
+                }
+                CardRow::Scope(scope) => {
+                    let rect = Rect::new(left, top, inner, *height);
+                    frame.draw_paragraph(&para(scope), rect, theme);
+                }
+            }
+            top += height;
+        }
+    });
+}
+
+/// `rect` shrunk by one physical pixel at `scale` on every side: a swatch's
+/// fill inside its border, so a color like the card's own still shows.
+fn inset_by(rect: Rect, scale: f32) -> Rect {
+    let edge = scale.round().max(1.0);
+    Rect::new(
+        rect.x + edge,
+        rect.y + edge,
+        (rect.width - 2.0 * edge).max(0.0),
+        (rect.height - 2.0 * edge).max(0.0),
+    )
 }
 
 /// The color `#rrggbb` names.
@@ -98,9 +240,8 @@ fn parse_hex(hex: &str) -> Option<Rgb> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_the_card_lists_the_token_then_its_rule_then_each_scope() {
-        let view = TokenInspectView {
+    fn view() -> TokenInspectView {
+        TokenInspectView {
             anchor: (0.0, 0.0, 20.0),
             character: "'a' (U+0061)".into(),
             color_rule: Some("keyword".into()),
@@ -109,20 +250,76 @@ mod tests {
             position: "ln 1, col 1".into(),
             scopes: vec!["source.rust".into(), "keyword.control".into()],
             style: None,
+        }
+    }
+
+    #[test]
+    fn test_words_are_in_the_interface_font_and_only_code_in_monospace() {
+        let rows = rows_of(&view());
+        let value = |label: &str| {
+            rows.iter().find_map(|row| match row {
+                CardRow::Field {
+                    label: l, value, ..
+                } if *l == label => Some(value.clone()),
+                _ => None,
+            })
         };
-        let lines = lines_of(&view);
-        let text = |line: &StyledText| {
-            line.spans()
-                .iter()
-                .map(|span| span.text.as_str())
-                .collect::<String>()
-        };
-        assert!(text(&lines[0]).ends_with("'a' (U+0061)"));
-        assert!(text(&lines[6]).ends_with(NONE), "no style says so");
+        let family = |label: &str| value(label).expect("a row").family;
+        assert_eq!(family("Language"), FontFamily::Proportional);
+        assert_eq!(family("Position"), FontFamily::Proportional);
+        assert_eq!(family("Character"), FontFamily::Monospace);
+        assert_eq!(family("Rule"), FontFamily::Monospace);
         assert_eq!(
-            text(&lines[lines.len() - 1]),
-            "keyword.control",
-            "innermost last"
+            value("Style").expect("a row").text,
+            NONE,
+            "no style says so"
+        );
+    }
+
+    #[test]
+    fn test_the_drawn_card_shows_the_token_s_color_in_its_swatch() {
+        let theme = Theme::dark();
+        let window = misty::testing::TestWindow::new(600, 400);
+        let mut drawn_at = None;
+        let Some(snapshot) = window.render(|frame| {
+            let anchor = Rect::new(20.0, 20.0, 8.0, 16.0);
+            draw_card(frame, &rows_of(&view()), anchor, &theme);
+            drawn_at = Some(frame.ui_line_height());
+        }) else {
+            return;
+        };
+        let line = drawn_at.expect("drawn");
+        let purple = Rgb::new(0xc6, 0x78, 0xdd);
+        let found = (0..400u32)
+            .flat_map(|y| (0..600u32).map(move |x| (x, y)))
+            .any(|(x, y)| snapshot.pixel(x as f32, y as f32) == purple);
+        assert!(line > 0.0);
+        assert!(found, "the swatch is drawn in the token's color");
+    }
+
+    #[test]
+    fn test_the_color_has_its_swatch_and_scopes_run_innermost_first_and_bold() {
+        let rows = rows_of(&view());
+        let swatch = rows.iter().find_map(|row| match row {
+            CardRow::Field {
+                label: "Color",
+                swatch,
+                ..
+            } => Some(*swatch),
+            _ => None,
+        });
+        assert_eq!(swatch, Some(Some(Rgb::new(0xc6, 0x78, 0xdd))));
+        let scopes: Vec<Span> = rows
+            .iter()
+            .filter_map(|row| match row {
+                CardRow::Scope(scope) => Some(scope.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(scopes[0].text, "keyword.control", "innermost first");
+        assert!(
+            scopes[0].bold && !scopes[1].bold,
+            "the innermost stands out"
         );
     }
 }
