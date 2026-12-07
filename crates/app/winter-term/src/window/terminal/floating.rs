@@ -48,8 +48,9 @@ use crate::window::tabbar::with_keys;
 /// The share of the panes' band the Floating Terminal takes, across and down.
 const SHARE: (f32, f32) = (0.8, 0.7);
 
-/// The room between the Floating Terminal's frame and its text, in logical
-/// pixels.
+/// The room between the Floating Terminal's frame and its text above and
+/// below it, in logical pixels. Across, the text takes the frame's width as
+/// a pane's does, its side padding and scrollbar where a pane has them.
 const INSET: f32 = 8.0;
 
 /// The thickness of the line under its header, in logical pixels.
@@ -441,7 +442,7 @@ impl App {
     }
 
     /// Where the Floating Terminal's text goes: its frame under its header,
-    /// less the inset.
+    /// less the inset above and below.
     pub(in crate::window) fn floating_terminal_text(&self) -> Rect {
         let frame = self.floating_terminal_frame();
         let inset = self
@@ -451,9 +452,9 @@ impl App {
             .round();
         let top = self.floating_header_height() + inset;
         Rect::new(
-            frame.x + inset,
+            frame.x,
             frame.y + top,
-            (frame.width - 2.0 * inset).max(1.0),
+            frame.width.max(1.0),
             (frame.height - top - inset).max(1.0),
         )
     }
@@ -680,8 +681,8 @@ impl App {
                             Some(Standing::Background) => self.background_badge(tab),
                             _ => None,
                         };
-                        let busy =
-                            self.busy.spinning.contains(&tab) || standing == Some(Standing::Working);
+                        let busy = self.busy.spinning.contains(&tab)
+                            || standing == Some(Standing::Working);
                         (busy, attention, badge)
                     }
                     None => (false, false, None),
@@ -1118,7 +1119,10 @@ mod tests {
         app.dock_floating_terminal();
         assert_eq!(app.floating_terminal_shown(), None);
         assert!(app.parts.floating.is_empty());
-        assert!(app.layout().contains(docked), "docked into the focused pane");
+        assert!(
+            app.layout().contains(docked),
+            "docked into the focused pane"
+        );
 
         app.show_floating_for(None, idle_terminal());
         let killed = app.floating_terminal_shown().expect("shown");
@@ -1250,6 +1254,11 @@ mod tests {
         let right = band.x + band.width - (frame.x + frame.width);
         assert!((left - right).abs() <= 1.0, "centered: {left} vs {right}");
         let text = app.floating_terminal_text();
-        assert!(text.width < frame.width && text.height < frame.height);
+        assert_eq!(
+            (text.x, text.width),
+            (frame.x, frame.width),
+            "across, as a pane"
+        );
+        assert!(text.height < frame.height, "under the header, inset below");
     }
 }
