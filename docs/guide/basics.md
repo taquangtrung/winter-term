@@ -87,7 +87,7 @@ The status bar runs along the bottom of the window:
 - In the middle: what the focused tab reports, and short messages such as `pushed`. Long work running, such as a `git push`, follows it: what runs, how far it has come, how many more tasks run, then what the program last said (`git push origin main 50% · Writing objects: 50% (1/2)`). Click it, or run `Tasks: Show Running`, to see every task as a card.
 - At its right: the agents at work, what extensions show (such as AI quotas and the GTD tasks due), where the cursor is (`12:5  340 lines`, `page 3 / 18`), and the notification bell.
 
-`status-bar { show #false }` hides it, `status-bar { show-mode #false }` hides the mode, and `status-bar { progress-details #false }` leaves out what a running program last said; rest the pointer on the progress to read it. The right side shows every segment that has something to say; when the bar is short of room, the leftmost go first, and `status-bar { priority "tool" "agents" }` names the ones to keep longest.
+`status-bar { show: false }` hides it, `status-bar { show-mode: false }` hides the mode, and `status-bar { progress-details: false }` leaves out what a running program last said; rest the pointer on the progress to read it. The right side shows every segment that has something to say; when the bar is short of room, the leftmost go first, and `status-bar { priority: [tool, agents] }` names the ones to keep longest.
 
 The AI quotas come from extensions Winter ships: Claude Code, Antigravity, and Z.ai usage, each read the way its own tools read it. Click one to refresh it. Z.ai needs a key: `Z.ai: Set API Key` stores it in the system's secret store. A provider that cannot be reached is hidden.
 
@@ -97,7 +97,7 @@ The `agents` segment sums up the agents in your terminals: a robot's head, then 
 
 - A confirmation shows in the status bar for three seconds.
 - A warning or error shows as a card at the window's top right: six seconds for a warning, eight for an error. Hover to keep it; click it to open the history.
-- `notifications { toasts #false }` shows warnings and errors in the status bar instead.
+- `notifications { toasts: false }` shows warnings and errors in the status bar instead.
 
 Unread warnings and errors light the bell. Click it, or run `Notifications: Open`, to open the Notifications tab:
 

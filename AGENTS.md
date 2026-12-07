@@ -35,7 +35,7 @@ Winter uses one set of words from the UI to the code to the docs. Use them in ev
 | Tool | A feature with its own guide page, such as Dir, Git, or Compile. Never a kind of tab. |
 | Agent | A coding agent (Claude Code, Codex, …) running in a terminal. A managed agent, started with `Agent: New`, has a branch, a worktree, and a mux session of its own; its record is rebuilt from those each time. Never a kind of tab. |
 
-A design doc may add terms for what it plans; use its words for that work, and add them here once built. Stored names kept for compatibility, such as `tool` in the status bar segment or `editor` as the text editor's kind in `keybindings.kdl`, stay as they are.
+A design doc may add terms for what it plans; use its words for that work, and add them here once built. Stored names kept for compatibility, such as `tool` in the status bar segment or `editor` as the text editor's kind in `keybindings.tdl`, stay as they are.
 
 When the user, or any text you are working from, uses a term loosely, work from what is meant and write the right term. If the difference matters, say once which term you used and why ("the saved list is the buffer; its tab is an editor"). Ask only when the meaning is unclear.
 
@@ -81,7 +81,7 @@ Every clickable part lights under the pointer, so the user can see what a click 
 
 ## Keys
 
-A key runs its command only where that command works. Built-in keys live in `crates/base/winter-model/builtin/keybindings.kdl`.
+A key runs its command only where that command works. Built-in keys live in `crates/base/winter-model/builtin/keybindings.tdl`.
 
 - **Bind in the command's context.** A command that works only in some files or tabs binds with a `when` condition naming them (`lang == latex`, `focus == git`), never everywhere. Several of one kind join with `|` (`lang == latex|bibtex`); other either-or is two lines.
 - **Plain keys over text are Vim's.** Where text is edited or moved through (the text editor, a terminal's Normal mode, Git's message editor, Dir's rename mode), Vim's keys keep their meaning, `ZZ` and `ZQ` included. What Winter adds there (finish, cancel, save, a window command) is a chord, never a plain key, which the window would take before the text: finish is `C-c C-c` or `C-S-c`, cancel `C-c C-k`, save `C-S-s`. `q` leaves a view and never throws work away.

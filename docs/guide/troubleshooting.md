@@ -33,12 +33,12 @@ These work whether profiling is on or not; the slow moments are there only once 
 | Command | What it does |
 |---|---|
 | `Developer: Show the Window's Stacks` | Opens the recent slow moments and every thread's stack in a tab. |
-| `Developer: Write a Profiling Report` | Opens a report to attach to an issue: versions, system, GPU, the programs running in your tabs, stacks, `settings.kdl`, and the last lines of the logs. |
+| `Developer: Write a Profiling Report` | Opens a report to attach to an issue: versions, system, GPU, the programs running in your tabs, stacks, `settings.tdl`, and the last lines of the logs. |
 | `winter profile stacks` | Prints what `Developer: Show the Window's Stacks` shows. Works on a frozen window. |
 | `winter profile report [file]` | Writes the report to a file. Works on a frozen window. |
 
 - The window pauses for a few seconds while its stacks are read.
-- Look a report over before you share it: it holds your `settings.kdl` whole.
+- Look a report over before you share it: it holds your `settings.tdl` whole.
 - Stacks need `gdb` installed. Without it everything else is still there.
 
 ## Where Winter writes

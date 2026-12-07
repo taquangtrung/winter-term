@@ -33,7 +33,7 @@ The text editor opens a file as editable text, with Vim keys in Normal mode and 
 | `M-/` | Complete the word from nearby words |
 | `:` | The [command line](#the-command-line) |
 
-Coming back to the editor (from another pane, tab, or window) puts it in Normal mode, except a commit message the first time it opens. While typing (Insert mode), the Emacs keys work: `C-a` `C-e` `C-b` `C-f` `C-n` `C-p` move, `M-b` `M-f` move by words, `C-k` kills to the line's end, `C-y` yanks, `M-y` cycles the kill ring, `C-w` deletes a word back (so do `C-DEL` and `M-DEL`, Ctrl+Backspace and Alt+Backspace), and `C-t` transposes. The same keys work in every text field in Winter, plus `C-g` to cancel and `C-/` to undo. For Vim's keys while typing instead (`C-o`, `C-t` and `C-d`, `C-n` and `C-p`), set `editor-insert-mode-keys "vim"`.
+Coming back to the editor (from another pane, tab, or window) puts it in Normal mode, except a commit message the first time it opens. While typing (Insert mode), the Emacs keys work: `C-a` `C-e` `C-b` `C-f` `C-n` `C-p` move, `M-b` `M-f` move by words, `C-k` kills to the line's end, `C-y` yanks, `M-y` cycles the kill ring, `C-w` deletes a word back (so do `C-DEL` and `M-DEL`, Ctrl+Backspace and Alt+Backspace), and `C-t` transposes. The same keys work in every text field in Winter, plus `C-g` to cancel and `C-/` to undo. For Vim's keys while typing instead (`C-o`, `C-t` and `C-d`, `C-n` and `C-p`), set `editor-insert-mode-keys: "vim"`.
 
 ## Clipboard and registers
 
@@ -44,7 +44,7 @@ Coming back to the editor (from another pane, tab, or window) puts it in Normal 
 
 ## Search
 
-Search is literal text (`editor-literal-search #false` makes it a regular expression). A lower-case query matches any case; a capital makes it exact. `*` and `#` search for the word under the cursor.
+Search is literal text (`editor-literal-search: false` makes it a regular expression). A lower-case query matches any case; a capital makes it exact. `*` and `#` search for the word under the cursor.
 
 ## Acting on what is at the cursor
 
@@ -67,7 +67,7 @@ Search is literal text (`editor-literal-search #false` makes it a regular expres
 
 ## Multiple cursors
 
-Several cursors edit at once; every key that types, edits, or moves acts at each. Bind these commands in `keybindings.kdl` with `in="editor"`:
+Several cursors edit at once; every key that types, edits, or moves acts at each. Bind these commands in `keybindings.tdl` with `context: editor`:
 
 - `Cursors: Add at the Next Occurrence` (like VS Code's `C-d`), `Cursors: Add at All Occurrences`.
 - `Cursors: Add on the Line Below`, `Cursors: Add on the Line Above`.
@@ -86,15 +86,15 @@ A language server answers the editor's questions about your code. None starts by
 - `lsp { auto-start "rust" }` starts a language's server when one of its files opens.
 - `LSP: Stop`, `LSP: Restart`, and `LSP: Show Running Language Servers` do what they say.
 
-Winter knows rust-analyzer, pyright and its relatives, gopls, clangd, typescript-language-server, texlab, marksman, and more. To add one, give it a `server` block in `settings.kdl`:
+Winter knows rust-analyzer, pyright and its relatives, gopls, clangd, typescript-language-server, texlab, marksman, and more. To add one, give it a `server` block in `settings.tdl`:
 
-```kdl
+```text
 lsp {
-    server "elixir-ls" {
-        languages "elixir"
-        extensions "ex" "exs"
-        roots "mix.exs"
-    }
+  server.elixir-ls {
+    languages: ["elixir"]
+    extensions: ["ex", "exs"]
+    roots: ["mix.exs"]
+  }
 }
 ```
 
@@ -116,11 +116,11 @@ While a server serves the file, in Normal mode:
 
 With no server, `M-.` still goes to a definition: it looks the name up among what the project's files define, by name, and lists them when there are several. `C-M-o` picks from all of them (see [Pickers](pickers.md)). `LSP: Find References` lists every place the name is written.
 
-`editor-format-on-save #true` formats on every save. Problems are underlined and marked in the gutter; the status bar counts them. `Editor: Toggle Inlay Hints` hides or shows the dim type and parameter hints.
+`editor-format-on-save: true` formats on every save. Problems are underlined and marked in the gutter; the status bar counts them. `Editor: Toggle Inlay Hints` hides or shows the dim type and parameter hints.
 
 ## Completion
 
-The completion popup opens with `C-SPC`, or by itself after three letters or a `\`, `/`, `{`, or `#`. `C-n` and `C-p` move through the list without typing anything. `Tab` or `RET` takes the highlighted entry, or the first when none is; `Esc` closes it. To have `RET` break the line instead, put `insert_newline "RET" in="editor" when="completion"` in `keybindings.kdl`.
+The completion popup opens with `C-SPC`, or by itself after three letters or a `\`, `/`, `{`, or `#`. `C-n` and `C-p` move through the list without typing anything. `Tab` or `RET` takes the highlighted entry, or the first when none is; `Esc` closes it. To have `RET` break the line instead, put `{ command: insert_newline, keys: "RET", context: editor, when: "completion" }` in `keybindings.tdl`.
 
 Entries come from the language server, file paths, your snippets, the words of your open files, and in LaTeX and Markdown from the project itself:
 
@@ -132,11 +132,11 @@ Entries come from the language server, file paths, your snippets, the words of y
 | After `\` | Commands, common ones and those the project defines |
 | `[text](…)` in Markdown | Files beside the document, or after `#` its headings |
 
-None of these needs a language server. Choose which a language uses, in order, with `completion { backends { rust "lsp" "snippets" } }`, naming an extension's by its full id (`example.markers`), and turn off the automatic popup with `completion { auto #false }`. Your own snippets go in `snippets/<language>/` beside `settings.kdl`, one file per snippet, named for what you type to get it.
+None of these needs a language server. Choose which a language uses, in order, with `completion { backends { rust: [lsp, snippets] } }`, naming an extension's by its full id (`example.markers`), and turn off the automatic popup with `completion { auto: false }`. Your own snippets go in `snippets/<language>/` beside `settings.tdl`, one file per snippet, named for what you type to get it.
 
 ## GitHub Copilot
 
-Copilot ships as an extension and is on by default; `extensions { copilot #false }` [disables it](extensions.md#disabling-one).
+Copilot ships as an extension and is on by default; `extensions { copilot: false }` [disables it](extensions.md#disabling-one).
 
 - `Copilot: Sign In` signs in through the browser.
 - Its suggestion shows dim at the cursor. `Tab` (or `C-RET`) takes it all, `M-f` its next word, `C-.` its next line.
@@ -165,7 +165,7 @@ Copilot ships as an extension and is on by default; `extensions { copilot #false
 | `C-c w` | Count the words with `texcount` |
 | `M-S-c` | Find a citation in the project's `.bib` files by key, title, author, or year, and insert it |
 
-Markup markers (`**`, `\textbf{`, a heading's `#`s) are hidden and their text drawn as it reads. `editor-markup-markers "show-on-cursor"` shows them on the cursor's line, and `"visible"` always.
+Markup markers (`**`, `\textbf{`, a heading's `#`s) are hidden and their text drawn as it reads. `editor-markup-markers: "show-on-cursor"` shows them on the cursor's line, and `"visible"` always.
 
 ## Outline
 
@@ -205,7 +205,7 @@ In a file with conflict markers, `M-n` and `M-p` step between conflicts. With th
 
 ## Display
 
-- **Wrapping:** long lines wrap at words; `M-z` turns it off for the tab. `editor-wrap-indent` sets the indent of wrapped rows. `j` and `k` move through a wrapped line's screen rows, and `gj` and `gk` by whole lines; `display-line-motions #false` swaps them back.
+- **Wrapping:** long lines wrap at words; `M-z` turns it off for the tab. `editor-wrap-indent` sets the indent of wrapped rows. `j` and `k` move through a wrapped line's screen rows, and `gj` and `gk` by whole lines; `display-line-motions: false` swaps them back.
 - **Sticky scroll:** the function or heading you are inside stays pinned at the top. `Editor: Toggle Sticky Scroll` turns it off.
 - **Scroll margin:** `scroll-margin` rows (5 by default) stay above and below the cursor, like Vim's `scrolloff`.
 - **Colors:** `#rrggbb` colors are drawn on that color. `Editor: Toggle Color Swatches` turns it off.

@@ -49,12 +49,12 @@ Winter ships Copilot, [Docker](docker.md), Agenda ([Calendar](calendar.md) and [
 | `RET` | Enable or disable the extension |
 | `t` | Open the Extensions page, for grants and removal |
 
-A row whose change waits for a reload says so under its name. You can also name an extension by its id in the `extensions` block of `settings.kdl`, followed by `#false`, to disable it: none of its commands, keys, tabs, or status bar segments are there, and it does no work. An extension not named is enabled.
+A row whose change waits for a reload says so under its name. You can also name an extension by its id in the `extensions` block of `settings.tdl`, set to `false`, to disable it: none of its commands, keys, tabs, or status bar segments are there, and it does no work. An extension not named is enabled.
 
-```kdl
+```text
 extensions {
-    docker #false
-    zai #false
+  docker: false
+  zai: false
 }
 ```
 
@@ -62,7 +62,7 @@ A change takes effect when Winter reloads. Saving the file asks whether to reloa
 
 ## Settings
 
-An extension's settings go in a block of `settings.kdl` named for its id, such as `copilot { completions #false }`, and show on the Settings page.
+An extension's settings go in a block of `settings.tdl` named for its id, such as `copilot { completions: false }`, and show on the Settings page.
 
 ## Writing one
 
@@ -72,27 +72,30 @@ Start from `crates/ext/winter-simple-ext`, a working template. The crate can be 
 cargo rustc --release --target wasm32-wasip2 --crate-type cdylib --features wasm
 ```
 
-Everything it adds is named under its id: a command it adds as `word_count` is `<id>.word_count` in `keybindings.kdl`. To name them under another word, give the package `namespace="<word>"`; no other extension may have the same one. Its tests run its commands against `winter_ext_api::testing::Recorder`, which keeps what it asks of Winter.
+Everything it adds is named under its id: a command it adds as `word_count` is `<id>.word_count` in `keybindings.tdl`. To name them under another word, give the package `namespace: "<word>"`; no other extension may have the same one. Its tests run its commands against `winter_ext_api::testing::Recorder`, which keeps what it asks of Winter.
 
-Its `package.kdl` says what it is, what it asks to reach, and what its commands are called:
+Its `package.tdl` says what it is, what it asks to reach, and what its commands are called:
 
-```kdl
-package id="<id>" name="<Name>" version="0.1.0" {
-    description "What it does, shown when it is installed"
+```text
+package {
+  id: "<id>"
+  name: "<Name>"
+  version: "0.1.0"
+  description: "What it does, shown when it is installed"
 
-    permissions {
-        read "~/Notes" "~/Documents"
-        write "~/Notes/Data"
-        net "api.example.com"
-    }
+  permissions {
+    read: ["~/Notes", "~/Documents"]
+    write: ["~/Notes/Data"]
+    net: ["api.example.com"]
+  }
 
-    commands {
-        "<id>.word_count" title="Count Words in File"
-    }
+  commands {
+    "<id>.word_count": { title: "Count Words in File" }
+  }
 }
 ```
 
-An extension that keeps the user's files in one folder of their choosing says so with `folder setting="folder" ask="Where should it keep its notes?"` in place of a `write` grant: Winter asks the first time one of its commands runs, keeps the answer as that setting, and lets it read and write the folder ([extension-api.md](../reference/extension-api.md#the-package-format) has the details).
+An extension that keeps the user's files in one folder of their choosing says so with `folder: { setting: "folder", ask: "Where should it keep its notes?" }` in place of a `write` grant: Winter asks the first time one of its commands runs, keeps the answer as that setting, and lets it read and write the folder ([extension-api.md](../reference/extension-api.md#the-package-format) has the details).
 
 A segment, a view's tabs, a command, and a picker row can each have an icon (`winter_ext_api::Icon`): the icon Winter draws for a file of some name (`Icon::File("Dockerfile")`), one of Winter's bundled icons by name, or the extension's own SVG. Only two bundled sets keep their names from one Winter to the next, so only they may be named: `symbols/<codicon>` (`symbols/rocket`) and `apps/<tool>` (`apps/claude`). Any other name draws Winter's fallback icon.
 

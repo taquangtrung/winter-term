@@ -28,4 +28,4 @@ Workspaces are kept in `~/.local/state/winter-term/workspaces/`, never in the pr
 
 ## Settings
 
-A workspace has its own settings, layered over `settings.kdl`. On the Settings page, `[` and `]` choose where changes go: `User` (your `settings.kdl`) or the workspace. A setting the workspace overrides says so; in the workspace's scope its **Reset** button drops the workspace's value.
+A workspace has its own settings, layered over `settings.tdl`. On the Settings page, `[` and `]` choose where changes go: `User` (your `settings.tdl`) or the workspace. A setting the workspace overrides says so; in the workspace's scope its **Reset** button drops the workspace's value.

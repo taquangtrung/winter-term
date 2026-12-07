@@ -73,9 +73,9 @@ Doc-only changes skip CI entirely.
 
 ## Adding a key
 
-Every key a surface answers is declared in a key table, so it is listed in the Keys editor, rebindable in `keybindings.kdl`, and shown in the help, all from one place. To add one:
+Every key a surface answers is declared in a key table, so it is listed in the Keys editor, rebindable in `keybindings.tdl`, and shown in the help, all from one place. To add one:
 
-1. Add a `Binding` to the surface's `KeyTable` (`winter_model::input::table`): the action, an `id` unique within the table (`toggle_archive`, the name users rebind it by), the default keys in `keybindings.kdl` notation, and the label the help shows.
+1. Add a `Binding` to the surface's `KeyTable` (`winter_model::input::table`): the action, an `id` unique within the table (`toggle_archive`, the name users rebind it by), the default keys in `keybindings.tdl` notation, and the label the help shows.
 2. A new table gets a `block` named after the editor and its part (`dir`, `dir.edit`) and goes in the file's `KEY_TABLES` list, which `editors::KEY_TABLE_GROUPS` reads.
 3. Dispatch through `table::find` or `table::lookup` (for sequences), and build menus with `EditorMenuItem::bound`, never by matching `KeyCode` and `Mods` by hand.
 

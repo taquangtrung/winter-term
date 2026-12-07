@@ -16,6 +16,6 @@ Each comment shows its keyword as a badge and the words after it. The footer sho
 
 The tabs at the top count the comments for each keyword; choose one to see only those. The page looks again each time it comes back into view.
 
-Set the keywords with `todo-keywords "TODO" "FIXME" "NEXT"` in `settings.kdl`. The text editor colors the same keywords.
+Set the keywords with `todo-keywords: ["TODO", "FIXME", "NEXT"]` in `settings.tdl`. The text editor colors the same keywords.
 
 `Project: Find Todo` lists the same comments in a picker; see [Pickers](pickers.md).

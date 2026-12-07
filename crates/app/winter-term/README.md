@@ -9,7 +9,7 @@ The native application crate for Winter, a terminal-first IDE.
 `winter-term` is the top-level package. It wires the supporting crates into a runnable terminal and ships two targets:
 
 - the **`winter` binary**, the entry point, which runs in window mode, headless demo mode, or as a multiplexer server, and talks to a running window (`--reload`, `--edit-wait`, `workspace`);
-- the **`winter_app` library**, holding `App`, layout primitives, input and action types, interaction modes, pane management, and KDL config parsing.
+- the **`winter_app` library**, holding `App`, layout primitives, input and action types, interaction modes, pane management, and Tydal config parsing.
 
 The `winter_app` library is published because the binary needs it, not because it is a stable API. It carries no semver guarantee: treat it as an implementation detail of the application and pin an exact version if you depend on it.
 
@@ -50,7 +50,7 @@ winter mux serve
 winter mux attach default
 ```
 
-Configuration lives in `~/.config/winter-term/`, split across `settings.kdl` and `keybindings.kdl`. The commented files [`builtin/settings.kdl`](builtin/settings.kdl) and [`keybindings.kdl`](../../base/winter-model/builtin/keybindings.kdl) are the defaults: Winter reads them first and lays yours over them, so anything yours leaves out keeps the value there.
+Configuration lives in `~/.config/winter-term/`, split across `settings.tdl` and `keybindings.tdl`. The commented files [`builtin/settings.tdl`](builtin/settings.tdl) and [`keybindings.tdl`](../../base/winter-model/builtin/keybindings.tdl) are the defaults: Winter reads them first and lays yours over them, so anything yours leaves out keeps the value there.
 
 ## License
 

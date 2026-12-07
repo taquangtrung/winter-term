@@ -2,10 +2,10 @@
 
 Winter's settings live in two files in `~/.config/winter-term/` (`%APPDATA%\winter-term` on Windows):
 
-- `settings.kdl` for appearance and behavior;
-- `keybindings.kdl` for keys (see [Keys](keys.md#rebinding-keys)).
+- `settings.tdl` for appearance and behavior;
+- `keybindings.tdl` for keys (see [Keys](keys.md#rebinding-keys)).
 
-Both are [KDL](https://kdl.dev/). Anything you leave out keeps its default. Changes apply when you save the file, with no restart.
+Both are [Tydal](https://github.com/taquangtrung/tydal), written `name: value`, with `name { … }` blocks and `#` comments. Anything you leave out keeps its default. A `settings.kdl` or `keybindings.kdl` from an older Winter is converted once, its comments kept, and left beside the new file. Changes apply when you save the file, with no restart.
 
 ## The Settings page
 
@@ -67,13 +67,13 @@ The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box,
 
 A tool opens its tab in the pane you are in, right after the tab you are on. A few tools you often read beside your work can open in another pane instead: set them to `"beside"` in the `open` block.
 
-```kdl
+```text
 open {
-    git "beside"
-    commit-message "here"
-    dir "here"
-    agents "here"
-    todo "here"
+  git: "beside"
+  commit-message: "here"
+  dir: "here"
+  agents: "here"
+  todo: "here"
 }
 ```
 
@@ -89,7 +89,7 @@ Beside picks the pane already showing the same tool, else one showing a page or 
 
 ## Themes
 
-A theme is a KDL file under `themes/`, with an optional `base "dark"` or `base "light"` and a `colors` block over it. A `colors` block in `settings.kdl` works too. `section-heading` colors the headings over a picker's sections, such as Quick Open's Tabs and Files. A `states` block sets how strongly the pointer lights what it is over, as the foreground's opacity out of 255: `states { hover 12; press 22 }`. Recolor syntax by TextMate scope, such as `syntax { entity.name.function "#bf73df" }`; `Developer: Inspect Tokens and Scopes` shows the scopes under the cursor.
+A theme is a Tydal file under `themes/`, with an optional `base: dark` or `base: light` and a `colors` block over it. A `colors` block in `settings.tdl` works too. `section-heading` colors the headings over a picker's sections, such as Quick Open's Tabs and Files. A `states` block sets how strongly the pointer lights what it is over, as the foreground's opacity out of 255: `states { hover: 12, press: 22 }`. Recolor syntax by TextMate scope, such as `syntax { "entity.name.function": "#bf73df" }`; `Developer: Inspect Tokens and Scopes` shows the scopes under the cursor.
 
 ## Updating without losing your session
 

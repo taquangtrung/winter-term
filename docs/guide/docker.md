@@ -20,4 +20,4 @@ Docker (`Docker: Containers, Images, Volumes, Networks`) lists what the Docker d
 
 Output such as an inspect or a page of logs replaces the list: `y` copies the line under the cursor, and `q` goes back.
 
-The keys are rebound in the `docker.list` block of `keybindings.kdl`.
+The keys are rebound with `context: "docker.list"` in `keybindings.tdl`.

@@ -45,7 +45,7 @@ Command blocks and directory tracking need your shell to emit OSC 133 and OSC 7 
 
 ## Configuration
 
-Settings and key bindings are [KDL](https://kdl.dev/) files in `~/.config/winter-term/` (`settings.kdl`, `keybindings.kdl`), and reload as soon as they are saved.
+Settings and key bindings are [Tydal](https://github.com/taquangtrung/tydal) files in `~/.config/winter-term/` (`settings.tdl`, `keybindings.tdl`), and reload as soon as they are saved.
 
 ## Documentation
 

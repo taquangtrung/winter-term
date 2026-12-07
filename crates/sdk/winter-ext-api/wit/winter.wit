@@ -73,7 +73,7 @@ interface types {
         text(string),
     }
 
-    /// A setting the extension reads from its block of `settings.kdl`.
+    /// A setting the extension reads from its block of `settings.tdl`.
     record setting {
         default: setting-value,
         doc: string,
@@ -353,7 +353,7 @@ interface types {
     }
 
     /// One action a view answers: what the view is told, what it does, and
-    /// the keys it starts on, in `keybindings.kdl` notation. Winter matches
+    /// the keys it starts on, in `keybindings.tdl` notation. Winter matches
     /// presses against these; a view never sees a key.
     record view-key {
         id: string,

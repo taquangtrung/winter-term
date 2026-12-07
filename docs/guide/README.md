@@ -6,7 +6,7 @@ How to use Winter day to day, one page per tool. For what Winter is and how to i
 
 - [Basics](basics.md): windows, panes, tabs, panels, the status bar, and notifications.
 - [Modes](modes.md): Insert, Normal, and Visual in a terminal.
-- [Keys](keys.md): every built-in key, and how to rebind keys in `keybindings.kdl`.
+- [Keys](keys.md): every built-in key, and how to rebind keys in `keybindings.tdl`.
 - [Pickers](pickers.md): the command palette, finding files, project search, and the other lists.
 - [Terminal](terminal.md): shell integration, rich blocks, and the multiplexer.
 - [Agents](agents.md): AI coding agents, each on a branch and in a checkout of its own.
@@ -29,7 +29,7 @@ How to use Winter day to day, one page per tool. For what Winter is and how to i
 
 ## Setting Winter up
 
-- [Settings](settings.md): `settings.kdl`, the Settings page, themes, and reloading.
+- [Settings](settings.md): `settings.tdl`, the Settings page, themes, and reloading.
 - [Keyboard Shortcuts](keyboard-shortcuts.md): the Keyboard Shortcuts page and Describe Key.
 - [Workspaces](workspaces.md): projects you switch between.
 - [Extensions](extensions.md): installing, approving, and writing extensions.
