@@ -73,7 +73,7 @@ fn bind_command(
             && record.block() == block
             && record.platform.as_deref() == platform;
         if binds_it {
-            text = tydal_edit::remove(&text, &path(&format!("{BINDINGS_LIST}[{at}]")))
+            text = tydal_syntax::edit::remove(&text, &path(&format!("{BINDINGS_LIST}[{at}]")))
                 .map_err(|error| left(error.to_string()))?;
         }
     }
@@ -81,7 +81,8 @@ fn bind_command(
         return Ok(text);
     }
     let record = record_text(block, command, chords, platform);
-    tydal_edit::push(&text, &path(BINDINGS_LIST), &record).map_err(|error| left(error.to_string()))
+    tydal_syntax::edit::push(&text, &path(BINDINGS_LIST), &record)
+        .map_err(|error| left(error.to_string()))
 }
 
 /// The record binding `command` in `block` to `chords` on `platform`, as

@@ -5802,15 +5802,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tydal-edit"
-version = "0.0.1"
-dependencies = [
- "thiserror 2.0.20",
- "tydal-syntax",
- "tydal-value",
-]
-
-[[package]]
 name = "tydal-schema"
 version = "0.0.1"
 dependencies = [
@@ -7557,7 +7548,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "tydal-edit",
  "tydal-serde",
  "tydal-syntax",
  "tydal-value",

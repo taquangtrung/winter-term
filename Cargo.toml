@@ -84,7 +84,6 @@ syntactic = { version = "0.0.1", features = ["grammars"] }
 # Tydal, the typed language Winter's settings, keybindings, themes, tasks,
 # and extension packages are written in: parsed, read into structs through
 # serde, and edited by path keeping the comments people write.
-tydal-edit = "0.0.1"
 tydal-serde = "0.0.1"
 tydal-syntax = "0.0.1"
 tydal-value = "0.0.1"
