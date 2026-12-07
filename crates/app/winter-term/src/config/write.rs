@@ -28,8 +28,8 @@ impl Config {
         out.push_str(&format!("theme {}\n", kdl_string(self.theme.as_value())));
         out.push_str(&format!("scroll-margin {}\n", self.scroll_margin));
         out.push_str(&format!(
-            "left-right-cross-lines {}\nup-down-by-screen-rows {}\n",
-            kdl_bool(self.left_right_cross_lines),
+            "cross-lines {}\nup-down-by-screen-rows {}\n",
+            kdl_bool(self.cross_lines),
             kdl_bool(self.up_down_by_screen_rows)
         ));
         if let Some(n) = self.scrollback_lines {

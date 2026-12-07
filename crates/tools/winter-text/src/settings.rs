@@ -49,9 +49,9 @@ pub struct EditorSettings {
     /// The language each file extension settings add is written in, for a
     /// language the editor does not know by its files.
     pub languages: BTreeMap<String, String>,
-    /// Whether `h`, `l`, and the arrows go on to the next line at a line's
-    /// ends: the window's `left-right-cross-lines`.
-    pub left_right_cross_lines: bool,
+    /// Whether `h`, `l`, the arrows, and `~` go on to the next line at a
+    /// line's ends: the window's `cross-lines`.
+    pub cross_lines: bool,
     /// Whether `/` and `?` find the text as typed rather than a regular
     /// expression: the window's `editor-literal-search`.
     pub literal_search: bool,

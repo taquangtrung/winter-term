@@ -135,7 +135,7 @@ impl Session {
         // `h` and `l` cross lines, search is literal, and `j` and `k` go by
         // screen rows until the settings say otherwise.
         let base = EditorOptions {
-            left_right_cross_lines: true,
+            cross_lines: true,
             literal_search: true,
             up_down_by_screen_rows: true,
             ..EditorOptions::default()

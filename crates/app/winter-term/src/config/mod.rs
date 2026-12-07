@@ -579,11 +579,12 @@ pub struct Config {
     /// the view scrolls after it, `zt` and `zb` leave, and `H` and `L` stop
     /// short of, like Vim's `scrolloff`. Default: [`DEFAULT_SCROLL_MARGIN`].
     pub scroll_margin: usize,
-    /// Whether `h`, `l`, and the arrows go on to the line before at a line's
-    /// start and the line after at its end, in the text editor and a
-    /// terminal's Normal mode, rather than stopping as Vim's do. Default:
-    /// `true`.
-    pub left_right_cross_lines: bool,
+    /// Whether the horizontal motions may move to other lines, as Evil's
+    /// `evil-cross-lines`: `h`, `l`, and the arrows (and `~` in the text
+    /// editor) go on to the line before at a line's start and the line
+    /// after at its end, in the text editor and a terminal's Normal mode,
+    /// rather than stopping as Vim's do. Default: `true`.
+    pub cross_lines: bool,
     /// Whether `j` and `k` go by screen rows through a wrapped row in every
     /// editor, as Vim's `gj` and `gk` do, rather than a whole row at a
     /// time. Default: `true`.
@@ -845,7 +846,7 @@ impl Config {
             inline: Vec::new(),
             insert_mode_keys: self.editor_insert_mode_keys,
             languages: servers::extension_languages(&self.lsp.servers),
-            left_right_cross_lines: self.left_right_cross_lines,
+            cross_lines: self.cross_lines,
             literal_search: self.editor_literal_search,
             markup_markers: self.editor_markup_markers,
             up_down_by_screen_rows: self.up_down_by_screen_rows,
@@ -971,7 +972,7 @@ impl Config {
             rainbow_parens: false,
             restore_session: false,
             scroll_margin: DEFAULT_SCROLL_MARGIN,
-            left_right_cross_lines: true,
+            cross_lines: true,
             up_down_by_screen_rows: true,
             scrollback_lines: None,
             sentence_highlight: false,

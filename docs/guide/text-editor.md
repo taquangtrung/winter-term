@@ -6,7 +6,7 @@ The text editor opens a file as editable text, with Vim keys in Normal mode and 
 
 | Key | Action |
 |---|---|
-| `h` `j` `k` `l`, the arrows | Move; `h` and `l` go on to the next line at a line's ends (`left-right-cross-lines`) |
+| `h` `j` `k` `l`, the arrows | Move; `h` and `l` go on to the next line at a line's ends (`cross-lines`) |
 | `w` `b` `e`, `W` `B` `E` | By words |
 | `0` `^` `$` `g_` | Line start, first non-blank, end, last non-blank |
 | `{` `}` / `%` | Paragraphs / the matching bracket |
@@ -18,7 +18,7 @@ The text editor opens a file as editable text, with Vim keys in Normal mode and 
 | `i` `a` `I` `A`, `o` `O` | Start typing |
 | `v` / `V` | Select by character, by line |
 | `R` | Type over the text |
-| `x` `r` `~` | Delete, replace, flip the case of a character |
+| `x` `r` `~` | Delete, replace, flip the case of a character; `~` goes on to the next line at a line's end (`cross-lines`) |
 | `d` `c` `y` + motion or object | Delete, change, yank |
 | `>>` `<<` | Indent, outdent |
 | `p` / `P` | Paste after, before |

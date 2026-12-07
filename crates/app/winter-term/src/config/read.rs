@@ -429,9 +429,7 @@ fn read_settings(
         scroll_margin: kdl.scroll_margin.map_or(base.scroll_margin, |rows| {
             (rows as usize).min(MAX_SCROLL_MARGIN)
         }),
-        left_right_cross_lines: kdl
-            .left_right_cross_lines
-            .unwrap_or(base.left_right_cross_lines),
+        cross_lines: kdl.cross_lines.unwrap_or(base.cross_lines),
         up_down_by_screen_rows: kdl
             .up_down_by_screen_rows
             .unwrap_or(base.up_down_by_screen_rows),
