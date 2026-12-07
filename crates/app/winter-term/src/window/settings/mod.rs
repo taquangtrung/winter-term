@@ -179,7 +179,7 @@ impl App {
                 0,
             )
             .with_note("Rows an editor keeps above and below the cursor as it scrolls, held under half the pane"),
-            SettingsField::toggle("char_motions_cross_lines", "Character motions cross lines", self.config.char_motions_cross_lines)
+            SettingsField::toggle("line_crossing_char_motions", "Line-crossing char motions", self.config.line_crossing_char_motions)
                 .with_note("h, l, the arrows, and ~ go on to the next line at a line's end, in the text editor and a terminal"),
             SettingsField::toggle("display_line_motions", "Display line motions", self.config.display_line_motions)
                 .with_note("j and k move by the screen rows a wrapped line takes, in every editor"),
@@ -886,8 +886,8 @@ impl App {
             "editor_format_on_save" => {
                 self.config.editor_format_on_save = value == "true";
             }
-            "char_motions_cross_lines" => {
-                self.config.char_motions_cross_lines = value == "true";
+            "line_crossing_char_motions" => {
+                self.config.line_crossing_char_motions = value == "true";
             }
             "display_line_motions" => {
                 self.config.display_line_motions = value == "true";

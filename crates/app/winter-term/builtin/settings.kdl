@@ -150,7 +150,7 @@ scroll-margin 5
 // in the text editor and a terminal's Normal mode (default on). Off, they
 // stop there, as Vim's do. After an operator they keep to the line, so dl
 // still deletes one character.
-char-motions-cross-lines #true
+line-crossing-char-motions #true
 
 // Whether j and k move by display lines, the screen rows a line wraps onto,
 // as Vim's gj and gk do, in every editor (text, Dir, Git, a saved list, a

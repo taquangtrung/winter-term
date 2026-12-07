@@ -50,8 +50,8 @@ pub struct EditorSettings {
     /// language the editor does not know by its files.
     pub languages: BTreeMap<String, String>,
     /// Whether `h`, `l`, the arrows, and `~` go on to the next line at a
-    /// line's ends: the window's `char-motions-cross-lines`.
-    pub char_motions_cross_lines: bool,
+    /// line's ends: the window's `line-crossing-char-motions`.
+    pub line_crossing_char_motions: bool,
     /// Whether `/` and `?` find the text as typed rather than a regular
     /// expression: the window's `editor-literal-search`.
     pub literal_search: bool,

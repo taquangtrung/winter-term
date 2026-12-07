@@ -302,7 +302,7 @@ impl App {
         // The pane's block bands, gathered before the mutable pane borrow so
         // the two borrows of `self` don't overlap.
         let bands = self.term.block_bands(focused);
-        let crosses = self.config.char_motions_cross_lines;
+        let crosses = self.config.line_crossing_char_motions;
         // Read the stored cursor before mutably borrowing the terminal, since
         // both live in the same tab.
         let stored = self.nav_cursor(focused);
@@ -335,7 +335,7 @@ impl App {
 
         match mv {
             // At a line's ends `h` and `l` go on to the next line where
-            // `char-motions-cross-lines` says, scrolling the history as `k`
+            // `line-crossing-char-motions` says, scrolling the history as `k`
             // and `j` do at the viewport's edges.
             CursorMove::Left if col == 0 && crosses => {
                 if row > 0 {

@@ -584,7 +584,7 @@ pub struct Config {
     /// editor) go on to the line before at a line's start and the line
     /// after at its end, in the text editor and a terminal's Normal mode,
     /// rather than stopping as Vim's do. Default: `true`.
-    pub char_motions_cross_lines: bool,
+    pub line_crossing_char_motions: bool,
     /// Whether `j` and `k` go by display lines, the screen rows a wrapped
     /// row takes, in every editor, as Vim's `gj` and `gk` do, rather than a
     /// whole row at a time. Default: `true`.
@@ -846,7 +846,7 @@ impl Config {
             inline: Vec::new(),
             insert_mode_keys: self.editor_insert_mode_keys,
             languages: servers::extension_languages(&self.lsp.servers),
-            char_motions_cross_lines: self.char_motions_cross_lines,
+            line_crossing_char_motions: self.line_crossing_char_motions,
             literal_search: self.editor_literal_search,
             markup_markers: self.editor_markup_markers,
             display_line_motions: self.display_line_motions,
@@ -972,7 +972,7 @@ impl Config {
             rainbow_parens: false,
             restore_session: false,
             scroll_margin: DEFAULT_SCROLL_MARGIN,
-            char_motions_cross_lines: true,
+            line_crossing_char_motions: true,
             display_line_motions: true,
             scrollback_lines: None,
             sentence_highlight: false,

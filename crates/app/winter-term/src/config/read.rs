@@ -429,9 +429,9 @@ fn read_settings(
         scroll_margin: kdl.scroll_margin.map_or(base.scroll_margin, |rows| {
             (rows as usize).min(MAX_SCROLL_MARGIN)
         }),
-        char_motions_cross_lines: kdl
-            .char_motions_cross_lines
-            .unwrap_or(base.char_motions_cross_lines),
+        line_crossing_char_motions: kdl
+            .line_crossing_char_motions
+            .unwrap_or(base.line_crossing_char_motions),
         display_line_motions: kdl
             .display_line_motions
             .unwrap_or(base.display_line_motions),

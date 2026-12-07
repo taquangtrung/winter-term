@@ -56,7 +56,7 @@ pub(super) struct KdlConfig {
     pub(crate) mux_terminals: Option<bool>,
     pub(crate) open: Option<KdlOpen>,
     pub(crate) scroll_margin: Option<u64>,
-    pub(crate) char_motions_cross_lines: Option<bool>,
+    pub(crate) line_crossing_char_motions: Option<bool>,
     /// Read under its old name too, so a settings file written before
     /// keeps loading.
     #[serde(alias = "screen-row-motions")]

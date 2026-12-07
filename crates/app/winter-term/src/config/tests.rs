@@ -989,13 +989,13 @@ fn test_editor_insert_mode_keys_parses_and_round_trips() {
 #[test]
 fn test_the_vim_motion_settings_parse_and_round_trip() {
     let c = Config::default();
-    assert!(c.char_motions_cross_lines && c.display_line_motions && c.editor_literal_search);
+    assert!(c.line_crossing_char_motions && c.display_line_motions && c.editor_literal_search);
     let off = Config::parse(
-        "char-motions-cross-lines #false\ndisplay-line-motions #false\neditor-literal-search #false",
+        "line-crossing-char-motions #false\ndisplay-line-motions #false\neditor-literal-search #false",
     );
     let restored = Config::parse(&off.to_kdl());
     for config in [&off, &restored] {
-        assert!(!config.char_motions_cross_lines);
+        assert!(!config.line_crossing_char_motions);
         assert!(!config.display_line_motions);
         assert!(!config.editor_literal_search);
     }

@@ -388,7 +388,7 @@ impl TextEditor {
                     settings::InsertModeKeys::Vim => cherry::EditingStyle::Vim,
                 },
                 indent_guides: settings.indent_guides,
-                char_motions_cross_lines: settings.char_motions_cross_lines,
+                line_crossing_char_motions: settings.line_crossing_char_motions,
                 literal_search: settings.literal_search,
                 display_line_motions: settings.display_line_motions,
                 break_indent: break_indent(settings.wrap_indent),
@@ -2031,11 +2031,11 @@ mod tests {
         let motions = || {
             session::with(|session| {
                 let options = session.editor.options();
-                (options.char_motions_cross_lines, options.literal_search)
+                (options.line_crossing_char_motions, options.literal_search)
             })
         };
         editor.configure(&settings::EditorSettings {
-            char_motions_cross_lines: true,
+            line_crossing_char_motions: true,
             literal_search: true,
             ..settings::EditorSettings::default()
         });
