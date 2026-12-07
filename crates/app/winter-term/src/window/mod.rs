@@ -383,8 +383,8 @@ pub(in crate::window) struct WindowParts {
     /// What has been said to the user: the toasts on screen and the
     /// session's history behind the bell.
     pub(in crate::window) notifier: Notifier,
-    /// The notifier's cards and tasks, as misty draws them in the top-right
-    /// corner.
+    /// The notifier's cards and tasks, as misty draws them in the main
+    /// area's bottom-right corner.
     pub(in crate::window) cards: misty::widgets::Toasts,
     /// The status bar misty draws along the window's bottom.
     pub(in crate::window) status_bar: misty::widgets::StatusBar,

@@ -96,7 +96,7 @@ The `agents` segment sums up the agents in your terminals: a robot's head, then 
 ## Notifications
 
 - A confirmation shows in the status bar for three seconds.
-- A warning or error shows as a card at the window's top right: six seconds for a warning, eight for an error. Hover to keep it; click it to open the history.
+- A warning or error shows as a card at the window's bottom right, above the status bar: six seconds for a warning, eight for an error. Hover to keep it; click it to open the history.
 - `notifications { toasts: false }` shows warnings and errors in the status bar instead.
 
 Unread warnings and errors light the bell. Click it, or run `Notifications: Open`, to open the Notifications tab:

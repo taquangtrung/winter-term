@@ -210,7 +210,7 @@ pub struct TabsConfig {
 }
 
 /// How notices are shown. With `toasts`, warnings and errors are cards in the
-/// window's top-right corner and confirmations sit in the status bar; without,
+/// window's bottom-right corner and confirmations sit in the status bar; without,
 /// all of them sit in the status bar. While the bar is hidden every notice is
 /// a card, having nowhere else to go.
 #[derive(Clone, Debug)]

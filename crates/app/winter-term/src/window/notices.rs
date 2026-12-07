@@ -69,11 +69,12 @@ pub(in crate::window) fn status_bar_icons() -> misty::IconSet {
     icons
 }
 
-/// The toast cards widget for the window's top-right corner, with bundled
-/// severity SVG icons.
+/// The toast cards widget for the main area's bottom-right corner, over the
+/// bell that opens their history, with bundled severity SVG icons. Every
+/// pane's tab strip runs along its top, where cards would cover tabs.
 pub(in crate::window) fn toast_cards() -> Toasts {
     let mut cards = Toasts::new()
-        .with_corner(Corner::TopRight)
+        .with_corner(Corner::BottomRight)
         .with_severity_mark(SeverityMark::Icon);
     for (severity, name) in TOAST_SEVERITY_ICONS {
         if let Some(svg) = crate::icons::named_svg(name).and_then(|bytes| Svg::parse(&bytes).ok()) {
@@ -296,13 +297,12 @@ impl App {}
 // ========================================================================
 
 impl App {
-    /// Draw the notifier's cards over `frame`, in the top-right corner below
-    /// the tabbar.
+    /// Draw the notifier's cards over `frame`, in the main area's
+    /// bottom-right corner, above the status bar.
     pub(in crate::window) fn draw_cards(&mut self, frame: &mut misty::Frame) {
         let theme = crate::window::appearance::ui_theme(self.renderer.as_ref());
-        let bounds = frame.bounds();
-        let top = self.viewport_rect().y;
-        let area = misty::Rect::new(bounds.x, top, bounds.width, (bounds.height - top).max(0.0));
+        let main = self.viewport_rect();
+        let area = misty::Rect::new(main.x, main.y, main.width, main.height);
         self.parts
             .cards
             .lend(&mut self.parts.notifier)
