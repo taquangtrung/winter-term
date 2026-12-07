@@ -404,6 +404,8 @@ pub struct PdfEditor {
     /// The character a right-click opened the menu over, for the one key
     /// the menu then sends.
     menu_spot: Option<Pos>,
+    /// Whether the file was not on disk when last looked at.
+    missing: bool,
     notice: Option<PdfNotice>,
     /// The outline, while it is open under the toolbar.
     outline: Option<OutlineList>,
@@ -908,6 +910,7 @@ impl PdfEditor {
             links_shown: false,
             mark: None,
             menu_spot: None,
+            missing: false,
             notice: None,
             outline: None,
             outline_drop: None,

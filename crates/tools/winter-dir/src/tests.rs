@@ -2980,3 +2980,14 @@ fn test_j_and_k_step_through_a_wrapped_entry_by_screen_rows() {
     assert!(editor.list.select(&long), "the long name is listed");
     winter_model::list::test_support::assert_steps_screen_rows(&mut editor, 20, 30);
 }
+
+#[test]
+fn test_a_folder_not_on_disk_is_missing_and_one_there_is_not() {
+    let tree = TempTree::new("missing");
+    let mut here = DirEditor::new(tree.0.clone());
+    here.set_shown(true);
+    assert!(!here.is_missing_on_disk(), "the folder is there");
+    let mut gone = DirEditor::new(tree.path("never-made"));
+    gone.set_shown(true);
+    assert!(gone.is_missing_on_disk(), "the folder is not there");
+}

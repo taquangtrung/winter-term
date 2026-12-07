@@ -1630,3 +1630,12 @@ fn test_a_jump_lands_at_once_over_a_glide_and_a_touchpad_moves_by_its_pixels() {
     pdf.on_scroll_pixels(-7.5);
     assert_eq!(pdf.scroll.1, before + 7.5, "a touchpad's own pixels, down");
 }
+
+#[test]
+fn test_a_pdf_not_on_disk_is_missing_once_shown() {
+    let path = std::env::temp_dir().join(format!("winter-pdf-gone-{}.pdf", std::process::id()));
+    let mut editor = PdfEditor::new(path);
+    editor.set_shown(true);
+    editor.on_tick(std::time::Instant::now());
+    assert!(editor.is_missing_on_disk());
+}

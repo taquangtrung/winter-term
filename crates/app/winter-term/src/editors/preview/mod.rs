@@ -145,6 +145,8 @@ pub struct PreviewEditor {
     laid_out_in: Duration,
     /// The Markdown last read or handed over.
     markdown: String,
+    /// Whether the file was not on disk when last read.
+    missing: bool,
     nav: VimNav,
     notice: Option<PreviewNotice>,
     /// The page laid out, `None` until there is HTML and a pane to lay it
@@ -215,6 +217,7 @@ impl PreviewEditor {
             html: None,
             laid_out_in: Duration::ZERO,
             markdown: String::new(),
+            missing: false,
             nav: VimNav::new(),
             notice: None,
             page: None,
@@ -250,9 +253,11 @@ impl PreviewEditor {
 
     /// Read the file from disk where it changed since last read.
     fn read_disk(&mut self) {
-        let stamp = std::fs::metadata(&self.path)
-            .and_then(|meta| meta.modified())
-            .ok();
+        let meta = std::fs::metadata(&self.path);
+        self.missing = meta
+            .as_ref()
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound);
+        let stamp = meta.and_then(|meta| meta.modified()).ok();
         if stamp.is_some() && stamp == self.stamp {
             return;
         }
@@ -757,6 +762,11 @@ impl Page for PreviewEditor {
 }
 
 impl Editor for PreviewEditor {
+    /// The file was not there when last read.
+    fn is_missing_on_disk(&self) -> bool {
+        self.missing
+    }
+
     /// Buried, the preview lets its page, its tiles, and the HTML they came
     /// from go, keeping the Markdown and where it was scrolled; the next
     /// paint builds them again.

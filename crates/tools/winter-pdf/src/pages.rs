@@ -373,6 +373,7 @@ impl PdfEditor {
             return;
         }
         let now = stamp(&self.path);
+        self.missing = !self.path.exists();
         if now.is_none() || now == self.disk {
             self.changed = None;
             return;

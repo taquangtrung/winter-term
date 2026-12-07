@@ -186,6 +186,8 @@ pub struct DirEditor {
     /// [`LISTING_WAIT`]).
     listing_wait: Duration,
     marks: Marks,
+    /// Whether the folder was not on disk when last read.
+    missing: bool,
     /// The directories the other panes on screen are looking at, offered
     /// first as where a copy or a move goes.
     neighbors: Vec<PathBuf>,
@@ -274,6 +276,7 @@ impl DirEditor {
             list: ListView::new(),
             listing_wait: LISTING_WAIT,
             marks: Marks::new(),
+            missing: false,
             neighbors: Vec::new(),
             notice: None,
             asking: None,
@@ -342,6 +345,7 @@ impl DirEditor {
     /// Show what a read found.
     fn take_listing(&mut self, listing: Listing) {
         self.folds = listing.folds;
+        self.missing = listing.missing;
         let listed = listing.rows.len();
         self.rows = nav_rows(&self.root);
         self.rows.extend(listing.rows);
@@ -1543,6 +1547,11 @@ impl Editor for DirEditor {
 
     fn root_dir(&self) -> Option<PathBuf> {
         Some(self.root.clone())
+    }
+
+    /// The folder was not there when last read.
+    fn is_missing_on_disk(&self) -> bool {
+        self.missing
     }
 
     fn address(&self) -> Option<String> {

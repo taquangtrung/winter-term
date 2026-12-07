@@ -68,6 +68,9 @@ pub struct Listing {
     pub folds: Folds,
     /// The rows, in order.
     pub rows: Vec<Row>,
+    /// Whether the folder listed is not on disk: deleted, moved away, or
+    /// never made. Only a local folder is ever missing.
+    pub missing: bool,
     /// Whether the read ran out of budget, or was stopped, before the end.
     pub truncated: bool,
 }
@@ -185,6 +188,7 @@ fn read_listing_within(plan: ReadPlan, limit: usize, cancel: &AtomicBool) -> Lis
     let rows = read_rows_at(&root, 0, show_hidden, sort, &folds, &mut budget);
     Listing {
         folds,
+        missing: !root.is_dir(),
         rows,
         truncated: budget.is_spent(),
     }
@@ -198,6 +202,7 @@ fn read_remote_listing(remote: &winter_base::remote::Remote, plan: &ReadPlan) ->
             return Listing {
                 folds: plan.folds.clone(),
                 rows: Vec::new(),
+                missing: false,
                 truncated: false,
             };
         }
@@ -232,6 +237,7 @@ fn read_remote_listing(remote: &winter_base::remote::Remote, plan: &ReadPlan) ->
     Listing {
         folds: plan.folds.clone(),
         rows,
+        missing: false,
         truncated: false,
     }
 }

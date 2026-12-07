@@ -325,6 +325,7 @@ pub(super) fn read_archive_listing(
             return Listing {
                 folds: plan.folds.clone(),
                 rows: Vec::new(),
+                missing: false,
                 truncated: false,
             };
         }
@@ -336,6 +337,7 @@ pub(super) fn read_archive_listing(
     Listing {
         folds: plan.folds.clone(),
         rows,
+        missing: false,
         truncated: false,
     }
 }

@@ -179,6 +179,8 @@ pub struct HexEditor {
     /// having been written.
     low: bool,
     list: ListView<usize>,
+    /// Whether the file was not on disk when last read.
+    missing: bool,
     nav: VimNav,
     notice: Option<HexNotice>,
     path: PathBuf,
@@ -228,6 +230,7 @@ impl HexEditor {
             editing: false,
             low: false,
             list: ListView::new(),
+            missing: false,
             nav: VimNav::new(),
             loaded: false,
             notice: None,
@@ -247,7 +250,11 @@ impl HexEditor {
     /// Read the file's bytes, as they are now, keeping the cursor on the
     /// byte it was on where the file still reaches.
     fn read(&mut self) {
-        let read = match std::fs::metadata(&self.path) {
+        let meta = std::fs::metadata(&self.path);
+        self.missing = meta
+            .as_ref()
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound);
+        let read = match meta {
             Ok(meta) if meta.len() > MAX_BYTES => Err(HexNotice::TooLarge),
             _ => std::fs::read(&self.path).map_err(|e| HexNotice::Failed(e.to_string())),
         };
@@ -660,6 +667,11 @@ impl Page for HexEditor {
 }
 
 impl Editor for HexEditor {
+    /// The file was not there when last read.
+    fn is_missing_on_disk(&self) -> bool {
+        self.missing
+    }
+
     fn is_dirty(&self) -> bool {
         self.dirty
     }
@@ -961,6 +973,29 @@ mod tests {
     }
 
     /// A viewer on a file of `bytes` in a directory of its own, `name`d.
+    #[test]
+    fn test_a_file_tab_on_a_file_not_on_disk_is_missing_once_shown() {
+        use crate::editors::image::ImageEditor;
+        use crate::editors::preview::PreviewEditor;
+        use std::time::Instant;
+        let gone = |name: &str| {
+            std::env::temp_dir().join(format!("winter-gone-{}-{name}", std::process::id()))
+        };
+        let (mut here, _path) = viewer("here", b"x");
+        here.set_shown(true);
+        assert!(!here.is_missing_on_disk(), "Hex: the file is there");
+        let mut tabs: Vec<(&str, Box<dyn Editor>)> = vec![
+            ("Hex", Box::new(HexEditor::new(gone("a.bin")))),
+            ("Image", Box::new(ImageEditor::new(gone("a.png")))),
+            ("Preview", Box::new(PreviewEditor::new(gone("a.md")))),
+        ];
+        for (name, tab) in &mut tabs {
+            tab.set_shown(true);
+            tab.on_tick(Instant::now());
+            assert!(tab.is_missing_on_disk(), "{name}: the file is not there");
+        }
+    }
+
     fn viewer(name: &str, bytes: &[u8]) -> (HexEditor, PathBuf) {
         let dir = std::env::temp_dir().join(format!("winter-hex-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");

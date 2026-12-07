@@ -193,6 +193,8 @@ pub struct ImageEditor {
     kept_view: Option<PictureView>,
     /// When the file was last changed as of the last read, to tell whether
     /// it changed while out of sight.
+    /// Whether the file was not on disk when last read.
+    missing: bool,
     modified: Option<SystemTime>,
     notice: Option<ImageNotice>,
     path: PathBuf,
@@ -231,6 +233,7 @@ impl ImageEditor {
             geometry: None,
             hidden: true,
             kept_view: None,
+            missing: false,
             modified: None,
             notice: None,
             path,
@@ -245,6 +248,9 @@ impl ImageEditor {
     /// Read the file again, keeping how it is zoomed and scrolled.
     fn read(&mut self) {
         let meta = std::fs::metadata(&self.path);
+        self.missing = meta
+            .as_ref()
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound);
         self.modified = meta.as_ref().ok().and_then(|meta| meta.modified().ok());
         let read = match meta.is_ok_and(|meta| meta.len() > MAX_IMAGE_BYTES) {
             true => Err(std::io::Error::other("the file is too large to show")),
@@ -464,6 +470,11 @@ impl Page for ImageEditor {
 }
 
 impl Editor for ImageEditor {
+    /// The file was not there when last read.
+    fn is_missing_on_disk(&self) -> bool {
+        self.missing
+    }
+
     fn address(&self) -> Option<String> {
         Some(abbreviate_home(&self.path))
     }
@@ -570,6 +581,7 @@ mod tests {
             geometry: None,
             hidden: true,
             kept_view: None,
+            missing: false,
             modified: None,
             notice: None,
             path: PathBuf::from(path),

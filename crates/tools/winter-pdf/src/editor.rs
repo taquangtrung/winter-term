@@ -628,6 +628,11 @@ impl Page for PdfEditor {
 }
 
 impl Editor for PdfEditor {
+    /// The file was not there when last looked at.
+    fn is_missing_on_disk(&self) -> bool {
+        self.missing
+    }
+
     fn save_view(&self) -> Option<Box<dyn std::any::Any>> {
         Some(Box::new(PdfView {
             caret: self.caret.clone(),
