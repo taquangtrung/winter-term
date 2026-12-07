@@ -289,9 +289,17 @@ pub const SCOPE_RULES: &[ScopeRule] = &[
     fg("source.tydal punctuation.section.brackets"),
     fg("source.kdl entity.name.tag"),
     fg("source.kdl entity.other.attribute-name"),
-    // TOML: a key, which VS Code's TOML grammar leaves in the text's color,
-    // the dot inside one, a table's brackets (not an array of tables'), and
-    // a boolean.
+    // YAML, TOML, INI, dotenv, and XML too: a key (an XML attribute's
+    // name), and YAML's flow braces and brackets.
+    fg("source.yaml entity.name.tag"),
+    fg("source.yaml punctuation.definition.mapping"),
+    fg("source.yaml punctuation.definition.sequence"),
+    fg("source.toml support.type.property-name"),
+    fg("keyword.other.definition.ini"),
+    fg("variable.key.dotenv"),
+    fg("text.xml entity.other.attribute-name"),
+    // TOML: a key, in JSON's key color, the dot inside one, a table's
+    // brackets (not an array of tables'), and a boolean.
     fg("entity.name.tag.toml"),
     fg("punctuation.separator.key.toml"),
     fg("punctuation.definition.table.begin.toml"),

@@ -375,6 +375,26 @@ mod tests {
     }
 
     #[test]
+    fn test_data_languages_color_keys_and_brackets_as_json_does() {
+        let json = words("a.json", r#"{"name": [1]}"#);
+        let key = hue(json["\"name\""]);
+        let cases = [
+            ("a.yaml", "name: 1", "name"),
+            ("a.toml", "name = 1", "name"),
+            ("a.ini", "name=1", "name"),
+            (".env", "NAME=1", "NAME"),
+            ("a.xml", r#"<a name="1"/>"#, "name"),
+        ];
+        for (path, line, word) in cases {
+            let styles = words(path, line);
+            assert_eq!(hue(styles[word]), key, "{path}: {styles:?}");
+        }
+        let flow = words("a.yaml", "a: {b: [1]}");
+        assert_eq!(hue(flow["{"]), hue(json["{"]), "{flow:?}");
+        assert_eq!(hue(flow["["]), hue(json["["]), "{flow:?}");
+    }
+
+    #[test]
     fn test_kdl_and_wit_are_read() {
         let kdl = words(
             "config.kdl",
