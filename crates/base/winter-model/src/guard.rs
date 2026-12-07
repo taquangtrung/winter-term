@@ -702,6 +702,14 @@ impl Editor for Guarded<Box<dyn Editor>> {
         self.read_editor(|editor| editor.is_missing_on_disk())
     }
 
+    fn presence_path(&self) -> Option<std::path::PathBuf> {
+        self.read_editor(|editor| editor.presence_path())
+    }
+
+    fn set_missing_on_disk(&mut self, missing: bool) {
+        self.write_editor(|editor| editor.set_missing_on_disk(missing));
+    }
+
     fn document(&self) -> Option<(PathBuf, String)> {
         self.read_editor(|editor| editor.document())
     }

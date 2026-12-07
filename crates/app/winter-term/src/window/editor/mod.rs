@@ -22,6 +22,7 @@ pub(crate) mod keys;
 pub(in crate::window) mod lsp;
 pub(in crate::window) mod notice;
 pub(crate) mod open_with;
+pub(in crate::window) mod presence;
 pub(crate) mod prompt;
 mod rebind;
 pub(crate) mod remote;

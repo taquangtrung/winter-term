@@ -522,9 +522,9 @@ impl App {
         // Hidden tool tabs past `tabs { bury-after }` leave their strip; the
         // loop wakes once for the earliest remaining one, never polling.
         let idle_tick = self.bury_idle_tabs(Instant::now());
-        // A file of an open text tab came onto disk or went from it: its
-        // tab's badge changes. The watch woke the loop; nothing polls.
-        if winter_text::take_presence_news() {
+        // A file of an open tab came onto disk or went from it: its tab's
+        // badge changes. The watch woke the loop; nothing polls.
+        if winter_text::take_presence_news() | self.follow_presence() {
             self.dirty = true;
         }
 

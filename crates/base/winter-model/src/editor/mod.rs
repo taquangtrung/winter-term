@@ -1113,6 +1113,19 @@ pub trait Editor: Page {
         false
     }
 
+    /// The file or folder on this machine whose being there the tab shows,
+    /// for the window to watch while the tab is open, shown or not, and
+    /// tell it through [`Editor::set_missing_on_disk`]. `None`, the
+    /// default, for an editor that watches its own (the text editor) or
+    /// shows none.
+    fn presence_path(&self) -> Option<PathBuf> {
+        None
+    }
+
+    /// The window saw [`Editor::presence_path`] come onto disk or go from
+    /// it.
+    fn set_missing_on_disk(&mut self, _missing: bool) {}
+
     /// The file the editor is showing and its text as edited, for an
     /// extension to read. Editors holding no file's text never implement it.
     fn document(&self) -> Option<(PathBuf, String)> {

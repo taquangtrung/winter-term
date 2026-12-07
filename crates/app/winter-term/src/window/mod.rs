@@ -500,6 +500,8 @@ pub(in crate::window) struct EditorHost {
     pub(in crate::window) jobs: Jobs,
     /// The language servers running, started when asked.
     pub(in crate::window) lsp: editor::lsp::LspState,
+    /// The watch over whether each tab's file or folder is on disk.
+    pub(in crate::window) presence: editor::presence::Presence,
     /// What the window keeps for the questions editors ask.
     pub(in crate::window) prompts: editor::prompt::Prompts,
     /// The tab currently showing the token / scope inspector, if active.

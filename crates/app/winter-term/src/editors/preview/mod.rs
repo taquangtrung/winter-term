@@ -767,6 +767,15 @@ impl Editor for PreviewEditor {
         self.missing
     }
 
+    /// The Markdown file.
+    fn presence_path(&self) -> Option<PathBuf> {
+        Some(self.path.clone())
+    }
+
+    fn set_missing_on_disk(&mut self, missing: bool) {
+        self.missing = missing;
+    }
+
     /// Buried, the preview lets its page, its tiles, and the HTML they came
     /// from go, keeping the Markdown and where it was scrolled; the next
     /// paint builds them again.

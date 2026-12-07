@@ -1554,6 +1554,18 @@ impl Editor for DirEditor {
         self.missing
     }
 
+    /// The folder listed, when it is one on this machine: a folder inside an
+    /// archive is never on disk itself.
+    fn presence_path(&self) -> Option<PathBuf> {
+        let local = winter_base::remote::remote_of(&self.root).is_none()
+            && archive::find_archive_in_path(&self.root).is_none();
+        local.then(|| self.root.clone())
+    }
+
+    fn set_missing_on_disk(&mut self, missing: bool) {
+        self.missing = missing;
+    }
+
     fn address(&self) -> Option<String> {
         Some(abbreviate_home(&self.root))
     }

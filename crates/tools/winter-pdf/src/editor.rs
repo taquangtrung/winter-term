@@ -633,6 +633,15 @@ impl Editor for PdfEditor {
         self.missing
     }
 
+    /// The PDF.
+    fn presence_path(&self) -> Option<PathBuf> {
+        Some(self.path.clone())
+    }
+
+    fn set_missing_on_disk(&mut self, missing: bool) {
+        self.missing = missing;
+    }
+
     fn save_view(&self) -> Option<Box<dyn std::any::Any>> {
         Some(Box::new(PdfView {
             caret: self.caret.clone(),

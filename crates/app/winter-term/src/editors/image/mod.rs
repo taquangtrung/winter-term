@@ -475,6 +475,15 @@ impl Editor for ImageEditor {
         self.missing
     }
 
+    /// The image.
+    fn presence_path(&self) -> Option<PathBuf> {
+        Some(self.path.clone())
+    }
+
+    fn set_missing_on_disk(&mut self, missing: bool) {
+        self.missing = missing;
+    }
+
     fn address(&self) -> Option<String> {
         Some(abbreviate_home(&self.path))
     }

@@ -672,6 +672,15 @@ impl Editor for HexEditor {
         self.missing
     }
 
+    /// The file.
+    fn presence_path(&self) -> Option<PathBuf> {
+        Some(self.path.clone())
+    }
+
+    fn set_missing_on_disk(&mut self, missing: bool) {
+        self.missing = missing;
+    }
+
     fn is_dirty(&self) -> bool {
         self.dirty
     }
