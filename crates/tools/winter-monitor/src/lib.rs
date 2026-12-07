@@ -16,6 +16,7 @@
 //! - `table`: the cells every list monitor draws.
 //! - `units`: how a size and a percentage are worded.
 
+mod filter;
 mod gpu;
 mod header;
 mod net;

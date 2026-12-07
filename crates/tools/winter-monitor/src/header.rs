@@ -3,7 +3,9 @@
 //! all to go to another; and a summary of what it shows at the right, its
 //! parts pressed for what their keys do.
 
-use misty::view::{Page, Space, untitled_page};
+use misty::Element;
+use misty::layout::Align;
+use misty::view::{Page, Space, row, untitled_page};
 use winter_model::editor::{
     EditorOutcome, Header, HeaderPart, HeaderPlace, HeaderSegment, PathPart, header_view,
 };
@@ -30,6 +32,14 @@ const SYSTEM_PAGES: [(&str, &str); 4] = [
     (PORT_MONITOR, "ports_monitor"),
     (STARTUP_PROGRAMS, "startup_programs"),
 ];
+
+/// The room between the header and a filter field at its right, in
+/// logical pixels.
+const FILTER_GAP_PX: f32 = 12.0;
+
+/// What a page's header sums it up with, and what a press on a part of it
+/// runs.
+type Summary<A, C> = (fn(&A) -> Vec<SummaryPart<C>>, fn(&mut A, C));
 
 /// The first action a System page in the path's list is told back as,
 /// past every part of a summary.
@@ -109,13 +119,14 @@ impl<A> SummaryPart<A> {
 /// An untitled page for `monitor`, the System page called `shown`: its
 /// header the path to it, a press on either part listing every System page
 /// to go to with `go`, and the summary `summary` gives, a press on a part
-/// of it running `run` with what the part runs.
+/// of it running `run` with what the part runs; `filter`, the page's filter
+/// field if it has one, at the line's right end.
 pub fn monitor_page<'a, A: 'static, C: 'static>(
     monitor: &A,
     shown: &str,
-    summary: fn(&A) -> Vec<SummaryPart<C>>,
-    run: fn(&mut A, C),
+    (summary, run): Summary<A, C>,
     go: fn(&mut A, EditorOutcome),
+    filter: Option<Element<'a, A>>,
 ) -> Page<'a, A> {
     let pressed = move |monitor: &mut A, action: u16| match place_command(action) {
         Some(command) => go(
@@ -129,9 +140,16 @@ pub fn monitor_page<'a, A: 'static, C: 'static>(
         }
     };
     let header = monitor_header(shown, &summary(monitor));
+    let line = header_view(&header, |_: &mut A, _| {}, pressed);
+    let line = match filter {
+        Some(field) => row([line.grow(1.0), field])
+            .gap(Space::Px(FILTER_GAP_PX))
+            .align(Align::Center),
+        None => line,
+    };
     untitled_page()
         .content_padding(Space::Cells(0.0))
-        .header(header_view(&header, |_: &mut A, _| {}, pressed))
+        .header(line)
 }
 
 /// The header of the System page called `shown`: the path to it, either

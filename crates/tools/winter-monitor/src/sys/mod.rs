@@ -356,8 +356,14 @@ impl HostedView for Machine {
     /// readings are live, over the dashboard (or what the page waits on
     /// before the first).
     fn view(&self) -> Element<'_, Self> {
-        let shown = monitor_page(self, TITLE, Self::summary, Self::run_summary, Self::go)
-            .content_padding(Space::Cells(CONTENT_PADDING_ROWS));
+        let shown = monitor_page(
+            self,
+            TITLE,
+            (Self::summary, Self::run_summary),
+            Self::go,
+            None,
+        )
+        .content_padding(Space::Cells(CONTENT_PADDING_ROWS));
         match &self.sample {
             Some(sample) => {
                 let history = &self.history;

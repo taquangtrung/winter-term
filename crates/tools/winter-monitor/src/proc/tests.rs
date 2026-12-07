@@ -4,6 +4,7 @@ use misty::testing::{TestWindow, access_tree, drawn_text};
 use misty::{ButtonInput, Point, PointerButton};
 use winter_model::editor::CommandRequest;
 use winter_model::input::KeyCode;
+use winter_model::modal::EditMode;
 use winter_model::process::{CpuReading, RawProcess};
 
 use super::act::Signal;
@@ -246,13 +247,11 @@ fn test_a_failed_signal_says_why() {
 }
 
 #[test]
-fn test_a_filter_answer_narrows_the_list_and_escape_clears_it_and_never_closes() {
+fn test_a_filter_narrows_the_list_and_escape_clears_it_and_never_closes() {
     let mut editor = loaded_editor();
     in_tree(&mut editor);
-    editor.on_prompt(PromptReply {
-        answer: Some(" work ".to_string()),
-        tag: ASK_FILTER,
-    });
+    editor.filter.set(" work ".to_string());
+    editor.rebuild();
     // Tree mode keeps the worker's ancestors above it.
     assert_eq!(editor.rows.len(), 3);
     editor.on_key(&press(KeyCode::Char('=')));
@@ -266,14 +265,20 @@ fn test_a_filter_answer_narrows_the_list_and_escape_clears_it_and_never_closes()
 }
 
 #[test]
-fn test_f_asks_for_a_filter_and_slash_for_a_search() {
+fn test_f_puts_the_keys_in_the_filter_field_and_slash_asks_for_a_search() {
     let mut editor = loaded_editor();
-    let asked = |outcome: EditorOutcome| match outcome {
+    assert_eq!(editor.status().mode, None, "no mode over the list");
+    assert_eq!(
+        editor.on_key(&press(KeyCode::Char('f'))),
+        EditorOutcome::Consumed
+    );
+    assert!(editor.filter.typing(), "the field has the keys");
+    assert_eq!(editor.status().mode, Some(EditMode::Insert));
+    let asked = match editor.on_key(&press(KeyCode::Char('/'))) {
         EditorOutcome::Prompt(request) => request.tag,
         other => panic!("expected a prompt, got {other:?}"),
     };
-    assert_eq!(asked(editor.on_key(&press(KeyCode::Char('f')))), ASK_FILTER);
-    assert_eq!(asked(editor.on_key(&press(KeyCode::Char('/')))), ASK_SEARCH);
+    assert_eq!(asked, ASK_SEARCH);
 }
 
 #[test]

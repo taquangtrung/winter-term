@@ -217,6 +217,28 @@ impl<S: HostedView> ViewSlot<S> {
         self.host.as_ref()?.cursor_at(point)
     }
 
+    /// Give the keyboard to the view's element named `name` once it is
+    /// next drawn, as [`PageView::focus`] does.
+    pub fn focus(&mut self, name: impl Into<String>) {
+        if let Some(host) = &mut self.host {
+            host.focus(name);
+        }
+    }
+
+    /// Take the keyboard from every element of the view, as
+    /// [`PageView::blur`] does.
+    pub fn blur(&mut self) {
+        if let Some(host) = &mut self.host {
+            host.blur();
+        }
+    }
+
+    /// Whether the focused control took text in the last frame drawn, as
+    /// [`PageView::typing`] says.
+    pub fn typing(&self) -> bool {
+        self.host.as_ref().is_some_and(|host| host.ime_area().is_some())
+    }
+
     /// The view, taken out to lend the page to it: a fresh one should a
     /// panic have left the slot empty.
     fn take(&mut self) -> ViewHost<S> {
@@ -254,6 +276,15 @@ pub trait OwnView: HostedView {
         if matches!(input, Input::Key(_) | Input::KeyReleased(_) | Input::Ime(_)) {
             return false;
         }
+        let mut host = self.view_slot().take();
+        let used = host.handle(self, input, cx);
+        self.view_slot().host = Some(host);
+        used
+    }
+
+    /// Hand `input` to the view, keys too: for a page whose field is
+    /// being typed into. Whether it used it.
+    fn own_view_typed(&mut self, input: &Input, cx: &mut EventCx<'_>) -> bool {
         let mut host = self.view_slot().take();
         let used = host.handle(self, input, cx);
         self.view_slot().host = Some(host);

@@ -13,7 +13,9 @@ Each reads only while it is shown, and catches up when you come back to it. Each
 
 ## Process Monitor
 
-The Process Monitor lists every process on the machine, refreshed every two seconds, as a flat list; `=` shows them as a tree of which process started which. The header says how many there are and any filter (click it to clear it); click `Flat` or `Tree` there to choose how they are listed. The footer describes the selected process: its name and command line (hover it for the whole), then its id, parent, owner, state, CPU and memory, video memory, how many children it started, and its paths.
+The Process Monitor lists every process on the machine, refreshed every two seconds, as a flat list; `=` shows them as a tree of which process started which. The header says how many there are; click `Flat` or `Tree` there to choose how they are listed. The footer describes the selected process: its name and command line (hover it for the whole), then its id, parent, owner, state, CPU and memory, video memory, how many children it started, and its paths.
+
+The Process Monitor, the Port Monitor, and Startup Programs each have a filter at the header's right end. `f` or a click puts you in it, and the list narrows as you type; while it holds text it says how many rows it keeps. `Enter` or `Esc` goes back to the list, keeping the filter; `Esc` there clears it.
 
 | Key | Action |
 |---|---|
@@ -25,7 +27,7 @@ The Process Monitor lists every process on the machine, refreshed every two seco
 | `=` | Switch between the tree and a flat list |
 | `Tab`, `h` `l` | Fold, unfold the children |
 | `/`, `n` `N` | Search by name, command, pid, or user |
-| `f` / `Esc` | Filter, clear the filter |
+| `f` / `Esc` | Type in the filter at the header's right end, clear the filter |
 | `x` / `X` | Terminate, kill (asks first) |
 | `t` / `T` | Terminate, kill with its children (asks first) |
 | `z` / `Z` | Suspend, resume |
@@ -87,7 +89,7 @@ The Port Monitor lists the sockets waiting for connections and the process holdi
 | `a` | Listening sockets only, or every socket |
 | `s` / `S` | Sort by the next column, reverse |
 | `/`, `n` `N` | Search |
-| `f` / `Esc` | Filter, clear the filter |
+| `f` / `Esc` | Type in the filter at the header's right end, clear the filter |
 | `x` / `X` | Terminate, kill the process holding it (asks first) |
 | `r` / `p` | Refresh now, pause or resume |
 | `y` / `Y` | Copy the address, the whole line |
@@ -112,7 +114,7 @@ It is read when first shown; `r` reads it again. The header says how many entrie
 | `Enter` | Open the file that sets it up |
 | `t` | Turn one of your own services on or off |
 | `/`, `n` `N` | Search |
-| `f` / `Esc` | Filter, clear the filter |
+| `f` / `Esc` | Type in the filter at the header's right end, clear the filter |
 | `r` | Read again |
 | `y` / `Y` | Copy the name, the command |
 

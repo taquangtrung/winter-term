@@ -20,16 +20,18 @@ use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Inp
 
 use winter_model::editor::{
     CommandRequest, EditorMenuItem, EditorOutcome, JobReply, JobRequest, Notice, OpenTarget,
-    OwnView, Page, PromptMode, PromptReply, PromptRequest, SearchReport, ViewSlot, menu_of,
+    OwnView, Page, PromptReply, PromptRequest, SearchReport, ViewSlot, menu_of,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::input::{Key, format_key};
 use winter_model::list::{ListView, Viewport};
+use winter_model::modal::EditorStatus;
 use winter_model::monitor::{MonitorAnswer, MonitorQuery, StartupEntry, StartupKind, StartupScope};
 use winter_model::paint::{Frame, Row};
 use winter_model::view::ToolbarTone;
 use winter_model::vim::nav::{VimKey, VimNav};
 
+use crate::filter::{HeaderFilter, draw_filtered, filter_input, sync_filter};
 use crate::header::{STARTUP_PROGRAMS, SummaryPart, monitor_page};
 use crate::table::{ROW_PADDING_COLS, cell, fit, marked, table_row};
 
@@ -43,7 +45,6 @@ use self::notice::StartupNotice;
 const TITLE: &str = "Startup Programs";
 
 /// The questions the monitor asks.
-const ASK_FILTER: &str = "startup-filter";
 const ASK_SEARCH: &str = "startup-search";
 
 /// The tag of a service turned on or off.
@@ -165,7 +166,7 @@ pub struct StartupEditor {
     entries: Vec<StartupEntry>,
     /// Why the last reading failed, until one succeeds.
     error: Option<String>,
-    filter: String,
+    filter: HeaderFilter,
     /// The cursor over the rows, keyed by each entry's kind and name.
     list: ListView<String>,
     /// Whether a reading has arrived, so an empty list can say why.
@@ -194,7 +195,7 @@ impl StartupEditor {
             detail: false,
             entries: Vec::new(),
             error: None,
-            filter: String::new(),
+            filter: HeaderFilter::new(key_of(Act::Filter)),
             list: ListView::new(),
             loaded: false,
             nav: VimNav::new(),
@@ -237,9 +238,27 @@ impl StartupEditor {
         }
     }
 
+    /// A key over the list: a command of the page's, else a motion.
+    fn on_list_key(&mut self, key: &Key) -> EditorOutcome {
+        self.list.view_mut().release();
+        if !self.nav.in_sequence()
+            && let Some(outcome) = table::find(&KEYS, key).and_then(|act| self.run(act))
+        {
+            return outcome;
+        }
+        match self.nav.row_key(key) {
+            VimKey::Motion(motion) => {
+                self.list.apply_motion(motion);
+                EditorOutcome::Consumed
+            }
+            VimKey::Pending => EditorOutcome::Consumed,
+            VimKey::Unhandled => EditorOutcome::Ignored,
+        }
+    }
+
     /// Filter the list again, keeping the cursor on the same entry.
     fn rebuild(&mut self) {
-        let filter = self.filter.to_lowercase();
+        let filter = self.filter.text().to_lowercase();
         self.rows = (0..self.entries.len())
             .filter(|at| {
                 filter.is_empty() || line_of(&self.entries[*at]).to_lowercase().contains(&filter)
@@ -323,12 +342,10 @@ impl StartupEditor {
                 }
                 EditorOutcome::Consumed
             }
-            Act::Filter => EditorOutcome::Prompt(PromptRequest {
-                initial: self.filter.clone(),
-                label: "filter: ".to_string(),
-                mode: PromptMode::Text,
-                tag: ASK_FILTER,
-            }),
+            Act::Filter => {
+                self.filter.enter();
+                EditorOutcome::Consumed
+            }
             Act::ClearFilter if self.filter.is_empty() => return None,
             Act::ClearFilter => {
                 self.filter.clear();
@@ -351,29 +368,15 @@ impl StartupEditor {
     // Drawing
     // ====================================================================
 
-    /// The summary on the header: how many entries and how many on,
-    /// any filter, which a press clears, and why the last reading failed.
+    /// The summary on the header: how many entries and how many on, and
+    /// why the last reading failed.
     fn summary(&self) -> Vec<SummaryPart<Act>> {
         let on = self.entries.iter().filter(|entry| entry.enabled).count();
         let count = match self.loaded {
             false => "reading…".to_string(),
-            true if self.filter.is_empty() => format!("{} entries, {on} on", self.entries.len()),
-            true => format!("{} entries ({} shown)", self.entries.len(), self.rows.len()),
+            true => format!("{} entries, {on} on", self.entries.len()),
         };
         let mut parts = vec![SummaryPart::label(count, ToolbarTone::Normal)];
-        if !self.filter.is_empty() {
-            let matching = format!(
-                "Only entries matching {}; {} shows them all",
-                self.filter,
-                key_of(Act::ClearFilter)
-            );
-            parts.push(SummaryPart::button(
-                format!("filter: {}", self.filter),
-                ToolbarTone::Accent,
-                Act::ClearFilter,
-                matching,
-            ));
-        }
         if let Some(why) = &self.error {
             parts.push(SummaryPart::label(why.as_str(), ToolbarTone::Danger));
         }
@@ -481,12 +484,16 @@ impl HostedView for StartupEditor {
         // The tab names the monitor and the header sums it up, so the
         // headings sit right under them, and the footer's text lines up
         // with the table's.
+        let count = format!("{} of {}", self.rows.len(), self.entries.len());
+        let filter =
+            self.filter
+                .field(count, |editor: &mut Self| &mut editor.filter, Self::rebuild);
         let shown = monitor_page(
             self,
             STARTUP_PROGRAMS,
-            Self::summary,
-            Self::run_summary,
+            (Self::summary, Self::run_summary),
             Self::go,
+            Some(filter),
         )
         .filled(column(table).gap(Space::Cells(0.0)));
         match self.detail.then(|| self.detail_view()).flatten() {
@@ -540,7 +547,7 @@ impl Page for StartupEditor {
     }
 
     fn draw_view(&mut self, frame: &mut MistyFrame, area: Rect, theme: &Theme) {
-        self.draw_own_view(frame, area, theme);
+        draw_filtered(self, (frame, area, theme), |editor| &mut editor.filter);
     }
 
     fn cursor_at(&self, point: misty::Point) -> Option<misty::CursorIcon> {
@@ -548,7 +555,7 @@ impl Page for StartupEditor {
     }
 
     fn view_input(&mut self, input: &Input, cx: &mut EventCx<'_>) -> Option<EditorOutcome> {
-        let used = self.own_view_input(input, cx);
+        let used = filter_input(self, input, cx, |editor| &mut editor.filter);
         self.outcome
             .take()
             .or(used.then_some(EditorOutcome::Consumed))
@@ -573,21 +580,15 @@ impl Page for StartupEditor {
         self.list.take_search()
     }
 
+    /// Insert while the filter field has the keys.
+    fn status(&self) -> EditorStatus {
+        self.filter.status()
+    }
+
     fn on_key(&mut self, key: &Key) -> EditorOutcome {
-        self.list.view_mut().release();
-        if !self.nav.in_sequence()
-            && let Some(outcome) = table::find(&KEYS, key).and_then(|act| self.run(act))
-        {
-            return outcome;
-        }
-        match self.nav.row_key(key) {
-            VimKey::Motion(motion) => {
-                self.list.apply_motion(motion);
-                EditorOutcome::Consumed
-            }
-            VimKey::Pending => EditorOutcome::Consumed,
-            VimKey::Unhandled => EditorOutcome::Ignored,
-        }
+        let outcome = self.on_list_key(key);
+        sync_filter(self, |editor| &mut editor.filter);
+        outcome
     }
 
     fn keys(&self) -> Vec<KeyHelp> {
@@ -598,28 +599,12 @@ impl Page for StartupEditor {
 
     fn on_prompt(&mut self, reply: PromptReply) -> EditorOutcome {
         self.list.view_mut().release();
-        match (reply.tag, reply.answer) {
-            (ASK_FILTER, Some(answer)) => {
-                self.filter = answer.trim().to_string();
-                self.rebuild();
+        if let (ASK_SEARCH, Some(answer)) = (reply.tag, reply.answer) {
+            let labels = self.search_labels();
+            if let Some(miss) = self.list.search_for(&labels, answer.trim()) {
+                self.notice = Some(StartupNotice::Search(miss));
             }
-            (ASK_SEARCH, Some(answer)) => {
-                let labels = self.search_labels();
-                if let Some(miss) = self.list.search_for(&labels, answer.trim()) {
-                    self.notice = Some(StartupNotice::Search(miss));
-                }
-            }
-            _ => {}
         }
-        EditorOutcome::Consumed
-    }
-
-    fn on_prompt_input(&mut self, query: &str, tag: &'static str) -> EditorOutcome {
-        if tag != ASK_FILTER {
-            return EditorOutcome::Ignored;
-        }
-        self.filter = query.trim().to_string();
-        self.rebuild();
         EditorOutcome::Consumed
     }
 

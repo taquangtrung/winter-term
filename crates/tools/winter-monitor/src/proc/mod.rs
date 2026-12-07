@@ -44,6 +44,7 @@ use winter_model::editor::{
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::input::{CursorMove, Key, format_key};
 use winter_model::list::{ListView, Viewport};
+use winter_model::modal::EditorStatus;
 use winter_model::monitor::{MonitorAnswer, MonitorQuery};
 use winter_model::paint::{Frame, Row};
 use winter_model::process::{ProcState, ProcessSample};
@@ -56,6 +57,7 @@ use self::details_view::{BODY as DETAILS_BODY, Details, SECTIONS};
 use self::view::{
     Process, SortDirection, SortKey, ViewMode, ViewOptions, ViewRow, descendants, layout,
 };
+use crate::filter::{HeaderFilter, draw_filtered, filter_input, sync_filter};
 use crate::header::{PROCESS_MONITOR, SummaryPart, monitor_page};
 use crate::table::{ROW_PADDING_COLS, cell, fit, heading as sort_heading, marked, table_row};
 use crate::units::{format_kb, format_percent};
@@ -66,7 +68,6 @@ use notice::{Acting, ProcConfirmation, ProcNotice, Renice, Signalled};
 // ========================================================================
 
 /// The questions the editor asks.
-const ASK_FILTER: &str = "proc-filter";
 const ASK_RENICE: &str = "proc-renice-value";
 const ASK_SEARCH: &str = "proc-search";
 
@@ -477,7 +478,7 @@ pub struct ProcEditor {
     direction: SortDirection,
     /// Why the last snapshot failed, until one succeeds.
     error: Option<String>,
-    filter: String,
+    filter: HeaderFilter,
     /// Whether any snapshot has listed video memory, which is what earns the
     /// column its place. It stays once seen, so one failed query does not make
     /// the columns jump.
@@ -558,7 +559,7 @@ impl ProcEditor {
             details: None,
             direction: sort.default_direction(),
             error: None,
-            filter: String::new(),
+            filter: HeaderFilter::new(key_of(Act::Filter)),
             has_gpu: false,
             cols: usize::MAX,
             loaded: false,
@@ -595,7 +596,7 @@ impl ProcEditor {
         let options = ViewOptions {
             collapsed: &self.collapsed,
             direction: self.direction,
-            filter: &self.filter,
+            filter: self.filter.text(),
             mode: self.mode,
             sort: self.sort,
         };
@@ -920,14 +921,16 @@ impl ProcEditor {
             .collect()
     }
 
-    /// Ask what the list should be narrowed to.
-    fn ask_filter(&self) -> EditorOutcome {
-        EditorOutcome::Prompt(PromptRequest {
-            initial: self.filter.clone(),
-            label: "filter: ".to_string(),
-            mode: PromptMode::Text,
-            tag: ASK_FILTER,
-        })
+    /// A key over the list: a command of the page's, else a motion.
+    fn on_list_key(&mut self, key: &Key) -> EditorOutcome {
+        self.list.view_mut().release();
+        if self.nav.in_sequence() {
+            return self.on_motion_key(key);
+        }
+        match table::find(&KEYS, key).and_then(|command| self.run(command)) {
+            Some(outcome) => outcome,
+            None => self.on_motion_key(key),
+        }
     }
 
     /// What a finished signal or priority change reports.
@@ -1036,8 +1039,7 @@ impl ProcEditor {
         }
         let count = match (self.loaded, self.processes.len()) {
             (false, _) => "reading processes…".to_string(),
-            (true, count) if self.filter.is_empty() => format!("{count} processes"),
-            (true, count) => format!("{count} processes ({} shown)", self.rows.len()),
+            (true, count) => format!("{count} processes"),
         };
         let flat = self.mode == ViewMode::Flat;
         let listed = |chosen: bool, now: &str, switch: &str| match chosen {
@@ -1063,19 +1065,6 @@ impl ProcEditor {
                 ),
             ),
         ];
-        if !self.filter.is_empty() {
-            let shown = format!(
-                "Only processes matching {}; {} shows them all",
-                self.filter,
-                key_of(Act::ClearFilter)
-            );
-            parts.push(SummaryPart::button(
-                format!("filter: {}", self.filter),
-                ToolbarTone::Accent,
-                Act::ClearFilter,
-                shown,
-            ));
-        }
         if self.timer.is_paused() {
             let paused = format!("Readings paused; {} goes on", key_of(Act::Pause));
             parts.push(SummaryPart::button(
@@ -1299,12 +1288,16 @@ impl HostedView for ProcEditor {
         // The tab names the monitor and the header sums it up, so the
         // headings sit right under them, and the footer's text lines up
         // with the table's.
+        let count = format!("{} of {}", self.rows.len(), self.processes.len());
+        let filter =
+            self.filter
+                .field(count, |editor: &mut Self| &mut editor.filter, Self::rebuild);
         let shown = monitor_page(
             self,
             PROCESS_MONITOR,
-            Self::summary,
-            Self::run_summary,
+            (Self::summary, Self::run_summary),
             Self::go,
+            Some(filter),
         )
         .filled(table);
         match self.detail {
@@ -1364,7 +1357,7 @@ impl Page for ProcEditor {
     fn draw_view(&mut self, frame: &mut MistyFrame, area: Rect, theme: &Theme) {
         match &mut self.details {
             Some(details) => details.draw_view(frame, area, theme),
-            None => self.draw_own_view(frame, area, theme),
+            None => draw_filtered(self, (frame, area, theme), |editor| &mut editor.filter),
         }
     }
 
@@ -1378,7 +1371,7 @@ impl Page for ProcEditor {
     fn view_input(&mut self, input: &Input, cx: &mut EventCx<'_>) -> Option<EditorOutcome> {
         let used = match &mut self.details {
             Some(details) => details.view_input(input, cx),
-            None => self.own_view_input(input, cx),
+            None => filter_input(self, input, cx, |editor| &mut editor.filter),
         };
         self.outcome
             .take()
@@ -1410,18 +1403,18 @@ impl Page for ProcEditor {
         self.list.take_search()
     }
 
+    /// Insert while the filter field has the keys.
+    fn status(&self) -> EditorStatus {
+        self.filter.status()
+    }
+
     fn on_key(&mut self, key: &Key) -> EditorOutcome {
         if self.details.is_some() {
             return self.on_details_key(key);
         }
-        self.list.view_mut().release();
-        if self.nav.in_sequence() {
-            return self.on_motion_key(key);
-        }
-        match table::find(&KEYS, key).and_then(|command| self.run(command)) {
-            Some(outcome) => outcome,
-            None => self.on_motion_key(key),
-        }
+        let outcome = self.on_list_key(key);
+        sync_filter(self, |editor| &mut editor.filter);
+        outcome
     }
 
     fn keys(&self) -> Vec<KeyHelp> {
@@ -1445,13 +1438,6 @@ impl Page for ProcEditor {
         self.list.view_mut().release();
         let answer = reply.answer;
         match reply.tag {
-            ASK_FILTER => {
-                if let Some(text) = answer {
-                    self.filter = text.trim().to_string();
-                    self.rebuild();
-                }
-                EditorOutcome::Consumed
-            }
             ASK_SEARCH => match answer {
                 Some(text) => self.search_for(&text),
                 None => EditorOutcome::Consumed,
@@ -1480,11 +1466,7 @@ impl Page for ProcEditor {
     }
 
     fn on_prompt_input(&mut self, query: &str, tag: &'static str) -> EditorOutcome {
-        if tag == ASK_FILTER {
-            self.filter = query.trim().to_string();
-            self.rebuild();
-            EditorOutcome::Consumed
-        } else if tag == ASK_SEARCH && !query.trim().is_empty() {
+        if tag == ASK_SEARCH && !query.trim().is_empty() {
             self.search_for(query)
         } else {
             EditorOutcome::Ignored
@@ -1614,7 +1596,10 @@ impl ProcEditor {
             Act::Search => self.ask_search(),
             Act::NextMatch => self.search_step(true),
             Act::PreviousMatch => self.search_step(false),
-            Act::Filter => self.ask_filter(),
+            Act::Filter => {
+                self.filter.enter();
+                EditorOutcome::Consumed
+            }
             Act::ClearFilter if self.filter.is_empty() => return None,
             Act::ClearFilter => {
                 self.filter.clear();

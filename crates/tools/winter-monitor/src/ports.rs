@@ -16,17 +16,19 @@ use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Inp
 
 use winter_model::editor::refresh::RefreshTimer;
 use winter_model::editor::{
-    EditorMenuItem, EditorOutcome, JobReply, JobRequest, Notice, OwnView, Page, PromptMode,
-    PromptReply, PromptRequest, SearchReport, ViewSlot, menu_of,
+    EditorMenuItem, EditorOutcome, JobReply, JobRequest, Notice, OwnView, Page, PromptReply,
+    PromptRequest, SearchReport, ViewSlot, menu_of,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::input::{Key, format_key};
 use winter_model::list::{ListView, Viewport};
+use winter_model::modal::EditorStatus;
 use winter_model::monitor::{MonitorAnswer, MonitorQuery, Protocol, Socket};
 use winter_model::paint::{Frame, Row};
 use winter_model::view::ToolbarTone;
 use winter_model::vim::nav::{VimKey, VimNav};
 
+use crate::filter::{HeaderFilter, draw_filtered, filter_input, sync_filter};
 use crate::header::{PORT_MONITOR, SummaryPart, monitor_page};
 use crate::proc::act::{self, Signal, TAG_SIGNAL};
 use crate::proc::notice::{Acting, ProcConfirmation, ProcNotice, Signalled};
@@ -41,7 +43,6 @@ use crate::table::{ROW_PADDING_COLS, cell, fit, heading, marked, table_row};
 const TITLE: &str = "Port Monitor";
 
 /// The questions the monitor asks.
-const ASK_FILTER: &str = "ports-filter";
 const ASK_SEARCH: &str = "ports-search";
 
 /// How long after a listing arrives the next is asked for, and how long
@@ -215,7 +216,7 @@ pub struct PortsEditor {
     direction: SortDirection,
     /// Why the last listing failed, until one succeeds.
     error: Option<String>,
-    filter: String,
+    filter: HeaderFilter,
     /// The cursor over the rows, keyed by each socket's line, so a refresh
     /// that reorders the list leaves the cursor on the same socket.
     list: ListView<String>,
@@ -287,7 +288,7 @@ impl PortsEditor {
             detail: false,
             direction: SortDirection::Ascending,
             error: None,
-            filter: String::new(),
+            filter: HeaderFilter::new(key_of(Act::Filter)),
             list: ListView::new(),
             loaded: false,
             nav: VimNav::new(),
@@ -315,9 +316,36 @@ impl PortsEditor {
         }
     }
 
+    /// A key over the list: a command of the page's, else a motion.
+    fn on_list_key(&mut self, key: &Key) -> EditorOutcome {
+        self.list.view_mut().release();
+        if !self.nav.in_sequence()
+            && let Some(outcome) = table::find(&KEYS, key).and_then(|act| self.run(act))
+        {
+            return outcome;
+        }
+        match self.nav.row_key(key) {
+            VimKey::Motion(motion) => {
+                self.list.apply_motion(motion);
+                EditorOutcome::Consumed
+            }
+            VimKey::Pending => EditorOutcome::Consumed,
+            VimKey::Unhandled => EditorOutcome::Ignored,
+        }
+    }
+
+    /// How many sockets the list shows before a filter: every one, or the
+    /// listening ones.
+    fn listed(&self) -> usize {
+        self.sockets
+            .iter()
+            .filter(|socket| self.all || socket.listening)
+            .count()
+    }
+
     /// Order and filter the list again, keeping the cursor on the same socket.
     fn rebuild(&mut self) {
-        let filter = self.filter.to_lowercase();
+        let filter = self.filter.text().to_lowercase();
         let mut rows: Vec<usize> = (0..self.sockets.len())
             .filter(|at| {
                 let socket = &self.sockets[*at];
@@ -440,12 +468,10 @@ impl PortsEditor {
                 }
                 EditorOutcome::Consumed
             }
-            Act::Filter => EditorOutcome::Prompt(PromptRequest {
-                initial: self.filter.clone(),
-                label: "filter: ".to_string(),
-                mode: PromptMode::Text,
-                tag: ASK_FILTER,
-            }),
+            Act::Filter => {
+                self.filter.enter();
+                EditorOutcome::Consumed
+            }
             Act::ClearFilter if self.filter.is_empty() => return None,
             Act::ClearFilter => {
                 self.filter.clear();
@@ -477,8 +503,8 @@ impl PortsEditor {
     fn summary(&self) -> Vec<SummaryPart<Act>> {
         let count = match (self.loaded, self.all) {
             (false, _) => "reading sockets…".to_string(),
-            (true, true) => format!("{} sockets", self.rows.len()),
-            (true, false) => format!("{} listening", self.rows.len()),
+            (true, true) => format!("{} sockets", self.listed()),
+            (true, false) => format!("{} listening", self.listed()),
         };
         let listed = |chosen: bool, now: &str, switch: &str| match chosen {
             true => now.to_string(),
@@ -503,19 +529,6 @@ impl PortsEditor {
                 listed(self.all, "Every socket, connections too", "List All"),
             ),
         ];
-        if !self.filter.is_empty() {
-            let matching = format!(
-                "Only sockets matching {}; {} shows them all",
-                self.filter,
-                key_of(Act::ClearFilter)
-            );
-            parts.push(SummaryPart::button(
-                format!("filter: {}", self.filter),
-                ToolbarTone::Accent,
-                Act::ClearFilter,
-                matching,
-            ));
-        }
         if self.timer.is_paused() {
             let paused = format!("Readings paused; {} goes on", key_of(Act::Pause));
             parts.push(SummaryPart::button(
@@ -712,12 +725,16 @@ impl HostedView for PortsEditor {
         // The tab names the monitor and the header sums it up, so the
         // headings sit right under them, and the footer's text lines up
         // with the table's.
+        let count = format!("{} of {}", self.rows.len(), self.listed());
+        let filter =
+            self.filter
+                .field(count, |editor: &mut Self| &mut editor.filter, Self::rebuild);
         let shown = monitor_page(
             self,
             PORT_MONITOR,
-            Self::summary,
-            Self::run_summary,
+            (Self::summary, Self::run_summary),
             Self::go,
+            Some(filter),
         )
         .filled(column(table).gap(Space::Cells(0.0)));
         match self.detail.then(|| self.detail_view()).flatten() {
@@ -770,7 +787,7 @@ impl Page for PortsEditor {
     }
 
     fn draw_view(&mut self, frame: &mut MistyFrame, area: Rect, theme: &Theme) {
-        self.draw_own_view(frame, area, theme);
+        draw_filtered(self, (frame, area, theme), |editor| &mut editor.filter);
     }
 
     fn cursor_at(&self, point: misty::Point) -> Option<misty::CursorIcon> {
@@ -778,7 +795,7 @@ impl Page for PortsEditor {
     }
 
     fn view_input(&mut self, input: &Input, cx: &mut EventCx<'_>) -> Option<EditorOutcome> {
-        let used = self.own_view_input(input, cx);
+        let used = filter_input(self, input, cx, |editor| &mut editor.filter);
         self.outcome
             .take()
             .or(used.then_some(EditorOutcome::Consumed))
@@ -803,21 +820,15 @@ impl Page for PortsEditor {
         self.list.take_search()
     }
 
+    /// Insert while the filter field has the keys.
+    fn status(&self) -> EditorStatus {
+        self.filter.status()
+    }
+
     fn on_key(&mut self, key: &Key) -> EditorOutcome {
-        self.list.view_mut().release();
-        if !self.nav.in_sequence()
-            && let Some(outcome) = table::find(&KEYS, key).and_then(|act| self.run(act))
-        {
-            return outcome;
-        }
-        match self.nav.row_key(key) {
-            VimKey::Motion(motion) => {
-                self.list.apply_motion(motion);
-                EditorOutcome::Consumed
-            }
-            VimKey::Pending => EditorOutcome::Consumed,
-            VimKey::Unhandled => EditorOutcome::Ignored,
-        }
+        let outcome = self.on_list_key(key);
+        sync_filter(self, |editor| &mut editor.filter);
+        outcome
     }
 
     fn keys(&self) -> Vec<KeyHelp> {
@@ -837,11 +848,6 @@ impl Page for PortsEditor {
     fn on_prompt(&mut self, reply: PromptReply) -> EditorOutcome {
         self.list.view_mut().release();
         match (reply.tag, reply.answer) {
-            (ASK_FILTER, Some(answer)) => {
-                self.filter = answer.trim().to_string();
-                self.rebuild();
-                EditorOutcome::Consumed
-            }
             (ASK_SEARCH, Some(answer)) => {
                 let labels = self.search_labels();
                 if let Some(miss) = self.list.search_for(&labels, answer.trim()) {
@@ -851,15 +857,6 @@ impl Page for PortsEditor {
             }
             _ => EditorOutcome::Consumed,
         }
-    }
-
-    fn on_prompt_input(&mut self, query: &str, tag: &'static str) -> EditorOutcome {
-        if tag != ASK_FILTER {
-            return EditorOutcome::Ignored;
-        }
-        self.filter = query.trim().to_string();
-        self.rebuild();
-        EditorOutcome::Consumed
     }
 
     fn on_job(&mut self, reply: JobReply) -> EditorOutcome {

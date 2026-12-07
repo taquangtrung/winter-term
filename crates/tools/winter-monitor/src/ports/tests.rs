@@ -127,7 +127,8 @@ fn test_x_asks_before_ending_the_holder_and_a_socket_with_none_says_so() {
 #[test]
 fn test_a_filter_narrows_the_list_and_escape_lets_go_of_it() {
     let mut editor = loaded_editor();
-    editor.on_prompt_input("python", ASK_FILTER);
+    editor.filter.set("python".to_string());
+    editor.rebuild();
     assert_eq!(editor.rows.len(), 1);
     editor.on_key(&press(KeyCode::Escape));
     assert_eq!(editor.rows.len(), 3);
