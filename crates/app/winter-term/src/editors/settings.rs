@@ -53,9 +53,6 @@ const TITLE: &str = "Settings";
 const USER_SCOPE: &str = "User";
 const WORKSPACE_SCOPE: &str = "Workspace";
 
-/// What the header's count calls the rows.
-const NOUN: &str = "settings";
-
 /// The header's scope choices, as their presses are told back.
 const USER_ACTION: u16 = 0;
 const WORKSPACE_ACTION: u16 = 1;
@@ -528,17 +525,14 @@ impl HostedView for SettingsState {
             }
         };
         let (found, total) = page.count();
-        let header = preferences::header(
-            SETTINGS,
-            preferences::count(found, total, NOUN),
-            self.scope_controls(),
-        );
-        page.header(header_view(
-            &header,
-            |_: &mut Self, _| {},
-            |state: &mut Self, action| state.press_header(action),
-        ))
-        .into()
+        let header = preferences::header(SETTINGS, self.scope_controls());
+        page.filter_status(preferences::count(found, total))
+            .header(header_view(
+                &header,
+                |_: &mut Self, _| {},
+                |state: &mut Self, action| state.press_header(action),
+            ))
+            .into()
     }
 }
 

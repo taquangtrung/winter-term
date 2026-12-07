@@ -17,7 +17,7 @@
 | `X` | Take its keys away, built-in ones too, asking first |
 | `x` | Reset it to the built-in keys, asking first |
 
-The header shows how many commands there are, or how many the filter keeps; click `Preferences` in it to go to the [Settings](settings.md#the-settings-page) page in the same tab. The `×` at the filter's right end clears it.
+Click `Preferences` in the header to go to the [Settings](settings.md#the-settings-page) page in the same tab. The filter sits at the header's right end; while it holds text it says how many commands it keeps, and the `×` in it clears it.
 
 The footer shows where the selected command runs, where its keys come from, and any command sharing its keys; rest the pointer on another command to see its. Right-click a command, or press its key from the table above, to run it, change or add keys, or take them away. Changing or adding keys, from the menu or with `M-c`, `M-a`, or `M-S-c`, opens a dialog asking for them: press them (a sequence like `M-g o` works, and so does a key the window uses, such as `C-,`), then `Enter` or Save to save, `BS` to take the last key back, or `Esc` or Cancel to give up. No other key opens it. A key another command in the same place already uses is shown in amber.
 

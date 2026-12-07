@@ -59,15 +59,12 @@ const FILTER_ID: &str = "keys.filter";
 const RECORD_LABEL: &str = "Recording keys";
 const RECORD_PLACEHOLDER: &str = "Press the keys to look up";
 
-/// What the header's count calls the rows.
-const NOUN: &str = "commands";
-
 /// The room between the header and the filter field at its right, in
 /// logical pixels.
 const HEADER_GAP_PX: f32 = 12.0;
 
 /// How wide the filter field is, in cells.
-const FILTER_COLS: f32 = 36.0;
+const FILTER_COLS: f32 = 56.0;
 
 /// The capture dialog's own keys, what it says before any key is pressed,
 /// and what it says of a chord another command has.
@@ -1046,6 +1043,7 @@ impl Keys {
             .search()
             .placeholder(placeholder)
             .hint(&self.find_keys)
+            .status(preferences::count(self.shown.len(), self.commands.len()))
             .on_change(|keys: &mut Self, typed| keys.set_filter(typed))
             .on_submit(|keys: &mut Self| keys.outcome = Some(keys.run_row()))
             .on_cancel(|keys: &mut Self| keys.leave_filter());
@@ -1068,8 +1066,7 @@ impl Keys {
     /// The page's header, the path to it and how many commands it lists,
     /// with the filter field at its right end.
     fn header_view(&self) -> Element<'_, Self> {
-        let count = preferences::count(self.shown.len(), self.commands.len(), NOUN);
-        let header = preferences::header(KEYBOARD_SHORTCUTS, count, Vec::new());
+        let header = preferences::header(KEYBOARD_SHORTCUTS, Vec::new());
         let line = header_view(
             &header,
             |_: &mut Self, _| {},
@@ -2030,18 +2027,19 @@ mod tests {
     fn test_the_page_draws_the_keys_as_caps_and_only_the_selected_rows_buttons() {
         let mut editor = rebinding();
         let shown = shown_text(&mut editor);
-        for words in [
-            KEYBOARD_SHORTCUTS,
-            "2 commands",
-            "New Tab",
-            "C-S-t",
-            "new_terminal",
-        ] {
+        for words in [KEYBOARD_SHORTCUTS, "New Tab", "C-S-t", "new_terminal"] {
             assert!(shown.contains(words), "{words:?} in {shown:?}");
         }
         assert!(
             !shown.contains("Add a Key"),
             "no buttons; what a row offers is in its context menu: {shown:?}"
+        );
+        assert!(!shown.contains("of 2"), "no count while nothing is typed");
+        type_filter(&mut editor, "tab");
+        let shown = shown_text(&mut editor);
+        assert!(
+            shown.contains("1 of 2"),
+            "the count in the filter: {shown:?}"
         );
     }
 
