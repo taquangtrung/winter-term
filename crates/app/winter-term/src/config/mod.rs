@@ -453,6 +453,9 @@ pub struct Config {
     /// The size, in points, pages, menus, and the bars set their words at,
     /// which a zoom scales with the terminal's text.
     pub ui_font_size: f32,
+    /// How the text editor draws the bracket at the cursor and its match.
+    /// Default: a border.
+    pub editor_bracket_look: winter_model::paint::BracketLook,
     /// Whether the text editor draws a faint line at each level of a line's
     /// indentation. Default: on.
     pub editor_indent_guides: bool,
@@ -793,6 +796,7 @@ impl Config {
     /// each paint.
     pub fn editor_settings(&self) -> EditorSettings {
         EditorSettings {
+            bracket_look: self.editor_bracket_look,
             completers: crate::extensions::registry()
                 .completions()
                 .iter()
@@ -893,6 +897,7 @@ impl Config {
             terminal_header: TerminalHeader::default(),
             ui_font_family: None,
             ui_font_size: 0.0,
+            editor_bracket_look: winter_model::paint::BracketLook::default(),
             editor_indent_guides: true,
             editor_format_on_save: false,
             editor_insert_mode_keys: InsertModeKeys::default(),

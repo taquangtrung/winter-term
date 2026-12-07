@@ -29,6 +29,7 @@ pub(super) struct SettingsFile {
     pub(crate) completion: Option<CompletionBlock>,
     pub(crate) cursor: Option<CursorBlock>,
     pub(crate) dim_inactive: Option<bool>,
+    pub(crate) editor_bracket_look: Option<String>,
     pub(crate) editor_format_on_save: Option<bool>,
     pub(crate) editor_indent_guides: Option<bool>,
     pub(crate) editor_insert_mode_keys: Option<String>,

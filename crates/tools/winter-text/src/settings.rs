@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use winter_ext_api::InlineOffer;
 use winter_lsp::ServerId;
-use winter_model::paint::{MarkupMarkers, WrapIndent};
+use winter_model::paint::{BracketLook, MarkupMarkers, WrapIndent};
 
 // ========================================================================
 // Constants
@@ -30,6 +30,8 @@ const HISTORY_DIR: &str = "history";
 /// Everything the text editor takes from the settings.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EditorSettings {
+    /// How the bracket at the cursor and the one matching it are drawn.
+    pub bracket_look: BracketLook,
     /// How completion behaves.
     pub completion: CompletionConfig,
     /// Whether a save asks the language server serving the file to format

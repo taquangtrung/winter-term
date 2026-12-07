@@ -53,6 +53,7 @@ The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box,
 | `window-title-template` | The window title, such as `"Winter Term - {{ name }}"` |
 | `rainbow-parens` | Color brackets by depth |
 | `editor-indent-guides` | Faint lines at each indent level |
+| `editor-bracket-look` | `"border"` or `"background"`: how the bracket at the cursor and its match are lit |
 | `editor-insert-mode-keys` | `"emacs"` or `"vim"`: whose keys work while typing in the text editor (see [Text editor](text-editor.md)) |
 | `editor-literal-search` | `/` and `?` in the text editor find the text as typed, not a regular expression (on) |
 | `editor-wrap-words` / `editor-wrap-indent` | How the text editor wraps lines |

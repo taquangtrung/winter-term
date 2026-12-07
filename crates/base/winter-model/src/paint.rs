@@ -243,6 +243,17 @@ pub enum WrapIndent {
     Semantic,
 }
 
+/// How the text editor draws the bracket at the cursor and the one matching
+/// it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum BracketLook {
+    /// Filled with a background.
+    Background,
+    /// Outlined, each bracket in a box of its own.
+    #[default]
+    Border,
+}
+
 /// When the text editor hides markup's markers: the `**` of `**bold**`,
 /// LaTeX's `\textbf{` and its `}`, and their kin (see
 /// `editors/text/conceal.rs`).
@@ -1169,6 +1180,24 @@ impl GutterSide {
         match self {
             Self::Left => "left",
             Self::Right => "right",
+        }
+    }
+}
+
+impl BracketLook {
+    /// The look `settings.tdl` names: `"background"`, else a border.
+    pub fn from_value(value: &str) -> Self {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "background" => Self::Background,
+            _ => Self::Border,
+        }
+    }
+
+    /// What `settings.tdl` calls this look.
+    pub fn as_value(self) -> &'static str {
+        match self {
+            Self::Background => "background",
+            Self::Border => "border",
         }
     }
 }

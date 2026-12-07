@@ -12,7 +12,7 @@ use crate::config::{
     TerminalHeader, TitleBarStyle,
 };
 use crate::render::{ControlsSide, MenuStyle};
-use winter_model::paint::{GutterSide, MarkupMarkers, WrapIndent};
+use winter_model::paint::{BracketLook, GutterSide, MarkupMarkers, WrapIndent};
 use winter_model::settings_page::{ChoiceOption, SettingsField, SettingsPage};
 
 use super::{
@@ -151,6 +151,18 @@ impl App {
                 .with_note("Break a long line at the last word that fits, not mid-word"),
             SettingsField::toggle("editor_indent_guides", "Indentation guides", self.config.editor_indent_guides)
                 .with_note("A faint line at each level of indentation"),
+            {
+                let look_options = vec![
+                    ChoiceOption { label: "Border".into(), value: "border".into() },
+                    ChoiceOption { label: "Background".into(), value: "background".into() },
+                ];
+                let idx = match self.config.editor_bracket_look {
+                    BracketLook::Border => 0,
+                    BracketLook::Background => 1,
+                };
+                SettingsField::choice("editor_bracket_look", "Matching brackets", look_options, idx)
+                    .with_note("How the bracket at the cursor and its match are lit: outlined or filled")
+            },
             SettingsField::toggle("editor_literal_search", "Literal search", self.config.editor_literal_search)
                 .with_note("/ and ? in the text editor find the text as typed, not a regular expression"),
             SettingsField::toggle("editor_format_on_save", "Format on save", self.config.editor_format_on_save)
@@ -874,6 +886,10 @@ impl App {
             }
             "editor_wrap_words" => {
                 self.config.editor_wrap_words = value == "true";
+                self.dirty = true;
+            }
+            "editor_bracket_look" => {
+                self.config.editor_bracket_look = BracketLook::from_value(value);
                 self.dirty = true;
             }
             "editor_indent_guides" => {

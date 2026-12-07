@@ -148,6 +148,10 @@ impl Config {
             tdl_string(self.editor_markup_markers.as_value())
         ));
         out.push_str(&format!(
+            "editor-bracket-look: {}\n",
+            tdl_string(self.editor_bracket_look.as_value())
+        ));
+        out.push_str(&format!(
             "editor-format-on-save: {}\n",
             tdl_bool(self.editor_format_on_save)
         ));

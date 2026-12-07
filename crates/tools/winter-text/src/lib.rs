@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 use cherry::markup::Format;
 use cherry::misty::keys::to_cherry;
-use cherry::misty::{ChangeNotes, EditorResponse, EditorView, clock};
+use cherry::misty::{BracketLook as Look, ChangeNotes, EditorResponse, EditorView, clock};
 use cherry::{CommandError, DocumentId, Handled, HostRequest, Mode, ViewId};
 use misty::{EventCx, Font, Frame, Input, Rect, Theme};
 use winter_base::edit_wait::EditWaiter;
@@ -38,7 +38,7 @@ use winter_model::editor::{
 };
 use winter_model::input::{Key, KeyContext};
 use winter_model::modal::EditMode;
-use winter_model::paint::{Frame as PaintFrame, IconKind, Row, WrapIndent};
+use winter_model::paint::{BracketLook, Frame as PaintFrame, IconKind, Row, WrapIndent};
 
 use session::DiskChange;
 
@@ -413,6 +413,11 @@ impl TextEditor {
         );
         session::with(|session| session.complete_from(self.document, sources));
         self.format_on_save = settings.format_on_save;
+        let look = match settings.bracket_look {
+            BracketLook::Background => Look::Background,
+            BracketLook::Border => Look::Border,
+        };
+        self.with_view(|view| view.set_bracket_look(look));
         self.configure_inline(settings);
     }
 

@@ -132,6 +132,10 @@ editor-wrap-words: true
 # indentation (default on).
 editor-indent-guides: true
 
+# How the text editor lights the bracket at the cursor and the one matching
+# it: "border" outlines each (default), "background" fills them.
+editor-bracket-look: "border"
+
 # Whether a save in the text editor has the language server serving the
 # file format it first (default off). With no server running for the file,
 # or one that cannot format it, the save goes ahead as it is; so does one the

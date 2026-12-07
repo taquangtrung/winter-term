@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::render::{ColorOverrides, MenuStyle};
 
-use winter_model::paint::{GutterSide, MarkupMarkers, WrapIndent};
+use winter_model::paint::{BracketLook, GutterSide, MarkupMarkers, WrapIndent};
 
 use super::agents::{merge_agents, read_agents};
 use super::bindings::KEYBINDINGS_FILE;
@@ -330,6 +330,10 @@ fn read_settings(
         ui_font_size: file
             .ui_font_size
             .map_or(base.ui_font_size, crate::render::clamp_font_size),
+        editor_bracket_look: file
+            .editor_bracket_look
+            .as_deref()
+            .map_or(base.editor_bracket_look, BracketLook::from_value),
         editor_indent_guides: file
             .editor_indent_guides
             .unwrap_or(base.editor_indent_guides),
