@@ -44,6 +44,9 @@ pub(crate) enum Shape {
     /// A project's `.winter/tasks.kdl`: its `task` lines become a `tasks`
     /// list of records.
     Tasks,
+    /// The extension approvals Winter keeps: each `approval "id" hash=…`
+    /// a block, `approval.id { hash: … }`.
+    Approvals,
 }
 
 /// Tydal text being written, a line at a time.
@@ -154,6 +157,46 @@ impl Writer {
         self.nodes(depth + 1, children.nodes())?;
         self.leading(depth + 1, closing_of(children));
         self.line(depth, "}");
+        Ok(())
+    }
+
+    /// Writes an `approval "id" hash="…" { asked { … } granted { … } }`
+    /// node as a block of its own, each list of grants a list of text.
+    fn approval(&mut self, node: &KdlNode) -> Result<(), String> {
+        let id = match arguments(node).as_slice() {
+            [id] => match id.value() {
+                KdlValue::String(id) => id.clone(),
+                _ => return Err("an approval names its extension in quotes".to_string()),
+            },
+            _ => return Err("an approval names one extension".to_string()),
+        };
+        let hash = node
+            .get("hash")
+            .and_then(KdlValue::as_string)
+            .ok_or_else(|| format!("the approval of {id} has no hash"))?;
+        self.line(0, &format!("{}.{} {{", key(node.name().value()), key(&id)));
+        self.line(1, &format!("hash: {}", quote_string(hash)));
+        for list in node.children().map(KdlDocument::nodes).unwrap_or_default() {
+            let grants: Vec<String> = list
+                .children()
+                .map(KdlDocument::nodes)
+                .unwrap_or_default()
+                .iter()
+                .map(|kind| {
+                    let values: Vec<String> = arguments(kind)
+                        .iter()
+                        .map(|entry| value(entry.value()))
+                        .collect();
+                    format!("{}: [{}]", key(kind.name().value()), values.join(", "))
+                })
+                .collect();
+            let body = match grants.is_empty() {
+                true => String::new(),
+                false => format!(" {} ", grants.join(", ")),
+            };
+            self.line(1, &format!("{} {{{body}}}", key(list.name().value())));
+        }
+        self.line(0, "}");
         Ok(())
     }
 
@@ -271,6 +314,7 @@ pub(crate) fn kdl_to_tydal(text: &str, shape: Shape) -> Result<String, String> {
         match (shape, node.name().value()) {
             (Shape::Keybindings, COMMANDS_BLOCK) => writer.bindings(node)?,
             (Shape::Tasks, _) => {}
+            (Shape::Approvals, _) => writer.approval(node)?,
             _ => writer.nodes(0, std::slice::from_ref(node))?,
         }
     }
@@ -454,7 +498,7 @@ fn example(text: &str, shape: Shape) -> Option<String> {
     }
     match shape {
         Shape::Keybindings => binding_record(node).ok(),
-        Shape::Tasks => None,
+        Shape::Tasks | Shape::Approvals => None,
         Shape::Settings => {
             let value = leaf_value(node).ok()?;
             Some(format!("{}: {value}", key(node.name().value())))
@@ -542,6 +586,28 @@ colors {
   { command: forward_search, keys: ["F6", "F7"], context: editor, when: "lang == latex|bibtex" }
 ]
 "#
+        );
+        assert!(tydal_syntax_reads(&tydal));
+    }
+
+    #[test]
+    fn test_approvals_and_tasks_convert_to_their_shapes() {
+        let approvals = r#"approval "notes" hash="9f2c" {
+    asked { read "~/Notes"; }
+    granted { read "~/Notes" "~/Papers"; write "~/Notes"; }
+}
+"#;
+        let tydal = kdl_to_tydal(approvals, Shape::Approvals).expect("converts");
+        assert_eq!(
+            tydal,
+            "approval.notes {\n  hash: \"9f2c\"\n  asked { read: [\"~/Notes\"] }\n  granted { read: [\"~/Notes\", \"~/Papers\"], write: [\"~/Notes\"] }\n}\n"
+        );
+        assert!(tydal_syntax_reads(&tydal));
+        let tasks = "task \"check\" \"cargo check\" on-save=#true {\n    env LEVEL=3\n}\n";
+        let tydal = kdl_to_tydal(tasks, Shape::Tasks).expect("converts");
+        assert_eq!(
+            tydal,
+            "tasks: [\n  { name: \"check\", command: \"cargo check\", on-save: true, env: { LEVEL: \"3\" } }\n]\n"
         );
         assert!(tydal_syntax_reads(&tydal));
     }

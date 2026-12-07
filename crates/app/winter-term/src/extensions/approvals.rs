@@ -3,10 +3,11 @@
 //! approval for one component, known by its hash. A component not approved,
 //! or changed since it was, is not run.
 //!
-//! ```kdl
-//! approval "example" hash="9f2c…" {
-//!     asked { read "~/Notes"; write "~/Notes"; }
-//!     granted { read "~/Notes" "~/Papers"; write "~/Notes"; }
+//! ```text
+//! approval.example {
+//!   hash: "9f2c…"
+//!   asked { read: ["~/Notes"], write: ["~/Notes"] }
+//!   granted { read: ["~/Notes", "~/Papers"], write: ["~/Notes"] }
 //! }
 //! ```
 //!
@@ -14,25 +15,26 @@
 //! asking the same again is not asked about; `granted` is what it reaches,
 //! the user's to narrow or widen.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
-use kdl::{KdlDocument, KdlEntry, KdlNode};
+use serde::Deserialize;
 
 use super::package::{GrantKind, Grants};
+use crate::config::convert::{Shape, migrate};
+use crate::config::document::{deserialize, member, members, read};
+use crate::config::schema::{tdl_key, tdl_string};
 
 // ========================================================================
 // Constants
 // ========================================================================
 
-/// The node of one approval.
-const APPROVAL_NODE: &str = "approval";
+/// The block of one approval, by extension id.
+const APPROVAL_BLOCK: &str = "approval";
 
-/// What an approval names its component's hash by.
-const HASH_KEY: &str = "hash";
-
-/// The approval's lists of what was asked and what is granted.
-const ASKED_NODE: &str = "asked";
-const GRANTED_NODE: &str = "granted";
+/// The extension the approvals were kept under before Winter's files were
+/// Tydal, converted the first time they are read.
+const OLD_EXTENSION: &str = "kdl";
 
 // ========================================================================
 // Data Structures
@@ -56,13 +58,28 @@ pub(crate) struct Approval {
     pub(crate) id: String,
 }
 
+/// An approval as written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ApprovalEntry {
+    #[serde(default)]
+    asked: BTreeMap<String, Vec<String>>,
+    #[serde(default)]
+    granted: BTreeMap<String, Vec<String>>,
+    hash: String,
+}
+
 // ========================================================================
 // Approvals
 // ========================================================================
 
 impl Approvals {
-    /// The approvals kept at `path`: none where there is no file yet.
+    /// The approvals kept at `path`: none where there is no file yet. Ones
+    /// kept beside it in the old format are converted first.
     pub(crate) fn load(path: &Path) -> Result<Self, String> {
+        if let Some(said) = migrate(&path.with_extension(OLD_EXTENSION), path, Shape::Approvals) {
+            eprintln!("winter: extension approvals: {said}");
+        }
         match std::fs::read_to_string(path) {
             Ok(text) => {
                 Self::parse(&text).map_err(|why| format!("{} does not read: {why}", path.display()))
@@ -78,7 +95,7 @@ impl Approvals {
             std::fs::create_dir_all(dir)
                 .map_err(|error| format!("{} cannot be made: {error}", dir.display()))?;
         }
-        std::fs::write(path, self.to_kdl())
+        std::fs::write(path, self.to_tdl())
             .map_err(|error| format!("{} cannot be written: {error}", path.display()))
     }
 
@@ -101,47 +118,42 @@ impl Approvals {
     }
 
     fn parse(text: &str) -> Result<Self, String> {
-        let document: KdlDocument = text.parse().map_err(|e: kdl::KdlError| e.to_string())?;
+        let said = |problem: crate::config::diagnostics::ConfigProblem| {
+            format!("line {}: {}", problem.line, problem.message)
+        };
+        let root = read(text).map_err(said)?;
+        if let Some((name, _)) = members(&root)
+            .into_iter()
+            .find(|(name, _)| *name != APPROVAL_BLOCK)
+        {
+            return Err(format!("{name} is not an approval"));
+        }
         let mut approvals = Self::default();
-        for node in document.nodes() {
-            if node.name().value() != APPROVAL_NODE {
-                return Err(format!("{} is not an approval", node.name().value()));
-            }
-            let id = node
-                .get(0)
-                .and_then(|value| value.as_string())
-                .ok_or("an approval names no extension")?;
-            let hash = node
-                .get(HASH_KEY)
-                .and_then(|value| value.as_string())
-                .ok_or_else(|| format!("the approval of {id} has no hash"))?;
+        let entries = member(&root, APPROVAL_BLOCK)
+            .map(members)
+            .unwrap_or_default();
+        for (id, entry) in entries {
+            let entry: ApprovalEntry = deserialize(&entry.value, text).map_err(said)?;
             approvals.set(Approval {
-                asked: grants_in(node, ASKED_NODE)?,
-                granted: grants_in(node, GRANTED_NODE)?,
-                hash: hash.to_string(),
+                asked: grants_of(entry.asked)?,
+                granted: grants_of(entry.granted)?,
+                hash: entry.hash,
                 id: id.to_string(),
             });
         }
         Ok(approvals)
     }
 
-    fn to_kdl(&self) -> String {
-        let mut document = KdlDocument::new();
+    fn to_tdl(&self) -> String {
+        let mut out = String::new();
         for approval in &self.list {
-            let mut node = KdlNode::new(APPROVAL_NODE);
-            node.push(KdlEntry::new(approval.id.clone()));
-            node.push((HASH_KEY, approval.hash.clone()));
-            let children = node.ensure_children();
-            children
-                .nodes_mut()
-                .push(grants_node(ASKED_NODE, &approval.asked));
-            children
-                .nodes_mut()
-                .push(grants_node(GRANTED_NODE, &approval.granted));
-            document.nodes_mut().push(node);
+            out.push_str(&format!("{APPROVAL_BLOCK}.{} {{\n", tdl_key(&approval.id)));
+            out.push_str(&format!("  hash: {}\n", tdl_string(&approval.hash)));
+            out.push_str(&format!("  asked {}\n", grants_block(&approval.asked)));
+            out.push_str(&format!("  granted {}\n", grants_block(&approval.granted)));
+            out.push_str("}\n");
         }
-        document.autoformat();
-        document.to_string()
+        out
     }
 }
 
@@ -149,38 +161,36 @@ impl Approvals {
 // Functions
 // ========================================================================
 
-/// The grants listed in `node`'s child `name`.
-fn grants_in(node: &KdlNode, name: &str) -> Result<Grants, String> {
+/// The grants an approval's list writes, by the kind each is named for.
+fn grants_of(lists: BTreeMap<String, Vec<String>>) -> Result<Grants, String> {
     let mut grants = Grants::default();
-    let Some(list) = node.children().and_then(|children| children.get(name)) else {
-        return Ok(grants);
-    };
-    for line in list.children().map(KdlDocument::nodes).unwrap_or_default() {
-        let kind: GrantKind = line.name().value().parse()?;
-        for entry in line.entries() {
-            let value = entry.value().as_string().ok_or("a grant is not a string")?;
-            grants.add(kind, value);
+    for (kind, values) in lists {
+        let kind: GrantKind = kind.parse()?;
+        for value in values {
+            grants.add(kind, &value);
         }
     }
     Ok(grants)
 }
 
-/// A node `name` listing `grants`, a line for each kind granted.
-fn grants_node(name: &str, grants: &Grants) -> KdlNode {
-    let mut node = KdlNode::new(name);
-    let children = node.ensure_children();
-    for kind in GrantKind::ALL {
-        let values = grants.of(kind);
-        if values.is_empty() {
-            continue;
-        }
-        let mut line = KdlNode::new(kind.name());
-        for value in values {
-            line.push(KdlEntry::new(value.clone()));
-        }
-        children.nodes_mut().push(line);
+/// `grants` as a block, a list for each kind granted.
+fn grants_block(grants: &Grants) -> String {
+    let lists: Vec<String> = GrantKind::ALL
+        .into_iter()
+        .filter(|kind| !grants.of(*kind).is_empty())
+        .map(|kind| {
+            let values: Vec<String> = grants
+                .of(kind)
+                .iter()
+                .map(|value| tdl_string(value))
+                .collect();
+            format!("{}: [{}]", tdl_key(kind.name()), values.join(", "))
+        })
+        .collect();
+    match lists.is_empty() {
+        true => "{}".to_string(),
+        false => format!("{{ {} }}", lists.join(", ")),
     }
-    node
 }
 
 // ========================================================================
@@ -209,7 +219,7 @@ mod tests {
         granted.add(GrantKind::Run, "server");
         approvals.set(approval("b", granted));
         approvals.set(approval("a", Grants::default()));
-        let text = approvals.to_kdl();
+        let text = approvals.to_tdl();
         assert_eq!(Approvals::parse(&text), Ok(approvals.clone()), "{text}");
         let ids: Vec<&str> = approvals.list.iter().map(|a| a.id.as_str()).collect();
         assert_eq!(ids, ["a", "b"]);
@@ -221,7 +231,7 @@ mod tests {
         granted.add(GrantKind::Read, "x\" }\ngranted { write \"/\"");
         let mut approvals = Approvals::default();
         approvals.set(approval("a", granted));
-        let read = Approvals::parse(&approvals.to_kdl()).expect("reads");
+        let read = Approvals::parse(&approvals.to_tdl()).expect("reads");
         assert!(read.get("a").expect("kept").granted.write.is_empty());
     }
 

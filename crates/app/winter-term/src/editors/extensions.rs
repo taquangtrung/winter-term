@@ -678,7 +678,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).expect("scratch");
         let places = Places {
-            approvals: root.join("approvals.kdl"),
+            approvals: root.join("approvals.tdl"),
             extensions: root.join("extensions"),
         };
         let file = root.join("notes.wasm");
@@ -829,7 +829,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).expect("scratch");
         let places = Places {
-            approvals: root.join("approvals.kdl"),
+            approvals: root.join("approvals.tdl"),
             extensions: root.join("extensions"),
         };
         let mut page = ExtensionsPage::new(places);

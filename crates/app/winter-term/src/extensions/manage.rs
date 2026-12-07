@@ -24,7 +24,7 @@ use super::package::{GrantKind, Grants, Package};
 pub(crate) const DIR_NAME: &str = "extensions";
 
 /// The state file the approvals are kept in.
-const APPROVALS_FILE: &str = "extension-approvals.kdl";
+const APPROVALS_FILE: &str = "extension-approvals.tdl";
 
 /// What a component file is named with, after its extension's id.
 const COMPONENT_EXTENSION: &str = winter_wasm::FILE_EXTENSION;
