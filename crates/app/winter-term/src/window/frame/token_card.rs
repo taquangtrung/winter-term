@@ -32,6 +32,10 @@ const SECTION_GAP: f32 = 6.0;
 /// pixels.
 const MAX_VALUE_WIDTH: f32 = 420.0;
 
+/// How many scopes the card has room for before it grows: as many as most
+/// tokens sit in, so moving the cursor leaves the card its size.
+const SCOPE_LINES: usize = 6;
+
 /// The swatch before the color's hex, as a share of a line's height.
 const SWATCH_SHARE: f32 = 0.7;
 
@@ -69,7 +73,7 @@ impl App {
         let theme = ui_theme(self.renderer.as_ref());
         let (x, top, bottom) = view.anchor;
         let anchor = Rect::new(x, top, frame.cell_metrics().width, bottom - top);
-        draw_card(frame, &rows_of(view), anchor, theme);
+        let _ = draw_card(frame, &rows_of(view), anchor, theme);
     }
 }
 
@@ -125,8 +129,12 @@ fn rows_of(view: &TokenInspectView) -> Vec<CardRow> {
 
 /// Draws `rows` as a card over `frame`'s overlay, hung under `anchor` (over
 /// it where there is no room below): labels muted in a column as wide as
-/// the widest, values beside them, headings in the accent color.
-fn draw_card(frame: &mut Frame, rows: &[CardRow], anchor: Rect, theme: &Theme) {
+/// the widest, values beside them, headings in the accent color. The card
+/// is one size whatever the token, as wide as its values may grow and as
+/// tall as [`SCOPE_LINES`] scopes take, so it holds still as the cursor
+/// moves; only a longer value or more scopes grow it. Returns where it was
+/// drawn.
+fn draw_card(frame: &mut Frame, rows: &[CardRow], anchor: Rect, theme: &Theme) -> Rect {
     let scale = frame.scale_factor() as f32;
     let px = |logical: f32| (logical * scale).round();
     let (padding, gap, section_gap) = (px(PADDING), px(COLUMN_GAP), px(SECTION_GAP));
@@ -146,15 +154,7 @@ fn draw_card(frame: &mut Frame, rows: &[CardRow], anchor: Rect, theme: &Theme) {
         Some(_) => swatch_side + px(PADDING / 2.0),
         None => 0.0,
     };
-    let natural = rows.iter().map(|row| match row {
-        CardRow::Field { swatch, value, .. } => {
-            label_width + gap + swatch_room(swatch) + frame.paragraph_width(&para(value))
-        }
-        CardRow::Heading(title) => frame.paragraph_width(&heading_of(title)),
-        CardRow::Scope(scope) => frame.paragraph_width(&para(scope)),
-    });
-    let max_inner = label_width + gap + px(MAX_VALUE_WIDTH);
-    let inner = natural.fold(0.0_f32, f32::max).min(max_inner).ceil();
+    let inner = (label_width + gap + px(MAX_VALUE_WIDTH)).ceil();
     let value_x = label_width + gap;
     let heights: Vec<f32> = rows
         .iter()
@@ -170,7 +170,12 @@ fn draw_card(frame: &mut Frame, rows: &[CardRow], anchor: Rect, theme: &Theme) {
         .collect();
     let inset = Popup::inset(&theme.shape, frame.scale_factor());
     let width = inner + 2.0 * (padding + inset);
-    let height = heights.iter().sum::<f32>() + 2.0 * (padding + inset);
+    let scopes = rows
+        .iter()
+        .filter(|row| matches!(row, CardRow::Scope(_)))
+        .count();
+    let room = SCOPE_LINES.saturating_sub(scopes) as f32 * line;
+    let height = heights.iter().sum::<f32>() + room + 2.0 * (padding + inset);
     let popup = Popup::new(anchor, width, height, PopupSide::Below, frame.bounds());
     let style = theme
         .shape
@@ -212,6 +217,7 @@ fn draw_card(frame: &mut Frame, rows: &[CardRow], anchor: Rect, theme: &Theme) {
             top += height;
         }
     });
+    popup.rect()
 }
 
 /// `rect` shrunk by one physical pixel at `scale` on every side: a swatch's
@@ -274,6 +280,33 @@ mod tests {
             NONE,
             "no style says so"
         );
+    }
+
+    #[test]
+    fn test_the_card_keeps_its_size_from_token_to_token() {
+        let theme = Theme::dark();
+        let window = misty::testing::TestWindow::new(900, 600);
+        let mut rects = Vec::new();
+        let long = TokenInspectView {
+            character: "'\\n' (U+000A)".into(),
+            language: "Markdown".into(),
+            scopes: vec![
+                "text.html.markdown".into(),
+                "meta.paragraph.markdown".into(),
+                "markup.bold.markdown".into(),
+                "punctuation.definition.bold.markdown".into(),
+            ],
+            style: Some("bold italic".into()),
+            ..view()
+        };
+        let Some(_) = window.render(|frame| {
+            let anchor = Rect::new(20.0, 20.0, 8.0, 16.0);
+            rects.push(draw_card(frame, &rows_of(&view()), anchor, &theme));
+            rects.push(draw_card(frame, &rows_of(&long), anchor, &theme));
+        }) else {
+            return;
+        };
+        assert_eq!(rects[0], rects[1]);
     }
 
     #[test]
