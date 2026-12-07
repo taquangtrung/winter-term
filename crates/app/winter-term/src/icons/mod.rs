@@ -84,7 +84,7 @@ const EDITOR_ICONS: [(&str, &str); 35] = [
     ("proc", "file/file_binary"),
     ("reading", "symbols/book"),
     ("sessions", "symbols/terminal"),
-    ("settings", "file/file_settings"),
+    ("settings", "symbols/settings-gear"),
     ("startup", "symbols/rocket"),
     ("sys", "file/file_host"),
     ("today", "file/file_notepad"),
