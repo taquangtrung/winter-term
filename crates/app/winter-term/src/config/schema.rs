@@ -3,8 +3,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-pub(super) use crate::render::kdl_string;
-use crate::render::{ControlsSide, KdlColors};
+use crate::render::{ControlsSide, FileColors};
 use serde::de::{self, Deserializer, SeqAccess, Visitor};
 use winter_emulator::CursorShape;
 
@@ -26,7 +25,7 @@ pub(crate) const WINDOW_BLOCK: &str = "window";
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub(super) struct KdlConfig {
     pub(crate) agents: Option<KdlAgents>,
-    pub(crate) colors: Option<KdlColors>,
+    pub(crate) colors: Option<FileColors>,
     pub(crate) compile: Option<KdlCompile>,
     pub(crate) completion: Option<KdlCompletion>,
     pub(crate) cursor: Option<KdlCursor>,
@@ -230,9 +229,17 @@ impl<'de> Visitor<'de> for PresentList {
     }
 }
 
-pub(super) fn kdl_bool(value: bool) -> &'static str {
-    if value { "#true" } else { "#false" }
+/// `text` as KDL writes text, for the keybindings file until it is Tydal.
+pub(crate) fn kdl_string(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
+
+/// `value` as Tydal writes it.
+pub(crate) fn tdl_bool(value: bool) -> &'static str {
+    if value { "true" } else { "false" }
+}
+
+pub(crate) use crate::render::{tdl_key, tdl_string};
 /// Interpret a `window-controls-side` config value: `"left"` (the default)
 /// or `"right"`. Unknown values fall back to the default left side.
 pub(super) fn controls_side_from_value(value: &str) -> ControlsSide {

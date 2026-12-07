@@ -244,7 +244,7 @@ impl From<HostNotice> for Notice {
                 tried.join(", ")
             )),
             LspNoneKnown(language) => Notice::refusal(format!(
-                "LSP: no language server is known for {language}: add one to settings.kdl's \
+                "LSP: no language server is known for {language}: add one to settings.tdl's \
                  lsp block"
             )),
             LspNoneRunning => Notice::info("LSP: no language server is running"),

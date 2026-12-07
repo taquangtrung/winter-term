@@ -323,7 +323,7 @@ impl App {
                 self.config.active_shell().unwrap_or_default().to_string(),
             )
             .in_section("Terminal")
-            .with_note("Shell for this OS. Saves to the per-OS key (shell-linux, shell-macos, shell-windows) in settings.kdl"),
+            .with_note("Shell for this OS. Saves to the per-OS key (shell-linux, shell-macos, shell-windows) in settings.tdl"),
             SettingsField::number(
                 "scrollback_lines",
                 "Scrollback lines",
@@ -605,9 +605,9 @@ impl App {
         self.dirty = true;
     }
 
-    /// Write the live config to `settings.kdl`, saying why where it cannot.
+    /// Write the live config to `settings.tdl`, saying why where it cannot.
     pub(in crate::window) fn save_settings(&mut self) {
-        // While settings.kdl does not parse, what is in force is not what
+        // While settings.tdl does not parse, what is in force is not what
         // the file says, and saving would write that over the user's own
         // file: the change applies, the file is left for them to fix.
         if self.runtime.config_watch.settings_rejected {
@@ -658,7 +658,7 @@ impl App {
                 Err(_) => return false,
             },
             // Held to what the renderer can draw before it is saved: a zero
-            // or negative size written to settings.kdl would stop every launch.
+            // or negative size written to settings.tdl would stop every launch.
             "font_size" => match value.parse::<f32>() {
                 Ok(size) => {
                     // A size chosen here is the setting, and ends any zoom.

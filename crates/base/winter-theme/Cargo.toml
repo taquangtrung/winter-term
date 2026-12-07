@@ -12,5 +12,7 @@ rust-version.workspace = true
 readme = "README.md"
 
 [dependencies]
-kdl.workspace = true
 serde.workspace = true
+tydal-serde.workspace = true
+tydal-syntax.workspace = true
+tydal-value.workspace = true

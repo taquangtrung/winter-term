@@ -41,11 +41,11 @@ const SYNTAX_GROUP: &str = "syntax.";
 
 /// The built-in dark theme: the One Color theme, from its editor and
 /// terminal colors.
-pub(crate) const DARK_THEME_KDL: &str = include_str!("../builtin/themes/dark.kdl");
+pub(crate) const DARK_THEME: &str = include_str!("../builtin/themes/dark.tdl");
 
 /// The built-in light theme: the dark one's palette on a light surface, its
 /// source colors darkened until they read there.
-pub(crate) const LIGHT_THEME_KDL: &str = include_str!("../builtin/themes/light.kdl");
+pub(crate) const LIGHT_THEME: &str = include_str!("../builtin/themes/light.tdl");
 
 // ========================================================================
 // Data Structures
@@ -92,17 +92,17 @@ pub struct ColorOverrides {
 /// and a `states` block of how strongly the pointer lights a control.
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-struct KdlThemeFile {
+struct ThemeFile {
     base: Option<String>,
-    colors: Option<KdlColors>,
-    states: Option<KdlStates>,
+    colors: Option<FileColors>,
+    states: Option<StatesBlock>,
 }
 
 /// A theme file's `states` block: the alphas, out of 255, of the hover and
 /// the press layer laid over a control.
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-struct KdlStates {
+struct StatesBlock {
     hover: Option<u8>,
     press: Option<u8>,
 }
@@ -113,13 +113,13 @@ struct KdlStates {
 
 /// Declare the scalar colors: for each, the schema field (its KDL name is the
 /// field's in kebab case, which `name` must spell) and the theme's reader and
-/// writer. Generates [`KdlColors`], [`SCALAR_COLORS`] and [`SCALAR_COUNT`].
+/// writer. Generates [`FileColors`], [`SCALAR_COLORS`] and [`SCALAR_COUNT`].
 macro_rules! scalar_colors {
     ($($field:ident: $name:literal, read: $read:expr, write: $write:expr;)*) => {
         /// The `colors` block as written in a settings or theme file.
         #[derive(serde::Deserialize, Default)]
         #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-        pub struct KdlColors {
+        pub struct FileColors {
             $($field: Option<String>,)*
             background: Option<String>,
             /// `ansi { red "#c22727" }`.
@@ -134,7 +134,7 @@ macro_rules! scalar_colors {
             syntax: Option<HashMap<String, String>>,
         }
 
-        impl KdlColors {
+        impl FileColors {
             /// The scalar colors as written, in [`SCALAR_COLORS`] order.
             fn scalars(&self) -> [Option<&str>; SCALAR_COUNT] {
                 [$(self.$field.as_deref(),)*]
@@ -217,15 +217,15 @@ impl ColorOverrides {
     /// The overrides a `colors` block comes to. A value that is not a hex
     /// color, a name nothing has, or an index that is no palette slot is
     /// left unset.
-    pub fn from_kdl(kdl: KdlColors) -> Self {
-        let scalars = kdl.scalars().map(|value| value.and_then(Rgb::parse_hex));
+    pub fn from_file(colors: FileColors) -> Self {
+        let scalars = colors.scalars().map(|value| value.and_then(Rgb::parse_hex));
         let mut git = GitColors::default();
-        for (name, value) in kdl.git.unwrap_or_default() {
+        for (name, value) in colors.git.unwrap_or_default() {
             git.set(&name, Rgb::parse_hex(&value));
         }
         let mut syntax = SyntaxColors::default();
         let mut unknown_syntax = Vec::new();
-        for (name, value) in kdl.syntax.unwrap_or_default() {
+        for (name, value) in colors.syntax.unwrap_or_default() {
             match SyntaxColors::knows(&name) {
                 true => syntax.set(&name, Rgb::parse_hex(&value)),
                 false => unknown_syntax.push(name),
@@ -233,11 +233,11 @@ impl ColorOverrides {
         }
         unknown_syntax.sort();
         Self {
-            ansi: named_slots(kdl.ansi.as_ref()),
-            background: kdl.background.as_deref().and_then(Rgb::parse_hex),
-            brights: named_slots(kdl.brights.as_ref()),
+            ansi: named_slots(colors.ansi.as_ref()),
+            background: colors.background.as_deref().and_then(Rgb::parse_hex),
+            brights: named_slots(colors.brights.as_ref()),
             git,
-            indexed: kdl
+            indexed: colors
                 .indexed
                 .unwrap_or_default()
                 .into_iter()
@@ -395,7 +395,7 @@ impl ColorOverrides {
 
     /// The `colors` block that writes these overrides back, or `None` when
     /// none is set (an untouched config keeps the preset and writes no block).
-    pub fn to_kdl(&self) -> Option<String> {
+    pub fn to_tdl(&self) -> Option<String> {
         let git: Vec<(&str, Rgb)> = GitColors::NAMES
             .iter()
             .filter_map(|&name| Some((name, self.git.get(name)?)))
@@ -414,23 +414,24 @@ impl ColorOverrides {
             return None;
         }
         let mut out = String::from("colors {\n");
-        out.push_str(&scalars_kdl(self.background, &self.scalars));
+        out.push_str(&scalars_tdl(self.background, &self.scalars));
         for (block, entries) in [("git", git), ("syntax", syntax)] {
             if entries.is_empty() {
                 continue;
             }
-            out.push_str(&format!("    {block} {{\n"));
+            out.push_str(&format!("  {block} {{\n"));
             for (name, rgb) in entries {
-                // A scope selector naming a scope inside another is two words.
-                let name = match name.contains(' ') {
-                    true => kdl_string(name),
-                    false => name.to_string(),
-                };
-                out.push_str(&format!("        {name} {}\n", kdl_string(&rgb.to_hex())));
+                // A scope (`entity.name`) or a selector of two is quoted, its
+                // dots never read as a path.
+                out.push_str(&format!(
+                    "    {}: {}\n",
+                    tdl_key(name),
+                    tdl_string(&rgb.to_hex())
+                ));
             }
-            out.push_str("    }\n");
+            out.push_str("  }\n");
         }
-        out.push_str(&palette_kdl(&self.ansi, &self.brights, &self.indexed));
+        out.push_str(&palette_tdl(&self.ansi, &self.brights, &self.indexed));
         out.push_str("}\n");
         Some(out)
     }
@@ -442,7 +443,7 @@ impl ColorOverrides {
 
 /// The scalar color nodes for every value set: the `background`, then the
 /// `scalars` in table order.
-fn scalars_kdl(background: Option<Rgb>, scalars: &[Option<Rgb>; SCALAR_COUNT]) -> String {
+fn scalars_tdl(background: Option<Rgb>, scalars: &[Option<Rgb>; SCALAR_COUNT]) -> String {
     let background = background.map(|rgb| (BACKGROUND, rgb));
     let rest = SCALAR_COLORS
         .iter()
@@ -451,7 +452,7 @@ fn scalars_kdl(background: Option<Rgb>, scalars: &[Option<Rgb>; SCALAR_COUNT]) -
     background
         .into_iter()
         .chain(rest)
-        .map(|(name, rgb)| format!("    {name} {}\n", kdl_string(&rgb.to_hex())))
+        .map(|(name, rgb)| format!("  {name}: {}\n", tdl_string(&rgb.to_hex())))
         .collect()
 }
 
@@ -461,7 +462,7 @@ fn theme_scalars(theme: &Theme) -> [Option<Rgb>; SCALAR_COUNT] {
 }
 
 /// The `ansi`, `brights` and `indexed` blocks for whatever of them is set.
-fn palette_kdl(
+fn palette_tdl(
     ansi: &[Option<Rgb>; ANSI_SLOTS],
     brights: &[Option<Rgb>; ANSI_SLOTS],
     indexed: &[(u8, Rgb)],
@@ -471,27 +472,27 @@ fn palette_kdl(
         if colors.iter().all(Option::is_none) {
             continue;
         }
-        out.push_str(&format!("    {name} {{\n"));
+        out.push_str(&format!("  {name} {{\n"));
         for (color_name, value) in ANSI_COLOR_NAMES.iter().zip(colors) {
             if let Some(rgb) = value {
                 out.push_str(&format!(
-                    "        {color_name} {}\n",
-                    kdl_string(&rgb.to_hex())
+                    "    {color_name}: {}\n",
+                    tdl_string(&rgb.to_hex())
                 ));
             }
         }
-        out.push_str("    }\n");
+        out.push_str("  }\n");
     }
     if !indexed.is_empty() {
-        out.push_str("    indexed {\n");
+        out.push_str("  indexed {\n");
         for (index, rgb) in indexed {
             out.push_str(&format!(
-                "        {} {}\n",
-                kdl_string(&index.to_string()),
-                kdl_string(&rgb.to_hex())
+                "    {}: {}\n",
+                tdl_string(&index.to_string()),
+                tdl_string(&rgb.to_hex())
             ));
         }
-        out.push_str("    }\n");
+        out.push_str("  }\n");
     }
     out
 }
@@ -516,15 +517,15 @@ fn named_slots(map: Option<&HashMap<String, String>>) -> [Option<Rgb>; ANSI_SLOT
 /// Resolve a theme file's text into a [`Theme`]: start from the named `base`
 /// preset (defaulting to dark) and apply its color overrides.
 pub fn parse_theme_file(text: &str) -> Result<Theme, String> {
-    let kdl: KdlThemeFile = kdl::de::from_str(text).map_err(|e| e.to_string())?;
-    let mut theme = match kdl.base.as_deref() {
+    let file: ThemeFile = read_file(text)?;
+    let mut theme = match file.base.as_deref() {
         Some("light") => Theme::light(),
         _ => Theme::dark(),
     };
-    if let Some(colors) = kdl.colors {
-        ColorOverrides::from_kdl(colors).apply(&mut theme);
+    if let Some(colors) = file.colors {
+        ColorOverrides::from_file(colors).apply(&mut theme);
     }
-    if let Some(states) = kdl.states {
+    if let Some(states) = file.states {
         theme.hover_layer = states.hover.or(theme.hover_layer);
         theme.press_layer = states.press.or(theme.press_layer);
     }
@@ -535,32 +536,32 @@ pub fn parse_theme_file(text: &str) -> Result<Theme, String> {
 /// theme that sets none, with the window's bars and menus derived from them. It has no
 /// `base`, being one.
 pub(crate) fn builtin_theme(text: &str) -> Theme {
-    let kdl: KdlThemeFile = kdl::de::from_str(text).expect("a built-in theme parses");
+    let file: ThemeFile = read_file(text).expect("a built-in theme parses");
     let mut theme = Theme::unset();
-    if let Some(colors) = kdl.colors {
-        ColorOverrides::from_kdl(colors).apply(&mut theme);
+    if let Some(colors) = file.colors {
+        ColorOverrides::from_file(colors).apply(&mut theme);
     }
     theme.fit_ui_to_background();
     theme
 }
 
-/// Serialize `theme`'s full resolved colors as theme-file KDL text: a `base`
+/// Serialize `theme`'s full resolved colors as theme-file Tydal text: a `base`
 /// matching the theme's overall brightness, plus a fully populated `colors`
 /// block. `base` isn't purely informational: the git and syntax colors are
 /// not written, and come from the base preset, so picking the closer preset
 /// keeps those parts consistent too.
-pub fn theme_kdl(theme: &Theme) -> String {
+pub fn theme_tdl(theme: &Theme) -> String {
     let base = if is_light_background(theme.background) {
         "light"
     } else {
         "dark"
     };
-    let mut out = format!("base {}\n\ncolors {{\n", kdl_string(base));
-    out.push_str(&scalars_kdl(Some(theme.background), &theme_scalars(theme)));
+    let mut out = format!("base: {}\n\ncolors {{\n", tdl_string(base));
+    out.push_str(&scalars_tdl(Some(theme.background), &theme_scalars(theme)));
     let ansi: [Option<Rgb>; ANSI_SLOTS] = std::array::from_fn(|i| Some(theme.ansi[i]));
     let brights: [Option<Rgb>; ANSI_SLOTS] =
         std::array::from_fn(|i| Some(theme.ansi[ANSI_SLOTS + i]));
-    out.push_str(&palette_kdl(&ansi, &brights, &theme.indexed));
+    out.push_str(&palette_tdl(&ansi, &brights, &theme.indexed));
     out.push_str("}\n");
     out
 }
@@ -572,9 +573,36 @@ fn is_light_background(bg: Rgb) -> bool {
     luma > 127.0
 }
 
-/// Quote `s` as a KDL string argument, escaping backslashes and double quotes.
-pub fn kdl_string(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+/// `text` as Tydal writes text: in quotes, escaped.
+pub fn tdl_string(text: &str) -> String {
+    tydal_syntax::quote_string(text)
+}
+
+/// `name` as a Tydal key: bare when it can be, else quoted, so a name with
+/// a dot is never read as a path.
+pub fn tdl_key(name: &str) -> String {
+    match tydal_value::is_bare_key(name) {
+        true => name.to_string(),
+        false => tdl_string(name),
+    }
+}
+
+/// `text`, a Tydal file, read as a `T`; what is wrong said with its line.
+fn read_file<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String> {
+    let mut sources = tydal_value::SourceMap::new();
+    let id = sources.add(tydal_value::Source::new(
+        "theme",
+        tydal_value::Format::Tydal,
+        text,
+    ));
+    let line = |offset: usize| text[..offset.min(text.len())].matches('\n').count() + 1;
+    let root = tydal_syntax::parse(id, text)
+        .map_err(|error| format!("line {}: {error}", line(error.span.start)))?
+        .into_value();
+    tydal_serde::from_value(&root).map_err(|error| match error.provenance() {
+        Some(at) => format!("line {}: {}", line(at.span.start), error.message()),
+        None => error.message().to_string(),
+    })
 }
 
 // ========================================================================
@@ -604,10 +632,10 @@ mod tests {
     fn test_every_builtin_theme_names_each_color_it_must() {
         // A color a built-in file leaves out is black, not an error, and a
         // misspelt scope colors nothing: both have to be caught here.
-        for (name, text) in [("dark", DARK_THEME_KDL), ("light", LIGHT_THEME_KDL)] {
-            let kdl: KdlThemeFile = kdl::de::from_str(text).expect("a built-in theme parses");
-            assert!(kdl.base.is_none(), "{name} is a base, so has none");
-            let colors = ColorOverrides::from_kdl(kdl.colors.expect("a colors block"));
+        for (name, text) in [("dark", DARK_THEME), ("light", LIGHT_THEME)] {
+            let file: ThemeFile = read_file(text).expect("a built-in theme parses");
+            assert!(file.base.is_none(), "{name} is a base, so has none");
+            let colors = ColorOverrides::from_file(file.colors.expect("a colors block"));
             assert!(colors.background.is_some(), "{name}: background");
             for (color, value) in SCALAR_COLORS.iter().zip(&colors.scalars) {
                 assert!(value.is_some(), "{name}: {}", color.name);
@@ -655,10 +683,10 @@ mod tests {
     fn test_parse_theme_file_applies_base_and_colors() {
         let theme = parse_theme_file(
             r##"
-base "light"
+base: light
 colors {
-    background "#282a36"
-    foreground "#f8f8f2"
+  background: "#282a36"
+  foreground: "#f8f8f2"
 }
 "##,
         )
@@ -672,7 +700,7 @@ colors {
 
     #[test]
     fn test_parse_theme_file_defaults_base_to_dark() {
-        let theme = parse_theme_file("colors {\n    background \"#000000\"\n}").unwrap();
+        let theme = parse_theme_file("colors {\n  background: \"#000000\"\n}").unwrap();
         assert_eq!(theme.cursor_bg, Theme::dark().cursor_bg);
         assert!(parse_theme_file("colors {{{").is_err());
     }
@@ -685,7 +713,7 @@ colors {
 
     #[test]
     fn test_a_theme_with_its_own_background_gets_a_title_bar_that_matches_it() {
-        let theme = parse_theme_file("colors {\n    background \"#fdf6e3\"\n}").unwrap();
+        let theme = parse_theme_file("colors {\n  background: \"#fdf6e3\"\n}").unwrap();
         assert!(
             theme.tabbar_bg.luminance() > 0.7,
             "a light band over a light terminal, not the dark preset's: {}",
@@ -694,10 +722,9 @@ colors {
     }
 
     #[test]
-    fn test_theme_kdl_round_trips_through_parse_theme_file() {
+    fn test_theme_tdl_round_trips_through_parse_theme_file() {
         for theme in [Theme::dark(), Theme::light()] {
-            let restored =
-                parse_theme_file(&theme_kdl(&theme)).expect("generated theme kdl parses");
+            let restored = parse_theme_file(&theme_tdl(&theme)).expect("generated theme parses");
             assert_eq!(restored, theme);
         }
     }

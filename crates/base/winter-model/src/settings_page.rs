@@ -1,6 +1,6 @@
 //! The Settings page's model: its rows, each editing one setting through a
 //! control, and where edits are kept. How the page is drawn and edited is
-//! the app's; each row's value is written as `settings.kdl` writes it, for
+//! the app's; each row's value is written as `settings.tdl` writes it, for
 //! the app to put in force through its `apply_setting`.
 
 use std::collections::BTreeSet;
@@ -78,10 +78,10 @@ pub struct SettingsField {
 /// Workspace tabs choose.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Scope {
-    /// In `settings.kdl`, for every window and workspace.
+    /// In `settings.tdl`, for every window and workspace.
     #[default]
     User,
-    /// In the window's workspace alone, over `settings.kdl`.
+    /// In the window's workspace alone, over `settings.tdl`.
     Workspace,
 }
 
@@ -90,7 +90,7 @@ pub enum Scope {
 pub struct SettingsPage {
     /// Every field on the page, in display order.
     pub fields: Vec<SettingsField>,
-    /// The keys of the rows the window's workspace sets over `settings.kdl`.
+    /// The keys of the rows the window's workspace sets over `settings.tdl`.
     pub overridden: BTreeSet<String>,
     /// Where an edit is kept.
     pub scope: Scope,
@@ -249,7 +249,7 @@ impl SettingsPage {
     }
 
     /// Offer the Workspace scope, for the window's workspace `name` setting
-    /// the rows `overridden` over `settings.kdl`.
+    /// the rows `overridden` over `settings.tdl`.
     pub fn with_workspace(mut self, name: String, overridden: BTreeSet<String>) -> Self {
         self.workspace = Some(name);
         self.overridden = overridden;

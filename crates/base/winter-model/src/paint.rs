@@ -1156,7 +1156,7 @@ impl GutterLane {
 }
 
 impl GutterSide {
-    /// The side `settings.kdl` names: `"right"`, else the default left.
+    /// The side `settings.tdl` names: `"right"`, else the default left.
     pub fn from_value(value: &str) -> Self {
         match value.trim().to_ascii_lowercase().as_str() {
             "right" => Self::Right,
@@ -1164,7 +1164,7 @@ impl GutterSide {
         }
     }
 
-    /// What `settings.kdl` calls this side.
+    /// What `settings.tdl` calls this side.
     pub fn as_value(self) -> &'static str {
         match self {
             Self::Left => "left",
@@ -1174,7 +1174,7 @@ impl GutterSide {
 }
 
 impl MarkupMarkers {
-    /// The setting `settings.kdl` names: `"visible"`, `"show-on-cursor"`,
+    /// The setting `settings.tdl` names: `"visible"`, `"show-on-cursor"`,
     /// else always hidden.
     pub fn from_value(value: &str) -> Self {
         match value.trim().to_ascii_lowercase().as_str() {
@@ -1184,7 +1184,7 @@ impl MarkupMarkers {
         }
     }
 
-    /// What `settings.kdl` calls this setting.
+    /// What `settings.tdl` calls this setting.
     pub fn as_value(self) -> &'static str {
         match self {
             Self::Visible => "visible",
@@ -1195,7 +1195,7 @@ impl MarkupMarkers {
 }
 
 impl WrapIndent {
-    /// The indent `settings.kdl` names: `"none"`, `"same"`, else semantic.
+    /// The indent `settings.tdl` names: `"none"`, `"same"`, else semantic.
     pub fn from_value(value: &str) -> Self {
         match value.trim().to_ascii_lowercase().as_str() {
             "none" => Self::None,
@@ -1204,7 +1204,7 @@ impl WrapIndent {
         }
     }
 
-    /// What `settings.kdl` calls this indent.
+    /// What `settings.tdl` calls this indent.
     pub fn as_value(self) -> &'static str {
         match self {
             Self::None => "none",

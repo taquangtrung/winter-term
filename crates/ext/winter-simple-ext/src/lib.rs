@@ -9,7 +9,7 @@
 //!
 //! - `example.word_count`: how many words the file in front holds, also
 //!   copied where the `copy-count` setting is on
-//!   (`example { copy-count #true }` in `settings.kdl`).
+//!   (`example { copy-count #true }` in `settings.tdl`).
 //! - `example.open_guide`: the guide to writing an extension, in the
 //!   browser.
 //! - `example.flag_todos`: each `TODO` in it, as a problem.

@@ -10,7 +10,7 @@
 //!
 //! Both are kept in one folder the user chooses, which Winter asks for the
 //! first time Agenda is used and keeps as the `folder` setting of the
-//! `agenda` block of `settings.kdl`: the events in its `Calendar` folder,
+//! `agenda` block of `settings.tdl`: the events in its `Calendar` folder,
 //! the tasks in its `GTD` folder.
 
 pub mod calendar;

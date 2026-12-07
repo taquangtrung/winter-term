@@ -1,11 +1,14 @@
-//! The `agent` entries of `settings.kdl`'s `agents` block: read from the
-//! document by hand, as the `lsp` block's servers are, since an entry is a
-//! node with children; merged over the built-in agents by name, those
-//! named first; and written back as given.
+//! The `agent` entries of `settings.tdl`'s `agents` block, one block each
+//! (`agent.aider { command: "aider" }`): read entry by entry, so one that
+//! cannot be read is left out and said of rather than refusing the file;
+//! merged over the built-in agents by name, those named first; and written
+//! back as given.
 
-use kdl::{KdlDocument, KdlNode};
+use serde::Deserialize;
+use tydal_value::Value;
 
-use super::schema::kdl_string;
+use super::document::{deserialize, member, members};
+use super::schema::{tdl_key, tdl_string};
 use super::{AgentKind, AgentSetting};
 
 // ========================================================================
@@ -21,26 +24,29 @@ const COMMAND_FIELD: &str = "command";
 const RESUME_FIELD: &str = "resume";
 
 // ========================================================================
+// Data Structures
+// ========================================================================
+
+/// An `agent` entry as written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentEntry {
+    command: Option<String>,
+    resume: Option<String>,
+}
+
+// ========================================================================
 // Functions
 // ========================================================================
 
-/// The `agent` entries of `text`'s `agents` block, and what to say of those
-/// that cannot be read, which are left out. Text that is not KDL gives
-/// none, for the rest of the reading to say what is wrong with it.
-pub(super) fn read_agents(text: &str) -> (Vec<AgentSetting>, Vec<String>) {
-    let Ok(document) = KdlDocument::parse(text) else {
-        return (Vec::new(), Vec::new());
-    };
+/// The `agent` entries of `root`'s `agents` block, read from `text`, and
+/// what to say of those that cannot be read, which are left out.
+pub(super) fn read_agents(root: &Value, text: &str) -> (Vec<AgentSetting>, Vec<String>) {
     let mut settings = Vec::new();
     let mut slips = Vec::new();
-    let nodes = document
-        .nodes()
-        .iter()
-        .filter(|node| node.name().value() == AGENTS_BLOCK)
-        .flat_map(|block| block.children().map(KdlDocument::nodes).unwrap_or_default())
-        .filter(|node| node.name().value() == AGENT_NODE);
-    for node in nodes {
-        match read_agent(node) {
+    let entries = member(root, AGENTS_BLOCK).and_then(|block| member(block, AGENT_NODE));
+    for (name, entry) in entries.map(members).unwrap_or_default() {
+        match read_agent(name, &entry.value, text) {
             Ok(setting) => settings.push(setting),
             Err(slip) => slips.push(slip),
         }
@@ -90,10 +96,10 @@ pub(super) fn write_agents(
     }
     let mut out = format!("{AGENTS_BLOCK} {{\n");
     if stop_on_quit {
-        out.push_str("    stop-on-quit #true\n");
+        out.push_str("  stop-on-quit: true\n");
     }
     if let Some(worktrees) = worktrees {
-        out.push_str(&format!("    worktrees {}\n", kdl_string(worktrees)));
+        out.push_str(&format!("  worktrees: {}\n", tdl_string(worktrees)));
     }
     for setting in written {
         let mut fields = String::new();
@@ -102,54 +108,40 @@ pub(super) fn write_agents(
             (RESUME_FIELD, &setting.resume),
         ] {
             if let Some(value) = value {
-                fields.push_str(&format!("        {field} {}\n", kdl_string(value)));
+                fields.push_str(&format!("    {field}: {}\n", tdl_string(value)));
             }
         }
-        let name = kdl_string(&setting.name);
+        let name = tdl_key(&setting.name);
         match fields.is_empty() {
-            true => out.push_str(&format!("    {AGENT_NODE} {name}\n")),
-            false => out.push_str(&format!("    {AGENT_NODE} {name} {{\n{fields}    }}\n")),
+            true => out.push_str(&format!("  {AGENT_NODE}.{name} {{}}\n")),
+            false => out.push_str(&format!("  {AGENT_NODE}.{name} {{\n{fields}  }}\n")),
         }
     }
     out.push_str("}\n");
     out
 }
 
-/// One `agent` node read, or what to say of why it cannot be.
-fn read_agent(node: &KdlNode) -> Result<AgentSetting, String> {
-    let name = only_text(node).ok_or_else(name_slip)?;
-    let mut setting = AgentSetting {
-        name: name.clone(),
-        ..AgentSetting::default()
-    };
-    for child in node.children().map(KdlDocument::nodes).unwrap_or_default() {
-        let field = child.name().value();
-        let value = only_text(child)
-            .ok_or_else(|| format!("agent {name}'s {field} takes one line in quotes"))?;
-        match field {
-            COMMAND_FIELD => setting.command = Some(value),
-            RESUME_FIELD => setting.resume = Some(value),
-            _ => return Err(format!("agent {name} has no setting named {field}")),
+/// The entry of agent `name` read, or what to say of why it cannot be.
+fn read_agent(name: &str, entry: &Value, text: &str) -> Result<AgentSetting, String> {
+    let entry: AgentEntry =
+        deserialize(entry, text).map_err(|problem| format!("agent {name}: {}", problem.message))?;
+    let blank = |field: &str| format!("agent {name}'s {field} takes one line in quotes");
+    for (field, value) in [
+        (COMMAND_FIELD, &entry.command),
+        (RESUME_FIELD, &entry.resume),
+    ] {
+        if value
+            .as_deref()
+            .is_some_and(|value| value.trim().is_empty())
+        {
+            return Err(blank(field));
         }
     }
-    Ok(setting)
-}
-
-/// The one piece of text `node` gives, if that is all it gives.
-fn only_text(node: &KdlNode) -> Option<String> {
-    match node.entries() {
-        [entry] if entry.name().is_none() => entry
-            .value()
-            .as_string()
-            .filter(|text| !text.trim().is_empty())
-            .map(str::to_string),
-        _ => None,
-    }
-}
-
-/// What to say of an `agent` node without its name.
-fn name_slip() -> String {
-    "agents' agent takes its name: agent \"name\"".to_string()
+    Ok(AgentSetting {
+        command: entry.command,
+        name: name.to_string(),
+        resume: entry.resume,
+    })
 }
 
 // ========================================================================
@@ -159,6 +151,12 @@ fn name_slip() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The agents `text` writes, and what is said of those it cannot.
+    fn read(text: &str) -> (Vec<AgentSetting>, Vec<String>) {
+        let root = super::super::document::read(text).expect("the text parses");
+        read_agents(&root, text)
+    }
 
     fn kind(name: &str, command: &str, resume: Option<&str>) -> AgentKind {
         AgentKind {
@@ -171,12 +169,12 @@ mod tests {
     #[test]
     fn test_entries_change_built_in_agents_add_new_ones_and_come_first() {
         let text = r#"agents {
-    agent "aider" { command "aider --no-auto-commits"; }
-    agent "claude" { resume "claude -c"; }
-    agent "broken" { colour "red"; }
-    agent
+  agent.aider { command: "aider --no-auto-commits" }
+  agent.claude { resume: "claude -c" }
+  agent.broken { colour: "red" }
+  agent.blank { command: " " }
 }"#;
-        let (written, slips) = read_agents(text);
+        let (written, slips) = read(text);
         assert_eq!(slips.len(), 2, "{slips:?}");
         let base = [
             kind("claude", "claude", Some("claude --continue")),
@@ -208,8 +206,8 @@ mod tests {
             },
         ];
         let text = write_agents(true, Some("../wt/{repo}"), &written);
-        assert!(text.contains("stop-on-quit #true"), "{text}");
-        assert_eq!(read_agents(&text), (written, Vec::new()), "{text}");
-        assert!(text.contains("worktrees \"../wt/{repo}\""), "{text}");
+        assert!(text.contains("stop-on-quit: true"), "{text}");
+        assert_eq!(read(&text), (written, Vec::new()), "{text}");
+        assert!(text.contains("worktrees: \"../wt/{repo}\""), "{text}");
     }
 }

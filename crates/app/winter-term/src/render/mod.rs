@@ -27,8 +27,8 @@ pub use winter_model::view::{
     ToolbarTone, ToolbarView,
 };
 pub use winter_theme::{
-    ColorOverrides, DIM_FACTOR, KdlColors, PAGE_DETAIL_MIX, PAGE_DIM_MIX, Rgb as ThemeRgb,
-    SCOPE_RULES, SENTENCE_TINT_ALPHAS, Theme, kdl_string, parse_theme_file, theme_kdl,
+    ColorOverrides, DIM_FACTOR, FileColors, PAGE_DETAIL_MIX, PAGE_DIM_MIX, Rgb as ThemeRgb,
+    SCOPE_RULES, SENTENCE_TINT_ALPHAS, Theme, parse_theme_file, tdl_key, tdl_string, theme_tdl,
 };
 
 /// Horizontal inset from each edge of a pane's rect to where its content

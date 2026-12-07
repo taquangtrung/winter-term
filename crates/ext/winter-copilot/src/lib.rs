@@ -75,7 +75,7 @@ const AUTOMATIC: u64 = 2;
 
 /// What is said where no server is found.
 const NOT_FOUND_ADVICE: &str =
-    "run Copilot: Install Language Server, or name one in settings.kdl's copilot { server-path }";
+    "run Copilot: Install Language Server, or name one in settings.tdl's copilot { server-path }";
 
 /// Copilot as this extension last heard of it.
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(Mutex::default);

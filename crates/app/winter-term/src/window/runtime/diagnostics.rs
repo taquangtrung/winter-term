@@ -82,7 +82,7 @@ impl App {
         let files = ReportFiles {
             crash_log: winter_base::crash_log::path(),
             log: crate::logging::log_path(),
-            settings: crate::config::config_dir().join("settings.kdl"),
+            settings: crate::config::config_dir().join("settings.tdl"),
         };
         let (tx, rx) = mpsc::channel();
         let waker = self.runtime.waker.clone();

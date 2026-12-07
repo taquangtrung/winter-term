@@ -131,7 +131,7 @@ fn completion_after(open: bool, key: &input::Key) -> bool {
 /// switching to Normal mode rather than being written to the PTY: at the
 /// shell's prompt, with no program running; over a program printing on the
 /// main screen (a build, a server, `tail -f`), whose output is in the
-/// scrollback to read in Normal mode; and over an agent `settings.kdl` names,
+/// scrollback to read in Normal mode; and over an agent `settings.tdl` names,
 /// whichever screen. A program on the alternate screen (vim, `less`, fzf)
 /// has it direct, as does the shell mid a completion, which needs the real
 /// ESC byte to close it. A normal-first program's second Escape reaches it.
@@ -612,7 +612,7 @@ impl App {
 
     /// In Insert mode a bare Escape is normal-first or direct: at the shell's
     /// prompt, over a program printing on the main screen, and over an agent
-    /// `settings.kdl` names it switches to Normal mode first; a program on
+    /// `settings.tdl` names it switches to Normal mode first; a program on
     /// the alternate screen (vim, fzf, less), or the shell mid a completion,
     /// gets it directly. In Normal mode, a bare Escape first goes to whatever Winter is holding
     /// open (a half-typed command, a search, a quick-select); only when there
@@ -1099,7 +1099,7 @@ mod tests {
 
     #[test]
     fn test_first_escape_goes_direct_to_a_program_that_is_no_agent() {
-        // `cat`, running full screen, is no agent `settings.kdl` names: its
+        // `cat`, running full screen, is no agent `settings.tdl` names: its
         // Escape is direct, Winter staying in Insert.
         let (mut app, id) = app_pane_and_id();
         app.config.status_bar.enabled = false;

@@ -1,25 +1,28 @@
-//! Extensions' settings in `settings.kdl`: a block named for each
-//! extension's id, as `copilot { completions #false }`, holding the settings it
-//! declared (see [`Registry::setting`]).
+//! Extensions' settings in `settings.tdl`: a block named for each
+//! extension's id, as `copilot { completions: false }`, holding the settings
+//! it declared (see [`Registry::setting`]).
 //!
-//! A top-level block that is none of Winter's own settings is taken out of
-//! the text before Winter's are read, spaces left where it stood so every
-//! line keeps its number, and read as an extension's. One no extension
+//! A top-level block that is none of Winter's own settings is set apart
+//! before Winter's are read, and read as an extension's. One no extension
 //! installed claims is kept as written, and said once, rather than refusing
 //! the whole file: an extension removed leaves its block harmless.
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
 
-use kdl::{KdlDocument, KdlNode, KdlValue};
 use serde::de::{self, Deserialize, Visitor};
+use tydal_value::{Member, Value, ValueKind};
 use winter_ext_api::{Registry, SettingValue, Settings};
 
-use super::schema::{KdlConfig, kdl_bool, kdl_string};
+use super::document::{entry_text, filtered, member, members};
+use super::schema::{KdlConfig, tdl_bool, tdl_key, tdl_string};
 
 // ========================================================================
 // Constants
 // ========================================================================
+
+/// The block switching extensions on and off by id.
+const EXTENSIONS_BLOCK: &str = "extensions";
 
 /// The names of Winter's own top-level settings.
 static OWN_SETTINGS: LazyLock<&'static [&'static str]> = LazyLock::new(own_settings);
@@ -28,7 +31,7 @@ static OWN_SETTINGS: LazyLock<&'static [&'static str]> = LazyLock::new(own_setti
 // Data Structures
 // ========================================================================
 
-/// What `settings.kdl` sets of the extensions' settings: each block, by the
+/// What `settings.tdl` sets of the extensions' settings: each block, by the
 /// extension it is named for, holding the values it gives, by name.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ExtensionSettings {
@@ -38,11 +41,11 @@ pub(crate) struct ExtensionSettings {
     kept: BTreeMap<String, String>,
 }
 
-/// The text of a settings file with the extensions' blocks taken out, and
-/// those blocks.
-pub(super) struct Split {
-    pub(super) blocks: Vec<KdlNode>,
-    pub(super) own: String,
+/// A settings file's root with the extensions' blocks set apart, and those
+/// blocks, by extension.
+pub(super) struct Split<'a> {
+    pub(super) blocks: Vec<(&'a str, &'a Member)>,
+    pub(super) own: Value,
 }
 
 /// A deserializer that only learns the names of the fields a struct has.
@@ -58,7 +61,7 @@ struct Learned;
 
 impl ExtensionSettings {
     /// The settings of `extension`, as `registry` declares them: the value
-    /// `settings.kdl` gives each, its default where it gives none.
+    /// `settings.tdl` gives each, its default where it gives none.
     pub(crate) fn of(&self, registry: &Registry, extension: &str) -> Settings {
         let set = self.blocks.get(extension);
         let values = registry
@@ -75,7 +78,7 @@ impl ExtensionSettings {
         Settings::new(values)
     }
 
-    /// The text `settings.kdl` sets `extension`'s setting `name` to, if it
+    /// The text `settings.tdl` sets `extension`'s setting `name` to, if it
     /// sets it to any but an empty one: its default left out.
     pub(crate) fn text(&self, extension: &str, name: &str) -> Option<&str> {
         match self.blocks.get(extension)?.get(name)? {
@@ -98,13 +101,13 @@ impl ExtensionSettings {
         self.kept.extend(other.kept);
     }
 
-    /// The blocks as `settings.kdl` text, which reads back as the same.
-    pub(super) fn to_kdl(&self) -> String {
+    /// The blocks as `settings.tdl` text, which reads back as the same.
+    pub(super) fn to_tdl(&self) -> String {
         let mut out = String::new();
         for (extension, values) in &self.blocks {
-            out.push_str(&format!("{extension} {{\n"));
+            out.push_str(&format!("{} {{\n", tdl_key(extension)));
             for (name, value) in values {
-                out.push_str(&format!("    {name} {}\n", value_kdl(value)));
+                out.push_str(&format!("  {}: {}\n", tdl_key(name), value_tdl(value)));
             }
             out.push_str("}\n");
         }
@@ -162,62 +165,47 @@ impl<'de> de::Deserializer<'de> for &mut FieldNames {
 // Functions
 // ========================================================================
 
-/// The names of [`KdlConfig`]'s fields, as `settings.kdl` writes them.
+/// The names of [`KdlConfig`]'s fields, as `settings.tdl` writes them.
 fn own_settings() -> &'static [&'static str] {
     let mut names = FieldNames(&[]);
     let _ = KdlConfig::deserialize(&mut names);
     names.0
 }
 
-/// `text` with every top-level block that is none of Winter's own settings
-/// taken out, spaces in its place, and those blocks. Text that is not KDL
-/// is left whole, for Winter's own reading to say what is wrong with it.
-pub(super) fn split(text: &str) -> Split {
-    let Ok(document) = KdlDocument::parse(text) else {
-        return Split {
-            blocks: Vec::new(),
-            own: text.to_string(),
-        };
-    };
-    let mut own = text.to_string();
-    let mut blocks = Vec::new();
-    for node in document.nodes() {
-        if OWN_SETTINGS.contains(&node.name().value()) {
-            continue;
-        }
-        let span = node.span();
-        let range = span.offset()..span.offset() + span.len();
-        let blanked: String = text[range.clone()]
-            .chars()
-            .map(|c| if c == '\n' { '\n' } else { ' ' })
-            .collect();
-        own.replace_range(range, &blanked);
-        blocks.push(node.clone());
+/// `root` with every top-level entry that is none of Winter's own
+/// settings set apart, and those entries.
+pub(super) fn split(root: &Value) -> Split<'_> {
+    let blocks = members(root)
+        .into_iter()
+        .filter(|(name, _)| !OWN_SETTINGS.contains(name))
+        .collect();
+    Split {
+        blocks,
+        own: filtered(root, |name| OWN_SETTINGS.contains(&name)),
     }
-    Split { blocks, own }
 }
 
-/// Read `blocks` as the settings of the extensions `registry` declares:
-/// what they set, and what to say of what none declares. The block of an
-/// extension `off` names is kept as written and said nothing of.
+/// Read `blocks`, from `text`, as the settings of the extensions
+/// `registry` declares: what they set, and what to say of what none
+/// declares. The block of an extension `off` names is kept as written and
+/// said nothing of.
 pub(super) fn read(
-    blocks: &[KdlNode],
+    blocks: &[(&str, &Member)],
+    text: &str,
     registry: &Registry,
     off: &HashSet<String>,
 ) -> (ExtensionSettings, Option<String>) {
     let mut read = ExtensionSettings::default();
     let mut slips = Vec::new();
-    for block in blocks {
-        let extension = block.name().value();
+    for &(extension, block) in blocks {
         let declared: Vec<_> = registry
             .settings()
             .iter()
             .filter(|setting| setting.extension == extension)
             .collect();
         if declared.is_empty() && off.contains(extension) {
-            let mut kept = block.clone();
-            kept.clear_format_recursive();
-            read.kept.insert(extension.to_string(), kept.to_string());
+            read.kept
+                .insert(extension.to_string(), entry_text(text, block).to_string());
             continue;
         }
         if declared.is_empty() {
@@ -225,14 +213,12 @@ pub(super) fn read(
             continue;
         }
         let values = read.blocks.entry(extension.to_string()).or_default();
-        for node in block.children().map(KdlDocument::nodes).unwrap_or_default() {
-            let name = node.name().value();
+        for (name, entry) in members(&block.value) {
             let Some(setting) = declared.iter().find(|setting| setting.name == name) else {
                 slips.push(format!("{extension} has no setting named {name}"));
                 continue;
             };
-            let value = node.entries().first().map(|entry| entry.value());
-            match value.and_then(|value| value_as(value, &setting.default)) {
+            match value_as(&entry.value, &setting.default) {
                 Some(value) => {
                     values.insert(name.to_string(), value);
                 }
@@ -244,42 +230,37 @@ pub(super) fn read(
         }
     }
     let said = slips.first().map(|first| match slips.len() {
-        1 => format!("settings.kdl: {first}"),
-        n => format!("settings.kdl: {first} (and {} more)", n - 1),
+        1 => format!("settings.tdl: {first}"),
+        n => format!("settings.tdl: {first} (and {} more)", n - 1),
     });
     (read, said)
 }
 
-/// The `extensions` block of `text`, a `settings.kdl`, when it has one:
-/// each extension it names by id, enabled (`#true`) or not, in its order,
-/// and what to say of a line that is no switch.
-pub(super) fn switches_in(text: &str) -> (Option<Vec<(String, bool)>>, Vec<String>) {
-    let Some(block) = KdlDocument::parse(text)
-        .ok()
-        .and_then(|document| document.get("extensions").cloned())
-    else {
+/// The `extensions` block of `root`, a `settings.tdl`, when it has one:
+/// each extension it names by id, enabled (`true`) or not, in its order,
+/// and what to say of an entry that is no switch.
+pub(super) fn switches_in(root: &Value) -> (Option<Vec<(String, bool)>>, Vec<String>) {
+    let Some(block) = member(root, EXTENSIONS_BLOCK) else {
         return (None, Vec::new());
     };
     let mut switches = Vec::new();
     let mut slips = Vec::new();
-    for node in block.children().map(KdlDocument::nodes).unwrap_or_default() {
-        let id = node.name().value();
-        let enabled = match node.entries() {
-            [entry] if entry.name().is_none() => entry.value().as_bool(),
-            _ => None,
-        };
-        match enabled {
-            Some(enabled) => switches.push((id.to_string(), enabled)),
-            None => slips.push(format!("extensions: {id} takes #true or #false")),
+    for (id, entry) in members(block) {
+        match entry.value.kind {
+            ValueKind::Bool(enabled) => switches.push((id.to_string(), enabled)),
+            _ => slips.push(format!("extensions: {id} takes true or false")),
         }
     }
     (Some(switches), slips)
 }
 
-/// The extensions `text`, a `settings.kdl`, disables; none when it does
+/// The extensions `text`, a `settings.tdl`, disables; none when it does
 /// not parse.
 pub(crate) fn disabled_in(text: &str) -> Vec<String> {
-    switches_in(text)
+    let Ok(root) = super::document::read(text) else {
+        return Vec::new();
+    };
+    switches_in(&root)
         .0
         .unwrap_or_default()
         .into_iter()
@@ -289,13 +270,15 @@ pub(crate) fn disabled_in(text: &str) -> Vec<String> {
 }
 
 /// `value` as the kind of value `default` is, if it is one.
-fn value_as(value: &KdlValue, default: &SettingValue) -> Option<SettingValue> {
-    match (value, default) {
-        (KdlValue::Bool(on), SettingValue::Switch(_)) => Some(SettingValue::Switch(*on)),
-        (KdlValue::Integer(number), SettingValue::Number(_)) => {
-            i64::try_from(*number).ok().map(SettingValue::Number)
+fn value_as(value: &Value, default: &SettingValue) -> Option<SettingValue> {
+    match (&value.kind, default) {
+        (ValueKind::Bool(on), SettingValue::Switch(_)) => Some(SettingValue::Switch(*on)),
+        (ValueKind::Int(number), SettingValue::Number(_)) => {
+            i64::try_from(number).ok().map(SettingValue::Number)
         }
-        (KdlValue::String(text), SettingValue::Text(_)) => Some(SettingValue::Text(text.clone())),
+        (ValueKind::String(text) | ValueKind::Symbol(text), SettingValue::Text(_)) => {
+            Some(SettingValue::Text(text.clone()))
+        }
         _ => None,
     }
 }
@@ -304,18 +287,18 @@ fn value_as(value: &KdlValue, default: &SettingValue) -> Option<SettingValue> {
 fn kind_said(default: &SettingValue) -> &'static str {
     match default {
         SettingValue::Number(_) => "a whole number",
-        SettingValue::Switch(_) => "#true or #false",
+        SettingValue::Switch(_) => "true or false",
         SettingValue::Text(_) => "text in quotes",
         _ => "another kind of value",
     }
 }
 
-/// `value` as `settings.kdl` writes it.
-fn value_kdl(value: &SettingValue) -> String {
+/// `value` as `settings.tdl` writes it.
+fn value_tdl(value: &SettingValue) -> String {
     match value {
         SettingValue::Number(number) => number.to_string(),
-        SettingValue::Switch(on) => kdl_bool(*on).to_string(),
-        SettingValue::Text(text) => kdl_string(text),
+        SettingValue::Switch(on) => tdl_bool(*on).to_string(),
+        SettingValue::Text(text) => tdl_string(text),
         _ => String::new(),
     }
 }
@@ -356,20 +339,30 @@ mod tests {
         assert!(!OWN_SETTINGS.contains(&"pilot"));
     }
 
+    /// What `text`'s extension blocks set, and what is said of them.
+    fn read_text(text: &str, off: &HashSet<String>) -> (ExtensionSettings, Option<String>) {
+        let root = super::super::document::read(text).expect("the text parses");
+        read(&split(&root).blocks, text, &registry(), off)
+    }
+
     #[test]
-    fn test_an_extension_s_block_is_taken_out_with_every_line_kept() {
-        let text = "font-size 13\npilot {\n    enable #false\n}\ntheme \"dark\"\n";
-        let split = split(text);
-        assert_eq!(split.blocks.len(), 1);
-        assert_eq!(split.own.lines().count(), text.lines().count());
-        assert!(split.own.contains("font-size 13") && split.own.contains("theme"));
-        assert!(!split.own.contains("pilot") && !split.own.contains("enable"));
+    fn test_an_extension_s_block_is_set_apart_from_winter_s_own() {
+        let text = "font-size: 13\npilot {\n  enable: false\n}\ntheme: dark\n";
+        let root = super::super::document::read(text).expect("parses");
+        let split = split(&root);
+        let names: Vec<&str> = split.blocks.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, ["pilot"]);
+        let own: Vec<&str> = members(&split.own)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(own, ["font-size", "theme"]);
     }
 
     #[test]
     fn test_a_block_s_values_override_the_defaults_and_slips_are_said() {
-        let text = "pilot {\n    enable #false\n    delay \"soon\"\n    colour 3\n}\n";
-        let (read, said) = read(&split(text).blocks, &registry(), &HashSet::new());
+        let text = "pilot {\n  enable: false\n  delay: \"soon\"\n  colour: 3\n}\n";
+        let (read, said) = read_text(text, &HashSet::new());
         let settings = read.of(&registry(), "pilot");
         assert_eq!(settings.switch("enable"), Some(false), "set");
         assert_eq!(
@@ -380,47 +373,44 @@ mod tests {
         assert_eq!(settings.text("path"), Some(""), "left out: the default");
         assert_eq!(
             said.as_deref(),
-            Some("settings.kdl: pilot's delay takes a whole number (and 1 more)")
+            Some("settings.tdl: pilot's delay takes a whole number (and 1 more)")
         );
     }
 
     #[test]
     fn test_a_block_no_extension_claims_is_said_and_the_rest_read() {
-        let (read, said) = read(
-            &split("gone {\n    x 1\n}\n").blocks,
-            &registry(),
-            &HashSet::new(),
-        );
+        let (read, said) = read_text("gone {\n  x: 1\n}\n", &HashSet::new());
         assert_eq!(read, ExtensionSettings::default());
         assert_eq!(
             said.as_deref(),
-            Some("settings.kdl: no setting or extension is named gone")
+            Some("settings.tdl: no setting or extension is named gone")
         );
     }
 
     #[test]
     fn test_the_block_of_an_extension_turned_off_is_kept_and_said_nothing_of() {
         let off = HashSet::from(["gone".to_string()]);
-        let (read, said) = read(&split("gone {\n    x 1\n}\n").blocks, &registry(), &off);
+        let (read, said) = read_text("gone {\n  x: 1 # mine\n}\n", &off);
         assert_eq!(said, None, "disabled, not missing");
-        let written = read.to_kdl();
+        let written = read.to_tdl();
         assert!(
-            written.contains("gone {") && written.contains("x 1"),
-            "written back: {written}"
+            written.contains("gone {\n  x: 1 # mine\n}"),
+            "written back as written: {written}"
         );
         assert_eq!(
-            disabled_in("extensions {\n    a #false\n    b #true\n    c #false\n}\n"),
+            disabled_in("extensions {\n  a: false\n  b: true\n  c: false\n}\n"),
             ["a", "c"]
         );
-        let (_, slips) = switches_in("extensions {\n    a \"no\"\n}\n");
-        assert_eq!(slips, ["extensions: a takes #true or #false"]);
+        let root = super::super::document::read("extensions {\n  a: \"no\"\n}\n").expect("parses");
+        let (_, slips) = switches_in(&root);
+        assert_eq!(slips, ["extensions: a takes true or false"]);
     }
 
     #[test]
     fn test_the_blocks_written_read_back_as_the_same() {
-        let text = "pilot {\n    enable #false\n    path \"/opt/a b\"\n}\n";
-        let (first, _) = read(&split(text).blocks, &registry(), &HashSet::new());
-        let (again, said) = read(&split(&first.to_kdl()).blocks, &registry(), &HashSet::new());
+        let text = "pilot {\n  enable: false\n  path: \"/opt/a b\"\n}\n";
+        let (first, _) = read_text(text, &HashSet::new());
+        let (again, said) = read_text(&first.to_tdl(), &HashSet::new());
         assert_eq!(again, first);
         assert_eq!(said, None);
     }

@@ -26,7 +26,7 @@ struct Moving {
     dir: PathBuf,
     /// Its process group, ended once the worktree is made.
     group: i32,
-    /// Which of the agents `settings.kdl` offers it is.
+    /// Which of the agents `settings.tdl` offers it is.
     kind: AgentKind,
 }
 
@@ -76,7 +76,7 @@ impl App {
         let (group, kind) = terminal
             .foreground_group()
             .zip(self.agent_kind_in(&programs))
-            .ok_or_else(|| "this tab runs no agent settings.kdl offers".to_string())?;
+            .ok_or_else(|| "this tab runs no agent settings.tdl offers".to_string())?;
         if self.tabs.agents.of(tab) == Some(AgentState::Working) {
             return Err(format!(
                 "{} is working: move it once it waits for you",

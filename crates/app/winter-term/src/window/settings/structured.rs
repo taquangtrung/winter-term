@@ -1,4 +1,4 @@
-//! The settings page's rows for what `settings.kdl` holds as lists and
+//! The settings page's rows for what `settings.tdl` holds as lists and
 //! tables rather than single values: each platform's shell, the status
 //! bar's segments, the completion back-ends of each language, the language
 //! servers, and the colors set over the theme. Each row's key names what it

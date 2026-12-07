@@ -52,7 +52,7 @@ const NOTE_KEY: usize = usize::MAX - 2;
 /// One extension as the view lists it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::window) struct ExtensionEntry {
-    /// Whether `settings.kdl` has it enabled, as the next reload will run it.
+    /// Whether `settings.tdl` has it enabled, as the next reload will run it.
     pub(in crate::window) enabled: bool,
     pub(in crate::window) id: String,
     /// Whether it runs now: enabled when Winter last started or reloaded.

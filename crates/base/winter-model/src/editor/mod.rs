@@ -313,7 +313,7 @@ pub enum EditorRequest {
         platform: Option<String>,
     },
     /// Stop the window's workspace setting `key`, so the user's value in
-    /// `settings.kdl` is in force again.
+    /// `settings.tdl` is in force again.
     ResetSetting(String),
     /// Put a setting in force at once, and keep it where its scope says.
     Setting(SettingEdit),
@@ -324,9 +324,9 @@ pub enum EditorRequest {
 pub struct SettingEdit {
     /// The setting's key, as the page names its row.
     pub key: String,
-    /// Where it is kept: `settings.kdl`, or the window's workspace.
+    /// Where it is kept: `settings.tdl`, or the window's workspace.
     pub scope: crate::settings_page::Scope,
-    /// Its new value, as `settings.kdl` writes it.
+    /// Its new value, as `settings.tdl` writes it.
     pub value: String,
 }
 

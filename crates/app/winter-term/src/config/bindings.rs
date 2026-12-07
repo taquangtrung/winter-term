@@ -6,7 +6,7 @@
 use std::io::ErrorKind;
 
 use super::config_dir;
-use crate::render::kdl_string;
+use super::schema::kdl_string;
 use kdl::{KdlDocument, KdlError, KdlNode};
 use winter_base::persist::write_atomic;
 use winter_model::input::{

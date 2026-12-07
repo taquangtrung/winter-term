@@ -20,7 +20,7 @@ use winter_model::layout::TabId;
 // Constants
 // ========================================================================
 
-/// The agent `settings.kdl` names Claude Code, whose subagents these are.
+/// The agent `settings.tdl` names Claude Code, whose subagents these are.
 pub(in crate::window) const CLAUDE: &str = "claude";
 
 /// Where Claude keeps its projects, under the home directory.

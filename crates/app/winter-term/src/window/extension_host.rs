@@ -1037,7 +1037,7 @@ mod tests {
             "unchanged: not again"
         );
         app.config.extension_settings =
-            Config::parse("probe {\n    loud #true\n}\n").extension_settings;
+            Config::parse("probe {\n  loud: true\n}\n").extension_settings;
         app.watch_for_extensions();
         let changed: Vec<Event> = heard()
             .into_iter()

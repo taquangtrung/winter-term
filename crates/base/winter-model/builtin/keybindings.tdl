@@ -1,0 +1,385 @@
+# winter default keybindings: embedded in the binary as the built-in
+# defaults (see model::input::Keymap::default), and also installed as
+# a reference copy at ~/.config/winter-term/keybindings.tdl.
+#
+# This is not a "sample with placeholder values": it IS what ships. Copy it
+# to ~/.config/winter-term/keybindings.tdl (or %APPDATA%\winter-term on
+# Windows) and edit it there; unmentioned commands keep these defaults,
+# mentioned ones are replaced by your version.
+#
+# The file is one list, `bindings`, of records. Each names a command and
+# its keys, one chord sequence or a list of them:
+#   { command: new_terminal, keys: "C-S-n" }
+#   { command: font_increase, keys: ["C-=", "C-+"] }
+#   { command: toggle_archive, keys: "none", context: dir }
+# Records naming the same command add up; "none" takes an editor's key away.
+#
+# A record binds a window command, or a line edit (delete_word_backward,
+# prompt_undo, ...), unless `context` names the editor it binds in:
+# context: git, dir, "dir.edit", editor, ..., each listed in the Keys view
+# with its commands. An editor's bindings apply only while it has focus,
+# ahead of the window's. `normal`, `insert`, and `visual` keys are Vim's,
+# built in.
+#
+# A record with platform: macos (or linux, windows) binds only on that
+# platform, over the records that name none. One with `when` binds only
+# while its condition holds (when: "lang == latex|bibtex"). The defaults follow each
+# platform's own conventions this way: a terminal's Ctrl+Shift chords on
+# Linux and Windows, which leave every Ctrl+letter to the shell, and the Cmd
+# chords added on macOS, where Cmd never reaches the shell at all.
+#
+# Chords are written the way Emacs writes them: modifier prefixes, then the key.
+#   C- = Ctrl, M- = Alt (Meta), S- = Shift, s- = Super (the logo key; Cmd on
+#     macOS), always in that order: "C-M-S-s-n". On macOS, Option is M-
+#     only while `option-as-alt` in settings.tdl says so.
+#   Named keys: RET, TAB, SPC, ESC, DEL (Backspace), <delete>, <insert>,
+#     <home>, <end>, <prior> (PageUp), <next> (PageDown), <up>, <down>,
+#     <left>, <right>, and the function keys F1..F24, written so, not <f1>.
+#   A single character is itself (e.g. j); a letter is always lowercase, so
+#     S-s is "S-s", never "S".
+#   Up to four chords separated by spaces form a sequence (e.g. "M-g M-h"),
+#     each matched as a whole chord. Several sequences may share a first chord,
+#     and a chord that opens one cannot also be bound on its own. After the
+#     first chord a hint lists what can follow; ESC, or any key that continues
+#     nothing, drops the sequence.
+#
+# A command that isn't one of the window's own is looked up against the
+# command palette's names instead (e.g. mux_new_session, export_block_svg,
+# go_to_recent_dir) and dispatches the same way selecting that palette entry would.
+#
+# Pane/tab commands for one specific index are close_pane_N / focus_pane_N /
+# goto_tab_N (N = 1..9); each binds exact chords to that one pane/tab, so you
+# can point any key at any index, e.g.:
+#   { command: focus_pane_1, keys: "M-q" }
+
+bindings: [
+  # Split the focused pane (Windows Terminal's Alt+Shift+-), and as
+  # iTerm2 splits on macOS.
+  { command: split_down, keys: "M-S--" }
+  { command: split_down, keys: "s-S-d", platform: macos }
+  { command: split_right, keys: "M-S-\\" }
+  { command: split_right, keys: "s-d", platform: macos }
+
+  # Zoom the focused pane to fill the window (toggle).
+  { command: zoom_pane, keys: "M-S-=" }
+  { command: zoom_pane, keys: "s-S-RET", platform: macos }
+
+  # Close the focused pane, with every tab in it, or every other pane.
+  { command: close_pane, keys: "M-S-w" }
+  { command: close_other_panes, keys: "M-S-o" }
+
+  # Move focus between panes, and move the focused tab to the pane beside.
+  { command: focus_left, keys: "M-h" }
+  { command: focus_down, keys: "M-j" }
+  { command: focus_up, keys: "M-k" }
+  { command: focus_right, keys: "M-l" }
+  { command: move_tab_left, keys: "M-g M-h" }
+  { command: move_tab_below, keys: "M-g M-j" }
+  { command: move_tab_above, keys: "M-g M-k" }
+  { command: move_tab_right, keys: "M-g M-l" }
+
+  # Scroll the terminal screen: Shift+PageUp and Shift+PageDown as in
+  # xterm, GNOME Terminal, and Konsole; to the top and the bottom Emacs
+  # style.
+  { command: scroll_page_up, keys: ["S-<prior>", "M-S-h"] }
+  { command: scroll_page_down, keys: ["S-<next>", "M-S-l"] }
+  { command: scroll_line_up, keys: "M-S-k" }
+  { command: scroll_line_down, keys: "M-S-j" }
+  { command: scroll_to_top, keys: ["M-S-a", "M-S-,"] }
+  { command: scroll_to_bottom, keys: ["M-S-e", "M-S-."] }
+
+  # Tabs: C-[ and C-] take the chords a terminal sends as Esc and GS;
+  # C-PageUp and C-PageDown as browsers and terminals have them.
+  { command: next_tab, keys: ["C-]", "C-<next>"] }
+  { command: next_tab, keys: "s-S-]", platform: macos }
+  { command: prev_tab, keys: ["C-[", "C-<prior>"] }
+  { command: prev_tab, keys: "s-S-[", platform: macos }
+  { command: move_tab_left_in_strip, keys: "C-S-<prior>" }
+  { command: move_tab_right_in_strip, keys: "C-S-<next>" }
+  { command: next_recent_tab, keys: "C-M-]" }
+  { command: prev_recent_tab, keys: "C-M-[" }
+  { command: next_recent_tab_of_kind, keys: "C-M-S-]" }
+  { command: prev_recent_tab_of_kind, keys: "C-M-S-[" }
+  { command: new_terminal, keys: "C-S-n" }
+  { command: new_terminal, keys: "s-t", platform: macos }
+  # One terminal over the middle of the window, put away and brought
+  # back with the same key, its program running while out of sight.
+  { command: floating_terminal, keys: "C-j" }
+  { command: reopen_closed_tab, keys: "C-S-t" }
+  { command: new_window, keys: "C-M-S-n" }
+  { command: new_window, keys: "s-n", platform: macos }
+  { command: close_tab, keys: ["C-S-w", "C-S-q"] }
+  { command: close_tab, keys: "s-w", platform: macos }
+  # Close every other tab in the focused pane. Closing those to one side
+  # has no key: Tab: Close to the Left, and to the Right, in the palette.
+  { command: close_other_tabs, keys: "M-S-q" }
+
+  # The agents, the ones waiting for you first, to show or act on one.
+  { command: agent_list, keys: "C-M-a" }
+  # Every agent and terminal session as a gallery of tiles over the window.
+  { command: sessions_gallery, keys: "C-S-a" }
+
+  # Walk the file:line references the last command printed (compiler
+  # errors, test failures), opening each in the text editor.
+  { command: next_reference, keys: "F8" }
+  { command: prev_reference, keys: "S-F8" }
+  # Run one of the project's builds in its Compile tab (VS Code's Run
+  # Build Task): the LaTeX document a .tex file belongs to, the project's
+  # .winter/tasks.tdl, or what its files suggest.
+  { command: compile_task, keys: "C-S-b" }
+  { command: compile_task, keys: "s-S-b", platform: macos }
+  # From the line of LaTeX under the cursor to where it was set in the
+  # PDF built from it (SyncTeX forward), F6: in this
+  # pane, or in the other with S-F6 or F7. From a .bib file, a \cite of
+  # the entry under the cursor. Back from the PDF is its own `S`, a
+  # double-click, or the menu's SyncTeX Backward. In a Markdown file the
+  # same keys show it rendered in the pane beside instead. Each binds only
+  # in the files it works on, so elsewhere the keys stay free.
+  { command: synctex_forward, keys: "F6", when: "lang == latex|bibtex" }
+  { command: synctex_forward_other_pane, keys: ["S-F6", "F7"], when: "lang == latex|bibtex" }
+  { command: markdown_preview, keys: ["F6", "S-F6", "F7"], when: "lang == markdown" }
+  # A citation from the project's .bib files, searched by its key, title,
+  # authors, or year, inserted at the cursor.
+  { command: latex_find_citation, keys: "M-S-c", when: "lang == latex" }
+
+  # Focus pane N.
+  { command: focus_pane_1, keys: "M-1" }
+  { command: focus_pane_2, keys: "M-2" }
+  { command: focus_pane_3, keys: "M-3" }
+  { command: focus_pane_4, keys: "M-4" }
+  { command: focus_pane_5, keys: "M-5" }
+  { command: focus_pane_6, keys: "M-6" }
+  { command: focus_pane_7, keys: "M-7" }
+  { command: focus_pane_8, keys: "M-8" }
+  { command: focus_pane_9, keys: "M-9" }
+
+  # Close pane N.
+  { command: close_pane_1, keys: "C-M-1" }
+  { command: close_pane_2, keys: "C-M-2" }
+  { command: close_pane_3, keys: "C-M-3" }
+  { command: close_pane_4, keys: "C-M-4" }
+  { command: close_pane_5, keys: "C-M-5" }
+  { command: close_pane_6, keys: "C-M-6" }
+  { command: close_pane_7, keys: "C-M-7" }
+  { command: close_pane_8, keys: "C-M-8" }
+  { command: close_pane_9, keys: "C-M-9" }
+
+  # Go to tab N.
+  { command: goto_tab_1, keys: "C-1" }
+  { command: goto_tab_1, keys: "s-1", platform: macos }
+  { command: goto_tab_2, keys: "C-2" }
+  { command: goto_tab_2, keys: "s-2", platform: macos }
+  { command: goto_tab_3, keys: "C-3" }
+  { command: goto_tab_3, keys: "s-3", platform: macos }
+  { command: goto_tab_4, keys: "C-4" }
+  { command: goto_tab_4, keys: "s-4", platform: macos }
+  { command: goto_tab_5, keys: "C-5" }
+  { command: goto_tab_5, keys: "s-5", platform: macos }
+  { command: goto_tab_6, keys: "C-6" }
+  { command: goto_tab_6, keys: "s-6", platform: macos }
+  { command: goto_tab_7, keys: "C-7" }
+  { command: goto_tab_7, keys: "s-7", platform: macos }
+  { command: goto_tab_8, keys: "C-8" }
+  { command: goto_tab_8, keys: "s-8", platform: macos }
+  { command: goto_tab_9, keys: "C-9" }
+  { command: goto_tab_9, keys: "s-9", platform: macos }
+
+  # Clipboard, and the focused tab's directory copied as text.
+  { command: copy_selection, keys: "C-S-c" }
+  { command: copy_selection, keys: "s-c", platform: macos }
+  { command: clipboard_paste, keys: "C-S-v" }
+  { command: clipboard_paste, keys: "s-v", platform: macos }
+  { command: copy_working_dir, keys: "M-'" }
+
+  # Settings and font size.
+  { command: open_settings, keys: ["C-,", "C-M-,"] }
+  { command: open_settings, keys: "s-,", platform: macos }
+  { command: keyboard_shortcuts, keys: "C-M-." }
+  { command: font_increase, keys: ["C-=", "C-+"] }
+  { command: font_increase, keys: ["s-=", "s-+"], platform: macos }
+  { command: font_decrease, keys: "C--" }
+  { command: font_decrease, keys: "s--", platform: macos }
+  { command: font_reset, keys: "C-0" }
+  { command: font_reset, keys: "s-0", platform: macos }
+  { command: reload, keys: "C-M-S-r" }
+  # Full screen: F11 as desktop apps have it on Linux and Windows. macOS
+  # has its own C-s-f, and keeps F11 to show the desktop.
+  { command: toggle_fullscreen, keys: "F11", platform: linux }
+  { command: toggle_fullscreen, keys: "F11", platform: windows }
+
+  # Help: the keys of the focused tab, what a key runs, and the scopes and
+  # theme rule of the token under the cursor.
+  { command: tab_keys, keys: "F1 h" }
+  { command: describe_key, keys: "F1 k" }
+  { command: inspect_tokens, keys: "F1 M-f" }
+
+  # Palettes.
+  { command: toggle_command_palette, keys: "M-x" }
+  { command: workspace_recent, keys: "C-S-r" }
+  # Reopen the last picker as it was left.
+  { command: picker_resume, keys: "C-M-r" }
+  { command: notifications, keys: "C-M-m" }
+  { command: scratch, keys: "C-M-'" }
+  # Search the focused tab's text as you type, going to each match in place.
+  { command: skim_text, keys: "C-M-s" }
+  # Back to the most recently used terminal tab of the focused pane.
+  { command: reveal_terminal, keys: "C-S-m" }
+  # The symbols of the focused file, as VS Code's Go to Symbol.
+  { command: outline, keys: "C-S-o" }
+  { command: outline, keys: "s-S-o", platform: macos }
+  # The symbols the focused tab's project defines, read by their grammars.
+  { command: project_symbols, keys: "C-M-o" }
+  # The panels around the main area: each shows and focuses its panel, or
+  # hides it when it has the keyboard. An empty bottom panel opens with a
+  # shell, an empty sidebar with the launcher. macOS keeps the Ctrl keys
+  # for the sidebars, `s-h` being the system's Hide.
+  { command: toggle_bottom_panel, keys: "C-S-j" }
+  { command: toggle_bottom_panel, keys: "s-j", platform: macos }
+  { command: toggle_left_sidebar, keys: "C-S-h" }
+  { command: toggle_right_sidebar, keys: "C-S-l" }
+  # Quick Open: every tab open now, the buried buffers, then the files and
+  # directories opened lately, as one list to go back to any of them from.
+  # The pane switcher (`go_to_pane`) is in the command palette as "Pane: Go to".
+  { command: quick_open, keys: "C-S-z" }
+  { command: quick_open, keys: "s-S-z", platform: macos }
+  # Every file in the focused tab's project (its git repository, else its
+  # directory), to fuzzy-find one and open it. Held by the window, so it
+  # never reaches the shell, where C-M-z would arrive as ESC C-z and
+  # suspend the job just as C-z does.
+  { command: project_files, keys: "C-M-z" }
+  { command: project_files, keys: "s-M-z", platform: macos }
+  # Every file under the focused tab's working directory, to fuzzy-find
+  # one and open it: the same picker, kept to where the tab is.
+  { command: find_file, keys: "M-S-z" }
+  # Search the project as you type, as VS Code's Search: the lines found
+  # stream in; a `*` stands for anything, and ` @ <file>` after the
+  # pattern filters by path.
+  { command: project_search, keys: "C-M-g" }
+  { command: project_search, keys: "s-S-f", platform: macos }
+
+  # Editors: a pane holding an editor tab instead of a terminal. The file
+  # browser and Git sit where VS Code keeps its Explorer and Source Control.
+  { command: dir, keys: "C-S-d" }
+  { command: browse_files, keys: "C-S-f" }
+  { command: browse_files, keys: "s-S-e", platform: macos }
+  { command: git_status, keys: "C-S-g" }
+  { command: process_monitor, keys: "C-S-," }
+  { command: system_monitor, keys: "C-S-." }
+  # Kill the focused tab's buffer: closing a tab (C-S-q) only buries it,
+  # and Alt makes it for good. Asks first about unsaved text or a build
+  # still running; on a terminal, closes it.
+  { command: kill_buffer, keys: "C-M-S-q" }
+  # Every buffer, to pick one to show.
+  { command: switch_to_buffer, keys: "C-M-S-b" }
+  # Open the path under the cursor, or open it with another program.
+  { command: open_path_at_cursor, keys: "M-." }
+  # In the text editor, the definition of the name under the cursor: its
+  # language server's answer, else what the project's files define.
+  { command: lsp_definition, keys: "M-.", when: "editor && normal" }
+  { command: open_with, keys: "C-M-S-e" }
+
+  # Keyboard macros, on Emacs's function keys: F3 starts recording, F4
+  # stops it, or replays the last macro when none is being recorded. A
+  # full-screen program (mc, htop) gets both keys instead.
+  { command: macro_start_recording, keys: "F3" }
+  { command: macro_stop_or_replay, keys: "F4" }
+
+  # Jump between prompt blocks, as Terminal.app and iTerm2 step through
+  # their marks on macOS.
+  { command: prev_block, keys: "C-S-<up>" }
+  { command: prev_block, keys: "s-<up>", platform: macos }
+  { command: next_block, keys: "C-S-<down>" }
+  { command: next_block, keys: "s-<down>", platform: macos }
+
+  # Line edits in the prompt and the pickers: delete the word before the
+  # cursor, and undo or redo an edit. Also delete_word_forward,
+  # delete_to_line_start, and delete_to_line_end.
+  { command: delete_word_backward, keys: "C-DEL" }
+  { command: prompt_undo, keys: "C-/" }
+  { command: prompt_redo, keys: "C-\\" }
+
+  # The text editor: save the file, Ctrl+S's place in a desktop editor
+  # taken by Ctrl+Shift+S as the terminal's chords are, and Cmd+S on
+  # macOS; and turn soft wrap on or off, VS Code's Alt+Z.
+  { command: save, keys: "C-S-s", context: editor }
+  { command: save, keys: "C-S-s", context: "editor.insert" }
+  { command: save, keys: "C-S-s", context: "editor.visual" }
+  { command: save, keys: "s-s", context: editor, platform: macos }
+  { command: save, keys: "s-s", context: "editor.insert", platform: macos }
+  { command: save, keys: "s-s", context: "editor.visual", platform: macos }
+  # Read the file again, dropping unsaved edits after asking: VS Code's
+  # Revert File, on the key every tool reads its state again with.
+  { command: file_revert, keys: "M-S-r", context: editor }
+  { command: toggle-wrap, keys: "M-z", context: editor }
+  { command: toggle-wrap, keys: "M-z", context: "editor.insert" }
+  { command: toggle-wrap, keys: "M-z", context: "editor.visual" }
+  # Delete the word before the cursor while typing: Ctrl+Backspace, as in
+  # the prompts and every desktop editor, beside Emacs' Alt+Backspace.
+  # Binding a Cherry command replaces its own keys, so both are named.
+  { command: backward-kill-word, keys: "M-DEL", context: "editor.insert" }
+  { command: backward-kill-word, keys: "C-DEL", context: "editor.insert" }
+
+  # The text editor's language server keys, as VS Code has them: what a
+  # name is, renaming it, its references, peeking at its definition or
+  # references, its type, implementation, and declaration, the call's
+  # signature, the fixes there, formatting, and back and forward over
+  # the jumps made. M-. goes to the definition (above).
+  { command: lsp_hover, keys: ["M-,", "M-0", "K"], context: editor }
+  { command: lsp_rename, keys: ["C-c C-r", "F2"], context: editor }
+  { command: lsp_references, keys: "C-c C-/", context: editor }
+  { command: lsp_peek_definition, keys: "M-F12", context: editor }
+  { command: lsp_peek_references, keys: "S-M-F12", context: editor }
+  { command: lsp_type_definition, keys: "C-c C-[", context: editor }
+  { command: lsp_implementation, keys: "C-c C-]", context: editor }
+  { command: lsp_declaration, keys: "C-c C-\\", context: editor }
+  { command: lsp_signature, keys: "C-S-SPC", context: editor }
+  { command: lsp_quick_fix, keys: ["M-\\", "C-."], context: editor }
+  { command: lsp_format, keys: "C-S-M-i", context: editor }
+  { command: navigate_back, keys: "M-<left>", context: editor }
+  { command: navigate_forward, keys: "M-<right>", context: editor }
+
+  # The text editor: the project's problems, offsets, and BibTeX.
+  { command: problem_first, keys: "M-e", context: editor }
+  { command: problem_next, keys: "M-g M-n", context: editor }
+  { command: problem_prev, keys: "M-g M-p", context: editor }
+  { command: problem_first_error, keys: "M-g M-e", context: editor }
+  { command: problem_next_error, keys: "M-g S-M-n", context: editor }
+  { command: problem_prev_error, keys: "M-g S-M-p", context: editor }
+  { command: problem_list, keys: "C-M-p", context: editor }
+  { command: navigate_to_offset, keys: "M-g M-c", context: editor }
+  { command: display_offset, keys: "M-g c", context: editor }
+  { command: bibtex_sort_year_ascending, keys: "C-M-S-s", context: editor }
+
+  # The completion menu: TAB and RET take the highlighted entry, or the
+  # first. A record of yours with the same condition wins over this one, so
+  # RET breaks the line while the menu is open with
+  #   { command: insert_newline, keys: "RET", context: editor, when: "completion" }
+  { command: accept_completion, keys: ["TAB", "RET"], context: editor, when: "completion" }
+
+  # Git: the repository's remote in a browser.
+  { command: open_remote, keys: "M-g r", context: git }
+
+  # Dir: edit the listed names as text, as Emacs's wdired.
+  { command: toggle_edit, keys: "C-S-e", context: dir }
+]
+
+# Git's own commands. Its single-key commands (s, c, b, ...) are built in;
+# a record with context: git binds the rest, such as open_remote (the
+# repository's remote in a browser).
+#
+# The text editor's commands. Its language server chords (M-. to the
+# definition, M-, for what a name is, C-c C-/ for references, C-c C-r to
+# rename, M-\ for a fix) work while a server serves the file (LSP: Start
+# runs one). The problems every back-end found, a server's and the
+# spelling's, are stepped through in the file with S-M-n and S-M-p and
+# through the writing issues with M-s e, M-s ], and M-s [, all built in.
+# Every editing key is Cherry's, the editor the text editor runs on, and a
+# record with context: editor gives one of Cherry's commands, named as Cherry
+# names it, its keys in Normal mode in place of its own:
+#   { command: delete-char, keys: "F5", context: editor }
+# context: "editor.insert", "editor.visual", "editor.visual_line",
+# "editor.visual_block", "editor.operator", and "editor.prompt" bind in
+# Insert mode, the Visual modes, after an operator, and in a prompt.
+#
+# The directory listing's commands: a record with context: dir binds them, such
+# as toggle_edit (editing listed names as text, as Emacs's wdired).

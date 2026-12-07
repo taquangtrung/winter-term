@@ -1,4 +1,4 @@
-//! Reading `settings.kdl` and `keybindings.kdl` into a [`Config`], and what to
+//! Reading `settings.tdl` and `keybindings.kdl` into a [`Config`], and what to
 //! say about the names in them that are none Winter knows.
 
 use std::collections::HashSet;
@@ -11,7 +11,8 @@ use winter_model::paint::{GutterSide, MarkupMarkers, WrapIndent};
 
 use super::agents::{merge_agents, read_agents};
 use super::config_dir;
-use super::diagnostics::config_problems;
+use super::convert::{self, Shape};
+use super::document;
 use super::extensions;
 use super::schema::{
     KdlConfig, controls_side_from_value, cursor_config_from_kdl, parse_keys, parse_when_keys,
@@ -28,9 +29,16 @@ use super::{
 // Constants
 // ========================================================================
 
+/// The file a user's settings are in, in the config folder.
+pub(crate) const SETTINGS_FILE: &str = "settings.tdl";
+
+/// The file a user's settings were in before Winter's were Tydal, converted
+/// to [`SETTINGS_FILE`] once.
+const OLD_SETTINGS_FILE: &str = "settings.kdl";
+
 /// Winter's own settings: the defaults, which every settings file is read
 /// over. Also installed as the reference users copy from.
-const BUILTIN_SETTINGS_KDL: &str = include_str!("../../builtin/settings.kdl");
+const BUILTIN_SETTINGS: &str = include_str!("../../builtin/settings.tdl");
 
 /// The least background opacity a setting can ask for: below it the window
 /// would be all but invisible.
@@ -45,17 +53,20 @@ pub(super) const SECS_PER_MINUTE: u64 = 60;
 /// The built-in settings, read once over settings that set nothing: the
 /// extensions' blocks too, as the extensions installed declare them.
 static BUILTIN: LazyLock<Config> = LazyLock::new(|| {
-    let split = extensions::split(BUILTIN_SETTINGS_KDL);
-    let kdl = kdl::de::from_str(&split.own).expect("the built-in settings parse");
-    let (servers, _) = read_servers(&split.own);
-    let (agents, _) = read_agents(&split.own);
-    let mut config = read_settings(kdl, servers, agents, &Config::unset()).0;
+    let text = BUILTIN_SETTINGS;
+    let root = document::read(text).expect("the built-in settings parse");
+    let split = extensions::split(&root);
+    let file = document::deserialize(&split.own, text).expect("the built-in settings read");
+    let (servers, _) = read_servers(&root, text);
+    let (agents, _) = read_agents(&root, text);
+    let mut config = read_settings(file, servers, agents, &Config::unset()).0;
     // The built-in servers and agents are the base, not entries a settings
     // file wrote.
     config.lsp.written.clear();
     config.agents.written.clear();
     let (set, _) = extensions::read(
         &split.blocks,
+        text,
         crate::extensions::registry(),
         &HashSet::new(),
     );
@@ -71,7 +82,7 @@ impl Config {
     /// Load configuration from `~/.config/winter-term/`, also returning a
     /// one-line summary when a config file was rejected.
     ///
-    /// Settings come from `settings.kdl` and keybindings from
+    /// Settings come from `settings.tdl` and keybindings from
     /// `keybindings.kdl`; with neither, defaults.
     ///
     /// The diagnostic is returned rather than only logged because the GUI is
@@ -80,15 +91,24 @@ impl Config {
     /// not applying.
     pub fn load_checked() -> (Self, Option<String>) {
         let dir = config_dir();
-        let settings_path = dir.join("settings.kdl");
+        let settings_path = dir.join(SETTINGS_FILE);
         let keys_path = dir.join("keybindings.kdl");
+        let converted = convert::migrate(
+            &dir.join(OLD_SETTINGS_FILE),
+            &settings_path,
+            Shape::Settings,
+        );
 
         let settings = std::fs::read_to_string(&settings_path).unwrap_or_default();
         let keys = std::fs::read_to_string(&keys_path).unwrap_or_default();
-        Self::parse_with_keys_checked(&settings, &keys)
+        let (mut config, error) = Self::parse_with_keys_checked(&settings, &keys);
+        if converted.is_some() {
+            config.settings_warning = converted;
+        }
+        (config, error)
     }
 
-    /// Parse settings (`settings.kdl`) and keybindings (`keybindings.kdl`) from separate
+    /// Parse settings (`settings.tdl`) and keybindings (`keybindings.kdl`) from separate
     /// sources.
     pub fn parse_with_keys(settings: &str, keys: &str) -> Self {
         Self::parse_with_keys_checked(settings, keys).0
@@ -130,41 +150,38 @@ impl Config {
     /// sees their settings silently not applying. The caller surfaces this in
     /// the status bar instead.
     pub fn parse_checked(text: &str) -> (Self, Option<String>) {
-        let split = extensions::split(text);
-        let kdl: KdlConfig = match kdl::de::from_str(&split.own) {
-            Ok(c) => c,
-            Err(e) => {
-                let problems = config_problems(&e, text);
+        let read = document::read(text).and_then(|root| {
+            let split = extensions::split(&root);
+            let file: KdlConfig = document::deserialize(&split.own, text)?;
+            Ok((root, file))
+        });
+        let (root, file) = match read {
+            Ok(read) => read,
+            Err(problem) => {
                 eprintln!(
-                    "winter: ignoring settings.kdl ({} problem(s)); using built-in defaults until fixed:",
-                    problems.len()
+                    "winter: ignoring settings.tdl; using built-in defaults until fixed:\n  line {}: {}",
+                    problem.line, problem.message
                 );
-                for problem in &problems {
-                    eprintln!("  line {}: {}", problem.line, problem.message);
-                }
-                let summary = match problems.first() {
-                    Some(first) => format!(
-                        "settings.kdl ignored ({} problem(s)); line {}: {}",
-                        problems.len(),
-                        first.line,
-                        first.message
-                    ),
-                    None => "settings.kdl ignored; using built-in defaults".to_string(),
-                };
+                let summary = format!(
+                    "settings.tdl ignored; line {}: {}",
+                    problem.line, problem.message
+                );
                 return (Self::default(), Some(summary));
             }
         };
+        let split = extensions::split(&root);
 
         let base = builtin_settings();
-        let (servers, server_slips) = read_servers(&split.own);
-        let (agents, agent_slips) = read_agents(&split.own);
-        let (mut config, unknown_segments) = read_settings(kdl, servers, agents, &base);
-        let (switches, switch_slips) = extensions::switches_in(&split.own);
+        let (servers, server_slips) = read_servers(&root, text);
+        let (agents, agent_slips) = read_agents(&root, text);
+        let (mut config, unknown_segments) = read_settings(file, servers, agents, &base);
+        let (switches, switch_slips) = extensions::switches_in(&root);
         if let Some(switches) = switches {
             config.extensions = switches;
         }
         let (set, extension_slip) = extensions::read(
             &split.blocks,
+            text,
             crate::extensions::registry(),
             crate::extensions::disabled(),
         );
@@ -186,7 +203,7 @@ impl Config {
 // Functions
 // ========================================================================
 
-/// The settings `builtin/settings.kdl` gives: every other settings file's
+/// The settings `builtin/settings.tdl` gives: every other settings file's
 /// base, and what [`Config::default`] is.
 pub(super) fn builtin_settings() -> Config {
     BUILTIN.clone()
@@ -285,7 +302,7 @@ fn read_settings(
     let config = Config {
         colors: kdl
             .colors
-            .map_or_else(|| base.colors.clone(), ColorOverrides::from_kdl),
+            .map_or_else(|| base.colors.clone(), ColorOverrides::from_file),
         cursor: kdl.cursor.map_or(base.cursor, |cursor| {
             cursor_config_from_kdl(cursor, &base.cursor)
         }),
@@ -487,7 +504,7 @@ pub(super) fn unknown_syntax_warning(names: &[String]) -> Option<String> {
         n => format!(" and {} more", n - 1),
     };
     Some(format!(
-        "settings.kdl: no syntax scope named {first}{more}; \
+        "settings.tdl: no syntax scope named {first}{more}; \
          Text Editor: Show Scopes at Cursor names them"
     ))
 }
@@ -498,8 +515,8 @@ pub(super) fn unknown_syntax_warning(names: &[String]) -> Option<String> {
 /// and how many more.
 fn server_slip_warning(slips: &[String]) -> Option<String> {
     slips.first().map(|first| match slips.len() {
-        1 => format!("settings.kdl: {first}"),
-        n => format!("settings.kdl: {first} (and {} more)", n - 1),
+        1 => format!("settings.tdl: {first}"),
+        n => format!("settings.tdl: {first} (and {} more)", n - 1),
     })
 }
 
@@ -512,7 +529,7 @@ pub(super) fn unknown_backend_warning(completion: &CompletionConfig) -> Option<S
             .map(|name| (language, name))
     })?;
     Some(format!(
-        "settings.kdl: completion back-end {name} (for {language}) is none of {}",
+        "settings.tdl: completion back-end {name} (for {language}) is none of {}",
         known.join(", ")
     ))
 }
@@ -574,7 +591,7 @@ fn unknown_extension_warning(switches: &[(String, bool)]) -> Option<String> {
         .iter()
         .find(|(id, _)| !crate::extensions::is_found(id))?;
     Some(format!(
-        "settings.kdl: extensions: no extension named {unknown}"
+        "settings.tdl: extensions: no extension named {unknown}"
     ))
 }
 
@@ -587,7 +604,7 @@ pub(super) fn unknown_segment_warning(names: &[String]) -> Option<String> {
         .map(StatusSegmentKind::name)
         .collect();
     Some(format!(
-        "settings.kdl: no status-bar segment named {first}; the segments are {}",
+        "settings.tdl: no status-bar segment named {first}; the segments are {}",
         known.join(", ")
     ))
 }

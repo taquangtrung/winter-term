@@ -1,0 +1,505 @@
+//! Converting the KDL files Winter used to read (`settings.tdl`,
+//! `keybindings.kdl`) to Tydal, once, keeping every comment.
+//!
+//! A node becomes an entry: one argument its value, several a list, none
+//! `true`; a node with children a block, its one string argument a
+//! dotted head's last key (`server.pyright { … }`). Leaf nodes repeated under one
+//! parent (`install`) become one list. A keybindings file's `commands`
+//! block becomes a `bindings` list of records, one per line.
+
+use std::path::Path;
+
+use kdl::{KdlDocument, KdlEntry, KdlNode, KdlValue};
+use tydal_syntax::quote_string;
+use tydal_value::is_bare_key;
+
+// ========================================================================
+// Constants
+// ========================================================================
+
+/// What a level of nesting indents by.
+const INDENT: &str = "  ";
+
+/// The block of a `keybindings.kdl` holding its bindings.
+const COMMANDS_BLOCK: &str = "commands";
+
+/// What a binding's `in` property is called in a record.
+const CONTEXT_FIELD: &str = "context";
+
+/// The nodes a `settings.tdl` names an entry of with a string, whose block
+/// may be left out: `server "pyright"` alone is `server.pyright {}`.
+const LABELLED: &[&str] = &["agent", "server"];
+
+// ========================================================================
+// Data Structures
+// ========================================================================
+
+/// What a file holds, which decides the shape it converts to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Shape {
+    /// A `keybindings.kdl`: its `commands` block becomes a list of records.
+    Keybindings,
+    /// A `settings.tdl` or any file of plain nodes.
+    Settings,
+}
+
+/// Tydal text being written, a line at a time.
+struct Writer {
+    out: String,
+    /// What the file holds, for the examples its comments give.
+    shape: Shape,
+}
+
+// ========================================================================
+// Writer
+// ========================================================================
+
+impl Writer {
+    /// Writes `line` at `depth` levels of indentation.
+    fn line(&mut self, depth: usize, line: &str) {
+        self.out.push_str(&INDENT.repeat(depth));
+        self.out.push_str(line);
+        self.out.push('\n');
+    }
+
+    /// Writes the comments and blank lines of `trivia`, the text before a
+    /// node, at `depth`; a run of blank lines becomes one.
+    fn leading(&mut self, depth: usize, trivia: &str) {
+        let mut lines: Vec<&str> = trivia.split('\n').collect();
+        lines.pop();
+        for line in lines {
+            match comment_of(line, self.shape) {
+                Some(comment) => self.line(depth, &format!("#{comment}")),
+                None if line.trim().is_empty() => {
+                    let opened = self.out.ends_with("{\n") || self.out.ends_with("[\n");
+                    if !self.out.is_empty() && !self.out.ends_with("\n\n") && !opened {
+                        self.out.push('\n');
+                    }
+                }
+                None => {}
+            }
+        }
+    }
+
+    /// Writes the nodes of a block at `depth`, a repeated leaf as one list.
+    fn nodes(&mut self, depth: usize, nodes: &[KdlNode]) -> Result<(), String> {
+        let mut done: Vec<&str> = Vec::new();
+        for node in nodes {
+            let name = node.name().value();
+            if done.contains(&name) {
+                continue;
+            }
+            let repeats: Vec<&KdlNode> = nodes
+                .iter()
+                .filter(|other| other.name().value() == name && other.children().is_none())
+                .collect();
+            match repeats.len() > 1 && node.children().is_none() {
+                true => {
+                    done.push(name);
+                    self.leading(depth, leading_of(node));
+                    self.line(depth, &format!("{}: [", key(name)));
+                    for (at, item) in repeats.iter().enumerate() {
+                        if at > 0 {
+                            self.leading(depth + 1, leading_of(item));
+                        }
+                        let value = leaf_value(item)?;
+                        self.line(depth + 1, &format!("{value}{}", trailing_of(item)));
+                    }
+                    self.line(depth, "]");
+                }
+                false => self.node(depth, node)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes `node` at `depth`: a block, or an entry.
+    fn node(&mut self, depth: usize, node: &KdlNode) -> Result<(), String> {
+        self.leading(depth, leading_of(node));
+        let name = node.name().value();
+        if let (true, None, [label]) = (
+            LABELLED.contains(&name),
+            node.children(),
+            arguments(node).as_slice(),
+        ) && let KdlValue::String(label) = label.value()
+        {
+            let head = format!("{}.{}", key(name), key(label));
+            self.line(depth, &format!("{head} {{}}{}", trailing_of(node)));
+            return Ok(());
+        }
+        let Some(children) = node.children() else {
+            let value = leaf_value(node)?;
+            self.line(
+                depth,
+                &format!("{}: {value}{}", key(name), trailing_of(node)),
+            );
+            return Ok(());
+        };
+        let mut head = key(name);
+        match arguments(node).as_slice() {
+            [] => {}
+            [label] => match label.value() {
+                KdlValue::String(label) => head = format!("{head}.{}", key(label)),
+                _ => return Err(format!("{name}: a block's label is text in quotes")),
+            },
+            _ => return Err(format!("{name}: a block takes one label at most")),
+        }
+        if node.entries().iter().any(|entry| entry.name().is_some()) {
+            return Err(format!("{name}: a block takes no properties"));
+        }
+        self.line(depth, &format!("{head} {{{}", trailing_of(node)));
+        self.nodes(depth + 1, children.nodes())?;
+        self.leading(depth + 1, closing_of(children));
+        self.line(depth, "}");
+        Ok(())
+    }
+
+    /// Writes a `keybindings.kdl`'s `commands` block as the `bindings`
+    /// list, a record a line.
+    fn bindings(&mut self, commands: &KdlNode) -> Result<(), String> {
+        self.leading(0, leading_of(commands));
+        self.line(0, "bindings: [");
+        let nodes = commands
+            .children()
+            .map(KdlDocument::nodes)
+            .unwrap_or_default();
+        for node in nodes {
+            self.leading(1, leading_of(node));
+            self.line(
+                1,
+                &format!("{}{}", binding_record(node)?, trailing_of(node)),
+            );
+        }
+        if let Some(children) = commands.children() {
+            self.leading(1, closing_of(children));
+        }
+        self.line(0, "]");
+        Ok(())
+    }
+}
+
+// ========================================================================
+// Functions
+// ========================================================================
+
+/// Converts the KDL file at `old` to Tydal at `new`, once: only when `new`
+/// is not there and `old` is. `old` is left as it was, a backup. Says what
+/// was done, or why it could not be, for a notice.
+pub(crate) fn migrate(old: &Path, new: &Path, shape: Shape) -> Option<String> {
+    if new.exists() {
+        return None;
+    }
+    let text = std::fs::read_to_string(old).ok()?;
+    let (from, to) = (file_name(old), file_name(new));
+    let converted = match kdl_to_tydal(&text, shape) {
+        Ok(converted) => converted,
+        Err(problem) => return Some(format!("{from} could not be converted to {to}: {problem}")),
+    };
+    match std::fs::write(new, converted) {
+        Ok(()) => Some(format!(
+            "{from} was converted to {to}; the old file is kept, unread"
+        )),
+        Err(error) => Some(format!("{to} could not be written: {error}")),
+    }
+}
+
+/// The last part of `path`, for a notice.
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+}
+
+/// `text`, a KDL file holding `shape`, as Tydal.
+pub(crate) fn kdl_to_tydal(text: &str, shape: Shape) -> Result<String, String> {
+    let document: KdlDocument = text
+        .parse()
+        .map_err(|error: kdl::KdlError| error.to_string())?;
+    let mut writer = Writer {
+        out: String::new(),
+        shape,
+    };
+    for node in document.nodes() {
+        match (shape, node.name().value()) {
+            (Shape::Keybindings, COMMANDS_BLOCK) => writer.bindings(node)?,
+            _ => writer.nodes(0, std::slice::from_ref(node))?,
+        }
+    }
+    writer.leading(0, closing_of(&document));
+    let out = writer.out.trim_end().to_string();
+    Ok(format!("{out}\n"))
+}
+
+/// The record a binding line becomes: its command, its keys (one, or a
+/// list), and its properties, `in` as `context`.
+fn binding_record(node: &KdlNode) -> Result<String, String> {
+    let command = node.name().value();
+    let keys: Vec<String> = arguments(node)
+        .iter()
+        .map(|entry| value(entry.value()))
+        .collect();
+    let keys = match keys.as_slice() {
+        [one] => one.clone(),
+        _ => format!("[{}]", keys.join(", ")),
+    };
+    let mut fields = vec![
+        format!("command: {}", symbol(command)),
+        format!("keys: {keys}"),
+    ];
+    for entry in node.entries() {
+        let Some(name) = entry.name() else {
+            continue;
+        };
+        let field = match name.value() {
+            "in" => CONTEXT_FIELD,
+            other => other,
+        };
+        let text = match entry.value() {
+            KdlValue::String(text) if field != "when" => symbol(text),
+            other => value(other),
+        };
+        fields.push(format!("{}: {text}", key(field)));
+    }
+    if node.children().is_some() {
+        return Err(format!("{command}: a binding takes no block"));
+    }
+    Ok(format!("{{ {} }}", fields.join(", ")))
+}
+
+/// The value a node with no children holds: its one argument, a list of
+/// several, `true` for none, an inline object for properties.
+fn leaf_value(node: &KdlNode) -> Result<String, String> {
+    let name = node.name().value();
+    let props: Vec<String> = node
+        .entries()
+        .iter()
+        .filter_map(|entry| {
+            let field = entry.name()?;
+            Some(format!("{}: {}", key(field.value()), value(entry.value())))
+        })
+        .collect();
+    let values: Vec<String> = arguments(node)
+        .iter()
+        .map(|entry| value(entry.value()))
+        .collect();
+    match (values.as_slice(), props.is_empty()) {
+        ([], true) => Ok("true".to_string()),
+        ([], false) => Ok(format!("{{ {} }}", props.join(", "))),
+        ([one], true) => Ok(one.clone()),
+        (_, true) => Ok(format!("[{}]", values.join(", "))),
+        (_, false) => Err(format!("{name}: arguments and properties both")),
+    }
+}
+
+/// The unnamed entries of `node`.
+fn arguments(node: &KdlNode) -> Vec<&KdlEntry> {
+    node.entries()
+        .iter()
+        .filter(|entry| entry.name().is_none())
+        .collect()
+}
+
+/// `value` as Tydal writes it.
+fn value(value: &KdlValue) -> String {
+    match value {
+        KdlValue::String(text) => quote_string(text),
+        KdlValue::Integer(number) => number.to_string(),
+        KdlValue::Float(number) => number.to_string(),
+        KdlValue::Bool(on) => on.to_string(),
+        KdlValue::Null => "null".to_string(),
+    }
+}
+
+/// `name` as a key: bare when it can be, else quoted, so a name with a dot
+/// is never read as a path.
+fn key(name: &str) -> String {
+    match is_bare_key(name) {
+        true => name.to_string(),
+        false => quote_string(name),
+    }
+}
+
+/// `name` as a value: a bare symbol when it can be one, else quoted text.
+fn symbol(name: &str) -> String {
+    key(name)
+}
+
+/// The text before `node`: its comments and blank lines.
+fn leading_of(node: &KdlNode) -> &str {
+    node.format().map_or("", |format| format.leading.as_str())
+}
+
+/// The text after the last node of `document`, before its closing brace
+/// or its end.
+fn closing_of(document: &KdlDocument) -> &str {
+    document
+        .format()
+        .map_or("", |format| format.trailing.as_str())
+}
+
+/// The comment ending `node`'s line, as ` # …`, or nothing.
+fn trailing_of(node: &KdlNode) -> String {
+    let format = node.format();
+    let after_entries = node
+        .entries()
+        .last()
+        .and_then(KdlEntry::format)
+        .map(|format| format.trailing.as_str());
+    let texts = [
+        after_entries,
+        format.map(|format| format.before_children.as_str()),
+        format.map(|format| format.before_terminator.as_str()),
+        format.map(|format| format.terminator.as_str()),
+    ];
+    texts
+        .into_iter()
+        .flatten()
+        .find_map(|text| comment_of(text, Shape::Settings))
+        .map_or_else(String::new, |comment| format!(" #{comment}"))
+}
+
+/// The text of the `//` comment in `trivia`, after the slashes, as Tydal
+/// would say it: an example line of the file (`shell "/bin/zsh"`)
+/// converted as the file is, KDL's `#true`, `#false`, and `#null` and its
+/// `.kdl` files named as Tydal's.
+fn comment_of(trivia: &str, shape: Shape) -> Option<String> {
+    let at = trivia.find("//")?;
+    let text = trivia[at + 2..].trim_end();
+    let body = text.trim_start();
+    if let Some(example) = example(body, shape) {
+        return Some(format!("{}{example}", &text[..text.len() - body.len()]));
+    }
+    Some(
+        text.replace("#true", "true")
+            .replace("#false", "false")
+            .replace("#null", "null")
+            .replace(".kdl", ".tdl"),
+    )
+}
+
+/// `text` converted, when it is one line of the file as an example: a
+/// lowercase name and then only values (quoted text, numbers, `#true`) and
+/// properties, no bare words, so prose is never mistaken for one.
+fn example(text: &str, shape: Shape) -> Option<String> {
+    if !text.starts_with(|c: char| c.is_ascii_lowercase()) {
+        return None;
+    }
+    let document: KdlDocument = text.parse().ok()?;
+    let [node] = document.nodes() else {
+        return None;
+    };
+    if node.children().is_some() || node.entries().is_empty() {
+        return None;
+    }
+    let all_values = node.entries().iter().all(|entry| {
+        let written = entry
+            .format()
+            .map_or("", |format| format.value_repr.as_str());
+        written.starts_with(['"', '#', '-']) || written.starts_with(|c: char| c.is_ascii_digit())
+    });
+    if !all_values {
+        return None;
+    }
+    match shape {
+        Shape::Keybindings => binding_record(node).ok(),
+        Shape::Settings => {
+            let value = leaf_value(node).ok()?;
+            Some(format!("{}: {value}", key(node.name().value())))
+        }
+    }
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_settings_convert_with_their_comments_lists_and_labelled_blocks() {
+        let kdl = r##"// Winter's settings.
+
+// The font, in settings.tdl.
+// shell "/bin/zsh"
+//   auto-start "rust" "python"
+// only "this" matters
+font-size 13 // points
+todo-keywords "TODO" "FIXME"
+blink #false
+lsp {
+    // Python.
+    server "pyright" {
+        languages "python"
+        install "npm" "install" "-g" "pyright"
+        install "pipx" "install" "pyright"
+    }
+}
+colors {
+    keyword.control "#ff0000"
+}
+"##;
+        let tydal = kdl_to_tydal(kdl, Shape::Settings).expect("converts");
+        assert_eq!(
+            tydal,
+            r##"# Winter's settings.
+
+# The font, in settings.tdl.
+# shell: "/bin/zsh"
+#   auto-start: ["rust", "python"]
+# only "this" matters
+font-size: 13 # points
+todo-keywords: ["TODO", "FIXME"]
+blink: false
+lsp {
+  # Python.
+  server.pyright {
+    languages: "python"
+    install: [
+      ["npm", "install", "-g", "pyright"]
+      ["pipx", "install", "pyright"]
+    ]
+  }
+}
+colors {
+  "keyword.control": "#ff0000"
+}
+"##
+        );
+        assert!(tydal_syntax_reads(&tydal));
+    }
+
+    #[test]
+    fn test_keybindings_convert_to_a_list_of_records() {
+        let kdl = r#"commands {
+    // Save.
+    save "C-S-s" in="editor.insert"
+    save "s-s" in="editor" platform="macos"
+    forward_search "F6" "F7" in="editor" when="lang == latex|bibtex"
+}
+"#;
+        let tydal = kdl_to_tydal(kdl, Shape::Keybindings).expect("converts");
+        assert_eq!(
+            tydal,
+            r#"bindings: [
+  # Save.
+  { command: save, keys: "C-S-s", context: "editor.insert" }
+  { command: save, keys: "s-s", context: editor, platform: macos }
+  { command: forward_search, keys: ["F6", "F7"], context: editor, when: "lang == latex|bibtex" }
+]
+"#
+        );
+        assert!(tydal_syntax_reads(&tydal));
+    }
+
+    /// Whether `text` parses as Tydal.
+    fn tydal_syntax_reads(text: &str) -> bool {
+        let mut sources = tydal_value::SourceMap::new();
+        let id = sources.add(tydal_value::Source::new(
+            "converted",
+            tydal_value::Format::Tydal,
+            text,
+        ));
+        tydal_syntax::parse(id, text).is_ok()
+    }
+}

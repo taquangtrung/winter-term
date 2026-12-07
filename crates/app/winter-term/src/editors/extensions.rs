@@ -55,7 +55,7 @@ const NOTHING_INSTALLED: &str = "No extension is installed as a file";
 /// itself, by whether it is enabled.
 const BUILT_IN_SECTION: &str = "Built in";
 const BUILT_IN_ENABLED: &str = "Ships with Winter";
-const BUILT_IN_DISABLED: &str = "Ships with Winter; disabled in settings.kdl";
+const BUILT_IN_DISABLED: &str = "Ships with Winter; disabled in settings.tdl";
 
 /// What each extension's first row says of it, by its standing.
 const STANDING_APPROVED: &str = "Approved";

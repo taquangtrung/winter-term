@@ -91,7 +91,7 @@ pub struct ReportFiles {
     pub crash_log: Option<PathBuf>,
     /// The log file, when there is a state directory.
     pub log: Option<PathBuf>,
-    /// `settings.kdl`.
+    /// `settings.tdl`.
     pub settings: PathBuf,
 }
 
@@ -239,7 +239,7 @@ pub fn stamped_name(prefix: &str) -> String {
 
 /// A report for an issue: what this command and the system are, the
 /// window's `diagnosis` (or why none came), and the user's `files`. It
-/// holds `settings.kdl` whole, for the user to look over before sharing.
+/// holds `settings.tdl` whole, for the user to look over before sharing.
 pub fn report(diagnosis: Result<Diagnosis, String>, files: &ReportFiles) -> String {
     let mut out = format!(
         "Winter report, {}\n",
@@ -265,7 +265,7 @@ pub fn report(diagnosis: Result<Diagnosis, String>, files: &ReportFiles) -> Stri
             let _ = writeln!(out, "window: no running window answered: {why}");
         }
     }
-    section(&mut out, "settings.kdl", &read_or_say(&files.settings));
+    section(&mut out, "settings.tdl", &read_or_say(&files.settings));
     for (name, path) in [("winter.log", &files.log), ("crash.log", &files.crash_log)] {
         let body = match path {
             Some(path) => tail(&read_or_say(path), LOG_TAIL_LINES),
@@ -663,7 +663,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("winter-report-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("made");
-        let settings = dir.join("settings.kdl");
+        let settings = dir.join("settings.tdl");
         std::fs::write(&settings, "font-size 14\n").expect("written");
         let log = dir.join("winter.log");
         let lines: Vec<String> = (0..LOG_TAIL_LINES + 50)

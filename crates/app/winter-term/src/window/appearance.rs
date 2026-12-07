@@ -31,7 +31,7 @@ const CONFIG_SETTLE: std::time::Duration = std::time::Duration::from_millis(150)
 
 /// What this session has changed over the config without it being a setting:
 /// a zoom, a toggle from the palette. Kept apart from [`Config`], so saving
-/// the settings page never writes them to settings.kdl and a reload of the
+/// the settings page never writes them to settings.tdl and a reload of the
 /// file never takes them back. `None` follows the config.
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::window) struct SessionOverrides {
@@ -69,7 +69,7 @@ impl App {
         }
         let (config, config_error) = Config::load_checked();
         if let Some(message) = config_error {
-            // A settings.kdl that does not parse is reported, not applied: the
+            // A settings.tdl that does not parse is reported, not applied: the
             // settings in force stay, rather than every one of them falling
             // back to its default over one typo, and the settings page leaves
             // the file alone until it parses (see `apply_settings_edit`).
@@ -87,7 +87,7 @@ impl App {
         true
     }
 
-    /// Offer to reload when the extensions `settings.kdl` disables are not
+    /// Offer to reload when the extensions `settings.tdl` disables are not
     /// those left out of the registry, once for each change: the change
     /// waits for the reload, which only the user starts.
     pub(in crate::window) fn offer_reload_for_extensions(&mut self) {
@@ -164,7 +164,7 @@ impl App {
             self.blink.phase = true;
         }
         self.apply_option_as_alt();
-        // An edited `window-title-template` in settings.kdl takes effect
+        // An edited `window-title-template` in settings.tdl takes effect
         // without restart.
         self.update_window_title();
         self.rebuild_theme();
@@ -213,7 +213,7 @@ impl App {
 
     /// Zoom to `logical_size` points for this session; returns true when
     /// actually changed. The configured size is left as it is: a zoom is
-    /// not a setting, and is never written to settings.kdl.
+    /// not a setting, and is never written to settings.tdl.
     pub(in crate::window) fn change_font_size_to(&mut self, logical_size: f32) -> bool {
         if !self.apply_font_size(logical_size) {
             return false;
@@ -310,7 +310,7 @@ impl App {
     /// `themes/<name>.kdl`, and switch to it. Reports success or failure as a
     /// status notice. Like the `theme_dark`/`theme_light`/`theme_auto` quick
     /// commands, this only previews the switch in `config.theme`; it does not
-    /// persist the selection to `settings.kdl`.
+    /// persist the selection to `settings.tdl`.
     pub(in crate::window) fn create_named_theme(&mut self, name: &str) {
         let name = name.trim();
         if !crate::config::is_valid_theme_name(name) {
@@ -390,7 +390,7 @@ mod tests {
     #[test]
     fn test_a_zoom_is_the_sessions_and_never_the_settings_files() {
         // Regression: a zoom changed the config itself, so the next save from
-        // the settings page wrote it to settings.kdl for good.
+        // the settings page wrote it to settings.tdl for good.
         let mut app = App::new();
         let configured = app.config.font_size;
         assert!(app.change_font_size(2.0));
@@ -398,8 +398,8 @@ mod tests {
         assert_eq!(app.config.font_size, configured, "the setting is untouched");
         assert!(
             app.config
-                .to_kdl()
-                .contains(&format!("font-size {configured}\n")),
+                .to_tdl()
+                .contains(&format!("font-size: {configured}\n")),
             "and a save writes the setting, not the zoom"
         );
 
@@ -445,7 +445,7 @@ mod tests {
     #[test]
     fn test_a_config_change_is_read_once_the_directory_has_gone_quiet() {
         // An editor saving by truncate-then-write raises an event for the
-        // empty file first; reading at once applied an empty settings.kdl.
+        // empty file first; reading at once applied an empty settings.tdl.
         let mut app = App::new();
         let (tx, rx) = mpsc::channel();
         app.runtime.config_watch.rx = Some(rx);

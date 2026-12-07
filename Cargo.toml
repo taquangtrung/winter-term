@@ -79,6 +79,15 @@ cherry = { version = "0.0.2", default-features = false }
 # Syntax coloring: VS Code's TextMate grammars, tokenized as VS Code does,
 # with `grammars` bundling them.
 syntactic = { version = "0.0.1", features = ["grammars"] }
+# Tydal, the typed language Winter's settings, keybindings, themes, tasks,
+# and extension packages are written in: parsed, read into structs through
+# serde, and edited by path keeping the comments people write. `tydal-kdl`
+# reads the KDL files they replace, to convert them once.
+tydal-edit = "0.0.1"
+tydal-kdl = "0.0.1"
+tydal-serde = "0.0.1"
+tydal-syntax = "0.0.1"
+tydal-value = "0.0.1"
 winter-dir = { version = "0.1.0", path = "crates/tools/winter-dir" }
 winter-git = { version = "0.1.0", path = "crates/tools/winter-git" }
 winter-monitor = { version = "0.1.0", path = "crates/tools/winter-monitor" }

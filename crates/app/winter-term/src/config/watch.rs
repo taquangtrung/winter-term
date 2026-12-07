@@ -1,5 +1,5 @@
 //! Filesystem watcher for the config directory: notifies the app when
-//! `settings.kdl`, `keybindings.kdl`, or a `themes/*.kdl` file
+//! `settings.tdl`, `keybindings.kdl`, or a `themes/*.kdl` file
 //! changes, so edits hot-reload as soon as they're saved instead of on the
 //! next poll tick.
 
@@ -69,7 +69,7 @@ mod tests {
         // observing the directory before the write below.
         std::thread::sleep(Duration::from_millis(100));
 
-        std::fs::write(dir.join("settings.kdl"), "theme \"dark\"").unwrap();
+        std::fs::write(dir.join("settings.tdl"), "theme: dark").unwrap();
 
         assert!(
             rx.recv_timeout(Duration::from_secs(2)).is_ok(),
@@ -90,8 +90,8 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("settings.kdl");
-        std::fs::write(&file, "theme \"dark\"").unwrap();
+        let file = dir.join("settings.tdl");
+        std::fs::write(&file, "theme: dark").unwrap();
 
         let (_watcher, rx) = spawn_watcher_for(&dir).expect("watcher should start");
         std::thread::sleep(Duration::from_millis(100));

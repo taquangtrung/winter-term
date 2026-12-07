@@ -3,7 +3,7 @@
 //! so best, through `winter agent report`; a bell or a desktop-notification
 //! sequence from a terminal already known to run an agent says it waits.
 //! Without hooks, the terminal's title tells: an agent is known by the
-//! program in its terminal's foreground (one `settings.kdl` names) or by its
+//! program in its terminal's foreground (one `settings.tdl` names) or by its
 //! mux session (`agent-…`), and a title led by a spinner glyph says it is
 //! working, any other that it waits.
 //! A working agent's tab spins, and one that starts waiting out of sight
@@ -370,7 +370,7 @@ impl App {
     }
 
     /// The first of `programs`, a terminal's foreground program and what it
-    /// started under it, nearest first, that is an agent `settings.kdl`
+    /// started under it, nearest first, that is an agent `settings.tdl`
     /// offers: the agent a `make dev` runs under `make` and `cargo`.
     pub(in crate::window) fn agent_kind_in(&self, programs: &[String]) -> Option<&AgentKind> {
         programs
@@ -378,7 +378,7 @@ impl App {
             .find_map(|program| self.agent_kind_of_program(program))
     }
 
-    /// Which of the agents `settings.kdl` offers `program`, a terminal's
+    /// Which of the agents `settings.tdl` offers `program`, a terminal's
     /// foreground program by name, is: by its name, or its command's first
     /// word.
     pub(super) fn agent_kind_of_program(&self, program: &str) -> Option<&AgentKind> {

@@ -429,7 +429,7 @@ impl App {
     }
 
     /// Fill the Extensions view with every extension found, as
-    /// `settings.kdl` has it and as it runs now.
+    /// `settings.tdl` has it and as it runs now.
     pub(in crate::window) fn sync_extensions_view(&mut self) {
         let Some(tab) = self.sidebar_view(SidebarKind::Extensions) else {
             return;
@@ -448,7 +448,7 @@ impl App {
         self.view_mut(tab, |view: &mut ExtensionsView| view.set_entries(entries));
     }
 
-    /// Enable or disable the extension `id` in `settings.kdl`, for the next
+    /// Enable or disable the extension `id` in `settings.tdl`, for the next
     /// reload, which is offered: a line `id #false` while disabled, none
     /// while enabled.
     fn set_extension_enabled(&mut self, id: &str, enabled: bool) {

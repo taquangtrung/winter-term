@@ -7,7 +7,7 @@
 //! segments it fills, the completion back-ends it answers as, the inline
 //! suggestions it offers as you type (an [`InlineProvider`]), the language
 //! servers it runs, the [`View`]s it draws in tabs of their own, and the
-//! settings it reads from a block of `settings.kdl` named for it. Commands, event handlers, and a
+//! settings it reads from a block of `settings.tdl` named for it. Commands, event handlers, and a
 //! view's actions run with a [`Host`], the extension's only way to act on
 //! Winter: show a notice, open a file, a view, or a web page, read the file
 //! in front, publish problems, set what its segments say, run another
@@ -144,7 +144,7 @@ pub enum Event {
     /// clicked. Heard only by the extension whose segment it is.
     Clicked(String),
     /// The extension's settings, as they now stand: heard once as Winter
-    /// starts, and again each time `settings.kdl` changes them. Heard only
+    /// starts, and again each time `settings.tdl` changes them. Heard only
     /// by the extension they are of.
     Configured(Settings),
     /// The text of this file, the one in front, has changed, and the typing
@@ -329,12 +329,12 @@ pub enum FetchError {
 }
 
 /// A setting an extension reads, declared with [`Registry::setting`]: set
-/// in the block of `settings.kdl` named for the extension, as
+/// in the block of `settings.tdl` named for the extension, as
 /// `copilot { enable #true }`.
 #[doc(hidden)]
 #[non_exhaustive]
 pub struct Setting {
-    /// What it is when `settings.kdl` leaves it out, which also says what
+    /// What it is when `settings.tdl` leaves it out, which also says what
     /// kind of value it takes.
     pub default: SettingValue,
     /// One line saying what it does.
@@ -357,7 +357,7 @@ pub enum SettingValue {
 }
 
 /// An extension's settings as they stand: each one's value, the user's
-/// where `settings.kdl` sets it, its default where not.
+/// where `settings.tdl` sets it, its default where not.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Settings(BTreeMap<String, SettingValue>);
 
@@ -2113,7 +2113,7 @@ impl Registry {
         }
     }
 
-    /// Declare a setting named `name`, `default` where `settings.kdl` leaves
+    /// Declare a setting named `name`, `default` where `settings.tdl` leaves
     /// it out, said by `doc` to do what it does. The extension hears what
     /// its settings are through [`Event::Configured`].
     pub fn setting(&mut self, name: &str, default: SettingValue, doc: &str) {

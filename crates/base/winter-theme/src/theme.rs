@@ -5,7 +5,7 @@
 use std::sync::LazyLock;
 
 use crate::syntax::SyntaxColors;
-use crate::theme_file::{DARK_THEME_KDL, LIGHT_THEME_KDL, builtin_theme};
+use crate::theme_file::{DARK_THEME, LIGHT_THEME, builtin_theme};
 
 // ========================================================================
 // Constants
@@ -108,8 +108,8 @@ const PALETTE_GREY_BASE: u8 = 8;
 const PALETTE_GREY_STEP: u8 = 10;
 
 /// The built-in presets, each read from its file once.
-static DARK: LazyLock<Theme> = LazyLock::new(|| builtin_theme(DARK_THEME_KDL));
-static LIGHT: LazyLock<Theme> = LazyLock::new(|| builtin_theme(LIGHT_THEME_KDL));
+static DARK: LazyLock<Theme> = LazyLock::new(|| builtin_theme(DARK_THEME));
+static LIGHT: LazyLock<Theme> = LazyLock::new(|| builtin_theme(LIGHT_THEME));
 
 // ========================================================================
 // Data Structures

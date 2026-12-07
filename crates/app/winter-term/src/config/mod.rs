@@ -2,7 +2,7 @@
 //!
 //! Configuration lives in `~/.config/winter-term/` (or `$XDG_CONFIG_HOME/winter-term`;
 //! `%APPDATA%\winter-term` on Windows) split across two files:
-//! - `settings.kdl`: appearance and behavior (theme, fonts, colors, menu style,
+//! - `settings.tdl`: appearance and behavior (theme, fonts, colors, menu style,
 //!   status bar).
 //! - `keybindings.kdl`: keybindings, as top-level mode blocks.
 //!
@@ -17,7 +17,7 @@
 //! }
 //! ```
 //!
-//! `settings.kdl`:
+//! `settings.tdl`:
 //! ```kdl
 //! theme "auto"
 //! font "FiraCode Nerd Font"
@@ -88,7 +88,9 @@
 
 mod agents;
 mod bindings;
+pub(crate) mod convert;
 pub(crate) mod diagnostics;
+mod document;
 pub(crate) mod extensions;
 mod read;
 pub(crate) mod schema;
@@ -139,7 +141,7 @@ use winter_text::settings::EditorSettings;
 pub(crate) const COMPLETION_BACKENDS: &[&str] =
     &["latex", "lsp", "markdown", "paths", "snippets", "words"];
 
-/// The folder beside `settings.kdl` the user's snippets are kept in, a
+/// The folder beside `settings.tdl` the user's snippets are kept in, a
 /// folder a language.
 const SNIPPETS_DIR: &str = "snippets";
 
@@ -212,7 +214,7 @@ impl StatusSegmentKind {
             .collect()
     }
 
-    /// The segment `settings.kdl` calls `name`, if it is one.
+    /// The segment `settings.tdl` calls `name`, if it is one.
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "tool" => Some(Self::Editor),
@@ -221,7 +223,7 @@ impl StatusSegmentKind {
         }
     }
 
-    /// What `settings.kdl` calls the segment.
+    /// What `settings.tdl` calls the segment.
     pub fn name(self) -> &'static str {
         match self {
             Self::Editor => "tool",
@@ -272,7 +274,7 @@ pub enum TerminalHeader {
 }
 
 impl TerminalHeader {
-    /// The choice `settings.kdl` names, or `None` for a word it does not
+    /// The choice `settings.tdl` names, or `None` for a word it does not
     /// know.
     pub fn from_value(value: &str) -> Option<Self> {
         match value {
@@ -284,7 +286,7 @@ impl TerminalHeader {
         }
     }
 
-    /// The word `settings.kdl` names this choice by.
+    /// The word `settings.tdl` names this choice by.
     pub fn as_value(self) -> &'static str {
         match self {
             Self::AgentsOnly => "agents-only",
@@ -308,7 +310,7 @@ pub enum Placement {
 }
 
 impl Placement {
-    /// The placement `settings.kdl` names, or `None` for a word it does not
+    /// The placement `settings.tdl` names, or `None` for a word it does not
     /// know.
     pub fn from_value(value: &str) -> Option<Self> {
         match value {
@@ -318,7 +320,7 @@ impl Placement {
         }
     }
 
-    /// The word `settings.kdl` names this placement by.
+    /// The word `settings.tdl` names this placement by.
     pub fn as_value(self) -> &'static str {
         match self {
             Self::Here => "here",
@@ -363,26 +365,26 @@ impl Default for CompileConfig {
 }
 
 /// Which language servers start without being asked, and the servers
-/// Winter knows, with what `settings.kdl` says of them.
+/// Winter knows, with what `settings.tdl` says of them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LspConfig {
     /// The languages whose server starts as soon as a file of theirs is
     /// open; none by default, so a server runs only when asked for.
     pub auto_start: Vec<String>,
-    /// Every server, those `settings.kdl` names first, each with what it
+    /// Every server, those `settings.tdl` names first, each with what it
     /// says of it taken over the built-in one: a language's first
     /// installed is the one started.
     pub servers: Vec<Server>,
-    /// The `server` entries `settings.kdl` gives, as written: what saving
+    /// The `server` entries `settings.tdl` gives, as written: what saving
     /// writes back, so the built-in servers are never copied into it.
     pub written: Vec<ServerSetting>,
 }
 
 /// The agents `Agent: New` offers, and where their worktrees go, with
-/// what `settings.kdl`'s `agents` block says of them.
+/// what `settings.tdl`'s `agents` block says of them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AgentsConfig {
-    /// Every agent, those `settings.kdl` names first, each with what it
+    /// Every agent, those `settings.tdl` names first, each with what it
     /// says of it taken over the built-in one.
     pub agents: Vec<AgentKind>,
     /// Whether quitting the window ends the agents running in its tabs,
@@ -391,7 +393,7 @@ pub struct AgentsConfig {
     /// Where an agent's worktree goes, relative to the repository, `{repo}`
     /// its folder's name; the built-in place where unset.
     pub worktrees: Option<String>,
-    /// The `agent` entries `settings.kdl` gives, as written: what saving
+    /// The `agent` entries `settings.tdl` gives, as written: what saving
     /// writes back, so the built-in agents are never copied into it.
     pub written: Vec<AgentSetting>,
 }
@@ -407,7 +409,7 @@ pub struct AgentKind {
     pub resume: Option<String>,
 }
 
-/// An `agent` entry of `settings.kdl`: an agent by its name, and what it
+/// An `agent` entry of `settings.tdl`: an agent by its name, and what it
 /// changes of the built-in one by that name, or the whole of a new one.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AgentSetting {
@@ -419,7 +421,7 @@ pub struct AgentSetting {
     pub resume: Option<String>,
 }
 
-/// A `server` entry of `settings.kdl`: a server by its name, and what it
+/// A `server` entry of `settings.tdl`: a server by its name, and what it
 /// changes of the built-in one by that name, or the whole of a new one.
 /// Named alone, it puts the server before the others of its languages.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -455,7 +457,7 @@ pub struct Config {
     pub cursor: CursorConfig,
     /// Dim inactive panes by blending their colors toward the background. Default: `false`.
     pub dim_inactive: bool,
-    /// The extensions `settings.kdl` enables or disables, by id, in its
+    /// The extensions `settings.tdl` enables or disables, by id, in its
     /// order: one disabled is left out from the next start or reload on, and
     /// one not named is enabled. Default: none named.
     pub extensions: Vec<(String, bool)>,
@@ -509,13 +511,13 @@ pub struct Config {
     /// read, which are left out while the rest applies.
     pub keybindings_warning: Option<String>,
     /// Why `keybindings.kdl` was ignored, when it did not parse, with the
-    /// line of its first problem. Kept apart from a rejected settings.kdl: the
+    /// line of its first problem. Kept apart from a rejected settings.tdl: the
     /// settings themselves still apply. While it is set, [`Self::keybindings`]
-    /// holds only what `settings.kdl` binds, not the file's bindings, so a
+    /// holds only what `settings.tdl` binds, not the file's bindings, so a
     /// reload should keep the keymap already in force rather than rebuild it
     /// from these.
     pub keybindings_error: Option<String>,
-    /// Something in `settings.kdl` read but not understood (an unknown
+    /// Something in `settings.tdl` read but not understood (an unknown
     /// status-bar segment, a misspelled back-end): reported, while the rest
     /// of the file applies. Kept apart from a file that does not parse, which
     /// is refused whole.
@@ -545,7 +547,7 @@ pub struct Config {
     pub agents: AgentsConfig,
     /// The language servers.
     pub lsp: LspConfig,
-    /// What `settings.kdl` sets of the extensions' settings, each in a block
+    /// What `settings.tdl` sets of the extensions' settings, each in a block
     /// named for its extension.
     pub(crate) extension_settings: ExtensionSettings,
     /// Window opacity, from 0.0 (transparent) to 1.0 (opaque).
@@ -814,7 +816,7 @@ impl ThemeSetting {
 // ========================================================================
 
 impl Config {
-    /// The extensions `settings.kdl` disables, by id.
+    /// The extensions `settings.tdl` disables, by id.
     pub fn disabled_extensions(&self) -> Vec<String> {
         self.extensions
             .iter()
@@ -895,7 +897,7 @@ impl PromptEditBindings {
 }
 
 impl Default for Config {
-    /// The settings `builtin/settings.kdl` gives.
+    /// The settings `builtin/settings.tdl` gives.
     fn default() -> Self {
         builtin_settings()
     }

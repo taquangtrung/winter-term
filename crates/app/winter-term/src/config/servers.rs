@@ -1,15 +1,18 @@
-//! The `server` entries of `settings.kdl`'s `lsp` block: read from the
-//! document by hand, since the serde reader takes a lone `server "name"`
-//! for a string and one with children for a list of them; merged over the
-//! built-in servers by name, those named first; and written back as given.
+//! The `server` entries of `settings.tdl`'s `lsp` block, one block each
+//! (`server.pyright { command: [...] }`): read entry by entry, so one that
+//! cannot be read is left out and said of rather than refusing the file;
+//! merged over the built-in servers by name, those named first; and
+//! written back as given.
 
 use std::collections::BTreeMap;
 
-use kdl::{KdlDocument, KdlNode, KdlValue};
+use serde::Deserialize;
+use tydal_value::Value;
 use winter_lsp::servers::Server;
 
+use super::document::{deserialize, member, members};
 use super::read::builtin_settings;
-use super::schema::{kdl_bool, kdl_string};
+use super::schema::{tdl_bool, tdl_key, tdl_string};
 use super::{LspConfig, ServerSetting};
 
 // ========================================================================
@@ -23,6 +26,34 @@ const SERVER_NODE: &str = "server";
 // ========================================================================
 // Data Structures
 // ========================================================================
+
+/// A `server` entry as written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ServerEntry {
+    command: Option<Words>,
+    extensions: Option<Words>,
+    install: Option<Commands>,
+    languages: Option<Words>,
+    outermost: Option<bool>,
+    roots: Option<Words>,
+}
+
+/// A list of words, or one word on its own.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Words {
+    One(String),
+    Many(Vec<String>),
+}
+
+/// Commands to run: one, a list of words, or a list of them.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Commands {
+    One(Vec<String>),
+    Many(Vec<Vec<String>>),
+}
 
 /// A field of a server's entry a page sets as a list of names.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -144,23 +175,14 @@ impl LspConfig {
 // Functions
 // ========================================================================
 
-/// The `server` entries of `text`'s `lsp` block, and what to say of those
-/// that cannot be read, which are left out. Text that is not KDL gives
-/// none, for the rest of the reading to say what is wrong with it.
-pub(super) fn read_servers(text: &str) -> (Vec<ServerSetting>, Vec<String>) {
-    let Ok(document) = KdlDocument::parse(text) else {
-        return (Vec::new(), Vec::new());
-    };
+/// The `server` entries of `root`'s `lsp` block, read from `text`, and
+/// what to say of those that cannot be read, which are left out.
+pub(super) fn read_servers(root: &Value, text: &str) -> (Vec<ServerSetting>, Vec<String>) {
     let mut settings = Vec::new();
     let mut slips = Vec::new();
-    let nodes = document
-        .nodes()
-        .iter()
-        .filter(|node| node.name().value() == LSP_BLOCK)
-        .flat_map(|block| block.children().map(KdlDocument::nodes).unwrap_or_default())
-        .filter(|node| node.name().value() == SERVER_NODE);
-    for node in nodes {
-        match read_server(node) {
+    let entries = member(root, LSP_BLOCK).and_then(|block| member(block, SERVER_NODE));
+    for (name, entry) in entries.map(members).unwrap_or_default() {
+        match read_server(name, &entry.value, text) {
             Ok(setting) => settings.push(setting),
             Err(slip) => slips.push(slip),
         }
@@ -222,8 +244,8 @@ pub(super) fn write_servers(written: &[ServerSetting]) -> String {
     for setting in written {
         let mut fields = String::new();
         let mut field = |name: &str, values: &[String]| {
-            let values: Vec<String> = values.iter().map(|value| kdl_string(value)).collect();
-            fields.push_str(&format!("        {name} {}\n", values.join(" ")));
+            let values: Vec<String> = values.iter().map(|value| tdl_string(value)).collect();
+            fields.push_str(&format!("    {name}: [{}]\n", values.join(", ")));
         };
         if let Some(command) = &setting.command {
             field("command", command);
@@ -237,52 +259,53 @@ pub(super) fn write_servers(written: &[ServerSetting]) -> String {
         if let Some(roots) = &setting.roots {
             field("roots", roots);
         }
-        for command in setting.install.iter().flatten() {
-            field("install", command);
+        if let Some(install) = &setting.install {
+            fields.push_str("    install: [\n");
+            for command in install {
+                let words: Vec<String> = command.iter().map(|word| tdl_string(word)).collect();
+                fields.push_str(&format!("      [{}]\n", words.join(", ")));
+            }
+            fields.push_str("    ]\n");
         }
         if let Some(outermost) = setting.outermost {
-            fields.push_str(&format!("        outermost {}\n", kdl_bool(outermost)));
+            fields.push_str(&format!("    outermost: {}\n", tdl_bool(outermost)));
         }
-        let name = kdl_string(&setting.name);
+        let name = tdl_key(&setting.name);
         match fields.is_empty() {
-            true => out.push_str(&format!("    server {name}\n")),
-            false => out.push_str(&format!("    server {name} {{\n{fields}    }}\n")),
+            true => out.push_str(&format!("  {SERVER_NODE}.{name} {{}}\n")),
+            false => out.push_str(&format!("  {SERVER_NODE}.{name} {{\n{fields}  }}\n")),
         }
     }
     out
 }
 
-/// One `server` node read, or what to say of why it cannot be.
-fn read_server(node: &KdlNode) -> Result<ServerSetting, String> {
-    let Some(name) = only_strings(node).and_then(|names| names.into_iter().next()) else {
-        return Err("lsp's server takes its name: server \"name\"".to_string());
-    };
-    let mut setting = ServerSetting {
-        name: name.clone(),
-        ..ServerSetting::default()
-    };
-    for child in node.children().map(KdlDocument::nodes).unwrap_or_default() {
-        let field = child.name().value();
-        if field == "outermost" {
-            match child.entries().first().map(|entry| entry.value()) {
-                Some(KdlValue::Bool(outermost)) => setting.outermost = Some(*outermost),
-                _ => return Err(format!("server {name}'s outermost takes #true or #false")),
-            }
-            continue;
+/// The entry of server `name` read, or what to say of why it cannot be.
+fn read_server(name: &str, entry: &Value, text: &str) -> Result<ServerSetting, String> {
+    let entry: ServerEntry = deserialize(entry, text)
+        .map_err(|problem| format!("server {name}: {}", problem.message))?;
+    let words = |field: &str, words: Option<Words>| -> Result<Option<Vec<String>>, String> {
+        let words = match words {
+            None => return Ok(None),
+            Some(Words::One(word)) => vec![word],
+            Some(Words::Many(words)) => words,
+        };
+        match words.is_empty() {
+            true => Err(format!("server {name}'s {field} takes text in quotes")),
+            false => Ok(Some(words)),
         }
-        let values = only_strings(child)
-            .filter(|values| !values.is_empty())
-            .ok_or_else(|| format!("server {name}'s {field} takes text in quotes"))?;
-        match field {
-            "command" => setting.command = Some(values),
-            "extensions" => setting.extensions = Some(values),
-            "install" => setting.install.get_or_insert_with(Vec::new).push(values),
-            "languages" => setting.languages = Some(values),
-            "roots" => setting.roots = Some(values),
-            _ => return Err(format!("server {name} has no setting named {field}")),
-        }
-    }
-    Ok(setting)
+    };
+    Ok(ServerSetting {
+        command: words("command", entry.command)?,
+        extensions: words("extensions", entry.extensions)?,
+        install: entry.install.map(|install| match install {
+            Commands::One(command) => vec![command],
+            Commands::Many(commands) => commands,
+        }),
+        languages: words("languages", entry.languages)?,
+        name: name.to_string(),
+        outermost: entry.outermost,
+        roots: words("roots", entry.roots)?,
+    })
 }
 
 /// `setting` taken over `server`, field by field.
@@ -307,18 +330,6 @@ fn overlay(server: &mut Server, setting: &ServerSetting) {
     }
 }
 
-/// A node's arguments, where every entry is text in quotes and none is a
-/// property.
-fn only_strings(node: &KdlNode) -> Option<Vec<String>> {
-    node.entries()
-        .iter()
-        .map(|entry| match (entry.name(), entry.value()) {
-            (None, KdlValue::String(text)) => Some(text.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
 // ========================================================================
 // Tests
 // ========================================================================
@@ -326,6 +337,12 @@ fn only_strings(node: &KdlNode) -> Option<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The servers `text` writes, and what is said of those it cannot.
+    fn read(text: &str) -> (Vec<ServerSetting>, Vec<String>) {
+        let root = super::super::document::read(text).expect("the text parses");
+        read_servers(&root, text)
+    }
 
     /// The built-in rust-analyzer and pyright, as a base to merge over.
     fn base() -> Vec<Server> {
@@ -346,8 +363,8 @@ mod tests {
 
     #[test]
     fn test_a_named_server_comes_first_with_only_what_it_sets_changed() {
-        let text = "lsp {\n    server \"basedpyright\"\n    server \"rust-analyzer\" {\n        command \"/opt/ra\"\n    }\n}\n";
-        let (written, slips) = read_servers(text);
+        let text = "lsp {\n  server.basedpyright {}\n  server.rust-analyzer {\n    command: \"/opt/ra\"\n  }\n}\n";
+        let (written, slips) = read(text);
         assert!(slips.is_empty(), "{slips:?}");
         let servers = merge_servers(&base(), &written);
         let names: Vec<&str> = servers.iter().map(|server| server.name.as_str()).collect();
@@ -363,8 +380,8 @@ mod tests {
 
     #[test]
     fn test_a_new_server_runs_its_name_and_its_extensions_map_to_its_first_language() {
-        let text = "lsp {\n    server \"elixir-ls\" {\n        languages \"elixir\" \"eex\"\n        extensions \"ex\" \"EXS\"\n        install \"mix\" \"archive.install\"\n        install \"brew\" \"install\" \"elixir-ls\"\n    }\n}\n";
-        let (written, _) = read_servers(text);
+        let text = "lsp {\n  server.elixir-ls {\n    languages: [\"elixir\", \"eex\"]\n    extensions: [\"ex\", \"EXS\"]\n    install: [\n      [\"mix\", \"archive.install\"]\n      [\"brew\", \"install\", \"elixir-ls\"]\n    ]\n  }\n}\n";
+        let (written, _) = read(text);
         let servers = merge_servers(&base(), &written);
         assert_eq!(servers[0].command, ["elixir-ls"]);
         assert_eq!(servers[0].install.len(), 2);
@@ -375,17 +392,17 @@ mod tests {
 
     #[test]
     fn test_a_server_that_cannot_be_read_is_left_out_and_said() {
-        let text = "lsp {\n    server\n    server \"a\" {\n        colour \"red\"\n    }\n    server \"b\" {\n        outermost \"yes\"\n    }\n    server \"c\" {\n        command 3\n    }\n    server \"d\"\n}\n";
-        let (written, slips) = read_servers(text);
+        let text = "lsp {\n  server.a {\n    colour: \"red\"\n  }\n  server.b {\n    outermost: \"yes\"\n  }\n  server.c {\n    command: []\n  }\n  server.d {}\n}\n";
+        let (written, slips) = read(text);
         assert_eq!(written.len(), 1);
-        assert_eq!(slips.len(), 4, "{slips:?}");
-        assert!(slips[1].contains("no setting named colour"), "{slips:?}");
+        assert_eq!(slips.len(), 3, "{slips:?}");
+        assert!(slips[0].contains("unknown field `colour`"), "{slips:?}");
     }
 
     #[test]
     fn test_preferring_a_server_puts_it_first_once_and_keeps_what_was_written() {
-        let text = "lsp {\n    server \"rust-analyzer\" {\n        command \"/opt/ra\"\n    }\n    server \"basedpyright\" {\n        command \"bp\"\n    }\n}\n";
-        let (written, _) = read_servers(text);
+        let text = "lsp {\n  server.rust-analyzer {\n    command: \"/opt/ra\"\n  }\n  server.basedpyright {\n    command: \"bp\"\n  }\n}\n";
+        let (written, _) = read(text);
         let mut lsp = LspConfig {
             servers: merge_servers(&base(), &written),
             written,
@@ -438,9 +455,9 @@ mod tests {
 
     #[test]
     fn test_written_servers_read_back_as_the_same() {
-        let text = "lsp {\n    server \"basedpyright\"\n    server \"x\" {\n        command \"x-ls\" \"--stdio\"\n        languages \"x\"\n        extensions \"x\"\n        roots \"x.toml\"\n        install \"cargo\" \"install\" \"x-ls\"\n        install \"brew\" \"install\" \"x-ls\"\n        outermost #true\n    }\n}\n";
-        let (written, _) = read_servers(text);
+        let text = "lsp {\n  server.basedpyright {}\n  server.x {\n    command: [\"x-ls\", \"--stdio\"]\n    languages: \"x\"\n    extensions: \"x\"\n    roots: \"x.toml\"\n    install: [\n      [\"cargo\", \"install\", \"x-ls\"]\n      [\"brew\", \"install\", \"x-ls\"]\n    ]\n    outermost: true\n  }\n}\n";
+        let (written, _) = read(text);
         let again = format!("lsp {{\n{}}}\n", write_servers(&written));
-        assert_eq!(read_servers(&again).0, written);
+        assert_eq!(read(&again).0, written);
     }
 }

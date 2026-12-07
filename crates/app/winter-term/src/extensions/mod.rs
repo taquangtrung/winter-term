@@ -53,7 +53,7 @@ static LOAD_PROBLEMS: OnceLock<Vec<String>> = OnceLock::new();
 static UNAVAILABLE: OnceLock<HashSet<String>> = OnceLock::new();
 
 /// Whether the registry reads which extensions are disabled in
-/// `settings.kdl`: switched on by the program alone, so tests and the
+/// `settings.tdl`: switched on by the program alone, so tests and the
 /// command line run with every extension on.
 static READS_DISABLED: AtomicBool = AtomicBool::new(false);
 
@@ -200,19 +200,19 @@ fn enabled_of(
         .collect()
 }
 
-/// Have the registry leave out the extensions `settings.kdl` disables:
+/// Have the registry leave out the extensions `settings.tdl` disables:
 /// called by the program before anything asks for the registry.
 pub fn read_disabled() {
     READS_DISABLED.store(true, Ordering::Relaxed);
 }
 
-/// The extensions `settings.kdl` disables, when the program reads them;
+/// The extensions `settings.tdl` disables, when the program reads them;
 /// none otherwise.
 fn disabled_list() -> HashSet<String> {
     if !READS_DISABLED.load(Ordering::Relaxed) {
         return HashSet::new();
     }
-    let path = crate::config::config_dir().join("settings.kdl");
+    let path = crate::config::config_dir().join("settings.tdl");
     let text = std::fs::read_to_string(path).unwrap_or_default();
     crate::config::disabled_in(&text).into_iter().collect()
 }

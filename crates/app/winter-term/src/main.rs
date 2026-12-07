@@ -178,7 +178,7 @@ PROFILE SUBCOMMANDS:
     stacks                        Print the window's recent slow turns and
                                   every thread's stack (needs gdb)
     report [file]                 Write a report for an issue: versions, GPU,
-                                  programs, stacks, settings.kdl, and the
+                                  programs, stacks, settings.tdl, and the
                                   logs' last lines
 
 ENVIRONMENT:
@@ -188,7 +188,7 @@ ENVIRONMENT:
     WINTER_SIDECHANNEL_DIR        Directory TBP file-referenced payloads
                                   are read from
 
-Config lives in ~/.config/winter-term/ (settings.kdl, keybindings.kdl).
+Config lives in ~/.config/winter-term/ (settings.tdl, keybindings.kdl).
 Docs: {repository}",
         repository = env!("CARGO_PKG_REPOSITORY"),
     )
@@ -362,7 +362,7 @@ fn run_profile(args: &[String]) -> ExitCode {
             let files = winter_app::diagnose::ReportFiles {
                 crash_log: winter_base::crash_log::path(),
                 log: winter_app::logging::log_path(),
-                settings: winter_base::paths::config_dir().join("settings.kdl"),
+                settings: winter_base::paths::config_dir().join("settings.tdl"),
             };
             let report = winter_app::diagnose::report(window, &files);
             if let Err(error) = std::fs::write(&target, report) {
@@ -370,7 +370,7 @@ fn run_profile(args: &[String]) -> ExitCode {
                 return ExitCode::FAILURE;
             }
             println!("{}", target.display());
-            eprintln!("winter: look it over before sharing it: it holds your settings.kdl");
+            eprintln!("winter: look it over before sharing it: it holds your settings.tdl");
             ExitCode::SUCCESS
         }
         _ => {

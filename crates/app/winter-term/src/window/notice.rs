@@ -230,9 +230,9 @@ pub(in crate::window) enum WindowNotice {
     SentenceHighlight(bool),
     /// A setting was saved for every workspace while this one sets its own.
     SettingOverridden,
-    /// settings.kdl has errors, so a change applies but is not saved.
+    /// settings.tdl has errors, so a change applies but is not saved.
     SettingsNotSaved,
-    /// settings.kdl could not be written, with the system's error.
+    /// settings.tdl could not be written, with the system's error.
     SettingsSaveFailed(String),
     /// The shell could not start, the default one tried instead.
     ShellFailed(String),
@@ -628,11 +628,11 @@ impl From<WindowNotice> for Notice {
                 Notice::info("saved for every workspace; this one sets its own, kept in force")
             }
             SettingsNotSaved => Notice::error(
-                "settings.kdl has errors: this change applies now, but is not saved until the \
+                "settings.tdl has errors: this change applies now, but is not saved until the \
                  file is fixed",
             ),
             SettingsSaveFailed(error) => {
-                Notice::error(format!("could not save settings.kdl: {error}"))
+                Notice::error(format!("could not save settings.tdl: {error}"))
             }
             ShellFailed(error) => Notice::error(format!(
                 "shell failed to start ({error}), trying the default shell"

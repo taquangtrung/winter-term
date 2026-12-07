@@ -225,7 +225,7 @@ pub fn is_local_host(host: &str) -> bool {
 /// Started with none of those variables set (from cron, or a bare systemd
 /// unit), the home directory comes from the system's user database, and
 /// failing that a directory of Winter's own under the temporary one: never
-/// the directory Winter happened to start in, whose `settings.kdl` it would
+/// the directory Winter happened to start in, whose `settings.tdl` it would
 /// otherwise read, and into which a save would write one.
 pub fn config_dir() -> PathBuf {
     #[cfg(windows)]
