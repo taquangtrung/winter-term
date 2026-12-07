@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use cherry::misty::EditorClipboard;
 use cherry::{CompletionTicket, DocumentId, Editor, EditorOptions, Position, ViewId};
@@ -32,6 +33,10 @@ use super::swatch::Swatched;
 
 /// The most lines pinned at the top of a view, as Winter has always pinned.
 const STICKY_ROWS: usize = 3;
+
+/// How long the cursor rests on a word before its occurrences light, so
+/// they do not flicker on under every word it passes.
+const OCCURRENCE_DELAY: Duration = Duration::from_millis(250);
 
 thread_local! {
     /// The window thread's editor and the files of its documents.
@@ -390,6 +395,7 @@ pub(crate) fn options(base: &EditorOptions) -> EditorOptions {
         line_numbers: true,
         literal_search: true,
         match_brackets: true,
+        occurrence_delay: OCCURRENCE_DELAY,
         sign_column: true,
         sticky_scroll: STICKY_ROWS,
         unnamed_clipboard: true,
