@@ -138,7 +138,7 @@ pub(super) const STATUS_KEYS: KeyTable<Act> = KeyTable {
             action: Act::StageAll,
             id: "stage_all",
             keys: &["C-S-s"],
-            label: "Stage all: untracked here, else tracked changes",
+            label: "Stage all changed and untracked files listed",
         },
         Binding {
             action: Act::StageUntracked,

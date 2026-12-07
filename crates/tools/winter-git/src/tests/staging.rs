@@ -77,23 +77,19 @@ fn test_staging_on_a_heading_acts_on_that_whole_section() {
 }
 
 #[test]
-fn test_stage_all_from_the_untracked_section_stages_only_untracked_files() {
-    // Magic's stage-all splits by section: from untracked it stages the
-    // files that section lists, by name.
-    let mut editor = loaded_editor();
-    cursor_on(&mut editor, "new.rs");
-    let command = command_of(&editor.on_key(&ctrl_shift('s')));
-    assert_eq!(command.args, ["add", "--", "new.rs"]);
-}
-
-#[test]
-fn test_stage_all_elsewhere_stages_tracked_changes_only() {
-    // Anywhere else it is `add -u`, so an untracked file stays that way
-    // until asked for by name.
-    let mut editor = loaded_editor();
-    cursor_on(&mut editor, "working.rs");
-    let command = command_of(&editor.on_key(&ctrl_shift('s')));
-    assert_eq!(command.args, ["add", "-u"]);
+fn test_stage_all_stages_the_changed_and_untracked_files_listed_from_anywhere() {
+    // By name, from whichever section the cursor is in: only what the view
+    // lists goes in, never a file that appeared since it was read.
+    for at in ["new.rs", "working.rs"] {
+        let mut editor = loaded_editor();
+        cursor_on(&mut editor, at);
+        let command = command_of(&editor.on_key(&ctrl_shift('s')));
+        assert_eq!(
+            command.args,
+            ["add", "--", "working.rs", "new.rs"],
+            "from {at}"
+        );
+    }
 }
 
 #[test]

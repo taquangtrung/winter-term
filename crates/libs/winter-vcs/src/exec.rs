@@ -1003,13 +1003,6 @@ pub fn resolve_conflict(root: &Path, path: &Pathspec, ours: bool) -> JobRequest 
         .job(root, TAG_RESOLVE)
 }
 
-/// Stage every tracked change, the way Magic's stage-all does outside the
-/// untracked section. `-u` is what keeps untracked files out: those are
-/// staged only by name, so nothing lands in the index unread.
-pub fn stage_all_tracked(root: &Path) -> JobRequest {
-    Git::new(["add", "-u"]).job(root, TAG_STAGE)
-}
-
 /// Unstage `paths`, leaving the working tree alone. An empty list unstages
 /// everything.
 pub fn unstage(root: &Path, paths: &[Pathspec]) -> JobRequest {
@@ -1686,14 +1679,6 @@ mod tests {
         // Without `--`, a file named like an option is read as one.
         let one = args_of(&stage(Path::new("/repo"), &[path("--force")]));
         assert_eq!(one, ["add", "--", "--force"]);
-    }
-
-    #[test]
-    fn test_stage_all_tracked_leaves_untracked_files_alone() {
-        // `add .` would sweep untracked files into the index unread, which is
-        // what the plain stage-everything key is for.
-        let args = args_of(&stage_all_tracked(Path::new("/repo")));
-        assert_eq!(args, ["add", "-u"]);
     }
 
     #[test]

@@ -195,18 +195,19 @@ impl GitEditor {
         EditorOutcome::Job(exec::stage(root, &Pathspec::all(&paths)))
     }
 
-    /// Stage everything, the way Magic's stage-all does: every untracked file
-    /// when the cursor is in that section, every tracked change anywhere
-    /// else. Splitting the two halves keeps an unasked-for file from being
-    /// swept into the index unread.
+    /// Stage everything the view lists, wherever the cursor is: every file
+    /// of the Unstaged and Untracked sections, by name, so a file that
+    /// appeared since the last read is never swept into the index unread.
     pub(super) fn stage_all(&self) -> EditorOutcome {
         let Some(root) = &self.repo.root else {
             return EditorOutcome::Consumed;
         };
-        if self.section_at_cursor() == Some(Section::Untracked) {
-            return self.stage_untracked();
+        let mut paths = self.repo.paths_in(Section::Unstaged);
+        paths.extend(self.repo.paths_in(Section::Untracked));
+        if paths.is_empty() {
+            return EditorOutcome::Consumed;
         }
-        EditorOutcome::Job(exec::stage_all_tracked(root))
+        EditorOutcome::Job(exec::stage(root, &Pathspec::all(&paths)))
     }
 
     /// Stage every untracked file the view lists, wherever the cursor is,
