@@ -355,6 +355,23 @@ mod tests {
     }
 
     #[test]
+    fn test_tydal_is_read() {
+        assert_eq!(read_as("settings.tdl"), Some("tydal"));
+        let tydal = words(
+            "settings.tdl",
+            "lsp { rust { delay: 300ms, theme: dark } } # x",
+        );
+        assert_eq!(color(tydal["lsp"]), color_row("entity.name.tag"));
+        assert_eq!(color(tydal["delay"]), color_row("variable.other.property"));
+        assert_eq!(color(tydal["300"]), color_row("constant.numeric"));
+        assert_eq!(color(tydal["ms"]), color_row("keyword.other.unit"));
+        assert_eq!(color(tydal["x"]), color_row("comment"));
+        let schema = words("settings.schema.tdl", "type Port = Int where it >= 1");
+        assert_eq!(color(schema["Port"]), color_row("entity.name.type"));
+        assert_eq!(color(schema["where"]), color_row("keyword.control"));
+    }
+
+    #[test]
     fn test_kdl_and_wit_are_read() {
         let kdl = words(
             "config.kdl",

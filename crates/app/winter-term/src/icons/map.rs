@@ -734,6 +734,7 @@ pub(crate) static FILE_EXTENSIONS: &[(&str, &str)] = &[
     ("tar", "file_zip"),
     ("targets", "file_xml"),
     ("tcl", "file_tcl"),
+    ("tdl", "file_config"),
     ("teal", "file_teal"),
     ("tera", "file_tera"),
     ("tex", "file_tex"),

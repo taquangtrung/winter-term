@@ -34,6 +34,7 @@ const LANGUAGES: &[(&str, &str)] = &[
     ("rs", "rust"),
     ("sh", "shell"),
     ("sty", "latex"),
+    ("tdl", "tydal"),
     ("tex", "latex"),
     ("toml", "toml"),
     ("ts", "typescript"),
