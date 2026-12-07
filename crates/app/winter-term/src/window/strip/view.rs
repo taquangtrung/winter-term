@@ -41,6 +41,10 @@ const FULL_WIDTH_TAB_LIMIT: usize = 3;
 /// How many logical pixels the minimum tab width drops per extra tab.
 const TAB_WIDTH_STEP: f32 = 30.0;
 
+/// The symbol a tab whose file is not on disk wears, and its words.
+const MISSING_SYMBOL: &str = "circle-slash";
+const MISSING_NOTE: &str = "Not on disk";
+
 /// Top corner radius for the active tab, matching `Shape::MODERN`.
 const ACTIVE_TAB_RADIUS: f32 = 6.0;
 
@@ -611,7 +615,7 @@ impl App {
             badge: match standing {
                 Some(Standing::Asking(_)) => asking,
                 Some(Standing::Background) => self.background_badge(tab),
-                _ => None,
+                _ => self.missing_badge(tab),
             },
             busy: self.busy.spinning.contains(&tab) || standing == Some(Standing::Working),
             icon: crate::icons::name_for(&self.tab_icon_kind(tab)),
@@ -626,6 +630,18 @@ impl App {
                 Region::Panel(_) => self.strip_title(tab),
             },
         }
+    }
+
+    /// The badge of a tab whose file was not on disk when it last looked:
+    /// a slashed circle in the warning color, its words saying so; `None`
+    /// for any other tab.
+    pub(in crate::window) fn missing_badge(&self, tab: TabId) -> Option<TabBadge> {
+        let missing = self.open_tabs.page(&tab).is_some_and(|slot| {
+            slot.page
+                .as_editor()
+                .is_some_and(|editor| editor.is_missing_on_disk())
+        });
+        missing.then(|| symbol_badge(MISSING_SYMBOL, MISSING_NOTE))?
     }
 
     /// The badge of what `tab`'s agent left running in the background: a
@@ -714,12 +730,17 @@ impl App {
 /// (see [`Standing::asking_symbol`]); `None` for any other standing, or a
 /// symbol not bundled.
 pub(in crate::window) fn asking_badge(standing: Standing) -> Option<TabBadge> {
-    let name = standing.asking_symbol()?;
+    symbol_badge(standing.asking_symbol()?, standing.meaning())
+}
+
+/// A badge of the bundled symbol `name` in the warning color, `note` its
+/// words; `None` for a symbol not bundled.
+fn symbol_badge(name: &'static str, note: impl Into<String>) -> Option<TabBadge> {
     let name = crate::icons::name_for(&IconKind::Symbol { name })?;
     let svg = crate::icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok())?;
     Some(TabBadge::new(
         RowIcon::tinted(svg, ThemeToken::Warning),
-        standing.meaning(),
+        note,
     ))
 }
 
@@ -848,6 +869,50 @@ mod tests {
         app.take_hook_state(tab, AgentState::Working);
         let working = app.strip_tab(tab, 0, Region::Main);
         assert!(!working.attention && working.busy);
+    }
+
+    /// An editor whose file is missing on disk when `missing`.
+    struct OnDisk {
+        missing: bool,
+    }
+
+    impl winter_model::editor::Page for OnDisk {
+        fn title(&self) -> String {
+            "file".to_string()
+        }
+
+        fn content(
+            &mut self,
+            _rows: usize,
+            _cols: usize,
+            _wrap: bool,
+        ) -> winter_model::paint::Frame {
+            winter_model::paint::Frame::default()
+        }
+
+        fn on_key(
+            &mut self,
+            _key: &winter_model::input::Key,
+        ) -> winter_model::editor::EditorOutcome {
+            winter_model::editor::EditorOutcome::Ignored
+        }
+    }
+
+    impl winter_model::editor::Editor for OnDisk {
+        fn is_missing_on_disk(&self) -> bool {
+            self.missing
+        }
+    }
+
+    #[test]
+    fn test_a_tab_whose_file_is_not_on_disk_wears_a_bundled_symbol_saying_so() {
+        let mut app = App::new();
+        let kind = crate::window::editor::EditorKind::Text;
+        let gone = app.show_editor(kind, Box::new(OnDisk { missing: true }));
+        let badge = app.strip_tab(gone, 0, Region::Main).badge;
+        assert!(badge.is_some(), "its symbol is bundled");
+        let here = app.show_editor(kind, Box::new(OnDisk { missing: false }));
+        assert!(app.strip_tab(here, 1, Region::Main).badge.is_none());
     }
 
     #[test]

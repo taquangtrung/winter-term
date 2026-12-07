@@ -127,6 +127,8 @@ pub struct TextEditor {
     /// C-c`, `ZZ`), rather than by the window: an unfinished plan aborts
     /// its rebase.
     finished: bool,
+    /// Whether its file was not on disk when the tab last looked.
+    missing: bool,
     /// Whether a save has the language server format the file first.
     format_on_save: bool,
     /// Whether the keyboard coming to the tab puts it in Normal mode: from
@@ -235,6 +237,7 @@ impl TextEditor {
             document,
             citations: Vec::new(),
             format_on_save: false,
+            missing: false,
             jump_origin: None,
             hints: hints::Hints::default(),
             symbols: symbols::Symbols::default(),
@@ -687,7 +690,10 @@ impl TextEditor {
     /// Writes the file: where it went, or why it could not.
     fn write(&mut self) -> EditorOutcome {
         match session::with(|session| session.save(self.document)) {
-            Ok(path) => EditorOutcome::Wrote(path),
+            Ok(path) => {
+                self.missing = false;
+                EditorOutcome::Wrote(path)
+            }
             Err(error) => {
                 self.notice = Some(TextNotice::WriteFailed(error.to_string()));
                 EditorOutcome::Consumed
@@ -725,6 +731,7 @@ impl TextEditor {
     /// Looks at the file on disk (see [`session::Session::check_disk`]);
     /// says what the user should know.
     fn check_disk(&mut self) {
+        self.missing = !self.path.exists();
         let name = name_of(&self.path);
         match session::with(|session| session.check_disk(self.document)) {
             DiskChange::ChangedUnderEdits => {
@@ -1271,7 +1278,10 @@ impl Editor for TextEditor {
             return Vec::new();
         }
         match session::with(|session| session.save(self.document)) {
-            Ok(path) => vec![path],
+            Ok(path) => {
+                self.missing = false;
+                vec![path]
+            }
             Err(error) => {
                 self.notice = Some(TextNotice::WriteFailed(error.to_string()));
                 Vec::new()
@@ -1329,6 +1339,10 @@ impl Editor for TextEditor {
 
     fn is_dirty(&self) -> bool {
         session::with(|session| session.editor.is_modified(self.document))
+    }
+
+    fn is_missing_on_disk(&self) -> bool {
+        self.missing
     }
 
     fn document(&self) -> Option<(PathBuf, String)> {
@@ -1731,6 +1745,23 @@ mod tests {
         editor.on_jump(JumpStep::Cancel);
         assert_eq!(editor.jump_cursor(), Some(0), "back where it was");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_file_deleted_on_disk_is_missing_until_saved_again() {
+        let path =
+            std::env::temp_dir().join(format!("winter-text-missing-{}.txt", std::process::id()));
+        std::fs::write(&path, "one\n").expect("written");
+        let mut editor = TextEditor::new(path.clone(), None).expect("opens");
+        editor.check_disk();
+        assert!(!editor.is_missing_on_disk(), "on disk");
+        std::fs::remove_file(&path).expect("deleted");
+        editor.check_disk();
+        assert!(editor.is_missing_on_disk(), "deleted");
+        editor.run_command("save");
+        assert!(path.exists(), "written back");
+        assert!(!editor.is_missing_on_disk(), "on disk again");
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

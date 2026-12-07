@@ -1097,6 +1097,13 @@ pub trait Editor: Page {
         false
     }
 
+    /// Whether the file it edits was not on disk when it last looked:
+    /// deleted or moved away, or not written yet. Its tab wears a badge
+    /// saying so. Editors of no file never implement it.
+    fn is_missing_on_disk(&self) -> bool {
+        false
+    }
+
     /// The file the editor is showing and its text as edited, for an
     /// extension to read. Editors holding no file's text never implement it.
     fn document(&self) -> Option<(PathBuf, String)> {

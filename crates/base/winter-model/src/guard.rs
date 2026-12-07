@@ -694,6 +694,10 @@ impl Editor for Guarded<Box<dyn Editor>> {
         self.read_editor(|editor| editor.is_dirty())
     }
 
+    fn is_missing_on_disk(&self) -> bool {
+        self.read_editor(|editor| editor.is_missing_on_disk())
+    }
+
     fn document(&self) -> Option<(PathBuf, String)> {
         self.read_editor(|editor| editor.document())
     }
