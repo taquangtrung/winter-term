@@ -831,7 +831,7 @@ impl Page for TextEditor {
     /// around it, outermost first.
     fn token_inspect(&mut self) -> Option<TokenInspectData> {
         let view = self.view_id();
-        let language = self.language();
+        let language = language::language_name(&self.language());
         session::with(|session| {
             let cursor = session.editor.view(view)?.cursor();
             let document = session.editor.document(self.document)?;
@@ -2069,7 +2069,7 @@ mod tests {
         assert_eq!(first.position, "ln 1, col 1");
         assert_eq!(moved.character, "'m' (U+006D)");
         assert_eq!(moved.position, "ln 1, col 4");
-        assert_eq!(moved.language, "rust");
+        assert_eq!(moved.language, "Rust");
         assert_ne!(first.scopes, moved.scopes, "{:?}", moved.scopes);
         let _ = std::fs::remove_file(&path);
     }

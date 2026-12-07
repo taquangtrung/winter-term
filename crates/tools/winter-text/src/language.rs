@@ -9,6 +9,56 @@ use std::path::Path;
 // Constants
 // ========================================================================
 
+/// The names of languages whose ids are not their names in capitals, by
+/// id.
+const NAMES: &[(&str, &str)] = &[
+    ("bat", "Batch"),
+    ("bibtex", "BibTeX"),
+    ("cmake", "CMake"),
+    ("coffeescript", "CoffeeScript"),
+    ("cpp", "C++"),
+    ("csharp", "C#"),
+    ("css", "CSS"),
+    ("cuda-cpp", "CUDA C++"),
+    ("dotenv", ".env"),
+    ("emacs-lisp", "Emacs Lisp"),
+    ("fsharp", "F#"),
+    ("graphql", "GraphQL"),
+    ("hlsl", "HLSL"),
+    ("html", "HTML"),
+    ("html-eex", "HTML (EEx)"),
+    ("ini", "INI"),
+    ("javascript", "JavaScript"),
+    ("javascriptreact", "JavaScript React"),
+    ("json", "JSON"),
+    ("jsonc", "JSON with Comments"),
+    ("jsonl", "JSON Lines"),
+    ("kdl", "KDL"),
+    ("latex", "LaTeX"),
+    ("objective-c", "Objective-C"),
+    ("objective-cpp", "Objective-C++"),
+    ("ocaml", "OCaml"),
+    ("ocaml.interface", "OCaml Interface"),
+    ("php", "PHP"),
+    ("powershell", "PowerShell"),
+    ("restructuredtext", "reStructuredText"),
+    ("scss", "SCSS"),
+    ("shaderlab", "ShaderLab"),
+    ("shell", "Shell Script"),
+    ("sql", "SQL"),
+    ("ssh-config", "SSH Config"),
+    ("sshd-config", "SSH Daemon Config"),
+    ("toml", "TOML"),
+    ("typescript", "TypeScript"),
+    ("typescriptreact", "TypeScript React"),
+    ("vb", "Visual Basic"),
+    ("vim", "Vim Script"),
+    ("wat", "WebAssembly Text"),
+    ("wit", "WIT"),
+    ("xml", "XML"),
+    ("yaml", "YAML"),
+];
+
 /// Each file extension and the language settings name it by.
 const LANGUAGES: &[(&str, &str)] = &[
     ("bash", "shell"),
@@ -86,6 +136,23 @@ pub(super) fn language_id(path: &Path) -> Option<String> {
         .map(str::to_string)
 }
 
+/// The name of the language settings know as `id`, as people write it:
+/// `rust` is `Rust`, `json` is `JSON`, `common-lisp` is `Common Lisp`.
+pub(super) fn language_name(id: &str) -> String {
+    if let Some((_, name)) = NAMES.iter().find(|(known, _)| *known == id) {
+        return name.to_string();
+    }
+    id.split('-')
+        .map(|word| {
+            let mut chars = word.chars();
+            chars.next().map_or_else(String::new, |first| {
+                first.to_uppercase().chain(chars).collect()
+            })
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Every language the editor knows by its files, as settings name them, in
 /// alphabetical order.
 pub fn known_languages() -> Vec<&'static str> {
@@ -120,4 +187,21 @@ pub(super) fn language_of(
         })
         .or(detected)
         .unwrap_or_else(|| "text".to_string())
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_a_language_is_named_as_people_write_it() {
+        assert_eq!(language_name("rust"), "Rust");
+        assert_eq!(language_name("json"), "JSON");
+        assert_eq!(language_name("common-lisp"), "Common Lisp");
+        assert_eq!(language_name("cpp"), "C++");
+    }
 }
