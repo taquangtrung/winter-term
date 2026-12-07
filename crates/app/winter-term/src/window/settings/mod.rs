@@ -12,7 +12,7 @@ use crate::config::{
     TerminalHeader, TitleBarStyle,
 };
 use crate::render::{ControlsSide, MenuStyle};
-use winter_model::paint::{MarkLook, GutterSide, MarkupMarkers, WrapIndent};
+use winter_model::paint::{GutterSide, MarkLook, MarkupMarkers, WrapIndent};
 use winter_model::settings_page::{ChoiceOption, SettingsField, SettingsPage};
 
 use super::{

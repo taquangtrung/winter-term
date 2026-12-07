@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::render::{ColorOverrides, MenuStyle};
 
-use winter_model::paint::{MarkLook, GutterSide, MarkupMarkers, WrapIndent};
+use winter_model::paint::{GutterSide, MarkLook, MarkupMarkers, WrapIndent};
 
 use super::agents::{merge_agents, read_agents};
 use super::bindings::KEYBINDINGS_FILE;

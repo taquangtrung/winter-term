@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 use cherry::markup::Format;
 use cherry::misty::keys::to_cherry;
-use cherry::misty::{MarkLook as Look, ChangeNotes, EditorResponse, EditorView, clock};
+use cherry::misty::{ChangeNotes, EditorResponse, EditorView, MarkLook as Look, clock};
 use cherry::{CommandError, DocumentId, Handled, HostRequest, Mode, ViewId};
 use misty::{EventCx, Font, Frame, Input, Rect, Theme};
 use winter_base::edit_wait::EditWaiter;
@@ -38,7 +38,7 @@ use winter_model::editor::{
 };
 use winter_model::input::{Key, KeyContext};
 use winter_model::modal::EditMode;
-use winter_model::paint::{MarkLook, Frame as PaintFrame, IconKind, Row, WrapIndent};
+use winter_model::paint::{Frame as PaintFrame, IconKind, MarkLook, Row, WrapIndent};
 
 use session::DiskChange;
 
