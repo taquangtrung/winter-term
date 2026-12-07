@@ -1041,6 +1041,7 @@ impl Keys {
         };
         let field = text_field(&self.filter)
             .search()
+            .borderless()
             .placeholder(placeholder)
             .hint(&self.find_keys)
             .status(preferences::count(self.shown.len(), self.commands.len()))
