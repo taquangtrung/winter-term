@@ -33,9 +33,9 @@ use crate::window::panels::views::sessions::Standing;
 const PREFERRED_MIN_TAB_WIDTH: f32 = 240.0;
 
 /// The hard minimum width of any tab, in logical pixels, even with many open:
-/// room for its icon, its number, and about nine characters of its title. Tabs
+/// room for its icon, its number, and about thirteen characters of its title. Tabs
 /// past what fits at this width scroll rather than shrink further.
-const HARD_MIN_TAB_WIDTH: f32 = 120.0;
+const HARD_MIN_TAB_WIDTH: f32 = 150.0;
 
 /// How many tabs keep the full preferred minimum width before shrinking.
 const FULL_WIDTH_TAB_LIMIT: usize = 3;
