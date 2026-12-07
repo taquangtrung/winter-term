@@ -90,7 +90,7 @@ mod agents;
 mod bindings;
 pub(crate) mod convert;
 pub(crate) mod diagnostics;
-mod document;
+pub(crate) mod document;
 pub(crate) mod extensions;
 mod read;
 pub(crate) mod schema;

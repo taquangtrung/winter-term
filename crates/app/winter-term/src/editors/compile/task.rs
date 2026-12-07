@@ -1,26 +1,31 @@
 //! What can be built, and how: the tasks a project names in
-//! `.winter/tasks.kdl`, the ones its files make obvious (a `Cargo.toml`
+//! `.winter/tasks.tdl`, the ones its files make obvious (a `Cargo.toml`
 //! builds with cargo, a `Makefile` with make, a LaTeX document with
 //! latexmk), and the command last run there.
 //!
 //! The project file is a list of named shell commands, each run in the
-//! project's root or in the directory `cwd` names. `default=#true` marks
-//! the one a project builds with until another is chosen, `on-save=#true`
+//! project's root or in the directory `cwd` names. `default: true` marks
+//! the one a project builds with until another is chosen, `on-save: true`
 //! one run whenever a file of the project is saved in Winter, and `env`
-//! children set variables for it:
+//! sets variables for it:
 //!
-//! ```kdl
-//! task "build" "cargo build --workspace" default=#true
-//! task "check" "cargo check" on-save=#true
-//! task "docs" "make html" cwd="docs" {
-//!     env SPHINXOPTS="-W"
-//! }
+//! ```text
+//! tasks: [
+//!   { name: "build", command: "cargo build --workspace", default: true }
+//!   { name: "check", command: "cargo check", on-save: true }
+//!   { name: "docs", command: "make html", cwd: "docs", env: { SPHINXOPTS: "-W" } }
+//! ]
 //! ```
 
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use kdl::{KdlDocument, KdlNode};
+use serde::Deserialize;
+use serde::de::{Deserializer, MapAccess, Visitor};
+
+use crate::config::convert::{Shape, migrate};
+use crate::config::document;
 
 use super::tex::latex_command;
 use winter_model::editor::BuildStart;
@@ -30,22 +35,11 @@ use winter_model::editor::BuildStart;
 // ========================================================================
 
 /// The project's own task list, under its root.
-pub const PROJECT_TASKS: &str = ".winter/tasks.kdl";
+pub const PROJECT_TASKS: &str = ".winter/tasks.tdl";
 
-/// The node a task is written as.
-const TASK_NODE: &str = "task";
-
-/// The property naming the directory a task runs in.
-const CWD_PROPERTY: &str = "cwd";
-
-/// The property marking the task a project builds with by default.
-const DEFAULT_PROPERTY: &str = "default";
-
-/// The property marking a task run whenever a file is saved.
-const ON_SAVE_PROPERTY: &str = "on-save";
-
-/// The child node setting environment variables, as its properties.
-const ENV_NODE: &str = "env";
+/// Where a project's task list was before Winter's files were Tydal,
+/// converted to [`PROJECT_TASKS`] the first time the tasks are read.
+const OLD_PROJECT_TASKS: &str = ".winter/tasks.kdl";
 
 /// The makefiles GNU make reads, in its order.
 const MAKEFILES: [&str; 3] = ["GNUmakefile", "makefile", "Makefile"];
@@ -62,6 +56,46 @@ const SHELL: (&str, &str) = ("cmd", "/C");
 // ========================================================================
 // Data Structures
 // ========================================================================
+
+/// A project's task list as written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TaskFile {
+    #[serde(default)]
+    tasks: Vec<TaskEntry>,
+}
+
+/// One task of the list as written.
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+struct TaskEntry {
+    command: String,
+    cwd: Option<String>,
+    #[serde(default)]
+    default: bool,
+    #[serde(default)]
+    env: Env,
+    name: String,
+    #[serde(default)]
+    on_save: bool,
+}
+
+/// A task's environment variables, in the order the list writes them.
+#[derive(Default)]
+struct Env(Vec<(String, EnvValue)>);
+
+/// Reads an [`Env`]'s entries in order.
+struct EnvEntries;
+
+/// An environment variable's value: text, or a number or switch written
+/// as itself.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum EnvValue {
+    Text(String),
+    Number(i64),
+    Switch(bool),
+}
 
 /// One command a build can be run with.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -152,6 +186,32 @@ impl Task {
 }
 
 // ========================================================================
+// Env
+// ========================================================================
+
+impl<'de> Deserialize<'de> for Env {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_map(EnvEntries)
+    }
+}
+
+impl<'de> Visitor<'de> for EnvEntries {
+    type Value = Env;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("variables and their values")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Env, A::Error> {
+        let mut entries = Vec::new();
+        while let Some(entry) = map.next_entry()? {
+            entries.push(entry);
+        }
+        Ok(Env(entries))
+    }
+}
+
+// ========================================================================
 // Functions
 // ========================================================================
 
@@ -182,80 +242,60 @@ pub fn tasks_for(root: &Path, file: Option<&Path>, latex: &str) -> (Vec<Task>, O
     (tasks, problem)
 }
 
-/// The tasks `root`'s `.winter/tasks.kdl` lists, none where it has no such
-/// file, and why not where the file cannot be read.
+/// The tasks `root`'s `.winter/tasks.tdl` lists, none where it has no such
+/// file, and why not where the file cannot be read. A list still in the
+/// old `.winter/tasks.kdl` is converted first.
 pub fn project_tasks(root: &Path) -> Result<Vec<Task>, String> {
     let path = root.join(PROJECT_TASKS);
+    if let Some(said) = migrate(&root.join(OLD_PROJECT_TASKS), &path, Shape::Tasks) {
+        eprintln!("winter: {}: {said}", root.display());
+    }
     let Ok(text) = fs::read_to_string(&path) else {
         return Ok(Vec::new());
     };
-    let document: KdlDocument = text
-        .parse()
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-    document
-        .nodes()
-        .iter()
-        .filter(|node| node.name().value() == TASK_NODE)
-        .map(|node| {
-            listed_task(node, root).ok_or_else(|| {
-                format!(
-                    "{}: a task is written `task \"name\" \"command\" [cwd=\"dir\"]`",
-                    path.display()
-                )
-            })
-        })
-        .collect()
+    let said = |problem: crate::config::diagnostics::ConfigProblem| {
+        format!(
+            "{}: line {}: {}",
+            path.display(),
+            problem.line,
+            problem.message
+        )
+    };
+    let root_value = document::read(&text).map_err(said)?;
+    let file: TaskFile = document::deserialize(&root_value, &text).map_err(said)?;
+    Ok(file
+        .tasks
+        .into_iter()
+        .map(|entry| listed_task(entry, root))
+        .collect())
 }
 
-/// A `task "name" "command" cwd="dir"` node as a task.
-fn listed_task(node: &KdlNode, root: &Path) -> Option<Task> {
-    let mut arguments = node
-        .entries()
-        .iter()
-        .filter(|entry| entry.name().is_none())
-        .filter_map(|entry| entry.value().as_string());
-    let name = arguments.next()?.to_string();
-    let command = arguments.next()?.to_string();
-    let property = |key: &str| {
-        node.entries()
-            .iter()
-            .find(|entry| entry.name().is_some_and(|name| name.value() == key))
-            .map(|entry| entry.value())
-    };
-    let flag = |key: &str| {
-        property(key)
-            .and_then(|value| value.as_bool())
-            .unwrap_or(false)
-    };
-    let cwd = property(CWD_PROPERTY).and_then(|value| value.as_string());
-    let env = node
-        .children()
-        .map(|children| {
-            children
-                .nodes()
-                .iter()
-                .filter(|child| child.name().value() == ENV_NODE)
-                .flat_map(|child| child.entries())
-                .filter_map(|entry| {
-                    let key = entry.name()?.value().to_string();
-                    let value = entry.value();
-                    let text = value
-                        .as_string()
-                        .map_or_else(|| value.to_string(), str::to_string);
-                    Some((key, text))
-                })
-                .collect()
+/// A task as the list writes it.
+fn listed_task(entry: TaskEntry, root: &Path) -> Task {
+    let env = entry
+        .env
+        .0
+        .into_iter()
+        .map(|(name, value)| {
+            let value = match value {
+                EnvValue::Text(text) => text,
+                EnvValue::Number(number) => number.to_string(),
+                EnvValue::Switch(on) => on.to_string(),
+            };
+            (name, value)
         })
-        .unwrap_or_default();
-    Some(Task {
-        command,
-        default: flag(DEFAULT_PROPERTY),
-        dir: cwd.map_or_else(|| root.to_path_buf(), |cwd| root.join(cwd)),
+        .collect();
+    Task {
+        command: entry.command,
+        default: entry.default,
+        dir: entry
+            .cwd
+            .map_or_else(|| root.to_path_buf(), |cwd| root.join(cwd)),
         document: None,
         env,
-        name,
-        on_save: flag(ON_SAVE_PROPERTY),
-    })
+        name: entry.name,
+        on_save: entry.on_save,
+    }
 }
 
 /// The builds `root`'s files make obvious.
@@ -321,7 +361,7 @@ mod tests {
         fs::create_dir_all(root.join(".winter")).expect("creates .winter");
         fs::write(
             root.join(PROJECT_TASKS),
-            "task \"all\" \"cargo build --workspace\"\ntask \"docs\" \"make html\" cwd=\"docs\"\n",
+            "tasks: [\n  { name: \"all\", command: \"cargo build --workspace\" }\n  { name: \"docs\", command: \"make html\", cwd: \"docs\" }\n]\n",
         )
         .expect("writes the list");
         fs::write(root.join("Cargo.toml"), "").expect("writes Cargo.toml");
@@ -348,7 +388,7 @@ mod tests {
         fs::create_dir_all(root.join(".winter")).expect("creates .winter");
         fs::write(
             root.join(PROJECT_TASKS),
-            "task \"check\" \"cargo check\" default=#true on-save=#true {\n    env RUST_LOG=\"debug\" LEVEL=3\n}\ntask \"plain\" \"true\"\n",
+            "tasks: [\n  { name: \"check\", command: \"cargo check\", default: true, on-save: true, env: { RUST_LOG: \"debug\", LEVEL: 3 } }\n  { name: \"plain\", command: \"true\" }\n]\n",
         )
         .expect("writes the list");
         let tasks = project_tasks(&root).expect("reads the list");
@@ -368,10 +408,14 @@ mod tests {
     fn test_a_list_that_does_not_parse_is_reported_and_detection_still_offers() {
         let root = scratch("broken");
         fs::create_dir_all(root.join(".winter")).expect("creates .winter");
-        fs::write(root.join(PROJECT_TASKS), "task \"only a name\"\n").expect("writes the list");
+        fs::write(
+            root.join(PROJECT_TASKS),
+            "tasks: [{ name: \"only a name\" }]\n",
+        )
+        .expect("writes the list");
         fs::write(root.join("Makefile"), "").expect("writes Makefile");
         let (tasks, problem) = tasks_for(&root, None, "latexmk");
-        assert!(problem.is_some_and(|p| p.contains("task \"name\" \"command\"")));
+        assert!(problem.is_some_and(|p| p.contains("line 1") && p.contains("command")));
         assert_eq!(tasks, [Task::shell("make -k", root.clone())]);
         let _ = fs::remove_dir_all(&root);
     }

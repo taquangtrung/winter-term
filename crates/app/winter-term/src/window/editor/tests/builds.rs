@@ -238,8 +238,8 @@ fn test_saving_runs_the_projects_on_save_tasks_once_they_are_trusted() {
     // A cloned repository's tasks file ran its commands on every save,
     // with nothing asking whether that file was to be trusted.
     let dir = task_project("on-save", &[]);
-    let tasks = "task \"check\" \"true\" on-save=#true\ntask \"other\" \"true\"\n";
-    std::fs::write(dir.join(".winter/tasks.kdl"), tasks).expect("task list");
+    let tasks = "tasks: [\n  { name: \"check\", command: \"true\", on-save: true }\n  { name: \"other\", command: \"true\" }\n]\n";
+    std::fs::write(dir.join(".winter/tasks.tdl"), tasks).expect("task list");
     let file = dir.join("a.txt");
     std::fs::write(&file, "x\n").expect("file");
     let mut app = App::new();

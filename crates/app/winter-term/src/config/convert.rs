@@ -1,5 +1,5 @@
-//! Converting the KDL files Winter used to read (`settings.tdl`,
-//! `keybindings.tdl`) to Tydal, once, keeping every comment.
+//! Converting the KDL files Winter used to read (`settings.kdl`,
+//! `keybindings.kdl`) to Tydal, once, keeping every comment.
 //!
 //! A node becomes an entry: one argument its value, several a list, none
 //! `true`; a node with children a block, its one string argument a
@@ -20,13 +20,13 @@ use tydal_value::is_bare_key;
 /// What a level of nesting indents by.
 const INDENT: &str = "  ";
 
-/// The block of a `keybindings.tdl` holding its bindings.
+/// The block of a `keybindings.kdl` holding its bindings.
 const COMMANDS_BLOCK: &str = "commands";
 
 /// What a binding's `in` property is called in a record.
 const CONTEXT_FIELD: &str = "context";
 
-/// The nodes a `settings.tdl` names an entry of with a string, whose block
+/// The nodes a `settings.kdl` names an entry of with a string, whose block
 /// may be left out: `server "pyright"` alone is `server.pyright {}`.
 const LABELLED: &[&str] = &["agent", "server"];
 
@@ -37,10 +37,13 @@ const LABELLED: &[&str] = &["agent", "server"];
 /// What a file holds, which decides the shape it converts to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Shape {
-    /// A `keybindings.tdl`: its `commands` block becomes a list of records.
+    /// A `keybindings.kdl`: its `commands` block becomes a list of records.
     Keybindings,
-    /// A `settings.tdl` or any file of plain nodes.
+    /// A `settings.kdl` or any file of plain nodes.
     Settings,
+    /// A project's `.winter/tasks.kdl`: its `task` lines become a `tasks`
+    /// list of records.
+    Tasks,
 }
 
 /// Tydal text being written, a line at a time.
@@ -154,7 +157,53 @@ impl Writer {
         Ok(())
     }
 
-    /// Writes a `keybindings.tdl`'s `commands` block as the `bindings`
+    /// Writes a `tasks.kdl`'s `task` lines as the `tasks` list, a record a
+    /// line: its name, its command, and what it sets.
+    fn tasks(&mut self, nodes: &[KdlNode]) -> Result<(), String> {
+        self.line(0, "tasks: [");
+        for node in nodes {
+            self.leading(1, leading_of(node));
+            let words: Vec<String> = arguments(node)
+                .iter()
+                .map(|entry| value(entry.value()))
+                .collect();
+            let [name, command] = words.as_slice() else {
+                return Err("a task is written `task \"name\" \"command\"`".to_string());
+            };
+            let mut fields = vec![format!("name: {name}"), format!("command: {command}")];
+            for entry in node.entries() {
+                if let Some(field) = entry.name() {
+                    fields.push(format!("{}: {}", key(field.value()), value(entry.value())));
+                }
+            }
+            let env: Vec<String> = node
+                .children()
+                .map(KdlDocument::nodes)
+                .unwrap_or_default()
+                .iter()
+                .flat_map(KdlNode::entries)
+                .filter_map(|entry| {
+                    let name = entry.name()?.value();
+                    let text = match entry.value() {
+                        KdlValue::String(text) => text.clone(),
+                        other => other.to_string(),
+                    };
+                    Some(format!("{}: {}", key(name), quote_string(&text)))
+                })
+                .collect();
+            if !env.is_empty() {
+                fields.push(format!("env: {{ {} }}", env.join(", ")));
+            }
+            self.line(
+                1,
+                &format!("{{ {} }}{}", fields.join(", "), trailing_of(node)),
+            );
+        }
+        self.line(0, "]");
+        Ok(())
+    }
+
+    /// Writes a `keybindings.kdl`'s `commands` block as the `bindings`
     /// list, a record a line.
     fn bindings(&mut self, commands: &KdlNode) -> Result<(), String> {
         self.leading(0, leading_of(commands));
@@ -221,8 +270,12 @@ pub(crate) fn kdl_to_tydal(text: &str, shape: Shape) -> Result<String, String> {
     for node in document.nodes() {
         match (shape, node.name().value()) {
             (Shape::Keybindings, COMMANDS_BLOCK) => writer.bindings(node)?,
+            (Shape::Tasks, _) => {}
             _ => writer.nodes(0, std::slice::from_ref(node))?,
         }
+    }
+    if shape == Shape::Tasks {
+        writer.tasks(document.nodes())?;
     }
     writer.leading(0, closing_of(&document));
     let out = writer.out.trim_end().to_string();
@@ -401,6 +454,7 @@ fn example(text: &str, shape: Shape) -> Option<String> {
     }
     match shape {
         Shape::Keybindings => binding_record(node).ok(),
+        Shape::Tasks => None,
         Shape::Settings => {
             let value = leaf_value(node).ok()?;
             Some(format!("{}: {value}", key(node.name().value())))
@@ -420,7 +474,7 @@ mod tests {
     fn test_settings_convert_with_their_comments_lists_and_labelled_blocks() {
         let kdl = r##"// Winter's settings.
 
-// The font, in settings.tdl.
+// The font, in settings.kdl.
 // shell "/bin/zsh"
 //   auto-start "rust" "python"
 // only "this" matters
