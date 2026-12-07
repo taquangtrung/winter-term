@@ -69,12 +69,12 @@ pub(in crate::window) fn status_bar_icons() -> misty::IconSet {
     icons
 }
 
-/// The toast cards widget for the main area's bottom-right corner, over the
-/// bell that opens their history, with bundled severity SVG icons. Every
-/// pane's tab strip runs along its top, where cards would cover tabs.
+/// The toast cards widget for the main area's top-right corner, with
+/// bundled severity SVG icons. The top of a pane holds its oldest lines,
+/// where an agent's prompt and status, at its bottom, never are.
 pub(in crate::window) fn toast_cards() -> Toasts {
     let mut cards = Toasts::new()
-        .with_corner(Corner::BottomRight)
+        .with_corner(Corner::TopRight)
         .with_severity_mark(SeverityMark::Icon);
     for (severity, name) in TOAST_SEVERITY_ICONS {
         if let Some(svg) = crate::icons::named_svg(name).and_then(|bytes| Svg::parse(&bytes).ok()) {
@@ -297,16 +297,22 @@ impl App {}
 // ========================================================================
 
 impl App {
-    /// Draw the notifier's cards over `frame`, in the main area's
-    /// bottom-right corner, above the status bar.
+    /// Draw the notifier's cards over `frame`, in [`App::cards_area`].
     pub(in crate::window) fn draw_cards(&mut self, frame: &mut misty::Frame) {
         let theme = crate::window::appearance::ui_theme(self.renderer.as_ref());
-        let main = self.viewport_rect();
-        let area = misty::Rect::new(main.x, main.y, main.width, main.height);
+        let area = self.cards_area();
         self.parts
             .cards
             .lend(&mut self.parts.notifier)
             .draw(frame, area, theme);
+    }
+
+    /// Where the cards stack from the top-right corner: the main area under
+    /// the panes' tab strips, so every tab stays in sight.
+    fn cards_area(&self) -> misty::Rect {
+        let main = self.viewport_rect();
+        let strip = self.strip_height().min(main.height);
+        misty::Rect::new(main.x, main.y + strip, main.width, main.height - strip)
     }
 
     /// Hand pointer `input` to the cards; whether they took it. A click on
@@ -623,6 +629,18 @@ mod tests {
             Some("Copied 1 line, 5 characters".into())
         );
         assert_eq!(app.parts.notifier.log().iter().count(), 0);
+    }
+
+    #[test]
+    fn test_cards_stack_under_the_tab_strips_within_the_main_area() {
+        let app = App::new();
+        let main = app.viewport_rect();
+        let area = app.cards_area();
+        assert!(area.y >= main.y + app.strip_height(), "no tab covered");
+        assert!(
+            area.y + area.height <= main.y + main.height,
+            "above the status bar"
+        );
     }
 
     #[test]

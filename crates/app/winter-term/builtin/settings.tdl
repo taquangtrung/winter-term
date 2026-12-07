@@ -312,8 +312,8 @@ tabs {
 }
 
 notifications {
-  # Show warnings and errors as cards stacked in the window's bottom-right
-  # corner, above the status bar; confirmations are said in the status bar.
+  # Show warnings and errors as cards stacked in the window's top-right
+  # corner, under the tabs; confirmations are said in the status bar.
   # With false every notice is said in the status bar. While the bar is
   # hidden, every notice is a card. All are kept: the bell at the status
   # bar's right edge opens the history.
