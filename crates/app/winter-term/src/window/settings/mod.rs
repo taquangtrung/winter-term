@@ -8,8 +8,8 @@ mod workspace;
 
 use crate::config::schema::{cursor_shape_as_value, cursor_shape_from_value};
 use crate::config::{
-    Config, MAX_SCROLL_MARGIN, OptionAsAlt, Placement, PromptEditBindings, TerminalHeader,
-    TitleBarStyle,
+    Config, InsertModeKeys, MAX_SCROLL_MARGIN, OptionAsAlt, Placement, PromptEditBindings,
+    TerminalHeader, TitleBarStyle,
 };
 use crate::render::{ControlsSide, MenuStyle};
 use winter_model::paint::{GutterSide, MarkupMarkers, WrapIndent};
@@ -120,6 +120,18 @@ impl App {
                     .to_vec();
                 SettingsField::choice("terminal.show_header", "Show header", options, idx)
                     .with_note("A terminal's folder and git branch, across its top")
+            },
+            {
+                let key_options = vec![
+                    ChoiceOption { label: "Emacs".into(), value: "emacs".into() },
+                    ChoiceOption { label: "Vim".into(), value: "vim".into() },
+                ];
+                let idx = match self.config.editor_insert_mode_keys {
+                    InsertModeKeys::Emacs => 0,
+                    InsertModeKeys::Vim => 1,
+                };
+                SettingsField::choice("editor_insert_mode_keys", "Insert mode keys", key_options, idx)
+                    .with_note("Whose keys work while typing in the text editor: C-a and C-k, or C-o and C-n")
             },
             {
                 let indent_options = vec![
@@ -848,6 +860,9 @@ impl App {
             }
             "editor_markup_markers" => {
                 self.config.editor_markup_markers = MarkupMarkers::from_value(value);
+            }
+            "editor_insert_mode_keys" => {
+                self.config.editor_insert_mode_keys = InsertModeKeys::from_value(value);
             }
             "editor_wrap_indent" => {
                 self.config.editor_wrap_indent = WrapIndent::from_value(value);

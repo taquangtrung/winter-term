@@ -52,6 +52,7 @@ The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box,
 | `window-title-template` | The window title, such as `"Winter Term - {{ name }}"` |
 | `rainbow-parens` | Color brackets by depth |
 | `editor-indent-guides` | Faint lines at each indent level |
+| `editor-insert-mode-keys` | `"emacs"` or `"vim"`: whose keys work while typing in the text editor (see [Text editor](text-editor.md)) |
 | `editor-wrap-words` / `editor-wrap-indent` | How the text editor wraps lines |
 | `editor-format-on-save` | Format files on save with the language server |
 | `prompt-edit-bindings` | `"emacs"` or `"none"` (see [Modes](modes.md)) |

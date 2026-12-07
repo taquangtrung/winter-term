@@ -103,6 +103,14 @@ terminal {
     show-header "full-screen-and-agents"
 }
 
+// Whose keys the text editor answers to while typing, in Insert mode and in
+// its prompts; Normal mode is Vim's either way.
+//   "emacs": C-a and C-e go to the line's ends, C-k kills, C-y yanks
+//   (default).
+//   "vim": C-o runs one Normal mode command, C-t and C-d indent, C-n and C-p
+//   complete.
+editor-insert-mode-keys "emacs"
+
 // Where the text editor starts the rows a long line wraps onto.
 //   "none": at the gutter.
 //   "same": under the line's first character, past its indentation.

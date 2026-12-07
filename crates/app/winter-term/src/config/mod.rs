@@ -100,7 +100,7 @@ pub(crate) mod watch;
 mod write;
 
 pub use crate::render::ColorOverrides;
-pub use winter_text::settings::CompletionConfig;
+pub use winter_text::settings::{CompletionConfig, InsertModeKeys};
 
 // Keep the flat `crate::config::<name>` paths the rest of the app already uses.
 pub(crate) use bindings::save_command_binding;
@@ -489,6 +489,8 @@ pub struct Config {
     /// Whether a save in the text editor has the language server serving
     /// the file format it first. Default: off.
     pub editor_format_on_save: bool,
+    /// Whose keys the text editor answers to while typing. Default: Emacs's.
+    pub editor_insert_mode_keys: InsertModeKeys,
     /// How far the text editor indents the rows a wrapped line continues on.
     pub editor_wrap_indent: winter_model::paint::WrapIndent,
     /// Whether the text editor breaks a wrapped line at the last word that
@@ -833,6 +835,7 @@ impl Config {
             },
             indent_guides: self.editor_indent_guides,
             inline: Vec::new(),
+            insert_mode_keys: self.editor_insert_mode_keys,
             languages: servers::extension_languages(&self.lsp.servers),
             markup_markers: self.editor_markup_markers,
             screen_row_motions: self.screen_row_motions,
@@ -915,6 +918,7 @@ impl Config {
             ui_font_size: 0.0,
             editor_indent_guides: true,
             editor_format_on_save: false,
+            editor_insert_mode_keys: InsertModeKeys::default(),
             editor_wrap_indent: winter_model::paint::WrapIndent::default(),
             editor_wrap_words: true,
             editor_markup_markers: winter_model::paint::MarkupMarkers::default(),

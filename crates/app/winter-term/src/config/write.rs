@@ -126,10 +126,11 @@ impl Config {
             kdl_string(self.title_bar_style.as_value())
         ));
         out.push_str(&format!(
-            "gutter-side {}\nterminal-gutter {}\neditor-indent-guides {}\neditor-wrap-indent {}\neditor-wrap-words {}\neditor-markup-markers {}\n",
+            "gutter-side {}\nterminal-gutter {}\neditor-indent-guides {}\neditor-insert-mode-keys {}\neditor-wrap-indent {}\neditor-wrap-words {}\neditor-markup-markers {}\n",
             kdl_string(self.gutter_side.as_value()),
             kdl_bool(self.terminal_gutter),
             kdl_bool(self.editor_indent_guides),
+            kdl_string(self.editor_insert_mode_keys.as_value()),
             kdl_string(self.editor_wrap_indent.as_value()),
             kdl_bool(self.editor_wrap_words),
             kdl_string(self.editor_markup_markers.as_value())

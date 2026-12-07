@@ -383,6 +383,10 @@ impl TextEditor {
                 auto_complete_delay: settings.completion.delay,
                 auto_complete_min_chars: settings.completion.min_chars,
                 conceal: markup::conceal_mode(settings.markup_markers),
+                editing_style: match settings.insert_mode_keys {
+                    settings::InsertModeKeys::Emacs => cherry::EditingStyle::Cherry,
+                    settings::InsertModeKeys::Vim => cherry::EditingStyle::Vim,
+                },
                 indent_guides: settings.indent_guides,
                 screen_row_motions: settings.screen_row_motions,
                 break_indent: break_indent(settings.wrap_indent),
@@ -2013,6 +2017,29 @@ mod tests {
             ..settings::EditorSettings::default()
         });
         assert_eq!(wrap(), (cherry::BreakIndent::Text, cherry::WrapMode::Words));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn test_the_insert_mode_keys_setting_picks_the_editor_s_style() {
+        let path = std::env::temp_dir().join(format!(
+            "winter-text-insert-mode-keys-{}.txt",
+            std::process::id()
+        ));
+        std::fs::write(&path, "text\n").expect("written");
+        let mut editor = TextEditor::new(path.clone(), None).expect("opens");
+        let style = || session::with(|session| session.editor.options().editing_style);
+        editor.configure(&settings::EditorSettings {
+            insert_mode_keys: settings::InsertModeKeys::Vim,
+            ..settings::EditorSettings::default()
+        });
+        assert_eq!(style(), cherry::EditingStyle::Vim);
+        editor.configure(&settings::EditorSettings::default());
+        assert_eq!(
+            style(),
+            cherry::EditingStyle::Cherry,
+            "Emacs's keys by default"
+        );
         let _ = std::fs::remove_file(&path);
     }
 }

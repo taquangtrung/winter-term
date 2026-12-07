@@ -43,6 +43,9 @@ pub struct EditorSettings {
     /// The extensions' inline sources, in the order they are asked, each
     /// as it stands now.
     pub inline: Vec<InlineOffered>,
+    /// Whose keys work while typing: in Insert mode and in the editor's
+    /// prompts.
+    pub insert_mode_keys: InsertModeKeys,
     /// The language each file extension settings add is written in, for a
     /// language the editor does not know by its files.
     pub languages: BTreeMap<String, String>,
@@ -99,6 +102,19 @@ pub struct CompletionConfig {
     pub min_chars: usize,
 }
 
+/// Whose keys the text editor answers to while typing, in Insert mode and
+/// in its prompts; Normal mode is Vim's either way.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum InsertModeKeys {
+    /// Emacs's: `C-a` and `C-e` go to the line's ends, `C-k` kills to its
+    /// end, `C-y` yanks.
+    #[default]
+    Emacs,
+    /// Vim's: `C-o` runs one Normal mode command, `C-t` and `C-d` indent,
+    /// `C-n` and `C-p` complete.
+    Vim,
+}
+
 // ========================================================================
 // CompletionConfig
 // ========================================================================
@@ -111,6 +127,28 @@ impl Default for CompletionConfig {
             backends: BTreeMap::new(),
             delay: COMPLETION_DELAY,
             min_chars: COMPLETION_MIN_CHARS,
+        }
+    }
+}
+
+// ========================================================================
+// InsertModeKeys
+// ========================================================================
+
+impl InsertModeKeys {
+    /// The keys `settings.kdl` names: `"vim"`, else Emacs's.
+    pub fn from_value(value: &str) -> Self {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "vim" => Self::Vim,
+            _ => Self::Emacs,
+        }
+    }
+
+    /// What `settings.kdl` calls these keys.
+    pub fn as_value(self) -> &'static str {
+        match self {
+            Self::Emacs => "emacs",
+            Self::Vim => "vim",
         }
     }
 }

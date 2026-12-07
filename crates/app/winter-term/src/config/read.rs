@@ -18,7 +18,7 @@ use super::schema::{
 };
 use super::servers::{merge_servers, read_servers};
 use super::{
-    AgentSetting, AgentsConfig, CompileConfig, CompletionConfig, Config, LspConfig,
+    AgentSetting, AgentsConfig, CompileConfig, CompletionConfig, Config, InsertModeKeys, LspConfig,
     MAX_SCROLL_MARGIN, NotificationsConfig, OpenConfig, OptionAsAlt, Placement, PromptEditBindings,
     ServerSetting, StatusBarConfig, StatusSegmentKind, TabsConfig, TerminalHeader, ThemeSetting,
     TitleBarStyle,
@@ -307,6 +307,10 @@ fn read_settings(
         editor_format_on_save: kdl
             .editor_format_on_save
             .unwrap_or(base.editor_format_on_save),
+        editor_insert_mode_keys: kdl
+            .editor_insert_mode_keys
+            .as_deref()
+            .map_or(base.editor_insert_mode_keys, InsertModeKeys::from_value),
         editor_wrap_indent: kdl
             .editor_wrap_indent
             .as_deref()

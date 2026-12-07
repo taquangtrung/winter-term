@@ -969,6 +969,24 @@ fn test_scroll_margin_defaults_to_five_and_is_held_to_its_most() {
 }
 
 #[test]
+fn test_editor_insert_mode_keys_parses_and_round_trips() {
+    assert_eq!(
+        Config::default().editor_insert_mode_keys,
+        InsertModeKeys::Emacs
+    );
+    let vim = Config::parse(r#"editor-insert-mode-keys "vim""#);
+    assert_eq!(vim.editor_insert_mode_keys, InsertModeKeys::Vim);
+    let restored = Config::parse(&vim.to_kdl());
+    assert_eq!(restored.editor_insert_mode_keys, InsertModeKeys::Vim);
+    let unknown = Config::parse(r#"editor-insert-mode-keys "nano""#);
+    assert_eq!(
+        unknown.editor_insert_mode_keys,
+        InsertModeKeys::Emacs,
+        "an unknown word keeps Emacs"
+    );
+}
+
+#[test]
 fn test_wrap_words_parses_and_round_trips() {
     let c = Config::default();
     assert!(c.wrap_words, "wrap_words defaults to true");

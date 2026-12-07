@@ -33,7 +33,7 @@ The text editor opens a file as editable text, with Vim keys in Normal mode and 
 | `M-/` | Complete the word from nearby words |
 | `:` | The [command line](#the-command-line) |
 
-Coming back to the editor (from another pane, tab, or window) puts it in Normal mode, except a commit message the first time it opens. While typing (Insert mode), the Emacs keys work: `C-a` `C-e` `C-b` `C-f` `C-n` `C-p` move, `M-b` `M-f` move by words, `C-k` kills to the line's end, `C-y` yanks, `M-y` cycles the kill ring, `C-w` deletes a word back (so do `C-DEL` and `M-DEL`, Ctrl+Backspace and Alt+Backspace), and `C-t` transposes. The same keys work in every text field in Winter, plus `C-g` to cancel and `C-/` to undo.
+Coming back to the editor (from another pane, tab, or window) puts it in Normal mode, except a commit message the first time it opens. While typing (Insert mode), the Emacs keys work: `C-a` `C-e` `C-b` `C-f` `C-n` `C-p` move, `M-b` `M-f` move by words, `C-k` kills to the line's end, `C-y` yanks, `M-y` cycles the kill ring, `C-w` deletes a word back (so do `C-DEL` and `M-DEL`, Ctrl+Backspace and Alt+Backspace), and `C-t` transposes. The same keys work in every text field in Winter, plus `C-g` to cancel and `C-/` to undo. For Vim's keys while typing instead (`C-o`, `C-t` and `C-d`, `C-n` and `C-p`), set `editor-insert-mode-keys "vim"`.
 
 ## Clipboard and registers
 
