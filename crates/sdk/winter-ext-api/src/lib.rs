@@ -82,7 +82,7 @@ pub mod testing;
 // ========================================================================
 
 /// The custom section of a component that holds its extension's
-/// `package.kdl`: what it is, what it asks to reach, and its commands'
+/// `package.tdl`: what it is, what it asks to reach, and its commands'
 /// titles, read before any of its code runs. `winter_ext_guest::export!`
 /// writes it, under this name spelled out, as a link section must be.
 pub const PACKAGE_SECTION: &str = "winter-package";
@@ -381,7 +381,7 @@ pub struct ServerSpec {
     pub name: String,
     /// The file name of its program, looked for on the `PATH` and where
     /// [`Host::install_server`] put it. A WebAssembly extension may run it
-    /// only where its `package.kdl` grants it (`run "<program>"`).
+    /// only where its `package.tdl` grants it (`run "<program>"`).
     pub program: String,
 }
 
@@ -1980,7 +1980,7 @@ impl Registry {
 
     /// Add a command named `name`, listed as `title`, that does `run`. Its
     /// full id, what a key binding and [`Host::run_command`] name it by, is
-    /// `extension.name`. Loaded as a component, the title its `package.kdl`
+    /// `extension.name`. Loaded as a component, the title its `package.tdl`
     /// gives the full id wins over `title`.
     pub fn command(
         &mut self,
@@ -2013,7 +2013,7 @@ impl Registry {
     }
 
     /// Add a command as [`Self::command`] does, titled only by the
-    /// extension's `package.kdl`.
+    /// extension's `package.tdl`.
     pub fn action(&mut self, name: &str, run: impl Fn(&mut dyn Host) + Send + Sync + 'static) {
         self.command(name, "", run);
     }

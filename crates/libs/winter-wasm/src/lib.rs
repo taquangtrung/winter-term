@@ -343,7 +343,7 @@ impl Extension for WasmExtension {
 // Functions
 // ========================================================================
 
-/// The `package.kdl` the component `bytes` carries, read without running
+/// The `package.tdl` the component `bytes` carries, read without running
 /// any of it: there must be exactly one.
 pub fn package_of(bytes: &[u8]) -> Result<String> {
     let mut found = Vec::new();

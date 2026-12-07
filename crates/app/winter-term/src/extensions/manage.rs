@@ -420,14 +420,14 @@ mod tests {
     }
 
     fn package(asks: &str) -> String {
-        format!("package id=\"notes\" version=\"1\" {{ permissions {{ {asks} }} }}")
+        format!("package {{\n  id: \"notes\"\n  version: \"1\"\n  permissions {{ {asks} }}\n}}")
     }
 
     #[test]
     fn test_only_the_component_approved_runs() {
         let scratch = Scratch::new("approved");
         let places = scratch.places();
-        let built = scratch.built("notes.wasm", &package("read \"~/Notes\""));
+        let built = scratch.built("notes.wasm", &package("read: [\"~/Notes\"]"));
         let review = review(&built, &places).expect("reads");
         assert_eq!(review.new.read, ["~/Notes"], "all of it is new");
         let path = install(review, &places).expect("installs");
@@ -436,7 +436,7 @@ mod tests {
         let running = approved(&places, &approvals, "notes").expect("runs");
         assert_eq!(running.granted.read, ["~/Notes"]);
 
-        std::fs::write(&path, module_with(&package("read \"~\""))).expect("swapped");
+        std::fs::write(&path, module_with(&package("read: [\"~\"]"))).expect("swapped");
         let refused = approved(&places, &approvals, "notes").expect_err("refused");
         assert!(
             refused.contains("changed since it was approved"),
@@ -450,7 +450,7 @@ mod tests {
     fn test_an_extension_with_the_id_of_one_winter_ships_is_refused() {
         let scratch = Scratch::new("shipped");
         let places = scratch.places();
-        let package = "package id=\"probe\" version=\"1\" { permissions { } }";
+        let package = "package {\n  id: \"probe\"\n  version: \"1\"\n  permissions {}\n}";
         let built = scratch.built("probe.wasm", package);
         let refused = review(&built, &places).expect_err("refused");
         assert!(refused.contains("Winter ships probe"), "{refused}");
@@ -475,12 +475,12 @@ mod tests {
     fn test_reinstalling_asks_only_what_is_new_and_keeps_the_user_s_changes() {
         let scratch = Scratch::new("reinstall");
         let places = scratch.places();
-        let first = scratch.built("v1.wasm", &package("read \"~/Notes\" \"~/Downloads\""));
+        let first = scratch.built("v1.wasm", &package("read: [\"~/Notes\", \"~/Downloads\"]"));
         install(review(&first, &places).expect("reads"), &places).expect("installs");
         revoke(&places, "notes", GrantKind::Read, "~/Downloads").expect("revoked");
         grant(&places, "notes", GrantKind::Read, "~/Papers").expect("granted");
 
-        let asks = "read \"~/Notes\" \"~/Downloads\"; write \"~/Notes\"";
+        let asks = "read: [\"~/Notes\", \"~/Downloads\"], write: [\"~/Notes\"]";
         let second = scratch.built("v2.wasm", &package(asks));
         let review = review(&second, &places).expect("reads");
         assert_eq!(review.new.lines(), ["write  ~/Notes"], "only what is new");

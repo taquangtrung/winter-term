@@ -447,7 +447,7 @@ mod tests {
         for (extension, file) in [
             ("b", "b.wasm"),
             ("a", "a.wasm"),
-            ("a", "package.kdl"),
+            ("a", "package.tdl"),
             ("my.ext", "my.ext.wasm"),
             ("misnamed", "other.wasm"),
         ] {

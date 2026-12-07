@@ -111,7 +111,7 @@ pub trait Plugin {
 // ========================================================================
 
 /// Make the extension `$extension` the one this component exports, its
-/// crate's `package.kdl` embedded in the section Winter reads before
+/// crate's `package.tdl` embedded in the section Winter reads before
 /// running any of it ([`PACKAGE_SECTION`](winter_ext_api::PACKAGE_SECTION)).
 #[macro_export]
 macro_rules! export {
@@ -122,9 +122,9 @@ macro_rules! export {
         #[unsafe(link_section = "winter-package")]
         static WINTER_PACKAGE: [u8; include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/package.kdl"
+            "/package.tdl"
         ))
-        .len()] = *include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/package.kdl"));
+        .len()] = *include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/package.tdl"));
 
         struct WinterComponent;
 

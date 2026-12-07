@@ -63,7 +63,9 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 base64 = "0.22"
 # Each crate turns on the formats it decodes.
 image = { version = "0.25", default-features = false }
-kdl = { version = "6", features = ["serde"] }
+# Reads the KDL files Winter's settings were once kept in, to convert them
+# to Tydal once.
+kdl = "6"
 pollster = "0.4"
 # Each crate turns on what it renders to.
 pulldown-cmark = { version = "0.12", default-features = false }
@@ -81,10 +83,8 @@ cherry = { version = "0.0.2", default-features = false }
 syntactic = { version = "0.0.1", features = ["grammars"] }
 # Tydal, the typed language Winter's settings, keybindings, themes, tasks,
 # and extension packages are written in: parsed, read into structs through
-# serde, and edited by path keeping the comments people write. `tydal-kdl`
-# reads the KDL files they replace, to convert them once.
+# serde, and edited by path keeping the comments people write.
 tydal-edit = "0.0.1"
-tydal-kdl = "0.0.1"
 tydal-serde = "0.0.1"
 tydal-syntax = "0.0.1"
 tydal-value = "0.0.1"

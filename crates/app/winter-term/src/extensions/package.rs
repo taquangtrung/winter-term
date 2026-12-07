@@ -1,23 +1,31 @@
-//! An extension's package: the `package.kdl` its component carries,
+//! An extension's package: the `package.tdl` its component carries,
 //! embedded as it was built (see `winter_wasm::package_of`), saying what it
 //! is, what it asks to reach beyond its own directory, and what its
 //! commands are called.
 //!
-//! ```kdl
-//! package id="example" name="Example Extension" version="0.1.0" api=1 namespace="example" {
-//!     description "Notes and tasks"
-//!     permissions {
-//!         read "~/Notes" "~/Documents"
-//!         write "~/Notes"
-//!         run "some-language-server"
-//!         net "api.example.com"
-//!     }
-//!     folder setting="folder" ask="Where should Example keep its notes?"
-//!     commands {
-//!         "magic.gtd" title="Magic: Open GTD Tasks"
-//!     }
+//! ```text
+//! package {
+//!   id: "example"
+//!   name: "Example Extension"
+//!   version: "0.1.0"
+//!   api: 1
+//!   namespace: "example"
+//!   description: "Notes and tasks"
+//!   permissions {
+//!     read: ["~/Notes", "~/Documents"]
+//!     write: ["~/Notes"]
+//!     run: ["some-language-server"]
+//!     net: ["api.example.com"]
+//!   }
+//!   folder: { setting: "folder", ask: "Where should Example keep its notes?" }
+//!   commands {
+//!     "magic.gtd": { title: "Magic: Open GTD Tasks" }
+//!   }
 //! }
 //! ```
+//!
+//! A component built before packages were Tydal carries a `package.kdl`
+//! instead, which is converted as it is read.
 //!
 //! `folder` says the extension keeps the user's files in one folder the
 //! user chooses: Winter asks `ask` the first time the extension is used,
@@ -40,6 +48,9 @@ use std::collections::HashMap;
 use std::fmt;
 use std::str::FromStr;
 
+use crate::config::convert::{Shape, kdl_to_tydal};
+use crate::config::diagnostics::ConfigProblem;
+use crate::config::document;
 use crate::config::schema::present_list;
 
 // ========================================================================
@@ -105,20 +116,20 @@ pub(crate) enum GrantKind {
     Write,
 }
 
-/// A `package.kdl`, as written.
+/// A `package.tdl`, as written.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct KdlPackageFile {
-    package: KdlPackage,
+struct PackageFile {
+    package: PackageEntry,
 }
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct KdlPackage {
+struct PackageEntry {
     #[serde(default)]
     api: Option<u32>,
     #[serde(default)]
-    commands: Option<HashMap<String, KdlCommand>>,
+    commands: Option<HashMap<String, CommandEntry>>,
     #[serde(default)]
     description: Option<String>,
     #[serde(default)]
@@ -129,20 +140,20 @@ struct KdlPackage {
     #[serde(default)]
     namespace: Option<String>,
     #[serde(default)]
-    permissions: Option<KdlGrants>,
+    permissions: Option<GrantsEntry>,
     #[serde(default)]
     version: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct KdlCommand {
+struct CommandEntry {
     title: String,
 }
 
 #[derive(Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct KdlGrants {
+struct GrantsEntry {
     #[serde(default, deserialize_with = "present_list")]
     net: Option<Vec<String>>,
     #[serde(default, deserialize_with = "present_list")]
@@ -160,8 +171,25 @@ struct KdlGrants {
 impl Package {
     /// The package `text` writes, or why it does not read.
     pub(crate) fn parse(text: &str) -> Result<Self, String> {
-        let file: KdlPackageFile = kdl::de::from_str(text)
-            .map_err(|error| format!("its package does not read: {error}"))?;
+        let said = |problem: ConfigProblem| {
+            format!(
+                "its package does not read: line {}: {}",
+                problem.line, problem.message
+            )
+        };
+        let read = |text: &str| -> Result<PackageFile, ConfigProblem> {
+            let root = document::read(text)?;
+            document::deserialize(&root, text)
+        };
+        let file = match document::read(text) {
+            Ok(_) => read(text).map_err(said)?,
+            // One built before packages were Tydal carries KDL; what is
+            // wrong is said of the Tydal it should have been.
+            Err(problem) => kdl_to_tydal(text, Shape::Settings)
+                .ok()
+                .and_then(|tydal| read(&tydal).ok())
+                .ok_or_else(|| said(problem))?,
+        };
         let package = file.package;
         if let Some(api) = package.api.filter(|api| *api > PACKAGE_API) {
             return Err(format!(
@@ -369,15 +397,18 @@ mod tests {
     #[test]
     fn test_a_package_says_what_it_is_asks_and_calls_its_commands() {
         let text = r#"
-package id="magic" name="Magic Winter" version="0.1.0" {
-    description "Productivity suite"
-    permissions {
-        read "~/Notes" "~/Documents"
-        write "~/Notes"
-    }
-    commands {
-        "magic.gtd" title="Magic: Open GTD Tasks"
-    }
+package {
+  id: "magic"
+  name: "Magic Winter"
+  version: "0.1.0"
+  description: "Productivity suite"
+  permissions {
+    read: ["~/Notes", "~/Documents"]
+    write: ["~/Notes"]
+  }
+  commands {
+    "magic.gtd": { title: "Magic: Open GTD Tasks" }
+  }
 }
 "#;
         let package = Package::parse(text).expect("reads");
@@ -394,7 +425,7 @@ package id="magic" name="Magic Winter" version="0.1.0" {
 
     #[test]
     fn test_a_package_may_keep_its_files_in_a_folder_the_user_chooses() {
-        let text = r#"package id="a" { folder setting="folder" ask="Where?" }"#;
+        let text = "package {\n  id: \"a\"\n  folder: { setting: \"folder\", ask: \"Where?\" }\n}";
         let package = Package::parse(text).expect("reads");
         let folder = package.folder.expect("a folder");
         assert_eq!(
@@ -402,11 +433,13 @@ package id="magic" name="Magic Winter" version="0.1.0" {
             ("folder", "Where?")
         );
         assert_eq!(
-            Package::parse("package id=\"a\"").expect("reads").folder,
+            Package::parse("package { id: \"a\" }")
+                .expect("reads")
+                .folder,
             None
         );
         assert!(
-            Package::parse(r#"package id="a" { folder setting="f" }"#).is_err(),
+            Package::parse("package {\n  id: \"a\"\n  folder: { setting: \"f\" }\n}").is_err(),
             "no ask"
         );
     }
@@ -424,7 +457,7 @@ package id="magic" name="Magic Winter" version="0.1.0" {
             ("winter-simple-ext", "example"),
             ("winter-zai", "zai"),
         ] {
-            let text = std::fs::read_to_string(ext.join(dir).join("package.kdl")).expect("there");
+            let text = std::fs::read_to_string(ext.join(dir).join("package.tdl")).expect("there");
             assert_eq!(Package::parse(&text).expect(dir).id, id);
         }
     }
@@ -432,9 +465,9 @@ package id="magic" name="Magic Winter" version="0.1.0" {
     #[test]
     fn test_a_package_naming_what_it_has_no_place_for_is_refused() {
         for text in [
-            "package id=\"a\" { bindings { \"C-S-t\" action=\"a.b\" } }",
-            "package id=\"a\" { permissions { network true } }",
-            "read \"/notes\"",
+            "package {\n  id: \"a\"\n  bindings { \"C-S-t\": { action: \"a.b\" } }\n}",
+            "package {\n  id: \"a\"\n  permissions { network: true }\n}",
+            "read: \"/notes\"",
         ] {
             assert!(Package::parse(text).is_err(), "{text}");
         }
@@ -442,18 +475,19 @@ package id="magic" name="Magic Winter" version="0.1.0" {
 
     #[test]
     fn test_a_package_in_a_later_format_is_refused_by_its_number() {
-        assert!(Package::parse("package id=\"a\" api=1").is_ok());
-        let later = format!("package id=\"a\" api={}", PACKAGE_API + 1);
+        assert!(Package::parse("package { id: \"a\", api: 1 }").is_ok());
+        let later = format!("package {{ id: \"a\", api: {} }}", PACKAGE_API + 1);
         let refused = Package::parse(&later).expect_err("refused");
         assert!(refused.contains("update Winter"), "{refused}");
     }
 
     #[test]
     fn test_a_command_titled_outside_its_package_s_id_is_refused() {
-        let text = "package id=\"a\" { commands { \"b.go\" title=\"Go\" } }";
+        let text = "package {\n  id: \"a\"\n  commands { \"b.go\": { title: \"Go\" } }\n}";
         let refused = Package::parse(text).expect_err("refused");
         assert!(refused.contains("a."), "{refused}");
-        assert!(Package::parse("package id=\"a\" { commands { \"a.go\" title=\"Go\" } }").is_ok());
+        let own = "package {\n  id: \"a\"\n  commands { \"a.go\": { title: \"Go\" } }\n}";
+        assert!(Package::parse(own).is_ok());
     }
 
     #[test]
@@ -466,18 +500,21 @@ package id="magic" name="Magic Winter" version="0.1.0" {
             ("notes-suite", "notes")
         );
         assert_eq!(
-            Package::parse("package id=\"a\"").expect("reads").namespace,
+            Package::parse("package { id: \"a\" }")
+                .expect("reads")
+                .namespace,
             "a",
             "its id where it names none"
         );
-        let stray = "package id=\"notes-suite\" { commands { \"notes.inbox\" title=\"G\" } }";
+        let stray =
+            "package {\n  id: \"notes-suite\"\n  commands { \"notes.inbox\": { title: \"G\" } }\n}";
         let refused = Package::parse(stray).expect_err("refused");
         assert!(
             refused.contains("namespace=\"notes\""),
             "says how to fix it: {refused}"
         );
         for namespace in ["a.b", "", "a b", "../x"] {
-            let text = format!("package id=\"a\" namespace={namespace:?}");
+            let text = format!("package {{ id: \"a\", namespace: {namespace:?} }}");
             assert!(Package::parse(&text).is_err(), "{namespace:?}");
         }
     }
@@ -485,10 +522,20 @@ package id="magic" name="Magic Winter" version="0.1.0" {
     #[test]
     fn test_an_id_that_could_lead_out_of_its_directory_is_refused() {
         for id in ["", "..", "../x", "a/b", ".hidden", "a b"] {
-            let text = format!("package id={id:?}");
+            let text = format!("package {{ id: {id:?} }}");
             assert!(Package::parse(&text).is_err(), "{id:?}");
         }
-        assert!(Package::parse("package id=\"my.ext-2_b\"").is_ok());
+        assert!(Package::parse("package { id: \"my.ext-2_b\" }").is_ok());
+    }
+
+    #[test]
+    fn test_a_package_built_before_packages_were_tydal_still_reads() {
+        let package = Package::parse(r#"package id="old" { permissions { read "~/Notes" } }"#)
+            .expect("converted as it is read");
+        assert_eq!(
+            (package.id.as_str(), package.asks.read.as_slice()),
+            ("old", ["~/Notes".to_string()].as_slice())
+        );
     }
 
     #[test]

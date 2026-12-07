@@ -376,13 +376,13 @@ mod tests {
     #[test]
     fn test_every_command_is_titled_under_the_extension_s_name() {
         let registry = Registry::activate_all([&Agenda as &dyn Extension]);
-        let package = include_str!("../package.kdl");
+        let package = include_str!("../package.tdl");
         for command in registry.commands() {
             assert!(command.title.starts_with("Agenda: "), "{}", command.id);
-            let listed = format!("\"{}\" title=\"{}\"", command.id, command.title);
+            let listed = format!("\"{}\": {{ title: \"{}\" }}", command.id, command.title);
             assert!(
                 package.contains(&listed),
-                "package.kdl lists {}",
+                "package.tdl lists {}",
                 command.id
             );
         }

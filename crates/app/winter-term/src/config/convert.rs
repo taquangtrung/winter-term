@@ -2,8 +2,9 @@
 //! `keybindings.kdl`) to Tydal, once, keeping every comment.
 //!
 //! A node becomes an entry: one argument its value, several a list, none
-//! `true`; a node with children a block, its one string argument a
-//! dotted head's last key (`server.pyright { … }`). Leaf nodes repeated under one
+//! `true`, properties an inline object; a node with children a block, its
+//! one string argument a dotted head's last key (`server.pyright { … }`),
+//! its properties its first entries. Leaf nodes repeated under one
 //! parent (`install`) become one list. A keybindings file's `commands`
 //! block becomes a `bindings` list of records, one per line.
 
@@ -51,6 +52,9 @@ pub(crate) enum Shape {
 
 /// Tydal text being written, a line at a time.
 struct Writer {
+    /// Whether a block or list was just opened: the blank its first entry's
+    /// text starts with is the rest of the opening line, no blank line.
+    opened: bool,
     out: String,
     /// What the file holds, for the examples its comments give.
     shape: Shape,
@@ -63,6 +67,7 @@ struct Writer {
 impl Writer {
     /// Writes `line` at `depth` levels of indentation.
     fn line(&mut self, depth: usize, line: &str) {
+        self.opened = line.ends_with('{') || line.ends_with('[');
         self.out.push_str(&INDENT.repeat(depth));
         self.out.push_str(line);
         self.out.push('\n');
@@ -77,14 +82,14 @@ impl Writer {
             match comment_of(line, self.shape) {
                 Some(comment) => self.line(depth, &format!("#{comment}")),
                 None if line.trim().is_empty() => {
-                    let opened = self.out.ends_with("{\n") || self.out.ends_with("[\n");
-                    if !self.out.is_empty() && !self.out.ends_with("\n\n") && !opened {
+                    if !self.out.is_empty() && !self.out.ends_with("\n\n") && !self.opened {
                         self.out.push('\n');
                     }
                 }
                 None => {}
             }
         }
+        self.opened = false;
     }
 
     /// Writes the nodes of a block at `depth`, a repeated leaf as one list.
@@ -150,10 +155,14 @@ impl Writer {
             },
             _ => return Err(format!("{name}: a block takes one label at most")),
         }
-        if node.entries().iter().any(|entry| entry.name().is_some()) {
-            return Err(format!("{name}: a block takes no properties"));
-        }
         self.line(depth, &format!("{head} {{{}", trailing_of(node)));
+        for entry in node.entries() {
+            if let Some(field) = entry.name() {
+                let text = format!("{}: {}", key(field.value()), value(entry.value()));
+                self.line(depth + 1, &text);
+                self.opened = true;
+            }
+        }
         self.nodes(depth + 1, children.nodes())?;
         self.leading(depth + 1, closing_of(children));
         self.line(depth, "}");
@@ -307,6 +316,7 @@ pub(crate) fn kdl_to_tydal(text: &str, shape: Shape) -> Result<String, String> {
         .parse()
         .map_err(|error: kdl::KdlError| error.to_string())?;
     let mut writer = Writer {
+        opened: false,
         out: String::new(),
         shape,
     };

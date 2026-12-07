@@ -31,7 +31,6 @@ image = { workspace = true, features = ["bmp", "gif", "ico", "jpeg", "png", "web
 htmd = "0.5"
 kdl.workspace = true
 tydal-edit.workspace = true
-tydal-kdl.workspace = true
 tydal-serde.workspace = true
 tydal-syntax.workspace = true
 tydal-value.workspace = true
