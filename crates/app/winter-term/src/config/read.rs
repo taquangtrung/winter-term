@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::render::{ColorOverrides, MenuStyle};
 
-use winter_model::paint::{BracketLook, GutterSide, MarkupMarkers, WrapIndent};
+use winter_model::paint::{MarkLook, GutterSide, MarkupMarkers, WrapIndent};
 
 use super::agents::{merge_agents, read_agents};
 use super::bindings::KEYBINDINGS_FILE;
@@ -333,10 +333,14 @@ fn read_settings(
         editor_bracket_look: file
             .editor_bracket_look
             .as_deref()
-            .map_or(base.editor_bracket_look, BracketLook::from_value),
+            .map_or(base.editor_bracket_look, MarkLook::from_value),
         editor_indent_guides: file
             .editor_indent_guides
             .unwrap_or(base.editor_indent_guides),
+        editor_occurrence_look: file
+            .editor_occurrence_look
+            .as_deref()
+            .map_or(base.editor_occurrence_look, MarkLook::from_value),
         editor_format_on_save: file
             .editor_format_on_save
             .unwrap_or(base.editor_format_on_save),

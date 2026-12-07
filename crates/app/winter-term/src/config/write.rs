@@ -152,6 +152,10 @@ impl Config {
             tdl_string(self.editor_bracket_look.as_value())
         ));
         out.push_str(&format!(
+            "editor-occurrence-look: {}\n",
+            tdl_string(self.editor_occurrence_look.as_value())
+        ));
+        out.push_str(&format!(
             "editor-format-on-save: {}\n",
             tdl_bool(self.editor_format_on_save)
         ));

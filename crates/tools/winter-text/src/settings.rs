@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use winter_ext_api::InlineOffer;
 use winter_lsp::ServerId;
-use winter_model::paint::{BracketLook, MarkupMarkers, WrapIndent};
+use winter_model::paint::{MarkLook, MarkupMarkers, WrapIndent};
 
 // ========================================================================
 // Constants
@@ -31,7 +31,7 @@ const HISTORY_DIR: &str = "history";
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EditorSettings {
     /// How the bracket at the cursor and the one matching it are drawn.
-    pub bracket_look: BracketLook,
+    pub bracket_look: MarkLook,
     /// How completion behaves.
     pub completion: CompletionConfig,
     /// Whether a save asks the language server serving the file to format
@@ -40,6 +40,8 @@ pub struct EditorSettings {
     /// Where each save keeps a copy of the file (see the local history), or
     /// `None` to keep none.
     pub history_dir: Option<std::path::PathBuf>,
+    /// How the other uses of the word under the cursor are drawn.
+    pub occurrence_look: MarkLook,
     /// Whether a faint line marks each level of a line's indentation.
     pub indent_guides: bool,
     /// The extensions' inline sources, in the order they are asked, each

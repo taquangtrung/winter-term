@@ -243,13 +243,13 @@ pub enum WrapIndent {
     Semantic,
 }
 
-/// How the text editor draws the bracket at the cursor and the one matching
-/// it.
+/// How the text editor draws lit text: the bracket at the cursor and the one
+/// matching it, or the other uses of the word under the cursor.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum BracketLook {
+pub enum MarkLook {
     /// Filled with a background.
     Background,
-    /// Outlined, each bracket in a box of its own.
+    /// Outlined.
     #[default]
     Border,
 }
@@ -1184,7 +1184,7 @@ impl GutterSide {
     }
 }
 
-impl BracketLook {
+impl MarkLook {
     /// The look `settings.tdl` names: `"background"`, else a border.
     pub fn from_value(value: &str) -> Self {
         match value.trim().to_ascii_lowercase().as_str() {

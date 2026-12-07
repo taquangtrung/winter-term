@@ -34,6 +34,7 @@ pub(super) struct SettingsFile {
     pub(crate) editor_indent_guides: Option<bool>,
     pub(crate) editor_insert_mode_keys: Option<String>,
     pub(crate) editor_literal_search: Option<bool>,
+    pub(crate) editor_occurrence_look: Option<String>,
     pub(crate) editor_wrap_indent: Option<String>,
     pub(crate) editor_wrap_words: Option<bool>,
     pub(crate) editor_markup_markers: Option<String>,

@@ -455,10 +455,13 @@ pub struct Config {
     pub ui_font_size: f32,
     /// How the text editor draws the bracket at the cursor and its match.
     /// Default: a border.
-    pub editor_bracket_look: winter_model::paint::BracketLook,
+    pub editor_bracket_look: winter_model::paint::MarkLook,
     /// Whether the text editor draws a faint line at each level of a line's
     /// indentation. Default: on.
     pub editor_indent_guides: bool,
+    /// How the text editor draws the other uses of the word under the
+    /// cursor. Default: a border.
+    pub editor_occurrence_look: winter_model::paint::MarkLook,
     /// Whether a save in the text editor has the language server serving
     /// the file format it first. Default: off.
     pub editor_format_on_save: bool,
@@ -816,6 +819,7 @@ impl Config {
             inline: Vec::new(),
             insert_mode_keys: self.editor_insert_mode_keys,
             languages: servers::extension_languages(&self.lsp.servers),
+            occurrence_look: self.editor_occurrence_look,
             line_crossing_char_motions: self.line_crossing_char_motions,
             literal_search: self.editor_literal_search,
             markup_markers: self.editor_markup_markers,
@@ -897,8 +901,9 @@ impl Config {
             terminal_header: TerminalHeader::default(),
             ui_font_family: None,
             ui_font_size: 0.0,
-            editor_bracket_look: winter_model::paint::BracketLook::default(),
+            editor_bracket_look: winter_model::paint::MarkLook::default(),
             editor_indent_guides: true,
+            editor_occurrence_look: winter_model::paint::MarkLook::default(),
             editor_format_on_save: false,
             editor_insert_mode_keys: InsertModeKeys::default(),
             editor_literal_search: true,
