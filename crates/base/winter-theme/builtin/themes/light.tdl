@@ -263,6 +263,7 @@ colors {
         "source.tydal punctuation.section.brackets": "#806636"
         "source.kdl entity.name.tag": "#35729b"
         "source.kdl entity.other.attribute-name": "#35729b"
+        "source.kdl punctuation.section.braces": "#9057a0"
         "source.yaml entity.name.tag": "#35729b"
         "source.yaml punctuation.definition.mapping": "#9057a0"
         "source.yaml punctuation.definition.sequence": "#806636"

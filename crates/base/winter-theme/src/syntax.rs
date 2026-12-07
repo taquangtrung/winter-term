@@ -282,13 +282,14 @@ pub const SCOPE_RULES: &[ScopeRule] = &[
     fg("source.json punctuation.section.mapping"),
     fg("source.json punctuation.section.sequence"),
     // Tydal and KDL in JSON's colors: a key (a block's, a field's, a
-    // node's, a property's), and Tydal's braces and brackets.
+    // node's, a property's), and their braces and Tydal's brackets.
     fg("source.tydal entity.name.tag"),
     fg("source.tydal variable.other.property"),
     fg("source.tydal punctuation.section.braces"),
     fg("source.tydal punctuation.section.brackets"),
     fg("source.kdl entity.name.tag"),
     fg("source.kdl entity.other.attribute-name"),
+    fg("source.kdl punctuation.section.braces"),
     // YAML, TOML, INI, dotenv, and XML too: a key (an XML attribute's
     // name), and YAML's flow braces and brackets.
     fg("source.yaml entity.name.tag"),

@@ -402,6 +402,8 @@ mod tests {
         );
         let json = words("a.json", r#"{"colors": 1}"#);
         assert_eq!(hue(kdl["colors"]), hue(json["\"colors\""]), "a key's color");
+        let braces = words("config.kdl", "colors { git }");
+        assert_eq!(hue(braces["{"]), hue(json["{"]), "{braces:?}");
         assert_eq!(hue(kdl["\"#8fb1f5\""]), hue_of("string"));
         assert_eq!(color(kdl["// x"]), color_row("comment"));
         let wit = words("winter.wit", "package winter:extension@0.1.0;");
