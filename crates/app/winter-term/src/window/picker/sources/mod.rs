@@ -116,7 +116,7 @@ const SEARCH_KEYS: KeyTable<ActionId> = KeyTable {
 };
 
 /// The sources' action tables, for the one list the Keys editor shows and
-/// `keybindings.kdl` rebinds by.
+/// `keybindings.tdl` rebinds by.
 pub(crate) const KEY_TABLES: &[&dyn Listed] =
     &[&browser::KEYS, &BUFFER_KEYS, &FILE_KEYS, &SEARCH_KEYS];
 

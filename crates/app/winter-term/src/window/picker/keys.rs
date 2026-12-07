@@ -1,6 +1,6 @@
 //! The keys every picker answers, as a key table like every editor's: listed
 //! in the Keys editor, described by `F1 k`, and rebound by lines with
-//! `in="picker"` in `keybindings.kdl`.
+//! `in="picker"` in `keybindings.tdl`.
 //!
 //! A key no table binds goes to the source (the browser's `Tab`) and then to
 //! the query, which takes the Emacs keys of every input field.
@@ -100,7 +100,7 @@ pub(crate) const KEYS: KeyTable<PickerAct> = KeyTable {
 };
 
 /// The picker's key tables, for the one list the Keys editor shows and
-/// `keybindings.kdl` rebinds by.
+/// `keybindings.tdl` rebinds by.
 pub(crate) const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
 
 // ========================================================================

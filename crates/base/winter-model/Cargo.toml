@@ -17,7 +17,10 @@ include = ["Cargo.toml", "src/**/*.rs", "builtin/*"]
 test-support = []
 
 [dependencies]
-kdl.workspace = true
+serde.workspace = true
+tydal-serde.workspace = true
+tydal-syntax.workspace = true
+tydal-value.workspace = true
 regex.workspace = true
 unicode-segmentation.workspace = true
 unicode-width.workspace = true

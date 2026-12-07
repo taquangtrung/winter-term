@@ -1,4 +1,4 @@
-//! Configurable bindings: the chord tables a `keybindings.kdl` builds, how
+//! Configurable bindings: the chord tables a `keybindings.tdl` builds, how
 //! its blocks merge over the defaults, and what is wrong with them.
 
 use std::collections::{HashMap, HashSet};
@@ -7,7 +7,7 @@ use crate::editor::EditorCommand;
 
 use super::actions::{EditBinding, IndexAction, WindowAction};
 use super::chord::{find_chord, format_key, format_sequence, parse_chord_sequence};
-use super::keyfile::blocks_for_platform;
+use super::keyfile::{blocks_for_platform, read_records};
 use super::sequence::{MAX_SEQUENCE_LEN, SequenceMap, SequenceMatch};
 use super::{Action, Key, KeyCode, Mods};
 
@@ -42,7 +42,7 @@ pub struct Keymap {
     /// Window sequences, each naming a `WindowAction`, an index action, or a
     /// command-palette name, resolved the way a single chord's name is.
     pub(super) sequences: SequenceMap,
-    /// Each editor's own bindings, by the `keybindings.kdl` block naming them
+    /// Each editor's own bindings, by the `keybindings.tdl` block naming them
     /// (`git`, `dir`, ...): commands the editor runs by name, looked up only
     /// while that editor has focus and ahead of the window's own sequences.
     pub(super) editor_sequences: HashMap<String, SequenceMap>,
@@ -62,16 +62,16 @@ pub enum SequenceStep {
     Editor(String),
 }
 /// The built-in default keybindings, embedded from the canonical file (also
-/// installed as a reference copy at `~/.config/winter-term/keybindings.kdl`).
+/// installed as a reference copy at `~/.config/winter-term/keybindings.tdl`).
 /// [`Keymap::default`] parses this through the same pipeline used for
 /// the user's own config, so there is exactly one place defining what the
 /// defaults are.
-pub(super) const DEFAULT_KEYBINDINGS_KDL: &str = include_str!("../../builtin/keybindings.kdl");
-/// The `keybindings.kdl` block of window commands.
+pub(super) const DEFAULT_KEYBINDINGS: &str = include_str!("../../builtin/keybindings.tdl");
+/// The `keybindings.tdl` block of window commands.
 pub(super) const WINDOW_BLOCK: &str = "window";
-/// The `keybindings.kdl` block of line edits.
+/// The `keybindings.tdl` block of line edits.
 pub(super) const EDITING_BLOCK: &str = "editing";
-/// The `keybindings.kdl` blocks that are not an editor's: every other block
+/// The `keybindings.tdl` blocks that are not an editor's: every other block
 /// names one editor's own commands.
 const NON_EDITOR_BLOCKS: [&str; 5] = [EDITING_BLOCK, "insert", "normal", "visual", WINDOW_BLOCK];
 impl Keymap {
@@ -108,13 +108,13 @@ impl Keymap {
         Self::from_blocks(&blocks)
     }
 
-    /// Build a keymap from every block of a `keybindings.kdl` over the
+    /// Build a keymap from every block of a `keybindings.tdl` over the
     /// defaults, trusting every command name.
     pub fn from_blocks(blocks: &Blocks) -> Self {
         Self::merge(blocks, None).0
     }
 
-    /// Build a keymap from every block of a `keybindings.kdl` over the
+    /// Build a keymap from every block of a `keybindings.tdl` over the
     /// defaults, and say what in `blocks` could never run, one line each: a
     /// spec that is no chord, a command `catalog` does not know, a block no
     /// editor has, bindings that overlap, and an editor's chord a global chord
@@ -463,14 +463,14 @@ pub fn command_action(name: &str) -> Action {
         .unwrap_or_else(|| Action::RunCommand(name.to_string()))
 }
 impl Default for Keymap {
-    /// Built from the embedded default keybindings ([`DEFAULT_KEYBINDINGS_KDL`])
+    /// Built from the embedded default keybindings ([`DEFAULT_KEYBINDINGS`])
     /// through the same parsing pipeline as user config: see
     /// [`from_config`](Self::from_config).
     fn default() -> Self {
         Self::from_config(None, None)
     }
 }
-/// A `keybindings.kdl` as parsed: its blocks, by name, of spec to command.
+/// A `keybindings.tdl` as parsed: its blocks, by name, of spec to command.
 pub type Blocks = HashMap<String, HashMap<String, String>>;
 
 /// The commands that exist beyond the keymap's own, for telling a binding
@@ -652,8 +652,8 @@ fn in_spec_order(bindings: &HashMap<String, String>) -> Vec<(&String, &String)> 
     sorted.sort();
     sorted
 }
-/// Parse [`DEFAULT_KEYBINDINGS_KDL`] into `window`/`editing` action maps, the
-/// same shape a user's `keybindings.kdl` parses into, as this platform binds.
+/// Parse [`DEFAULT_KEYBINDINGS`] into `window`/`editing` action maps, the
+/// same shape a user's `keybindings.tdl` parses into, as this platform binds.
 pub fn default_bindings_maps() -> HashMap<String, HashMap<String, String>> {
     default_bindings_for(std::env::consts::OS)
 }
@@ -661,11 +661,8 @@ pub fn default_bindings_maps() -> HashMap<String, HashMap<String, String>> {
 /// The defaults as `platform` binds them, named as [`std::env::consts::OS`]
 /// names it: what a test checks every platform's defaults by.
 pub fn default_bindings_for(platform: &str) -> HashMap<String, HashMap<String, String>> {
-    DEFAULT_KEYBINDINGS_KDL
-        .parse::<kdl::KdlDocument>()
-        .map_err(|error| error.to_string())
-        .and_then(|document| blocks_for_platform(&document, platform))
-        .unwrap_or_default()
+    let records = read_records(DEFAULT_KEYBINDINGS).expect("the built-in keybindings read");
+    blocks_for_platform(&records, platform)
 }
 impl Keymap {
     /// Return the formatted shortcut hint for a palette command name
@@ -776,19 +773,15 @@ mod tests {
     fn test_no_built_in_key_leads_with_c_x() {
         // `C-x` is the program's in a terminal (nano's exit, Emacs, an agent's
         // stop key), and a leader would take it before the terminal sees it.
-        let document: kdl::KdlDocument = DEFAULT_KEYBINDINGS_KDL.parse().expect("kdl");
-        let leading: Vec<String> = document
-            .nodes()
+        let records = read_records(DEFAULT_KEYBINDINGS).expect("the built-in keybindings read");
+        let leading: Vec<String> = records
             .iter()
-            .filter_map(|block| block.children())
-            .flat_map(|children| children.nodes())
-            .flat_map(|node| {
-                node.entries()
+            .flat_map(|record| {
+                record
+                    .keys
                     .iter()
-                    .filter(|entry| entry.name().is_none())
-                    .filter_map(|entry| entry.value().as_string())
                     .filter(|key| key.split(' ').next() == Some("C-x"))
-                    .map(|key| format!("{} {key}", node.name().value()))
+                    .map(|key| format!("{} {key}", record.command))
             })
             .collect();
         assert!(leading.is_empty(), "{leading:?}");

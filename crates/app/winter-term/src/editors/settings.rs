@@ -143,7 +143,7 @@ const INSERT_KEYS: KeyTable<Act> = KeyTable {
     title: "Settings: Insert",
 };
 
-/// The page's key tables, for the Keys page and `keybindings.kdl`.
+/// The page's key tables, for the Keys page and `keybindings.tdl`.
 pub(crate) const KEY_TABLES: &[&dyn Listed] = &[&KEYS, &INSERT_KEYS];
 
 // ========================================================================

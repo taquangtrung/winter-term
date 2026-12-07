@@ -26,7 +26,7 @@
 //! A view never sees a key. It declares the keys it answers ([`ViewKey`]),
 //! each an action with a label and the keys it starts on, and Winter
 //! matches what is pressed against them: the user rebinds them in
-//! `keybindings.kdl` and finds them in the Keys editor as Winter's own, and
+//! `keybindings.tdl` and finds them in the Keys editor as Winter's own, and
 //! the view is told only which action ran ([`View::on_action`]). Chords
 //! held with Ctrl, Alt, or Super are Winter's, so a view may not start on
 //! one, but for the Vim page keys (`C-f`, `C-b`, `C-d`, `C-u`, `C-e`,
@@ -784,7 +784,7 @@ pub struct ViewKind {
     pub extension: &'static str,
     /// What its tabs are drawn with, if anything of its own.
     pub icon: Option<Icon>,
-    /// Its full id, `extension.name`: also the block of `keybindings.kdl`
+    /// Its full id, `extension.name`: also the block of `keybindings.tdl`
     /// that rebinds its keys.
     pub id: String,
     /// The keys its views answer, as declared.
@@ -797,13 +797,13 @@ pub struct ViewKind {
 
 /// One action a [`View`] answers, and the keys it starts on: what the view
 /// is told when it runs, what the Keys editor and the help list call it,
-/// and its default keys in `keybindings.kdl` notation (`"j"`, `"<down>"`,
+/// and its default keys in `keybindings.tdl` notation (`"j"`, `"<down>"`,
 /// `"S-g"`, `"g g"`). Winter matches presses against these; the view never
 /// sees a key.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct ViewKey {
-    /// What [`View::on_action`] is told, and what `keybindings.kdl`
+    /// What [`View::on_action`] is told, and what `keybindings.tdl`
     /// rebinds it by: unique within its view.
     pub id: String,
     /// The keys it starts on, before the user rebinds it. A chord held with

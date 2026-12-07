@@ -4,7 +4,7 @@
 //! `%APPDATA%\winter-term` on Windows) split across two files:
 //! - `settings.tdl`: appearance and behavior (theme, fonts, colors, menu style,
 //!   status bar).
-//! - `keybindings.kdl`: keybindings, as top-level mode blocks.
+//! - `keybindings.tdl`: keybindings, as top-level mode blocks.
 //!
 //! User themes live in `themes/<name>.kdl`; set `theme "<name>"` to select one
 //! (the reserved words `dark`/`light`/`auto` stay built-in). A theme file is an
@@ -52,7 +52,7 @@
 //! }
 //! ```
 //!
-//! `keybindings.kdl` (action blocks at the top level; Normal/Insert/Visual
+//! `keybindings.tdl` (action blocks at the top level; Normal/Insert/Visual
 //! mode motions are built-in and not configurable):
 //! ```kdl
 //! // Window management and app-level shortcuts. The key is one or two chords;
@@ -507,10 +507,10 @@ pub struct Config {
     pub keybindings: HashMap<String, HashMap<String, String>>,
     /// The user's keybindings that apply only in a context (a `when` line).
     pub keybindings_when: Vec<winter_model::input::WhenBinding>,
-    /// What to say of the `when` lines of `keybindings.kdl` that could not be
+    /// What to say of the `when` lines of `keybindings.tdl` that could not be
     /// read, which are left out while the rest applies.
     pub keybindings_warning: Option<String>,
-    /// Why `keybindings.kdl` was ignored, when it did not parse, with the
+    /// Why `keybindings.tdl` was ignored, when it did not parse, with the
     /// line of its first problem. Kept apart from a rejected settings.tdl: the
     /// settings themselves still apply. While it is set, [`Self::keybindings`]
     /// holds only what `settings.tdl` binds, not the file's bindings, so a

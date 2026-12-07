@@ -71,7 +71,7 @@ pub use view::{OwnView, PageView, ViewSlot};
 // Data Structures
 // ========================================================================
 
-/// A command an editor runs by name, which its block in `keybindings.kdl` can
+/// A command an editor runs by name, which its block in `keybindings.tdl` can
 /// bind to a chord or a sequence.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EditorCommand {
@@ -303,7 +303,7 @@ pub enum EditorRequest {
         /// The block it is bound in: `window` for the window's own commands,
         /// an editor's block for that editor's.
         block: String,
-        /// The chords, each one or more keys as `keybindings.kdl` spells them.
+        /// The chords, each one or more keys as `keybindings.tdl` spells them.
         chords: Vec<String>,
         /// The command's name.
         command: String,
@@ -505,7 +505,7 @@ pub trait Page: AsAny {
     /// Offer a key to the editor.
     fn on_key(&mut self, key: &Key) -> EditorOutcome;
 
-    /// Run one of the editor's own commands by the name its `keybindings.kdl`
+    /// Run one of the editor's own commands by the name its `keybindings.tdl`
     /// block binds it under, or `None` for a name it does not know.
     fn run_command(&mut self, _name: &str) -> Option<EditorOutcome> {
         None
@@ -973,7 +973,7 @@ pub trait Page: AsAny {
         None
     }
 
-    /// Fills in what `keybindings.kdl`'s `when` conditions read of the tab
+    /// Fills in what `keybindings.tdl`'s `when` conditions read of the tab
     /// beyond its focus and mode, which the host sets: the file's language,
     /// whether a language server serves it, whether anything is selected,
     /// and whether the completion menu is open. Nothing, by default.

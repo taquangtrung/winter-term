@@ -1,4 +1,4 @@
-//! Reading `settings.tdl` and `keybindings.kdl` into a [`Config`], and what to
+//! Reading `settings.tdl` and `keybindings.tdl` into a [`Config`], and what to
 //! say about the names in them that are none Winter knows.
 
 use std::collections::HashSet;
@@ -10,6 +10,7 @@ use crate::render::{ColorOverrides, MenuStyle};
 use winter_model::paint::{GutterSide, MarkupMarkers, WrapIndent};
 
 use super::agents::{merge_agents, read_agents};
+use super::bindings::KEYBINDINGS_FILE;
 use super::config_dir;
 use super::convert::{self, Shape};
 use super::document;
@@ -32,9 +33,10 @@ use super::{
 /// The file a user's settings are in, in the config folder.
 pub(crate) const SETTINGS_FILE: &str = "settings.tdl";
 
-/// The file a user's settings were in before Winter's were Tydal, converted
-/// to [`SETTINGS_FILE`] once.
+/// The files a user's settings and keybindings were in before Winter's were
+/// Tydal, converted to [`SETTINGS_FILE`] and [`KEYBINDINGS_FILE`] once.
 const OLD_SETTINGS_FILE: &str = "settings.kdl";
+const OLD_KEYBINDINGS_FILE: &str = "keybindings.kdl";
 
 /// Winter's own settings: the defaults, which every settings file is read
 /// over. Also installed as the reference users copy from.
@@ -83,7 +85,7 @@ impl Config {
     /// one-line summary when a config file was rejected.
     ///
     /// Settings come from `settings.tdl` and keybindings from
-    /// `keybindings.kdl`; with neither, defaults.
+    /// `keybindings.tdl`; with neither, defaults.
     ///
     /// The diagnostic is returned rather than only logged because the GUI is
     /// usually launched from a desktop menu with no terminal attached, so a
@@ -92,23 +94,33 @@ impl Config {
     pub fn load_checked() -> (Self, Option<String>) {
         let dir = config_dir();
         let settings_path = dir.join(SETTINGS_FILE);
-        let keys_path = dir.join("keybindings.kdl");
-        let converted = convert::migrate(
-            &dir.join(OLD_SETTINGS_FILE),
-            &settings_path,
-            Shape::Settings,
-        );
+        let keys_path = dir.join(KEYBINDINGS_FILE);
+        let converted: Vec<String> = [
+            convert::migrate(
+                &dir.join(OLD_SETTINGS_FILE),
+                &settings_path,
+                Shape::Settings,
+            ),
+            convert::migrate(
+                &dir.join(OLD_KEYBINDINGS_FILE),
+                &keys_path,
+                Shape::Keybindings,
+            ),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
 
         let settings = std::fs::read_to_string(&settings_path).unwrap_or_default();
         let keys = std::fs::read_to_string(&keys_path).unwrap_or_default();
         let (mut config, error) = Self::parse_with_keys_checked(&settings, &keys);
-        if converted.is_some() {
-            config.settings_warning = converted;
+        if !converted.is_empty() {
+            config.settings_warning = Some(converted.join("; "));
         }
         (config, error)
     }
 
-    /// Parse settings (`settings.tdl`) and keybindings (`keybindings.kdl`) from separate
+    /// Parse settings (`settings.tdl`) and keybindings (`keybindings.tdl`) from separate
     /// sources.
     pub fn parse_with_keys(settings: &str, keys: &str) -> Self {
         Self::parse_with_keys_checked(settings, keys).0
@@ -126,12 +138,12 @@ impl Config {
                 let (when, problems) = parse_when_keys(keys);
                 config.keybindings_when = when;
                 config.keybindings_warning = problems.first().map(|first| match problems.len() {
-                    1 => format!("keybindings.kdl: {first}"),
-                    n => format!("keybindings.kdl: {first} (and {} more)", n - 1),
+                    1 => format!("keybindings.tdl: {first}"),
+                    n => format!("keybindings.tdl: {first} (and {} more)", n - 1),
                 });
             }
             Err(problem) => {
-                config.keybindings_error = Some(format!("keybindings.kdl ignored: {problem}"));
+                config.keybindings_error = Some(format!("keybindings.tdl ignored: {problem}"));
             }
         }
         (config, error)

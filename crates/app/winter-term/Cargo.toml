@@ -147,7 +147,7 @@ assets = [
     ["assets/icons/winter-terminal.png", "usr/share/pixmaps/winter-terminal.png", "644"],
     ["assets/icons/winter-terminal-64.png", "usr/share/icons/hicolor/64x64/apps/winter-terminal.png", "644"],
     ["builtin/settings.tdl", "usr/share/doc/winter-term/examples/settings.tdl", "644"],
-    ["../../base/winter-model/builtin/keybindings.kdl", "usr/share/doc/winter-term/examples/keybindings.kdl", "644"],
+    ["../../base/winter-model/builtin/keybindings.tdl", "usr/share/doc/winter-term/examples/keybindings.tdl", "644"],
     ["../../../clients/shell-integration/winter.bash", "usr/share/winter-term/shell-integration/winter.bash", "644"],
     ["../../../clients/shell-integration/winter.zsh", "usr/share/winter-term/shell-integration/winter.zsh", "644"],
     ["../../../clients/shell-integration/winter.fish", "usr/share/winter-term/shell-integration/winter.fish", "644"],

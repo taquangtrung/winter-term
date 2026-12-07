@@ -8,7 +8,6 @@ use serde::de::{self, Deserializer, SeqAccess, Visitor};
 use winter_emulator::CursorShape;
 
 use super::CursorConfig;
-use super::diagnostics::kdl_problems;
 
 // ========================================================================
 // Constants
@@ -229,11 +228,6 @@ impl<'de> Visitor<'de> for PresentList {
     }
 }
 
-/// `text` as KDL writes text, for the keybindings file until it is Tydal.
-pub(crate) fn kdl_string(text: &str) -> String {
-    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
 /// `value` as Tydal writes it.
 pub(crate) fn tdl_bool(value: bool) -> &'static str {
     if value { "true" } else { "false" }
@@ -303,38 +297,23 @@ pub(super) fn cursor_config_from_kdl(kdl: KdlCursor, defaults: &CursorConfig) ->
             .unwrap_or(defaults.visual),
     }
 }
-/// The bindings with a condition a `keybindings.kdl` gives on this
-/// platform, and what is wrong with the lines that could not be read. A file
-/// that does not parse gives none, as [`parse_keys`] says why.
+/// The bindings with a condition a `keybindings.tdl` gives on this
+/// platform, and what is wrong with the records that could not be read. A
+/// file that does not read gives none, as [`parse_keys`] says why.
 pub(super) fn parse_when_keys(text: &str) -> (Vec<winter_model::input::WhenBinding>, Vec<String>) {
-    match text.parse::<kdl::KdlDocument>() {
-        Ok(document) => winter_model::input::when_bindings(&document, std::env::consts::OS, true),
+    match winter_model::input::read_records(text) {
+        Ok(records) => winter_model::input::when_bindings(&records, std::env::consts::OS, true),
         Err(_) => (Vec::new(), Vec::new()),
     }
 }
 
-/// Parse a standalone `keybindings.kdl` into the mode -> (key -> action) map. An
-/// empty file is an empty map (callers keep their defaults); one that does not
-/// parse says why, so the user learns their bindings were not applied.
-///
-/// What the file may say, and which platform a node binds on, is
-/// [`winter_model::input::blocks_from_document`]'s to read.
+/// Parse a standalone `keybindings.tdl` into the mode -> (key -> action) map.
+/// An empty file is an empty map (callers keep their defaults); one that does
+/// not read says why and on which line, so the user learns their bindings
+/// were not applied.
 pub(super) fn parse_keys(text: &str) -> Result<HashMap<String, HashMap<String, String>>, String> {
     if text.trim().is_empty() {
         return Ok(HashMap::new());
     }
-    let document: kdl::KdlDocument = text.parse().map_err(|e: kdl::KdlError| {
-        let problems = kdl_problems(&e, text);
-        match problems.first() {
-            Some(first) => format!(
-                "{} problem(s); line {}: {}",
-                problems.len(),
-                first.line,
-                first.message
-            ),
-            None => e.to_string(),
-        }
-    })?;
-
-    winter_model::input::blocks_from_document(&document)
+    winter_model::input::blocks_from_text(text)
 }

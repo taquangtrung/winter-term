@@ -1,5 +1,5 @@
 //! A binding assigned in the Keys view, saved to the user's
-//! `keybindings.kdl`, which the config watcher then reads back into the
+//! `keybindings.tdl`, which the config watcher then reads back into the
 //! keys in force.
 
 use crate::config::save_command_binding;
@@ -35,7 +35,7 @@ impl App {
     }
 
     /// List the bindings now in force in every open Keys view, since a
-    /// change to `keybindings.kdl` changes what they list.
+    /// change to `keybindings.tdl` changes what they list.
     pub(in crate::window) fn refresh_keys_editors(&mut self) {
         let commands = window_commands(&self.keymap);
         for page in self.open_tabs.own_pages_mut() {

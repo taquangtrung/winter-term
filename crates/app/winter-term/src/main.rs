@@ -188,7 +188,7 @@ ENVIRONMENT:
     WINTER_SIDECHANNEL_DIR        Directory TBP file-referenced payloads
                                   are read from
 
-Config lives in ~/.config/winter-term/ (settings.tdl, keybindings.kdl).
+Config lives in ~/.config/winter-term/ (settings.tdl, keybindings.tdl).
 Docs: {repository}",
         repository = env!("CARGO_PKG_REPOSITORY"),
     )

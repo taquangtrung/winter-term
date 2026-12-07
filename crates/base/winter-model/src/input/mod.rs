@@ -22,8 +22,8 @@ pub use actions::{EditAction, EditBinding, WindowAction};
 pub use chord::{format_key, format_sequence};
 pub use insert::{apply_cursor_key_mode, encode_release};
 pub use keyfile::{
-    BLOCK_PROPERTY, COMMANDS_NODE, PLATFORM_PROPERTY, block_of, blocks_for_platform,
-    blocks_from_document, platform_of,
+    BINDINGS_LIST, BindingRecord, CONTEXT_FIELD, Keys, PLATFORM_FIELD, blocks_for_platform,
+    blocks_from_text, read_records,
 };
 pub use keymap::{
     Blocks, Catalog, Keymap, SequenceStep, command_action, default_bindings_for,
@@ -35,8 +35,7 @@ pub use motion::{
 pub use pending::PendingPrefix;
 pub use sequence::MAX_SEQUENCE_LEN;
 pub use when::{
-    Condition, KeyContext, WHEN_PROPERTY, WhenBinding, WhenMap, default_when_bindings,
-    when_bindings, when_of,
+    Condition, KeyContext, WHEN_FIELD, WhenBinding, WhenMap, default_when_bindings, when_bindings,
 };
 pub use winter_keys::{Key, KeyCode, Mods, table};
 

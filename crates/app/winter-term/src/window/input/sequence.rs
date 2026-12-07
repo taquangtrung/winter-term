@@ -114,11 +114,11 @@ pub(in crate::window) fn keymap_from_blocks(blocks: &Blocks) -> (Keymap, Option<
     // worth a word too, though it works as bound.
     problems.extend(terminal_clashes(blocks, &default_bindings_maps()));
     for problem in &problems {
-        eprintln!("winter: keybindings.kdl: {problem}");
+        eprintln!("winter: keybindings.tdl: {problem}");
     }
     let notice = problems.first().map(|first| match problems.len() {
-        1 => format!("keybindings.kdl: {first}"),
-        n => format!("keybindings.kdl: {first} (and {} more)", n - 1),
+        1 => format!("keybindings.tdl: {first}"),
+        n => format!("keybindings.tdl: {first} (and {} more)", n - 1),
     });
     (keymap, notice)
 }
@@ -299,7 +299,7 @@ impl App {
         }
     }
 
-    /// The `keybindings.kdl` block of the editor in `focused`, if it is an editor.
+    /// The `keybindings.tdl` block of the editor in `focused`, if it is an editor.
     fn focused_editor_block(&self, focused: TabId) -> Option<&'static str> {
         let slot = self.open_tabs.page(&focused)?;
         // The text editor's block binds in Normal mode, as `in="editor"`
@@ -778,7 +778,7 @@ mod tests {
         let (_, notice) = keymap_from_blocks(&HashMap::from([("editor".to_string(), unknown)]));
         assert_eq!(
             notice.as_deref(),
-            Some(r#"keybindings.kdl: `editor` has no command named "no-such-command""#)
+            Some(r#"keybindings.tdl: `editor` has no command named "no-such-command""#)
         );
         drop(editor);
         let _ = std::fs::remove_file(&path);
@@ -818,7 +818,7 @@ mod tests {
         assert_eq!(
             notice.as_deref(),
             Some(
-                r#"keybindings.kdl: window: "M-y" runs unknown command "nope_either" (and 1 more)"#
+                r#"keybindings.tdl: window: "M-y" runs unknown command "nope_either" (and 1 more)"#
             )
         );
     }

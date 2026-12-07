@@ -1,5 +1,5 @@
 //! Converting the KDL files Winter used to read (`settings.tdl`,
-//! `keybindings.kdl`) to Tydal, once, keeping every comment.
+//! `keybindings.tdl`) to Tydal, once, keeping every comment.
 //!
 //! A node becomes an entry: one argument its value, several a list, none
 //! `true`; a node with children a block, its one string argument a
@@ -20,7 +20,7 @@ use tydal_value::is_bare_key;
 /// What a level of nesting indents by.
 const INDENT: &str = "  ";
 
-/// The block of a `keybindings.kdl` holding its bindings.
+/// The block of a `keybindings.tdl` holding its bindings.
 const COMMANDS_BLOCK: &str = "commands";
 
 /// What a binding's `in` property is called in a record.
@@ -37,7 +37,7 @@ const LABELLED: &[&str] = &["agent", "server"];
 /// What a file holds, which decides the shape it converts to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Shape {
-    /// A `keybindings.kdl`: its `commands` block becomes a list of records.
+    /// A `keybindings.tdl`: its `commands` block becomes a list of records.
     Keybindings,
     /// A `settings.tdl` or any file of plain nodes.
     Settings,
@@ -154,7 +154,7 @@ impl Writer {
         Ok(())
     }
 
-    /// Writes a `keybindings.kdl`'s `commands` block as the `bindings`
+    /// Writes a `keybindings.tdl`'s `commands` block as the `bindings`
     /// list, a record a line.
     fn bindings(&mut self, commands: &KdlNode) -> Result<(), String> {
         self.leading(0, leading_of(commands));

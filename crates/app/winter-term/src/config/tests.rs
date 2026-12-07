@@ -366,12 +366,11 @@ fn test_parse_theme_light() {
 fn test_parse_keybindings_puts_each_line_in_the_block_it_names() {
     let config = Config::parse_with_keys(
         "",
-        r#"
-commands {
-    focus_down "j" in="normal"
-    focus_up "k" in="normal"
-    toggle_mode "C-SPC" in="insert"
-}
+        r#"bindings: [
+  { command: focus_down, keys: "j", context: normal }
+  { command: focus_up, keys: "k", context: normal }
+  { command: toggle_mode, keys: "C-SPC", context: insert }
+]
 "#,
     );
     assert_eq!(config.keybindings.len(), 2);
@@ -386,11 +385,10 @@ commands {
 fn test_parse_commands_block() {
     let config = Config::parse_with_keys(
         "",
-        r#"
-commands {
-    "example.word_count" "C-S-t" "F10"
-    "example.flag_todos" "C-S-c"
-}
+        r#"bindings: [
+  { command: "example.word_count", keys: ["C-S-t", "F10"] }
+  { command: "example.flag_todos", keys: "C-S-c" }
+]
 "#,
     );
     let window = config
@@ -403,17 +401,14 @@ commands {
 }
 
 #[test]
-fn test_parse_lines_naming_one_command_add_up_across_lists() {
+fn test_parse_records_naming_one_command_add_up() {
     let config = Config::parse_with_keys(
         "",
-        r#"
-commands {
-    split_down "M-S--"
-}
-commands {
-    "example.word_count" "C-S-t"
-    split_down "M-|"
-}
+        r#"bindings: [
+  { command: split_down, keys: "M-S--" }
+  { command: "example.word_count", keys: "C-S-t" }
+  { command: split_down, keys: "M-|" }
+]
 "#,
     );
     let window = config
@@ -429,10 +424,9 @@ commands {
 fn test_parse_a_line_naming_an_editor_binds_in_its_block() {
     let config = Config::parse_with_keys(
         "",
-        r#"
-commands {
-    navigate_to_offset "M-g M-c" in="editor"
-}
+        r#"bindings: [
+  { command: navigate_to_offset, keys: "M-g M-c", context: editor }
+]
 "#,
     );
     let editor = config
@@ -462,17 +456,16 @@ fn test_parse_invalid_returns_default() {
 fn test_parse_with_keys_merges_separate_files() {
     let settings = r#"theme: "light"
 menu-style: "classic""#;
-    let keys = r#"
-commands {
-    focus_down "j" in="normal"
-    split_right "C-w v"
-}
+    let keys = r#"bindings: [
+  { command: focus_down, keys: "j", context: normal }
+  { command: split_right, keys: "C-w v" }
+]
 "#;
     let config = Config::parse_with_keys(settings, keys);
     // Settings come from settings.tdl.
     assert_eq!(config.theme, ThemeSetting::Light);
     assert_eq!(config.menu_style, MenuStyle::Classic);
-    // Keybindings come from keybindings.kdl (its `commands` list).
+    // Keybindings come from keybindings.tdl (its `commands` list).
     assert_eq!(
         config.keybindings.get("normal").and_then(|m| m.get("j")),
         Some(&"focus_down".to_string())
@@ -1306,7 +1299,7 @@ fn test_a_keybindings_file_that_does_not_parse_says_so_without_rejecting_the_set
         config
             .keybindings_error
             .as_deref()
-            .is_some_and(|e| e.starts_with("keybindings.kdl ignored")),
+            .is_some_and(|e| e.starts_with("keybindings.tdl ignored")),
         "{:?}",
         config.keybindings_error
     );
@@ -1314,7 +1307,7 @@ fn test_a_keybindings_file_that_does_not_parse_says_so_without_rejecting_the_set
 
 #[test]
 fn test_a_keybindings_file_that_does_not_parse_names_the_line_at_fault() {
-    let keys = "window {\n    \"C+h\" \"focus_left\"\n}\neditor {{\n";
+    let keys = "bindings: [\n  { command: focus_left, keys: \"M-h\" }\n]\nbroken {{\n";
     let (config, _) = Config::parse_with_keys_checked("", keys);
     let error = config.keybindings_error.expect("the file is rejected");
     assert!(error.contains("line 4"), "{error}");

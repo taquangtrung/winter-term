@@ -1,4 +1,4 @@
-//! Chords as `keybindings.kdl` writes them: parsing a spec into keys,
+//! Chords as `keybindings.tdl` writes them: parsing a spec into keys,
 //! formatting keys back, and matching a pressed key against a bound one.
 
 use super::sequence::MAX_SEQUENCE_LEN;

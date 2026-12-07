@@ -112,7 +112,7 @@ const KEYS: KeyTable<Act> = KeyTable {
     title: "Agents",
 };
 
-/// The page's key tables, for the Keys page and `keybindings.kdl`.
+/// The page's key tables, for the Keys page and `keybindings.tdl`.
 pub(in crate::window) const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
 
 // ========================================================================

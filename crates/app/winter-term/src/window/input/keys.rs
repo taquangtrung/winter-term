@@ -19,7 +19,7 @@ use crate::window::{App, CURSOR_BLINK_PERIOD};
 // Constants
 // ========================================================================
 
-/// The block a `keybindings.kdl` line binds a window command in.
+/// The block a `keybindings.tdl` line binds a window command in.
 const WINDOW_BLOCK: &str = "window";
 
 /// What `when` conditions call a terminal having the keys.
@@ -479,7 +479,7 @@ impl App {
 
     /// Global app shortcuts (settings, font size, tab/pane management,
     /// palette toggles): configurable via the `window` block in
-    /// keybindings.kdl, and checked here so they intercept even while the
+    /// keybindings.tdl, and checked here so they intercept even while the
     /// palette would otherwise own the key. Window-layout chords
     /// (split/close/focus/scroll/zoom) are resolved later, once nothing else
     /// claims the key.
@@ -504,7 +504,7 @@ impl App {
         KeyRoute::Handled
     }
 
-    /// A `keybindings.kdl` line with a `when` condition that holds for the
+    /// A `keybindings.tdl` line with a `when` condition that holds for the
     /// focused tab takes its key ahead of the tab's own keys: a window
     /// command anywhere, an editor's command in that editor alone.
     fn route_when_key(&mut self, press: &KeyPress) -> KeyRoute {

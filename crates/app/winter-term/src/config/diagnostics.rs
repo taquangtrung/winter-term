@@ -10,46 +10,7 @@ pub(crate) struct ConfigProblem {
     pub(crate) line: usize,
     pub(crate) message: String,
 }
-/// Extract config problems from a raw [`kdl::KdlError`].
-pub(crate) fn kdl_problems(err: &kdl::KdlError, text: &str) -> Vec<ConfigProblem> {
-    extract_problems(err, text)
-}
 
-fn extract_problems(err: &dyn miette::Diagnostic, text: &str) -> Vec<ConfigProblem> {
-    let related: Vec<&dyn miette::Diagnostic> = err
-        .related()
-        .map(|problems| problems.collect())
-        .unwrap_or_default();
-
-    // No related diagnostics means the file failed to tokenize or has a single diagnostic;
-    // check its own labels first before defaulting to line 1.
-    if related.is_empty() {
-        let line = err
-            .labels()
-            .and_then(|mut labels| labels.next())
-            .map(|label| line_number(text, label.offset()))
-            .unwrap_or(1);
-        return vec![ConfigProblem {
-            line,
-            message: err.to_string(),
-        }];
-    }
-
-    related
-        .into_iter()
-        .map(|problem| {
-            let offset = problem
-                .labels()
-                .and_then(|mut labels| labels.next())
-                .map(|label| label.offset())
-                .unwrap_or(0);
-            ConfigProblem {
-                line: line_number(text, offset),
-                message: problem.to_string(),
-            }
-        })
-        .collect()
-}
 /// The 1-based line number containing byte `offset` within `text`.
 pub(crate) fn line_number(text: &str, offset: usize) -> usize {
     let end = offset.min(text.len());

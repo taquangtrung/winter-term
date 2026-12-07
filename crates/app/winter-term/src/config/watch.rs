@@ -1,5 +1,5 @@
 //! Filesystem watcher for the config directory: notifies the app when
-//! `settings.tdl`, `keybindings.kdl`, or a `themes/*.kdl` file
+//! `settings.tdl`, `keybindings.tdl`, or a `themes/*.kdl` file
 //! changes, so edits hot-reload as soon as they're saved instead of on the
 //! next poll tick.
 

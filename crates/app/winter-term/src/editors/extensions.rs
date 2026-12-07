@@ -8,7 +8,7 @@
 //! `d`, or `D`) does there, and a double click does what `RET` does.
 //!
 //! Misty draws the page as a view ([`PageView`]); its keys are Winter's, in
-//! the `extensions` block of `keybindings.kdl`, moving the page's own
+//! the `extensions` block of `keybindings.tdl`, moving the page's own
 //! cursor, which the view marks and keeps in sight.
 //!
 //! The page acts on Winter's own state, through `extensions::manage`, as the
@@ -132,7 +132,7 @@ const KEYS: KeyTable<Act> = KeyTable {
     title: "Extensions",
 };
 
-/// The page's key tables, for the Keys page and `keybindings.kdl`.
+/// The page's key tables, for the Keys page and `keybindings.tdl`.
 pub(crate) const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
 
 // ========================================================================

@@ -129,7 +129,7 @@ impl App {
     pub(in crate::window) fn adopt_config(&mut self, config: Config) {
         self.config = config;
         if let Some(message) = self.config.keybindings_error.clone() {
-            // A keybindings.kdl that does not read is reported, and the keys
+            // A keybindings.tdl that does not read is reported, and the keys
             // in force stay: the defaults it would fall back to are not what
             // the user bound, and a half-typed file must not unbind them.
             self.notify(WindowNotice::ConfigProblem(message));
@@ -428,14 +428,14 @@ mod tests {
         window.insert("M-z".to_string(), "new_terminal".to_string());
         let mut config = Config::default();
         config.keybindings.insert("window".to_string(), window);
-        config.keybindings_error = Some("keybindings.kdl: line 1: unexpected token".to_string());
+        config.keybindings_error = Some("keybindings.tdl: line 1: unexpected token".to_string());
 
         let mut app = App::new();
         let before = app.keymap.clone();
         app.adopt_config(config.clone());
         assert_eq!(app.keymap, before, "nothing rebound over a broken file");
         let notice = app.parts.notice_text();
-        assert_eq!(notice, Some("keybindings.kdl: line 1: unexpected token"));
+        assert_eq!(notice, Some("keybindings.tdl: line 1: unexpected token"));
 
         config.keybindings_error = None;
         app.adopt_config(config);

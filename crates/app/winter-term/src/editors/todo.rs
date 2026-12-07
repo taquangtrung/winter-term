@@ -5,7 +5,7 @@
 //! heading's right narrow the list to one keyword.
 //!
 //! Misty draws the page as a view ([`PageView`]); its keys are Winter's, in
-//! the `todo` block of `keybindings.kdl`, moving the page's own cursor.
+//! the `todo` block of `keybindings.tdl`, moving the page's own cursor.
 //! The comments are found by the window's search job, again when the page
 //! comes back into sight or is asked to (`r`).
 
@@ -130,7 +130,7 @@ const KEYS: KeyTable<Act> = KeyTable {
     title: "Todo",
 };
 
-/// The page's key tables, for the Keys page and `keybindings.kdl`.
+/// The page's key tables, for the Keys page and `keybindings.tdl`.
 pub(crate) const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
 
 // ========================================================================

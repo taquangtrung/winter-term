@@ -65,7 +65,7 @@ use crate::window::commands;
 // Data Structures
 // ========================================================================
 
-/// One editor's block in `keybindings.kdl`: the commands it names.
+/// One editor's block in `keybindings.tdl`: the commands it names.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CommandBlock {
     /// The block's name, the editor kind's own (`git`).
@@ -76,7 +76,7 @@ pub struct CommandBlock {
     pub title: &'static str,
 }
 
-/// The user's keys from `keybindings.kdl`, split by what binds them (see
+/// The user's keys from `keybindings.tdl`, split by what binds them (see
 /// [`split_key_overrides`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SplitKeys {
@@ -98,7 +98,7 @@ pub struct SplitKeys {
 // ========================================================================
 
 /// Every editor that has commands to bind. An editor missing here has a block
-/// that `keybindings.kdl` reports as unknown.
+/// that `keybindings.tdl` reports as unknown.
 pub const COMMAND_BLOCKS: &[CommandBlock] = &[
     CommandBlock {
         block: "git",
@@ -117,7 +117,7 @@ pub const COMMAND_BLOCKS: &[CommandBlock] = &[
     },
 ];
 
-/// The text editor's block in `keybindings.kdl`.
+/// The text editor's block in `keybindings.tdl`.
 const TEXT_BLOCK: &str = "editor";
 
 /// The commands the text editor's block binds: its own, then the palette's
@@ -137,7 +137,7 @@ static TEXT_COMMANDS: LazyLock<Vec<EditorCommand>> = LazyLock::new(|| {
         .collect()
 });
 
-/// What `keybindings.kdl` binds an entry of a key table to, to take its
+/// What `keybindings.tdl` binds an entry of a key table to, to take its
 /// keys away: `toggle_archive "none" in="dir"`.
 pub const UNBOUND: &str = "none";
 
@@ -152,7 +152,7 @@ const EXTENSIONS_KEY_TABLES: &[&dyn Listed] = &[];
 
 /// Every key table Winter has, by the surface that answers it: the Vim
 /// motions every editor shares first, for reading only, then each editor's
-/// own. The one list the Keys editor lists and `keybindings.kdl` rebinds by,
+/// own. The one list the Keys editor lists and `keybindings.tdl` rebinds by,
 /// so a key cannot be bound where it is not listed, or listed where it cannot
 /// be found.
 const KEY_TABLE_GROUPS: &[&[&dyn Listed]] = &[
@@ -196,12 +196,12 @@ pub fn key_tables() -> impl Iterator<Item = &'static dyn Listed> {
         .chain(crate::extensions::keys::listed().iter().copied())
 }
 
-/// The key table `block` of `keybindings.kdl` rebinds, if any does.
+/// The key table `block` of `keybindings.tdl` rebinds, if any does.
 pub fn key_table(block: &str) -> Option<&'static dyn Listed> {
     key_tables().find(|table| table.block() == block)
 }
 
-/// The user's keys from `blocks`, `keybindings.kdl` by block and then chord,
+/// The user's keys from `blocks`, `keybindings.tdl` by block and then chord,
 /// split in three: what rebinds an entry of a key table, what rebinds one of
 /// Cherry's commands in the text editor, and the rest, for the keymap, which
 /// binds the window's commands and the editors' named ones.
@@ -617,7 +617,7 @@ mod tests {
     #[test]
     fn test_every_key_table_is_listed() {
         // A table no list names is a surface's keys the Keys editor never
-        // shows and `keybindings.kdl` can never rebind.
+        // shows and `keybindings.tdl` can never rebind.
         let declared =
             regex::Regex::new(r#"const \w+: KeyTable<\w+> = KeyTable \{\s*block: "([^"]+)""#)
                 .expect("a pattern");

@@ -1,4 +1,4 @@
-//! Bindings that apply only in a context: a `keybindings.kdl` line with a
+//! Bindings that apply only in a context: a `keybindings.tdl` line with a
 //! `when` condition (`lsp_rename "F2" in="editor" when="lsp && normal"`),
 //! looked up ahead of every other binding, an editor's own keys included.
 //! Where several hold for a key, the most specific wins: the one with the
@@ -11,19 +11,17 @@
 //! `name == value`. A compared value may list names joined by `|`, any of
 //! which holds (`lang == latex|bibtex`); other either-or is two lines.
 
-use kdl::{KdlDocument, KdlNode};
-
 use super::Key;
 use super::chord::parse_chord_sequence;
-use super::keyfile::{COMMANDS_NODE, block_of, platform_of};
-use super::keymap::DEFAULT_KEYBINDINGS_KDL;
+use super::keyfile::{BindingRecord, read_records};
+use super::keymap::DEFAULT_KEYBINDINGS;
 
 // ========================================================================
 // Constants
 // ========================================================================
 
-/// The property naming the condition a line binds under.
-pub const WHEN_PROPERTY: &str = "when";
+/// The field naming the condition a record binds under.
+pub const WHEN_FIELD: &str = "when";
 
 /// What joins a condition's terms, negates one, and compares a name.
 const AND: &str = "&&";
@@ -199,29 +197,28 @@ impl WhenMap {
 // Functions
 // ========================================================================
 
-/// The bindings with a condition that `document` gives on `platform`, the
-/// user's own where `user`, and what is wrong with the lines that could not
-/// be read, which are left out.
+/// The bindings with a condition that `records` give on `platform`, the
+/// user's own where `user`, and what is wrong with the records that could
+/// not be read, which are left out.
 pub fn when_bindings(
-    document: &KdlDocument,
+    records: &[BindingRecord],
     platform: &str,
     user: bool,
 ) -> (Vec<WhenBinding>, Vec<String>) {
     let mut bindings = Vec::new();
     let mut problems = Vec::new();
-    let lines = document
-        .nodes()
-        .iter()
-        .filter(|node| node.name().value() == COMMANDS_NODE)
-        .flat_map(|node| node.children().map(KdlDocument::nodes).unwrap_or_default());
-    for line in lines {
-        let Some(when) = when_of(line) else {
+    for record in records {
+        let Some(when) = &record.when else {
             continue;
         };
-        if platform_of(line).is_some_and(|only| only != platform) {
+        if record
+            .platform
+            .as_deref()
+            .is_some_and(|only| only != platform)
+        {
             continue;
         }
-        let command = line.name().value();
+        let command = &record.command;
         let condition = match Condition::parse(when) {
             Ok(condition) => condition,
             Err(why) => {
@@ -229,16 +226,11 @@ pub fn when_bindings(
                 continue;
             }
         };
-        for spec in line
-            .entries()
-            .iter()
-            .filter(|entry| entry.name().is_none())
-            .filter_map(|entry| entry.value().as_string())
-        {
+        for spec in record.keys.iter() {
             match parse_chord_sequence(spec).as_deref() {
                 Some([key]) => bindings.push(WhenBinding {
-                    block: block_of(line).to_string(),
-                    command: command.to_string(),
+                    block: record.block().to_string(),
+                    command: command.clone(),
                     condition: condition.clone(),
                     key: *key,
                     user,
@@ -253,18 +245,11 @@ pub fn when_bindings(
     (bindings, problems)
 }
 
-/// The bindings with a condition the built-in `keybindings.kdl` gives on
+/// The bindings with a condition the built-in `keybindings.tdl` gives on
 /// this platform.
 pub fn default_when_bindings() -> Vec<WhenBinding> {
-    let document: KdlDocument = DEFAULT_KEYBINDINGS_KDL
-        .parse()
-        .expect("the built-in keybindings parse");
-    when_bindings(&document, std::env::consts::OS, false).0
-}
-
-/// The condition a line binds under, if it names one.
-pub fn when_of(line: &KdlNode) -> Option<&str> {
-    line.get(WHEN_PROPERTY).and_then(|value| value.as_string())
+    let records = read_records(DEFAULT_KEYBINDINGS).expect("the built-in keybindings read");
+    when_bindings(&records, std::env::consts::OS, false).0
 }
 
 /// One term, `!` and all, or why it is none.
@@ -517,23 +502,24 @@ mod tests {
 
     #[test]
     fn test_a_file_s_lines_with_a_condition_are_read_and_the_rest_left_to_the_blocks() {
-        let document: KdlDocument = r#"commands {
-    new_terminal "C-t"
-    lsp_rename "F2" in="editor" when="lsp"
-    split "C-x" when="terminal" platform="macos"
-    long "M-g x" when="terminal"
-    broken "F3" when="mode == sleeping"
-}"#
-        .parse()
-        .expect("kdl");
-        let (bindings, problems) = when_bindings(&document, "linux", true);
+        let records = read_records(
+            r#"bindings: [
+  { command: new_terminal, keys: "C-t" }
+  { command: lsp_rename, keys: "F2", context: editor, when: "lsp" }
+  { command: split, keys: "C-x", when: "terminal", platform: macos }
+  { command: long, keys: "M-g x", when: "terminal" }
+  { command: broken, keys: "F3", when: "mode == sleeping" }
+]"#,
+        )
+        .expect("reads");
+        let (bindings, problems) = when_bindings(&records, "linux", true);
         assert_eq!(bindings.len(), 1, "{bindings:?}");
         assert_eq!(
             (bindings[0].block.as_str(), bindings[0].command.as_str()),
             ("editor", "lsp_rename")
         );
         assert_eq!(problems.len(), 2, "{problems:?}");
-        let (on_mac, _) = when_bindings(&document, "macos", true);
+        let (on_mac, _) = when_bindings(&records, "macos", true);
         assert_eq!(on_mac.len(), 2, "the macOS line binds there");
     }
 }

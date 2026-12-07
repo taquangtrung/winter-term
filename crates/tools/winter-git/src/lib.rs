@@ -90,7 +90,7 @@ use rows::{Block, FileRow, Item, RefRow, ViewRow};
 /// The thread the diff tool's working-tree copy is read on.
 const WORKTREE_READ_THREAD: &str = "winter diff read";
 
-/// The commands the `git` block of `keybindings.kdl` can bind.
+/// The commands the `git` block of `keybindings.tdl` can bind.
 pub const COMMANDS: &[EditorCommand] = &[EditorCommand {
     label: "Open Remote in Browser",
     name: OPEN_REMOTE,
@@ -479,7 +479,7 @@ enum RowsAct {
     Unstage,
 }
 
-/// A command the `git` block of `keybindings.kdl` can bind.
+/// A command the `git` block of `keybindings.tdl` can bind.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum GitCommand {
     /// Open the remote in a browser.

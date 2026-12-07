@@ -2,7 +2,7 @@
 //!
 //! A view never sees a key: its kind declares the actions it answers and
 //! the keys each starts on ([`winter_ext_api::ViewKey`]), and those become
-//! a [`KeyTable`] like any editor's, under a block of `keybindings.kdl`
+//! a [`KeyTable`] like any editor's, under a block of `keybindings.tdl`
 //! named for the view. So the user rebinds them there and finds them in the
 //! Keys editor, and a key the view did not declare stays Winter's. Chords
 //! held with Ctrl, Alt, or Super are Winter's too: a view may not start on
@@ -35,7 +35,7 @@ const PAGE_KEYS: [&str; 6] = ["C-f", "C-b", "C-d", "C-u", "C-e", "C-y"];
 
 /// Why a view may not start on a chord held with Ctrl, Alt, or Super.
 const RESERVED: &str =
-    "is held with Ctrl, Alt, or Super, which are Winter's; bind it in keybindings.kdl instead";
+    "is held with Ctrl, Alt, or Super, which are Winter's; bind it in keybindings.tdl instead";
 
 // ========================================================================
 // Data Structures

@@ -1,7 +1,7 @@
 //! The text editor's key tables the Keys page lists for it: Winter's own
 //! keys over the text (the inline suggestions'), as Cherry owns every
 //! editing key; and the user's keys for Cherry's commands, read from
-//! `keybindings.kdl` and put in force in the window thread's editor.
+//! `keybindings.tdl` and put in force in the window thread's editor.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -22,9 +22,10 @@ use super::session;
 /// binds every editing key.
 pub const KEY_TABLES: &[&dyn Listed] = &[&INLINE_KEYS];
 
-/// The blocks of `keybindings.kdl` that rebind Cherry's commands, each
-/// with the mode it rebinds them in: `delete-char "F5" in="editor"` binds
-/// in Normal mode, `in="editor.insert"` in Insert mode.
+/// The blocks of `keybindings.tdl` that rebind Cherry's commands, each
+/// with the mode it rebinds them in: `{ command: delete-char, keys: "F5",
+/// context: editor }` binds in Normal mode, `context: "editor.insert"` in
+/// Insert mode.
 const CHERRY_BLOCKS: &[(&str, Mode)] = &[
     ("editor", Mode::Normal),
     ("editor.insert", Mode::Insert),
@@ -105,7 +106,7 @@ pub(crate) const INLINE_KEYS: KeyTable<InlineAct> = KeyTable {
 // Functions
 // ========================================================================
 
-/// Whether the block `block` of `keybindings.kdl` rebinds Cherry's commands.
+/// Whether the block `block` of `keybindings.tdl` rebinds Cherry's commands.
 pub fn is_cherry_block(block: &str) -> bool {
     CHERRY_BLOCKS.iter().any(|(name, _)| *name == block)
 }

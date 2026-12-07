@@ -1749,7 +1749,7 @@ mod tests {
         let path =
             std::env::temp_dir().join(format!("winter-text-kill-word-{}.txt", std::process::id()));
         std::fs::write(&path, "one two three\n").expect("written");
-        // The shipped `keybindings.kdl` binds both keys in `editor.insert`.
+        // The shipped `keybindings.tdl` binds both keys in `editor.insert`.
         let keys = HashMap::from([(
             "editor.insert".to_string(),
             HashMap::from([(
