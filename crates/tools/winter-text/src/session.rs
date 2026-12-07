@@ -390,6 +390,7 @@ pub(crate) fn with<R>(act: impl FnOnce(&mut Session) -> R) -> R {
 pub(crate) fn options(base: &EditorOptions) -> EditorOptions {
     EditorOptions {
         auto_indent: true,
+        cross_line_motions: true,
         escape_drops_prefix: true,
         light_occurrences: true,
         line_numbers: true,
