@@ -28,8 +28,9 @@ impl Config {
         out.push_str(&format!("theme {}\n", kdl_string(self.theme.as_value())));
         out.push_str(&format!("scroll-margin {}\n", self.scroll_margin));
         out.push_str(&format!(
-            "screen-row-motions {}\n",
-            kdl_bool(self.screen_row_motions)
+            "left-right-cross-lines {}\nup-down-by-screen-rows {}\n",
+            kdl_bool(self.left_right_cross_lines),
+            kdl_bool(self.up_down_by_screen_rows)
         ));
         if let Some(n) = self.scrollback_lines {
             out.push_str(&format!("scrollback-lines {n}\n"));
@@ -126,11 +127,12 @@ impl Config {
             kdl_string(self.title_bar_style.as_value())
         ));
         out.push_str(&format!(
-            "gutter-side {}\nterminal-gutter {}\neditor-indent-guides {}\neditor-insert-mode-keys {}\neditor-wrap-indent {}\neditor-wrap-words {}\neditor-markup-markers {}\n",
+            "gutter-side {}\nterminal-gutter {}\neditor-indent-guides {}\neditor-insert-mode-keys {}\neditor-literal-search {}\neditor-wrap-indent {}\neditor-wrap-words {}\neditor-markup-markers {}\n",
             kdl_string(self.gutter_side.as_value()),
             kdl_bool(self.terminal_gutter),
             kdl_bool(self.editor_indent_guides),
             kdl_string(self.editor_insert_mode_keys.as_value()),
+            kdl_bool(self.editor_literal_search),
             kdl_string(self.editor_wrap_indent.as_value()),
             kdl_bool(self.editor_wrap_words),
             kdl_string(self.editor_markup_markers.as_value())

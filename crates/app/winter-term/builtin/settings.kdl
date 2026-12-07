@@ -111,6 +111,11 @@ terminal {
 //   complete.
 editor-insert-mode-keys "emacs"
 
+// Whether / and ? in the text editor find the text as typed, so a.b finds
+// only a.b (default on). Off, they take a regular expression, as Vim's do.
+// :s and :g take one either way.
+editor-literal-search #true
+
 // Where the text editor starts the rows a long line wraps onto.
 //   "none": at the gutter.
 //   "same": under the line's first character, past its indentation.
@@ -139,12 +144,18 @@ editor-format-on-save #false
 // pane; 0 turns it off (default: 5).
 scroll-margin 5
 
+// Whether h, l, and the arrows go on to the line before at a line's start
+// and to the line after at its end, in the text editor and a terminal's
+// Normal mode (default on). Off, they stop there, as Vim's do. After an
+// operator they keep to the line, so dl still deletes one character.
+left-right-cross-lines #true
+
 // Whether j and k step through the screen rows of a line that wraps, as
 // Vim's gj and gk do, in every editor (text, Dir, Git, a saved list, a
 // build, …), the cursor band then on the screen row alone. Off, they go a
 // whole line or row at a time; in the text editor gj and gk then go by
 // screen rows (default on).
-screen-row-motions #true
+up-down-by-screen-rows #true
 
 // When the text editor hides markup's markers: the
 // ** of **bold**, the _ of _italic_, the backticks of `code`, the $ of

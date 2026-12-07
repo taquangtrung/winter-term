@@ -45,7 +45,8 @@ The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box,
 | `dim-inactive` | Dim panes without focus |
 | `restore-session` | Reopen the last layout on launch |
 | `scroll-margin` | Rows kept above and below the cursor (5) |
-| `screen-row-motions` | `j` and `k` step through a wrapped line's screen rows in every editor, as Vim's `gj` and `gk` do (on) |
+| `left-right-cross-lines` | `h`, `l`, and the arrows go on to the next line at a line's ends, in the text editor and a terminal's Normal mode (on) |
+| `up-down-by-screen-rows` | `j` and `k` step through a wrapped line's screen rows in every editor, as Vim's `gj` and `gk` do (on) |
 | `scrollback-lines` | How much scrollback to keep |
 | `mux-terminals` | Run every new terminal in a [mux session](terminal.md#multiplexer), so it outlives the window |
 | `shell`, `shell-linux`, `shell-macos`, `shell-windows` | The shell to run |
@@ -53,6 +54,7 @@ The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box,
 | `rainbow-parens` | Color brackets by depth |
 | `editor-indent-guides` | Faint lines at each indent level |
 | `editor-insert-mode-keys` | `"emacs"` or `"vim"`: whose keys work while typing in the text editor (see [Text editor](text-editor.md)) |
+| `editor-literal-search` | `/` and `?` in the text editor find the text as typed, not a regular expression (on) |
 | `editor-wrap-words` / `editor-wrap-indent` | How the text editor wraps lines |
 | `editor-format-on-save` | Format files on save with the language server |
 | `prompt-edit-bindings` | `"emacs"` or `"none"` (see [Modes](modes.md)) |

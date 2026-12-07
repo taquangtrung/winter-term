@@ -34,6 +34,7 @@ pub(super) struct KdlConfig {
     pub(crate) editor_format_on_save: Option<bool>,
     pub(crate) editor_indent_guides: Option<bool>,
     pub(crate) editor_insert_mode_keys: Option<String>,
+    pub(crate) editor_literal_search: Option<bool>,
     pub(crate) editor_wrap_indent: Option<String>,
     pub(crate) editor_wrap_words: Option<bool>,
     pub(crate) editor_markup_markers: Option<String>,
@@ -55,7 +56,11 @@ pub(super) struct KdlConfig {
     pub(crate) mux_terminals: Option<bool>,
     pub(crate) open: Option<KdlOpen>,
     pub(crate) scroll_margin: Option<u64>,
-    pub(crate) screen_row_motions: Option<bool>,
+    pub(crate) left_right_cross_lines: Option<bool>,
+    /// Read under its old name too, so a settings file written before
+    /// keeps loading.
+    #[serde(alias = "screen-row-motions")]
+    pub(crate) up_down_by_screen_rows: Option<bool>,
     pub(crate) scrollback_lines: Option<u64>,
     pub(crate) shell: Option<String>,
     pub(crate) shell_windows: Option<String>,

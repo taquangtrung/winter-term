@@ -311,6 +311,9 @@ fn read_settings(
             .editor_insert_mode_keys
             .as_deref()
             .map_or(base.editor_insert_mode_keys, InsertModeKeys::from_value),
+        editor_literal_search: kdl
+            .editor_literal_search
+            .unwrap_or(base.editor_literal_search),
         editor_wrap_indent: kdl
             .editor_wrap_indent
             .as_deref()
@@ -426,7 +429,12 @@ fn read_settings(
         scroll_margin: kdl.scroll_margin.map_or(base.scroll_margin, |rows| {
             (rows as usize).min(MAX_SCROLL_MARGIN)
         }),
-        screen_row_motions: kdl.screen_row_motions.unwrap_or(base.screen_row_motions),
+        left_right_cross_lines: kdl
+            .left_right_cross_lines
+            .unwrap_or(base.left_right_cross_lines),
+        up_down_by_screen_rows: kdl
+            .up_down_by_screen_rows
+            .unwrap_or(base.up_down_by_screen_rows),
         scrollback_lines: kdl
             .scrollback_lines
             .map(|n| n as usize)

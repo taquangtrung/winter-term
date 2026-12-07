@@ -151,6 +151,8 @@ impl App {
                 .with_note("Break a long line at the last word that fits, not mid-word"),
             SettingsField::toggle("editor_indent_guides", "Indentation guides", self.config.editor_indent_guides)
                 .with_note("A faint line at each level of indentation"),
+            SettingsField::toggle("editor_literal_search", "Literal search", self.config.editor_literal_search)
+                .with_note("/ and ? in the text editor find the text as typed, not a regular expression"),
             SettingsField::toggle("editor_format_on_save", "Format on save", self.config.editor_format_on_save)
                 .with_note("The language server formats the file before each save"),
             {
@@ -177,7 +179,9 @@ impl App {
                 0,
             )
             .with_note("Rows an editor keeps above and below the cursor as it scrolls, held under half the pane"),
-            SettingsField::toggle("screen_row_motions", "Move by screen rows", self.config.screen_row_motions)
+            SettingsField::toggle("left_right_cross_lines", "Left and right cross lines", self.config.left_right_cross_lines)
+                .with_note("h and l go on to the next line at a line's end, in the text editor and a terminal"),
+            SettingsField::toggle("up_down_by_screen_rows", "Up and down by screen rows", self.config.up_down_by_screen_rows)
                 .with_note("j and k step through a wrapped line's screen rows in every editor"),
             SettingsField::toggle("status.enabled", "Show status bar", status.enabled)
                 .in_section("Status bar"),
@@ -876,11 +880,17 @@ impl App {
                 self.config.editor_indent_guides = value == "true";
                 self.dirty = true;
             }
+            "editor_literal_search" => {
+                self.config.editor_literal_search = value == "true";
+            }
             "editor_format_on_save" => {
                 self.config.editor_format_on_save = value == "true";
             }
-            "screen_row_motions" => {
-                self.config.screen_row_motions = value == "true";
+            "left_right_cross_lines" => {
+                self.config.left_right_cross_lines = value == "true";
+            }
+            "up_down_by_screen_rows" => {
+                self.config.up_down_by_screen_rows = value == "true";
                 self.dirty = true;
             }
             "window_controls_side" => {

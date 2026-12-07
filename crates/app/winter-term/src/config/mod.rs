@@ -491,6 +491,9 @@ pub struct Config {
     pub editor_format_on_save: bool,
     /// Whose keys the text editor answers to while typing. Default: Emacs's.
     pub editor_insert_mode_keys: InsertModeKeys,
+    /// Whether `/` and `?` in the text editor find the text as typed rather
+    /// than a regular expression. Default: on.
+    pub editor_literal_search: bool,
     /// How far the text editor indents the rows a wrapped line continues on.
     pub editor_wrap_indent: winter_model::paint::WrapIndent,
     /// Whether the text editor breaks a wrapped line at the last word that
@@ -576,10 +579,15 @@ pub struct Config {
     /// the view scrolls after it, `zt` and `zb` leave, and `H` and `L` stop
     /// short of, like Vim's `scrolloff`. Default: [`DEFAULT_SCROLL_MARGIN`].
     pub scroll_margin: usize,
+    /// Whether `h`, `l`, and the arrows go on to the line before at a line's
+    /// start and the line after at its end, in the text editor and a
+    /// terminal's Normal mode, rather than stopping as Vim's do. Default:
+    /// `true`.
+    pub left_right_cross_lines: bool,
     /// Whether `j` and `k` go by screen rows through a wrapped row in every
     /// editor, as Vim's `gj` and `gk` do, rather than a whole row at a
     /// time. Default: `true`.
-    pub screen_row_motions: bool,
+    pub up_down_by_screen_rows: bool,
     /// Maximum scrollback rows per pane. `None` uses the compiled-in default (10 000).
     pub scrollback_lines: Option<usize>,
     /// Alternating background bands per sentence. Default: `false`.
@@ -837,8 +845,10 @@ impl Config {
             inline: Vec::new(),
             insert_mode_keys: self.editor_insert_mode_keys,
             languages: servers::extension_languages(&self.lsp.servers),
+            left_right_cross_lines: self.left_right_cross_lines,
+            literal_search: self.editor_literal_search,
             markup_markers: self.editor_markup_markers,
-            screen_row_motions: self.screen_row_motions,
+            up_down_by_screen_rows: self.up_down_by_screen_rows,
             snippets_dir: Some(config_dir().join(SNIPPETS_DIR)),
             todo_keywords: self.todo_keywords.clone(),
             wrap_indent: self.editor_wrap_indent,
@@ -919,6 +929,7 @@ impl Config {
             editor_indent_guides: true,
             editor_format_on_save: false,
             editor_insert_mode_keys: InsertModeKeys::default(),
+            editor_literal_search: true,
             editor_wrap_indent: winter_model::paint::WrapIndent::default(),
             editor_wrap_words: true,
             editor_markup_markers: winter_model::paint::MarkupMarkers::default(),
@@ -960,7 +971,8 @@ impl Config {
             rainbow_parens: false,
             restore_session: false,
             scroll_margin: DEFAULT_SCROLL_MARGIN,
-            screen_row_motions: true,
+            left_right_cross_lines: true,
+            up_down_by_screen_rows: true,
             scrollback_lines: None,
             sentence_highlight: false,
             shell: None,

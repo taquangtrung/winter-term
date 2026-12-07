@@ -132,9 +132,12 @@ impl Session {
     /// An editor with Winter's choices, no document open, its unnamed
     /// register the system clipboard.
     fn new() -> Self {
-        // `j` and `k` go by screen rows until the settings say otherwise.
+        // `h` and `l` cross lines, search is literal, and `j` and `k` go by
+        // screen rows until the settings say otherwise.
         let base = EditorOptions {
-            screen_row_motions: true,
+            left_right_cross_lines: true,
+            literal_search: true,
+            up_down_by_screen_rows: true,
             ..EditorOptions::default()
         };
         let mut editor = Editor::new(options(&base));
@@ -390,11 +393,9 @@ pub(crate) fn with<R>(act: impl FnOnce(&mut Session) -> R) -> R {
 pub(crate) fn options(base: &EditorOptions) -> EditorOptions {
     EditorOptions {
         auto_indent: true,
-        char_motions_cross_lines: true,
         escape_drops_prefix: true,
         light_occurrences: true,
         line_numbers: true,
-        literal_search: true,
         match_brackets: true,
         occurrence_delay: OCCURRENCE_DELAY,
         sign_column: true,

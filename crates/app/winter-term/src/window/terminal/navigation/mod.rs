@@ -302,6 +302,7 @@ impl App {
         // The pane's block bands, gathered before the mutable pane borrow so
         // the two borrows of `self` don't overlap.
         let bands = self.term.block_bands(focused);
+        let crosses = self.config.left_right_cross_lines;
         // Read the stored cursor before mutably borrowing the terminal, since
         // both live in the same tab.
         let stored = self.nav_cursor(focused);
@@ -333,7 +334,26 @@ impl App {
         let mut app_scroll: isize = 0;
 
         match mv {
+            // At a line's ends `h` and `l` go on to the next line where
+            // `left-right-cross-lines` says, scrolling the history as `k`
+            // and `j` do at the viewport's edges.
+            CursorMove::Left if col == 0 && crosses => {
+                if row > 0 {
+                    (row, col) = (row - 1, cols);
+                } else if grid.scroll_offset() < grid.scrollback_len() {
+                    grid.scroll_up_history(1);
+                    col = cols;
+                }
+            }
             CursorMove::Left => col = col.saturating_sub(1),
+            CursorMove::Right if col >= vim::nav_line_end(grid, row) && crosses => {
+                if row < grid.last_content_row() {
+                    (row, col) = (row + 1, 0);
+                } else if grid.scroll_offset() > 0 {
+                    grid.scroll_down_history(1);
+                    col = 0;
+                }
+            }
             CursorMove::Right => col += 1,
             CursorMove::Up => {
                 if row > 0 {

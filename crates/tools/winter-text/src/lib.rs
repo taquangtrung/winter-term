@@ -388,7 +388,9 @@ impl TextEditor {
                     settings::InsertModeKeys::Vim => cherry::EditingStyle::Vim,
                 },
                 indent_guides: settings.indent_guides,
-                screen_row_motions: settings.screen_row_motions,
+                left_right_cross_lines: settings.left_right_cross_lines,
+                literal_search: settings.literal_search,
+                up_down_by_screen_rows: settings.up_down_by_screen_rows,
                 break_indent: break_indent(settings.wrap_indent),
                 wrap_mode: match settings.wrap_words {
                     true => cherry::WrapMode::Words,
@@ -2017,6 +2019,29 @@ mod tests {
             ..settings::EditorSettings::default()
         });
         assert_eq!(wrap(), (cherry::BreakIndent::Text, cherry::WrapMode::Words));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn test_the_vim_motion_settings_reach_the_editor() {
+        let path =
+            std::env::temp_dir().join(format!("winter-text-motions-{}.txt", std::process::id()));
+        std::fs::write(&path, "text\n").expect("written");
+        let mut editor = TextEditor::new(path.clone(), None).expect("opens");
+        let motions = || {
+            session::with(|session| {
+                let options = session.editor.options();
+                (options.left_right_cross_lines, options.literal_search)
+            })
+        };
+        editor.configure(&settings::EditorSettings {
+            left_right_cross_lines: true,
+            literal_search: true,
+            ..settings::EditorSettings::default()
+        });
+        assert_eq!(motions(), (true, true));
+        editor.configure(&settings::EditorSettings::default());
+        assert_eq!(motions(), (false, false), "Vim's when turned off");
         let _ = std::fs::remove_file(&path);
     }
 

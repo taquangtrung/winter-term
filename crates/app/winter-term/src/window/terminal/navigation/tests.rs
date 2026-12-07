@@ -1843,3 +1843,25 @@ fn test_nav_cursor_is_isolated_per_pane() {
     assert_eq!(app.nav_cursor(a), None);
     assert_eq!(app.nav_cursor(b), Some((1, 9)));
 }
+
+#[test]
+fn test_h_and_l_cross_lines_at_a_line_s_ends_unless_turned_off() {
+    let (mut app, id) = app_with_paragraphs(0);
+    app.set_nav_cursor(id, (0, 4));
+    app.move_nav_cursor(input::CursorMove::Right, id);
+    assert_eq!(app.nav_cursor(id), Some((1, 0)), "past alpha onto beta");
+    app.move_nav_cursor(input::CursorMove::Left, id);
+    assert_eq!(app.nav_cursor(id), Some((0, 4)), "back to alpha's end");
+    app.set_nav_cursor(id, (1, 3));
+    app.move_nav_cursor(input::CursorMove::Right, id);
+    app.move_nav_cursor(input::CursorMove::Right, id);
+    assert_eq!(app.nav_cursor(id), Some((3, 0)), "through the blank line");
+
+    app.config.left_right_cross_lines = false;
+    app.set_nav_cursor(id, (0, 4));
+    app.move_nav_cursor(input::CursorMove::Right, id);
+    assert_eq!(app.nav_cursor(id), Some((0, 4)), "stops, as Vim's l");
+    app.set_nav_cursor(id, (1, 0));
+    app.move_nav_cursor(input::CursorMove::Left, id);
+    assert_eq!(app.nav_cursor(id), Some((1, 0)), "stops, as Vim's h");
+}

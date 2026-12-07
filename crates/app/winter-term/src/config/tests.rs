@@ -987,6 +987,24 @@ fn test_editor_insert_mode_keys_parses_and_round_trips() {
 }
 
 #[test]
+fn test_the_vim_motion_settings_parse_and_round_trip() {
+    let c = Config::default();
+    assert!(c.left_right_cross_lines && c.up_down_by_screen_rows && c.editor_literal_search);
+    let off = Config::parse(
+        "left-right-cross-lines #false\nup-down-by-screen-rows #false\neditor-literal-search #false",
+    );
+    let restored = Config::parse(&off.to_kdl());
+    for config in [&off, &restored] {
+        assert!(!config.left_right_cross_lines);
+        assert!(!config.up_down_by_screen_rows);
+        assert!(!config.editor_literal_search);
+    }
+    let (old, error) = Config::parse_checked("screen-row-motions #false");
+    assert_eq!(error, None, "the old name still loads");
+    assert!(!old.up_down_by_screen_rows);
+}
+
+#[test]
 fn test_wrap_words_parses_and_round_trips() {
     let c = Config::default();
     assert!(c.wrap_words, "wrap_words defaults to true");

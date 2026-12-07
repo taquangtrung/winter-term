@@ -539,7 +539,7 @@ pub trait Page: AsAny {
 
     /// Hand each window over the editor's rows (every [`Viewport`], alone
     /// or in a cursor) to `visit`, which the host tells the window's
-    /// settings (`scroll-margin`, `screen-row-motions`) before each paint.
+    /// settings (`scroll-margin`, `up-down-by-screen-rows`) before each paint.
     /// An editor drawing no rows of its own through one has none to hand.
     fn visit_viewports(&mut self, _visit: &mut dyn FnMut(&mut Viewport)) {}
 

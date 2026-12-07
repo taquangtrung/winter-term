@@ -6,7 +6,7 @@ The text editor opens a file as editable text, with Vim keys in Normal mode and 
 
 | Key | Action |
 |---|---|
-| `h` `j` `k` `l`, the arrows | Move |
+| `h` `j` `k` `l`, the arrows | Move; `h` and `l` go on to the next line at a line's ends (`left-right-cross-lines`) |
 | `w` `b` `e`, `W` `B` `E` | By words |
 | `0` `^` `$` `g_` | Line start, first non-blank, end, last non-blank |
 | `{` `}` / `%` | Paragraphs / the matching bracket |
@@ -44,7 +44,7 @@ Coming back to the editor (from another pane, tab, or window) puts it in Normal 
 
 ## Search
 
-Search is literal text. A lower-case query matches any case; a capital makes it exact. `*` and `#` search for the word under the cursor.
+Search is literal text (`editor-literal-search #false` makes it a regular expression). A lower-case query matches any case; a capital makes it exact. `*` and `#` search for the word under the cursor.
 
 ## Acting on what is at the cursor
 
@@ -205,7 +205,7 @@ In a file with conflict markers, `M-n` and `M-p` step between conflicts. With th
 
 ## Display
 
-- **Wrapping:** long lines wrap at words; `M-z` turns it off for the tab. `editor-wrap-indent` sets the indent of wrapped rows. `j` and `k` move through a wrapped line's screen rows, and `gj` and `gk` by whole lines; `screen-row-motions #false` swaps them back.
+- **Wrapping:** long lines wrap at words; `M-z` turns it off for the tab. `editor-wrap-indent` sets the indent of wrapped rows. `j` and `k` move through a wrapped line's screen rows, and `gj` and `gk` by whole lines; `up-down-by-screen-rows #false` swaps them back.
 - **Sticky scroll:** the function or heading you are inside stays pinned at the top. `Editor: Toggle Sticky Scroll` turns it off.
 - **Scroll margin:** `scroll-margin` rows (5 by default) stay above and below the cursor, like Vim's `scrolloff`.
 - **Colors:** `#rrggbb` colors are drawn on that color. `Editor: Toggle Color Swatches` turns it off.

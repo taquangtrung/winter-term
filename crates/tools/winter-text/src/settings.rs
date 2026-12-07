@@ -49,6 +49,12 @@ pub struct EditorSettings {
     /// The language each file extension settings add is written in, for a
     /// language the editor does not know by its files.
     pub languages: BTreeMap<String, String>,
+    /// Whether `h`, `l`, and the arrows go on to the next line at a line's
+    /// ends: the window's `left-right-cross-lines`.
+    pub left_right_cross_lines: bool,
+    /// Whether `/` and `?` find the text as typed rather than a regular
+    /// expression: the window's `editor-literal-search`.
+    pub literal_search: bool,
     /// When markup's markers hide.
     pub markup_markers: MarkupMarkers,
     /// The keywords colored as todos: in comments in code, and anywhere in
@@ -61,8 +67,8 @@ pub struct EditorSettings {
     /// `settings.kdl`, or `None` for none.
     pub snippets_dir: Option<std::path::PathBuf>,
     /// Whether `j` and `k` go by screen rows through a wrapped line, and
-    /// `gj` and `gk` by lines: the window's `screen-row-motions`.
-    pub screen_row_motions: bool,
+    /// `gj` and `gk` by lines: the window's `up-down-by-screen-rows`.
+    pub up_down_by_screen_rows: bool,
     /// How far the rows a wrapped line continues on are indented.
     pub wrap_indent: WrapIndent,
     /// Whether a wrapped line breaks at the last word that fits, rather
