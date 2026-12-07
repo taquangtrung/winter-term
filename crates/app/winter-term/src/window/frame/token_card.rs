@@ -8,7 +8,9 @@
 
 use crate::render::TokenInspectView;
 use misty::widgets::{Popup, PopupSide};
-use misty::{FontFamily, Frame, Paragraph, Rect, Rgb, Span, TextColor, Theme, ThemeToken};
+use misty::{
+    FontFamily, Frame, Paragraph, Rect, Rgb, Span, TextColor, TextSize, Theme, ThemeToken,
+};
 
 use crate::window::App;
 use crate::window::appearance::ui_theme;
@@ -36,6 +38,13 @@ const MAX_VALUE_WIDTH: f32 = 420.0;
 /// tokens sit in, so moving the cursor leaves the card its size.
 const SCOPE_LINES: usize = 6;
 
+/// How much larger than the card's words the character under the cursor
+/// is drawn at the card's top.
+const TITLE_SCALE: f32 = 2.0;
+
+/// What the title says of a character that draws nothing.
+const BLANK: &str = "blank";
+
 /// The swatch before the color's hex, as a share of a line's height.
 const SWATCH_SHARE: f32 = 0.7;
 
@@ -46,6 +55,8 @@ const SWATCH_SHARE: f32 = 0.7;
 /// One row of the card.
 #[derive(Debug, PartialEq)]
 enum CardRow {
+    /// A line across the card, between its header and its sections.
+    Divider,
     /// A label and its value, with the color the value names, if any, drawn
     /// as a swatch before it.
     Field {
@@ -57,6 +68,10 @@ enum CardRow {
     Heading(&'static str),
     /// One scope, across both columns.
     Scope(Span),
+    /// The line under the title: where the character is.
+    Subtitle(Span),
+    /// The card's title: the character, large, and its code point.
+    Title(Span, Span),
 }
 
 // ========================================================================
@@ -81,9 +96,10 @@ impl App {
 // Functions
 // ========================================================================
 
-/// The card's rows for `view`: the character, its place, and its grammar;
-/// the theme rule, its color, and its style; then each scope, innermost
-/// first and bold, as it is the one the theme colors the token by.
+/// The card's rows for `view`: a header of the character, large, its code
+/// point, and under them its language and place; then the theme rule, its
+/// color, and its style; then each scope, innermost first and bold, as it
+/// is the one the theme colors the token by.
 fn rows_of(view: &TokenInspectView) -> Vec<CardRow> {
     let plain = TextColor::Token(ThemeToken::Foreground);
     let muted = TextColor::Token(ThemeToken::Muted);
@@ -97,10 +113,20 @@ fn rows_of(view: &TokenInspectView) -> Vec<CardRow> {
         swatch: None,
         value,
     };
+    let (glyph, point) = glyph_and_point(&view.character);
+    let glyph = match glyph.trim().is_empty() {
+        true => Span::new(BLANK, muted).size(TextSize::Scale(TITLE_SCALE)),
+        false => Span::new(glyph, plain)
+            .family(FontFamily::Monospace)
+            .size(TextSize::Scale(TITLE_SCALE))
+            .bold(),
+    };
+    let point = Span::new(format!("  {point}"), muted);
+    let place = format!("{} \u{b7} {}", view.language, view.position);
     let mut rows = vec![
-        field("Character", code(Some(&view.character))),
-        field("Position", words(&view.position)),
-        field("Language", words(&view.language)),
+        CardRow::Title(glyph, point),
+        CardRow::Subtitle(Span::new(place, muted)),
+        CardRow::Divider,
         CardRow::Heading("Theme"),
         field("Rule", code(view.color_rule.as_deref())),
         CardRow::Field {
@@ -138,6 +164,7 @@ fn draw_card(frame: &mut Frame, rows: &[CardRow], anchor: Rect, theme: &Theme) -
     let scale = frame.scale_factor() as f32;
     let px = |logical: f32| (logical * scale).round();
     let (padding, gap, section_gap) = (px(PADDING), px(COLUMN_GAP), px(SECTION_GAP));
+    let stroke = scale.round().max(1.0);
     let line = frame.ui_line_height();
     let swatch_side = (line * SWATCH_SHARE).round();
     let muted = TextColor::Token(ThemeToken::Muted);
@@ -163,9 +190,14 @@ fn draw_card(frame: &mut Frame, rows: &[CardRow], anchor: Rect, theme: &Theme) -
             CardRow::Field { swatch, value, .. } => frame
                 .measure_paragraph(&para(value), inner - value_x - swatch_room(swatch))
                 .max(line),
-            CardRow::Heading(_) if at > 0 => line + section_gap,
+            CardRow::Heading(_) if at > 0 && rows[at - 1] != CardRow::Divider => line + section_gap,
             CardRow::Heading(_) => line,
             CardRow::Scope(scope) => frame.measure_paragraph(&para(scope), inner).max(line),
+            CardRow::Title(glyph, point) => frame
+                .measure_paragraph(&title_of(glyph, point), inner)
+                .max(line),
+            CardRow::Subtitle(_) => line,
+            CardRow::Divider => 2.0 * section_gap + stroke,
         })
         .collect();
     let inset = Popup::inset(&theme.shape, frame.scale_factor());
@@ -209,9 +241,18 @@ fn draw_card(frame: &mut Frame, rows: &[CardRow], anchor: Rect, theme: &Theme) -
                     let rect = Rect::new(left, y, inner, line);
                     frame.draw_paragraph(&heading_of(title), rect, theme);
                 }
-                CardRow::Scope(scope) => {
+                CardRow::Scope(scope) | CardRow::Subtitle(scope) => {
                     let rect = Rect::new(left, top, inner, *height);
                     frame.draw_paragraph(&para(scope), rect, theme);
+                }
+                CardRow::Title(glyph, point) => {
+                    let rect = Rect::new(left, top, inner, *height);
+                    frame.draw_paragraph(&title_of(glyph, point), rect, theme);
+                }
+                CardRow::Divider => {
+                    let y = (top + section_gap).round();
+                    let rect = Rect::new(content.x, y, content.width, stroke);
+                    frame.fill_rect(rect, theme.border);
                 }
             }
             top += height;
@@ -232,6 +273,26 @@ fn inset_by(rect: Rect, scale: f32) -> Rect {
     )
 }
 
+/// The character and its code point in `character`, as
+/// [`TokenInspectData::format_char`](winter_model::editor::TokenInspectData::format_char)
+/// writes them (`'f' (U+0066)`): the character without its quotes, and
+/// `U+0066`. Text in no such shape is all character.
+fn glyph_and_point(character: &str) -> (&str, &str) {
+    let Some((glyph, point)) = character.rsplit_once(" (") else {
+        return (character, "");
+    };
+    let glyph = glyph
+        .strip_prefix('\'')
+        .and_then(|glyph| glyph.strip_suffix('\''))
+        .unwrap_or(glyph);
+    (glyph, point.trim_end_matches(')'))
+}
+
+/// The title's paragraph: the character, then its code point.
+fn title_of(glyph: &Span, point: &Span) -> Paragraph {
+    Paragraph::new().with(glyph.clone()).with(point.clone())
+}
+
 /// The color `#rrggbb` names.
 fn parse_hex(hex: &str) -> Option<Rgb> {
     let parsed = crate::render::ThemeRgb::parse_hex(hex)?;
@@ -245,6 +306,10 @@ fn parse_hex(hex: &str) -> Option<Rgb> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn muted() -> TextColor {
+        TextColor::Token(ThemeToken::Muted)
+    }
 
     fn view() -> TokenInspectView {
         TokenInspectView {
@@ -271,10 +336,20 @@ mod tests {
             })
         };
         let family = |label: &str| value(label).expect("a row").family;
-        assert_eq!(family("Language"), FontFamily::Proportional);
-        assert_eq!(family("Position"), FontFamily::Proportional);
-        assert_eq!(family("Character"), FontFamily::Monospace);
         assert_eq!(family("Rule"), FontFamily::Monospace);
+        let title = rows.iter().find_map(|row| match row {
+            CardRow::Title(glyph, point) => Some([glyph.clone(), point.clone()]),
+            _ => None,
+        });
+        let title = title.expect("a title");
+        assert_eq!(title[0].text, "a", "the character, unquoted");
+        assert_eq!(title[0].family, FontFamily::Monospace);
+        assert_eq!(title[1].text.trim(), "U+0061");
+        assert!(
+            rows.iter()
+                .any(|row| *row == CardRow::Subtitle(Span::new("Rust \u{b7} ln 1, col 1", muted()))),
+            "language and place under it"
+        );
         assert_eq!(
             value("Style").expect("a row").text,
             NONE,
