@@ -1230,8 +1230,10 @@ impl HostedView for Keys {
     /// details at the foot, where a keyboard user, who sees no tooltip,
     /// reads them.
     fn view(&self) -> Element<'_, Self> {
-        let mut table = vec![self.heading_view()];
-        table.push(divider());
+        // The divider right under the headings, as far below their text
+        // as the page's header is above it.
+        let headings = column([self.heading_view(), divider()]).gap(Space::Cells(0.0));
+        let mut table = vec![headings.into()];
         if self.shown.is_empty() && !self.commands.is_empty() {
             table.push(text(EMPTY_FILTERED).muted().into());
         }
