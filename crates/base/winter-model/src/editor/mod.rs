@@ -594,6 +594,15 @@ pub trait Page: AsAny {
         None
     }
 
+    /// The cursor's cell on screen, in the window's physical pixels, for a
+    /// page that draws its text itself: where the host hangs a card over
+    /// the cursor, such as the token inspector's. `None`, the default, for
+    /// a page whose cursor the host finds in the rows it painted, or when
+    /// the cursor is out of sight.
+    fn cursor_rect(&self) -> Option<misty::Rect> {
+        None
+    }
+
     /// Hand back what the clipboard holds, for an editor that asked for it.
     fn on_paste(&mut self, _text: String) -> EditorOutcome {
         EditorOutcome::Consumed

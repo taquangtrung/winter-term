@@ -35,6 +35,13 @@ pub(in crate::window) fn token_inspect_popup(
 
     // Case 1: An editor tab
     if let Some(mut slot) = open_tabs.page_mut(&focused) {
+        // A page drawing its own text says where its cursor is, read again
+        // each frame so the card follows it.
+        if let Some(cursor) = slot.page.cursor_rect() {
+            let data = slot.page.token_inspect().filter(|_| is_app_inspecting)?;
+            let anchor = (cursor.x, cursor.y, cursor.y + cursor.height);
+            return Some(into_token_inspect_view(anchor, data));
+        }
         let (data, (row, col)) =
             inspect_editor_slot(&mut slot, editor_cursor, focused, is_app_inspecting, theme)?;
         let anchor = cell_box(pane, (row, col), cell, pad);

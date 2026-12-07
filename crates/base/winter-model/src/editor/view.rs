@@ -236,7 +236,9 @@ impl<S: HostedView> ViewSlot<S> {
     /// Whether the focused control took text in the last frame drawn, as
     /// [`PageView::typing`] says.
     pub fn typing(&self) -> bool {
-        self.host.as_ref().is_some_and(|host| host.ime_area().is_some())
+        self.host
+            .as_ref()
+            .is_some_and(|host| host.ime_area().is_some())
     }
 
     /// The view, taken out to lend the page to it: a fresh one should a

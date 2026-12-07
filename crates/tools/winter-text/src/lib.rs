@@ -34,7 +34,8 @@ use winter_model::editor::EditPoint;
 use winter_model::editor::{
     Editor, EditorCommand, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, FILE_REVERT,
     FileEdit, JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Notice, OpenTarget, Page,
-    PromptReply, SAVE_ALL, ScrollPosition, SharedText, TOGGLE_SWATCHES, TargetStyles, menu_groups,
+    PromptReply, SAVE_ALL, ScrollPosition, SharedText, TOGGLE_SWATCHES, TargetStyles,
+    TokenInspectData, menu_groups,
 };
 use winter_model::input::{Key, KeyContext};
 use winter_model::modal::EditMode;
@@ -818,6 +819,39 @@ impl Page for TextEditor {
     fn icon(&self) -> Option<IconKind> {
         Some(IconKind::File {
             name: name_of(&self.path),
+        })
+    }
+
+    /// The cursor's cell as the view was last drawn.
+    fn cursor_rect(&self) -> Option<Rect> {
+        self.with_view(|view| view.cursor_rect())
+    }
+
+    /// The char under the cursor, where it is, and the grammar's scopes
+    /// around it, outermost first.
+    fn token_inspect(&mut self) -> Option<TokenInspectData> {
+        let view = self.view_id();
+        let language = self.language();
+        session::with(|session| {
+            let cursor = session.editor.view(view)?.cursor();
+            let document = session.editor.document(self.document)?;
+            let at = document.char_to_position(cursor)?;
+            let end = (cursor + 1).min(document.len_chars());
+            let ch = document.slice(cursor..end).chars().next();
+            let scopes = session
+                .editor
+                .scopes_before(view, end)
+                .map(|token| token.scopes.into_iter().rev().collect())
+                .unwrap_or_default();
+            Some(TokenInspectData {
+                character: TokenInspectData::format_char_or_newline(ch),
+                color_rule: None,
+                foreground_hex: None,
+                language,
+                position: TokenInspectData::format_position(at.line, at.column),
+                scopes,
+                style: None,
+            })
         })
     }
 
@@ -2020,6 +2054,24 @@ mod tests {
         let mut editor = TextEditor::new(plain.clone(), None).expect("opens");
         assert!(editor.outline_targets().is_none(), "no format, no grammar");
         let _ = std::fs::remove_file(&plain);
+    }
+
+    #[test]
+    fn test_the_inspected_token_follows_the_cursor() {
+        let path =
+            std::env::temp_dir().join(format!("winter-text-token-{}.rs", std::process::id()));
+        std::fs::write(&path, "fn main() {}\n").expect("written");
+        let mut editor = TextEditor::new(path.clone(), None).expect("opens");
+        let first = editor.token_inspect().expect("the cursor's token");
+        editor.move_to(0, 3);
+        let moved = editor.token_inspect().expect("the cursor's token");
+        assert_eq!(first.character, "'f' (U+0066)");
+        assert_eq!(first.position, "ln 1, col 1");
+        assert_eq!(moved.character, "'m' (U+006D)");
+        assert_eq!(moved.position, "ln 1, col 4");
+        assert_eq!(moved.language, "rust");
+        assert_ne!(first.scopes, moved.scopes, "{:?}", moved.scopes);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

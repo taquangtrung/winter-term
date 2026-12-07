@@ -409,6 +409,10 @@ impl<H: Held> Page for Guarded<H> {
         self.read(|editor| editor.cursor_at(point))
     }
 
+    fn cursor_rect(&self) -> Option<misty::Rect> {
+        self.read(|editor| editor.cursor_rect())
+    }
+
     fn on_paste(&mut self, text: String) -> EditorOutcome {
         self.write_once(|editor| editor.on_paste(text), EditorOutcome::Consumed)
     }
