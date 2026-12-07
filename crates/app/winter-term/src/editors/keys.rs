@@ -1,5 +1,5 @@
 //! Keys: every command, sorted by name, beside the keys bound to it, where
-//! that binding comes from, and the id it is known by, under a filter line
+//! that binding comes from, and the id it is known by, with a filter field
 //! that narrows the list as it is typed into, or, with `M-k`, to the commands
 //! bound to the keys pressed. Over the list, `j` and `k` move between
 //! commands, `RET` runs one, `c` captures new keys for it, `a` captures one
@@ -62,9 +62,12 @@ const RECORD_PLACEHOLDER: &str = "Press the keys to look up";
 /// What the header's count calls the rows.
 const NOUN: &str = "commands";
 
-/// The room between the header and the filter field under it, in logical
-/// pixels.
-const HEADER_GAP_PX: f32 = 6.0;
+/// The room between the header and the filter field at its right, in
+/// logical pixels.
+const HEADER_GAP_PX: f32 = 12.0;
+
+/// How wide the filter field is, in cells.
+const FILTER_COLS: f32 = 36.0;
 
 /// The capture dialog's own keys, what it says before any key is pressed,
 /// and what it says of a chord another command has.
@@ -1046,7 +1049,10 @@ impl Keys {
             .on_change(|keys: &mut Self, typed| keys.set_filter(typed))
             .on_submit(|keys: &mut Self| keys.outcome = Some(keys.run_row()))
             .on_cancel(|keys: &mut Self| keys.leave_filter());
-        let field = Element::from(field).id(FILTER_ID).grow(1.0);
+        let field = Element::from(field)
+            .id(FILTER_ID)
+            .width(Extent::Cells(FILTER_COLS))
+            .shrink(0.0);
         let Some(_) = self.recording else {
             return field;
         };
@@ -1060,7 +1066,7 @@ impl Keys {
     }
 
     /// The page's header, the path to it and how many commands it lists,
-    /// with the filter field under it.
+    /// with the filter field at its right end.
     fn header_view(&self) -> Element<'_, Self> {
         let count = preferences::count(self.shown.len(), self.commands.len(), NOUN);
         let header = preferences::header(KEYBOARD_SHORTCUTS, count, Vec::new());
@@ -1071,7 +1077,9 @@ impl Keys {
                 keys.outcome = preferences::place_outcome(KEYBOARD_SHORTCUTS, action);
             },
         );
-        column([line, self.filter_view()]).gap(Space::Px(HEADER_GAP_PX))
+        row([line.grow(1.0), self.filter_view()])
+            .gap(Space::Px(HEADER_GAP_PX))
+            .align(Align::Center)
     }
 
     /// The dialog over the page while keys are captured, opened only by a
