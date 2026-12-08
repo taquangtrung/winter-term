@@ -53,6 +53,16 @@ pub fn clamp_margin(margin: usize, screen_rows: usize) -> usize {
     margin.min(screen_rows.saturating_sub(1) / 2)
 }
 
+/// How many screen rows at the top of a pane `screen_rows` tall a picker
+/// docked over its foot leaves in sight: all but the `covered` rows it
+/// takes, or about the upper three fifths before it is drawn (`None`), and
+/// never none.
+pub fn uncovered_rows(covered: Option<usize>, screen_rows: usize) -> usize {
+    let guess = || (screen_rows as f32 * PICKER_SHARE).round() as usize;
+    let picker_rows = covered.unwrap_or_else(guess);
+    screen_rows.saturating_sub(picker_rows).max(1)
+}
+
 // ========================================================================
 // Place
 // ========================================================================
@@ -66,12 +76,7 @@ impl Place {
         let margin = clamp_margin(margin, screen_rows);
         match self {
             Place::Bottom => screen_rows - 1 - margin,
-            Place::CenterInUncovered(covered) => {
-                let guess = || (screen_rows as f32 * PICKER_SHARE).round() as usize;
-                let picker_rows = covered.unwrap_or_else(guess);
-                let uncovered_rows = screen_rows.saturating_sub(picker_rows).max(1);
-                uncovered_rows / 2
-            }
+            Place::CenterInUncovered(covered) => uncovered_rows(covered, screen_rows) / 2,
             Place::Middle => screen_rows / 2,
             Place::Top => margin,
         }

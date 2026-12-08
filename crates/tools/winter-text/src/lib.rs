@@ -1134,11 +1134,22 @@ impl Page for TextEditor {
                         session.editor.view(view).map(cherry::View::cursor)
                     });
                 }
-                self.move_to(preview.target, 0);
+                // A target already in sight above the picker takes the
+                // cursor where it is; only one out of sight scrolls, to the
+                // middle of the rows the picker leaves, so typing a filter
+                // does not slide the text under a match on screen.
                 session::with(|session| {
+                    let offset = session.offset_of(self.document, preview.target, 0);
                     let shown = session.editor.view_rows(view).map_or(1, |rows| rows.shown);
-                    let rows_above = preview.place().rows_above(shown, 0);
-                    session.editor.scroll_cursor_to_row(view, rows_above);
+                    let in_sight = session
+                        .editor
+                        .screen_cell(view, offset)
+                        .is_some_and(|(_, row)| preview.shows(usize::from(row), shown));
+                    session.editor.set_cursor(view, offset);
+                    if !in_sight {
+                        let rows_above = preview.place().rows_above(shown, 0);
+                        session.editor.scroll_cursor_to_row(view, rows_above);
+                    }
                 });
                 return;
             }
@@ -1791,6 +1802,30 @@ mod tests {
         );
         editor.on_jump(JumpStep::Cancel);
         assert_eq!(editor.jump_cursor(), Some(0), "back where it was");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_previewed_target_in_sight_takes_the_cursor_without_scrolling() {
+        let dir = std::env::temp_dir().join(format!("winter-text-still-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let file = dir.join("long.txt");
+        let text: String = (0..100).map(|line| format!("line {line}\n")).collect();
+        std::fs::write(&file, text).expect("written");
+        let mut editor = TextEditor::new(file, None).expect("opens");
+        editor.with_view(|view| {
+            session::with(|session| session.editor.resize_view(view.view(), 40, 20));
+        });
+        let preview = |line| JumpStep::Preview(JumpPreview::new(line).covering(12));
+        let top = |editor: &TextEditor| editor.scroll_position().map(|at| at.offset);
+        editor.on_jump(preview(60));
+        assert_eq!(top(&editor), Some(56), "out of sight: to the middle");
+        // Rows 56 to 63 show above the picker.
+        editor.on_jump(preview(63));
+        assert_eq!(editor.jump_cursor(), Some(63));
+        assert_eq!(top(&editor), Some(56), "in sight: the text stays still");
+        editor.on_jump(preview(64));
+        assert_eq!(top(&editor), Some(60), "under the picker: to the middle");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

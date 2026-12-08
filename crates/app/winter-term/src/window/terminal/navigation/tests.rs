@@ -1645,6 +1645,30 @@ fn test_reveal_position_in_uncovered_centers_in_upper_uncovered_portion() {
 }
 
 #[test]
+fn test_reveal_position_in_uncovered_leaves_a_row_in_sight_where_it_is() {
+    let lines: Vec<String> = (0..20).map(|i| format!("line {i}")).collect();
+    let str_lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let terminal = pane_with_history(&str_lines);
+    let mut app = App::new();
+    let id = app.layout().shown_tabs()[0];
+    app.open_tabs.insert_terminal(id, terminal);
+    app.open_tabs.set_mode(&id, Mode::Normal);
+
+    // A picker over the last of the 4 rows leaves 3; line 10 goes to their
+    // middle, so lines 9 to 11 show above it.
+    app.reveal_position_in_uncovered(id, (10, 0), Some(1));
+    assert_eq!(app.nav_cursor(id), Some((1, 0)));
+    app.reveal_position_in_uncovered(id, (11, 0), Some(1));
+    assert_eq!(app.nav_cursor(id), Some((2, 0)), "in sight: no scroll");
+    app.reveal_position_in_uncovered(id, (12, 0), Some(1));
+    assert_eq!(
+        app.nav_cursor(id),
+        Some((1, 0)),
+        "under the picker: to the middle"
+    );
+}
+
+#[test]
 fn test_change_operator_deletes_and_enters_insert() {
     let mut app = App::new();
     let id = app.layout().shown_tabs()[0];

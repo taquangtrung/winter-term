@@ -28,7 +28,7 @@ use std::collections::HashMap;
 use winter_model::input::{self, CursorMove};
 use winter_model::layout::TabId;
 use winter_model::mode::Mode;
-use winter_model::paint::Place;
+use winter_model::paint::{Place, uncovered_rows};
 
 use crate::window::App;
 
@@ -226,9 +226,11 @@ impl App {
         self.set_nav_cursor(focused, (view_row, col));
     }
 
-    /// Scroll `pos` into view such that `abs_row` is vertically centered in the portion
-    /// of the pane not covered by the editor-bottom picker, which covers `covered` rows at
-    /// its foot (`None`: not drawn yet), and park the Normal-mode cursor on it.
+    /// Park the Normal-mode cursor on `abs_row`, scrolling only when it is out
+    /// of sight above the picker docked at the pane's foot, which covers
+    /// `covered` rows (`None`: not drawn yet): then the row goes to the middle
+    /// of the rows the picker leaves. A row already in sight stays put, so
+    /// typing a filter does not slide the text under a match on screen.
     pub(in crate::window) fn reveal_position_in_uncovered(
         &mut self,
         focused: TabId,
@@ -241,8 +243,14 @@ impl App {
         let grid = terminal.grid_mut();
         let rows = grid.rows();
         let scrollback = grid.scrollback_len();
-        let target_row = Place::CenterInUncovered(covered).rows_above(rows, 0);
-        grid.set_scroll_offset((target_row + scrollback).saturating_sub(abs_row));
+        let top = scrollback - grid.scroll_offset();
+        let in_sight = abs_row
+            .checked_sub(top)
+            .is_some_and(|row| row < uncovered_rows(covered, rows));
+        if !in_sight {
+            let target_row = Place::CenterInUncovered(covered).rows_above(rows, 0);
+            grid.set_scroll_offset((target_row + scrollback).saturating_sub(abs_row));
+        }
         let top = grid.scrollback_len() - grid.scroll_offset();
         let view_row = abs_row.saturating_sub(top).min(rows.saturating_sub(1));
         self.set_nav_cursor(focused, (view_row, col));

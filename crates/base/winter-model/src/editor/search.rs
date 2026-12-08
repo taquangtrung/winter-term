@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 pub use crate::search::{SearchReport, match_spans};
 
-use crate::paint::{IconKind, Place, StyleRun};
+use crate::paint::{IconKind, Place, StyleRun, uncovered_rows};
 
 // ========================================================================
 // Data Structures
@@ -188,6 +188,13 @@ impl JumpPreview {
     /// picker leaves uncovered.
     pub fn place(self) -> Place {
         Place::CenterInUncovered(self.covered)
+    }
+
+    /// Whether screen row `row` of a pane `screen_rows` tall is in sight
+    /// above the picker, so a target already there is shown without
+    /// scrolling: the text stays still while typing narrows the rows.
+    pub fn shows(self, row: usize, screen_rows: usize) -> bool {
+        row < uncovered_rows(self.covered, screen_rows)
     }
 }
 
