@@ -22,7 +22,7 @@ use winter_ext_api::Status;
 use crate::render::{StatusHover, StatusSearch, THIN_SPACE, Theme, ThemeRgb};
 
 use crate::config::{StatusBarConfig, StatusSegmentKind};
-use winter_model::editor::EditorStatus;
+use winter_model::editor::{EditorStatus, Page};
 use winter_model::layout::TabId;
 use winter_model::modal::EditMode;
 use winter_model::mode::Mode;
@@ -138,9 +138,10 @@ struct Counts {
     working: usize,
 }
 
-/// What the focused editor gives the status bar: the glyph for its kind, and
-/// where its keys stand.
+/// What the focused editor gives the status bar: where its keys stand, and
+/// the shorter form of each segment, if it has one, for a bar short of room.
 struct FocusedEditor {
+    shorts: Vec<Option<String>>,
     status: EditorStatus,
 }
 
@@ -247,9 +248,10 @@ impl App {
         search: Option<StatusSearch>,
         focused: &TabId,
     ) -> StatusLine {
-        let editor = self.open_tabs.page(focused).map(|slot| FocusedEditor {
-            status: slot.page.status(),
-        });
+        let editor = self
+            .open_tabs
+            .page(focused)
+            .map(|slot| FocusedEditor::of(slot.page));
         let editor_mode = editor.as_ref().and_then(|editor| editor.status.mode);
         let FocusedPlace {
             branch,
@@ -419,9 +421,10 @@ impl App {
         idx: usize,
     ) -> Option<(StatusSegmentKind, StatusSegment)> {
         let focused = self.layout().focused();
-        let editor = self.open_tabs.page(&focused).map(|slot| FocusedEditor {
-            status: slot.page.status(),
-        });
+        let editor = self
+            .open_tabs
+            .page(&focused)
+            .map(|slot| FocusedEditor::of(slot.page));
         let sources = SegmentSources {
             agents: self.agent_summary(),
             editor,
@@ -435,6 +438,23 @@ impl App {
         )
         .into_iter()
         .nth(idx)
+    }
+}
+
+// ========================================================================
+// FocusedEditor
+// ========================================================================
+
+impl FocusedEditor {
+    /// What `page` gives the bar while it has the keyboard.
+    fn of(page: &dyn Page) -> Self {
+        let status = page.status();
+        let shorts = status
+            .segments
+            .iter()
+            .map(|segment| page.status_short(segment))
+            .collect();
+        Self { shorts, status }
     }
 }
 
@@ -639,7 +659,14 @@ fn editor_segments(sources: &SegmentSources) -> Vec<StatusSegment> {
         .status
         .segments
         .iter()
-        .map(|text| StatusSegment::new(segment_text(&widened(text))))
+        .zip(&editor.shorts)
+        .map(|(text, short)| {
+            let segment = StatusSegment::new(segment_text(&widened(text)));
+            match short {
+                Some(short) => segment.with_short(segment_text(&widened(short))),
+                None => segment,
+            }
+        })
         .collect()
 }
 
@@ -1058,9 +1085,10 @@ mod tests {
         let sources = SegmentSources {
             agents: AgentSummary::default(),
             editor: Some(FocusedEditor {
+                shorts: vec![None, Some("12:5 340L".to_string())],
                 status: EditorStatus {
                     mode: None,
-                    segments: vec!["12:5".to_string(), "340 lines".to_string()],
+                    segments: vec!["E2 W1".to_string(), "12:5 340 lines".to_string()],
                 },
             }),
             extension_icons: &icons,
@@ -1077,9 +1105,18 @@ mod tests {
             .collect();
         assert_eq!(
             texts,
-            ["12:5", "340 lines", "said"],
+            ["E2 W1", "12:5 340 lines", "said"],
             "the editor's facts apart and no icon, an extension's segment as told \
              and one told nothing silent"
+        );
+        let shorts: Vec<Option<String>> = segments_of(&kinds, &[], &sources)
+            .into_iter()
+            .map(|(_, segment)| segment.short().map(plain_text))
+            .collect();
+        assert_eq!(
+            shorts,
+            [None, Some("12:5 340L".to_string()), None],
+            "an editor's segment cut where the bar is short of room, as it says"
         );
         let said_by: Vec<StatusSegmentKind> = segments_of(&kinds, &[], &sources)
             .into_iter()

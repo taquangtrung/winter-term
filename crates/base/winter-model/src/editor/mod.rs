@@ -932,6 +932,13 @@ pub trait Page: AsAny {
         None
     }
 
+    /// What the status bar's `segment`, one of [`Page::status`]'s, shows
+    /// instead when the bar is short of room: `12:5 340 lines` as
+    /// `12:5 340L`. `None` for a segment with no shorter form.
+    fn status_short(&self, _segment: &str) -> Option<String> {
+        None
+    }
+
     /// What the gutter mark on screen row `row` means, for its tooltip;
     /// `None` on a row with no mark.
     fn gutter_tooltip(&self, _row: usize) -> Option<String> {

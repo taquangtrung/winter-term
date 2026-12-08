@@ -1251,6 +1251,12 @@ impl Page for TextEditor {
         })
     }
 
+    /// The cursor's place and the file's length, the length cut to `340L`.
+    fn status_short(&self, segment: &str) -> Option<String> {
+        let parts = self.status_parts()?;
+        (segment == place_and_length(&parts)).then(|| place_and_length_short(&parts))
+    }
+
     /// Where the view is in the file, in screen rows (a wrapped line
     /// takes several): what the window draws the pane's scrollbar from, as
     /// it draws a terminal's.
@@ -1485,9 +1491,18 @@ fn look_of(look: MarkLook) -> Look {
     }
 }
 
-/// The cursor's line and column, then the file's length in lines, short
-/// to save the bar's room: `12:5 340L`. Its tooltip says it in words.
+/// The cursor's line and column, then the file's length: `12:5 340 lines`.
 fn place_and_length(parts: &StatusParts) -> String {
+    format!(
+        "{}:{} {}",
+        parts.line,
+        parts.column,
+        counted(parts.lines, "line")
+    )
+}
+
+/// [`place_and_length`] where the bar is short of room: `12:5 340L`.
+fn place_and_length_short(parts: &StatusParts) -> String {
     format!("{}:{} {}L", parts.line, parts.column, parts.lines)
 }
 

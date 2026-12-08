@@ -596,6 +596,10 @@ impl<H: Held> Page for Guarded<H> {
         self.read(|editor| editor.status_tooltip(segment))
     }
 
+    fn status_short(&self, segment: &str) -> Option<String> {
+        self.read(|editor| editor.status_short(segment))
+    }
+
     fn gutter_tooltip(&self, row: usize) -> Option<String> {
         self.read(|editor| editor.gutter_tooltip(row))
     }
