@@ -82,17 +82,13 @@ Closing a terminal's tab while a program runs in it (a build, a server, an edito
 
 ## The status bar
 
-The status bar runs along the bottom of the window:
-
-- At its left: where the focused terminal's commands run (this machine, an SSH host, or a container), and the mode.
-- In the middle: what the focused tab reports, and short messages such as `pushed`. Long work running, such as a `git push`, follows it: what runs, how far it has come, how many more tasks run, then what the program last said (`git push origin main 50% · Writing objects: 50% (1/2)`). Click it, or run `Tasks: Show Running`, to see every task as a card.
-- At its right: where the cursor is (`12:5 340L`, `page 3 / 18`), the agents at work, what extensions show (such as AI quotas and the GTD tasks due), and the notification bell.
+The status bar runs along the bottom of the window: where commands run and the mode at its left, messages and running tasks in the middle, and the focused tab's details, agents, extensions, and the notification bell at its right. Point at a segment to read what it means. Click a running task, or run `Tasks: Show Running`, to see every task as a card.
 
 `status-bar { show: false }` hides it, `status-bar { show-mode: false }` hides the mode, and `status-bar { progress-details: false }` leaves out what a running program last said; rest the pointer on the progress to read it. The right side shows every segment that has something to say; when the bar is short of room, the leftmost go first, and `status-bar { priority: [tool, agents] }` names the ones to keep longest.
 
 The AI quotas come from extensions Winter ships: Claude Code, Antigravity, and Z.ai usage, each read the way its own tools read it. Click one to refresh it. Z.ai needs a key: `Z.ai: Set API Key` stores it in the system's secret store. A provider that cannot be reached is hidden.
 
-The `agents` segment sums up the agents in your terminals: a robot's head, then how many work, how many wait with shells still running in the background, and how many wait for you (`2 working · 1 on shells · 1 waiting`); pointing at it names each kind. It shows only while an agent runs; click it to open [Sidebar: Sessions](agents.md#the-sessions-sidebar).
+The `agents` segment counts the agents in your terminals while one runs; click it to open [Sidebar: Sessions](agents.md#the-sessions-sidebar).
 
 ## Notifications
 
