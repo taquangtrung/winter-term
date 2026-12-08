@@ -1207,23 +1207,19 @@ impl Page for TextEditor {
     }
 
     /// The mode; the source of the ghost text on screen, the file's errors
-    /// and warnings (`E2 W1`), the cursor's line and column (from 1), and
-    /// the file's length.
+    /// and warnings (`E2 W1`), and the cursor's line and column (from 1)
+    /// with the file's length, one segment so a single space parts them.
     fn status(&self) -> EditorStatus {
         let segments = self.status_parts().map(|parts| {
             let problems = parts
                 .problems
                 .map(|(errors, warnings)| format!("E{errors} W{warnings}"));
-            let place = format!("{}:{}", parts.line, parts.column);
-            let total = match parts.lines {
-                1 => "1 line".to_owned(),
-                n => format!("{n} lines"),
-            };
+            let place = place_and_length(&parts);
             parts
                 .ghost
                 .into_iter()
                 .chain(problems)
-                .chain([place, total])
+                .chain([place])
                 .collect()
         });
         EditorStatus {
@@ -1245,8 +1241,14 @@ impl Page for TextEditor {
                 counted(warnings, "warning")
             ));
         }
-        (segment == format!("{}:{}", parts.line, parts.column))
-            .then(|| format!("Line {}, column {}", parts.line, parts.column))
+        (segment == place_and_length(&parts)).then(|| {
+            format!(
+                "Line {}, column {}, of {}",
+                parts.line,
+                parts.column,
+                counted(parts.lines, "line")
+            )
+        })
     }
 
     /// Where the view is in the file, in screen rows (a wrapped line
@@ -1481,6 +1483,16 @@ fn look_of(look: MarkLook) -> Look {
         MarkLook::Background => Look::Background,
         MarkLook::Border => Look::Border,
     }
+}
+
+/// The cursor's line and column, then the file's length: `12:5 340 lines`.
+fn place_and_length(parts: &StatusParts) -> String {
+    format!(
+        "{}:{} {}",
+        parts.line,
+        parts.column,
+        counted(parts.lines, "line")
+    )
 }
 
 /// `count` of `noun`, plural but for one: `1 error`, `2 errors`.

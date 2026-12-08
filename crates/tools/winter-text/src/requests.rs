@@ -978,13 +978,17 @@ mod tests {
     }
 
     #[test]
-    fn test_the_cursor_s_place_reads_in_words_and_the_line_count_needs_none() {
+    fn test_the_cursor_s_place_and_the_file_s_length_read_in_words() {
         let (editor, _sent, _server) = served("place", "fn a() {}\nfn b() {}\n");
         assert_eq!(
-            editor.status_tooltip("1:1").as_deref(),
-            Some("Line 1, column 1")
+            editor.status().segments.last().map(String::as_str),
+            Some("1:1 2 lines"),
+            "one segment, a single space between"
         );
-        assert_eq!(editor.status_tooltip("3 lines"), None);
+        assert_eq!(
+            editor.status_tooltip("1:1 2 lines").as_deref(),
+            Some("Line 1, column 1, of 2 lines")
+        );
     }
 
     #[test]
@@ -997,7 +1001,7 @@ mod tests {
         assert_eq!(outcome, Some(EditorOutcome::Consumed));
         assert_eq!(
             editor.status().segments.first().map(String::as_str),
-            Some("1:4")
+            Some("1:4 2 lines")
         );
         editor.run_lsp_command(LSP_DEFINITION);
         let id = asked(&sent, "textDocument/definition");

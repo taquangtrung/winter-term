@@ -189,11 +189,15 @@ fn test_two_tabs_on_one_file_keep_their_own_cursor() {
             .cloned()
             .unwrap_or_default()
     };
-    assert_eq!(at(&mut app, here), "3:1");
-    assert_eq!(at(&mut app, there), "1:1", "the other tab stayed put");
+    assert_eq!(at(&mut app, here), "3:1 3 lines");
+    assert_eq!(
+        at(&mut app, there),
+        "1:1 3 lines",
+        "the other tab stayed put"
+    );
     assert_eq!(
         at(&mut app, here),
-        "3:1",
+        "3:1 3 lines",
         "and this one is back where it was"
     );
     let _ = std::fs::remove_dir_all(&dir);

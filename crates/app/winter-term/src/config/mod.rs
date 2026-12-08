@@ -166,20 +166,17 @@ pub enum StatusSegmentKind {
 
 impl StatusSegmentKind {
     /// Every built-in segment, in the order the right side shows them.
-    pub const ALL: [Self; 2] = [Self::Agents, Self::Editor];
+    pub const ALL: [Self; 2] = [Self::Editor, Self::Agents];
 
-    /// Every segment, in the order the right side shows them: the agents
-    /// first, then the extensions' (an agent's quota beside them), then the
-    /// tool.
+    /// Every segment, in the order the right side shows them: the tool
+    /// first, then the agents, then the extensions' (an agent's quota beside
+    /// them).
     pub fn shown() -> Vec<Self> {
         let extensions = crate::extensions::registry()
             .segments()
             .iter()
             .map(|segment| Self::Extension(segment.id.as_str()));
-        std::iter::once(Self::Agents)
-            .chain(extensions)
-            .chain(std::iter::once(Self::Editor))
-            .collect()
+        Self::ALL.into_iter().chain(extensions).collect()
     }
 
     /// The segment `settings.tdl` calls `name`, if it is one.

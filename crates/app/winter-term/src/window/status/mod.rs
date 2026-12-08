@@ -897,10 +897,12 @@ mod tests {
             StatusSegmentKind::shown().contains(&StatusSegmentKind::Agents),
             "always shown"
         );
-        // The agents lead, before the extensions' quotas; the tool ends.
+        // The tool leads, then the agents, before the extensions' quotas.
         let shown = StatusSegmentKind::shown();
-        assert_eq!(shown.first(), Some(&StatusSegmentKind::Agents));
-        assert_eq!(shown.last(), Some(&StatusSegmentKind::Editor));
+        assert_eq!(
+            shown[..2],
+            [StatusSegmentKind::Editor, StatusSegmentKind::Agents]
+        );
     }
 
     #[test]
