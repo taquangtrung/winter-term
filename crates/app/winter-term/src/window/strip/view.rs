@@ -43,8 +43,10 @@ const FULL_WIDTH_TAB_LIMIT: usize = 3;
 /// How many logical pixels the minimum tab width drops per extra tab.
 const TAB_WIDTH_STEP: f32 = 30.0;
 
-/// The symbol a tab whose file is not on disk wears, and its words.
-const MISSING_SYMBOL: &str = "trash";
+/// The symbol a tab whose file is not on disk wears, as VS Code marks a
+/// deleted file, its color, and its words.
+const MISSING_SYMBOL: &str = "diff-removed";
+const MISSING_COLOR: ThemeToken = ThemeToken::Danger;
 const MISSING_NOTE: &str = "Not on disk";
 
 /// Top corner radius for the active tab, matching `Shape::MODERN`.
@@ -634,17 +636,16 @@ impl App {
         }
     }
 
-    /// The badge of a tab whose file is not on disk: a small trash can
-    /// in the warning color, a state worth a glance, its words saying so; `None`
-    /// for any other tab.
+    /// The badge of a tab whose file is not on disk: VS Code's sign for a
+    /// deleted file in the danger color, which no other tab state uses, its
+    /// words saying so; `None` for any other tab.
     pub(in crate::window) fn missing_badge(&self, tab: TabId) -> Option<TabBadge> {
         let missing = self.open_tabs.page(&tab).is_some_and(|slot| {
             slot.page
                 .as_editor()
                 .is_some_and(|editor| editor.is_missing_on_disk())
         });
-        let badge = missing.then(|| symbol_badge(MISSING_SYMBOL, MISSING_NOTE))??;
-        Some(badge.small())
+        missing.then(|| symbol_badge(MISSING_SYMBOL, MISSING_COLOR, MISSING_NOTE))?
     }
 
     /// The badge of what `tab`'s agent left running in the background: a
@@ -733,18 +734,23 @@ impl App {
 /// (see [`Standing::asking_symbol`]); `None` for any other standing, or a
 /// symbol not bundled.
 pub(in crate::window) fn asking_badge(standing: Standing) -> Option<TabBadge> {
-    symbol_badge(standing.asking_symbol()?, standing.meaning())
+    symbol_badge(
+        standing.asking_symbol()?,
+        ThemeToken::Warning,
+        standing.meaning(),
+    )
 }
 
-/// A badge of the bundled symbol `name` in the warning color, `note` its
-/// words; `None` for a symbol not bundled.
-fn symbol_badge(name: &'static str, note: impl Into<String>) -> Option<TabBadge> {
+/// A badge of the bundled symbol `name` in `color`, `note` its words;
+/// `None` for a symbol not bundled.
+fn symbol_badge(
+    name: &'static str,
+    color: ThemeToken,
+    note: impl Into<String>,
+) -> Option<TabBadge> {
     let name = crate::icons::name_for(&IconKind::Symbol { name })?;
     let svg = crate::icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok())?;
-    Some(TabBadge::new(
-        RowIcon::tinted(svg, ThemeToken::Warning),
-        note,
-    ))
+    Some(TabBadge::new(RowIcon::tinted(svg, color), note))
 }
 
 /// A strip of tabs as Winter draws every one: pill tabs of one width, the
@@ -914,6 +920,8 @@ mod tests {
         let gone = app.show_editor(kind, Box::new(OnDisk { missing: true }));
         let badge = app.strip_tab(gone, 0, Region::Main).badge;
         assert!(badge.is_some(), "its symbol is bundled");
+        let warning = symbol_badge(MISSING_SYMBOL, ThemeToken::Warning, MISSING_NOTE);
+        assert_ne!(badge, warning, "not in an agent's waiting color");
         let here = app.show_editor(kind, Box::new(OnDisk { missing: false }));
         assert!(app.strip_tab(here, 1, Region::Main).badge.is_none());
     }

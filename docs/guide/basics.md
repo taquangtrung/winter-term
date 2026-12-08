@@ -76,7 +76,7 @@ An editor's contents are a buffer, kept apart from the tab showing it.
 - `C-M-S-q` (`Buffer: Kill`) lets a buffer go, asking first about unsaved edits or running work.
 - A file is one buffer however many tabs show it: an edit in one tab shows in the others, and each tab keeps its own cursor.
 - Opening a file that a tab in the pane already shows goes to that tab.
-- A tab whose file or folder is not on disk (deleted, moved away, or never made) wears a trash can ("Not on disk"): the text editor, Dir, PDF, Image, Hex, and Markdown Preview.
+- A tab whose file or folder is not on disk (deleted, moved away, or never made) wears a red minus sign ("Not on disk"): the text editor, Dir, PDF, Image, Hex, and Markdown Preview.
 
 Closing a terminal's tab while a program runs in it (a build, a server, an editor) asks first, and `y` ends the program with the tab. A shell at its prompt just closes. An [agent](agents.md) runs in a mux session of its own, so closing its tab asks nothing: the agent keeps working, and `Buffer: Switch to` or `C-S-t` brings its tab back. A program running when you switch [workspaces](workspaces.md) keeps running too. `Buffer: Kill` ends a terminal, buried or shown, asking first when a program is running. Quitting Winter ends buried programs too, so it asks first, unless `mux-terminals` runs them in mux sessions: those keep running and come back buried. Reloading keeps them running, as it keeps the programs in your tabs. To keep a shell alive after Winter quits, run it in a [mux session](terminal.md#multiplexer).
 
