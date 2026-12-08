@@ -37,6 +37,9 @@ const PLACEHOLDER_SESSIONS: &str = "Agent, terminal, project, command, or folder
 /// The lines under each tile's title.
 const TILE_LINES: usize = 3;
 
+/// What parts an agent's name from its project in its tile's title.
+const PROJECT_SEPARATOR: &str = " · ";
+
 /// Bundled symbol name for an ordinary terminal tile.
 const TERMINAL_SYMBOL: &str = "terminal";
 
@@ -392,10 +395,10 @@ impl App {
 // Functions
 // ========================================================================
 
-/// The tile of an agent `row`: its icon and name, a badge saying how it
-/// stands, its project, what it is doing, its folder with `pane:tab` in the
-/// bottom right corner, and a spinner in its tab's color while one turns
-/// there (see [`Standing::spinner`]).
+/// The tile of an agent `row`: its icon, its name and then its project, a
+/// badge saying how it stands, what it is doing, its folder with `pane:tab`
+/// in the bottom right corner, and a spinner in its tab's color while one
+/// turns there (see [`Standing::spinner`]).
 fn tile_of_agent(row: AgentRow) -> OverviewTile {
     let badge = match (row.standing, row.unread) {
         (standing @ Standing::Asking(_), _) => (
@@ -410,7 +413,8 @@ fn tile_of_agent(row: AgentRow) -> OverviewTile {
         (Standing::Running, _) => RUNNING,
         (Standing::Stopped, _) => STOPPED,
     };
-    let tile = with_state(Tile::new(row.name.as_str()), badge, badge.2);
+    let title = agent_title(row.name.as_str(), row.columns[0].as_str());
+    let tile = with_state(Tile::styled(title), badge, badge.2);
     let mut tile = match (row.standing.spinner(), row.standing) {
         (Some(color), Standing::Background) => tile.with_calm_spinner(color),
         (Some(color), _) => tile.with_spinner(color),
@@ -422,9 +426,11 @@ fn tile_of_agent(row: AgentRow) -> OverviewTile {
     if let Some(icon) = icon_of(&row.kind) {
         tile = tile.with_icon(icon);
     }
+    // The project is in the title, so the line it took stays empty, the
+    // folder kept on the bottom line beside `pane:tab`.
     tile = tile
-        .with_line(row.columns[0].as_str())
         .with_line(row.columns[1].as_str())
+        .with_line("")
         .with_content_line(bottom_line(row.columns[2].as_str(), row.place));
     let place_text = place_label(row.place).unwrap_or_default();
     let words = std::iter::once(row.name.as_str())
@@ -522,6 +528,18 @@ fn tile_of_background(entry: BackgroundEntry) -> OverviewTile {
     }
 }
 
+/// An agent tile's title: its `name`, then its `project` muted, when known.
+fn agent_title(name: &str, project: &str) -> StyledText {
+    let title = StyledText::plain(name, ThemeToken::Foreground.into());
+    match project.is_empty() {
+        true => title,
+        false => title.with(Span::new(
+            format!("{PROJECT_SEPARATOR}{project}"),
+            ThemeToken::Muted.into(),
+        )),
+    }
+}
+
 /// The bottom line of a tile: muted `text` on the left, and `pane:tab` at the
 /// right when the tab sits in the main area.
 fn bottom_line(text: &str, place: Option<TabPlace>) -> RowContent {
@@ -609,6 +627,7 @@ fn symbol_icon(symbol: &'static str, color: ThemeToken) -> Option<RowIcon> {
 mod tests {
     use super::*;
 
+    use misty::TextColor;
     use winter_model::layout::TabId;
 
     fn agent_tile(name: &str, project: &str, standing: Standing) -> OverviewTile {
@@ -690,8 +709,38 @@ mod tests {
         assert_eq!(Some(shells.spinner), Standing::Background.spinner());
         assert_ne!(shells.spinner, working.spinner);
         assert!(shells.calm && !working.calm, "background work turns calmly");
-        assert_eq!(working.lines.len(), TILE_LINES, "project, task, folder");
+        assert_eq!(
+            working.lines.len(),
+            TILE_LINES,
+            "task, a spare line, folder"
+        );
         assert!(icon_of("claude").is_some() && icon_of("someone-else").is_some());
+    }
+
+    #[test]
+    fn test_an_agent_s_project_follows_its_name_in_the_title() {
+        let title = |tile: &OverviewTile| -> Vec<(String, TextColor)> {
+            let spans = tile.tile.title.spans();
+            spans
+                .iter()
+                .map(|span| (span.text.clone(), span.color))
+                .collect()
+        };
+        let named = agent_tile("claude", "winter-term", Standing::Working);
+        assert_eq!(
+            title(&named),
+            [
+                ("claude".to_string(), ThemeToken::Foreground.into()),
+                (" · winter-term".to_string(), ThemeToken::Muted.into()),
+            ],
+            "the project muted after the name"
+        );
+        let homeless = agent_tile("claude", "", Standing::Working);
+        assert_eq!(title(&homeless).len(), 1, "no project, the name alone");
+        assert!(
+            named.words.contains("winter-term"),
+            "the filter still finds it by its project"
+        );
     }
 
     #[test]
@@ -930,15 +979,16 @@ mod tests {
             }),
         ];
         let overview = Overview::new(OverviewScope::Sessions, tiles);
+        // Each tile by its name, the title's first span, an agent's project
+        // after it left out.
         let titles: Vec<String> = (0..overview.tile_count())
             .map(|i| {
-                overview
-                    .tile(i)
-                    .title
+                let tile = overview.tile(i);
+                tile.title
                     .spans()
-                    .iter()
-                    .map(|span| span.text.as_str())
-                    .collect()
+                    .first()
+                    .map(|span| span.text.clone())
+                    .unwrap_or_default()
             })
             .collect();
         assert_eq!(
