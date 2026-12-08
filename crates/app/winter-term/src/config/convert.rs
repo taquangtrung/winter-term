@@ -11,8 +11,8 @@
 use std::path::Path;
 
 use kdl::{KdlDocument, KdlEntry, KdlNode, KdlValue};
-use tydal_syntax::quote_string;
-use tydal_value::is_bare_key;
+use tydal_core::syntax::quote_string;
+use tydal_core::value::is_bare_key;
 
 // ========================================================================
 // Constants
@@ -624,12 +624,12 @@ colors {
 
     /// Whether `text` parses as Tydal.
     fn tydal_syntax_reads(text: &str) -> bool {
-        let mut sources = tydal_value::SourceMap::new();
-        let id = sources.add(tydal_value::Source::new(
+        let mut sources = tydal_core::value::SourceMap::new();
+        let id = sources.add(tydal_core::value::Source::new(
             "converted",
-            tydal_value::Format::Tydal,
+            tydal_core::value::Format::Tydal,
             text,
         ));
-        tydal_syntax::parse(id, text).is_ok()
+        tydal_core::syntax::parse(id, text).is_ok()
     }
 }

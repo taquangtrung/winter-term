@@ -3,8 +3,8 @@
 //! said with the line it went wrong on.
 
 use serde::Deserialize;
-use tydal_syntax::{SyntaxError, parse};
-use tydal_value::{Format, Member, Object, Source, SourceMap, Value, ValueKind};
+use tydal_core::syntax::{SyntaxError, parse};
+use tydal_core::value::{Format, Member, Object, Source, SourceMap, Value, ValueKind};
 
 use super::diagnostics::{ConfigProblem, line_number};
 

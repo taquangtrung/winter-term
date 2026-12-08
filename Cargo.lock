@@ -5795,51 +5795,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "tydal-diagnostic"
-version = "0.0.1"
-dependencies = [
- "tydal-value",
-]
-
-[[package]]
-name = "tydal-schema"
+name = "tydal-core"
 version = "0.0.1"
 dependencies = [
  "indexmap",
- "tydal-value",
+ "num-bigint",
+ "regex",
+ "semver",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
 name = "tydal-serde"
 version = "0.0.1"
 dependencies = [
- "num-bigint",
  "serde",
- "tydal-diagnostic",
- "tydal-value",
-]
-
-[[package]]
-name = "tydal-syntax"
-version = "0.0.1"
-dependencies = [
- "indexmap",
- "num-bigint",
- "semver",
- "thiserror 2.0.20",
- "tydal-diagnostic",
- "tydal-schema",
- "tydal-value",
-]
-
-[[package]]
-name = "tydal-value"
-version = "0.0.1"
-dependencies = [
- "indexmap",
- "num-bigint",
- "semver",
- "thiserror 2.0.20",
+ "tydal-core",
 ]
 
 [[package]]
@@ -7423,9 +7394,8 @@ dependencies = [
  "misty",
  "regex",
  "serde",
+ "tydal-core",
  "tydal-serde",
- "tydal-syntax",
- "tydal-value",
  "unicode-segmentation",
  "unicode-width 0.1.14",
  "vello",
@@ -7548,9 +7518,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tydal-core",
  "tydal-serde",
- "tydal-syntax",
- "tydal-value",
  "uds_windows",
  "unicode-width 0.1.14",
  "url",
@@ -7626,9 +7595,8 @@ name = "winter-theme"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "tydal-core",
  "tydal-serde",
- "tydal-syntax",
- "tydal-value",
 ]
 
 [[package]]

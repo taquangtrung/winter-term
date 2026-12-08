@@ -5,7 +5,7 @@
 
 use std::io::ErrorKind;
 
-use tydal_value::Path;
+use tydal_core::value::Path;
 use winter_base::persist::write_atomic;
 use winter_model::input::{
     BINDINGS_LIST, BindingRecord, CONTEXT_FIELD, Keys, PLATFORM_FIELD, read_records,
@@ -73,15 +73,16 @@ fn bind_command(
             && record.block() == block
             && record.platform.as_deref() == platform;
         if binds_it {
-            text = tydal_syntax::edit::remove(&text, &path(&format!("{BINDINGS_LIST}[{at}]")))
-                .map_err(|error| left(error.to_string()))?;
+            text =
+                tydal_core::syntax::edit::remove(&text, &path(&format!("{BINDINGS_LIST}[{at}]")))
+                    .map_err(|error| left(error.to_string()))?;
         }
     }
     if chords.is_empty() {
         return Ok(text);
     }
     let record = record_text(block, command, chords, platform);
-    tydal_syntax::edit::push(&text, &path(BINDINGS_LIST), &record)
+    tydal_core::syntax::edit::push(&text, &path(BINDINGS_LIST), &record)
         .map_err(|error| left(error.to_string()))
 }
 

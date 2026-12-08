@@ -30,9 +30,8 @@ image = { workspace = true, features = ["bmp", "gif", "ico", "jpeg", "png", "web
 # and turned into Markdown, with nothing ever run.
 htmd = "0.5"
 kdl.workspace = true
+tydal-core.workspace = true
 tydal-serde.workspace = true
-tydal-syntax.workspace = true
-tydal-value.workspace = true
 miette = "7"
 notify = "8"
 # The Markdown preview, read with the parser the renderer already carries

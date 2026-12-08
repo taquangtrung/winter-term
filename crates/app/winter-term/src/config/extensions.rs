@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
 
 use serde::de::{self, Deserialize, Visitor};
-use tydal_value::{Member, Value, ValueKind};
+use tydal_core::value::{Member, Value, ValueKind};
 use winter_ext_api::{Registry, SettingValue, Settings};
 
 use super::document::{entry_text, filtered, member, members};

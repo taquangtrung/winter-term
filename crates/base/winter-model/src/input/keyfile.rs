@@ -19,8 +19,8 @@
 //! bind one.
 
 use serde::Deserialize;
-use tydal_syntax::parse;
-use tydal_value::{Format, Source, SourceMap};
+use tydal_core::syntax::parse;
+use tydal_core::value::{Format, Source, SourceMap};
 
 use super::actions::EditBinding;
 use super::keymap::{Blocks, EDITING_BLOCK, WINDOW_BLOCK};

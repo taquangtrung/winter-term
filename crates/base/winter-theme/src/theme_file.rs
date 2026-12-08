@@ -575,13 +575,13 @@ fn is_light_background(bg: Rgb) -> bool {
 
 /// `text` as Tydal writes text: in quotes, escaped.
 pub fn tdl_string(text: &str) -> String {
-    tydal_syntax::quote_string(text)
+    tydal_core::syntax::quote_string(text)
 }
 
 /// `name` as a Tydal key: bare when it can be, else quoted, so a name with
 /// a dot is never read as a path.
 pub fn tdl_key(name: &str) -> String {
-    match tydal_value::is_bare_key(name) {
+    match tydal_core::value::is_bare_key(name) {
         true => name.to_string(),
         false => tdl_string(name),
     }
@@ -589,14 +589,14 @@ pub fn tdl_key(name: &str) -> String {
 
 /// `text`, a Tydal file, read as a `T`; what is wrong said with its line.
 fn read_file<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String> {
-    let mut sources = tydal_value::SourceMap::new();
-    let id = sources.add(tydal_value::Source::new(
+    let mut sources = tydal_core::value::SourceMap::new();
+    let id = sources.add(tydal_core::value::Source::new(
         "theme",
-        tydal_value::Format::Tydal,
+        tydal_core::value::Format::Tydal,
         text,
     ));
     let line = |offset: usize| text[..offset.min(text.len())].matches('\n').count() + 1;
-    let root = tydal_syntax::parse(id, text)
+    let root = tydal_core::syntax::parse(id, text)
         .map_err(|error| format!("line {}: {error}", line(error.span.start)))?
         .into_value();
     tydal_serde::from_value(&root).map_err(|error| match error.provenance() {

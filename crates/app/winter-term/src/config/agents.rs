@@ -5,7 +5,7 @@
 //! back as given.
 
 use serde::Deserialize;
-use tydal_value::Value;
+use tydal_core::value::Value;
 
 use super::document::{deserialize, member, members};
 use super::schema::{tdl_key, tdl_string};

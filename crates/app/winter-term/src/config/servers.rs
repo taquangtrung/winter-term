@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
-use tydal_value::Value;
+use tydal_core::value::Value;
 use winter_lsp::servers::Server;
 
 use super::document::{deserialize, member, members};
