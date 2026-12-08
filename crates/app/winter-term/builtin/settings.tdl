@@ -137,8 +137,8 @@ editor-indent-guides: true
 editor-bracket-look: "border"
 
 # How the text editor lights the other uses of the word under the cursor:
-# "border" outlines each (default), "background" fills them.
-editor-occurrence-look: "border"
+# "background" fills them (default), "border" outlines each.
+editor-occurrence-look: "background"
 
 # Whether a save in the text editor has the language server serving the
 # file format it first (default off). With no server running for the file,

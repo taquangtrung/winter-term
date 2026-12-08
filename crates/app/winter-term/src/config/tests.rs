@@ -1251,6 +1251,14 @@ fn test_the_builtin_settings_give_every_setting_a_value_but_those_unset_by_defau
 }
 
 #[test]
+fn test_occurrences_are_filled_and_brackets_outlined_by_default() {
+    use winter_model::paint::MarkLook;
+    let config = Config::default();
+    assert_eq!(config.editor_occurrence_look, MarkLook::Background);
+    assert_eq!(config.editor_bracket_look, MarkLook::Border);
+}
+
+#[test]
 fn test_a_file_setting_one_key_of_a_block_keeps_the_builtin_rest() {
     let config = Config::parse("completion {\n  auto: false\n}\nfont-size: 17");
     assert!(!config.completion.auto);
