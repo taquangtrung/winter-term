@@ -9,7 +9,7 @@
 use crate::render::TokenInspectView;
 use misty::widgets::{Popup, PopupSide};
 use misty::{
-    FontFamily, Frame, Paragraph, Rect, Rgb, Span, TextColor, TextSize, Theme, ThemeToken,
+    FontFamily, Frame, Paragraph, Rect, Rgb, Rgba, Span, TextColor, TextSize, Theme, ThemeToken,
 };
 
 use crate::window::App;
@@ -116,10 +116,9 @@ fn rows_of(view: &TokenInspectView) -> Vec<CardRow> {
     let (glyph, point) = glyph_and_point(&view.character);
     let glyph = match glyph.trim().is_empty() {
         true => Span::new(BLANK, muted).size(TextSize::Scale(TITLE_SCALE)),
-        false => Span::new(glyph, plain)
+        false => as_drawn(Span::new(glyph, plain), view)
             .family(FontFamily::Monospace)
-            .size(TextSize::Scale(TITLE_SCALE))
-            .bold(),
+            .size(TextSize::Scale(TITLE_SCALE)),
     };
     let point = Span::new(format!("  {point}"), muted);
     let place = format!("{} \u{b7} {}", view.language, view.position);
@@ -288,6 +287,29 @@ fn glyph_and_point(character: &str) -> (&str, &str) {
     (glyph, point.trim_end_matches(')'))
 }
 
+/// `span` as the inspected character is drawn where it is: in the token's
+/// color, and bold, italic, underlined, or struck through as its style
+/// says. Faint is left out, being a fade toward the pane's background,
+/// which the card is not on.
+fn as_drawn(span: Span, view: &TokenInspectView) -> Span {
+    let span = match view.foreground_hex.as_deref().and_then(parse_hex) {
+        Some(color) => Span {
+            color: TextColor::Rgba(Rgba::from(color)),
+            ..span
+        },
+        None => span,
+    };
+    let style = view.style.as_deref().unwrap_or_default();
+    let has = |word: &str| style.split_whitespace().any(|part| part == word);
+    Span {
+        bold: has("bold"),
+        italic: has("italic"),
+        strikethrough: has("strikethrough"),
+        underline: has("underline"),
+        ..span
+    }
+}
+
 /// The title's paragraph: the character, then its code point.
 fn title_of(glyph: &Span, point: &Span) -> Paragraph {
     Paragraph::new().with(glyph.clone()).with(point.clone())
@@ -344,6 +366,12 @@ mod tests {
         let title = title.expect("a title");
         assert_eq!(title[0].text, "a", "the character, unquoted");
         assert_eq!(title[0].family, FontFamily::Monospace);
+        assert_eq!(
+            title[0].color,
+            TextColor::Rgba(Rgba::new(0xc6, 0x78, 0xdd, 255)),
+            "in the token's color"
+        );
+        assert!(!title[0].bold, "not bold, as the token is not");
         assert_eq!(title[1].text.trim(), "U+0061");
         assert!(
             rows.iter()
@@ -355,6 +383,22 @@ mod tests {
             NONE,
             "no style says so"
         );
+    }
+
+    #[test]
+    fn test_the_character_wears_the_token_s_style() {
+        let styled = TokenInspectView {
+            style: Some("bold italic underline".into()),
+            ..view()
+        };
+        let rows = rows_of(&styled);
+        let glyph = rows.iter().find_map(|row| match row {
+            CardRow::Title(glyph, _) => Some(glyph.clone()),
+            _ => None,
+        });
+        let glyph = glyph.expect("a title");
+        assert!(glyph.bold && glyph.italic && glyph.underline);
+        assert!(!glyph.strikethrough, "only what the style names");
     }
 
     #[test]
