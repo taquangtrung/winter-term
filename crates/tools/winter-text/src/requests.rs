@@ -982,11 +982,11 @@ mod tests {
         let (editor, _sent, _server) = served("place", "fn a() {}\nfn b() {}\n");
         assert_eq!(
             editor.status().segments.last().map(String::as_str),
-            Some("1:1 2 lines"),
+            Some("1:1 2L"),
             "one segment, a single space between"
         );
         assert_eq!(
-            editor.status_tooltip("1:1 2 lines").as_deref(),
+            editor.status_tooltip("1:1 2L").as_deref(),
             Some("Line 1, column 1, of 2 lines")
         );
     }
@@ -1001,7 +1001,7 @@ mod tests {
         assert_eq!(outcome, Some(EditorOutcome::Consumed));
         assert_eq!(
             editor.status().segments.first().map(String::as_str),
-            Some("1:4 2 lines")
+            Some("1:4 2L")
         );
         editor.run_lsp_command(LSP_DEFINITION);
         let id = asked(&sent, "textDocument/definition");

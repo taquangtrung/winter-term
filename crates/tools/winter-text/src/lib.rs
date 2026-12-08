@@ -1485,14 +1485,10 @@ fn look_of(look: MarkLook) -> Look {
     }
 }
 
-/// The cursor's line and column, then the file's length: `12:5 340 lines`.
+/// The cursor's line and column, then the file's length in lines, short
+/// to save the bar's room: `12:5 340L`. Its tooltip says it in words.
 fn place_and_length(parts: &StatusParts) -> String {
-    format!(
-        "{}:{} {}",
-        parts.line,
-        parts.column,
-        counted(parts.lines, "line")
-    )
+    format!("{}:{} {}L", parts.line, parts.column, parts.lines)
 }
 
 /// `count` of `noun`, plural but for one: `1 error`, `2 errors`.
