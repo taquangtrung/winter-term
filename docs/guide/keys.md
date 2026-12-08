@@ -180,7 +180,7 @@ These work in every mode.
 | `C-M-m` | Notifications |
 | `C-M-'` | Scratch |
 | `C-M-s` | Skim the text of this tab |
-| `C-S-o` | Outline of the file |
+| `C-'` | Go to a symbol in the file |
 | `C-M-o` | Go to a symbol the project defines |
 | `C-S-h` / `C-S-l` / `C-S-j` | Left sidebar, right sidebar, bottom panel (see [Panels](basics.md#panels)) |
 | `C-S-z` | Quick Open: tabs, buffers, recent files and directories |

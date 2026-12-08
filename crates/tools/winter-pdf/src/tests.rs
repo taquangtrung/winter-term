@@ -987,6 +987,42 @@ fn test_the_outline_opens_under_the_toolbar_and_jumps_to_a_section() {
 }
 
 #[test]
+fn test_the_file_s_symbols_are_its_sections_shown_and_kept_or_called_off() {
+    use winter_model::editor::{JumpPreview, JumpStep};
+    let mut pdf = outlined_reader();
+    let targets = pdf.outline_targets().expect("sections");
+    let labels: Vec<&str> = targets.iter().map(|target| target.label.as_str()).collect();
+    assert_eq!(
+        labels,
+        ["1  One", "4  Two", "5    Two A", "6    Two B", "9  Three"],
+        "each its page, then its title set in by its depth"
+    );
+    assert_eq!(targets[2].depth, 1);
+    typed(&mut pdf, "5gg");
+    painted(&mut pdf);
+    assert_eq!(pdf.jump_cursor(), Some(2), "on the section being read");
+    let preview = |target| {
+        JumpStep::Preview(JumpPreview {
+            covered: None,
+            target,
+        })
+    };
+    pdf.on_jump(preview(4));
+    assert_eq!(page_of(&pdf), "page 9 / 10");
+    pdf.on_jump(JumpStep::Cancel);
+    assert_eq!(page_of(&pdf), "page 5 / 10", "back where it began");
+    pdf.on_jump(preview(1));
+    pdf.on_jump(JumpStep::Confirm(1));
+    assert_eq!(page_of(&pdf), "page 4 / 10");
+    pdf.jump(true);
+    assert_eq!(
+        page_of(&pdf),
+        "page 5 / 10",
+        "C-o goes back to where it began"
+    );
+}
+
+#[test]
 fn test_a_click_on_the_section_toggles_the_outline_and_one_on_a_row_jumps() {
     let mut pdf = outlined_reader();
     click_bar(&mut pdf, "One");

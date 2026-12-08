@@ -225,8 +225,7 @@ bindings: [
   # Back to the most recently used terminal tab of the focused pane.
   { command: reveal_terminal, keys: "C-S-m" }
   # The symbols of the focused file, as VS Code's Go to Symbol.
-  { command: outline, keys: "C-S-o" }
-  { command: outline, keys: "s-S-o", platform: macos }
+  { command: file_symbols, keys: "C-'" }
   # The symbols the focused tab's project defines, read by their grammars.
   { command: project_symbols, keys: "C-M-o" }
   # The panels around the main area: each shows and focuses its panel, or

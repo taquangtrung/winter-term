@@ -391,6 +391,9 @@ pub struct PdfEditor {
     /// Whether the pages are drawn with their colors inverted, light text on
     /// dark.
     inverted: bool,
+    /// Where the view was when a picker over the outline began showing its
+    /// sections, gone back to if the picker is called off.
+    jump_origin: Option<Place>,
     /// The places jumps left (a link, a section, a page asked for, either
     /// end), latest last, for `C-o`, and the ones gone back from, for `C-i`.
     jumps_ahead: Vec<Place>,
@@ -905,6 +908,7 @@ impl PdfEditor {
             hints: None,
             hover: None,
             inverted: false,
+            jump_origin: None,
             jumps_ahead: Vec::new(),
             jumps_back: Vec::new(),
             links_shown: false,

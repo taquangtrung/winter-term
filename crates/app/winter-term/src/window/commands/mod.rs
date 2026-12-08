@@ -553,11 +553,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("skim_text", "Navigate: Skim Text", |app, focused| {
         app.open_skim(focused)
     }),
-    window(
-        "outline",
-        "Navigate: Outline of This File",
-        |app, focused| app.open_outline(focused),
-    ),
+    window("file_symbols", "File: Go to Symbol", |app, focused| {
+        app.open_outline(focused)
+    }),
     window(
         "keyboard_shortcuts",
         "Preferences: Keyboard Shortcuts",

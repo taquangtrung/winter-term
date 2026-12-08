@@ -15,7 +15,7 @@ A `.pdf` file opens in Winter's PDF viewer wherever you open it: Dir, Git, the f
 | `P` / `T` | Fit the whole page, fit the text |
 | `C` | Crop pages to their text |
 | `V` | Page thumbnails |
-| `O` | The outline |
+| `O` | The outline; `C-'` finds a section by name |
 | `I` | Invert the colors |
 | `f` / `F` | Label the links, follow or preview one |
 | `C-o` / `C-i` | Back, forward over jumps |

@@ -1379,17 +1379,15 @@ mod tests {
     }
 
     #[test]
-    fn test_ctrl_shift_o_is_not_the_jumplist_walk_in_normal_mode() {
-        // C-S-o runs the outline picker rather than the plain C-o jumplist walk.
-        let chord = Key {
-            shift: true,
-            sup: false,
-            ..Key::with_ctrl(KeyCode::Char('o'))
-        };
-        assert_eq!(
-            resolve_simple(Mode::Normal, &chord),
-            Action::RunCommand("outline".to_string())
-        );
+    fn test_ctrl_quote_goes_to_a_symbol_in_the_file_in_every_mode() {
+        let chord = Key::with_ctrl(KeyCode::Char('\''));
+        for mode in [Mode::Normal, Mode::Insert] {
+            assert_eq!(
+                resolve_simple(mode, &chord),
+                Action::RunCommand("file_symbols".to_string()),
+                "{mode:?}"
+            );
+        }
     }
 
     #[test]

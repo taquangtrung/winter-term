@@ -35,7 +35,7 @@ The query is words separated by spaces, matched in any order: `pick rs` finds `s
 | `C-M-g` | Search the project as you type |
 | `C-S-z` | Quick Open: open tabs, buried buffers, and recent files and directories |
 | `C-S-f` | Browse files (see [Files](files.md)) |
-| `C-S-o` | The file's outline (see [Text editor](text-editor.md#outline)) |
+| `C-'` | The file's headings, definitions, or a PDF's sections (see [Text editor](text-editor.md#outline)) |
 | `C-M-o` | The functions, types, and sections the project defines |
 
 The **command palette** (`M-x`) finds a command by its name or by its key: typing `C-S-n` lists what that key runs.

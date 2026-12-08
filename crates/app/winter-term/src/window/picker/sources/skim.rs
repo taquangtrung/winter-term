@@ -1,7 +1,8 @@
 //! The live pickers, about the pane they sit at the bottom of: Skim
 //! (`C-M-s`, or `gs` in a terminal), which searches the tab's text as it is
-//! typed and shows each match in place before going to it, and the outline
-//! (`C-S-o`), the file's headings and definitions.
+//! typed and shows each match in place before going to it, and the file's
+//! symbols (`C-'`, `File: Go to Symbol`): its headings, definitions, or a
+//! PDF's sections.
 //!
 //! Skim lists a terminal's lines, an editor's own places (the text editor's
 //! lines, Dir's entries), each row a line's number and its text, matched on
@@ -134,7 +135,7 @@ impl App {
             self.notify(WindowNotice::NothingToOutline);
             return;
         }
-        let title = format!("Outline: {}", slot.page.title());
+        let title = format!("Symbols in {}", slot.page.title());
         let cursor = slot.page.jump_cursor();
         // The entry the cursor's line falls under, not the next one below.
         let start =

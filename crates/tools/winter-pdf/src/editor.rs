@@ -9,8 +9,9 @@ use std::time::Instant;
 use winter_base::watch::FileWatch;
 use winter_model::background::POLL;
 use winter_model::editor::{
-    Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorStatus, JobReply, Notice, OpenTarget,
-    Page, PdfMark, Popups, PromptReply, ScrollPosition, SearchReport, Toolbar, menu_groups,
+    Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorStatus, JobReply, JumpStep,
+    JumpTarget, Notice, OpenTarget, Page, PdfMark, Popups, PromptReply, ScrollPosition,
+    SearchReport, Toolbar, menu_groups,
 };
 use winter_model::input::table::{KeyHelp, TableMatch};
 use winter_model::input::{Key, KeyCode, Mods, table};
@@ -176,6 +177,20 @@ impl Page for PdfEditor {
 
     /// What button `button` does, and the key that does it too; the
     /// outline's says the section being read, too.
+    /// The outline's sections, for `File: Go to Symbol`.
+    fn outline_targets(&mut self) -> Option<Vec<JumpTarget>> {
+        self.section_targets()
+    }
+
+    /// The section being read, so the picker opens on it.
+    fn jump_cursor(&self) -> Option<usize> {
+        self.current_section()
+    }
+
+    fn on_jump(&mut self, step: JumpStep) {
+        self.step_through_sections(step);
+    }
+
     fn toolbar_tooltip(&self, button: u16) -> Option<String> {
         let button = Button::from_id(button)?;
         let key = button

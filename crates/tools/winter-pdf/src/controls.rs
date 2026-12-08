@@ -1,7 +1,9 @@
 //! What the PDF viewer shows around its pages: the status, the toolbar, and
 //! the outline, and what a click on them does.
 
-use winter_model::editor::{DropList, EditorOutcome, PromptMode, PromptRequest};
+use winter_model::editor::{
+    DropList, EditorOutcome, JumpStep, JumpTarget, PromptMode, PromptRequest,
+};
 use winter_model::input::{Key, KeyCode, Mods};
 use winter_model::paint::Point;
 
@@ -16,6 +18,13 @@ use super::{
     MIN_SCALE, OUTLINE_COL, OUTLINE_SHARE, PERCENT, PdfEditor, Pending, READING_LINE, TOOLBAR_ROWS,
     Zoom, outline_list, toolbar,
 };
+
+// ========================================================================
+// Constants
+// ========================================================================
+
+/// What sets an outline entry in a picker's row in by one level of depth.
+const SECTION_INDENT: &str = "  ";
 
 // ========================================================================
 // PdfEditor
@@ -121,6 +130,57 @@ impl PdfEditor {
             bounds: (0.0, 0.0, 0.0, 0.0),
             to,
         })
+    }
+
+    /// The outline's entries that point somewhere, for a picker going
+    /// through them: each its page, then its title set in by its depth.
+    /// `None` for a document with none.
+    pub(super) fn section_targets(&self) -> Option<Vec<JumpTarget>> {
+        let entries = self.document.as_ref()?.outline();
+        let targets: Vec<JumpTarget> = entries
+            .iter()
+            .enumerate()
+            .filter_map(|(index, entry)| {
+                let page = entry.target?.page + 1;
+                let indent = SECTION_INDENT.repeat(entry.depth);
+                let label = format!("{page}  {indent}{}", entry.title);
+                Some(JumpTarget::new(index, label).with_depth(entry.depth))
+            })
+            .collect();
+        (!targets.is_empty()).then_some(targets)
+    }
+
+    /// Take one step through a picker over the outline: show a section,
+    /// settle on it as [`Self::jump_to_section`] does, `C-o` going back to
+    /// where the picker began, or go back there when it is called off.
+    pub(super) fn step_through_sections(&mut self, step: JumpStep) {
+        match step {
+            JumpStep::Cancel => {
+                if let Some(origin) = self.jump_origin.take() {
+                    self.go_to_place(origin);
+                }
+            }
+            JumpStep::Confirm(index) => {
+                if let Some(origin) = self.jump_origin.take() {
+                    self.go_to_place(origin);
+                }
+                self.jump_to_section(index);
+            }
+            JumpStep::Preview(preview) => {
+                let target = self
+                    .document
+                    .as_ref()
+                    .and_then(|doc| doc.outline().get(preview.target))
+                    .and_then(|entry| entry.target);
+                let Some(target) = target else {
+                    return;
+                };
+                if self.jump_origin.is_none() {
+                    self.jump_origin = self.place();
+                }
+                self.go_to_target(target);
+            }
+        }
     }
 
     /// How many words and characters the selection holds, or with none,
