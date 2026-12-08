@@ -441,11 +441,13 @@ impl From<WindowNotice> for Notice {
                 Notice::error(format!("{}: {error}", abbreviate_home(&path)))
             }
             DefiningMacro => Notice::info("defining keyboard macro…"),
-            DescribeAsk => Notice::info("Describe key: press a key"),
+            DescribeAsk => Notice::info("Describe key: press a key").until_replaced(),
             DescribePending(keys) => {
-                Notice::info(format!("Describe key: {keys}, press the next key"))
+                Notice::info(format!("Describe key: {keys}, press the next key")).until_replaced()
             }
-            Described(self::Described { keys, what }) => Notice::info(format!("{keys} {what}")),
+            Described(self::Described { keys, what }) => {
+                Notice::info(format!("{keys} {what}")).until_input()
+            }
             DetailsCopied => Notice::info("copied the details").unlogged(),
             Detached(name) => Notice::info(format!("detached from mux session '{name}'")),
             ExtensionCopied(extension) => {

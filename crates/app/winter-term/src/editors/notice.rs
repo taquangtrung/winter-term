@@ -284,7 +284,7 @@ impl ImageNotice {
     /// The notice the status bar shows.
     pub(crate) fn into_notice(self) -> Notice {
         match self {
-            Self::Described(description) => Notice::info(description),
+            Self::Described(description) => Notice::info(description).until_input(),
             Self::Unreadable(FileFailure { error, path }) => {
                 Notice::error(format!("{}: {error}", path.display()))
             }

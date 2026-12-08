@@ -212,6 +212,9 @@ impl App {
     /// The mouse button handler proper, split from [`Self::on_mouse_input`] so
     /// tests can drive it without an `ActiveEventLoop`.
     pub(in crate::window) fn handle_mouse_input(&mut self, pressed: bool, button: PointerButton) {
+        if pressed {
+            self.dismiss_notices_on_input();
+        }
         if self.parts.dialog_open() && pressed {
             self.press_in_dialog(button);
             return;

@@ -212,6 +212,14 @@ impl App {
         }
     }
 
+    /// Take the notices that stay only until the next key or click off
+    /// screen, as one came: before it is handled, so what it says stays.
+    pub(in crate::window) fn dismiss_notices_on_input(&mut self) {
+        if self.parts.notifier.toasts_mut().dismiss_on_input() {
+            self.dirty = true;
+        }
+    }
+
     /// Take the toasts whose time is up off screen, and return when the next
     /// one is due, for the event loop to wake at.
     pub(in crate::window) fn expire_toasts(&mut self, now: Instant) -> Option<Instant> {

@@ -152,7 +152,7 @@ impl PdfNotice {
             Self::CouldNotAdd(WordFailure { why, word }) => {
                 Notice::error(format!("could not add \"{word}\": {why}"))
             }
-            Self::Counted(count) => Notice::info(count.to_string()),
+            Self::Counted(count) => Notice::info(count.to_string()).until_input(),
             Self::NoLinksInView => Notice::info("no links in view"),
             Self::NoMisspellings => Notice::info("no words spelled wrong"),
             Self::NoTextInView => Notice::info("no text in view"),
@@ -187,7 +187,7 @@ impl PdfNotice {
             Self::TakenAsRight(word) => {
                 Notice::info(format!("\"{word}\" is taken as spelled right"))
             }
-            Self::Uri(uri) => Notice::info(uri),
+            Self::Uri(uri) => Notice::info(uri).until_input(),
         }
     }
 }

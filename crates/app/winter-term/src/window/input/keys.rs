@@ -224,6 +224,7 @@ impl App {
         if key.is_unidentified() {
             return false;
         }
+        self.dismiss_notices_on_input();
 
         // A key being described is said, not run, wherever it would go.
         if self.input.describing.is_some() {

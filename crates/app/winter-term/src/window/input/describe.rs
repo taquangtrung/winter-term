@@ -261,6 +261,37 @@ mod tests {
     }
 
     #[test]
+    fn test_the_prompt_waits_through_keys_and_the_answer_stays_until_the_next() {
+        let mut app = App::new();
+        app.start_describing_key();
+        app.route_key(true, ctrl(','));
+        assert_eq!(
+            app.parts.notice_text(),
+            Some("C-, runs Preferences: Open Settings"),
+            "the key described replaces the prompt"
+        );
+        let later = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        app.expire_toasts(later);
+        assert!(
+            app.parts.notice_text().is_some(),
+            "no clock takes the answer"
+        );
+        app.route_key(true, Key::plain(KeyCode::Char('a')));
+        assert_eq!(app.parts.notice_text(), None, "the next key does");
+
+        app.start_describing_key();
+        app.expire_toasts(later);
+        assert_eq!(
+            app.parts.notice_text(),
+            Some("Describe key: press a key"),
+            "the prompt waits for its key"
+        );
+        app.describe_next_key(ctrl(','));
+        app.handle_mouse_input(true, misty::PointerButton::Left);
+        assert_eq!(app.parts.notice_text(), None, "a click takes the answer");
+    }
+
+    #[test]
     fn test_a_vim_prefix_in_normal_mode_waits_for_the_key_that_ends_it() {
         // Fed one key at a time with no prefix kept, `g g` read as two `g`s,
         // each said on its own.
