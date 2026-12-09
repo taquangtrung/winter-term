@@ -328,7 +328,7 @@ impl App {
                 let click_width = SCROLLBAR_CLICK_WIDTH * self.layout().scale();
                 let scale = f64::from(self.layout().scale());
                 'scroll: for (id, rect) in self.pointer_rects() {
-                    let pr = Self::layout_rect_to_pane(rect);
+                    let pr = self.scrollbar_room(id, Self::layout_rect_to_pane(rect));
                     let sb_x = pr.x + pr.width - click_width;
                     let has_divider_right = self.floating_terminal_shown().is_none()
                         && self
@@ -632,7 +632,10 @@ impl App {
 
             // Scrollbar drag: update scroll position proportionally.
             if let Some(drag) = self.input.pointer.scrollbar_drag {
-                if let Some(pr) = self.pane_rect(drag.tab) {
+                if let Some(pr) = self
+                    .pane_rect(drag.tab)
+                    .map(|pane| self.scrollbar_room(drag.tab, pane))
+                {
                     let scale = f64::from(self.layout().scale());
                     let ch = self
                         .renderer

@@ -23,7 +23,7 @@ use cherry::markup::Format;
 use cherry::misty::keys::to_cherry;
 use cherry::misty::{ChangeNotes, EditorResponse, EditorView, MarkLook as Look, clock};
 use cherry::{CommandError, DocumentId, Handled, HostRequest, Mode, ViewId};
-use misty::{EventCx, Font, Frame, Input, Rect, Theme};
+use misty::{CursorIcon, EventCx, Font, Frame, Input, Point, Rect, Theme};
 use winter_base::edit_wait::EditWaiter;
 use winter_base::watch::FileWatch;
 use winter_field::misty_key;
@@ -1287,6 +1287,12 @@ impl Page for TextEditor {
     }
 
     /// The cursor's place and the file's length, the length cut to `340L`.
+    /// The arrow over the view's scrollbar; the window's text beam over
+    /// the text.
+    fn cursor_at(&self, point: Point) -> Option<CursorIcon> {
+        self.with_view(|view| view.cursor_at(point))
+    }
+
     fn status_short(&self, segment: &str) -> Option<String> {
         let parts = self.status_parts()?;
         (segment == place_and_length(&parts)).then(|| place_and_length_short(&parts))

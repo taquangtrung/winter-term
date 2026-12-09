@@ -12,7 +12,9 @@ mod decoration;
 mod divider;
 
 pub(super) use cursor::{CURSOR_HOLLOW_STROKE_WIDTH, cursor_outline_quads, cursor_quad};
-pub(super) use divider::{DIVIDER_THICKNESS, SeparatorStyle, separator_fills, separators};
+pub(super) use divider::{
+    DIVIDER_THICKNESS, SeparatorStyle, covered_right, separator_fills, separators,
+};
 
 use std::collections::HashSet;
 

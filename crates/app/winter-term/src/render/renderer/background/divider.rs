@@ -136,6 +136,20 @@ pub(crate) fn separators(areas: &[Rect], width: f32, status_top: Option<f32>) ->
     found
 }
 
+/// How much of `area`'s right side the separator beside it covers, among
+/// panes whose areas are `areas`, separators `width` pixels thick: the
+/// columns a scrollbar stops short of; none at the window's edge.
+pub(crate) fn covered_right(area: Rect, areas: &[Rect], width: f32) -> f32 {
+    let right = area.x + area.width;
+    areas
+        .iter()
+        .filter(|other| **other != area)
+        .filter_map(|other| shared_edge(&area, other, width))
+        .filter(|(_, horizontal, area_first)| !horizontal && *area_first)
+        .map(|(bounds, _, _)| (right - bounds.x).clamp(0.0, area.width))
+        .fold(0.0, f32::max)
+}
+
 /// The fills of `separators`, colored as `style` says for a frame whose
 /// focused pane is `focused`: its bottom border in the focus color, drawn
 /// after the rest so it is whole where a separator meets it.
@@ -280,6 +294,37 @@ mod tests {
                 .all(|s| s.after != Side::StatusBar),
             "no bar, no edge"
         );
+    }
+
+    #[test]
+    fn test_a_scrollbar_stops_where_the_separator_at_its_right_begins() {
+        let left = pane(0.0, 0.0, 100.0, 50.0);
+        let right = pane(100.0, 0.0, 100.0, 50.0);
+        let below = pane(0.0, 50.0, 200.0, 50.0);
+        let panes = [left, right, below];
+        assert_eq!(
+            covered_right(left, &panes, 1.0),
+            1.0,
+            "the line is its last column"
+        );
+        assert_eq!(
+            covered_right(left, &panes, 3.0),
+            2.0,
+            "the odd one before the edge"
+        );
+        assert_eq!(covered_right(right, &panes, 1.0), 0.0, "the window's edge");
+        assert_eq!(
+            covered_right(below, &panes, 1.0),
+            0.0,
+            "a line above is no matter"
+        );
+        // Each separator is drawn where the cover says.
+        let found = separators(&panes, 3.0, None);
+        let between = found
+            .iter()
+            .find(|separator| !separator.horizontal)
+            .expect("one between the two");
+        assert_eq!(between.bounds.x, 100.0 - covered_right(left, &panes, 3.0));
     }
 
     #[test]

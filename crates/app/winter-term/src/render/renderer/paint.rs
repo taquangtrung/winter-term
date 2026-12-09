@@ -11,9 +11,9 @@ use super::colors::{
 use super::display::shown_cell;
 use super::frame::{CURRENT_MATCH_FG, SEARCH_MATCH_FG, pane_cell_extent, strip_panes};
 use super::{GpuRenderer, PaneView, grid_area, pane_scrollbar};
-use misty::SolidFill;
 use misty::grid::{Attributes, CellColor, CellHighlight, CellStyle};
 use misty::widgets::Scrollbar;
+use misty::{Rect, SolidFill};
 use winter_emulator::{Cell, CellWidth, Color as GridColor, UnderlineStyle};
 use winter_model::paint::INDENT_GUIDE;
 use winter_theme::DIM_FACTOR;
@@ -105,8 +105,12 @@ impl GpuRenderer {
             return None;
         }
         let rows = pane.grid.rows();
+        let room = Rect {
+            width: (pane.rect.width - pane.scrollbar_cover).max(0.0),
+            ..pane.rect
+        };
         let bar = pane_scrollbar(
-            pane.rect,
+            room,
             self.fonts.cell_height,
             self.scale_factor(),
             rows,

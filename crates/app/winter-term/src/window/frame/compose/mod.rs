@@ -778,6 +778,7 @@ fn build_pane_views<'a>(input: PaneViewInput<'a>) -> Vec<PaneView<'a>> {
                 scroll_offset: terminal.grid().scroll_offset(),
                 scrollback_len: terminal.grid().history_len(),
                 scrollbar_active,
+                scrollbar_cover: 0.0,
                 scrollbar_hover,
                 // The fade is laid on once every pane is built.
                 scrollbar_opacity: 1.0,
@@ -908,6 +909,7 @@ fn editor_pane_view<'a>(
         scroll_offset,
         scrollback_len,
         scrollbar_active,
+        scrollbar_cover: 0.0,
         scrollbar_hover,
         // The fade is laid on once every pane is built.
         scrollbar_opacity: 1.0,
@@ -1408,6 +1410,11 @@ impl App {
             self.config.scrollbar,
             Instant::now(),
         );
+        // Each bar runs up to the separator at its pane's right, not under it.
+        let panes: Vec<Rect> = views.iter().map(|view| view.rect).collect();
+        for view in &mut views {
+            view.scrollbar_cover = renderer.separator_cover(view.rect, &panes);
+        }
         self.parts.drawn_toolbars = views
             .iter()
             .filter_map(|view| view.toolbar.cloned())

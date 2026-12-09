@@ -3,6 +3,7 @@
 use std::time::Instant;
 
 use misty::{Rect, ResizeEdge};
+use winter_model::layout::TabId;
 
 use crate::config::TitleBarStyle;
 use crate::render::PANE_H_PAD;
@@ -219,6 +220,27 @@ impl App {
         self.renderer
             .as_ref()
             .map_or(PANE_H_PAD, |renderer| renderer.pane_pad())
+    }
+
+    /// Pane `rect` of `tab` without the columns the separator at its right
+    /// covers: where its scrollbar runs, drawn or found by the pointer. The
+    /// Floating Terminal has no separator beside it.
+    pub(in crate::window) fn scrollbar_room(&self, tab: TabId, rect: Rect) -> Rect {
+        let cover = match (&self.renderer, self.is_floating_terminal(tab)) {
+            (Some(renderer), false) => {
+                let panes: Vec<Rect> = self
+                    .pane_rects()
+                    .into_iter()
+                    .map(|(_, pane)| Self::layout_rect_to_pane(pane))
+                    .collect();
+                renderer.separator_cover(rect, &panes)
+            }
+            _ => 0.0,
+        };
+        Rect {
+            width: (rect.width - cover).max(0.0),
+            ..rect
+        }
     }
     pub(in crate::window) fn layout_rect_to_pane(rect: Rect) -> Rect {
         // Snap the pane to the pixel grid by rounding its top-left AND

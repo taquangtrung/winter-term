@@ -6,7 +6,8 @@
 use super::GpuRenderer;
 use super::background::{
     BgParams, CURSOR_HOLLOW_STROKE_WIDTH, LineFlash, PaneFills, SeparatorStyle, build_bg_fills,
-    cursor_outline_quads, cursor_quad, fill_color, quad_fill, separator_fills, separators,
+    covered_right, cursor_outline_quads, cursor_quad, fill_color, quad_fill, separator_fills,
+    separators,
 };
 use super::{GridStrip, PaneView, grid_area};
 use crate::render::image::ImagePlacement;
@@ -195,6 +196,13 @@ impl GpuRenderer {
         self.themes.winter().divider
     }
 
+    /// How much of pane `area`'s right side the separator beside it covers,
+    /// among panes whose areas are `areas`: what its scrollbar stops short
+    /// of, so the bar runs up to the line rather than under it.
+    pub fn separator_cover(&self, area: Rect, areas: &[Rect]) -> f32 {
+        covered_right(area, areas, self.window_layout.divider_width)
+    }
+
     /// The separators around the panes, the status bar's top edge among them,
     /// each drawn once, over their strips: the focused pane's bottom border in
     /// the focus color (see `background::divider`).
@@ -284,6 +292,7 @@ fn strip_pane<'a>(pane: &PaneView<'a>, strip: GridStrip<'a>) -> PaneView<'a> {
         scroll_offset: 0,
         scrollback_len: 0,
         scrollbar_active: false,
+        scrollbar_cover: 0.0,
         scrollbar_hover: false,
         scrollbar_opacity: 1.0,
         search_current: &[],

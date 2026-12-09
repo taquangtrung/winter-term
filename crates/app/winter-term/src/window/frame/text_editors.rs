@@ -33,6 +33,8 @@ impl App {
         let keyboard = self.active_pane().filter(|_| self.input.focus.window);
         for (tab, body) in self.shown_text_editors() {
             let focused = keyboard == Some(tab);
+            // The view's scrollbar runs up to the separator, not under it.
+            let body = self.scrollbar_room(tab, body);
             let Some(slot) = self.open_tabs.page_mut(&tab) else {
                 continue;
             };

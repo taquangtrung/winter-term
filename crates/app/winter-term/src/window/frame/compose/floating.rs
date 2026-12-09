@@ -129,6 +129,7 @@ pub(super) fn floating_pane_view<'a>(
         scroll_offset: grid.scroll_offset(),
         scrollback_len: grid.history_len(),
         scrollbar_active: marks.scrollbar_active,
+        scrollbar_cover: 0.0,
         scrollbar_hover: marks.scrollbar_hover,
         scrollbar_opacity,
         search_current: marks.search_current,

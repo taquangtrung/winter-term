@@ -118,6 +118,9 @@ pub struct PaneView<'a> {
     pub scrollback_len: usize,
     /// Whether this pane's scrollbar is active (undimmed).
     pub scrollbar_active: bool,
+    /// How much of the pane's right side the separator beside it covers,
+    /// which its scrollbar stops short of.
+    pub scrollbar_cover: f32,
     /// Whether the pointer is hovering over or dragging this pane's scrollbar.
     pub scrollbar_hover: bool,
     /// How much of the scrollbar shows, from 0 (none) to 1 (in full), as the

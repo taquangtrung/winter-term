@@ -350,7 +350,7 @@ impl App {
         let reach = self.layout().divider_reach();
         let click_width = crate::window::SCROLLBAR_CLICK_WIDTH * self.layout().scale();
         rects.iter().find_map(|(id, r)| {
-            let pr = Self::layout_rect_to_pane(*r);
+            let pr = self.scrollbar_room(*id, Self::layout_rect_to_pane(*r));
             let sb_x = pr.x + pr.width - click_width;
             // The scrollbar must be separated from any adjacent separator bar, ending
             // before the divider hit zone so hovering over the separator bar allows resize.
