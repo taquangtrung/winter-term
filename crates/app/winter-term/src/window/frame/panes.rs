@@ -61,6 +61,7 @@ impl App {
         let alpha = renderer.theme().background_alpha;
         frame.clear(Rgba::new(background.r, background.g, background.b, alpha));
         let font = renderer.grid_font();
+        let now = Instant::now();
         for paint in &self.parts.drawn_panes {
             let origin = Point::new(paint.origin.0, paint.origin.1);
             frame.draw_cells_in(paint, origin, &font, theme);
@@ -68,7 +69,7 @@ impl App {
                 frame.fill_rect(fill.rect, fill.color);
             }
             if let Some(bar) = paint.scrollbar {
-                bar.draw(frame, theme);
+                bar.draw(frame, theme, now);
             }
         }
         let hits = renderer.hits();

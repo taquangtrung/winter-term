@@ -2,7 +2,6 @@
 
 use std::time::Instant;
 
-use misty::widgets::Scrollbar;
 use misty::{Rect, ResizeEdge};
 use winter_model::layout::TabId;
 
@@ -42,10 +41,7 @@ impl App {
         if matches!(
             direction,
             ResizeEdge::East | ResizeEdge::NorthEast | ResizeEdge::SouthEast
-        ) && (self.input.pointer.scrollbar_drag.is_some()
-            || self
-                .hovered_scrollbar_pane_at(x, y, &self.pane_rects())
-                .is_some())
+        ) && self.scrollbar_at(x, y).is_some()
         {
             return None;
         }
@@ -242,32 +238,6 @@ impl App {
             width: (rect.width - cover).max(0.0),
             ..rect
         }
-    }
-
-    /// Whether `(x, y)` is in the lane of the scrollbar of `tab`'s pane at
-    /// layout `rect`: misty's track, all of the bar there is, which lights
-    /// and takes the pointer, a split's resize zone included. At the
-    /// window's edge it runs a pixel past, for a pointer flung there.
-    pub(in crate::window) fn in_scrollbar_lane(
-        &self,
-        tab: TabId,
-        rect: Rect,
-        x: f32,
-        y: f32,
-    ) -> bool {
-        let whole = Self::layout_rect_to_pane(rect);
-        let pane = self.scrollbar_room(tab, whole);
-        let lane = Scrollbar::track_at(pane, f64::from(self.layout().scale()));
-        let at_split = !self.is_floating_terminal(tab)
-            && self
-                .layout()
-                .divider_at(whole.x + whole.width, y, self.viewport_rect())
-                .is_some();
-        let end = match at_split {
-            true => lane.x + lane.width,
-            false => lane.x + lane.width + 1.0,
-        };
-        x >= lane.x && x < end && y >= pane.y && y <= pane.y + pane.height
     }
 
     pub(in crate::window) fn layout_rect_to_pane(rect: Rect) -> Rect {

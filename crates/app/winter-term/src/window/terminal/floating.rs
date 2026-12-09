@@ -375,16 +375,9 @@ impl App {
         }
         self.parts.drawn_floating = None;
         if let Some(tab) = hidden {
-            if self.input.pointer.scrollbar_hover == Some(tab) {
-                self.input.pointer.scrollbar_hover = None;
-            }
-            if self
-                .input
-                .pointer
-                .scrollbar_drag
-                .is_some_and(|drag| drag.tab == tab)
-            {
-                self.input.pointer.scrollbar_drag = None;
+            // Its bar lets go of the pointer, held or over it.
+            if let Some(bar) = self.parts.scrollbars.get_mut(&tab) {
+                bar.clear();
             }
             self.input.pointer.hovered_url = None;
         }
@@ -603,11 +596,11 @@ impl App {
                 if text.contains(*at) || continuing_gesture {
                     return false;
                 }
-                if self.input.pointer.hovered_url.take().is_some()
-                    || self.input.pointer.scrollbar_hover.take().is_some()
-                {
+                if self.input.pointer.hovered_url.take().is_some() {
                     self.dirty = true;
                 }
+                // Off the terminal, its bar is no longer under the pointer.
+                self.offer_to_scrollbars(&Input::PointerLeft);
                 true
             }
             Input::Wheel(_) => {
@@ -722,7 +715,7 @@ impl App {
                 frame.fill_rect(fill.rect, fill.color);
             }
             if let Some(bar) = paint.scrollbar {
-                bar.draw(frame, theme);
+                bar.draw(frame, theme, std::time::Instant::now());
             }
         });
         let scale_factor = renderer.scale_factor();

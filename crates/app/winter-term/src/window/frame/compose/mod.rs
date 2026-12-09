@@ -10,7 +10,8 @@ use crate::render::{
     KeyHintView, PickerPlacement, PickerView, StatusSearch, ToolbarColumn, ToolbarView, cell_box,
     grid_area,
 };
-use misty::{Rect, ScrollbarFade, ScrollbarShow};
+use misty::Rect;
+use misty::widgets::Scrollbar;
 use winter_emulator::{CursorShape, Grid};
 use winter_model::editor::{Header, HeaderSegment, PathPart, PickPlacement, ScrollPosition};
 use winter_model::input::PendingPrefix;
@@ -503,59 +504,37 @@ impl LitScrollbars {
     }
 }
 
-/// One tab's scrollbar between frames: when it shows, and what it last
-/// showed of the tab.
-#[derive(Debug)]
-pub(in crate::window) struct ScrollbarState {
-    /// When it shows while scrollbars auto-hide.
-    fade: ScrollbarFade,
-    /// How far the tab was scrolled back.
-    offset: usize,
-    /// Whether it was held in full: focused or under the pointer.
-    pinned: bool,
-}
-
-/// Lays each pane's scrollbar opacity on `views`, as `show` says at `now`:
-/// in full while the tab is focused or hovered, else shown for a moment
-/// after focus/hover leaves or the tab scrolls, and then faded out.
-fn fade_scrollbars(
-    fades: &mut HashMap<TabId, ScrollbarState>,
+/// Puts each pane's scrollbar from `bars` on `views`, as of `now`: held in
+/// full while its tab is focused or under the pointer, lit while the
+/// pointer or the keys last used it, and dimmed unless it is the active
+/// one.
+fn show_scrollbars(
+    bars: &mut HashMap<TabId, Scrollbar>,
     rects: &[(TabId, Rect)],
     views: &mut [PaneView<'_>],
     hovered_pane: Option<TabId>,
     window_focused: bool,
-    show: ScrollbarShow,
     now: Instant,
 ) {
-    fades.retain(|tab, _| rects.iter().any(|(id, _)| id == tab));
     for (tab, rect) in rects {
         let pane = App::layout_rect_to_pane(*rect);
         let Some(view) = views.iter_mut().find(|view| view.rect == pane) else {
             continue;
         };
-        let pinned =
-            (view.focused && window_focused) || hovered_pane == Some(*tab) || view.scrollbar_hover;
-        let state = fades.entry(*tab).or_insert_with(|| ScrollbarState {
-            fade: ScrollbarFade::new(),
-            offset: view.scroll_offset,
-            pinned,
-        });
-        if pinned || view.scrollback_len == 0 {
-            // Held in full or nothing to scroll: keep the fade timer idle.
-            state.fade = ScrollbarFade::new();
-        } else if state.offset != view.scroll_offset || state.pinned {
-            // Left unattended or scrolled while unattended: hold, then fade.
-            state.fade.wake(now);
+        let held = (view.focused && window_focused) || hovered_pane == Some(*tab);
+        if let Some(bar) = bars.get_mut(tab) {
+            show_scrollbar(bar, view, held, now);
         }
-        state.offset = view.scroll_offset;
-        state.pinned = pinned;
-        view.scrollbar_opacity = match show {
-            ScrollbarShow::Always => 1.0,
-            ScrollbarShow::Never => 0.0,
-            ScrollbarShow::Auto if pinned => 1.0,
-            ScrollbarShow::Auto => state.fade.opacity(show, now),
-        };
     }
+}
+
+/// Puts `bar`, laid out over its tab's rows, on `view` to draw, as of
+/// `now`: `held` in full while its tab is wanted.
+fn show_scrollbar(bar: &mut Scrollbar, view: &mut PaneView<'_>, held: bool, now: Instant) {
+    bar.set_held(held, now);
+    bar.set_keyed(view.scrollbar_hover, now);
+    bar.set_dimmed(!view.scrollbar_active || view.dim);
+    view.scrollbar = Some(*bar);
 }
 
 impl App {
@@ -568,9 +547,9 @@ impl App {
         let now = Instant::now();
         let next = self
             .parts
-            .scrollbar_fades
+            .scrollbars
             .values()
-            .filter_map(|state| state.fade.next_frame(self.config.scrollbar, now))
+            .filter_map(|bar| bar.next_frame(self.config.scrollbar, now))
             .min()?;
         cx.request_redraw_at(next);
         Some(next)
@@ -776,12 +755,11 @@ fn build_pane_views<'a>(input: PaneViewInput<'a>) -> Vec<PaneView<'a>> {
                 rect: App::layout_rect_to_pane(*rect),
                 area: App::layout_rect_to_pane(area),
                 scroll_offset: terminal.grid().scroll_offset(),
-                scrollback_len: terminal.grid().history_len(),
                 scrollbar_active,
                 scrollbar_cover: 0.0,
                 scrollbar_hover,
                 // The fade is laid on once every pane is built.
-                scrollbar_opacity: 1.0,
+                scrollbar: None,
                 search_matches: &overlays.search_matches[i],
                 search_current: &overlays.search_current[i],
                 sentence_spans: &overlays.sentence_spans[i],
@@ -856,9 +834,9 @@ fn editor_pane_view<'a>(
     // A caret in an editor that does not have the keyboard, because another pane
     // does or because the window lost focus, is drawn hollow.
     let caret_unfocused = text_cursor.is_some() && !(focused && window_focused);
-    let (scroll_offset, scrollback_len) = paint
+    let scroll_offset = paint
         .scroll
-        .map_or((0, 0), |pos| pos.to_scroll_params(grid.rows()));
+        .map_or(0, |pos| pos.to_scroll_params(grid.rows()).0);
     PaneView {
         overlay: None,
         // Editors draw no program output, so nothing in them blinks.
@@ -907,12 +885,11 @@ fn editor_pane_view<'a>(
         rect: App::layout_rect_to_pane(rect),
         area: App::layout_rect_to_pane(area),
         scroll_offset,
-        scrollback_len,
         scrollbar_active,
         scrollbar_cover: 0.0,
         scrollbar_hover,
         // The fade is laid on once every pane is built.
-        scrollbar_opacity: 1.0,
+        scrollbar: None,
         search_matches,
         search_current,
         sentence_spans: &[],
@@ -1348,6 +1325,9 @@ impl App {
             )
         });
 
+        let now = Instant::now();
+        self.sync_scrollbars(now);
+        let hovered_scrollbar_pane = self.scrollbar_under_pointer();
         let Some(renderer) = self.renderer.as_mut() else {
             return;
         };
@@ -1375,12 +1355,7 @@ impl App {
             focused,
             focused_bands: &focused_bands,
             hovered_pane,
-            hovered_scrollbar_pane: self
-                .input
-                .pointer
-                .scrollbar_drag
-                .map(|d| d.tab)
-                .or(self.input.pointer.scrollbar_hover),
+            hovered_scrollbar_pane,
             hovered_url: self.input.pointer.hovered_url.as_deref(),
             keyed_scrollbar_pane: self.input.pointer.scrollbar_keyed,
             overlays: &overlays,
@@ -1401,20 +1376,19 @@ impl App {
         self.parts.drawn_dialog = input_view.take();
         // Misty draws the toolbars and the panes from what the renderer
         // resolved of them.
-        fade_scrollbars(
-            &mut self.parts.scrollbar_fades,
-            &rects,
-            &mut views,
-            hovered_pane,
-            self.input.focus.window,
-            self.config.scrollbar,
-            Instant::now(),
-        );
         // Each bar runs up to the separator at its pane's right, not under it.
         let panes: Vec<Rect> = views.iter().map(|view| view.rect).collect();
         for view in &mut views {
             view.scrollbar_cover = renderer.separator_cover(view.rect, &panes);
         }
+        show_scrollbars(
+            &mut self.parts.scrollbars,
+            &rects,
+            &mut views,
+            hovered_pane,
+            self.input.focus.window,
+            now,
+        );
         self.parts.drawn_toolbars = views
             .iter()
             .filter_map(|view| view.toolbar.cloned())
@@ -1430,20 +1404,11 @@ impl App {
             text: self.blink.text.is_visible(),
         };
         self.parts.drawn_floating = floating.and_then(|(tab, frame, text)| {
-            let scrollbar_active = self
-                .input
-                .pointer
-                .scrollbar_drag
-                .is_some_and(|drag| drag.tab == tab);
-            let scrollbar_hover =
-                scrollbar_active || self.input.pointer.scrollbar_hover == Some(tab);
             let marks = floating::FloatingMarks {
                 bracket_colors: &overlays.bracket_colors[floating_marks],
                 find_labels: &overlays.find_labels,
                 hovered_url: self.input.pointer.hovered_url.as_deref(),
                 quick_labels: &overlays.quick_select,
-                scrollbar_active,
-                scrollbar_hover,
                 search_current: &overlays.search_current[floating_marks],
                 search_matches: &overlays.search_matches[floating_marks],
                 selection: self.term.selection.span.as_ref(),
@@ -1458,6 +1423,10 @@ impl App {
                 self.input.focus.window,
                 marks,
             )?;
+            let mut view = view;
+            if let Some(bar) = self.parts.scrollbars.get_mut(&tab) {
+                show_scrollbar(bar, &mut view, self.input.focus.window, now);
+            }
             let paint = renderer.paint_pane(&view).into_iter().next()?;
             Some(FloatingPaint { frame, paint })
         });

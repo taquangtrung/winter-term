@@ -20,13 +20,6 @@ use crate::window::{App, LastVisual, Selection};
 // Data Structures
 // ========================================================================
 
-/// Which pane's scrollbar is being dragged, and where on the thumb the drag grabbed.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::window) struct ScrollbarDrag {
-    pub(in crate::window) tab: TabId,
-    pub(in crate::window) grab_offset: f32,
-}
-
 /// Action menu pointer input: where the pointer is, what it is dragging, and
 /// the timing state that turns clicks into double- and triple-clicks.
 #[derive(Debug)]
@@ -80,10 +73,6 @@ pub(in crate::window) struct PointerState {
     /// Panel whose edge was dragged during the current divider drag, saved on
     /// mouse release.
     pub(in crate::window) resized_panel: Option<Panel>,
-    /// Which pane's scrollbar is being dragged, if any. Cleared on mouse release.
-    pub(in crate::window) scrollbar_drag: Option<ScrollbarDrag>,
-    /// Which pane's scrollbar is hovered by the mouse pointer, if any.
-    pub(in crate::window) scrollbar_hover: Option<TabId>,
     /// The editor the keyboard last scrolled or moved the cursor of, whose
     /// scrollbar is lit as though hovered until the pointer moves or the
     /// wheel turns, so the view being read stands out wherever the pointer
@@ -139,8 +128,6 @@ impl Default for PointerState {
             over_text: None,
             press_cell: None,
             resized_panel: None,
-            scrollbar_drag: None,
-            scrollbar_hover: None,
             scrollbar_keyed: None,
         }
     }

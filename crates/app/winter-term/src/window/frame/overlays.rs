@@ -338,39 +338,4 @@ impl App {
 
         hovered_pane
     }
-
-    /// Which pane's scrollbar is located at `(cx, cy)`, if any.
-    pub(in crate::window) fn hovered_scrollbar_pane_at(
-        &self,
-        cx: f32,
-        cy: f32,
-        rects: &[(TabId, Rect)],
-    ) -> Option<TabId> {
-        rects.iter().find_map(|(id, r)| {
-            if self.in_scrollbar_lane(*id, *r, cx, cy) {
-                let has_scroll = if let Some(term) = self.open_tabs.terminal(id) {
-                    term.grid().history_len() > 0
-                } else if let Some(slot) = self.open_tabs.page(id) {
-                    slot.page
-                        .scroll_position()
-                        .is_some_and(|pos| pos.total > pos.visible)
-                } else {
-                    false
-                };
-                if has_scroll {
-                    return Some(*id);
-                }
-            }
-            None
-        })
-    }
-
-    /// Which pane's scrollbar the pointer is currently hovering over, if any.
-    pub(in crate::window) fn hovered_scrollbar_pane(
-        &self,
-        rects: &[(TabId, Rect)],
-    ) -> Option<TabId> {
-        let (cx, cy) = self.input.pointer.cursor_pos;
-        self.hovered_scrollbar_pane_at(cx, cy, rects)
-    }
 }

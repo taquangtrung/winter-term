@@ -114,18 +114,17 @@ pub struct PaneView<'a> {
     pub selection_block: bool,
     /// How many rows the pane is currently scrolled up from the live bottom.
     pub scroll_offset: usize,
-    /// Total rows in the scrollback buffer above the live grid.
-    pub scrollback_len: usize,
     /// Whether this pane's scrollbar is active (undimmed).
     pub scrollbar_active: bool,
     /// How much of the pane's right side the separator beside it covers,
     /// which its scrollbar stops short of.
     pub scrollbar_cover: f32,
-    /// Whether the pointer is hovering over or dragging this pane's scrollbar.
+    /// The pane's scrollbar as misty lays it out, its fade, its light and
+    /// the pointer's hold on it included, while it has rows out of sight.
+    pub scrollbar: Option<Scrollbar>,
+    /// Whether this pane's scrollbar is lit, by the pointer or by the keys
+    /// that last scrolled it.
     pub scrollbar_hover: bool,
-    /// How much of the scrollbar shows, from 0 (none) to 1 (in full), as the
-    /// `scrollbar` setting and the pane's scrolling say.
-    pub scrollbar_opacity: f32,
     /// The toolbar drawn over the pane's top rows in the window's own font,
     /// for an editor that has one; the rows under it are left blank for it.
     pub toolbar: Option<&'a ToolbarView>,
@@ -205,26 +204,10 @@ pub struct StatusBell {
 // Functions
 // ========================================================================
 
-/// The scrollbar down the right edge of pane `rect`, its track beside the
-/// pane's rows of cells (`cell_height` tall) at `scale_factor`, for `view`
-/// rows in sight of `content` scrolled `offset` down: misty's, so the bar
-/// the window draws and the one the pointer reads are the same.
-pub fn pane_scrollbar(
-    rect: Rect,
-    cell_height: f32,
-    scale_factor: f64,
-    view: usize,
-    content: usize,
-    offset: usize,
-) -> Scrollbar {
-    Scrollbar {
-        content: content as f32,
-        lit: false,
-        offset: offset as f32,
-        opacity: 1.0,
-        track: Scrollbar::track_at(grid_area(rect, cell_height), scale_factor),
-        view: view as f32,
-    }
+/// The track of the scrollbar down the right edge of pane `rect`, beside
+/// the pane's rows of cells (`cell_height` tall), at `scale_factor`.
+pub fn pane_track(rect: Rect, cell_height: f32, scale_factor: f64) -> Rect {
+    Scrollbar::track_at(grid_area(rect, cell_height), scale_factor)
 }
 
 /// The part of pane `rect` its rows of cells are drawn in: the whole rows
@@ -305,10 +288,8 @@ mod tests {
     fn test_a_pane_s_scrollbar_runs_against_its_right_edge_beside_its_rows() {
         // Rows of 20 in a pane 189 tall: nine of them, centred, from y 44.
         let pane = Rect::new(10.0, 40.0, 300.0, 189.0);
-        let bar = pane_scrollbar(pane, 20.0, 2.0, 9, 90, 81);
-        assert_eq!(bar.track, Rect::new(294.0, 44.0, 16.0, 180.0));
-        let thumb = bar.thumb(2.0);
-        assert_eq!(thumb.y + thumb.height, 224.0, "scrolled to the end");
+        let track = pane_track(pane, 20.0, 2.0);
+        assert_eq!(track, Rect::new(294.0, 44.0, 16.0, 180.0));
     }
 
     #[test]

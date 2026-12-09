@@ -4,16 +4,15 @@
 
 use std::time::{Duration, Instant};
 
-use misty::{AppContext, CursorIcon, Mods, PointerButton, Rect, WheelDelta};
+use misty::{AppContext, CursorIcon, Mods, PointerButton, WheelDelta};
 
 use winter_model::input::{Key, KeyCode};
 use winter_model::layout::{Edge, Panel, TabId};
 use winter_model::paint::Point;
 
-use crate::render::{pane_scrollbar, text_area};
+use crate::render::text_area;
 use crate::window::input::overlay::Overlay;
 use crate::window::layout::bands::{HeaderButton, header_button};
-use crate::window::terminal::pointer::ScrollbarDrag;
 use crate::window::{APPROX_CELL_HEIGHT, App, SCROLL_LINES_PER_WHEEL_NOTCH, Selection};
 
 // ========================================================================
@@ -42,16 +41,6 @@ const WHEEL_ROW_SLACK: f64 = 1e-4;
 // Data Structures
 // ========================================================================
 
-/// Geometry of a pane's scrollbar track and thumb for hit-testing and dragging.
-#[derive(Clone, Copy, Debug)]
-struct ScrollbarGeometry {
-    available_travel: f32,
-    thumb_h: f32,
-    thumb_y0: f32,
-    thumb_y1: f32,
-    track_y0: f32,
-}
-
 /// A wheel's rows on their way to an editor, and a touchpad's part row.
 #[derive(Debug, Default)]
 pub(in crate::window) struct Wheel {
@@ -60,51 +49,6 @@ pub(in crate::window) struct Wheel {
     /// The editor the rows go to, the rows left (positive up), and when
     /// the next of them is due.
     queued: Option<(TabId, isize, Instant)>,
-}
-
-// ========================================================================
-// ScrollbarGeometry
-// ========================================================================
-
-impl ScrollbarGeometry {
-    /// The geometry of the scrollbar of pane `pr` misty draws, for
-    /// `visible` rows of `total` scrolled `current_offset` down.
-    fn new(
-        pr: Rect,
-        cell_h: f32,
-        scale_factor: f64,
-        visible: usize,
-        total: usize,
-        current_offset: usize,
-    ) -> Self {
-        let bar = pane_scrollbar(pr, cell_h, scale_factor, visible, total, current_offset);
-        let thumb = bar.thumb(scale_factor);
-        Self {
-            available_travel: (bar.track.height - thumb.height).max(1.0),
-            thumb_h: thumb.height,
-            thumb_y0: thumb.y,
-            thumb_y1: thumb.y + thumb.height,
-            track_y0: bar.track.y,
-        }
-    }
-
-    fn frac_from_thumb_top(self, thumb_top: f32) -> f32 {
-        ((thumb_top - self.track_y0) / self.available_travel).clamp(0.0, 1.0)
-    }
-
-    fn on_click(self, y: f32) -> (f32, Option<f32>) {
-        if y >= self.thumb_y0 && y <= self.thumb_y1 {
-            (y - self.thumb_y0, None)
-        } else {
-            let grab_offset = self.thumb_h / 2.0;
-            let thumb_top = y - grab_offset;
-            (grab_offset, Some(self.frac_from_thumb_top(thumb_top)))
-        }
-    }
-
-    fn on_drag(self, y: f32, grab_offset: f32) -> f32 {
-        self.frac_from_thumb_top(y - grab_offset)
-    }
 }
 
 // ========================================================================
@@ -313,80 +257,9 @@ impl App {
 
                 let (x, y) = self.input.pointer.cursor_pos;
 
-                // Scrollbar click: right-edge strip of a pane navigates scrollback.
-                // Checked before split dividers and focus changes so clicking on a scrollbar
-                // (even when adjacent to a split divider) drives scrolling rather than resizing.
-                let ch = self
-                    .renderer
-                    .as_ref()
-                    .map(|r| r.cell_size().1)
-                    .unwrap_or(20.0);
-                let scale = f64::from(self.layout().scale());
-                'scroll: for (id, rect) in self.pointer_rects() {
-                    let pr = self.scrollbar_room(id, Self::layout_rect_to_pane(rect));
-                    if self.in_scrollbar_lane(id, rect, x, y) {
-                        if let Some(terminal) = self.open_tabs.terminal_mut(&id) {
-                            let sbl = terminal.grid().history_len();
-                            if sbl > 0 {
-                                let rows = terminal.grid().rows();
-                                let total = rows + sbl;
-                                let current_offset =
-                                    sbl.saturating_sub(terminal.grid().scroll_offset());
-                                let geom = ScrollbarGeometry::new(
-                                    pr,
-                                    ch,
-                                    scale,
-                                    rows,
-                                    total,
-                                    current_offset,
-                                );
-                                let (grab_offset, target_frac) = geom.on_click(y);
-                                if let Some(frac) = target_frac {
-                                    let new_offset = ((1.0 - frac) * sbl as f32).round() as usize;
-                                    terminal.grid_mut().set_scroll_offset(new_offset);
-                                }
-                                self.input.pointer.scrollbar_drag = Some(ScrollbarDrag {
-                                    tab: id,
-                                    grab_offset,
-                                });
-                                if !self.is_floating_terminal(id) {
-                                    self.set_focus(id);
-                                }
-                                self.dirty = true;
-                                break 'scroll;
-                            }
-                        } else if let Some(slot) = self.open_tabs.page_mut(&id)
-                            && let Some(pos) = slot.page.scroll_position()
-                            && pos.total > pos.visible
-                        {
-                            let geom = ScrollbarGeometry::new(
-                                pr,
-                                ch,
-                                scale,
-                                pos.visible,
-                                pos.total,
-                                pos.offset,
-                            );
-                            let (grab_offset, target_frac) = geom.on_click(y);
-                            if let Some(frac) = target_frac {
-                                let max_scroll = pos.total.saturating_sub(pos.visible);
-                                let target = (frac * max_scroll as f32).round() as usize;
-                                let outcome = slot.page.scroll_to(target);
-                                self.act_on_editor_outcome(id, outcome);
-                            }
-                            self.input.pointer.scrollbar_drag = Some(ScrollbarDrag {
-                                tab: id,
-                                grab_offset,
-                            });
-                            self.set_focus(id);
-                            self.dirty = true;
-                            break 'scroll;
-                        }
-                    }
-                }
-
-                if self.input.pointer.scrollbar_drag.is_some() {
-                    self.dirty = true;
+                // The scrollbars first: a press on one scrolls, even beside a
+                // split, rather than resizing it or reaching the text.
+                if self.offer_button_to_scrollbars(true, PointerButton::Left) {
                     return;
                 }
 
@@ -491,11 +364,7 @@ impl App {
                     });
                 }
                 self.input.pointer.press_cell = None;
-                let was_dragging_sb = self.input.pointer.scrollbar_drag.take().is_some();
-                if was_dragging_sb {
-                    let rects = self.pointer_rects();
-                    self.input.pointer.scrollbar_hover = self.hovered_scrollbar_pane(&rects);
-                }
+                self.offer_button_to_scrollbars(false, PointerButton::Left);
                 self.copy_selection();
                 self.copy_selection_to_primary();
                 self.dirty = true;
@@ -571,9 +440,7 @@ impl App {
         if self.input.pointer.hovered_pane.take().is_some() {
             self.dirty = true;
         }
-        if self.input.pointer.scrollbar_hover.take().is_some() {
-            self.dirty = true;
-        }
+        self.offer_to_scrollbars(&misty::Input::PointerLeft);
     }
 
     /// Track the pointer: hover highlights, drag-selection extension, split
@@ -582,6 +449,8 @@ impl App {
         let (x, y) = (position.x, position.y);
         self.input.pointer.cursor_pos = (x, y);
         self.input.pointer.in_window = true;
+        // The bars as the pointer finds them, for its shape and its press.
+        self.sync_scrollbars(std::time::Instant::now());
         // The pointer is in use again: its hover decides which scrollbar is lit.
         if self.input.pointer.scrollbar_keyed.take().is_some() {
             self.dirty = true;
@@ -614,52 +483,9 @@ impl App {
                 return;
             }
 
-            // Scrollbar drag: update scroll position proportionally.
-            if let Some(drag) = self.input.pointer.scrollbar_drag {
-                if let Some(pr) = self
-                    .pane_rect(drag.tab)
-                    .map(|pane| self.scrollbar_room(drag.tab, pane))
-                {
-                    let scale = f64::from(self.layout().scale());
-                    let ch = self
-                        .renderer
-                        .as_ref()
-                        .map(|r| r.cell_size().1)
-                        .unwrap_or(20.0);
-                    if let Some(terminal) = self.open_tabs.terminal_mut(&drag.tab) {
-                        let sbl = terminal.grid().history_len();
-                        if sbl > 0 {
-                            let rows = terminal.grid().rows();
-                            let total = rows + sbl;
-                            let current_offset =
-                                sbl.saturating_sub(terminal.grid().scroll_offset());
-                            let geom =
-                                ScrollbarGeometry::new(pr, ch, scale, rows, total, current_offset);
-                            let frac = geom.on_drag(y, drag.grab_offset);
-                            let new_offset = ((1.0 - frac) * sbl as f32).round() as usize;
-                            terminal.grid_mut().set_scroll_offset(new_offset);
-                            self.dirty = true;
-                        }
-                    } else if let Some(slot) = self.open_tabs.page_mut(&drag.tab)
-                        && let Some(pos) = slot.page.scroll_position()
-                        && pos.total > pos.visible
-                    {
-                        let geom = ScrollbarGeometry::new(
-                            pr,
-                            ch,
-                            scale,
-                            pos.visible,
-                            pos.total,
-                            pos.offset,
-                        );
-                        let frac = geom.on_drag(y, drag.grab_offset);
-                        let max_scroll = pos.total.saturating_sub(pos.visible);
-                        let target = (frac * max_scroll as f32).round() as usize;
-                        let outcome = slot.page.scroll_to(target);
-                        self.act_on_editor_outcome(drag.tab, outcome);
-                        self.dirty = true;
-                    }
-                }
+            // A scrollbar's thumb held: its bar alone has the pointer.
+            if self.dragged_scrollbar().is_some() {
+                self.offer_to_scrollbars(&misty::Input::PointerMoved(position));
                 return;
             }
         }
@@ -692,15 +518,7 @@ impl App {
             }
         }
 
-        let sb_hover = if let Some(drag) = self.input.pointer.scrollbar_drag {
-            Some(drag.tab)
-        } else {
-            self.hovered_scrollbar_pane(&self.pointer_rects())
-        };
-        if self.input.pointer.scrollbar_hover != sb_hover {
-            self.input.pointer.scrollbar_hover = sb_hover;
-            self.dirty = true;
-        }
+        self.offer_to_scrollbars(&misty::Input::PointerMoved(position));
 
         // Motion reaches a mouse-tracking program as its clicks do: drags of
         // a press it was handed under drag tracking (?1002), and bare motion
@@ -837,9 +655,7 @@ impl App {
             return CursorIcon::Default;
         }
         if self.floating_terminal_shown().is_some() {
-            if self.input.pointer.scrollbar_drag.is_some()
-                || self.input.pointer.scrollbar_hover.is_some()
-            {
+            if self.scrollbar_at(x, y).is_some() {
                 return CursorIcon::Default;
             }
             if self.input.pointer.hovered_url.is_some() {
@@ -853,9 +669,7 @@ impl App {
 
         let is_tab_dragging = self.parts.tab_drag.is_some();
 
-        if self.input.pointer.scrollbar_drag.is_some()
-            || self.input.pointer.scrollbar_hover.is_some()
-        {
+        if self.scrollbar_at(x, y).is_some() {
             CursorIcon::Default
         } else if is_tab_dragging {
             CursorIcon::Grabbing
@@ -1723,6 +1537,15 @@ mod tests {
 
     impl winter_model::editor::Editor for MockScrollableEditor {}
 
+    /// The tab whose scrollbar is lit, if any.
+    fn lit_bar(app: &App) -> Option<TabId> {
+        app.parts
+            .scrollbars
+            .iter()
+            .find(|(_, bar)| bar.is_lit())
+            .map(|(tab, _)| *tab)
+    }
+
     #[test]
     fn test_clicking_and_dragging_editor_scrollbar() {
         let mut app = App::new();
@@ -1745,7 +1568,7 @@ mod tests {
         app.on_cursor_moved(Point::new(sb_x, mid_y));
         app.handle_mouse_input(true, PointerButton::Left);
 
-        assert_eq!(app.input.pointer.scrollbar_drag.map(|d| d.tab), Some(tab));
+        assert_eq!(app.dragged_scrollbar(), Some(tab));
         let slot = app.open_tabs.page(&tab).unwrap();
         let pos = slot.page.scroll_position().unwrap();
         assert_eq!(pos.offset, 40);
@@ -1755,14 +1578,12 @@ mod tests {
         // height decides that), so the offset is worked out from the same
         // geometry rather than written down for one pane height.
         let drag_y = pr.y + pr.height * 0.8;
-        let grab = app
-            .input
-            .pointer
-            .scrollbar_drag
-            .expect("grabbed")
-            .grab_offset;
-        let geom = ScrollbarGeometry::new(pr, 20.0, 1.0, 20, 100, 40);
-        let expected = (geom.on_drag(drag_y, grab) * 80.0).round() as usize;
+        let bar = app.parts.scrollbars[&tab];
+        let (track, thumb) = (bar.track().expect("shown"), bar.thumb().expect("shown"));
+        // The press on the track took the thumb by its middle.
+        let start = drag_y - thumb.height / 2.0;
+        let share = (start - track.y) / (track.height - thumb.height);
+        let expected = (share.clamp(0.0, 1.0) * 80.0).round() as usize;
         app.on_cursor_moved(Point::new(sb_x, drag_y));
         let slot = app.open_tabs.page(&tab).unwrap();
         let pos = slot.page.scroll_position().unwrap();
@@ -1775,8 +1596,8 @@ mod tests {
 
         // Release ends the drag
         app.handle_mouse_input(false, PointerButton::Left);
-        assert_eq!(app.input.pointer.scrollbar_drag, None);
-        assert_eq!(app.input.pointer.scrollbar_hover, Some(tab));
+        assert_eq!(app.dragged_scrollbar(), None);
+        assert_eq!(lit_bar(&app), Some(tab));
     }
 
     #[test]
@@ -1800,21 +1621,21 @@ mod tests {
         let mid_y = pr.y + pr.height * 0.5;
         app.dirty = false;
         app.on_cursor_moved(Point::new(sb_x, mid_y));
-        assert_eq!(app.input.pointer.scrollbar_hover, Some(tab));
+        assert_eq!(lit_bar(&app), Some(tab));
         assert!(app.dirty, "moving onto scrollbar marks window dirty");
 
         // Move cursor away into the content
         app.dirty = false;
         app.on_cursor_moved(Point::new(pr.x + 10.0, mid_y));
-        assert_eq!(app.input.pointer.scrollbar_hover, None);
+        assert_eq!(lit_bar(&app), None);
         assert!(app.dirty, "moving off scrollbar marks window dirty");
 
         // Move back onto scrollbar, then leave window
         app.on_cursor_moved(Point::new(sb_x, mid_y));
-        assert_eq!(app.input.pointer.scrollbar_hover, Some(tab));
+        assert_eq!(lit_bar(&app), Some(tab));
         app.dirty = false;
         app.on_cursor_left();
-        assert_eq!(app.input.pointer.scrollbar_hover, None);
+        assert_eq!(lit_bar(&app), None);
         assert!(app.dirty, "cursor leaving window clears hover and dirties");
     }
 
@@ -1855,7 +1676,7 @@ mod tests {
         app.on_cursor_moved(Point::new(sb_x, top_y));
         app.handle_mouse_input(true, PointerButton::Left);
 
-        assert_eq!(app.input.pointer.scrollbar_drag.map(|d| d.tab), Some(id));
+        assert_eq!(app.dragged_scrollbar(), Some(id));
         let term = app.open_tabs.terminal(&id).unwrap();
         assert!(
             term.grid().scroll_offset() > 0,
@@ -1874,7 +1695,7 @@ mod tests {
 
         // Release ends the drag
         app.handle_mouse_input(false, PointerButton::Left);
-        assert_eq!(app.input.pointer.scrollbar_drag, None);
+        assert_eq!(app.dragged_scrollbar(), None);
     }
 
     #[test]
@@ -1902,6 +1723,7 @@ mod tests {
         let mid_y = pr.y + pr.height * 0.5;
 
         // Edge resize must be suppressed over an active scrollbar
+        app.on_cursor_moved(Point::new(sb_x, mid_y));
         assert_eq!(
             app.edge_resize_direction(sb_x, mid_y),
             None,
@@ -1911,7 +1733,7 @@ mod tests {
         // Left click initiates scrollbar drag
         app.on_cursor_moved(Point::new(sb_x, mid_y));
         app.handle_mouse_input(true, PointerButton::Left);
-        assert_eq!(app.input.pointer.scrollbar_drag.map(|d| d.tab), Some(tab));
+        assert_eq!(app.dragged_scrollbar(), Some(tab));
     }
 
     #[test]
@@ -1943,10 +1765,7 @@ mod tests {
         app.on_cursor_moved(Point::new(sb_x, mid_y));
         assert_eq!(app.cursor_icon_at(sb_x, mid_y), CursorIcon::Default);
         app.handle_mouse_input(true, PointerButton::Left);
-        assert!(
-            app.input.pointer.scrollbar_drag.is_none(),
-            "the pane took no press"
-        );
+        assert!(app.dragged_scrollbar().is_none(), "the pane took no press");
         assert!(
             app.parts.confirm_prompt().is_some(),
             "a stray press off the dialog answers nothing: the question stays"
@@ -2019,7 +1838,7 @@ mod tests {
 
         // Click on scrollbar: must initiate scrollbar drag, NOT divider drag
         app.handle_mouse_input(true, PointerButton::Left);
-        assert_eq!(app.input.pointer.scrollbar_drag.map(|d| d.tab), Some(left));
+        assert_eq!(app.dragged_scrollbar(), Some(left));
         assert_eq!(
             app.input.pointer.divider_drag, None,
             "divider drag must not be started"
@@ -2041,7 +1860,7 @@ mod tests {
         );
 
         app.handle_mouse_input(false, PointerButton::Left);
-        assert_eq!(app.input.pointer.scrollbar_drag, None);
+        assert_eq!(app.dragged_scrollbar(), None);
 
         // Now test hovering directly over the separator bar
         let div_x = left_rect.x + left_rect.width;
@@ -2052,14 +1871,14 @@ mod tests {
             "cursor over separator bar must be resize cursor"
         );
         assert_eq!(
-            app.hovered_scrollbar_pane_at(div_x, mid_y, &app.pane_rects()),
+            app.scrollbar_at(div_x, mid_y),
             None,
             "separator bar must not be hit as a scrollbar"
         );
 
         // Clicking on the separator bar starts divider drag
         app.handle_mouse_input(true, PointerButton::Left);
-        assert_eq!(app.input.pointer.scrollbar_drag, None);
+        assert_eq!(app.dragged_scrollbar(), None);
         assert_eq!(app.input.pointer.divider_drag, Some((div_x, mid_y)));
 
         // Dragging the divider resizes the panes

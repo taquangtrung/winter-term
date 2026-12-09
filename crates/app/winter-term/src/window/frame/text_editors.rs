@@ -82,12 +82,10 @@ impl App {
             self.hover_text_editors(&shown, focused, input, cx);
         }
         // Scrollbar and divider drags belong to the window, never to the text.
-        let dragging = self.input.pointer.scrollbar_drag.is_some()
-            || self.input.pointer.divider_drag.is_some();
-        let rects = self.pane_rects();
+        let dragging =
+            self.dragged_scrollbar().is_some() || self.input.pointer.divider_drag.is_some();
         let viewport = self.viewport_rect();
-        let on_scrollbar =
-            |tab: TabId, x: f32, y: f32| self.hovered_scrollbar_pane_at(x, y, &rects) == Some(tab);
+        let on_scrollbar = |tab: TabId, x: f32, y: f32| self.scrollbar_at(x, y) == Some(tab);
         let target = shown.into_iter().find(|(tab, body)| match input {
             _ if dragging && !matches!(input, Input::Ime(_)) => false,
             Input::Ime(_) => focused == Some(*tab),

@@ -14,7 +14,7 @@ mod theme;
 pub use image::ImagePlacement;
 pub use renderer::{
     CellOverlay, FontConfig, PanePaint, StatusBell, StatusHover, StatusNotice, StatusSearch,
-    THIN_SPACE, bold_weight, cell_at, cell_box, clamp_font_size, grid_area, pane_scrollbar,
+    THIN_SPACE, bold_weight, cell_at, cell_box, clamp_font_size, grid_area, pane_track,
     regular_weight, start_font_load, text_area,
 };
 pub use tabbar::{ControlsSide, MenuStyle, Region};

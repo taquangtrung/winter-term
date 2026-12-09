@@ -171,7 +171,7 @@ const PANE_BORDER_STEP: f32 = 1.0;
 pub(in crate::window) const DEFAULT_COLS: u32 = 80;
 pub(in crate::window) const DEFAULT_ROWS: u32 = 24;
 const APPROX_CELL_WIDTH: u32 = 9;
-const APPROX_CELL_HEIGHT: u32 = 20;
+pub(in crate::window) const APPROX_CELL_HEIGHT: u32 = 20;
 /// Terminal rows scrolled per wheel notch (one `LineDelta` unit). Windows
 /// and X11 report exactly 1.0 per notch regardless of the OS "lines to
 /// scroll" setting, so without this multiplier a single click only moves
@@ -435,10 +435,10 @@ pub(in crate::window) struct WindowParts {
     /// The shown Floating Terminal as the last frame resolved it, for misty to
     /// draw.
     pub(in crate::window) drawn_floating: Option<terminal::floating::FloatingPaint>,
-    /// When each tab's scrollbar shows, for the tabs Winter draws the grid
-    /// of (terminals and grid pages).
-    pub(in crate::window) scrollbar_fades:
-        std::collections::HashMap<TabId, frame::compose::ScrollbarState>,
+    /// Each tab's scrollbar, for the tabs Winter draws the grid of
+    /// (terminals and grid pages): misty's, holding its fade, its light and
+    /// the pointer's hold on it between frames.
+    pub(in crate::window) scrollbars: std::collections::HashMap<TabId, misty::widgets::Scrollbar>,
     /// Each pane's strip of tabs, as misty draws it.
     pub(in crate::window) strips: Vec<strip::view::PaneStrip>,
     /// A tab dragged off its strip, while one is.

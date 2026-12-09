@@ -2,7 +2,7 @@
 //! frame, as the focused pane's would be, with the marks a pane's overlays
 //! lay on it (searches, labels, a selection), worked out as a pane's are.
 
-use misty::{Rect, ScrollbarShow};
+use misty::Rect;
 
 use winter_model::layout::TabId;
 use winter_model::mode::Mode;
@@ -28,10 +28,6 @@ pub(super) struct FloatingMarks<'a> {
     pub(super) hovered_url: Option<&'a str>,
     /// The quick-select labels.
     pub(super) quick_labels: &'a [(usize, usize, char)],
-    /// Whether the Floating Terminal's scrollbar is being dragged.
-    pub(super) scrollbar_active: bool,
-    /// Whether the pointer is hovering over the Floating Terminal's scrollbar.
-    pub(super) scrollbar_hover: bool,
     /// The search's current match, and every match.
     pub(super) search_current: &'a [(usize, usize)],
     pub(super) search_matches: &'a [(usize, usize)],
@@ -88,16 +84,6 @@ pub(super) fn floating_pane_view<'a>(
         .hovered_url
         .map(|url| grid.find_link_id(url))
         .unwrap_or(0);
-    let scrollbar_opacity = match config.scrollbar {
-        ScrollbarShow::Always => 1.0,
-        ScrollbarShow::Never => 0.0,
-        ScrollbarShow::Auto
-            if window_focused || marks.scrollbar_hover || marks.scrollbar_active =>
-        {
-            1.0
-        }
-        ScrollbarShow::Auto => 0.0,
-    };
     Some(PaneView {
         area: rect,
         blink_visible: blinks.text,
@@ -127,11 +113,10 @@ pub(super) fn floating_pane_view<'a>(
         overlay: None,
         rect,
         scroll_offset: grid.scroll_offset(),
-        scrollback_len: grid.history_len(),
-        scrollbar_active: marks.scrollbar_active,
+        scrollbar_active: true,
         scrollbar_cover: 0.0,
-        scrollbar_hover: marks.scrollbar_hover,
-        scrollbar_opacity,
+        scrollbar_hover: false,
+        scrollbar: None,
         search_current: marks.search_current,
         search_matches: marks.search_matches,
         selection: selection.map(|s| (s.start_row, s.start_col, s.end_row, s.end_col)),
@@ -174,8 +159,6 @@ mod tests {
                 find_labels: &labels,
                 hovered_url: None,
                 quick_labels: &labels,
-                scrollbar_active: false,
-                scrollbar_hover: false,
                 search_current: &found[..1],
                 search_matches: &found,
                 selection: Some(selected),

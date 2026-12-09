@@ -525,7 +525,6 @@ fn test_editor_pane_view_scrollbar_params() {
         false,
     );
     assert_eq!(view.scroll_offset, 0);
-    assert_eq!(view.scrollback_len, 0);
     assert!(!view.scrollbar_active);
     assert!(!view.scrollbar_hover);
     assert_eq!(view.jump_target_row, None);
@@ -574,7 +573,6 @@ fn test_editor_pane_view_scrollbar_params() {
         true,
         true,
     );
-    assert_eq!(view.scrollback_len, 80);
     assert_eq!(view.scroll_offset, 70);
     assert!(view.scrollbar_active);
     assert!(view.scrollbar_hover);
@@ -602,11 +600,7 @@ fn test_only_one_scrollbar_active_where_mouse_hovers() {
 
     // Active scrollbar resolves to main (where mouse hovers), NOT second (focused).
     let active_scrollbar_tab = app
-        .input
-        .pointer
-        .scrollbar_drag
-        .map(|d| d.tab)
-        .or(app.input.pointer.scrollbar_hover)
+        .scrollbar_under_pointer()
         .or(hovered)
         .or(active)
         .or(Some(app.layout().focused()));
@@ -625,11 +619,7 @@ fn test_only_one_scrollbar_active_where_mouse_hovers() {
     assert_eq!(hovered, Some(second));
 
     let active_scrollbar_tab = app
-        .input
-        .pointer
-        .scrollbar_drag
-        .map(|d| d.tab)
-        .or(app.input.pointer.scrollbar_hover)
+        .scrollbar_under_pointer()
         .or(hovered)
         .or(active)
         .or(Some(app.layout().focused()));
@@ -733,8 +723,8 @@ fn test_auto_scrollbar_shows_when_focused_or_hovered_and_fades_when_left() {
     };
     let rect = Rect::new(0.0, 0.0, 100.0, 200.0);
     let config = crate::config::Config::default();
-    let make_view = |focused: bool, offset: usize, scrollback: usize| {
-        let mut view = editor_pane_view(
+    let make_view = |focused: bool| {
+        editor_pane_view(
             &paint,
             &grid,
             Vec::new(),
@@ -751,145 +741,109 @@ fn test_auto_scrollbar_shows_when_focused_or_hovered_and_fades_when_left() {
             None,
             focused,
             false,
-        );
-        view.scroll_offset = offset;
-        view.scrollback_len = scrollback;
-        view
+        )
     };
     let rects = [(TabId(1), rect)];
-    let mut fades = std::collections::HashMap::new();
     let auto = misty::ScrollbarShow::Auto;
-    let step = |fades: &mut std::collections::HashMap<TabId, ScrollbarState>,
+    let start = Instant::now();
+    // Scrolled back, as an editor is at line 1.
+    let mut bar = Scrollbar::vertical();
+    let metrics = misty::widgets::ScrollMetrics::new(30.0, 10.0, 15.0);
+    bar.set(Rect::new(92.0, 0.0, 8.0, 200.0), metrics, 1.0, start);
+    let mut bars = std::collections::HashMap::from([(TabId(1), bar)]);
+    let step = |bars: &mut std::collections::HashMap<TabId, Scrollbar>,
                 focused: bool,
                 hovered: Option<TabId>,
                 window_focused: bool,
-                offset: usize,
-                scrollback: usize,
                 now: Instant| {
-        let mut views = [make_view(focused, offset, scrollback)];
-        fade_scrollbars(
-            fades,
-            &rects,
-            &mut views,
-            hovered,
-            window_focused,
-            auto,
-            now,
-        );
-        views[0].scrollbar_opacity
+        let mut view = make_view(focused);
+        // The active pane's bar, never dimmed: what is tested is its fade.
+        view.scrollbar_active = true;
+        let mut views = [view];
+        show_scrollbars(bars, &rects, &mut views, hovered, window_focused, now);
+        views[0].scrollbar.expect("laid").opacity(auto, now)
+    };
+    let ticks = |bars: &std::collections::HashMap<TabId, Scrollbar>, now: Instant| {
+        bars[&TabId(1)].next_frame(auto, now).is_some()
     };
 
-    let start = Instant::now();
-    // Unfocused and unhovered starts hidden, even when scrolled back (as an
-    // editor is at line 1).
     assert_eq!(
-        step(&mut fades, false, None, true, 5, 20, start),
+        step(&mut bars, false, None, true, start),
         0.0,
         "hidden at rest when unfocused and unhovered"
     );
-    assert!(
-        fades[&TabId(1)].fade.next_frame(auto, start).is_none(),
-        "no fade tick at rest"
-    );
+    assert!(!ticks(&bars, start), "no fade tick at rest");
 
-    // Focusing the tab shows its scrollbar with no fade tick.
     assert_eq!(
-        step(&mut fades, true, None, true, 5, 20, start),
+        step(&mut bars, true, None, true, start),
         1.0,
         "shown while focused"
     );
-    assert!(
-        fades[&TabId(1)].fade.next_frame(auto, start).is_none(),
-        "no fade tick while focused"
-    );
+    assert!(!ticks(&bars, start), "no fade tick while focused");
 
-    // Losing focus holds for a moment, schedules fade frames, then hides.
     assert_eq!(
-        step(&mut fades, false, None, true, 5, 20, start),
+        step(&mut bars, false, None, true, start),
         1.0,
         "held briefly after losing focus"
     );
     assert!(
-        fades[&TabId(1)].fade.next_frame(auto, start).is_some(),
+        ticks(&bars, start),
         "schedules fade frames after losing focus"
     );
     let gone = start + std::time::Duration::from_secs(3);
     assert_eq!(
-        step(&mut fades, false, None, true, 5, 20, gone),
+        step(&mut bars, false, None, true, gone),
         0.0,
-        "faded out completely after delay"
+        "faded out after delay"
     );
-    assert!(
-        fades[&TabId(1)].fade.next_frame(auto, gone).is_none(),
-        "no fade tick once hidden"
-    );
+    assert!(!ticks(&bars, gone), "no fade tick once hidden");
 
-    // Hovering an unfocused tab shows its scrollbar; leaving fades it out.
     assert_eq!(
-        step(&mut fades, false, Some(TabId(1)), true, 5, 20, gone),
+        step(&mut bars, false, Some(TabId(1)), true, gone),
         1.0,
-        "shown while hovered"
+        "shown while the pane is hovered"
     );
     assert_eq!(
-        step(&mut fades, false, None, true, 5, 20, gone),
+        step(&mut bars, false, None, true, gone),
         1.0,
         "held briefly after pointer leaves"
     );
     let gone2 = gone + std::time::Duration::from_secs(3);
     assert_eq!(
-        step(&mut fades, false, None, true, 5, 20, gone2),
+        step(&mut bars, false, None, true, gone2),
         0.0,
-        "faded out after pointer leaves"
+        "faded out after leaving"
     );
 
-    // Window losing focus fades the active tab's scrollbar too.
     assert_eq!(
-        step(&mut fades, true, None, true, 5, 20, gone2),
+        step(&mut bars, true, None, true, gone2),
         1.0,
         "shown while window and tab focused"
     );
     assert_eq!(
-        step(&mut fades, true, None, false, 5, 20, gone2),
+        step(&mut bars, true, None, false, gone2),
         1.0,
         "held briefly after window loses focus"
     );
     let gone3 = gone2 + std::time::Duration::from_secs(3);
     assert_eq!(
-        step(&mut fades, true, None, false, 5, 20, gone3),
+        step(&mut bars, true, None, false, gone3),
         0.0,
         "faded out after window loses focus"
     );
 
-    // A pane with nothing to scroll never schedules fade frames.
-    assert_eq!(step(&mut fades, true, None, true, 0, 0, gone3), 1.0);
-    assert_eq!(step(&mut fades, false, None, true, 0, 0, gone3), 0.0);
+    // Always and Never override focus and hover.
+    let shown = bars[&TabId(1)];
+    assert_eq!(shown.opacity(misty::ScrollbarShow::Always, gone3), 1.0);
+    assert_eq!(shown.opacity(misty::ScrollbarShow::Never, gone3), 0.0);
+
+    // A pane with nothing to scroll has no bar and never ticks.
+    if let Some(bar) = bars.get_mut(&TabId(1)) {
+        bar.clear();
+    }
+    step(&mut bars, false, None, true, gone3);
     assert!(
-        fades[&TabId(1)].fade.next_frame(auto, gone3).is_none(),
-        "no fade tick when there is no scrollback"
+        !ticks(&bars, gone3),
+        "no fade tick when there is nothing to scroll"
     );
-
-    // Always and Never settings override focus/hover.
-    let mut views = [make_view(false, 5, 20)];
-    fade_scrollbars(
-        &mut fades,
-        &rects,
-        &mut views,
-        None,
-        true,
-        misty::ScrollbarShow::Always,
-        gone3,
-    );
-    assert_eq!(views[0].scrollbar_opacity, 1.0);
-
-    let mut views = [make_view(true, 5, 20)];
-    fade_scrollbars(
-        &mut fades,
-        &rects,
-        &mut views,
-        Some(TabId(1)),
-        true,
-        misty::ScrollbarShow::Never,
-        gone3,
-    );
-    assert_eq!(views[0].scrollbar_opacity, 0.0);
 }

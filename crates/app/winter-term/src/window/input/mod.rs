@@ -13,4 +13,5 @@ pub(crate) mod keys;
 pub(in crate::window) mod misty;
 pub(in crate::window) mod mouse;
 pub(crate) mod overlay;
+pub(in crate::window) mod scrollbars;
 pub(crate) mod sequence;
