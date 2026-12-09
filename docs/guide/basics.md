@@ -71,7 +71,7 @@ An editor's contents are a buffer, kept apart from the tab showing it.
 
 - Closing an editor's tab buries its buffer instead of dropping it. A build keeps running and a file keeps its edits.
 - `Buffer: Switch to` lists every buffer, buried ones too; `Enter` brings one back.
-- A Git, Dir, Diff, or Compile tab left behind another tab for 10 minutes is buried on its own, so tools do not pile up in a strip; its key brings it back as it was. A tab on screen, or with unsaved changes, stays. `tabs { bury-after 30 }` changes the minutes, and `0` turns it off.
+- A Git, Dir, Diff, or Compile tab left behind another tab for 5 minutes is buried on its own, so tools do not pile up in a strip; its key brings it back as it was. A tab on screen, or with unsaved changes, stays. `tabs { bury-after 30 }` changes the minutes, and `0` turns it off.
 - `Tab: Bury Hidden Tools` buries every such tab at once, without waiting.
 - `C-M-S-q` (`Buffer: Kill`) lets a buffer go, asking first about unsaved edits or running work.
 - A file is one buffer however many tabs show it: an edit in one tab shows in the others, and each tab keeps its own cursor.

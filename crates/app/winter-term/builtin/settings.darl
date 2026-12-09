@@ -307,8 +307,8 @@ tabs {
   # Bury a Git, Dir, Diff, or Compile tab once it has been out of sight
   # this many minutes: it leaves its strip, and its buffer stays for its
   # key or "Buffer: Switch to" to bring back. A tab on screen is never
-  # buried, nor one holding unsaved changes. 0 buries none. Default: 10.
-  bury-after: 10
+  # buried, nor one holding unsaved changes. 0 buries none. Default: 5.
+  bury-after: 5
 }
 
 notifications {

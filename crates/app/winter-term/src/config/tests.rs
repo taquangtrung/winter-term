@@ -159,9 +159,9 @@ fn test_parse_scrollback_lines() {
 }
 
 #[test]
-fn test_idle_tool_tabs_are_buried_after_10_minutes_unless_set_to_0() {
+fn test_idle_tool_tabs_are_buried_after_5_minutes_unless_set_to_0() {
     let default = Config::parse("").tabs.bury_after;
-    assert_eq!(default, Some(Duration::from_secs(10 * 60)));
+    assert_eq!(default, Some(Duration::from_secs(5 * 60)));
     let never = Config::parse("tabs {\n  bury-after: 0\n}");
     assert_eq!(never.tabs.bury_after, None);
     assert_eq!(
@@ -169,9 +169,9 @@ fn test_idle_tool_tabs_are_buried_after_10_minutes_unless_set_to_0() {
         None,
         "kept"
     );
-    let five = Config::parse("tabs {\n  bury-after: 5\n}");
-    let again = Config::parse(&five.to_darl()).tabs.bury_after;
-    assert_eq!(again, Some(Duration::from_secs(5 * 60)));
+    let thirty = Config::parse("tabs {\n  bury-after: 30\n}");
+    let again = Config::parse(&thirty.to_darl()).tabs.bury_after;
+    assert_eq!(again, Some(Duration::from_secs(30 * 60)));
 }
 
 #[test]
