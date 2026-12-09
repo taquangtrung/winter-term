@@ -329,7 +329,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Clipboard: Clear Clipboard Ring",
         |app, _| app.clear_clip_ring(),
     ),
-    editor("insert_symbol", "Edit: Insert Math or Greek Symbol"),
     editor("find_citation", "LaTeX: Find Citation"),
     editor(
         "toggle_executable",

@@ -219,8 +219,8 @@ In a file with conflict markers, `M-n` and `M-p` step between conflicts. With th
 
 ## Writing help
 
-- `M-s i` inserts a math or Greek symbol.
-- `M-s e`, `M-s ]`, `M-s [` go to misspellings across the whole project.
+- `Edit: Insert Symbol` inserts a math or Greek symbol, picked by its TeX name.
+- `Problems: First Writing Issue in Project`, `Next`, and `Previous` go to misspellings across the whole project.
 - `S-M-t` looks the word up in your GoldenDict dictionary.
 
 ## Display

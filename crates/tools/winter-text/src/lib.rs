@@ -50,6 +50,7 @@ mod conflict;
 pub mod diff;
 mod git_changes;
 mod git_files;
+mod glyphs;
 mod hints;
 pub mod index;
 mod inline;
@@ -1223,6 +1224,7 @@ impl Page for TextEditor {
     fn on_prompt(&mut self, reply: PromptReply) -> EditorOutcome {
         own::on_prompt(self, &reply)
             .or_else(|| compare::on_prompt(self, &reply))
+            .or_else(|| glyphs::on_prompt(self, &reply))
             .or_else(|| self.on_conflict_prompt(&reply))
             .or_else(|| self.on_lsp_prompt(&reply))
             .or_else(|| self.on_citation_prompt(&reply))

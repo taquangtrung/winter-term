@@ -15,7 +15,7 @@ use winter_model::paint::{Row, Span, Style};
 use winter_vcs::exec::{self, Pathspec};
 
 use crate::notice::TextNotice;
-use crate::{TextEditor, compare, session, syntax};
+use crate::{TextEditor, compare, glyphs, session, syntax};
 
 // ========================================================================
 // Constants
@@ -74,6 +74,11 @@ const COMMANDS: &[(CommandInfo, Run)] = &[
     (
         CommandInfo::new("display_offset", "Editor: Display Offset").keywords(&["position"]),
         display_offset,
+    ),
+    (
+        CommandInfo::new("insert_symbol", "Edit: Insert Symbol")
+            .keywords(&["greek", "math", "unicode"]),
+        glyphs::ask,
     ),
     (
         CommandInfo::new("look_up_word", "Dictionary: Look Up Word")
