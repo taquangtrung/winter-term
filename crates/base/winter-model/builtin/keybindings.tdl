@@ -137,6 +137,7 @@ bindings: [
   # in the files it works on, so elsewhere the keys stay free.
   { command: show_in_pdf, keys: "F6", when: "lang == latex|bibtex" }
   { command: show_in_pdf_in_other_pane, keys: ["S-F6", "F7"], when: "lang == latex|bibtex" }
+  { command: sort_entries_by_year_asc, keys: "C-M-S-s", when: "lang == bibtex" }
   { command: preview_markdown, keys: ["F6", "S-F6", "F7"], when: "lang == markdown" }
   # A citation from the project's .bib files, searched by its key, title,
   # authors, or year, inserted at the cursor.
@@ -337,7 +338,7 @@ bindings: [
   { command: navigate_back, keys: "M-<left>", context: editor }
   { command: navigate_forward, keys: "M-<right>", context: editor }
 
-  # The text editor: the project's problems, offsets, and BibTeX.
+  # The text editor: the project's problems and offsets.
   { command: first_problem, keys: "M-e", context: editor }
   { command: next_problem, keys: "M-g M-n", context: editor }
   { command: prev_problem, keys: "M-g M-p", context: editor }
@@ -347,7 +348,6 @@ bindings: [
   { command: list_problems, keys: "C-M-p", context: editor }
   { command: navigate_to_offset, keys: "M-g M-c", context: editor }
   { command: display_offset, keys: "M-g c", context: editor }
-  { command: sort_entries_by_year_asc, keys: "C-M-S-s", context: editor }
 
   # The completion menu: TAB and RET take the highlighted entry, or the
   # first. A record of yours with the same condition wins over this one, so

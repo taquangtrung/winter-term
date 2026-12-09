@@ -158,13 +158,33 @@ A style the file's markup lacks, such as strikethrough in LaTeX, says so and cha
 |---|---|
 | `Markdown: Next Heading`, `Previous Heading` | Go to the next or previous heading |
 | `Markdown: Promote Heading`, `Demote Heading` | Raise or lower the heading or list item |
+| `Markdown: Promote Subtree`, `Demote Subtree` | Raise or lower the heading and every heading under it |
 | `Markdown: Toggle Task Box` | Tick or untick the task box |
 | `Markdown: Renumber List` | Number the list again |
 
 | LaTeX | Action |
 |---|---|
 | `LaTeX: Toggle Emphasis`, `Sans Serif`, `Small Caps` | `\emph`, `\textsf`, `\textsc` |
+| `LaTeX: Start Environment` | Put `\begin{…}` and `\end{…}` around the selection; the name you type goes in both |
+| `LaTeX: Rename Environment` | Rename the environment the cursor is in, its `\begin` and `\end` together |
+| `LaTeX: Toggle Display Math` | Turn `$…$` or `\(…\)` into `\[…\]`, or back into `\(…\)` |
+| `LaTeX: Extract to New Command` | Define the selection as a `\newcommand` above `\begin{document}` and use it in its place |
 | `M-S-c` | Find a citation in the project's `.bib` files by key, title, author, or year, and insert it |
+
+In a BibTeX file, `BibTeX: Sort Entries by Key Ascending` (or `Descending`) and `by Year` sort its entries, each with the comment above it; `C-M-S-s` sorts by year. `@string` and `@preamble` entries stay first.
+
+## Lines
+
+These commands run from the palette. Sorting, deduplicating, and reversing work on the selected lines, or on the whole file when nothing is selected.
+
+| Command | Action |
+|---|---|
+| `Edit: Sort Lines Ascending`, `Descending` | Sort the lines, ignoring case |
+| `Edit: Deduplicate Lines` | Keep the first of each repeated line |
+| `Edit: Reverse Lines` | Put the lines in the opposite order |
+| `Edit: Wrap or Join Paragraph` | Wrap a one-line paragraph to the text width, or join a paragraph's lines into one |
+| `Select: Select Paragraph`, `Select Function` | Select the paragraph or the function at the cursor |
+| `Fold: Next Fold`, `Previous Fold` | Go to the first line of the next or previous fold |
 
 Markup markers (`**`, `\textbf{`, a heading's `#`s) are hidden and their text drawn as it reads. `editor-markup-markers: "show-on-cursor"` shows them on the cursor's line, and `"visible"` always.
 

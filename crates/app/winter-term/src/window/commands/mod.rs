@@ -273,8 +273,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "compare_with_buffer",
         "Diff: Compare Buffer with Another Open Buffer",
     ),
-    editor("promote_subtree", "Markdown: Promote Subtree"),
-    editor("demote_subtree", "Markdown: Demote Subtree"),
     window("preview_markdown", "Markdown: Preview Beside", |app, _| {
         app.open_markdown_preview()
     }),
@@ -295,10 +293,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         app.open_focused_with("hex", focused);
     }),
     editor("blame_file", "Git: Blame Current File"),
-    editor("sort_lines_asc", "Edit: Sort Lines (Ascending)"),
-    editor("sort_lines_desc", "Edit: Sort Lines (Descending)"),
-    editor("deduplicate_lines", "Edit: Deduplicate Lines"),
-    editor("reverse_lines", "Edit: Reverse Lines"),
     editor("navigate_to_char", "Navigate: To a Character"),
     window(
         "toggle_markup_markers",
@@ -341,31 +335,10 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     editor("find_citation", "LaTeX: Find Citation"),
     editor("look_up_word", "Dictionary: Look Up Word at Cursor"),
     editor(
-        "sort_entries_by_key_asc",
-        "BibTeX: Sort Entries by Citation Key, Ascending (A-Z)",
-    ),
-    editor(
-        "sort_entries_by_key_desc",
-        "BibTeX: Sort Entries by Citation Key, Descending (Z-A)",
-    ),
-    editor(
-        "sort_entries_by_year_asc",
-        "BibTeX: Sort Entries by Year, Ascending (Earliest First)",
-    ),
-    editor(
-        "sort_entries_by_year_desc",
-        "BibTeX: Sort Entries by Year, Descending (Latest First)",
-    ),
-    editor(
         "toggle_occurrence_highlights",
         "Editor: Toggle Occurrence Highlights",
     ),
     editor("delete_highlight", "Editor: Delete Current Highlight"),
-    editor("select_function", "Edit: Select Current Function/Module"),
-    editor("next_fold", "Navigate: Next Fold"),
-    editor("prev_fold", "Navigate: Previous Fold"),
-    editor("wrap_or_join_paragraph", "Edit: Wrap or Join Paragraph"),
-    editor("select_paragraph", "Edit: Select Paragraph"),
     editor(
         "toggle_executable",
         "Dir: Toggle Executable Permission (+x/-x)",
@@ -383,19 +356,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
                 app.notify(WindowNotice::NoPreviousCommand);
             }
         },
-    ),
-    editor("start_environment", "LaTeX: Start an Environment"),
-    editor(
-        "rename_environment",
-        "LaTeX: Rename the Enclosing Environment",
-    ),
-    editor(
-        "toggle_display_math",
-        "LaTeX: Toggle Display Math Delimiters",
-    ),
-    editor(
-        "extract_to_newcommand",
-        "LaTeX: Extract Selection to \\newcommand",
     ),
     window("compile_command", "Compile: Run a Command", |app, _| {
         app.compile_command()

@@ -156,9 +156,12 @@ impl Session {
             let registered = editor.register_host_command(id.as_str());
             debug_assert!(registered.is_ok(), "{id}: {registered:?}");
         }
-        // Writing Markdown, and the styles, links, and word count of every
-        // markup, for the palette's commands to run.
+        // Writing Markdown and LaTeX, sorting BibTeX, and the styles,
+        // links, and word count of every markup, for the palette's commands
+        // to run.
         let markup = cherry::markup::register_markdown_commands(&mut editor)
+            .and_then(|()| cherry::markup::register_latex_commands(&mut editor))
+            .and_then(|()| cherry::markup::register_bibtex_commands(&mut editor))
             .and_then(|()| cherry::markup::register_style_commands(&mut editor));
         debug_assert!(markup.is_ok(), "{markup:?}");
         Self {
