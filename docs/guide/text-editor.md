@@ -69,9 +69,9 @@ Search is literal text (`editor-literal-search: false` makes it a regular expres
 
 Several cursors edit at once; every key that types, edits, or moves acts at each. Bind these commands in `keybindings.tdl` with `context: editor`:
 
-- `Cursors: Add at the Next Occurrence` (like VS Code's `C-d`), `Cursors: Add at All Occurrences`.
-- `Cursors: Add on the Line Below`, `Cursors: Add on the Line Above`.
-- `Cursors: Skip to the Next Occurrence`, `Cursors: Remove the One Added Last`.
+- `Cursors: Add Cursor at Next Match` (like VS Code's `C-d`), `Cursors: Add Cursor at Every Match`.
+- `Cursors: Add Cursor Below`, `Cursors: Add Cursor Above`.
+- `Cursors: Skip to Next Match`, `Cursors: Remove Last Cursor`, `Cursors: Keep Main Cursor`.
 
 `Esc` or a click leaves only the main cursor.
 
@@ -148,7 +148,7 @@ The markup commands work in Markdown, LaTeX, Typst, Org, and HTML files, each wr
 
 | Command | Action |
 |---|---|
-| `Markup: Toggle Bold`, `Italic`, `Inline Code`, `Inline Math`, `Strikethrough` | Wrap the selection or the word at the cursor, or unwrap the run the cursor is in |
+| `Markup: Toggle Bold`, `Italic`, `Code`, `Math`, `Strikethrough` | Wrap the selection or the word at the cursor, or unwrap the run the cursor is in |
 | `Markup: Insert Link` | Make the selection or the word a link, and type its address |
 | `File: Word Count` | Count the words of the selection or the file, leaving out markup, code, and math |
 
@@ -157,9 +157,9 @@ A style the file's markup lacks, such as strikethrough in LaTeX, says so and cha
 | Markdown | Action |
 |---|---|
 | `Markdown: Next Heading`, `Previous Heading` | Go to the next or previous heading |
-| `Markdown: Promote Heading or List Item`, `Demote …` | Raise or lower the heading or list item |
+| `Markdown: Promote Heading`, `Demote Heading` | Raise or lower the heading or list item |
 | `Markdown: Toggle Task Box` | Tick or untick the task box |
-| `Markdown: Renumber the List` | Number the list again |
+| `Markdown: Renumber List` | Number the list again |
 
 | LaTeX | Action |
 |---|---|

@@ -81,6 +81,19 @@ pub struct EditorCommand {
     pub name: &'static str,
 }
 
+/// A command of an editor's own that the palette lists while the editor is
+/// in front, run through [`Page::run_command`] by its id.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PaletteCommand {
+    /// The id a binding gives it and the palette runs it by: `swap_words`.
+    pub id: &'static str,
+    /// More words the palette finds it by, such as another editor's name
+    /// for it: `transpose`.
+    pub keywords: &'static [&'static str],
+    /// What the palette calls it, in `Group: What It Does` form.
+    pub title: &'static str,
+}
+
 /// What an editor waiting on the second key of a command offers: what the
 /// sequence is called, and the keys that complete it with what each does.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -509,6 +522,12 @@ pub trait Page: AsAny {
     /// block binds it under, or `None` for a name it does not know.
     fn run_command(&mut self, _name: &str) -> Option<EditorOutcome> {
         None
+    }
+
+    /// The commands of the editor's own the palette lists while it is in
+    /// front: those that work in what it shows now. None by default.
+    fn palette_commands(&self) -> Vec<PaletteCommand> {
+        Vec::new()
     }
 
     /// Offer a press or a drag of the pointer to the editor. Editors that take no

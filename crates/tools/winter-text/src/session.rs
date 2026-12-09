@@ -453,7 +453,7 @@ pub(crate) fn options(base: &EditorOptions) -> EditorOptions {
         sign_column: true,
         sticky_scroll: STICKY_ROWS,
         unnamed_clipboard: true,
-        // Long lines wrap unless a view turns it off (`toggle-wrap`).
+        // Long lines wrap unless a view turns it off (`toggle_wrap`).
         wrap: true,
         ..*base
     }

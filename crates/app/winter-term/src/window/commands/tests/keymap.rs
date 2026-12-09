@@ -77,7 +77,7 @@ fn blocks_of(entries: &[(&str, &[(&str, &str)])]) -> HashMap<String, HashMap<Str
 
 #[test]
 fn test_the_shipped_keybindings_have_no_problems_on_any_platform() {
-    // Read as a user's file is, its Cherry commands (`save`, `toggle-wrap`)
+    // Read as a user's file is, its Cherry commands (`save`, `toggle_wrap`)
     // handed to the text editor, so a name Cherry lacks is a problem too.
     for platform in ["linux", "macos", "windows"] {
         let defaults = default_bindings_for(platform);

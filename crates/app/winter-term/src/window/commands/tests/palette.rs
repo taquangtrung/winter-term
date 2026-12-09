@@ -5,7 +5,8 @@
 use winter_model::input::{Action, KeyContext};
 
 use crate::window::App;
-use crate::window::commands::{COMMANDS_PICKER, palette_hint};
+use crate::window::commands::{BUILTIN, COMMANDS_PICKER, palette_hint};
+use crate::window::editor::EditorKind;
 
 fn palette() -> App {
     let mut app = App::new();
@@ -133,4 +134,99 @@ fn test_a_command_bound_only_in_a_context_shows_the_key_that_runs_it_there() {
         app.keymap.chord_hint("new_terminal"),
         "a key bound everywhere shows as before"
     );
+}
+
+/// The palette opened over a text editor on a Markdown file, with the
+/// file's path, to remove once done.
+fn palette_over_markdown(text: &str) -> (App, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("winter-palette-md-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let file = dir.join("notes.md");
+    std::fs::write(&file, text).expect("file");
+    let mut app = App::new();
+    let editor = winter_text::TextEditor::new(file, None).expect("opens");
+    let tab = app.show_editor(EditorKind::Text, Box::new(editor));
+    app.handle_action(Action::TogglePalette, tab);
+    app.settle_picker();
+    (app, dir)
+}
+
+/// The labels of the palette's rows.
+fn labels(app: &App) -> Vec<String> {
+    let view = app.parts.picker().expect("the palette is open").view();
+    view.rows.iter().map(|row| row.row.label.clone()).collect()
+}
+
+#[test]
+fn test_a_text_editor_lists_its_commands_under_their_own_titles() {
+    let (mut app, dir) = palette_over_markdown("one two\n");
+    app.press_in_picker("t o g g l e SPC t a s k");
+    assert!(labels(&app).contains(&"Markdown: Toggle Task Box".to_string()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_a_query_finds_a_command_by_another_editor_s_name_for_it() {
+    let (mut app, dir) = palette_over_markdown("one two\n");
+    app.press_in_picker("t r a n s p o s e");
+    assert!(
+        labels(&app).contains(&"Edit: Swap Words".to_string()),
+        "transpose finds Swap Words: {:?}",
+        labels(&app)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_an_editor_s_command_takes_the_place_of_winter_s_of_the_same_id() {
+    let (mut app, dir) = palette_over_markdown("one two\n");
+    app.press_in_picker("t o g g l e SPC f o l d");
+    let labels = labels(&app);
+    assert!(
+        labels.contains(&"Fold: Toggle Fold".to_string()),
+        "{labels:?}"
+    );
+    assert!(
+        !labels.contains(&"Block: Toggle Fold".to_string()),
+        "{labels:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_every_command_listed_has_one_id_made_of_its_title_s_words() {
+    let dir = std::env::temp_dir().join(format!("winter-palette-ids-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let file = dir.join("notes.md");
+    std::fs::write(&file, "text\n").expect("file");
+    let mut app = App::new();
+    let editor = winter_text::TextEditor::new(file, None).expect("opens");
+    let tab = app.show_editor(EditorKind::Text, Box::new(editor));
+    let page = app
+        .open_tabs
+        .page(&tab)
+        .map(|slot| slot.page.palette_commands())
+        .unwrap_or_default();
+    assert!(page.len() > 100, "Cherry's commands: {}", page.len());
+    // Winter's terminal block commands share their ids with an editor's
+    // text commands: each runs the one for the tab in front.
+    let by_focus = ["next_block", "prev_block", "toggle_fold"];
+    for command in &page {
+        let shared = BUILTIN.iter().any(|builtin| builtin.id == command.id);
+        assert!(
+            !shared || by_focus.contains(&command.id),
+            "{} is both Winter's and the editor's",
+            command.id
+        );
+        let words = super::title_words(command.title);
+        for part in command.id.split('_') {
+            assert!(
+                super::in_title(part, &words),
+                "{}: `{part}` is not in its title \"{}\"",
+                command.id,
+                command.title
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

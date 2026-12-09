@@ -42,7 +42,7 @@ impl App {
         }
         // Wrap belongs to the pane, not the editor: every editor gets the
         // toggle, so no editor has to claim it itself. An editor that wraps
-        // its own text (the text editor, whose Cherry binds `toggle-wrap`
+        // its own text (the text editor, whose Cherry binds `toggle_wrap`
         // there) is offered the key first, the pane's wrap being no use to it.
         if key.chord() == (Mods::ALT, KeyCode::Char('z'))
             && let Some(slot) = self.open_tabs.page_mut(&tab_id)

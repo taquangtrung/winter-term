@@ -17,27 +17,34 @@ fn test_each_command_is_listed_once_and_runs_as_its_kind_says() {
                 "{} is no key binding's action",
                 builtin.id
             ),
-            Run::Editor => assert!(
-                is_editor_command(builtin.id),
-                "{} is no editor's command",
-                builtin.id
-            ),
-            Run::Window(_) => {}
+            Run::Editor | Run::Window(_) => {}
         }
     }
 }
 
+/// The words of `title`, lowercase, split at anything but a letter or a
+/// digit.
+fn title_words(title: &str) -> Vec<String> {
+    title
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect()
+}
+
+/// Whether `part` of an id is a word of `words`, the start of one
+/// (`prev`), a run of them written as one (`sexp`, `fullscreen`), or one
+/// made plural.
+fn in_title(part: &str, words: &[String]) -> bool {
+    let singular = part.strip_suffix('s').unwrap_or(part);
+    (0..words.len()).any(|start| {
+        let run = words[start..].concat();
+        run.starts_with(part) || run.starts_with(singular)
+    })
+}
+
 #[test]
 fn test_each_command_id_is_made_of_its_title_s_words() {
-    // A word of the id is a title word, the start of one (`prev`), a run
-    // of them written as one (`sexp`, `fullscreen`), or one made plural.
-    let in_title = |part: &str, words: &[String]| {
-        let singular = part.strip_suffix('s').unwrap_or(part);
-        (0..words.len()).any(|start| {
-            let run = words[start..].concat();
-            run.starts_with(part) || run.starts_with(singular)
-        })
-    };
     for builtin in BUILTIN {
         assert!(
             !builtin.title.contains('…'),
@@ -45,12 +52,7 @@ fn test_each_command_id_is_made_of_its_title_s_words() {
             builtin.id,
             builtin.title
         );
-        let words: Vec<String> = builtin
-            .title
-            .split(|c: char| !c.is_ascii_alphanumeric())
-            .filter(|word| !word.is_empty())
-            .map(str::to_ascii_lowercase)
-            .collect();
+        let words = title_words(builtin.title);
         for part in builtin.id.split('_') {
             assert!(
                 in_title(part, &words),
@@ -71,7 +73,7 @@ fn test_an_editor_s_command_chosen_in_the_palette_reaches_the_editor_in_front() 
     let mut app = App::new();
     let editor = winter_text::TextEditor::new(file, None).expect("opens");
     let tab = app.show_editor(EditorKind::Text, Box::new(editor));
-    app.run_command("upcase_word", tab);
+    app.run_command("uppercase_word", tab);
     let editor = app
         .open_tabs
         .page(&tab)
@@ -79,7 +81,7 @@ fn test_an_editor_s_command_chosen_in_the_palette_reaches_the_editor_in_front() 
     let text = editor
         .and_then(|editor| editor.document())
         .map(|(_, text)| text);
-    assert_eq!(text.as_deref(), Some("TEXT"), "Cherry's upcase-word ran");
+    assert_eq!(text.as_deref(), Some("TEXT"), "Cherry's uppercase_word ran");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -97,7 +99,7 @@ fn test_repeat_last_command_replays_previous_action() {
     app.run_command("repeat_last_command", tab);
 
     // Record a command into palette history and repeat it
-    app.recent.last_palette_command = Some("upcase_word".to_string());
+    app.recent.last_palette_command = Some("uppercase_word".to_string());
     app.run_command("repeat_last_command", tab);
 
     let editor = app

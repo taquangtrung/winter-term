@@ -309,14 +309,14 @@ bindings: [
   # Read the file again, dropping unsaved edits after asking: VS Code's
   # Revert File, on the key every tool reads its state again with.
   { command: revert_file, keys: "M-S-r", context: editor }
-  { command: toggle-wrap, keys: "M-z", context: editor }
-  { command: toggle-wrap, keys: "M-z", context: "editor.insert" }
-  { command: toggle-wrap, keys: "M-z", context: "editor.visual" }
+  { command: toggle_wrap, keys: "M-z", context: editor }
+  { command: toggle_wrap, keys: "M-z", context: "editor.insert" }
+  { command: toggle_wrap, keys: "M-z", context: "editor.visual" }
   # Delete the word before the cursor while typing: Ctrl+Backspace, as in
   # the prompts and every desktop editor, beside Emacs' Alt+Backspace.
   # Binding a Cherry command replaces its own keys, so both are named.
-  { command: backward-kill-word, keys: "M-DEL", context: "editor.insert" }
-  { command: backward-kill-word, keys: "C-DEL", context: "editor.insert" }
+  { command: kill_prev_word, keys: "M-DEL", context: "editor.insert" }
+  { command: kill_prev_word, keys: "C-DEL", context: "editor.insert" }
 
   # The text editor's language server keys, as VS Code has them: what a
   # name is, renaming it, its references, peeking at its definition or
@@ -375,7 +375,7 @@ bindings: [
 # Every editing key is Cherry's, the editor the text editor runs on, and a
 # record with context: editor gives one of Cherry's commands, named as Cherry
 # names it, its keys in Normal mode in place of its own:
-#   { command: delete-char, keys: "F5", context: editor }
+#   { command: delete_char, keys: "F5", context: editor }
 # context: "editor.insert", "editor.visual", "editor.visual_line",
 # "editor.visual_block", "editor.operator", and "editor.prompt" bind in
 # Insert mode, the Visual modes, after an operator, and in a prompt.

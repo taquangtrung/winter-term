@@ -760,7 +760,7 @@ mod tests {
                 .expect("the file's text")
         };
         let mut normal = HashMap::new();
-        normal.insert("F5".to_string(), "delete-char".to_string());
+        normal.insert("F5".to_string(), "delete_char".to_string());
         let blocks = HashMap::from([("editor".to_string(), normal)]);
         let (_, notice) = keymap_from_blocks(&blocks);
         assert_eq!(notice, None, "Cherry knows the command");

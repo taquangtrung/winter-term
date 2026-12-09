@@ -275,7 +275,9 @@ impl Rows {
         rows.put_cursor(row, usize::MAX);
         if mode == EditMode::Insert {
             with(|fields| {
-                let _ = fields.editor.run_command(rows.view, "enter-insert", None);
+                let _ = fields
+                    .editor
+                    .run_command(rows.view, "insert_before_cursor", None);
             });
         }
         rows
@@ -610,6 +612,39 @@ pub fn misty_key(key: &Key) -> misty::Key {
     misty::Key::new(code, mods)
 }
 
+/// Winter's key for misty's `key`, as Cherry's keys read back through
+/// [`cherry::misty::keys::from_cherry`] for the Keys page; `None` for a key
+/// Winter has no code for.
+pub fn winter_key(key: misty::Key) -> Option<Key> {
+    let code = match key.code {
+        misty::KeyCode::Backspace => KeyCode::Backspace,
+        misty::KeyCode::Char(' ') => KeyCode::Space,
+        misty::KeyCode::Char(c) => KeyCode::Char(c),
+        misty::KeyCode::Delete => KeyCode::Delete,
+        misty::KeyCode::Down => KeyCode::Down,
+        misty::KeyCode::End => KeyCode::End,
+        misty::KeyCode::Enter => KeyCode::Enter,
+        misty::KeyCode::Esc => KeyCode::Escape,
+        misty::KeyCode::F(n) => KeyCode::F(n),
+        misty::KeyCode::Home => KeyCode::Home,
+        misty::KeyCode::Insert => KeyCode::Insert,
+        misty::KeyCode::Left => KeyCode::Left,
+        misty::KeyCode::PageDown => KeyCode::PageDown,
+        misty::KeyCode::PageUp => KeyCode::PageUp,
+        misty::KeyCode::Right => KeyCode::Right,
+        misty::KeyCode::Tab => KeyCode::Tab,
+        misty::KeyCode::Up => KeyCode::Up,
+        _ => return None,
+    };
+    Some(Key {
+        alt: key.mods.contains(Mods::ALT),
+        code,
+        ctrl: key.mods.contains(Mods::CTRL),
+        shift: key.mods.contains(Mods::SHIFT),
+        sup: key.mods.contains(Mods::SUPER),
+    })
+}
+
 /// `act` on the window thread's field editor.
 fn with<R>(act: impl FnOnce(&mut FieldEditor) -> R) -> R {
     FIELDS.with(|fields| act(&mut fields.borrow_mut()))
@@ -622,6 +657,17 @@ fn with<R>(act: impl FnOnce(&mut FieldEditor) -> R) -> R {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_a_key_read_back_from_misty_is_the_key_it_was() {
+        let keys = ["M-DEL", "C-S-<up>", "SPC", "F5", "ESC", "s-s", "x"];
+        for spec in keys {
+            let key = winter_model::input::table::keys(spec)
+                .and_then(|keys| keys.first().copied())
+                .expect("a key");
+            assert_eq!(winter_key(misty_key(&key)), Some(key), "{spec}");
+        }
+    }
 
     /// `code` pressed, with Ctrl when `ctrl` is set.
     fn press(code: KeyCode, ctrl: bool) -> Key {

@@ -383,8 +383,10 @@ mod tests {
     #[test]
     fn test_no_page_key_leads_with_c_x() {
         // `C-x` is the program's in a terminal, so Winter keeps it free
-        // everywhere, a page's own keys too.
+        // everywhere, a page's own keys too. The text editor's are Vim's,
+        // whose `C-x` subtracts from a number.
         let leading: Vec<String> = key_tables()
+            .filter(|table| !winter_text::is_cherry_block(table.block()))
             .flat_map(|table| {
                 table.listed().into_iter().flat_map(move |entry| {
                     entry
@@ -448,7 +450,7 @@ mod tests {
             problems,
             tables: overrides,
         } = split_key_overrides(&blocks(&[
-            ("editor", "F5", "delete-char"),
+            ("editor", "F5", "delete_char"),
             ("editor", "M-g M-n", "next_problem"),
             ("editor.insert", "none", "undo"),
             ("dir", "M-z", "toggle_archive"),
@@ -473,7 +475,7 @@ mod tests {
             rest["window"].get("C-S-n").map(String::as_str),
             Some("new_terminal")
         );
-        assert_eq!(cherry["editor"]["delete-char"], ["F5"], "Cherry's");
+        assert_eq!(cherry["editor"]["delete_char"], ["F5"], "Cherry's");
         assert_eq!(cherry["editor.insert"]["undo"], Vec::<String>::new());
         assert_eq!(
             rest["editor"].get("M-g M-n").map(String::as_str),

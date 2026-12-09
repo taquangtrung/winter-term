@@ -14,7 +14,7 @@ use crate::window::runtime::diagnostics::Capture;
 use misty::picker::{MatchOn, PreviewKind, Row, RowKey};
 use winter_field::Field;
 use winter_lsp::servers::INSTALL_COMMAND_TITLE;
-use winter_model::editor::{FORWARDED_COMMANDS, LSP_COMMANDS, PROBLEM_COMMANDS, WRITING_COMMANDS};
+use winter_model::editor::PaletteCommand;
 use winter_model::input::{self, KeyContext, Keymap, WhenMap, format_key, window_action_by_name};
 use winter_model::layout::{BottomPanelKind, Direction, Edge, FocusDir, Panel, SidebarKind, TabId};
 
@@ -191,9 +191,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     editor("toggle_inlay_hints", "Editor: Toggle Inlay Hints"),
     editor("restore_undone_branch", "Edit: Restore an Undone Branch"),
     editor("act_at_cursor", "Editor: Act on What Is at the Cursor"),
-    editor("expand_selection", "Edit: Expand Selection"),
     editor("toggle_sticky_scroll", "Editor: Toggle Sticky Scroll"),
-    editor("shrink_selection", "Edit: Shrink Selection"),
     editor(
         "send_to_terminal",
         "Editor: Send Selection or Line to Terminal",
@@ -275,10 +273,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "compare_with_buffer",
         "Diff: Compare Buffer with Another Open Buffer",
     ),
-    editor("next_heading", "Markdown: Next Heading"),
-    editor("prev_heading", "Markdown: Previous Heading"),
-    editor("promote_heading", "Markdown: Promote Heading or List Item"),
-    editor("demote_heading", "Markdown: Demote Heading or List Item"),
     editor("promote_subtree", "Markdown: Promote Subtree"),
     editor("demote_subtree", "Markdown: Demote Subtree"),
     window("preview_markdown", "Markdown: Preview Beside", |app, _| {
@@ -319,22 +313,11 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("run_cargo_fix", "Rust: Run Cargo Fix", |app, _| {
         app.cargo_fix()
     }),
-    editor("recenter_line", "Editor: Recenter the Cursor's Line"),
     editor("flash_line", "Editor: Flash Current Line"),
     editor("navigate_to_offset", "Navigate: To an Offset"),
     editor("display_offset", "Editor: Display Current Offset"),
     editor("local_history", "File: Local History"),
     editor("revert_file", "File: Revert"),
-    editor("add_cursor_at_next", "Cursors: Add at the Next Occurrence"),
-    editor("add_cursors_at_all", "Cursors: Add at All Occurrences"),
-    editor("add_cursor_below", "Cursors: Add on the Line Below"),
-    editor("add_cursor_above", "Cursors: Add on the Line Above"),
-    editor(
-        "skip_to_next_occurrence",
-        "Cursors: Skip to the Next Occurrence",
-    ),
-    editor("remove_last_cursor", "Cursors: Remove the One Added Last"),
-    editor("keep_main_cursor", "Cursors: Keep Only the Main One"),
     window(
         "clear_clipboard_ring",
         "Clipboard: Clear Clipboard Ring",
@@ -373,30 +356,14 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "sort_entries_by_year_desc",
         "BibTeX: Sort Entries by Year, Descending (Latest First)",
     ),
-    editor("change_occurrences", "Edit: Change All Occurrences"),
     editor(
         "toggle_occurrence_highlights",
         "Editor: Toggle Occurrence Highlights",
     ),
-    editor("next_occurrence", "Navigate: Next Occurrence"),
-    editor("highlight_text", "Editor: Highlight Text"),
     editor("delete_highlight", "Editor: Delete Current Highlight"),
-    editor("delete_all_highlights", "Editor: Delete All Highlights"),
-    editor("prev_occurrence", "Navigate: Previous Occurrence"),
-    editor("start_of_function", "Navigate: Start of Function/Module"),
-    editor("end_of_function", "Navigate: End of Function/Module"),
     editor("select_function", "Edit: Select Current Function/Module"),
     editor("next_fold", "Navigate: Next Fold"),
     editor("prev_fold", "Navigate: Previous Fold"),
-    editor("older_change", "Navigate: Older Change"),
-    editor("newer_change", "Navigate: Newer Change"),
-    editor("swap_words", "Edit: Swap Words at the Cursor"),
-    editor("swap_lines", "Edit: Swap Line with the One Above"),
-    editor("one_space_or_none", "Edit: One Space or None"),
-    editor("delete_word_forward", "Edit: Delete Word Forward"),
-    editor("uppercase_word", "Edit: Uppercase Word or Selection"),
-    editor("lowercase_word", "Edit: Lowercase Word or Selection"),
-    editor("capitalize_word", "Edit: Capitalize Word or Selection"),
     editor("wrap_or_join_paragraph", "Edit: Wrap or Join Paragraph"),
     editor("select_paragraph", "Edit: Select Paragraph"),
     editor(
@@ -417,41 +384,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
             }
         },
     ),
-    editor("next_sexp", "S-Expression: Next"),
-    editor("prev_sexp", "S-Expression: Previous"),
-    editor(
-        "up_sexp_backward",
-        "S-Expression: Up out of Brackets, Backward",
-    ),
-    editor(
-        "up_sexp_forward",
-        "S-Expression: Up out of Brackets, Forward",
-    ),
-    editor("down_sexp", "S-Expression: Down into Inner Brackets"),
-    editor("slurp_forward", "S-Expression: Slurp Forward into Brackets"),
-    editor(
-        "slurp_backward",
-        "S-Expression: Slurp Backward into Brackets",
-    ),
-    editor("barf_forward", "S-Expression: Barf Forward out of Brackets"),
-    editor(
-        "barf_backward",
-        "S-Expression: Barf Backward out of Brackets",
-    ),
-    editor(
-        "splice_sexp",
-        "S-Expression: Splice (Unwrap Enclosing Brackets)",
-    ),
-    editor("raise_sexp", "S-Expression: Raise the One at the Cursor"),
-    editor("toggle_bold", "Markup: Toggle Bold"),
-    editor("toggle_italic", "Markup: Toggle Italic"),
-    editor("toggle_code", "Markup: Toggle Inline Code"),
-    editor("toggle_math", "Markup: Toggle Inline Math"),
-    editor("toggle_strikethrough", "Markup: Toggle Strikethrough"),
-    editor("insert_link", "Markup: Insert Link"),
-    editor("word_count", "File: Word Count"),
-    editor("toggle_markdown_task", "Markdown: Toggle Task Box"),
-    editor("renumber_list", "Markdown: Renumber the List"),
     editor("start_environment", "LaTeX: Start an Environment"),
     editor(
         "rename_environment",
@@ -465,9 +397,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "extract_to_newcommand",
         "LaTeX: Extract Selection to \\newcommand",
     ),
-    editor("toggle_latex_emph", "LaTeX: Toggle Emphasis"),
-    editor("toggle_latex_sans", "LaTeX: Toggle Sans Serif"),
-    editor("toggle_latex_small_caps", "LaTeX: Toggle Small Caps"),
     window("compile_command", "Compile: Run a Command", |app, _| {
         app.compile_command()
     }),
@@ -715,7 +644,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     }),
     window("new_window", "Window: New", |app, _| app.new_window()),
     window("next_block", "Block: Next", |app, focused| {
-        app.focus_block(input::BlockNav::Next, focused)
+        app.run_by_focus(focused, "next_block", |app| {
+            app.focus_block(input::BlockNav::Next, focused)
+        })
     }),
     window("toggle_gutter", "Terminal: Toggle Gutter", |app, _| {
         app.toggle_terminal_gutter()
@@ -745,7 +676,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     }),
     action("paste_clipboard", "Clipboard: Paste"),
     window("prev_block", "Block: Previous", |app, focused| {
-        app.focus_block(input::BlockNav::Previous, focused)
+        app.run_by_focus(focused, "prev_block", |app| {
+            app.focus_block(input::BlockNav::Previous, focused)
+        })
     }),
     window("prev_tab", "Tab: Previous", |app, _| app.cycle_tab(false)),
     window(
@@ -867,7 +800,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         app.open_overlay(Overlay::ThemeName(Field::line("")))
     }),
     window("toggle_fold", "Block: Toggle Fold", |app, focused| {
-        app.toggle_block_folds(focused)
+        app.run_by_focus(focused, "toggle_fold", |app| {
+            app.toggle_block_folds(focused)
+        })
     }),
     window(
         "toggle_mode",
@@ -892,7 +827,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "stop_recording_or_replay_macro",
         "Macro: Stop Recording or Replay",
     ),
-    editor("query_replace", "Edit: Query Replace"),
     window("yank_block", "Block: Yank Source", |app, focused| {
         app.yank_block_source(focused)
     }),
@@ -960,19 +894,33 @@ impl App {
         }
     }
 
-    /// Run the command `id` names that the palette does not list: one the
-    /// focused editor knows, a key binding's action, an extension's, or else
-    /// whatever the page in front runs by that name (a text tab, Cherry's
-    /// commands).
+    /// Run the command `id` names that Winter's table does not: a key
+    /// binding's action, an extension's, or else whatever the page in front
+    /// runs by that name (the commands its palette rows list, Cherry's in a
+    /// text tab).
     fn run_unlisted(&mut self, id: &str, focused: TabId) {
-        if is_editor_command(id) {
-            self.run_editor_command(focused, id);
-        } else if let Some(action) = window_action_by_name(id) {
+        if let Some(action) = window_action_by_name(id) {
             self.handle_action(action, focused);
         } else if let Some(command) = crate::extensions::command(id) {
             self.run_extension_command(command, focused);
         } else {
             self.run_editor_command(focused, id);
+        }
+    }
+
+    /// Run the command `id` in the page in `focused` when its palette rows
+    /// list it, else `run`: one id for a terminal's command blocks and an
+    /// editor's text (`toggle_fold`), as the palette shows one of the two.
+    fn run_by_focus(&mut self, focused: TabId, id: &str, run: impl FnOnce(&mut Self)) {
+        let listed = self.open_tabs.page(&focused).is_some_and(|slot| {
+            slot.page
+                .palette_commands()
+                .iter()
+                .any(|command| command.id == id)
+        });
+        match listed {
+            true => self.run_editor_command(focused, id),
+            false => run(self),
         }
     }
 
@@ -1084,18 +1032,6 @@ pub(crate) fn find(id: &str) -> Option<&'static Builtin> {
     BUILTIN.iter().find(|builtin| builtin.id == id)
 }
 
-/// Whether `id` is a command the focused editor runs.
-fn is_editor_command(id: &str) -> bool {
-    [
-        FORWARDED_COMMANDS,
-        WRITING_COMMANDS,
-        LSP_COMMANDS,
-        PROBLEM_COMMANDS,
-    ]
-    .iter()
-    .any(|names| names.contains(&id))
-}
-
 /// A command acting on the window.
 const fn window(id: &'static str, title: &'static str, run: fn(&mut App, TabId)) -> Builtin {
     Builtin {
@@ -1150,18 +1086,26 @@ pub(crate) fn window_commands(keymap: &Keymap) -> Vec<crate::editors::keys::Wind
     builtin.chain(extensions).collect()
 }
 
-/// The command palette: every built-in command, then the extensions',
-/// each under its title with the chord that runs it in `context` at its
-/// right, matched on the title and the chord (`C-S-n` finds what it runs),
-/// ranked by use. No row has an icon:
-/// a title's category (`Terminal:`, `Git:`) already says what it acts on.
-fn command_listing(keymap: &Keymap, when_keys: &WhenMap, context: &KeyContext) -> Listing {
+/// The command palette: every built-in command, then those of the page in
+/// front (`page`, Cherry's in a text tab), then the extensions', each under
+/// its title with the chord that runs it in `context` at its right, matched
+/// on the title, the chord (`C-S-n` finds what it runs), and its search
+/// words (`transpose` finds Swap Words), ranked by use. A page's command
+/// takes the place of Winter's of the same id. No row has an icon: a
+/// title's category (`Terminal:`, `Git:`) already says what it acts on.
+fn command_listing(
+    keymap: &Keymap,
+    when_keys: &WhenMap,
+    context: &KeyContext,
+    page: &[PaletteCommand],
+) -> Listing {
     let mut listing = Listing::new(COMMANDS_PICKER, COMMANDS_TITLE)
         .placeholder("Command name")
-        .match_on(MatchOn::LABEL | MatchOn::HINT)
+        .match_on(MatchOn::LABEL | MatchOn::HINT | MatchOn::KEYWORDS)
         .ranks_recent()
         .preview(PreviewKind::None);
-    for builtin in BUILTIN {
+    let in_page = |id: &str| page.iter().any(|command| command.id == id);
+    for builtin in BUILTIN.iter().filter(|builtin| !in_page(builtin.id)) {
         let shortcut = match builtin.hint {
             "" => palette_hint(keymap, when_keys, context, builtin.id),
             hint => hint.to_string(),
@@ -1169,6 +1113,14 @@ fn command_listing(keymap: &Keymap, when_keys: &WhenMap, context: &KeyContext) -
         let row = Row::new(RowKey(0), builtin.title).with_hint(shortcut);
         let run = WindowOutcome::RunCommand(builtin.id.to_string());
         listing.push(Entry::new(row, run).with_recency(builtin.id));
+    }
+    for command in page {
+        let hint = palette_hint(keymap, when_keys, context, command.id);
+        let row = Row::new(RowKey(0), command.title)
+            .with_hint(hint)
+            .with_keywords(command.keywords);
+        let run = WindowOutcome::RunCommand(command.id.to_string());
+        listing.push(Entry::new(row, run).with_recency(command.id));
     }
     for command in crate::extensions::registry().commands() {
         let hint = palette_hint(keymap, when_keys, context, &command.id);
@@ -1183,8 +1135,14 @@ impl App {
     /// The command palette, each command's chord the one that runs it in the
     /// focused tab.
     pub(in crate::window) fn command_palette(&self) -> Listing {
-        let context = self.key_context(self.layout().focused());
-        command_listing(&self.keymap, &self.when_keys, &context)
+        let focused = self.layout().focused();
+        let context = self.key_context(focused);
+        let page = self
+            .open_tabs
+            .page(&focused)
+            .map(|slot| slot.page.palette_commands())
+            .unwrap_or_default();
+        command_listing(&self.keymap, &self.when_keys, &context, &page)
     }
 }
 

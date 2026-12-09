@@ -399,7 +399,7 @@ impl TextEditor {
                 .view(view)
                 .is_some_and(|view| view.visual_anchor().is_some())
             {
-                let _ = session.editor.run_command(view, "exit-visual", None);
+                let _ = session.editor.run_command(view, "exit_visual", None);
             }
         });
         self.move_to(last + 1, 0);

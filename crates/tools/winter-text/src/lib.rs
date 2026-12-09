@@ -34,8 +34,8 @@ use winter_model::editor::EditPoint;
 use winter_model::editor::{
     Editor, EditorCommand, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, FILE_REVERT,
     FileEdit, JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Notice, OpenTarget, Page,
-    PromptReply, SAVE_ALL, ScrollPosition, SharedText, TOGGLE_SWATCHES, TargetStyles,
-    TokenInspectData, menu_groups,
+    PaletteCommand, PromptReply, SAVE_ALL, ScrollPosition, SharedText, TOGGLE_SWATCHES,
+    TargetStyles, TokenInspectData, menu_groups,
 };
 use winter_model::input::{Key, KeyContext};
 use winter_model::modal::EditMode;
@@ -262,7 +262,9 @@ impl TextEditor {
         if editor.holds_message() {
             let view = editor.view_id();
             session::with(|session| {
-                let _ = session.editor.run_command(view, "enter-insert", None);
+                let _ = session
+                    .editor
+                    .run_command(view, "insert_before_cursor", None);
             });
         }
         editor.focused_before = !editor.holds_message();
@@ -681,7 +683,7 @@ impl TextEditor {
                 .view(view)
                 .is_some_and(|view| view.mode() == Mode::Insert);
             if inserting {
-                let _ = session.editor.run_command(view, "exit-insert", None);
+                let _ = session.editor.run_command(view, "exit_insert", None);
             }
         });
     }
@@ -910,10 +912,9 @@ impl Page for TextEditor {
         if let Some(outcome) = self.run_lsp_command(name) {
             return Some(outcome);
         }
-        let id = commands::cherry_id(name);
         let view = self.view_id();
         let (ran, requests) = session::with(|session| {
-            let ran = session.editor.run_command(view, &id, None);
+            let ran = session.editor.run_command(view, name, None);
             (ran, session.editor.take_requests())
         });
         match ran {
@@ -924,6 +925,10 @@ impl Page for TextEditor {
                 Some(EditorOutcome::Consumed)
             }
         }
+    }
+
+    fn palette_commands(&self) -> Vec<PaletteCommand> {
+        commands::palette(&self.language())
     }
 
     /// When a half-typed key times out, the text edited since its server
@@ -1910,7 +1915,7 @@ mod tests {
         let keys = HashMap::from([(
             "editor.insert".to_string(),
             HashMap::from([(
-                "backward-kill-word".to_string(),
+                "kill_prev_word".to_string(),
                 vec!["M-DEL".to_string(), "C-DEL".to_string()],
             )]),
         )]);

@@ -13,7 +13,9 @@
 
 use cherry::misty::HighlightStyle;
 use cherry::{Decoration, DecorationKind, DocumentId, HighlightId, Mode};
-use winter_model::editor::{EditorOutcome, PickPlacement, PickRequest, PromptReply};
+use winter_model::editor::{
+    EditorOutcome, MERGE_NEXT, MERGE_PREV, MERGE_RESOLVE, PickPlacement, PickRequest, PromptReply,
+};
 
 use super::TextEditor;
 use super::session::{self, Session};
@@ -35,10 +37,10 @@ const MARKERS: &str = "conflict-markers";
 
 /// The host commands of a file holding conflicts, and their keys in every
 /// mode.
-pub(crate) const NEXT: &str = "conflict-next";
-pub(crate) const PREVIOUS: &str = "conflict-previous";
-pub(crate) const MENU: &str = "conflict-menu";
-const KEEP: &str = "conflict-keep-";
+const NEXT: &str = MERGE_NEXT;
+const PREVIOUS: &str = MERGE_PREV;
+const MENU: &str = MERGE_RESOLVE;
+const KEEP: &str = "keep_";
 const STEP_KEYS: [(&str, &str); 3] = [(NEXT, "M-n"), (PREVIOUS, "M-p"), (MENU, "C-c m")];
 const KEY_MODES: [Mode; 3] = [Mode::Insert, Mode::Normal, Mode::Visual];
 
@@ -162,7 +164,7 @@ impl Resolution {
         let name = match self {
             Self::Base => "base",
             Self::Both => "both",
-            Self::BothReversed => "both-reversed",
+            Self::BothReversed => "both_reversed",
             Self::Neither => "neither",
             Self::Ours => "ours",
             Self::Theirs => "theirs",
@@ -382,8 +384,8 @@ impl TextEditor {
         session::with(|session| {
             let mode = session.editor.view(view).map(cherry::View::mode);
             let command = match mode {
-                Some(Mode::Insert) => "exit-insert",
-                Some(Mode::Visual | Mode::VisualBlock | Mode::VisualLine) => "exit-visual",
+                Some(Mode::Insert) => "exit_insert",
+                Some(Mode::Visual | Mode::VisualBlock | Mode::VisualLine) => "exit_visual",
                 _ => return,
             };
             let _ = session.editor.run_command(view, command, None);

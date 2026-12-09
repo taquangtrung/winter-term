@@ -1,16 +1,18 @@
 //! The text editor's key tables the Keys page lists for it: Winter's own
-//! keys over the text (the inline suggestions'), as Cherry owns every
-//! editing key; and the user's keys for Cherry's commands, read from
-//! `keybindings.tdl` and put in force in the window thread's editor.
+//! keys over the text (the inline suggestions'), and Cherry's commands with
+//! their keys in Normal mode, as Cherry owns every editing key; and the
+//! user's keys for Cherry's commands, read from `keybindings.tdl` and put in
+//! force in the window thread's editor.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use cherry::keys::Key;
-use cherry::misty::keys::to_cherry;
-use cherry::{CommandError, Mode};
-use winter_field::misty_key;
-use winter_model::input::table::{self, Binding, KeyTable, Listed};
+use cherry::keys::{Key, parse_sequence};
+use cherry::misty::keys::{from_cherry, to_cherry};
+use cherry::{CommandError, CommandInfo, Mode};
+use winter_field::{misty_key, winter_key};
+use winter_model::input::format_sequence;
+use winter_model::input::table::{self, Binding, KeyTable, Listed, ListedBinding};
 
 use super::session;
 
@@ -18,12 +20,19 @@ use super::session;
 // Constants
 // ========================================================================
 
-/// Every key table of the text editor, for the Keys page to list; Cherry
-/// binds every editing key.
-pub const KEY_TABLES: &[&dyn Listed] = &[&INLINE_KEYS];
+/// Every key table of the text editor, for the Keys page to list: the
+/// inline suggestions', then Cherry's, which binds every editing key.
+pub const KEY_TABLES: &[&dyn Listed] = &[&INLINE_KEYS, &EDITING_KEYS];
+
+/// The block of `keybindings.tdl` that rebinds Cherry's commands in Normal
+/// mode, which the Keys page rebinds them in.
+const NORMAL_BLOCK: &str = "editor";
+
+/// Cherry's commands as the Keys page lists them.
+const EDITING_KEYS: EditingKeys = EditingKeys;
 
 /// The blocks of `keybindings.tdl` that rebind Cherry's commands, each
-/// with the mode it rebinds them in: `{ command: delete-char, keys: "F5",
+/// with the mode it rebinds them in: `{ command: delete_char, keys: "F5",
 /// context: editor }` binds in Normal mode, `context: "editor.insert"` in
 /// Insert mode.
 const CHERRY_BLOCKS: &[(&str, Mode)] = &[
@@ -187,6 +196,22 @@ pub fn set_user_keys(keys: &HashMap<String, HashMap<String, Vec<String>>>) -> Ve
     problems
 }
 
+/// `keys`, a sequence of Cherry's keys, in Winter's notation; `None` for a
+/// key Winter has no name for.
+fn winter_spec(keys: &[Key]) -> Option<String> {
+    let keys: Option<Vec<_>> = keys
+        .iter()
+        .map(|key| winter_key(from_cherry(*key)))
+        .collect();
+    Some(format_sequence(&keys?))
+}
+
+/// Whether the Keys page lists `info`: a command the palette runs, or one
+/// a key runs in Normal mode, the mode it rebinds in.
+fn is_listed(info: &CommandInfo, normal_keys: &[Vec<Key>]) -> bool {
+    !info.keys_only || !normal_keys.is_empty()
+}
+
 /// The mode the block `block` rebinds Cherry's commands in.
 fn mode_of(block: &str) -> Option<Mode> {
     CHERRY_BLOCKS
@@ -217,6 +242,9 @@ fn sequence_spec(keys: &[Key]) -> String {
 // Data Structures
 // ========================================================================
 
+/// Cherry's commands, each with its keys in Normal mode, for the Keys page.
+struct EditingKeys;
+
 /// What a key does to the inline suggestion on screen.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum InlineAct {
@@ -236,4 +264,64 @@ pub(crate) enum InlineAct {
     TakeLine,
     /// Take the ghost text's next word.
     TakeWord,
+}
+
+// ========================================================================
+// EditingKeys Implementations
+// ========================================================================
+
+impl Listed for EditingKeys {
+    fn block(&self) -> &'static str {
+        NORMAL_BLOCK
+    }
+
+    fn configurable(&self) -> bool {
+        true
+    }
+
+    fn listed(&self) -> Vec<ListedBinding> {
+        let specs = |sequences: &[Vec<Key>]| -> Vec<String> {
+            sequences
+                .iter()
+                .filter_map(|keys| winter_spec(keys))
+                .collect()
+        };
+        session::with(|session| {
+            session
+                .editor
+                .commands()
+                .iter()
+                .filter_map(|info| {
+                    let normal = session.editor.keys_for(Mode::Normal, info.id);
+                    if !is_listed(info, &normal) {
+                        return None;
+                    }
+                    let replaced = REPLACED.with(|cell| {
+                        cell.borrow()
+                            .get(&(Mode::Normal, info.id.to_string()))
+                            .cloned()
+                    });
+                    let keys = specs(&normal);
+                    let defaults = match replaced {
+                        Some(before) => before
+                            .iter()
+                            .filter_map(|spec| parse_sequence(spec).ok())
+                            .filter_map(|keys| winter_spec(&keys))
+                            .collect(),
+                        None => keys.clone(),
+                    };
+                    Some(ListedBinding {
+                        defaults,
+                        id: info.id,
+                        keys,
+                        label: info.title,
+                    })
+                })
+                .collect()
+        })
+    }
+
+    fn title(&self) -> &'static str {
+        "Editor"
+    }
 }

@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 
 use super::editor::{
     Appearance, Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus,
-    Header, JobReply, JumpStep, JumpTarget, Notice, OpenTarget, Page, Popups, PromptReply,
-    ScrollPosition, SearchReport, TargetStyles, TokenInspectData, Toolbar,
+    Header, JobReply, JumpStep, JumpTarget, Notice, OpenTarget, Page, PaletteCommand, Popups,
+    PromptReply, ScrollPosition, SearchReport, TargetStyles, TokenInspectData, Toolbar,
 };
 use super::input::table::KeyHelp;
 use super::input::{Key, KeyContext};
@@ -359,6 +359,10 @@ impl<H: Held> Page for Guarded<H> {
 
     fn run_command(&mut self, name: &str) -> Option<EditorOutcome> {
         self.write(|editor| editor.run_command(name))
+    }
+
+    fn palette_commands(&self) -> Vec<PaletteCommand> {
+        self.read(|editor| editor.palette_commands())
     }
 
     fn on_mouse(&mut self, at: Point) -> EditorOutcome {
