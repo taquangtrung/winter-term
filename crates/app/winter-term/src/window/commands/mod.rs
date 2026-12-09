@@ -245,18 +245,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     editor("next_conflict", "Merge: Next Conflict"),
     editor("prev_conflict", "Merge: Previous Conflict"),
     editor("resolve_conflict", "Merge: Resolve Conflict"),
-    editor(
-        "compare_with_disk",
-        "Diff: Compare Buffer with File on Disk",
-    ),
-    editor(
-        "compare_with_clipboard",
-        "Diff: Compare Buffer with Clipboard",
-    ),
-    editor(
-        "compare_with_buffer",
-        "Diff: Compare Buffer with Another Open Buffer",
-    ),
     window("preview_markdown", "Markdown: Preview Beside", |app, _| {
         app.open_markdown_preview()
     }),
@@ -294,16 +282,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "clear_clipboard_ring",
         "Clipboard: Clear Clipboard Ring",
         |app, _| app.clear_clip_ring(),
-    ),
-    editor("compare_with_file", "Diff: Compare Buffer with File"),
-    editor(
-        "compare_with_revision",
-        "Diff: Compare Buffer with Revision",
-    ),
-    editor("merge_file", "Merge: Merge Another File into This One"),
-    editor(
-        "resolve_conflicts_3way",
-        "Merge: Resolve Conflicts in a 3-Way Merge",
     ),
     editor("insert_symbol", "Edit: Insert Math or Greek Symbol"),
     editor("find_citation", "LaTeX: Find Citation"),

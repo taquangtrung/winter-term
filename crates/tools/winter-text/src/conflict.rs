@@ -89,7 +89,7 @@ struct Conflict {
 
 /// What of a conflict to keep.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Resolution {
+pub(crate) enum Resolution {
     /// The ancestor's version, which only a diff3 conflict carries.
     Base,
     /// Ours, then theirs.
@@ -436,6 +436,25 @@ pub(crate) fn band_style(background: misty::Rgb) -> HighlightStyle {
         background: Some(background),
         ..HighlightStyle::default()
     }
+}
+
+/// `lines` with every conflict replaced by what `resolution` keeps of it;
+/// `None` for lines with no conflict, or for the ancestor's version where
+/// a conflict carries none.
+pub(crate) fn resolve_all(lines: &[String], resolution: Resolution) -> Option<Vec<String>> {
+    let found = find(lines);
+    if found.is_empty() {
+        return None;
+    }
+    let mut resolved = Vec::with_capacity(lines.len());
+    let mut from = 0;
+    for conflict in found {
+        resolved.extend_from_slice(&lines[from..conflict.start]);
+        resolved.extend(conflict.kept(lines, resolution)?);
+        from = conflict.end + 1;
+    }
+    resolved.extend_from_slice(&lines[from..]);
+    Some(resolved)
 }
 
 /// Every whole conflict in `lines`, in order. A block git did not finish

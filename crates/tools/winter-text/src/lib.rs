@@ -44,6 +44,7 @@ use session::DiskChange;
 
 mod citations;
 mod commands;
+mod compare;
 mod completing;
 mod conflict;
 pub mod diff;
@@ -114,6 +115,8 @@ pub struct TextEditor {
     /// The citations `LaTeX: Find Citation` listed, by how each reads in
     /// the list, with its key; empty while none is asked for.
     citations: Vec<(String, String)>,
+    /// What a comparison waits on before it can open.
+    compare: compare::Waiting,
     /// Whether the tab is to look at its file on disk on its next tick: shown
     /// again, it may have changed meanwhile.
     disk_due: bool,
@@ -233,6 +236,7 @@ impl TextEditor {
             disk_watch: None,
             document,
             citations: Vec::new(),
+            compare: compare::Waiting::default(),
             format_on_save: false,
             jump_origin: None,
             hints: hints::Hints::default(),
@@ -987,6 +991,9 @@ impl Page for TextEditor {
 
     /// Pastes `text` at the cursor, as typed.
     fn on_paste(&mut self, text: String) -> EditorOutcome {
+        if let Some(outcome) = compare::on_paste(self, &text) {
+            return outcome;
+        }
         let view = self.view_id();
         session::with(|session| {
             let Some(cursor) = session.editor.view(view).map(cherry::View::cursor) else {
@@ -1187,6 +1194,9 @@ impl Page for TextEditor {
             session::with(|session| session.git_answered(self.document, &output));
             return EditorOutcome::Consumed;
         }
+        if let Some(outcome) = compare::on_revision(self, &output) {
+            return outcome;
+        }
         if output.tag == own::TAG_LOOK_UP {
             if !winter_vcs::exec::succeeded(&output) {
                 let failed = format!("GoldenDict did not run: {}", output.failure());
@@ -1212,6 +1222,7 @@ impl Page for TextEditor {
 
     fn on_prompt(&mut self, reply: PromptReply) -> EditorOutcome {
         own::on_prompt(self, &reply)
+            .or_else(|| compare::on_prompt(self, &reply))
             .or_else(|| self.on_conflict_prompt(&reply))
             .or_else(|| self.on_lsp_prompt(&reply))
             .or_else(|| self.on_citation_prompt(&reply))

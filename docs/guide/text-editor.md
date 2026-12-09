@@ -209,7 +209,7 @@ In a file with conflict markers, `M-n` and `M-p` step between conflicts. With th
 
 ## Comparing
 
-`Diff: Compare Buffer with File on Disk`, `…with Clipboard`, `…with Another Open Buffer…`, `…with File…`, and `…with Revision…` open the [Diff](diff.md) editor.
+`Diff: Compare with Disk`, `with Clipboard`, `with Buffer`, `with File`, and `with Revision` open the [Diff](diff.md) editor, the file's own text, edits included, on the right. `with Buffer` compares with another open file, and `with Revision` with the file as a git revision has it (`HEAD` first).
 
 ## Sending code to a terminal
 

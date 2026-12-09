@@ -15,7 +15,7 @@ use winter_model::paint::{Row, Span, Style};
 use winter_vcs::exec::{self, Pathspec};
 
 use crate::notice::TextNotice;
-use crate::{TextEditor, session, syntax};
+use crate::{TextEditor, compare, session, syntax};
 
 // ========================================================================
 // Constants
@@ -46,6 +46,27 @@ const COMMANDS: &[(CommandInfo, Run)] = &[
         blame_file,
     ),
     (
+        CommandInfo::new("compare_with_buffer", "Diff: Compare with Buffer"),
+        compare::with_buffer,
+    ),
+    (
+        CommandInfo::new("compare_with_clipboard", "Diff: Compare with Clipboard"),
+        compare::with_clipboard,
+    ),
+    (
+        CommandInfo::new("compare_with_disk", "Diff: Compare with Disk").keywords(&["saved"]),
+        compare::with_disk,
+    ),
+    (
+        CommandInfo::new("compare_with_file", "Diff: Compare with File"),
+        compare::with_file,
+    ),
+    (
+        CommandInfo::new("compare_with_revision", "Diff: Compare with Revision")
+            .keywords(&["git", "commit"]),
+        compare::with_revision,
+    ),
+    (
         CommandInfo::new("copy_rich_text", "Clipboard: Copy as Rich Text")
             .keywords(&["html", "colors"]),
         copy_rich_text,
@@ -60,6 +81,10 @@ const COMMANDS: &[(CommandInfo, Run)] = &[
         look_up_word,
     ),
     (
+        CommandInfo::new("merge_file", "Merge: Merge File").keywords(&["ediff"]),
+        compare::merge_file,
+    ),
+    (
         CommandInfo::new("navigate_to_offset", "Navigate: To Offset").keywords(&["goto char"]),
         ask_offset,
     ),
@@ -72,6 +97,14 @@ const COMMANDS: &[(CommandInfo, Run)] = &[
         CommandInfo::new("prev_problem_in_file", "Problems: Previous Problem in File")
             .keywords(&["diagnostic", "error"]),
         |editor| step_problem(editor, false),
+    ),
+    (
+        CommandInfo::new(
+            "resolve_conflicts_in_diff",
+            "Merge: Resolve Conflicts in Diff",
+        )
+        .keywords(&["3-way", "three-way", "ediff"]),
+        compare::resolve_conflicts,
     ),
     (
         CommandInfo::new("send_to_terminal", "Editor: Send to Terminal").keywords(&["repl", "run"]),

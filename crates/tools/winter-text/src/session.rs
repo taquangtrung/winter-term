@@ -342,6 +342,11 @@ impl Session {
             .is_some_and(|file| !text_file::is_stale(&file.path, &file.stamp))
     }
 
+    /// How `document`'s file lays its lines out, which a write keeps.
+    pub(crate) fn shape_of(&self, document: DocumentId) -> Option<FileShape> {
+        Some(self.files.get(&document)?.shape)
+    }
+
     /// The lines of `document`, without their breaks.
     pub(crate) fn lines(&self, document: DocumentId) -> Vec<String> {
         let Some(text) = self.editor.document(document) else {
@@ -368,7 +373,7 @@ impl Session {
     }
 
     /// The document a tab has the file at `path` open in.
-    fn document_of(&self, path: &Path) -> Option<DocumentId> {
+    pub(crate) fn document_of(&self, path: &Path) -> Option<DocumentId> {
         let key = key_of(path);
         self.files
             .iter()
