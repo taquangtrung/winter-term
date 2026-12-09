@@ -721,6 +721,9 @@ impl App {
             for fill in &paint.fills {
                 frame.fill_rect(fill.rect, fill.color);
             }
+            if let Some(bar) = paint.scrollbar {
+                bar.draw(frame, theme);
+            }
         });
         let scale_factor = renderer.scale_factor();
         let parts =

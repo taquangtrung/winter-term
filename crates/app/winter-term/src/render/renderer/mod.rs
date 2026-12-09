@@ -17,7 +17,7 @@ pub use display::CellOverlay;
 pub use paint::PanePaint;
 pub use view::{
     GridStrip, PaneView, StatusBell, StatusHover, StatusNotice, StatusSearch, THIN_SPACE, cell_at,
-    cell_box, grid_area, text_area,
+    cell_box, grid_area, pane_scrollbar, text_area,
 };
 mod background;
 mod colors;

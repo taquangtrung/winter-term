@@ -10,7 +10,6 @@ mod cell_color;
 mod cursor;
 mod decoration;
 mod divider;
-mod scrollbar;
 
 pub(super) use cursor::{CURSOR_HOLLOW_STROKE_WIDTH, cursor_outline_quads, cursor_quad};
 pub(super) use divider::{DIVIDER_THICKNESS, SeparatorStyle, separator_fills, separators};
@@ -22,7 +21,6 @@ use cell_color::{CellBgOverlays, FLASH_PEAK_ALPHA, cell_bg_color, lerp_to_bg};
 use decoration::{DecorationStyle, push_decorations};
 use misty::grid::CellHighlight;
 use misty::{Rect, Rgba, SolidFill};
-use scrollbar::{ScrollbarParams, scrollbar_quads};
 use winter_emulator::{Color as GridColor, CursorShape, Grid};
 use winter_theme::Theme;
 
@@ -58,9 +56,6 @@ pub(super) struct BgParams<'a> {
     pub(super) cursor_unfocused: bool,
     pub(super) cursor_shape: CursorShape,
     pub(super) cw: f32,
-    /// Right edge (px) of the pane, which the scrollbar runs down against,
-    /// in the margin beside the text.
-    pub(super) pane_right: f32,
     /// When `true`, lerp all drawn colors toward the background to dim this pane.
     pub(super) dim: bool,
     pub(super) hide_cursor: bool,
@@ -88,11 +83,6 @@ pub(super) struct BgParams<'a> {
     /// The focus flash, while it lasts (see [`PaneView::line_flash`](crate::render::renderer::PaneView::line_flash)).
     pub(super) line_flash: Option<LineFlash>,
     pub(super) scroll_offset: usize,
-    pub(super) scrollback_len: usize,
-    pub(super) scrollbar_active: bool,
-    pub(super) scrollbar_hover: bool,
-    /// How much of the scrollbar shows, from 0 (none) to 1 (in full).
-    pub(super) scrollbar_opacity: f32,
     pub(super) search_current: &'a [(usize, usize)],
     pub(super) search_matches: &'a [(usize, usize)],
     /// Sentence-highlight bands `(row, start, end, tone)`; see
@@ -403,23 +393,6 @@ pub(super) fn build_bg_fills(grid: &Grid, params: BgParams) -> PaneFills {
 
     let mut painted = cells.finish();
     painted.fills.extend_from_slice(&over);
-    // Scrollbar: shown only when there is scrollback to navigate.
-    painted
-        .fills
-        .extend_from_slice(&scrollbar_quads(ScrollbarParams {
-            active: params.scrollbar_active,
-            bg_lin,
-            cell_h: ch,
-            pane_right: params.pane_right,
-            dim: params.dim,
-            hovered: params.scrollbar_hover,
-            opacity: params.scrollbar_opacity,
-            offset_y: params.offset_y,
-            rows: grid.rows(),
-            scroll_offset: params.scroll_offset,
-            scrollback_len: params.scrollback_len,
-            theme,
-        }));
     painted
 }
 
@@ -563,7 +536,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -581,10 +553,6 @@ mod tests {
                 jump_line: None,
                 line_flash: None,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &[],
@@ -606,7 +574,6 @@ mod tests {
                 &grid,
                 BgParams {
                     ch: 20.0,
-                    pane_right: 100.0,
                     cursor_unfocused: false,
                     cursor_shape: CursorShape::Block,
                     cw: TEST_CELL_W,
@@ -624,10 +591,6 @@ mod tests {
                     jump_line: None,
                     line_flash: None,
                     scroll_offset: 0,
-                    scrollback_len: 0,
-                    scrollbar_active: false,
-                    scrollbar_hover: false,
-                    scrollbar_opacity: 1.0,
                     search_matches: &[],
                     search_current: &[],
                     sentence_spans: &[],
@@ -674,7 +637,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 40.0,
                 cursor_unfocused: true,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -692,10 +654,6 @@ mod tests {
                 jump_line: None,
                 line_flash: None,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &[],
@@ -728,7 +686,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 40.0,
                 cursor_unfocused: true,
                 cursor_shape: CursorShape::Bar,
                 cw: 10.0,
@@ -746,10 +703,6 @@ mod tests {
                 jump_line: None,
                 line_flash: None,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &[],
@@ -781,7 +734,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -799,10 +751,6 @@ mod tests {
                 jump_line: None,
                 line_flash: None,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[(0, 0), (0, 1)],
                 search_current: &[(0, 1)],
                 sentence_spans: &[],
@@ -855,7 +803,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 80.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -873,10 +820,6 @@ mod tests {
                 jump_line: None,
                 line_flash: None,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &[],
@@ -908,7 +851,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Bar,
                 cw: 10.0,
@@ -926,10 +868,6 @@ mod tests {
                 jump_line: None,
                 line_flash: None,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &[],
@@ -966,7 +904,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -984,10 +921,6 @@ mod tests {
                 presentation: PLAIN_SCREEN,
                 offset_y: 0.0,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &[],
@@ -1011,7 +944,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1029,10 +961,6 @@ mod tests {
                 presentation: PLAIN_SCREEN,
                 offset_y: 0.0,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &[],
@@ -1062,7 +990,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1080,10 +1007,6 @@ mod tests {
                 presentation: PLAIN_SCREEN,
                 offset_y: 0.0,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &[],
@@ -1122,7 +1045,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1140,10 +1062,6 @@ mod tests {
                 presentation: PLAIN_SCREEN,
                 offset_y: 0.0,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &[],
@@ -1175,7 +1093,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1193,10 +1110,6 @@ mod tests {
                 jump_line: None,
                 line_flash: None,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &[],
@@ -1222,7 +1135,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1240,10 +1152,6 @@ mod tests {
                 jump_line: None,
                 line_flash: None,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &[],
@@ -1258,7 +1166,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1276,10 +1183,6 @@ mod tests {
                 jump_line: None,
                 line_flash: None,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &[],
@@ -1393,7 +1296,6 @@ mod tests {
         let theme = Theme::default();
         let params = |selection| BgParams {
             ch: 20.0,
-            pane_right: 40.0,
             cursor_unfocused: false,
             cursor_shape: CursorShape::Block,
             cw: 10.0,
@@ -1411,10 +1313,6 @@ mod tests {
             presentation: PLAIN_SCREEN,
             offset_y: 0.0,
             scroll_offset: grid.scroll_offset(),
-            scrollback_len: grid.scrollback_len(),
-            scrollbar_active: false,
-            scrollbar_hover: false,
-            scrollbar_opacity: 1.0,
             search_matches: &[],
             search_current: &[],
             sentence_spans: &[],
@@ -1444,7 +1342,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1462,10 +1359,6 @@ mod tests {
                 jump_line: None,
                 line_flash: None,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &[],
@@ -1480,7 +1373,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1498,10 +1390,6 @@ mod tests {
                 jump_line: None,
                 line_flash: None,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &[],
@@ -1528,7 +1416,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1546,10 +1433,6 @@ mod tests {
                 jump_line: None,
                 line_flash: None,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &[],
@@ -1579,7 +1462,6 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                pane_right: 100.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1597,10 +1479,6 @@ mod tests {
                 jump_line: None,
                 line_flash: None,
                 scroll_offset: 0,
-                scrollback_len: 0,
-                scrollbar_active: false,
-                scrollbar_hover: false,
-                scrollbar_opacity: 1.0,
                 search_matches: &[],
                 search_current: &[],
                 sentence_spans: &spans,
@@ -1704,7 +1582,6 @@ mod tests {
     fn plain_params(theme: &Theme) -> BgParams<'_> {
         BgParams {
             ch: 20.0,
-            pane_right: 100.0,
             cursor_unfocused: false,
             cursor_shape: CursorShape::Block,
             cw: TEST_CELL_W,
@@ -1722,10 +1599,6 @@ mod tests {
             jump_line: None,
             line_flash: None,
             scroll_offset: 0,
-            scrollback_len: 0,
-            scrollbar_active: false,
-            scrollbar_hover: false,
-            scrollbar_opacity: 1.0,
             search_matches: &[],
             search_current: &[],
             sentence_spans: &[],

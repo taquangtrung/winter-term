@@ -10,9 +10,10 @@ use super::colors::{
 };
 use super::display::shown_cell;
 use super::frame::{CURRENT_MATCH_FG, SEARCH_MATCH_FG, pane_cell_extent, strip_panes};
-use super::{GpuRenderer, PaneView, grid_area};
+use super::{GpuRenderer, PaneView, grid_area, pane_scrollbar};
 use misty::SolidFill;
 use misty::grid::{Attributes, CellColor, CellHighlight, CellStyle};
+use misty::widgets::Scrollbar;
 use winter_emulator::{Cell, CellWidth, Color as GridColor, UnderlineStyle};
 use winter_model::paint::INDENT_GUIDE;
 use winter_theme::DIM_FACTOR;
@@ -24,6 +25,10 @@ use winter_theme::{Rgb, Theme};
 
 /// The quick-select labels' glyph color, amber.
 const QUICK_LABEL_FG: (u8, u8, u8) = (255, 200, 50);
+
+/// How much of an inactive pane's scrollbar shows, so the one the keys or
+/// the pointer last used stands out.
+const INACTIVE_SCROLLBAR: f32 = 0.5;
 
 // ========================================================================
 // Data Structures
@@ -41,7 +46,7 @@ pub struct PanePaint {
     /// How many columns.
     pub cols: usize,
     /// What is drawn over the cells and their glyphs, in order: a bar or
-    /// underline cursor, outlines, lines, the scrollbar.
+    /// underline cursor, outlines, lines.
     pub fills: Vec<SolidFill>,
     /// The cells' backgrounds and highlights, the block cursor among them,
     /// which misty lays under the glyphs.
@@ -50,6 +55,9 @@ pub struct PanePaint {
     pub origin: (f32, f32),
     /// How many rows.
     pub rows: usize,
+    /// The scrollbar misty draws over the fills, while there is more to
+    /// see than shows.
+    pub scrollbar: Option<Scrollbar>,
 }
 
 // ========================================================================
@@ -85,7 +93,35 @@ impl GpuRenderer {
             highlights: painted.highlights,
             origin: (rect.x + self.pane_pad(), rect.y),
             rows: extent.rows,
+            scrollbar: self.scrollbar(pane),
         }
+    }
+
+    /// The scrollbar of `pane`, down its right edge, while it has rows out
+    /// of sight and shows at all: lit under the pointer, and dimmed unless
+    /// it is the active one.
+    fn scrollbar(&self, pane: &PaneView) -> Option<Scrollbar> {
+        if pane.scrollback_len == 0 || pane.scrollbar_opacity <= 0.0 {
+            return None;
+        }
+        let rows = pane.grid.rows();
+        let bar = pane_scrollbar(
+            pane.rect,
+            self.fonts.cell_height,
+            self.scale_factor(),
+            rows,
+            rows + pane.scrollback_len,
+            pane.scrollback_len.saturating_sub(pane.scroll_offset),
+        );
+        let shown = match (pane.scrollbar_active && !pane.dim) || pane.scrollbar_hover {
+            true => 1.0,
+            false => INACTIVE_SCROLLBAR,
+        };
+        Some(Scrollbar {
+            lit: pane.scrollbar_hover,
+            opacity: pane.scrollbar_opacity * shown,
+            ..bar
+        })
     }
 
     /// Each cell of `pane` within `room` columns and rows, as the text pass

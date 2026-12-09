@@ -34,7 +34,7 @@ use winter_model::editor::EditPoint;
 use winter_model::editor::{
     Editor, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, FILE_REVERT, FileEdit,
     JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Notice, OpenTarget, Page, PaletteCommand,
-    PromptReply, SAVE_ALL, ScrollPosition, SharedText, TargetStyles, TokenInspectData, menu_groups,
+    PromptReply, SAVE_ALL, SharedText, TargetStyles, TokenInspectData, menu_groups,
 };
 use winter_model::input::{Key, KeyContext};
 use winter_model::modal::EditMode;
@@ -1292,27 +1292,6 @@ impl Page for TextEditor {
         (segment == place_and_length(&parts)).then(|| place_and_length_short(&parts))
     }
 
-    /// Where the view is in the file, in screen rows (a wrapped line
-    /// takes several): what the window draws the pane's scrollbar from, as
-    /// it draws a terminal's.
-    fn scroll_position(&self) -> Option<ScrollPosition> {
-        self.with_view(|view| {
-            session::with(|session| {
-                let rows = session.editor.view_rows(view.view())?;
-                Some(ScrollPosition::new(rows.top, rows.shown, rows.total))
-            })
-        })
-    }
-
-    /// Scroll the view so screen row `offset` is at its top: the scrollbar
-    /// dragged or clicked.
-    fn scroll_to(&mut self, offset: usize) -> EditorOutcome {
-        self.with_view(|view| {
-            session::with(|session| session.editor.scroll_view_to_row(view.view(), offset));
-        });
-        EditorOutcome::Consumed
-    }
-
     fn header_path(&self) -> Option<PathBuf> {
         Some(self.path.clone())
     }
@@ -1503,13 +1482,11 @@ impl Editor for TextEditor {
 // Functions
 // ========================================================================
 
-/// The widget drawing Cherry's view `view`, its change bars saying what
-/// changed since the last commit when the pointer rests on them. The
-/// window draws the pane's scrollbar, as it does a terminal's, so the
-/// widget's own is left out.
+/// The widget drawing Cherry's view `view`, with its own scrollbar, its
+/// change bars saying what changed since the last commit when the pointer
+/// rests on them.
 fn view_of(view: ViewId) -> EditorView {
     let mut shown = EditorView::new(view);
-    shown.set_scrollbar_hidden(true);
     shown.set_change_notes(ChangeNotes {
         added: CHANGE_ADDED.to_owned(),
         deleted: CHANGE_DELETED.to_owned(),
@@ -1601,6 +1578,13 @@ mod tests {
     use winter_model::input::KeyCode;
 
     use super::*;
+
+    /// The screen row at the top of `editor`'s view.
+    fn view_top(editor: &TextEditor) -> Option<usize> {
+        editor.with_view(|view| {
+            session::with(|session| session.editor.view_rows(view.view()).map(|rows| rows.top))
+        })
+    }
 
     /// A repository of its own for the test `name`, holding `files`, each
     /// its path and its text.
@@ -1787,25 +1771,6 @@ mod tests {
     }
 
     #[test]
-    fn test_the_scrollbar_reads_the_view_in_lines_and_scrolls_it_to_a_line() {
-        let dir = std::env::temp_dir().join(format!("winter-text-scroll-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("a folder");
-        let file = dir.join("long.txt");
-        let text: String = (0..100).map(|line| format!("line {line}\n")).collect();
-        std::fs::write(&file, text).expect("written");
-        let mut editor = TextEditor::new(file, None).expect("opens");
-        editor.with_view(|view| {
-            session::with(|session| session.editor.resize_view(view.view(), 40, 10));
-        });
-        let at = editor.scroll_position().expect("a view");
-        assert_eq!((at.offset, at.visible), (0, 10));
-        assert!(at.total >= 100, "{}", at.total);
-        assert_eq!(editor.scroll_to(40), EditorOutcome::Consumed);
-        assert_eq!(editor.scroll_position().map(|at| at.offset), Some(40));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
     fn test_a_previewed_target_shows_above_a_picker_docked_over_the_view() {
         let dir = std::env::temp_dir().join(format!("winter-text-preview-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a folder");
@@ -1818,7 +1783,7 @@ mod tests {
         });
         editor.on_jump(JumpStep::Preview(JumpPreview::new(60).covering(12)));
         assert_eq!(editor.jump_cursor(), Some(60));
-        let top = editor.scroll_position().map(|at| at.offset);
+        let top = view_top(&editor);
         assert_eq!(
             top,
             Some(56),
@@ -1841,7 +1806,7 @@ mod tests {
             session::with(|session| session.editor.resize_view(view.view(), 40, 20));
         });
         let preview = |line| JumpStep::Preview(JumpPreview::new(line).covering(12));
-        let top = |editor: &TextEditor| editor.scroll_position().map(|at| at.offset);
+        let top = view_top;
         editor.on_jump(preview(60));
         assert_eq!(top(&editor), Some(56), "out of sight: to the middle");
         // Rows 56 to 63 show above the picker.

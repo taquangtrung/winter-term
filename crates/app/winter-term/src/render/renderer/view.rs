@@ -1,6 +1,7 @@
 //! The view types a caller fills in to describe one frame's contents.
 
 use misty::Rect;
+use misty::widgets::Scrollbar;
 use winter_model::view::NoticeKind;
 
 use super::display::CellOverlay;
@@ -201,6 +202,28 @@ pub struct StatusBell {
 // Functions
 // ========================================================================
 
+/// The scrollbar down the right edge of pane `rect`, its track beside the
+/// pane's rows of cells (`cell_height` tall) at `scale_factor`, for `view`
+/// rows in sight of `content` scrolled `offset` down: misty's, so the bar
+/// the window draws and the one the pointer reads are the same.
+pub fn pane_scrollbar(
+    rect: Rect,
+    cell_height: f32,
+    scale_factor: f64,
+    view: usize,
+    content: usize,
+    offset: usize,
+) -> Scrollbar {
+    Scrollbar {
+        content: content as f32,
+        lit: false,
+        offset: offset as f32,
+        opacity: 1.0,
+        track: Scrollbar::track_at(grid_area(rect, cell_height), scale_factor),
+        view: view as f32,
+    }
+}
+
 /// The part of pane `rect` its rows of cells are drawn in: the whole rows
 /// that fit, centred in the pane.
 ///
@@ -274,6 +297,16 @@ pub fn cell_at(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_a_pane_s_scrollbar_runs_against_its_right_edge_beside_its_rows() {
+        // Rows of 20 in a pane 189 tall: nine of them, centred, from y 44.
+        let pane = Rect::new(10.0, 40.0, 300.0, 189.0);
+        let bar = pane_scrollbar(pane, 20.0, 2.0, 9, 90, 81);
+        assert_eq!(bar.track, Rect::new(290.0, 44.0, 20.0, 180.0));
+        let thumb = bar.thumb(2.0);
+        assert_eq!(thumb.y + thumb.height, 224.0, "scrolled to the end");
+    }
 
     #[test]
     fn test_a_cell_s_box_and_the_cell_at_a_point_agree() {

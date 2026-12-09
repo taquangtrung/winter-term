@@ -69,7 +69,6 @@ impl GpuRenderer {
             grid,
             BgParams {
                 ch: self.fonts.cell_height,
-                pane_right: rect.x + rect.width,
                 cursor_unfocused: pane.cursor_unfocused,
                 cursor_shape: pane.cursor_shape,
                 cw: self.fonts.cell_width,
@@ -97,10 +96,6 @@ impl GpuRenderer {
                     strength,
                 }),
                 scroll_offset: pane.scroll_offset,
-                scrollback_len: pane.scrollback_len,
-                scrollbar_active: pane.scrollbar_active,
-                scrollbar_hover: pane.scrollbar_hover,
-                scrollbar_opacity: pane.scrollbar_opacity,
                 search_current: pane.search_current,
                 search_matches: pane.search_matches,
                 sentence_spans: pane.sentence_spans,

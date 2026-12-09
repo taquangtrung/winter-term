@@ -10,7 +10,7 @@ use winter_model::input::{Key, KeyCode};
 use winter_model::layout::{Edge, Panel, TabId};
 use winter_model::paint::Point;
 
-use crate::render::{grid_area, text_area};
+use crate::render::{pane_scrollbar, text_area};
 use crate::window::input::overlay::Overlay;
 use crate::window::layout::bands::{HeaderButton, header_button};
 use crate::window::terminal::pointer::ScrollbarDrag;
@@ -28,9 +28,6 @@ const DOUBLE_CLICK_INTERVAL: Duration = Duration::from_millis(400);
 /// Farthest, in pixels, a second press may land from the first and still
 /// count as a double click.
 const DOUBLE_CLICK_SLOP: f32 = 5.0;
-
-/// Shortest visible thumb on a pane scrollbar so deep content remains grabbable.
-const SCROLLBAR_MIN_THUMB: f32 = 20.0;
 
 /// How long apart the rows of a wheel's turn reach an editor: a frame.
 const WHEEL_FRAME: Duration = Duration::from_millis(16);
@@ -72,26 +69,24 @@ pub(in crate::window) struct Wheel {
 // ========================================================================
 
 impl ScrollbarGeometry {
-    fn new(pr: Rect, cell_h: f32, visible: usize, total: usize, current_offset: usize) -> Self {
-        let grid_area = grid_area(pr, cell_h);
-        let track_y0 = grid_area.y;
-        let track_h = grid_area.height;
-        let track_y1 = track_y0 + track_h;
-        let total_f = total as f32;
-        let visible_f = visible as f32;
-        let thumb_h = ((visible_f / total_f) * track_h)
-            .max(SCROLLBAR_MIN_THUMB)
-            .min(track_h);
-        let available_travel = (track_h - thumb_h).max(1.0);
-        let top_virtual = (current_offset as f32 / total_f) * track_h;
-        let thumb_y0 = (track_y0 + top_virtual).min(track_y1 - thumb_h);
-        let thumb_y1 = thumb_y0 + thumb_h;
+    /// The geometry of the scrollbar of pane `pr` misty draws, for
+    /// `visible` rows of `total` scrolled `current_offset` down.
+    fn new(
+        pr: Rect,
+        cell_h: f32,
+        scale_factor: f64,
+        visible: usize,
+        total: usize,
+        current_offset: usize,
+    ) -> Self {
+        let bar = pane_scrollbar(pr, cell_h, scale_factor, visible, total, current_offset);
+        let thumb = bar.thumb(scale_factor);
         Self {
-            available_travel,
-            thumb_h,
-            thumb_y0,
-            thumb_y1,
-            track_y0,
+            available_travel: (bar.track.height - thumb.height).max(1.0),
+            thumb_h: thumb.height,
+            thumb_y0: thumb.y,
+            thumb_y1: thumb.y + thumb.height,
+            track_y0: bar.track.y,
         }
     }
 
@@ -331,6 +326,7 @@ impl App {
                 let viewport = self.viewport_rect();
                 let reach = self.layout().divider_reach();
                 let click_width = SCROLLBAR_CLICK_WIDTH * self.layout().scale();
+                let scale = f64::from(self.layout().scale());
                 'scroll: for (id, rect) in self.pointer_rects() {
                     let pr = Self::layout_rect_to_pane(rect);
                     let sb_x = pr.x + pr.width - click_width;
@@ -352,8 +348,14 @@ impl App {
                                 let total = rows + sbl;
                                 let current_offset =
                                     sbl.saturating_sub(terminal.grid().scroll_offset());
-                                let geom =
-                                    ScrollbarGeometry::new(pr, ch, rows, total, current_offset);
+                                let geom = ScrollbarGeometry::new(
+                                    pr,
+                                    ch,
+                                    scale,
+                                    rows,
+                                    total,
+                                    current_offset,
+                                );
                                 let (grab_offset, target_frac) = geom.on_click(y);
                                 if let Some(frac) = target_frac {
                                     let new_offset = ((1.0 - frac) * sbl as f32).round() as usize;
@@ -373,8 +375,14 @@ impl App {
                             && let Some(pos) = slot.page.scroll_position()
                             && pos.total > pos.visible
                         {
-                            let geom =
-                                ScrollbarGeometry::new(pr, ch, pos.visible, pos.total, pos.offset);
+                            let geom = ScrollbarGeometry::new(
+                                pr,
+                                ch,
+                                scale,
+                                pos.visible,
+                                pos.total,
+                                pos.offset,
+                            );
                             let (grab_offset, target_frac) = geom.on_click(y);
                             if let Some(frac) = target_frac {
                                 let max_scroll = pos.total.saturating_sub(pos.visible);
@@ -625,6 +633,7 @@ impl App {
             // Scrollbar drag: update scroll position proportionally.
             if let Some(drag) = self.input.pointer.scrollbar_drag {
                 if let Some(pr) = self.pane_rect(drag.tab) {
+                    let scale = f64::from(self.layout().scale());
                     let ch = self
                         .renderer
                         .as_ref()
@@ -637,7 +646,8 @@ impl App {
                             let total = rows + sbl;
                             let current_offset =
                                 sbl.saturating_sub(terminal.grid().scroll_offset());
-                            let geom = ScrollbarGeometry::new(pr, ch, rows, total, current_offset);
+                            let geom =
+                                ScrollbarGeometry::new(pr, ch, scale, rows, total, current_offset);
                             let frac = geom.on_drag(y, drag.grab_offset);
                             let new_offset = ((1.0 - frac) * sbl as f32).round() as usize;
                             terminal.grid_mut().set_scroll_offset(new_offset);
@@ -647,8 +657,14 @@ impl App {
                         && let Some(pos) = slot.page.scroll_position()
                         && pos.total > pos.visible
                     {
-                        let geom =
-                            ScrollbarGeometry::new(pr, ch, pos.visible, pos.total, pos.offset);
+                        let geom = ScrollbarGeometry::new(
+                            pr,
+                            ch,
+                            scale,
+                            pos.visible,
+                            pos.total,
+                            pos.offset,
+                        );
                         let frac = geom.on_drag(y, drag.grab_offset);
                         let max_scroll = pos.total.saturating_sub(pos.visible);
                         let target = (frac * max_scroll as f32).round() as usize;
@@ -1755,7 +1771,7 @@ mod tests {
             .scrollbar_drag
             .expect("grabbed")
             .grab_offset;
-        let geom = ScrollbarGeometry::new(pr, 20.0, 20, 100, 40);
+        let geom = ScrollbarGeometry::new(pr, 20.0, 1.0, 20, 100, 40);
         let expected = (geom.on_drag(drag_y, grab) * 80.0).round() as usize;
         app.on_cursor_moved(Point::new(sb_x, drag_y));
         let slot = app.open_tabs.page(&tab).unwrap();

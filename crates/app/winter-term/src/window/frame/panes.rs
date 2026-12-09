@@ -67,6 +67,9 @@ impl App {
             for fill in &paint.fills {
                 frame.fill_rect(fill.rect, fill.color);
             }
+            if let Some(bar) = paint.scrollbar {
+                bar.draw(frame, theme);
+            }
         }
         let hits = renderer.hits();
         for placement in hits.pictures() {

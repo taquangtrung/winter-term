@@ -12,7 +12,7 @@ use winter_emulator::{Color, Style};
 use winter_model::layout::TabId;
 use winter_text::{HighlightStyle, TextEditor};
 
-use crate::render::{PANE_H_PAD, Theme};
+use crate::render::Theme;
 use crate::window::App;
 use crate::window::frame::frame_grid::span_style;
 
@@ -33,15 +33,6 @@ impl App {
         let keyboard = self.active_pane().filter(|_| self.input.focus.window);
         for (tab, body) in self.shown_text_editors() {
             let focused = keyboard == Some(tab);
-            // The window drew the pane's scrollbar under this frame, in the
-            // margin at the pane's right edge, so the view stops at the
-            // margin rather than painting over it.
-            let body = Rect::new(
-                body.x,
-                body.y,
-                (body.width - PANE_H_PAD).max(0.0),
-                body.height,
-            );
             let Some(slot) = self.open_tabs.page_mut(&tab) else {
                 continue;
             };
