@@ -397,6 +397,7 @@ impl TextEditor {
                 line_crossing_char_motions: settings.line_crossing_char_motions,
                 literal_search: settings.literal_search,
                 display_line_motions: settings.display_line_motions,
+                scroll_margin: settings.scroll_margin,
                 break_indent: break_indent(settings.wrap_indent),
                 wrap_mode: match settings.wrap_words {
                     true => cherry::WrapMode::Words,
@@ -2216,6 +2217,21 @@ mod tests {
             ..settings::EditorSettings::default()
         });
         assert_eq!(wrap(), (cherry::BreakIndent::Text, cherry::WrapMode::Words));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn test_the_scroll_margin_setting_reaches_the_editor() {
+        let path =
+            std::env::temp_dir().join(format!("winter-text-margin-{}.txt", std::process::id()));
+        std::fs::write(&path, "text\n").expect("written");
+        let mut editor = TextEditor::new(path.clone(), None).expect("opens");
+        editor.configure(&settings::EditorSettings {
+            scroll_margin: 7,
+            ..settings::EditorSettings::default()
+        });
+        let margin = session::with(|session| session.editor.options().scroll_margin);
+        assert_eq!(margin, 7);
         let _ = std::fs::remove_file(&path);
     }
 

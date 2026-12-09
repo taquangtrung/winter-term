@@ -821,6 +821,7 @@ impl Config {
             literal_search: self.editor_literal_search,
             markup_markers: self.editor_markup_markers,
             display_line_motions: self.display_line_motions,
+            scroll_margin: self.scroll_margin,
             snippets_dir: Some(config_dir().join(SNIPPETS_DIR)),
             todo_keywords: self.todo_keywords.clone(),
             wrap_indent: self.editor_wrap_indent,

@@ -67,6 +67,9 @@ pub struct EditorSettings {
     /// The extensions' completion back-ends, for the languages that name
     /// them among their back-ends.
     pub completers: Vec<crate::ExtensionCompleter>,
+    /// How many rows the view keeps between the cursor and its top and
+    /// bottom edges: the window's `scroll-margin`.
+    pub scroll_margin: usize,
     /// The folder of the user's snippets, a folder a language beside
     /// `settings.darl`, or `None` for none.
     pub snippets_dir: Option<std::path::PathBuf>,
