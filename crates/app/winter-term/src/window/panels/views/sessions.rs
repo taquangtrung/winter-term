@@ -265,7 +265,7 @@ pub(in crate::window) struct Managed {
 /// An agent started by hand in one of the window's terminals.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::window) struct Detected {
-    /// Which agent it is, as `settings.tdl` names it.
+    /// Which agent it is, as `settings.darl` names it.
     pub(in crate::window) agent: String,
     /// What it keeps running in the background, while it does not work.
     pub(in crate::window) background: Background,

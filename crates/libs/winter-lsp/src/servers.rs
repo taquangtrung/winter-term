@@ -102,7 +102,7 @@ pub fn plan(language: &str, path: &Path, servers: &[Server]) -> Result<Plan, Str
         .collect();
     if serving.is_empty() {
         return Err(format!(
-            "no language server is known for {language}: add one to settings.tdl's lsp block"
+            "no language server is known for {language}: add one to settings.darl's lsp block"
         ));
     }
     let server = serving.iter().find(|server| server.is_installed()).ok_or_else(|| {

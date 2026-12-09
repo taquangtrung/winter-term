@@ -7,7 +7,7 @@
 //! segments it fills, the completion back-ends it answers as, the inline
 //! suggestions it offers as you type (an [`InlineProvider`]), the language
 //! servers it runs, the [`View`]s it draws in tabs of their own, and the
-//! settings it reads from a block of `settings.tdl` named for it. Commands, event handlers, and a
+//! settings it reads from a block of `settings.darl` named for it. Commands, event handlers, and a
 //! view's actions run with a [`Host`], the extension's only way to act on
 //! Winter: show a notice, open a file, a view, or a web page, read the file
 //! in front, publish problems, set what its segments say, run another
@@ -26,7 +26,7 @@
 //! A view never sees a key. It declares the keys it answers ([`ViewKey`]),
 //! each an action with a label and the keys it starts on, and Winter
 //! matches what is pressed against them: the user rebinds them in
-//! `keybindings.tdl` and finds them in the Keys editor as Winter's own, and
+//! `keybindings.darl` and finds them in the Keys editor as Winter's own, and
 //! the view is told only which action ran ([`View::on_action`]). Chords
 //! held with Ctrl, Alt, or Super are Winter's, so a view may not start on
 //! one, but for the Vim page keys (`C-f`, `C-b`, `C-d`, `C-u`, `C-e`,
@@ -82,7 +82,7 @@ pub mod testing;
 // ========================================================================
 
 /// The custom section of a component that holds its extension's
-/// `package.tdl`: what it is, what it asks to reach, and its commands'
+/// `package.darl`: what it is, what it asks to reach, and its commands'
 /// titles, read before any of its code runs. `winter_ext_guest::export!`
 /// writes it, under this name spelled out, as a link section must be.
 pub const PACKAGE_SECTION: &str = "winter-package";
@@ -144,7 +144,7 @@ pub enum Event {
     /// clicked. Heard only by the extension whose segment it is.
     Clicked(String),
     /// The extension's settings, as they now stand: heard once as Winter
-    /// starts, and again each time `settings.tdl` changes them. Heard only
+    /// starts, and again each time `settings.darl` changes them. Heard only
     /// by the extension they are of.
     Configured(Settings),
     /// The text of this file, the one in front, has changed, and the typing
@@ -329,12 +329,12 @@ pub enum FetchError {
 }
 
 /// A setting an extension reads, declared with [`Registry::setting`]: set
-/// in the block of `settings.tdl` named for the extension, as
+/// in the block of `settings.darl` named for the extension, as
 /// `copilot { enable #true }`.
 #[doc(hidden)]
 #[non_exhaustive]
 pub struct Setting {
-    /// What it is when `settings.tdl` leaves it out, which also says what
+    /// What it is when `settings.darl` leaves it out, which also says what
     /// kind of value it takes.
     pub default: SettingValue,
     /// One line saying what it does.
@@ -357,7 +357,7 @@ pub enum SettingValue {
 }
 
 /// An extension's settings as they stand: each one's value, the user's
-/// where `settings.tdl` sets it, its default where not.
+/// where `settings.darl` sets it, its default where not.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Settings(BTreeMap<String, SettingValue>);
 
@@ -381,7 +381,7 @@ pub struct ServerSpec {
     pub name: String,
     /// The file name of its program, looked for on the `PATH` and where
     /// [`Host::install_server`] put it. A WebAssembly extension may run it
-    /// only where its `package.tdl` grants it (`run "<program>"`).
+    /// only where its `package.darl` grants it (`run "<program>"`).
     pub program: String,
 }
 
@@ -784,7 +784,7 @@ pub struct ViewKind {
     pub extension: &'static str,
     /// What its tabs are drawn with, if anything of its own.
     pub icon: Option<Icon>,
-    /// Its full id, `extension.name`: also the block of `keybindings.tdl`
+    /// Its full id, `extension.name`: also the block of `keybindings.darl`
     /// that rebinds its keys.
     pub id: String,
     /// The keys its views answer, as declared.
@@ -797,13 +797,13 @@ pub struct ViewKind {
 
 /// One action a [`View`] answers, and the keys it starts on: what the view
 /// is told when it runs, what the Keys editor and the help list call it,
-/// and its default keys in `keybindings.tdl` notation (`"j"`, `"<down>"`,
+/// and its default keys in `keybindings.darl` notation (`"j"`, `"<down>"`,
 /// `"S-g"`, `"g g"`). Winter matches presses against these; the view never
 /// sees a key.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct ViewKey {
-    /// What [`View::on_action`] is told, and what `keybindings.tdl`
+    /// What [`View::on_action`] is told, and what `keybindings.darl`
     /// rebinds it by: unique within its view.
     pub id: String,
     /// The keys it starts on, before the user rebinds it. A chord held with
@@ -1980,7 +1980,7 @@ impl Registry {
 
     /// Add a command named `name`, listed as `title`, that does `run`. Its
     /// full id, what a key binding and [`Host::run_command`] name it by, is
-    /// `extension.name`. Loaded as a component, the title its `package.tdl`
+    /// `extension.name`. Loaded as a component, the title its `package.darl`
     /// gives the full id wins over `title`.
     pub fn command(
         &mut self,
@@ -2013,7 +2013,7 @@ impl Registry {
     }
 
     /// Add a command as [`Self::command`] does, titled only by the
-    /// extension's `package.tdl`.
+    /// extension's `package.darl`.
     pub fn action(&mut self, name: &str, run: impl Fn(&mut dyn Host) + Send + Sync + 'static) {
         self.command(name, "", run);
     }
@@ -2113,7 +2113,7 @@ impl Registry {
         }
     }
 
-    /// Declare a setting named `name`, `default` where `settings.tdl` leaves
+    /// Declare a setting named `name`, `default` where `settings.darl` leaves
     /// it out, said by `doc` to do what it does. The extension hears what
     /// its settings are through [`Event::Configured`].
     pub fn setting(&mut self, name: &str, default: SettingValue, doc: &str) {

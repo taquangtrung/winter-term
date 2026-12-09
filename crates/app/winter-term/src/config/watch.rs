@@ -1,5 +1,5 @@
 //! Filesystem watcher for the config directory: notifies the app when
-//! `settings.tdl`, `keybindings.tdl`, or a `themes/*.tdl` file
+//! `settings.darl`, `keybindings.darl`, or a `themes/*.darl` file
 //! changes, so edits hot-reload as soon as they're saved instead of on the
 //! next poll tick.
 
@@ -18,7 +18,7 @@ use winter_base::watch::is_content_change;
 /// Watch the config directory for changes, returning a receiver a poller can
 /// drain non-blockingly (one message per filesystem event; the exact event
 /// is discarded since any change means "re-check everything"). Recursive, so
-/// it covers `themes/*.tdl` alongside the top-level files without needing to
+/// it covers `themes/*.darl` alongside the top-level files without needing to
 /// know which theme is currently active or re-watch on a theme switch.
 ///
 /// The returned `RecommendedWatcher` must be kept alive for as long as
@@ -69,7 +69,7 @@ mod tests {
         // observing the directory before the write below.
         std::thread::sleep(Duration::from_millis(100));
 
-        std::fs::write(dir.join("settings.tdl"), "theme: dark").unwrap();
+        std::fs::write(dir.join("settings.darl"), "theme: dark").unwrap();
 
         assert!(
             rx.recv_timeout(Duration::from_secs(2)).is_ok(),
@@ -90,7 +90,7 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("settings.tdl");
+        let file = dir.join("settings.darl");
         std::fs::write(&file, "theme: dark").unwrap();
 
         let (_watcher, rx) = spawn_watcher_for(&dir).expect("watcher should start");

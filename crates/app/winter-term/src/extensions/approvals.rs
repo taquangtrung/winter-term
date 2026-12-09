@@ -23,7 +23,7 @@ use serde::Deserialize;
 use super::package::{GrantKind, Grants};
 use crate::config::convert::{Shape, migrate};
 use crate::config::document::{deserialize, member, members, read};
-use crate::config::schema::{tdl_key, tdl_string};
+use crate::config::schema::{darl_key, darl_string};
 
 // ========================================================================
 // Constants
@@ -33,7 +33,7 @@ use crate::config::schema::{tdl_key, tdl_string};
 const APPROVAL_BLOCK: &str = "approval";
 
 /// The extension the approvals were kept under before Winter's files were
-/// Tydal, converted the first time they are read.
+/// Darl, converted the first time they are read.
 const OLD_EXTENSION: &str = "kdl";
 
 // ========================================================================
@@ -95,7 +95,7 @@ impl Approvals {
             std::fs::create_dir_all(dir)
                 .map_err(|error| format!("{} cannot be made: {error}", dir.display()))?;
         }
-        std::fs::write(path, self.to_tdl())
+        std::fs::write(path, self.to_darl())
             .map_err(|error| format!("{} cannot be written: {error}", path.display()))
     }
 
@@ -144,11 +144,11 @@ impl Approvals {
         Ok(approvals)
     }
 
-    fn to_tdl(&self) -> String {
+    fn to_darl(&self) -> String {
         let mut out = String::new();
         for approval in &self.list {
-            out.push_str(&format!("{APPROVAL_BLOCK}.{} {{\n", tdl_key(&approval.id)));
-            out.push_str(&format!("  hash: {}\n", tdl_string(&approval.hash)));
+            out.push_str(&format!("{APPROVAL_BLOCK}.{} {{\n", darl_key(&approval.id)));
+            out.push_str(&format!("  hash: {}\n", darl_string(&approval.hash)));
             out.push_str(&format!("  asked {}\n", grants_block(&approval.asked)));
             out.push_str(&format!("  granted {}\n", grants_block(&approval.granted)));
             out.push_str("}\n");
@@ -182,9 +182,9 @@ fn grants_block(grants: &Grants) -> String {
             let values: Vec<String> = grants
                 .of(kind)
                 .iter()
-                .map(|value| tdl_string(value))
+                .map(|value| darl_string(value))
                 .collect();
-            format!("{}: [{}]", tdl_key(kind.name()), values.join(", "))
+            format!("{}: [{}]", darl_key(kind.name()), values.join(", "))
         })
         .collect();
     match lists.is_empty() {
@@ -219,7 +219,7 @@ mod tests {
         granted.add(GrantKind::Run, "server");
         approvals.set(approval("b", granted));
         approvals.set(approval("a", Grants::default()));
-        let text = approvals.to_tdl();
+        let text = approvals.to_darl();
         assert_eq!(Approvals::parse(&text), Ok(approvals.clone()), "{text}");
         let ids: Vec<&str> = approvals.list.iter().map(|a| a.id.as_str()).collect();
         assert_eq!(ids, ["a", "b"]);
@@ -231,7 +231,7 @@ mod tests {
         granted.add(GrantKind::Read, "x\" }\ngranted { write \"/\"");
         let mut approvals = Approvals::default();
         approvals.set(approval("a", granted));
-        let read = Approvals::parse(&approvals.to_tdl()).expect("reads");
+        let read = Approvals::parse(&approvals.to_darl()).expect("reads");
         assert!(read.get("a").expect("kept").granted.write.is_empty());
     }
 

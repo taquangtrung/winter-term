@@ -138,7 +138,7 @@ Agents keep running when Winter quits, and a notification says how many. Set `st
 
 ## Which agents are offered
 
-The `agents` block of `settings.tdl` lists them. Each entry gives the line typed to start the agent and, if it has one, the line that opens its last conversation again:
+The `agents` block of `settings.darl` lists them. Each entry gives the line typed to start the agent and, if it has one, the line that opens its last conversation again:
 
 ```text
 agents {

@@ -64,6 +64,6 @@ winter mux kill <name>                   # end one
 
 A session's size follows its smallest attached window.
 
-With `mux-terminals: true` in [`settings.tdl`](settings.md) (or Settings, `Keep terminals running`), every new terminal runs as a session of its own, named `term-…`. What runs in it keeps running when Winter quits or crashes, and with `restore-session: true` its tab comes back attached next time. Closing a tab for good ends its session; quitting without `restore-session` ends only the sessions whose shell waits at its prompt, and leaves the rest for `winter mux list`.
+With `mux-terminals: true` in [`settings.darl`](settings.md) (or Settings, `Keep terminals running`), every new terminal runs as a session of its own, named `term-…`. What runs in it keeps running when Winter quits or crashes, and with `restore-session: true` its tab comes back attached next time. Closing a tab for good ends its session; quitting without `restore-session` ends only the sessions whose shell waits at its prompt, and leaves the rest for `winter mux list`.
 
 `winter mux attach` works from any terminal, not only Winter's: the session runs as it does in a tab, full-screen programs included, and follows the terminal's size. `C-\` detaches and leaves it running. With its input piped, `attach` sends a line at a time instead.

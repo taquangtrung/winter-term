@@ -19,7 +19,7 @@ use crate::window::{App, CURSOR_BLINK_PERIOD};
 // Constants
 // ========================================================================
 
-/// The block a `keybindings.tdl` line binds a window command in.
+/// The block a `keybindings.darl` line binds a window command in.
 const WINDOW_BLOCK: &str = "window";
 
 /// What `when` conditions call a terminal having the keys.
@@ -131,7 +131,7 @@ fn completion_after(open: bool, key: &input::Key) -> bool {
 /// switching to Normal mode rather than being written to the PTY: at the
 /// shell's prompt, with no program running; over a program printing on the
 /// main screen (a build, a server, `tail -f`), whose output is in the
-/// scrollback to read in Normal mode; and over an agent `settings.tdl` names,
+/// scrollback to read in Normal mode; and over an agent `settings.darl` names,
 /// whichever screen. A program on the alternate screen (vim, `less`, fzf)
 /// has it direct, as does the shell mid a completion, which needs the real
 /// ESC byte to close it. A normal-first program's second Escape reaches it.
@@ -480,7 +480,7 @@ impl App {
 
     /// Global app shortcuts (settings, font size, tab/pane management,
     /// palette toggles): configurable via the `window` block in
-    /// keybindings.tdl, and checked here so they intercept even while the
+    /// keybindings.darl, and checked here so they intercept even while the
     /// palette would otherwise own the key. Window-layout chords
     /// (split/close/focus/scroll/zoom) are resolved later, once nothing else
     /// claims the key.
@@ -505,7 +505,7 @@ impl App {
         KeyRoute::Handled
     }
 
-    /// A `keybindings.tdl` line with a `when` condition that holds for the
+    /// A `keybindings.darl` line with a `when` condition that holds for the
     /// focused tab takes its key ahead of the tab's own keys: a window
     /// command anywhere, an editor's command in that editor alone.
     fn route_when_key(&mut self, press: &KeyPress) -> KeyRoute {
@@ -613,7 +613,7 @@ impl App {
 
     /// In Insert mode a bare Escape is normal-first or direct: at the shell's
     /// prompt, over a program printing on the main screen, and over an agent
-    /// `settings.tdl` names it switches to Normal mode first; a program on
+    /// `settings.darl` names it switches to Normal mode first; a program on
     /// the alternate screen (vim, fzf, less), or the shell mid a completion,
     /// gets it directly. In Normal mode, a bare Escape first goes to whatever Winter is holding
     /// open (a half-typed command, a search, a quick-select); only when there
@@ -1100,7 +1100,7 @@ mod tests {
 
     #[test]
     fn test_first_escape_goes_direct_to_a_program_that_is_no_agent() {
-        // `cat`, running full screen, is no agent `settings.tdl` names: its
+        // `cat`, running full screen, is no agent `settings.darl` names: its
         // Escape is direct, Winter staying in Insert.
         let (mut app, id) = app_pane_and_id();
         app.config.status_bar.enabled = false;

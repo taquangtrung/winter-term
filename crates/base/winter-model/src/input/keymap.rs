@@ -1,4 +1,4 @@
-//! Configurable bindings: the chord tables a `keybindings.tdl` builds, how
+//! Configurable bindings: the chord tables a `keybindings.darl` builds, how
 //! its blocks merge over the defaults, and what is wrong with them.
 
 use std::collections::{HashMap, HashSet};
@@ -42,7 +42,7 @@ pub struct Keymap {
     /// Window sequences, each naming a `WindowAction`, an index action, or a
     /// command-palette name, resolved the way a single chord's name is.
     pub(super) sequences: SequenceMap,
-    /// Each editor's own bindings, by the `keybindings.tdl` block naming them
+    /// Each editor's own bindings, by the `keybindings.darl` block naming them
     /// (`git`, `dir`, ...): commands the editor runs by name, looked up only
     /// while that editor has focus and ahead of the window's own sequences.
     pub(super) editor_sequences: HashMap<String, SequenceMap>,
@@ -62,16 +62,16 @@ pub enum SequenceStep {
     Editor(String),
 }
 /// The built-in default keybindings, embedded from the canonical file (also
-/// installed as a reference copy at `~/.config/winter-term/keybindings.tdl`).
+/// installed as a reference copy at `~/.config/winter-term/keybindings.darl`).
 /// [`Keymap::default`] parses this through the same pipeline used for
 /// the user's own config, so there is exactly one place defining what the
 /// defaults are.
-pub(super) const DEFAULT_KEYBINDINGS: &str = include_str!("../../builtin/keybindings.tdl");
-/// The `keybindings.tdl` block of window commands.
+pub(super) const DEFAULT_KEYBINDINGS: &str = include_str!("../../builtin/keybindings.darl");
+/// The `keybindings.darl` block of window commands.
 pub(super) const WINDOW_BLOCK: &str = "window";
-/// The `keybindings.tdl` block of line edits.
+/// The `keybindings.darl` block of line edits.
 pub(super) const EDITING_BLOCK: &str = "editing";
-/// The `keybindings.tdl` blocks that are not an editor's: every other block
+/// The `keybindings.darl` blocks that are not an editor's: every other block
 /// names one editor's own commands.
 const NON_EDITOR_BLOCKS: [&str; 5] = [EDITING_BLOCK, "insert", "normal", "visual", WINDOW_BLOCK];
 impl Keymap {
@@ -108,13 +108,13 @@ impl Keymap {
         Self::from_blocks(&blocks)
     }
 
-    /// Build a keymap from every block of a `keybindings.tdl` over the
+    /// Build a keymap from every block of a `keybindings.darl` over the
     /// defaults, trusting every command name.
     pub fn from_blocks(blocks: &Blocks) -> Self {
         Self::merge(blocks, None).0
     }
 
-    /// Build a keymap from every block of a `keybindings.tdl` over the
+    /// Build a keymap from every block of a `keybindings.darl` over the
     /// defaults, and say what in `blocks` could never run, one line each: a
     /// spec that is no chord, a command `catalog` does not know, a block no
     /// editor has, bindings that overlap, and an editor's chord a global chord
@@ -470,7 +470,7 @@ impl Default for Keymap {
         Self::from_config(None, None)
     }
 }
-/// A `keybindings.tdl` as parsed: its blocks, by name, of spec to command.
+/// A `keybindings.darl` as parsed: its blocks, by name, of spec to command.
 pub type Blocks = HashMap<String, HashMap<String, String>>;
 
 /// The commands that exist beyond the keymap's own, for telling a binding
@@ -653,7 +653,7 @@ fn in_spec_order(bindings: &HashMap<String, String>) -> Vec<(&String, &String)> 
     sorted
 }
 /// Parse [`DEFAULT_KEYBINDINGS`] into `window`/`editing` action maps, the
-/// same shape a user's `keybindings.tdl` parses into, as this platform binds.
+/// same shape a user's `keybindings.darl` parses into, as this platform binds.
 pub fn default_bindings_maps() -> HashMap<String, HashMap<String, String>> {
     default_bindings_for(std::env::consts::OS)
 }

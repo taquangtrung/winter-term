@@ -260,7 +260,7 @@ impl Default for Inbox {
 // ========================================================================
 
 impl App {
-    /// `Agent: New`: which agent to start, of those `settings.tdl` offers,
+    /// `Agent: New`: which agent to start, of those `settings.darl` offers,
     /// in the repository the focused tab is in.
     pub(in crate::window) fn open_agent_new(&mut self) {
         let mut listing = Listing::new(NEW_PICKER, NEW_TITLE).placeholder("Agent");
@@ -395,7 +395,7 @@ impl App {
             .map(|(tab, _)| *tab)
     }
 
-    /// The agent `settings.tdl` calls `name`.
+    /// The agent `settings.darl` calls `name`.
     fn agent_kind(&self, name: &str) -> Option<AgentKind> {
         self.config
             .agents
@@ -405,7 +405,7 @@ impl App {
             .cloned()
     }
 
-    /// Where `settings.tdl` places agents' worktrees.
+    /// Where `settings.darl` places agents' worktrees.
     fn worktrees_template(&self) -> String {
         self.config
             .agents
@@ -547,7 +547,7 @@ impl App {
         }
         let Some(kind) = self.agent_kind(&agent.kind) else {
             self.notify(WindowNotice::AgentFailed(format!(
-                "settings.tdl offers no agent called {}",
+                "settings.darl offers no agent called {}",
                 agent.kind
             )));
             return;
@@ -801,7 +801,7 @@ mod tests {
         dir
     }
 
-    /// Claude Code, as `settings.tdl` offers it.
+    /// Claude Code, as `settings.darl` offers it.
     pub(super) fn claude() -> AgentKind {
         AgentKind {
             command: "claude".to_string(),

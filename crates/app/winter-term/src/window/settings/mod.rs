@@ -327,7 +327,7 @@ impl App {
                 self.config.active_shell().unwrap_or_default().to_string(),
             )
             .in_section("Terminal")
-            .with_note("Shell for this OS. Saves to the per-OS key (shell-linux, shell-macos, shell-windows) in settings.tdl"),
+            .with_note("Shell for this OS. Saves to the per-OS key (shell-linux, shell-macos, shell-windows) in settings.darl"),
             SettingsField::number(
                 "scrollback_lines",
                 "Scrollback lines",
@@ -609,9 +609,9 @@ impl App {
         self.dirty = true;
     }
 
-    /// Write the live config to `settings.tdl`, saying why where it cannot.
+    /// Write the live config to `settings.darl`, saying why where it cannot.
     pub(in crate::window) fn save_settings(&mut self) {
-        // While settings.tdl does not parse, what is in force is not what
+        // While settings.darl does not parse, what is in force is not what
         // the file says, and saving would write that over the user's own
         // file: the change applies, the file is left for them to fix.
         if self.runtime.config_watch.settings_rejected {
@@ -662,7 +662,7 @@ impl App {
                 Err(_) => return false,
             },
             // Held to what the renderer can draw before it is saved: a zero
-            // or negative size written to settings.tdl would stop every launch.
+            // or negative size written to settings.darl would stop every launch.
             "font_size" => match value.parse::<f32>() {
                 Ok(size) => {
                     // A size chosen here is the setting, and ends any zoom.
@@ -766,7 +766,7 @@ impl App {
             "shell" => {
                 let trimmed = value.trim();
                 let val = (!trimmed.is_empty()).then(|| trimmed.to_string());
-                // Clear the generic `shell` so `to_tdl` doesn't emit both the
+                // Clear the generic `shell` so `to_darl` doesn't emit both the
                 // generic and the OS-specific key (which would be redundant).
                 self.config.shell = None;
                 #[cfg(target_os = "windows")]
@@ -1023,7 +1023,7 @@ fn look_field(key: &str, label: &str, look: MarkLook) -> SettingsField {
 }
 
 /// The theme dropdown choices for the settings page: the three built-ins, then
-/// each `themes/*.tdl` file by name. Mirrors the values [`ThemeSetting`](crate::config::ThemeSetting) accepts.
+/// each `themes/*.darl` file by name. Mirrors the values [`ThemeSetting`](crate::config::ThemeSetting) accepts.
 fn settings_theme_options() -> Vec<ChoiceOption> {
     let mut options = vec![
         ChoiceOption {

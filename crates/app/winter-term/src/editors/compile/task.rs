@@ -1,5 +1,5 @@
 //! What can be built, and how: the tasks a project names in
-//! `.winter/tasks.tdl`, the ones its files make obvious (a `Cargo.toml`
+//! `.winter/tasks.darl`, the ones its files make obvious (a `Cargo.toml`
 //! builds with cargo, a `Makefile` with make, a LaTeX document with
 //! latexmk), and the command last run there.
 //!
@@ -35,9 +35,9 @@ use winter_model::editor::BuildStart;
 // ========================================================================
 
 /// The project's own task list, under its root.
-pub const PROJECT_TASKS: &str = ".winter/tasks.tdl";
+pub const PROJECT_TASKS: &str = ".winter/tasks.darl";
 
-/// Where a project's task list was before Winter's files were Tydal,
+/// Where a project's task list was before Winter's files were Darl,
 /// converted to [`PROJECT_TASKS`] the first time the tasks are read.
 const OLD_PROJECT_TASKS: &str = ".winter/tasks.kdl";
 
@@ -242,7 +242,7 @@ pub fn tasks_for(root: &Path, file: Option<&Path>, latex: &str) -> (Vec<Task>, O
     (tasks, problem)
 }
 
-/// The tasks `root`'s `.winter/tasks.tdl` lists, none where it has no such
+/// The tasks `root`'s `.winter/tasks.darl` lists, none where it has no such
 /// file, and why not where the file cannot be read. A list still in the
 /// old `.winter/tasks.kdl` is converted first.
 pub fn project_tasks(root: &Path) -> Result<Vec<Task>, String> {

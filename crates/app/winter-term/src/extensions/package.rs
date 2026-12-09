@@ -1,4 +1,4 @@
-//! An extension's package: the `package.tdl` its component carries,
+//! An extension's package: the `package.darl` its component carries,
 //! embedded as it was built (see `winter_wasm::package_of`), saying what it
 //! is, what it asks to reach beyond its own directory, and what its
 //! commands are called.
@@ -24,7 +24,7 @@
 //! }
 //! ```
 //!
-//! A component built before packages were Tydal carries a `package.kdl`
+//! A component built before packages were Darl carries a `package.kdl`
 //! instead, which is converted as it is read.
 //!
 //! `folder` says the extension keeps the user's files in one folder the
@@ -48,7 +48,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::str::FromStr;
 
-use crate::config::convert::{Shape, kdl_to_tydal};
+use crate::config::convert::{Shape, kdl_to_darl};
 use crate::config::diagnostics::ConfigProblem;
 use crate::config::document;
 use crate::config::schema::present_list;
@@ -116,7 +116,7 @@ pub(crate) enum GrantKind {
     Write,
 }
 
-/// A `package.tdl`, as written.
+/// A `package.darl`, as written.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PackageFile {
@@ -183,11 +183,11 @@ impl Package {
         };
         let file = match document::read(text) {
             Ok(_) => read(text).map_err(said)?,
-            // One built before packages were Tydal carries KDL; what is
-            // wrong is said of the Tydal it should have been.
-            Err(problem) => kdl_to_tydal(text, Shape::Settings)
+            // One built before packages were Darl carries KDL; what is
+            // wrong is said of the Darl it should have been.
+            Err(problem) => kdl_to_darl(text, Shape::Settings)
                 .ok()
-                .and_then(|tydal| read(&tydal).ok())
+                .and_then(|darl| read(&darl).ok())
                 .ok_or_else(|| said(problem))?,
         };
         let package = file.package;
@@ -457,7 +457,7 @@ package {
             ("winter-simple-ext", "example"),
             ("winter-zai", "zai"),
         ] {
-            let text = std::fs::read_to_string(ext.join(dir).join("package.tdl")).expect("there");
+            let text = std::fs::read_to_string(ext.join(dir).join("package.darl")).expect("there");
             assert_eq!(Package::parse(&text).expect(dir).id, id);
         }
     }
@@ -529,7 +529,7 @@ package {
     }
 
     #[test]
-    fn test_a_package_built_before_packages_were_tydal_still_reads() {
+    fn test_a_package_built_before_packages_were_darl_still_reads() {
         let package = Package::parse(r#"package id="old" { permissions { read "~/Notes" } }"#)
             .expect("converted as it is read");
         assert_eq!(

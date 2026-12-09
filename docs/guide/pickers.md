@@ -23,7 +23,7 @@ The query is words separated by spaces, matched in any order: `pick rs` finds `s
 | `M-p` `M-n` | An earlier, a later query |
 | `Esc` or `C-g` | Close |
 
-`Picker: Resume Last Session` brings back the last picker with its query and selection. Picker keys can be rebound with `context: picker` in `keybindings.tdl`.
+`Picker: Resume Last Session` brings back the last picker with its query and selection. Picker keys can be rebound with `context: picker` in `keybindings.darl`.
 
 ## Finding things
 

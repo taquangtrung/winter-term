@@ -1,6 +1,6 @@
 # Extension API
 
-This document is the promise Winter makes to extension authors, and the rules a change to the extension API follows to keep it. It covers four things released together: the `winter-ext-api` crate (an extension's Rust API), the `winter-ext-guest` crate (what builds one as a WebAssembly component), the WIT package `winter:extension` in `crates/sdk/winter-ext-api/wit/winter.wit` (the contract a component is held to), and the `package.tdl` format. The crates are at 0.1.0, the WIT at `winter:extension@0.1.1` (its 0.1.1 additions, view headers, not yet released), and the package format at `api=1`.
+This document is the promise Winter makes to extension authors, and the rules a change to the extension API follows to keep it. It covers four things released together: the `winter-ext-api` crate (an extension's Rust API), the `winter-ext-guest` crate (what builds one as a WebAssembly component), the WIT package `winter:extension` in `crates/sdk/winter-ext-api/wit/winter.wit` (the contract a component is held to), and the `package.darl` format. The crates are at 0.1.0, the WIT at `winter:extension@0.1.1` (its 0.1.1 additions, view headers, not yet released), and the package format at `api=1`.
 
 Versions follow semver, which names a release line by its first number that is not 0: 0.1.x is one line, 0.2.x the next, and from 1.0, 1.x. Within a line the API only grows; a change that breaks starts the next line. [architecture.md](../internals/architecture.md#extensions) describes how extensions run.
 
@@ -8,7 +8,7 @@ Versions follow semver, which names a release line by its first number that is n
 
 - An extension built against any 0.1.x runs on every later 0.1.x Winter, unchanged. Compiled in, it builds against a later 0.1.x crate; as a component, the `.wasm` file built against 0.1.x loads as it is.
 - A component built against a later version, or another line, is refused as it loads, with a notice saying which version it was built for, never run to fail later.
-- A `package.tdl` written for a later format is refused by its `api` number, saying to update Winter.
+- A `package.darl` written for a later format is refused by its `api` number, saying to update Winter.
 
 Two things are outside the promise:
 
@@ -23,7 +23,7 @@ These hold for every extension, compiled in or a component:
 - **What it asks is done after.** What an extension asks of the `Host` is done once Winter's call into it returns. An answer comes back later as an event, under the tag the extension chose: `Event::Fetched` for `fetch`, `Event::Ran` for `run`, `ServerSaid::Answer` for `server_request`.
 - **A refusal is an answer.** A request the extension's grants do not allow comes back as `NotAllowed` (`FetchError`, `RunError`) where it has an answer, and as a notice to the user where it has none: a file it may not watch, a program it may not open a terminal on.
 - **Lazy.** Its timers ring, and its files are watched, only while one of its status bar segments or views is shown. Shown again, it hears `Event::Shown`, an overdue timer rings, and each watched file is heard of once.
-- **Ids.** An extension's id is lower case, with no spaces and no `.`. Everything it adds is filed under its namespace, which is its id unless its `package.tdl` names another with `namespace: "…"`: the command it names `greet` is `<namespace>.greet` to a key binding, to `Host::run_command`, and to its `package.tdl`, and its views, segments, completion back-ends, and inline sources are named the same way. A namespace is one word, with no `.`, and no two extensions share one: Winter refuses to install, or to load, an extension whose namespace another already has.
+- **Ids.** An extension's id is lower case, with no spaces and no `.`. Everything it adds is filed under its namespace, which is its id unless its `package.darl` names another with `namespace: "…"`: the command it names `greet` is `<namespace>.greet` to a key binding, to `Host::run_command`, and to its `package.darl`, and its views, segments, completion back-ends, and inline sources are named the same way. A namespace is one word, with no `.`, and no two extensions share one: Winter refuses to install, or to load, an extension whose namespace another already has.
 - **Views.** A view is drawn lines, or a page of HTML, and declares the keys it answers (`ViewKey`); it never sees a key itself. A component's view is a WIT resource, dropped as its tab closes.
 - **Headers.** A view may have a header (`View::header`), drawn across the top of its tab as every tab's is: its path at the left, a summary, and controls at the right. A header with a title (`ViewHeader::with_title`) is drawn big, the title in large type under the rest: for a view people read at a glance, whose title is what it shows (the month a calendar shows, the day an agenda lists). A tool worked in keeps the thin header. Each press runs one of the actions its kind declared, as a page's `data-action` does; a part of the path listing places asks which, from a list. Winter asks for it each time the view is drawn; a component says it from inside `render` or `page`, through the `set-view-header` host function (0.1.1), which `winter-ext-guest` calls for it.
 - **Values grow.** An enum marked `#[non_exhaustive]` (`Event`, `Icon`, `Tone`, `Severity`, `FetchError`, `RunError`, and the rest) may gain a case within a line: match it with a `_` arm.
@@ -57,7 +57,7 @@ An item to go is marked `@deprecated` in the WIT and `#[deprecated]` in Rust, an
 
 ## The package format
 
-A component carries its `package.tdl`, embedded by `winter_ext_guest::export!` as it is built:
+A component carries its `package.darl`, embedded by `winter_ext_guest::export!` as it is built:
 
 ```text
 package {

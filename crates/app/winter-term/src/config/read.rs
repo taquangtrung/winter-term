@@ -1,4 +1,4 @@
-//! Reading `settings.tdl` and `keybindings.tdl` into a [`Config`], and what to
+//! Reading `settings.darl` and `keybindings.darl` into a [`Config`], and what to
 //! say about the names in them that are none Winter knows.
 
 use std::collections::HashSet;
@@ -31,16 +31,16 @@ use super::{
 // ========================================================================
 
 /// The file a user's settings are in, in the config folder.
-pub(crate) const SETTINGS_FILE: &str = "settings.tdl";
+pub(crate) const SETTINGS_FILE: &str = "settings.darl";
 
 /// The files a user's settings and keybindings were in before Winter's were
-/// Tydal, converted to [`SETTINGS_FILE`] and [`KEYBINDINGS_FILE`] once.
-const OLD_SETTINGS_FILE: &str = "settings.file";
-const OLD_KEYBINDINGS_FILE: &str = "keybindings.file";
+/// Darl, converted to [`SETTINGS_FILE`] and [`KEYBINDINGS_FILE`] once.
+const OLD_SETTINGS_FILE: &str = "settings.kdl";
+const OLD_KEYBINDINGS_FILE: &str = "keybindings.kdl";
 
 /// Winter's own settings: the defaults, which every settings file is read
 /// over. Also installed as the reference users copy from.
-const BUILTIN_SETTINGS: &str = include_str!("../../builtin/settings.tdl");
+const BUILTIN_SETTINGS: &str = include_str!("../../builtin/settings.darl");
 
 /// The least background opacity a setting can ask for: below it the window
 /// would be all but invisible.
@@ -84,8 +84,8 @@ impl Config {
     /// Load configuration from `~/.config/winter-term/`, also returning a
     /// one-line summary when a config file was rejected.
     ///
-    /// Settings come from `settings.tdl` and keybindings from
-    /// `keybindings.tdl`; with neither, defaults.
+    /// Settings come from `settings.darl` and keybindings from
+    /// `keybindings.darl`; with neither, defaults.
     ///
     /// The diagnostic is returned rather than only logged because the GUI is
     /// usually launched from a desktop menu with no terminal attached, so a
@@ -120,7 +120,7 @@ impl Config {
         (config, error)
     }
 
-    /// Parse settings (`settings.tdl`) and keybindings (`keybindings.tdl`) from separate
+    /// Parse settings (`settings.darl`) and keybindings (`keybindings.darl`) from separate
     /// sources.
     pub fn parse_with_keys(settings: &str, keys: &str) -> Self {
         Self::parse_with_keys_checked(settings, keys).0
@@ -138,12 +138,12 @@ impl Config {
                 let (when, problems) = parse_when_keys(keys);
                 config.keybindings_when = when;
                 config.keybindings_warning = problems.first().map(|first| match problems.len() {
-                    1 => format!("keybindings.tdl: {first}"),
-                    n => format!("keybindings.tdl: {first} (and {} more)", n - 1),
+                    1 => format!("keybindings.darl: {first}"),
+                    n => format!("keybindings.darl: {first} (and {} more)", n - 1),
                 });
             }
             Err(problem) => {
-                config.keybindings_error = Some(format!("keybindings.tdl ignored: {problem}"));
+                config.keybindings_error = Some(format!("keybindings.darl ignored: {problem}"));
             }
         }
         (config, error)
@@ -171,11 +171,11 @@ impl Config {
             Ok(read) => read,
             Err(problem) => {
                 eprintln!(
-                    "winter: ignoring settings.tdl; using built-in defaults until fixed:\n  line {}: {}",
+                    "winter: ignoring settings.darl; using built-in defaults until fixed:\n  line {}: {}",
                     problem.line, problem.message
                 );
                 let summary = format!(
-                    "settings.tdl ignored; line {}: {}",
+                    "settings.darl ignored; line {}: {}",
                     problem.line, problem.message
                 );
                 return (Self::default(), Some(summary));
@@ -215,7 +215,7 @@ impl Config {
 // Functions
 // ========================================================================
 
-/// The settings `builtin/settings.tdl` gives: every other settings file's
+/// The settings `builtin/settings.darl` gives: every other settings file's
 /// base, and what [`Config::default`] is.
 pub(super) fn builtin_settings() -> Config {
     BUILTIN.clone()
@@ -524,7 +524,7 @@ pub(super) fn unknown_syntax_warning(names: &[String]) -> Option<String> {
         n => format!(" and {} more", n - 1),
     };
     Some(format!(
-        "settings.tdl: no syntax scope named {first}{more}; \
+        "settings.darl: no syntax scope named {first}{more}; \
          Text Editor: Show Scopes at Cursor names them"
     ))
 }
@@ -535,8 +535,8 @@ pub(super) fn unknown_syntax_warning(names: &[String]) -> Option<String> {
 /// and how many more.
 fn server_slip_warning(slips: &[String]) -> Option<String> {
     slips.first().map(|first| match slips.len() {
-        1 => format!("settings.tdl: {first}"),
-        n => format!("settings.tdl: {first} (and {} more)", n - 1),
+        1 => format!("settings.darl: {first}"),
+        n => format!("settings.darl: {first} (and {} more)", n - 1),
     })
 }
 
@@ -549,7 +549,7 @@ pub(super) fn unknown_backend_warning(completion: &CompletionConfig) -> Option<S
             .map(|name| (language, name))
     })?;
     Some(format!(
-        "settings.tdl: completion back-end {name} (for {language}) is none of {}",
+        "settings.darl: completion back-end {name} (for {language}) is none of {}",
         known.join(", ")
     ))
 }
@@ -611,7 +611,7 @@ fn unknown_extension_warning(switches: &[(String, bool)]) -> Option<String> {
         .iter()
         .find(|(id, _)| !crate::extensions::is_found(id))?;
     Some(format!(
-        "settings.tdl: extensions: no extension named {unknown}"
+        "settings.darl: extensions: no extension named {unknown}"
     ))
 }
 
@@ -624,7 +624,7 @@ pub(super) fn unknown_segment_warning(names: &[String]) -> Option<String> {
         .map(StatusSegmentKind::name)
         .collect();
     Some(format!(
-        "settings.tdl: no status-bar segment named {first}; the segments are {}",
+        "settings.darl: no status-bar segment named {first}; the segments are {}",
         known.join(", ")
     ))
 }

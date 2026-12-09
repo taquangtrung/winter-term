@@ -1,10 +1,10 @@
-//! Reading the Tydal files Winter keeps its settings in: the text parsed
+//! Reading the Darl files Winter keeps its settings in: the text parsed
 //! into a value tree, a part of it read into a struct, and what went wrong
 //! said with the line it went wrong on.
 
 use serde::Deserialize;
-use tydal_core::syntax::{SyntaxError, parse};
-use tydal_core::value::{Format, Member, Object, Source, SourceMap, Value, ValueKind};
+use darl_core::syntax::{SyntaxError, parse};
+use darl_core::value::{Format, Member, Object, Source, SourceMap, Value, ValueKind};
 
 use super::diagnostics::{ConfigProblem, line_number};
 
@@ -12,10 +12,10 @@ use super::diagnostics::{ConfigProblem, line_number};
 // Functions
 // ========================================================================
 
-/// `text` parsed as a Tydal document; an empty file is an empty object.
+/// `text` parsed as a Darl document; an empty file is an empty object.
 pub(crate) fn read(text: &str) -> Result<Value, ConfigProblem> {
     let mut sources = SourceMap::new();
-    let id = sources.add(Source::new("settings", Format::Tydal, text));
+    let id = sources.add(Source::new("settings", Format::Darl, text));
     parse(id, text)
         .map(|document| document.into_value())
         .map_err(|error| syntax_problem(&error, text))
@@ -26,7 +26,7 @@ pub(crate) fn deserialize<'de, T: Deserialize<'de>>(
     value: &'de Value,
     text: &str,
 ) -> Result<T, ConfigProblem> {
-    tydal_serde::from_value(value).map_err(|error| ConfigProblem {
+    darl_serde::from_value(value).map_err(|error| ConfigProblem {
         line: error
             .provenance()
             .map_or(1, |provenance| line_number(text, provenance.span.start)),

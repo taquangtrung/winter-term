@@ -71,7 +71,7 @@ pub use view::{OwnView, PageView, ViewSlot};
 // Data Structures
 // ========================================================================
 
-/// A command an editor runs by name, which its block in `keybindings.tdl` can
+/// A command an editor runs by name, which its block in `keybindings.darl` can
 /// bind to a chord or a sequence.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EditorCommand {
@@ -316,7 +316,7 @@ pub enum EditorRequest {
         /// The block it is bound in: `window` for the window's own commands,
         /// an editor's block for that editor's.
         block: String,
-        /// The chords, each one or more keys as `keybindings.tdl` spells them.
+        /// The chords, each one or more keys as `keybindings.darl` spells them.
         chords: Vec<String>,
         /// The command's name.
         command: String,
@@ -326,7 +326,7 @@ pub enum EditorRequest {
         platform: Option<String>,
     },
     /// Stop the window's workspace setting `key`, so the user's value in
-    /// `settings.tdl` is in force again.
+    /// `settings.darl` is in force again.
     ResetSetting(String),
     /// Put a setting in force at once, and keep it where its scope says.
     Setting(SettingEdit),
@@ -337,9 +337,9 @@ pub enum EditorRequest {
 pub struct SettingEdit {
     /// The setting's key, as the page names its row.
     pub key: String,
-    /// Where it is kept: `settings.tdl`, or the window's workspace.
+    /// Where it is kept: `settings.darl`, or the window's workspace.
     pub scope: crate::settings_page::Scope,
-    /// Its new value, as `settings.tdl` writes it.
+    /// Its new value, as `settings.darl` writes it.
     pub value: String,
 }
 
@@ -518,7 +518,7 @@ pub trait Page: AsAny {
     /// Offer a key to the editor.
     fn on_key(&mut self, key: &Key) -> EditorOutcome;
 
-    /// Run one of the editor's own commands by the name its `keybindings.tdl`
+    /// Run one of the editor's own commands by the name its `keybindings.darl`
     /// block binds it under, or `None` for a name it does not know.
     fn run_command(&mut self, _name: &str) -> Option<EditorOutcome> {
         None
@@ -1008,7 +1008,7 @@ pub trait Page: AsAny {
         None
     }
 
-    /// Fills in what `keybindings.tdl`'s `when` conditions read of the tab
+    /// Fills in what `keybindings.darl`'s `when` conditions read of the tab
     /// beyond its focus and mode, which the host sets: the file's language,
     /// whether a language server serves it, whether anything is selected,
     /// and whether the completion menu is open. Nothing, by default.

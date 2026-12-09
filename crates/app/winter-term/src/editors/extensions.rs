@@ -8,7 +8,7 @@
 //! `d`, or `D`) does there, and a double click does what `RET` does.
 //!
 //! Misty draws the page as a view ([`PageView`]); its keys are Winter's, in
-//! the `extensions` block of `keybindings.tdl`, moving the page's own
+//! the `extensions` block of `keybindings.darl`, moving the page's own
 //! cursor, which the view marks and keeps in sight.
 //!
 //! The page acts on Winter's own state, through `extensions::manage`, as the
@@ -55,7 +55,7 @@ const NOTHING_INSTALLED: &str = "No extension is installed as a file";
 /// itself, by whether it is enabled.
 const BUILT_IN_SECTION: &str = "Built in";
 const BUILT_IN_ENABLED: &str = "Ships with Winter";
-const BUILT_IN_DISABLED: &str = "Ships with Winter; disabled in settings.tdl";
+const BUILT_IN_DISABLED: &str = "Ships with Winter; disabled in settings.darl";
 
 /// What each extension's first row says of it, by its standing.
 const STANDING_APPROVED: &str = "Approved";
@@ -132,7 +132,7 @@ const KEYS: KeyTable<Act> = KeyTable {
     title: "Extensions",
 };
 
-/// The page's key tables, for the Keys page and `keybindings.tdl`.
+/// The page's key tables, for the Keys page and `keybindings.darl`.
 pub(crate) const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
 
 // ========================================================================
@@ -678,7 +678,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).expect("scratch");
         let places = Places {
-            approvals: root.join("approvals.tdl"),
+            approvals: root.join("approvals.darl"),
             extensions: root.join("extensions"),
         };
         let file = root.join("notes.wasm");
@@ -829,7 +829,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).expect("scratch");
         let places = Places {
-            approvals: root.join("approvals.tdl"),
+            approvals: root.join("approvals.darl"),
             extensions: root.join("extensions"),
         };
         let mut page = ExtensionsPage::new(places);

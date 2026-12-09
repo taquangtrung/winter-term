@@ -30,8 +30,8 @@ image = { workspace = true, features = ["bmp", "gif", "ico", "jpeg", "png", "web
 # and turned into Markdown, with nothing ever run.
 htmd = "0.5"
 kdl.workspace = true
-tydal-core.workspace = true
-tydal-serde.workspace = true
+darl-core.workspace = true
+darl-serde.workspace = true
 miette = "7"
 notify = "8"
 # The Markdown preview, read with the parser the renderer already carries
@@ -143,8 +143,8 @@ assets = [
     ["../../../packaging/linux/winter-terminal.desktop", "usr/share/applications/winter-terminal.desktop", "644"],
     ["assets/icons/winter-terminal.png", "usr/share/pixmaps/winter-terminal.png", "644"],
     ["assets/icons/winter-terminal-64.png", "usr/share/icons/hicolor/64x64/apps/winter-terminal.png", "644"],
-    ["builtin/settings.tdl", "usr/share/doc/winter-term/examples/settings.tdl", "644"],
-    ["../../base/winter-model/builtin/keybindings.tdl", "usr/share/doc/winter-term/examples/keybindings.tdl", "644"],
+    ["builtin/settings.darl", "usr/share/doc/winter-term/examples/settings.darl", "644"],
+    ["../../base/winter-model/builtin/keybindings.darl", "usr/share/doc/winter-term/examples/keybindings.darl", "644"],
     ["../../../clients/shell-integration/winter.bash", "usr/share/winter-term/shell-integration/winter.bash", "644"],
     ["../../../clients/shell-integration/winter.zsh", "usr/share/winter-term/shell-integration/winter.zsh", "644"],
     ["../../../clients/shell-integration/winter.fish", "usr/share/winter-term/shell-integration/winter.fish", "644"],

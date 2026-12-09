@@ -6,7 +6,7 @@
 //! The page has Winter's explicit modes. In Normal mode `j` and `k` move
 //! between the controls, `h` and `l` change the one focused, `/` finds a
 //! setting by typing into the filter, `[` and `]` choose where edits go in
-//! a window with a workspace (`settings.tdl` or the workspace), and `i` or
+//! a window with a workspace (`settings.darl` or the workspace), and `i` or
 //! `RET` enter Insert mode, where every key goes to the focused control
 //! (typing into a text row) until `Esc`. `Down` and `Up` move as `j` and
 //! `k` do in Normal mode, and reach the control in Insert; `TAB`, `SPC`,
@@ -140,7 +140,7 @@ const INSERT_KEYS: KeyTable<Act> = KeyTable {
     title: "Settings: Insert",
 };
 
-/// The page's key tables, for the Keys page and `keybindings.tdl`.
+/// The page's key tables, for the Keys page and `keybindings.darl`.
 pub(crate) const KEY_TABLES: &[&dyn Listed] = &[&KEYS, &INSERT_KEYS];
 
 // ========================================================================
@@ -476,7 +476,7 @@ impl SettingsState {
         }
     }
 
-    /// `value`, of the row `key`, as `settings.tdl` writes it, read into a
+    /// `value`, of the row `key`, as `settings.darl` writes it, read into a
     /// copy of Winter's row.
     fn written(&self, key: &str, value: &SettingValue) -> Option<String> {
         let mut field = self

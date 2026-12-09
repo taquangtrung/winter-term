@@ -36,7 +36,7 @@ Out of scope:
 
 - The protocol, core, render, spell, and client crates set `#![forbid(unsafe_code)]`; the app crate denies it and allows it only around a few system calls, each with a `SAFETY` comment.
 - Rich blocks are drawn natively, with no web engine: an image is decoded, an SVG and a chart drawn, and HTML turned into text with its scripts dropped, so nothing arriving from a PTY is ever run, and drawing a block never makes a network request. The Markdown preview editor lays pages out with Blitz, with no scripting, and reads only small regular files a page links to, never the network.
-- A project's `.winter/tasks.tdl` runs commands on save only once the user has trusted that file, and again after it changes.
+- A project's `.winter/tasks.darl` runs commands on save only once the user has trusted that file, and again after it changes.
 - PDFs are read by a renderer written in Rust (`hayro`), which forbids `unsafe` code.
 - OSC 52 clipboard reads are opt-in (the top-level `clipboard-read` setting), because the query is silent on the querying side.
 - Every unbounded accumulator has an explicit cap: retained block output, a command's text, the block count, live-block patch size, OSC strings, scrollback rows, the mux client outbox, and the APC payload buffer. See the resource budgets in [`docs/internals/architecture.md`](docs/internals/architecture.md).

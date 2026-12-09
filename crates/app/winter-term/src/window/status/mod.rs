@@ -2,7 +2,7 @@
 //! on its left, then the segments `status-bar { segments ... }` names on its
 //! right, each from its own source.
 //!
-//! A new segment is a [`StatusSegmentKind`] with its `settings.tdl` name, and
+//! A new segment is a [`StatusSegmentKind`] with its `settings.darl` name, and
 //! an arm in [`segments_of`] saying where its text comes from. An
 //! extension's segments show what the extension last set them to.
 
@@ -122,7 +122,7 @@ struct SegmentSources<'a> {
 /// how many stand each way, and the same by kind.
 #[derive(Debug, Default, Eq, PartialEq)]
 pub(in crate::window) struct AgentSummary {
-    /// The counts by the kind `settings.tdl` names.
+    /// The counts by the kind `settings.darl` names.
     by_kind: BTreeMap<String, Counts>,
     /// The counts across every kind.
     total: Counts,

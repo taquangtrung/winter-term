@@ -49,7 +49,7 @@ pub enum WordList {
     Project(PathBuf),
     /// Until Winter quits, kept nowhere.
     Session,
-    /// Everywhere, kept in the user's list beside `settings.tdl`.
+    /// Everywhere, kept in the user's list beside `settings.darl`.
     User,
 }
 
@@ -131,7 +131,7 @@ fn with_project_words<T>(root: &Path, f: impl FnOnce(&mut HashSet<String>) -> T)
     f(words)
 }
 
-/// The user's word list, beside `settings.tdl`.
+/// The user's word list, beside `settings.darl`.
 fn words_path() -> PathBuf {
     WORDS_FILE
         .iter()

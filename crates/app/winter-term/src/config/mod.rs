@@ -1,16 +1,16 @@
 //! The settings files: theme, fonts, keybindings, and appearance, written
-//! in Tydal.
+//! in Darl.
 //!
 //! Configuration lives in `~/.config/winter-term/` (or `$XDG_CONFIG_HOME/winter-term`;
 //! `%APPDATA%\winter-term` on Windows) split across two files:
-//! - `settings.tdl`: appearance and behavior (theme, fonts, colors, menu style,
+//! - `settings.darl`: appearance and behavior (theme, fonts, colors, menu style,
 //!   status bar).
-//! - `keybindings.tdl`: keybindings, one `bindings` list of records.
+//! - `keybindings.darl`: keybindings, one `bindings` list of records.
 //!
 //! A `settings.kdl` or `keybindings.kdl` an older Winter wrote is converted
 //! once (see `convert`), its comments kept.
 //!
-//! User themes live in `themes/<name>.tdl`; set `theme: "<name>"` to select
+//! User themes live in `themes/<name>.darl`; set `theme: "<name>"` to select
 //! one (the reserved words `dark`/`light`/`auto` stay built-in). A theme
 //! file is an optional `base: dark` or `base: light` plus a `colors` block
 //! layered over it:
@@ -22,7 +22,7 @@
 //! }
 //! ```
 //!
-//! `settings.tdl`:
+//! `settings.darl`:
 //! ```text
 //! theme: "auto"
 //! font: "FiraCode Nerd Font"
@@ -43,7 +43,7 @@
 //! }
 //! ```
 //!
-//! `keybindings.tdl` (Vim's Normal, Insert, and Visual mode motions are
+//! `keybindings.darl` (Vim's Normal, Insert, and Visual mode motions are
 //! built in and not configurable):
 //! ```text
 //! bindings: [
@@ -109,7 +109,7 @@ use winter_text::settings::EditorSettings;
 pub(crate) const COMPLETION_BACKENDS: &[&str] =
     &["latex", "lsp", "markdown", "paths", "snippets", "words"];
 
-/// The folder beside `settings.tdl` the user's snippets are kept in, a
+/// The folder beside `settings.darl` the user's snippets are kept in, a
 /// folder a language.
 const SNIPPETS_DIR: &str = "snippets";
 
@@ -179,7 +179,7 @@ impl StatusSegmentKind {
         Self::ALL.into_iter().chain(extensions).collect()
     }
 
-    /// The segment `settings.tdl` calls `name`, if it is one.
+    /// The segment `settings.darl` calls `name`, if it is one.
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "tool" => Some(Self::Editor),
@@ -188,7 +188,7 @@ impl StatusSegmentKind {
         }
     }
 
-    /// What `settings.tdl` calls the segment.
+    /// What `settings.darl` calls the segment.
     pub fn name(self) -> &'static str {
         match self {
             Self::Editor => "tool",
@@ -239,7 +239,7 @@ pub enum TerminalHeader {
 }
 
 impl TerminalHeader {
-    /// The choice `settings.tdl` names, or `None` for a word it does not
+    /// The choice `settings.darl` names, or `None` for a word it does not
     /// know.
     pub fn from_value(value: &str) -> Option<Self> {
         match value {
@@ -251,7 +251,7 @@ impl TerminalHeader {
         }
     }
 
-    /// The word `settings.tdl` names this choice by.
+    /// The word `settings.darl` names this choice by.
     pub fn as_value(self) -> &'static str {
         match self {
             Self::AgentsOnly => "agents-only",
@@ -275,7 +275,7 @@ pub enum Placement {
 }
 
 impl Placement {
-    /// The placement `settings.tdl` names, or `None` for a word it does not
+    /// The placement `settings.darl` names, or `None` for a word it does not
     /// know.
     pub fn from_value(value: &str) -> Option<Self> {
         match value {
@@ -285,7 +285,7 @@ impl Placement {
         }
     }
 
-    /// The word `settings.tdl` names this placement by.
+    /// The word `settings.darl` names this placement by.
     pub fn as_value(self) -> &'static str {
         match self {
             Self::Here => "here",
@@ -330,26 +330,26 @@ impl Default for CompileConfig {
 }
 
 /// Which language servers start without being asked, and the servers
-/// Winter knows, with what `settings.tdl` says of them.
+/// Winter knows, with what `settings.darl` says of them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LspConfig {
     /// The languages whose server starts as soon as a file of theirs is
     /// open; none by default, so a server runs only when asked for.
     pub auto_start: Vec<String>,
-    /// Every server, those `settings.tdl` names first, each with what it
+    /// Every server, those `settings.darl` names first, each with what it
     /// says of it taken over the built-in one: a language's first
     /// installed is the one started.
     pub servers: Vec<Server>,
-    /// The `server` entries `settings.tdl` gives, as written: what saving
+    /// The `server` entries `settings.darl` gives, as written: what saving
     /// writes back, so the built-in servers are never copied into it.
     pub written: Vec<ServerSetting>,
 }
 
 /// The agents `Agent: New` offers, and where their worktrees go, with
-/// what `settings.tdl`'s `agents` block says of them.
+/// what `settings.darl`'s `agents` block says of them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AgentsConfig {
-    /// Every agent, those `settings.tdl` names first, each with what it
+    /// Every agent, those `settings.darl` names first, each with what it
     /// says of it taken over the built-in one.
     pub agents: Vec<AgentKind>,
     /// Whether quitting the window ends the agents running in its tabs,
@@ -358,7 +358,7 @@ pub struct AgentsConfig {
     /// Where an agent's worktree goes, relative to the repository, `{repo}`
     /// its folder's name; the built-in place where unset.
     pub worktrees: Option<String>,
-    /// The `agent` entries `settings.tdl` gives, as written: what saving
+    /// The `agent` entries `settings.darl` gives, as written: what saving
     /// writes back, so the built-in agents are never copied into it.
     pub written: Vec<AgentSetting>,
 }
@@ -374,7 +374,7 @@ pub struct AgentKind {
     pub resume: Option<String>,
 }
 
-/// An `agent` entry of `settings.tdl`: an agent by its name, and what it
+/// An `agent` entry of `settings.darl`: an agent by its name, and what it
 /// changes of the built-in one by that name, or the whole of a new one.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AgentSetting {
@@ -386,7 +386,7 @@ pub struct AgentSetting {
     pub resume: Option<String>,
 }
 
-/// A `server` entry of `settings.tdl`: a server by its name, and what it
+/// A `server` entry of `settings.darl`: a server by its name, and what it
 /// changes of the built-in one by that name, or the whole of a new one.
 /// Named alone, it puts the server before the others of its languages.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -422,7 +422,7 @@ pub struct Config {
     pub cursor: CursorConfig,
     /// Dim inactive panes by blending their colors toward the background. Default: `false`.
     pub dim_inactive: bool,
-    /// The extensions `settings.tdl` enables or disables, by id, in its
+    /// The extensions `settings.darl` enables or disables, by id, in its
     /// order: one disabled is left out from the next start or reload on, and
     /// one not named is enabled. Default: none named.
     pub extensions: Vec<(String, bool)>,
@@ -478,17 +478,17 @@ pub struct Config {
     pub keybindings: HashMap<String, HashMap<String, String>>,
     /// The user's keybindings that apply only in a context (a `when` line).
     pub keybindings_when: Vec<winter_model::input::WhenBinding>,
-    /// What to say of the `when` lines of `keybindings.tdl` that could not be
+    /// What to say of the `when` lines of `keybindings.darl` that could not be
     /// read, which are left out while the rest applies.
     pub keybindings_warning: Option<String>,
-    /// Why `keybindings.tdl` was ignored, when it did not parse, with the
-    /// line of its first problem. Kept apart from a rejected settings.tdl: the
+    /// Why `keybindings.darl` was ignored, when it did not parse, with the
+    /// line of its first problem. Kept apart from a rejected settings.darl: the
     /// settings themselves still apply. While it is set, [`Self::keybindings`]
-    /// holds only what `settings.tdl` binds, not the file's bindings, so a
+    /// holds only what `settings.darl` binds, not the file's bindings, so a
     /// reload should keep the keymap already in force rather than rebuild it
     /// from these.
     pub keybindings_error: Option<String>,
-    /// Something in `settings.tdl` read but not understood (an unknown
+    /// Something in `settings.darl` read but not understood (an unknown
     /// status-bar segment, a misspelled back-end): reported, while the rest
     /// of the file applies. Kept apart from a file that does not parse, which
     /// is refused whole.
@@ -518,7 +518,7 @@ pub struct Config {
     pub agents: AgentsConfig,
     /// The language servers.
     pub lsp: LspConfig,
-    /// What `settings.tdl` sets of the extensions' settings, each in a block
+    /// What `settings.darl` sets of the extensions' settings, each in a block
     /// named for its extension.
     pub(crate) extension_settings: ExtensionSettings,
     /// Window opacity, from 0.0 (transparent) to 1.0 (opaque).
@@ -741,7 +741,7 @@ pub(crate) fn scrollbar_value(show: misty::ScrollbarShow) -> &'static str {
 }
 
 /// The selected theme: a built-in preset, the system-following `Auto`, or a
-/// user theme file `themes/<name>.tdl` referenced by name.
+/// user theme file `themes/<name>.darl` referenced by name.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum ThemeSetting {
     /// Follow the system light or dark preference.
@@ -783,7 +783,7 @@ impl ThemeSetting {
 // ========================================================================
 
 impl Config {
-    /// The extensions `settings.tdl` disables, by id.
+    /// The extensions `settings.darl` disables, by id.
     pub fn disabled_extensions(&self) -> Vec<String> {
         self.extensions
             .iter()
@@ -856,7 +856,7 @@ impl PromptEditBindings {
         }
     }
 
-    /// The canonical spelling written back by [`Config::to_tdl`].
+    /// The canonical spelling written back by [`Config::to_darl`].
     fn as_value(self) -> &'static str {
         match self {
             PromptEditBindings::Emacs => "emacs",
@@ -866,7 +866,7 @@ impl PromptEditBindings {
 }
 
 impl Default for Config {
-    /// The settings `builtin/settings.tdl` gives.
+    /// The settings `builtin/settings.darl` gives.
     fn default() -> Self {
         builtin_settings()
     }

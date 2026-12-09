@@ -1,4 +1,4 @@
-//! The `server` entries of `settings.tdl`'s `lsp` block, one block each
+//! The `server` entries of `settings.darl`'s `lsp` block, one block each
 //! (`server.pyright { command: [...] }`): read entry by entry, so one that
 //! cannot be read is left out and said of rather than refusing the file;
 //! merged over the built-in servers by name, those named first; and
@@ -7,12 +7,12 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
-use tydal_core::value::Value;
+use darl_core::value::Value;
 use winter_lsp::servers::Server;
 
 use super::document::{deserialize, member, members};
 use super::read::builtin_settings;
-use super::schema::{tdl_bool, tdl_key, tdl_string};
+use super::schema::{darl_bool, darl_key, darl_string};
 use super::{LspConfig, ServerSetting};
 
 // ========================================================================
@@ -244,7 +244,7 @@ pub(super) fn write_servers(written: &[ServerSetting]) -> String {
     for setting in written {
         let mut fields = String::new();
         let mut field = |name: &str, values: &[String]| {
-            let values: Vec<String> = values.iter().map(|value| tdl_string(value)).collect();
+            let values: Vec<String> = values.iter().map(|value| darl_string(value)).collect();
             fields.push_str(&format!("    {name}: [{}]\n", values.join(", ")));
         };
         if let Some(command) = &setting.command {
@@ -262,15 +262,15 @@ pub(super) fn write_servers(written: &[ServerSetting]) -> String {
         if let Some(install) = &setting.install {
             fields.push_str("    install: [\n");
             for command in install {
-                let words: Vec<String> = command.iter().map(|word| tdl_string(word)).collect();
+                let words: Vec<String> = command.iter().map(|word| darl_string(word)).collect();
                 fields.push_str(&format!("      [{}]\n", words.join(", ")));
             }
             fields.push_str("    ]\n");
         }
         if let Some(outermost) = setting.outermost {
-            fields.push_str(&format!("    outermost: {}\n", tdl_bool(outermost)));
+            fields.push_str(&format!("    outermost: {}\n", darl_bool(outermost)));
         }
-        let name = tdl_key(&setting.name);
+        let name = darl_key(&setting.name);
         match fields.is_empty() {
             true => out.push_str(&format!("  {SERVER_NODE}.{name} {{}}\n")),
             false => out.push_str(&format!("  {SERVER_NODE}.{name} {{\n{fields}  }}\n")),

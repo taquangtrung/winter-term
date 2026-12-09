@@ -1,5 +1,5 @@
 //! Winter's colors: the [`Theme`] every part of the window draws in, the
-//! Tydal theme files it is read from (with the built-in dark and light
+//! Darl theme files it is read from (with the built-in dark and light
 //! themes), and the TextMate syntax scopes a theme colors.
 
 #![forbid(unsafe_code)]
@@ -12,8 +12,8 @@ mod theme_file;
 pub use syntax::{SCOPE_COUNT, SCOPE_RULES, ScopeRule, SyntaxColors};
 pub use theme::{GitColors, PAGE_DETAIL_MIX, PAGE_DIM_MIX, Rgb, Theme};
 pub use theme_file::{
-    ColorOverrides, FileColors, SCALAR_COLORS, ScalarColor, parse_theme_file, tdl_key, tdl_string,
-    theme_tdl,
+    ColorOverrides, FileColors, SCALAR_COLORS, ScalarColor, parse_theme_file, darl_key, darl_string,
+    theme_darl,
 };
 
 /// How far non-focused pane colors are lerped toward the background (0 = full,

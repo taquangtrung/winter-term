@@ -1,5 +1,5 @@
 //! The `snippets` back-end: the user's snippets for a language, one file a
-//! snippet in `snippets/<language>/` beside `settings.tdl`, offered by the
+//! snippet in `snippets/<language>/` beside `settings.darl`, offered by the
 //! file's name and typed as its text, with places to fill in (`${1:name}`).
 //! The folder is read when first asked, and again once it or a file in it
 //! changed.

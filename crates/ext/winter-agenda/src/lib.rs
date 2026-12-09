@@ -10,7 +10,7 @@
 //!
 //! Both are kept in one folder the user chooses, which Winter asks for the
 //! first time Agenda is used and keeps as the `folder` setting of the
-//! `agenda` block of `settings.tdl`: the events in its `Calendar` folder,
+//! `agenda` block of `settings.darl`: the events in its `Calendar` folder,
 //! the tasks in its `GTD` folder.
 
 pub mod calendar;
@@ -376,13 +376,13 @@ mod tests {
     #[test]
     fn test_every_command_is_titled_under_the_extension_s_name() {
         let registry = Registry::activate_all([&Agenda as &dyn Extension]);
-        let package = include_str!("../package.tdl");
+        let package = include_str!("../package.darl");
         for command in registry.commands() {
             assert!(command.title.starts_with("Agenda: "), "{}", command.id);
             let listed = format!("\"{}\": {{ title: \"{}\" }}", command.id, command.title);
             assert!(
                 package.contains(&listed),
-                "package.tdl lists {}",
+                "package.darl lists {}",
                 command.id
             );
         }

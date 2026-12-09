@@ -1,4 +1,4 @@
-//! Bindings that apply only in a context: a `keybindings.tdl` line with a
+//! Bindings that apply only in a context: a `keybindings.darl` line with a
 //! `when` condition (`lsp_rename "F2" in="editor" when="lsp && normal"`),
 //! looked up ahead of every other binding, an editor's own keys included.
 //! Where several hold for a key, the most specific wins: the one with the
@@ -245,7 +245,7 @@ pub fn when_bindings(
     (bindings, problems)
 }
 
-/// The bindings with a condition the built-in `keybindings.tdl` gives on
+/// The bindings with a condition the built-in `keybindings.darl` gives on
 /// this platform.
 pub fn default_when_bindings() -> Vec<WhenBinding> {
     let records = read_records(DEFAULT_KEYBINDINGS).expect("the built-in keybindings read");

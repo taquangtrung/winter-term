@@ -114,11 +114,11 @@ pub(in crate::window) fn keymap_from_blocks(blocks: &Blocks) -> (Keymap, Option<
     // worth a word too, though it works as bound.
     problems.extend(terminal_clashes(blocks, &default_bindings_maps()));
     for problem in &problems {
-        eprintln!("winter: keybindings.tdl: {problem}");
+        eprintln!("winter: keybindings.darl: {problem}");
     }
     let notice = problems.first().map(|first| match problems.len() {
-        1 => format!("keybindings.tdl: {first}"),
-        n => format!("keybindings.tdl: {first} (and {} more)", n - 1),
+        1 => format!("keybindings.darl: {first}"),
+        n => format!("keybindings.darl: {first} (and {} more)", n - 1),
     });
     (keymap, notice)
 }
@@ -299,7 +299,7 @@ impl App {
         }
     }
 
-    /// The `keybindings.tdl` block of the editor in `focused`, if it is an editor.
+    /// The `keybindings.darl` block of the editor in `focused`, if it is an editor.
     fn focused_editor_block(&self, focused: TabId) -> Option<&'static str> {
         let slot = self.open_tabs.page(&focused)?;
         // The text editor's block binds in Normal mode, as `in="editor"`
@@ -726,7 +726,7 @@ mod tests {
     }
 
     #[test]
-    fn test_an_editors_own_key_is_rebound_from_keybindings_tdl() {
+    fn test_an_editors_own_key_is_rebound_from_keybindings_darl() {
         let mut dir = HashMap::new();
         dir.insert("M-z".to_string(), "toggle_archive".to_string());
         let mut blocks = HashMap::new();
@@ -778,7 +778,7 @@ mod tests {
         let (_, notice) = keymap_from_blocks(&HashMap::from([("editor".to_string(), unknown)]));
         assert_eq!(
             notice.as_deref(),
-            Some(r#"keybindings.tdl: `editor` has no command named "no-such-command""#)
+            Some(r#"keybindings.darl: `editor` has no command named "no-such-command""#)
         );
         drop(editor);
         let _ = std::fs::remove_file(&path);
@@ -818,7 +818,7 @@ mod tests {
         assert_eq!(
             notice.as_deref(),
             Some(
-                r#"keybindings.tdl: window: "M-y" runs unknown command "nope_either" (and 1 more)"#
+                r#"keybindings.darl: window: "M-y" runs unknown command "nope_either" (and 1 more)"#
             )
         );
     }

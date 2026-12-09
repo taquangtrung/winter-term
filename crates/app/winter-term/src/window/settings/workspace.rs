@@ -1,9 +1,9 @@
-//! The settings a workspace changes over `settings.tdl`, as VS Code's
+//! The settings a workspace changes over `settings.darl`, as VS Code's
 //! workspace settings change the user's.
 //!
-//! What is in force is `settings.tdl` with the window's workspace's settings
+//! What is in force is `settings.darl` with the window's workspace's settings
 //! applied over it, each through the same [`App::apply_setting`] an edit on
-//! the settings page goes through. `settings.tdl` itself only ever holds the
+//! the settings page goes through. `settings.darl` itself only ever holds the
 //! user's own: an edit in the User scope is saved from the file as read, not
 //! from what is in force, so a workspace's setting never leaks into it.
 
@@ -27,7 +27,7 @@ use crate::window::notice::{Failure, WindowNotice};
 
 impl App {
     /// Make `name` the window's workspace, or none, and put its settings in
-    /// force over `settings.tdl` in place of the last one's.
+    /// force over `settings.darl` in place of the last one's.
     pub(in crate::window) fn enter_workspace(&mut self, name: Option<String>) {
         let settings = name
             .as_deref()
@@ -46,7 +46,7 @@ impl App {
     }
 
     /// Apply the window's workspace's settings over a config just read from
-    /// `settings.tdl`.
+    /// `settings.darl`.
     pub(in crate::window) fn apply_workspace_settings(&mut self) {
         for (key, value) in self.workspace.settings.clone() {
             self.apply_setting(&key, &value);
@@ -85,7 +85,7 @@ impl App {
         self.dirty = true;
     }
 
-    /// Stop the window's workspace setting `key`, so `settings.tdl`'s value
+    /// Stop the window's workspace setting `key`, so `settings.darl`'s value
     /// is in force again.
     pub(in crate::window) fn reset_workspace_setting(&mut self, key: &str) {
         if self.workspace.settings.remove(key).is_none() {
@@ -97,7 +97,7 @@ impl App {
         self.dirty = true;
     }
 
-    /// Apply a User-scope edit and save it to `settings.tdl`. With workspace
+    /// Apply a User-scope edit and save it to `settings.darl`. With workspace
     /// settings in force, the file is saved from what it says, read again,
     /// with the edit on it, and the workspace's settings go back over that.
     fn apply_user_edit(&mut self, key: &str, value: &str) {
@@ -127,7 +127,7 @@ impl App {
         self.dirty = true;
     }
 
-    /// Put `settings.tdl`, read again, in force with `settings` over it, as
+    /// Put `settings.darl`, read again, in force with `settings` over it, as
     /// the window's workspace's settings from now on.
     fn put_settings_in_force(&mut self, settings: BTreeMap<String, String>) {
         let (user, problem) = Config::load_checked();

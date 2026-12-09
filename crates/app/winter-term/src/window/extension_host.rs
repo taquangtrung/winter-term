@@ -1321,7 +1321,7 @@ mod tests {
     #[test]
     fn test_a_view_s_keys_are_listed_and_rebound_as_winter_s_own() {
         let table = crate::editors::key_table("probe.board").expect("listed as a key table");
-        assert!(table.configurable(), "rebound in keybindings.tdl");
+        assert!(table.configurable(), "rebound in keybindings.darl");
         let press = table
             .listed()
             .into_iter()

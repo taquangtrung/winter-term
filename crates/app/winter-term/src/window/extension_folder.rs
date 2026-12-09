@@ -172,7 +172,7 @@ mod tests {
     use winter_ext_api::SettingValue;
 
     /// `app` with the keeper's folder not chosen, whatever another test
-    /// saved to the tests' `settings.tdl`.
+    /// saved to the tests' `settings.darl`.
     fn unchosen(app: &mut App) {
         let none = SettingValue::Text(String::new());
         app.config.extension_settings.set("keeper", FOLDER, none);

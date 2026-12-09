@@ -1,14 +1,14 @@
-//! The `agent` entries of `settings.tdl`'s `agents` block, one block each
+//! The `agent` entries of `settings.darl`'s `agents` block, one block each
 //! (`agent.aider { command: "aider" }`): read entry by entry, so one that
 //! cannot be read is left out and said of rather than refusing the file;
 //! merged over the built-in agents by name, those named first; and written
 //! back as given.
 
 use serde::Deserialize;
-use tydal_core::value::Value;
+use darl_core::value::Value;
 
 use super::document::{deserialize, member, members};
-use super::schema::{tdl_key, tdl_string};
+use super::schema::{darl_key, darl_string};
 use super::{AgentKind, AgentSetting};
 
 // ========================================================================
@@ -99,7 +99,7 @@ pub(super) fn write_agents(
         out.push_str("  stop-on-quit: true\n");
     }
     if let Some(worktrees) = worktrees {
-        out.push_str(&format!("  worktrees: {}\n", tdl_string(worktrees)));
+        out.push_str(&format!("  worktrees: {}\n", darl_string(worktrees)));
     }
     for setting in written {
         let mut fields = String::new();
@@ -108,10 +108,10 @@ pub(super) fn write_agents(
             (RESUME_FIELD, &setting.resume),
         ] {
             if let Some(value) = value {
-                fields.push_str(&format!("    {field}: {}\n", tdl_string(value)));
+                fields.push_str(&format!("    {field}: {}\n", darl_string(value)));
             }
         }
-        let name = tdl_key(&setting.name);
+        let name = darl_key(&setting.name);
         match fields.is_empty() {
             true => out.push_str(&format!("  {AGENT_NODE}.{name} {{}}\n")),
             false => out.push_str(&format!("  {AGENT_NODE}.{name} {{\n{fields}  }}\n")),

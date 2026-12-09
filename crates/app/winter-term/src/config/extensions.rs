@@ -1,4 +1,4 @@
-//! Extensions' settings in `settings.tdl`: a block named for each
+//! Extensions' settings in `settings.darl`: a block named for each
 //! extension's id, as `copilot { completions: false }`, holding the settings
 //! it declared (see [`Registry::setting`]).
 //!
@@ -11,11 +11,11 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
 
 use serde::de::{self, Deserialize, Visitor};
-use tydal_core::value::{Member, Value, ValueKind};
+use darl_core::value::{Member, Value, ValueKind};
 use winter_ext_api::{Registry, SettingValue, Settings};
 
 use super::document::{entry_text, filtered, member, members};
-use super::schema::{SettingsFile, tdl_bool, tdl_key, tdl_string};
+use super::schema::{SettingsFile, darl_bool, darl_key, darl_string};
 
 // ========================================================================
 // Constants
@@ -31,7 +31,7 @@ static OWN_SETTINGS: LazyLock<&'static [&'static str]> = LazyLock::new(own_setti
 // Data Structures
 // ========================================================================
 
-/// What `settings.tdl` sets of the extensions' settings: each block, by the
+/// What `settings.darl` sets of the extensions' settings: each block, by the
 /// extension it is named for, holding the values it gives, by name.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ExtensionSettings {
@@ -61,7 +61,7 @@ struct Learned;
 
 impl ExtensionSettings {
     /// The settings of `extension`, as `registry` declares them: the value
-    /// `settings.tdl` gives each, its default where it gives none.
+    /// `settings.darl` gives each, its default where it gives none.
     pub(crate) fn of(&self, registry: &Registry, extension: &str) -> Settings {
         let set = self.blocks.get(extension);
         let values = registry
@@ -78,7 +78,7 @@ impl ExtensionSettings {
         Settings::new(values)
     }
 
-    /// The text `settings.tdl` sets `extension`'s setting `name` to, if it
+    /// The text `settings.darl` sets `extension`'s setting `name` to, if it
     /// sets it to any but an empty one: its default left out.
     pub(crate) fn text(&self, extension: &str, name: &str) -> Option<&str> {
         match self.blocks.get(extension)?.get(name)? {
@@ -101,13 +101,13 @@ impl ExtensionSettings {
         self.kept.extend(other.kept);
     }
 
-    /// The blocks as `settings.tdl` text, which reads back as the same.
-    pub(super) fn to_tdl(&self) -> String {
+    /// The blocks as `settings.darl` text, which reads back as the same.
+    pub(super) fn to_darl(&self) -> String {
         let mut out = String::new();
         for (extension, values) in &self.blocks {
-            out.push_str(&format!("{} {{\n", tdl_key(extension)));
+            out.push_str(&format!("{} {{\n", darl_key(extension)));
             for (name, value) in values {
-                out.push_str(&format!("  {}: {}\n", tdl_key(name), value_tdl(value)));
+                out.push_str(&format!("  {}: {}\n", darl_key(name), value_darl(value)));
             }
             out.push_str("}\n");
         }
@@ -165,7 +165,7 @@ impl<'de> de::Deserializer<'de> for &mut FieldNames {
 // Functions
 // ========================================================================
 
-/// The names of [`SettingsFile`]'s fields, as `settings.tdl` writes them.
+/// The names of [`SettingsFile`]'s fields, as `settings.darl` writes them.
 fn own_settings() -> &'static [&'static str] {
     let mut names = FieldNames(&[]);
     let _ = SettingsFile::deserialize(&mut names);
@@ -230,13 +230,13 @@ pub(super) fn read(
         }
     }
     let said = slips.first().map(|first| match slips.len() {
-        1 => format!("settings.tdl: {first}"),
-        n => format!("settings.tdl: {first} (and {} more)", n - 1),
+        1 => format!("settings.darl: {first}"),
+        n => format!("settings.darl: {first} (and {} more)", n - 1),
     });
     (read, said)
 }
 
-/// The `extensions` block of `root`, a `settings.tdl`, when it has one:
+/// The `extensions` block of `root`, a `settings.darl`, when it has one:
 /// each extension it names by id, enabled (`true`) or not, in its order,
 /// and what to say of an entry that is no switch.
 pub(super) fn switches_in(root: &Value) -> (Option<Vec<(String, bool)>>, Vec<String>) {
@@ -254,7 +254,7 @@ pub(super) fn switches_in(root: &Value) -> (Option<Vec<(String, bool)>>, Vec<Str
     (Some(switches), slips)
 }
 
-/// The extensions `text`, a `settings.tdl`, disables; none when it does
+/// The extensions `text`, a `settings.darl`, disables; none when it does
 /// not parse.
 pub(crate) fn disabled_in(text: &str) -> Vec<String> {
     let Ok(root) = super::document::read(text) else {
@@ -293,12 +293,12 @@ fn kind_said(default: &SettingValue) -> &'static str {
     }
 }
 
-/// `value` as `settings.tdl` writes it.
-fn value_tdl(value: &SettingValue) -> String {
+/// `value` as `settings.darl` writes it.
+fn value_darl(value: &SettingValue) -> String {
     match value {
         SettingValue::Number(number) => number.to_string(),
-        SettingValue::Switch(on) => tdl_bool(*on).to_string(),
-        SettingValue::Text(text) => tdl_string(text),
+        SettingValue::Switch(on) => darl_bool(*on).to_string(),
+        SettingValue::Text(text) => darl_string(text),
         _ => String::new(),
     }
 }
@@ -373,7 +373,7 @@ mod tests {
         assert_eq!(settings.text("path"), Some(""), "left out: the default");
         assert_eq!(
             said.as_deref(),
-            Some("settings.tdl: pilot's delay takes a whole number (and 1 more)")
+            Some("settings.darl: pilot's delay takes a whole number (and 1 more)")
         );
     }
 
@@ -383,7 +383,7 @@ mod tests {
         assert_eq!(read, ExtensionSettings::default());
         assert_eq!(
             said.as_deref(),
-            Some("settings.tdl: no setting or extension is named gone")
+            Some("settings.darl: no setting or extension is named gone")
         );
     }
 
@@ -392,7 +392,7 @@ mod tests {
         let off = HashSet::from(["gone".to_string()]);
         let (read, said) = read_text("gone {\n  x: 1 # mine\n}\n", &off);
         assert_eq!(said, None, "disabled, not missing");
-        let written = read.to_tdl();
+        let written = read.to_darl();
         assert!(
             written.contains("gone {\n  x: 1 # mine\n}"),
             "written back as written: {written}"
@@ -410,7 +410,7 @@ mod tests {
     fn test_the_blocks_written_read_back_as_the_same() {
         let text = "pilot {\n  enable: false\n  path: \"/opt/a b\"\n}\n";
         let (first, _) = read_text(text, &HashSet::new());
-        let (again, said) = read_text(&first.to_tdl(), &HashSet::new());
+        let (again, said) = read_text(&first.to_darl(), &HashSet::new());
         assert_eq!(again, first);
         assert_eq!(said, None);
     }

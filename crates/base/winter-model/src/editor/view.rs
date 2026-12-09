@@ -16,7 +16,7 @@
 //! window, it keeps in the state and hands over from
 //! [`Page::take_requests`](super::Page::take_requests).
 //!
-//! A page's keys are its keymap's, a block of `keybindings.tdl` the user
+//! A page's keys are its keymap's, a block of `keybindings.darl` the user
 //! may rebind, so by default the view takes the pointer alone: a button
 //! clicked keeps no keyboard focus that would take `RET` from the page's
 //! own `RET`. A page whose view holds controls typed into (a form) makes

@@ -158,7 +158,7 @@ mod tests {
                        permissions { read: [\"~/Notes\"] }\n}";
         std::fs::write(&file, module_with(package)).expect("built");
         let places = Places {
-            approvals: root.join("approvals.tdl"),
+            approvals: root.join("approvals.darl"),
             extensions: root.join("extensions"),
         };
         (file, places)

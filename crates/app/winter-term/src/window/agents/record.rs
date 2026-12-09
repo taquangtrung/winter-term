@@ -14,7 +14,7 @@ use std::path::{Component, Path, PathBuf};
 /// What every agent's branch starts with: `agent/claude-1`.
 pub(super) const BRANCH_PREFIX: &str = "agent/";
 
-/// Where an agent's worktree goes when `settings.tdl` says nowhere,
+/// Where an agent's worktree goes when `settings.darl` says nowhere,
 /// relative to the repository, `{repo}` its folder's name.
 pub(super) const DEFAULT_WORKTREES: &str = "../{repo}.worktrees";
 
@@ -51,7 +51,7 @@ pub(in crate::window) struct Agent {
     pub(in crate::window) base: Option<String>,
     /// Its branch: `agent/claude-1`.
     pub(in crate::window) branch: String,
-    /// Which agent it is, by its name in `settings.tdl`: `claude`.
+    /// Which agent it is, by its name in `settings.darl`: `claude`.
     pub(in crate::window) kind: String,
     /// Whether its mux session is live.
     pub(in crate::window) running: bool,

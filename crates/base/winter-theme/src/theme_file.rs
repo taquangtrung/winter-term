@@ -1,4 +1,4 @@
-//! A theme in Tydal: the `colors` block a settings or theme file holds, the
+//! A theme in Darl: the `colors` block a settings or theme file holds, the
 //! overrides it comes to, how those are laid over a theme and written back,
 //! and the built-in themes, which are theme files themselves.
 //!
@@ -41,11 +41,11 @@ const SYNTAX_GROUP: &str = "syntax.";
 
 /// The built-in dark theme: the One Color theme, from its editor and
 /// terminal colors.
-pub(crate) const DARK_THEME: &str = include_str!("../builtin/themes/dark.tdl");
+pub(crate) const DARK_THEME: &str = include_str!("../builtin/themes/dark.darl");
 
 /// The built-in light theme: the dark one's palette on a light surface, its
 /// source colors darkened until they read there.
-pub(crate) const LIGHT_THEME: &str = include_str!("../builtin/themes/light.tdl");
+pub(crate) const LIGHT_THEME: &str = include_str!("../builtin/themes/light.darl");
 
 // ========================================================================
 // Data Structures
@@ -395,7 +395,7 @@ impl ColorOverrides {
 
     /// The `colors` block that writes these overrides back, or `None` when
     /// none is set (an untouched config keeps the preset and writes no block).
-    pub fn to_tdl(&self) -> Option<String> {
+    pub fn to_darl(&self) -> Option<String> {
         let git: Vec<(&str, Rgb)> = GitColors::NAMES
             .iter()
             .filter_map(|&name| Some((name, self.git.get(name)?)))
@@ -414,7 +414,7 @@ impl ColorOverrides {
             return None;
         }
         let mut out = String::from("colors {\n");
-        out.push_str(&scalars_tdl(self.background, &self.scalars));
+        out.push_str(&scalars_darl(self.background, &self.scalars));
         for (block, entries) in [("git", git), ("syntax", syntax)] {
             if entries.is_empty() {
                 continue;
@@ -425,13 +425,13 @@ impl ColorOverrides {
                 // dots never read as a path.
                 out.push_str(&format!(
                     "    {}: {}\n",
-                    tdl_key(name),
-                    tdl_string(&rgb.to_hex())
+                    darl_key(name),
+                    darl_string(&rgb.to_hex())
                 ));
             }
             out.push_str("  }\n");
         }
-        out.push_str(&palette_tdl(&self.ansi, &self.brights, &self.indexed));
+        out.push_str(&palette_darl(&self.ansi, &self.brights, &self.indexed));
         out.push_str("}\n");
         Some(out)
     }
@@ -443,7 +443,7 @@ impl ColorOverrides {
 
 /// The scalar color nodes for every value set: the `background`, then the
 /// `scalars` in table order.
-fn scalars_tdl(background: Option<Rgb>, scalars: &[Option<Rgb>; SCALAR_COUNT]) -> String {
+fn scalars_darl(background: Option<Rgb>, scalars: &[Option<Rgb>; SCALAR_COUNT]) -> String {
     let background = background.map(|rgb| (BACKGROUND, rgb));
     let rest = SCALAR_COLORS
         .iter()
@@ -452,7 +452,7 @@ fn scalars_tdl(background: Option<Rgb>, scalars: &[Option<Rgb>; SCALAR_COUNT]) -
     background
         .into_iter()
         .chain(rest)
-        .map(|(name, rgb)| format!("  {name}: {}\n", tdl_string(&rgb.to_hex())))
+        .map(|(name, rgb)| format!("  {name}: {}\n", darl_string(&rgb.to_hex())))
         .collect()
 }
 
@@ -462,7 +462,7 @@ fn theme_scalars(theme: &Theme) -> [Option<Rgb>; SCALAR_COUNT] {
 }
 
 /// The `ansi`, `brights` and `indexed` blocks for whatever of them is set.
-fn palette_tdl(
+fn palette_darl(
     ansi: &[Option<Rgb>; ANSI_SLOTS],
     brights: &[Option<Rgb>; ANSI_SLOTS],
     indexed: &[(u8, Rgb)],
@@ -477,7 +477,7 @@ fn palette_tdl(
             if let Some(rgb) = value {
                 out.push_str(&format!(
                     "    {color_name}: {}\n",
-                    tdl_string(&rgb.to_hex())
+                    darl_string(&rgb.to_hex())
                 ));
             }
         }
@@ -488,8 +488,8 @@ fn palette_tdl(
         for (index, rgb) in indexed {
             out.push_str(&format!(
                 "    {}: {}\n",
-                tdl_string(&index.to_string()),
-                tdl_string(&rgb.to_hex())
+                darl_string(&index.to_string()),
+                darl_string(&rgb.to_hex())
             ));
         }
         out.push_str("  }\n");
@@ -545,23 +545,23 @@ pub(crate) fn builtin_theme(text: &str) -> Theme {
     theme
 }
 
-/// Serialize `theme`'s full resolved colors as theme-file Tydal text: a `base`
+/// Serialize `theme`'s full resolved colors as theme-file Darl text: a `base`
 /// matching the theme's overall brightness, plus a fully populated `colors`
 /// block. `base` isn't purely informational: the git and syntax colors are
 /// not written, and come from the base preset, so picking the closer preset
 /// keeps those parts consistent too.
-pub fn theme_tdl(theme: &Theme) -> String {
+pub fn theme_darl(theme: &Theme) -> String {
     let base = if is_light_background(theme.background) {
         "light"
     } else {
         "dark"
     };
-    let mut out = format!("base: {}\n\ncolors {{\n", tdl_string(base));
-    out.push_str(&scalars_tdl(Some(theme.background), &theme_scalars(theme)));
+    let mut out = format!("base: {}\n\ncolors {{\n", darl_string(base));
+    out.push_str(&scalars_darl(Some(theme.background), &theme_scalars(theme)));
     let ansi: [Option<Rgb>; ANSI_SLOTS] = std::array::from_fn(|i| Some(theme.ansi[i]));
     let brights: [Option<Rgb>; ANSI_SLOTS] =
         std::array::from_fn(|i| Some(theme.ansi[ANSI_SLOTS + i]));
-    out.push_str(&palette_tdl(&ansi, &brights, &theme.indexed));
+    out.push_str(&palette_darl(&ansi, &brights, &theme.indexed));
     out.push_str("}\n");
     out
 }
@@ -573,33 +573,33 @@ fn is_light_background(bg: Rgb) -> bool {
     luma > 127.0
 }
 
-/// `text` as Tydal writes text: in quotes, escaped.
-pub fn tdl_string(text: &str) -> String {
-    tydal_core::syntax::quote_string(text)
+/// `text` as Darl writes text: in quotes, escaped.
+pub fn darl_string(text: &str) -> String {
+    darl_core::syntax::quote_string(text)
 }
 
-/// `name` as a Tydal key: bare when it can be, else quoted, so a name with
+/// `name` as a Darl key: bare when it can be, else quoted, so a name with
 /// a dot is never read as a path.
-pub fn tdl_key(name: &str) -> String {
-    match tydal_core::value::is_bare_key(name) {
+pub fn darl_key(name: &str) -> String {
+    match darl_core::value::is_bare_key(name) {
         true => name.to_string(),
-        false => tdl_string(name),
+        false => darl_string(name),
     }
 }
 
-/// `text`, a Tydal file, read as a `T`; what is wrong said with its line.
+/// `text`, a Darl file, read as a `T`; what is wrong said with its line.
 fn read_file<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String> {
-    let mut sources = tydal_core::value::SourceMap::new();
-    let id = sources.add(tydal_core::value::Source::new(
+    let mut sources = darl_core::value::SourceMap::new();
+    let id = sources.add(darl_core::value::Source::new(
         "theme",
-        tydal_core::value::Format::Tydal,
+        darl_core::value::Format::Darl,
         text,
     ));
     let line = |offset: usize| text[..offset.min(text.len())].matches('\n').count() + 1;
-    let root = tydal_core::syntax::parse(id, text)
+    let root = darl_core::syntax::parse(id, text)
         .map_err(|error| format!("line {}: {error}", line(error.span.start)))?
         .into_value();
-    tydal_serde::from_value(&root).map_err(|error| match error.provenance() {
+    darl_serde::from_value(&root).map_err(|error| match error.provenance() {
         Some(at) => format!("line {}: {}", line(at.span.start), error.message()),
         None => error.message().to_string(),
     })
@@ -722,9 +722,9 @@ colors {
     }
 
     #[test]
-    fn test_theme_tdl_round_trips_through_parse_theme_file() {
+    fn test_theme_darl_round_trips_through_parse_theme_file() {
         for theme in [Theme::dark(), Theme::light()] {
-            let restored = parse_theme_file(&theme_tdl(&theme)).expect("generated theme parses");
+            let restored = parse_theme_file(&theme_darl(&theme)).expect("generated theme parses");
             assert_eq!(restored, theme);
         }
     }

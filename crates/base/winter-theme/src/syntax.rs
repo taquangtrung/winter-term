@@ -281,12 +281,12 @@ pub const SCOPE_RULES: &[ScopeRule] = &[
     fg("meta.mapping.key.json punctuation.definition.string"),
     fg("source.json punctuation.section.mapping"),
     fg("source.json punctuation.section.sequence"),
-    // Tydal and KDL in JSON's colors: a key (a block's, a field's, a
-    // node's, a property's), and their braces and Tydal's brackets.
-    fg("source.tydal entity.name.tag"),
-    fg("source.tydal variable.other.property"),
-    fg("source.tydal punctuation.section.braces"),
-    fg("source.tydal punctuation.section.brackets"),
+    // Darl and KDL in JSON's colors: a key (a block's, a field's, a
+    // node's, a property's), and their braces and Darl's brackets.
+    fg("source.darl entity.name.tag"),
+    fg("source.darl variable.other.property"),
+    fg("source.darl punctuation.section.braces"),
+    fg("source.darl punctuation.section.brackets"),
     fg("source.kdl entity.name.tag"),
     fg("source.kdl entity.other.attribute-name"),
     fg("source.kdl punctuation.section.braces"),

@@ -1,4 +1,4 @@
-//! Reading a `keybindings.tdl` into [`Blocks`]: the built-in file and the
+//! Reading a `keybindings.darl` into [`Blocks`]: the built-in file and the
 //! user's go through the same reading, so what one may say the other may too.
 //!
 //! A file is one list, `bindings`, of records, each naming a command and its
@@ -19,8 +19,8 @@
 //! bind one.
 
 use serde::Deserialize;
-use tydal_core::syntax::parse;
-use tydal_core::value::{Format, Source, SourceMap};
+use darl_core::syntax::parse;
+use darl_core::value::{Format, Source, SourceMap};
 
 use super::actions::EditBinding;
 use super::keymap::{Blocks, EDITING_BLOCK, WINDOW_BLOCK};
@@ -119,13 +119,13 @@ impl Keys {
 /// read in part, so a misspelt field never binds everywhere.
 pub fn read_records(text: &str) -> Result<Vec<BindingRecord>, String> {
     let mut sources = SourceMap::new();
-    let id = sources.add(Source::new("keybindings", Format::Tydal, text));
+    let id = sources.add(Source::new("keybindings", Format::Darl, text));
     let line = |offset: usize| text[..offset.min(text.len())].matches('\n').count() + 1;
     let root = parse(id, text)
         .map_err(|error| format!("line {}: {error}", line(error.span.start)))?
         .into_value();
     let file: KeyFile =
-        tydal_serde::from_value(&root).map_err(|error| match error.provenance() {
+        darl_serde::from_value(&root).map_err(|error| match error.provenance() {
             Some(at) => format!("line {}: {}", line(at.span.start), error.message()),
             None => error.message().to_string(),
         })?;

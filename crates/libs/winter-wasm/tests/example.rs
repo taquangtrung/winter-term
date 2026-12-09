@@ -187,7 +187,7 @@ fn texts(lines: &[Line]) -> Vec<String> {
 #[test]
 fn test_a_component_carries_its_crate_s_package_read_without_running_it() {
     let bytes = std::fs::read(built()).expect("built");
-    let package = workspace().join("crates/ext/winter-simple-ext/package.tdl");
+    let package = workspace().join("crates/ext/winter-simple-ext/package.darl");
     assert_eq!(
         winter_wasm::package_of(&bytes).expect("one package"),
         std::fs::read_to_string(package).expect("the crate's package")

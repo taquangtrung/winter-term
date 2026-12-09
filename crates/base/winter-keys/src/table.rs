@@ -1,11 +1,11 @@
 //! Key tables: the keys a surface answers, each written once beside what it
-//! does, what it is called, and the id `keybindings.tdl` names it by. The
+//! does, what it is called, and the id `keybindings.darl` names it by. The
 //! surface dispatches by looking a key up in its table, and the help list,
 //! the right-click menu, and the Keys editor read the same table, so changing
 //! a key in the table changes it everywhere it is shown.
 //!
 //! A table's keys are its defaults. The user's own, read from the lines of
-//! `keybindings.tdl` whose `in` names the table's block, are put in force with
+//! `keybindings.darl` whose `in` names the table's block, are put in force with
 //! [`set_overrides`], and every lookup here resolves an entry's keys as the
 //! user's where they bound it, else the table's: one rule, so what a key does
 //! and what the help says it does cannot disagree.
@@ -28,11 +28,11 @@ const KEY_SEPARATOR: &str = " / ";
 // Data Structures
 // ========================================================================
 
-/// A surface's keys: its entries, and the block of `keybindings.tdl` that
+/// A surface's keys: its entries, and the block of `keybindings.darl` that
 /// rebinds them, under the title the Keys editor heads them with.
 #[derive(Clone, Copy, Debug)]
 pub struct KeyTable<A: 'static> {
-    /// The block of `keybindings.tdl` that rebinds the table's keys, as a
+    /// The block of `keybindings.darl` that rebinds the table's keys, as a
     /// record's `context` names it: `{ command: toggle_archive, keys: "Z",
     /// context: dir }`.
     pub block: &'static str,
@@ -51,10 +51,10 @@ pub struct KeyTable<A: 'static> {
 pub struct Binding<A: 'static> {
     /// What the surface does for it.
     pub action: A,
-    /// The name `keybindings.tdl` rebinds it by, unique within its table:
+    /// The name `keybindings.darl` rebinds it by, unique within its table:
     /// `toggle_archive`.
     pub id: &'static str,
-    /// Every way of typing it, in `keybindings.tdl` notation (`"C-S-p"`, `"N"`,
+    /// Every way of typing it, in `keybindings.darl` notation (`"C-S-p"`, `"N"`,
     /// `"<down>"`). A spec of two chords separated by a space (`"z u"`) is a
     /// sequence. The first spec is the one a menu names.
     pub keys: &'static [&'static str],
@@ -103,7 +103,7 @@ pub enum TableMatch<A> {
 /// A key table with its action type left out, so tables of every surface can
 /// be listed together, as the Keys editor lists them.
 pub trait Listed: Sync {
-    /// The block of `keybindings.tdl` that rebinds the table's keys.
+    /// The block of `keybindings.darl` that rebinds the table's keys.
     fn block(&self) -> &'static str;
     /// Whether the user may rebind the table's keys.
     fn configurable(&self) -> bool;

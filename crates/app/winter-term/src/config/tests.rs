@@ -1,4 +1,4 @@
-//! The settings' tests: what each `settings.tdl` form reads as, what is
+//! The settings' tests: what each `settings.darl` form reads as, what is
 //! warned about, and that writing settings back reads as the same.
 
 // Tests build configs by mutating fields off `default()` for readability,
@@ -52,7 +52,7 @@ fn test_lsp_settings_read_back_through_a_save() {
         .find(|server| server.name == "clangd");
     assert_eq!(clangd.map(|server| server.command.len()), Some(2));
     assert_eq!(config.lsp.written.len(), 2, "only what the file wrote");
-    let again = Config::parse(&config.to_tdl());
+    let again = Config::parse(&config.to_darl());
     assert_eq!(again.lsp, config.lsp);
 }
 
@@ -76,7 +76,7 @@ fn test_the_built_in_settings_know_a_server_for_each_language_and_write_none_bac
         .iter()
         .find(|server| server.name == "rust-analyzer");
     assert!(ra.is_some_and(|ra| ra.outermost && !ra.install.is_empty()));
-    assert!(!config.to_tdl().contains("server."));
+    assert!(!config.to_darl().contains("server."));
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn test_completion_settings_read_back_and_an_unknown_backend_is_named() {
         warning.is_some_and(|w| w.contains("word") && w.contains("python")),
         "a misspelled back-end"
     );
-    let again = Config::parse(&config.to_tdl());
+    let again = Config::parse(&config.to_darl());
     assert_eq!(again.completion, config.completion);
 }
 
@@ -164,9 +164,9 @@ fn test_idle_tool_tabs_are_buried_after_10_minutes_unless_set_to_0() {
     assert_eq!(default, Some(Duration::from_secs(10 * 60)));
     let never = Config::parse("tabs {\n  bury-after: 0\n}");
     assert_eq!(never.tabs.bury_after, None);
-    assert_eq!(Config::parse(&never.to_tdl()).tabs.bury_after, None, "kept");
+    assert_eq!(Config::parse(&never.to_darl()).tabs.bury_after, None, "kept");
     let five = Config::parse("tabs {\n  bury-after: 5\n}");
-    let again = Config::parse(&five.to_tdl()).tabs.bury_after;
+    let again = Config::parse(&five.to_darl()).tabs.bury_after;
     assert_eq!(again, Some(Duration::from_secs(5 * 60)));
 }
 
@@ -175,7 +175,7 @@ fn test_terminals_run_in_mux_sessions_only_when_asked_and_the_choice_is_kept() {
     assert!(!Config::parse("").mux_terminals, "off by default");
     let config = Config::parse("mux-terminals: true");
     assert!(config.mux_terminals);
-    assert!(Config::parse(&config.to_tdl()).mux_terminals);
+    assert!(Config::parse(&config.to_darl()).mux_terminals);
 }
 
 #[test]
@@ -185,10 +185,10 @@ fn test_scrollback_lines_zero_is_ignored() {
 }
 
 #[test]
-fn test_to_tdl_roundtrips_scrollback_lines() {
+fn test_to_darl_roundtrips_scrollback_lines() {
     let mut config = Config::default();
     config.scrollback_lines = Some(20_000);
-    let parsed = Config::parse(&config.to_tdl());
+    let parsed = Config::parse(&config.to_darl());
     assert_eq!(parsed.scrollback_lines, Some(20_000));
 }
 
@@ -267,7 +267,7 @@ fn test_todo_keywords_parse_clean_and_roundtrip() {
         Config::default().todo_keywords
     );
     assert_eq!(
-        Config::parse(&config.to_tdl()).todo_keywords,
+        Config::parse(&config.to_darl()).todo_keywords,
         config.todo_keywords
     );
 }
@@ -293,7 +293,7 @@ fn test_the_popup_input_height_is_read_kept_in_range_and_written_back() {
     );
     let mut config = Config::default();
     config.popup_input_height = 2.0;
-    assert_eq!(Config::parse(&config.to_tdl()).popup_input_height, 2.0);
+    assert_eq!(Config::parse(&config.to_darl()).popup_input_height, 2.0);
 }
 
 #[test]
@@ -320,7 +320,7 @@ fn test_window_title_template_defaults_and_roundtrips() {
     let mut config = Config::default();
     config.window_title_template = "{{ app_name }}".to_string();
     assert_eq!(
-        Config::parse(&config.to_tdl()).window_title_template,
+        Config::parse(&config.to_darl()).window_title_template,
         "{{ app_name }}".to_string()
     );
 }
@@ -345,7 +345,7 @@ fn test_title_bar_style_defaults_modern_and_roundtrips() {
     let mut config = Config::default();
     config.title_bar_style = TitleBarStyle::System;
     assert_eq!(
-        Config::parse(&config.to_tdl()).title_bar_style,
+        Config::parse(&config.to_darl()).title_bar_style,
         TitleBarStyle::System
     );
 }
@@ -448,7 +448,7 @@ fn test_opacity_clamped() {
 
 #[test]
 fn test_parse_invalid_returns_default() {
-    let config = Config::parse("this is not valid tydal {{{{");
+    let config = Config::parse("this is not valid darl {{{{");
     assert_eq!(config.font_size, 15.0);
 }
 
@@ -462,10 +462,10 @@ menu-style: "classic""#;
 ]
 "#;
     let config = Config::parse_with_keys(settings, keys);
-    // Settings come from settings.tdl.
+    // Settings come from settings.darl.
     assert_eq!(config.theme, ThemeSetting::Light);
     assert_eq!(config.menu_style, MenuStyle::Classic);
-    // Keybindings come from keybindings.tdl (its `commands` list).
+    // Keybindings come from keybindings.darl (its `commands` list).
     assert_eq!(
         config.keybindings.get("normal").and_then(|m| m.get("j")),
         Some(&"focus_down".to_string())
@@ -542,14 +542,14 @@ fn test_cursor_block_roundtrips_through_a_save() {
     let mut config = Config::default();
     config.cursor.normal = CursorShape::Underline;
     config.cursor.visual = CursorShape::Bar;
-    let parsed = Config::parse(&config.to_tdl());
+    let parsed = Config::parse(&config.to_darl());
     assert_eq!(parsed.cursor.insert, CursorShape::Bar);
     assert_eq!(parsed.cursor.normal, CursorShape::Underline);
     assert_eq!(parsed.cursor.visual, CursorShape::Bar);
 }
 
 #[test]
-fn test_to_tdl_roundtrips_scalar_settings() {
+fn test_to_darl_roundtrips_scalar_settings() {
     let mut config = Config::default();
     config.theme = ThemeSetting::Light;
     config.menu_style = MenuStyle::Classic;
@@ -558,7 +558,7 @@ fn test_to_tdl_roundtrips_scalar_settings() {
     config.opacity = 0.8;
     config.status_bar.enabled = false;
 
-    let parsed = Config::parse(&config.to_tdl());
+    let parsed = Config::parse(&config.to_darl());
     assert_eq!(parsed.theme, ThemeSetting::Light);
     assert_eq!(parsed.menu_style, MenuStyle::Classic);
     assert_eq!(parsed.font_family.as_deref(), Some("Fira Code"));
@@ -569,16 +569,16 @@ fn test_to_tdl_roundtrips_scalar_settings() {
 }
 
 #[test]
-fn test_to_tdl_roundtrips_shell() {
+fn test_to_darl_roundtrips_shell() {
     let mut config = Config::default();
     config.shell = Some("/usr/bin/fish".to_string());
-    let parsed = Config::parse(&config.to_tdl());
+    let parsed = Config::parse(&config.to_darl());
     assert_eq!(parsed.shell.as_deref(), Some("/usr/bin/fish"));
 }
 
 #[test]
-fn test_to_tdl_omits_shell_when_none() {
-    let text = Config::default().to_tdl();
+fn test_to_darl_omits_shell_when_none() {
+    let text = Config::default().to_darl();
     assert!(!text.contains("shell"), "shell should not appear when None");
 }
 
@@ -642,12 +642,12 @@ fn test_active_shell_none_when_all_unset() {
 }
 
 #[test]
-fn test_to_tdl_roundtrips_all_shell_variants() {
+fn test_to_darl_roundtrips_all_shell_variants() {
     let mut config = Config::default();
     config.shell_linux = Some("/usr/bin/fish".to_string());
     config.shell_macos = Some("/opt/homebrew/bin/fish".to_string());
     config.shell_windows = Some("pwsh.exe".to_string());
-    let parsed = Config::parse(&config.to_tdl());
+    let parsed = Config::parse(&config.to_darl());
     assert_eq!(parsed.shell_linux.as_deref(), Some("/usr/bin/fish"));
     assert_eq!(
         parsed.shell_macos.as_deref(),
@@ -674,7 +674,7 @@ fn test_theme_setting_from_and_to_value() {
 fn test_parse_and_roundtrip_named_theme() {
     let config = Config::parse(r#"theme: "dracula""#);
     assert_eq!(config.theme, ThemeSetting::Named("dracula".to_string()));
-    let parsed = Config::parse(&config.to_tdl());
+    let parsed = Config::parse(&config.to_darl());
     assert_eq!(parsed.theme, ThemeSetting::Named("dracula".to_string()));
 }
 
@@ -711,7 +711,7 @@ fn test_translucent_colors_are_laid_over_the_background_and_saved_as_written() {
         "unset keeps the preset's"
     );
 
-    let parsed = Config::parse(&config.to_tdl());
+    let parsed = Config::parse(&config.to_darl());
     assert_eq!(
         parsed.colors.scalar("selection-bg"),
         ThemeRgb::parse_hex("#ffffff80")
@@ -737,7 +737,7 @@ fn test_translucent_colors_are_laid_over_the_background_and_saved_as_written() {
 }
 
 #[test]
-fn test_to_tdl_roundtrips_color_overrides() {
+fn test_to_darl_roundtrips_color_overrides() {
     let mut config = Config::default();
     config.colors.background = ThemeRgb::parse_hex("#1a1a2e");
     config
@@ -752,7 +752,7 @@ fn test_to_tdl_roundtrips_color_overrides() {
     config.colors.ansi[0] = ThemeRgb::parse_hex("#000000");
     config.colors.indexed = vec![(136, ThemeRgb::parse_hex("#af8700").unwrap())];
 
-    let parsed = Config::parse(&config.to_tdl());
+    let parsed = Config::parse(&config.to_darl());
     assert_eq!(parsed.colors.background, ThemeRgb::parse_hex("#1a1a2e"));
     assert_eq!(
         parsed.colors.scalar("cursor-bg"),
@@ -775,9 +775,9 @@ fn test_to_tdl_roundtrips_color_overrides() {
 }
 
 #[test]
-fn test_to_tdl_without_overrides_writes_no_colors_block() {
+fn test_to_darl_without_overrides_writes_no_colors_block() {
     let config = Config::default();
-    let text = config.to_tdl();
+    let text = config.to_darl();
     assert!(!text.contains("colors {"), "{text}");
     // A pristine config still round-trips to its defaults.
     let parsed = Config::parse(&text);
@@ -815,7 +815,7 @@ fn test_status_bar_priority_is_read_and_written_back() {
             StatusSegmentKind::Editor
         ]
     );
-    let again = Config::parse_checked(&config.to_tdl()).0;
+    let again = Config::parse_checked(&config.to_darl()).0;
     assert_eq!(again.status_bar.priority, config.status_bar.priority);
     assert!(Config::parse_checked("").0.status_bar.priority.is_empty());
 }
@@ -828,7 +828,7 @@ fn test_extensions_named_by_id_are_read_warned_of_and_written_back() {
     assert_eq!(config.settings_warning, None, "both are extensions");
     assert_eq!(config.disabled_extensions(), ["probe"]);
     assert_eq!(
-        Config::parse(&config.to_tdl()).extensions,
+        Config::parse(&config.to_darl()).extensions,
         config.extensions
     );
     let unknown = Config::parse("extensions {\n  nope: false\n}\n");
@@ -849,7 +849,7 @@ fn test_extensions_named_by_id_are_read_warned_of_and_written_back() {
             .is_some_and(|warning| warning.contains("true or false")),
         "a value that is no switch is said"
     );
-    assert!(!Config::default().to_tdl().contains("extensions {"));
+    assert!(!Config::default().to_darl().contains("extensions {"));
 }
 
 #[test]
@@ -860,8 +860,8 @@ fn test_cursor_blink_parses_and_round_trips() {
     let no_blink = Config::parse("cursor {\n  blink: false\n}");
     assert!(!no_blink.cursor.blink);
 
-    // Round-trip via to_tdl / parse.
-    let text = no_blink.to_tdl();
+    // Round-trip via to_darl / parse.
+    let text = no_blink.to_darl();
     let restored = Config::parse(&text);
     assert!(!restored.cursor.blink);
 }
@@ -877,7 +877,7 @@ fn test_clipboard_read_parses_and_round_trips() {
     let enabled = Config::parse("clipboard-read: true");
     assert!(enabled.clipboard_read);
 
-    let text = enabled.to_tdl();
+    let text = enabled.to_darl();
     let restored = Config::parse(&text);
     assert!(restored.clipboard_read);
 }
@@ -890,7 +890,7 @@ fn test_ligatures_parses_and_round_trips() {
     let lig = Config::parse("ligatures: true");
     assert!(lig.ligatures);
 
-    let text = lig.to_tdl();
+    let text = lig.to_darl();
     let restored = Config::parse(&text);
     assert!(restored.ligatures);
 }
@@ -903,7 +903,7 @@ fn test_option_as_alt_parses_and_round_trips() {
     let both = Config::parse(r#"option-as-alt: "both""#);
     assert_eq!(both.option_as_alt, OptionAsAlt::Both);
     assert_eq!(
-        Config::parse(&both.to_tdl()).option_as_alt,
+        Config::parse(&both.to_darl()).option_as_alt,
         OptionAsAlt::Both
     );
 }
@@ -916,7 +916,7 @@ fn test_url_underline_parses_and_round_trips() {
     let underline = Config::parse("url-underline: true");
     assert!(underline.url_underline);
 
-    let text = underline.to_tdl();
+    let text = underline.to_darl();
     let restored = Config::parse(&text);
     assert!(restored.url_underline);
 }
@@ -929,7 +929,7 @@ fn test_terminal_sticky_command_parses_and_round_trips() {
     let sticky = Config::parse("terminal-sticky-command: true");
     assert!(sticky.terminal_sticky_command);
 
-    let restored = Config::parse(&sticky.to_tdl());
+    let restored = Config::parse(&sticky.to_darl());
     assert!(restored.terminal_sticky_command);
 }
 
@@ -941,7 +941,7 @@ fn test_wrap_indent_parses_and_round_trips() {
     let disabled = Config::parse("wrap-indent: false");
     assert!(!disabled.wrap_indent);
 
-    let text = disabled.to_tdl();
+    let text = disabled.to_darl();
     let restored = Config::parse(&text);
     assert!(!restored.wrap_indent);
 }
@@ -957,7 +957,7 @@ fn test_scroll_margin_defaults_to_five_and_is_held_to_its_most() {
     let none = Config::parse("scroll-margin: 0");
     assert_eq!(none.scroll_margin, 0, "0 turns it off");
     assert_eq!(
-        Config::parse(&none.to_tdl()).scroll_margin,
+        Config::parse(&none.to_darl()).scroll_margin,
         0,
         "and is written back"
     );
@@ -975,7 +975,7 @@ fn test_editor_insert_mode_keys_parses_and_round_trips() {
     );
     let vim = Config::parse(r#"editor-insert-mode-keys: "vim""#);
     assert_eq!(vim.editor_insert_mode_keys, InsertModeKeys::Vim);
-    let restored = Config::parse(&vim.to_tdl());
+    let restored = Config::parse(&vim.to_darl());
     assert_eq!(restored.editor_insert_mode_keys, InsertModeKeys::Vim);
     let unknown = Config::parse(r#"editor-insert-mode-keys: "nano""#);
     assert_eq!(
@@ -992,7 +992,7 @@ fn test_the_vim_motion_settings_parse_and_round_trip() {
     let off = Config::parse(
         "line-crossing-char-motions: false\ndisplay-line-motions: false\neditor-literal-search: false",
     );
-    let restored = Config::parse(&off.to_tdl());
+    let restored = Config::parse(&off.to_darl());
     for config in [&off, &restored] {
         assert!(!config.line_crossing_char_motions);
         assert!(!config.display_line_motions);
@@ -1011,7 +1011,7 @@ fn test_wrap_words_parses_and_round_trips() {
     let disabled = Config::parse("wrap-words: false");
     assert!(!disabled.wrap_words);
 
-    let text = disabled.to_tdl();
+    let text = disabled.to_darl();
     let restored = Config::parse(&text);
     assert!(!restored.wrap_words);
 }
@@ -1024,7 +1024,7 @@ fn test_rainbow_parens_parses_and_round_trips() {
     let enabled = Config::parse("rainbow-parens: true");
     assert!(enabled.rainbow_parens);
 
-    let text = enabled.to_tdl();
+    let text = enabled.to_darl();
     let restored = Config::parse(&text);
     assert!(restored.rainbow_parens);
 }
@@ -1040,7 +1040,7 @@ fn test_sentence_highlight_parses_and_round_trips() {
     let enabled = Config::parse("sentence-highlight: true");
     assert!(enabled.sentence_highlight);
 
-    let text = enabled.to_tdl();
+    let text = enabled.to_darl();
     let restored = Config::parse(&text);
     assert!(restored.sentence_highlight);
 }
@@ -1055,7 +1055,7 @@ fn test_prompt_edit_bindings_parse_and_round_trip() {
     let off = Config::parse(r#"prompt-edit-bindings: "none""#);
     assert_eq!(off.prompt_edit_bindings, PromptEditBindings::None);
     assert_eq!(
-        Config::parse(&off.to_tdl()).prompt_edit_bindings,
+        Config::parse(&off.to_darl()).prompt_edit_bindings,
         PromptEditBindings::None
     );
 
@@ -1079,11 +1079,11 @@ fn test_unknown_prompt_edit_bindings_keeps_the_default() {
 
 #[test]
 fn test_parse_checked_reports_a_rejected_file() {
-    let (config, error) = Config::parse_checked("this is not tydal {{{");
+    let (config, error) = Config::parse_checked("this is not darl {{{");
     assert_eq!(config.font_size, Config::default().font_size);
     let message = error.expect("a rejected file must report why");
     assert!(
-        message.contains("settings.tdl"),
+        message.contains("settings.darl"),
         "diagnostic should name the file: {message}"
     );
 }
@@ -1153,20 +1153,20 @@ fn test_every_setting_appears_in_the_shipped_sample() {
     // because a hand-kept list is the thing that fell behind in the first
     // place.
     let schema = include_str!("schema.rs");
-    let sample = include_str!("../../builtin/settings.tdl");
+    let sample = include_str!("../../builtin/settings.darl");
     let missing: Vec<String> = schema_keys(schema)
         .into_iter()
         .filter(|key| !sets_key(sample, key))
         .collect();
     assert!(
         missing.is_empty(),
-        "missing from builtin/settings.tdl: {missing:?}"
+        "missing from builtin/settings.darl: {missing:?}"
     );
 }
 
 #[test]
 fn test_every_setting_survives_a_save() {
-    // Saving rewrites the whole file from the live config, so a key `to_tdl`
+    // Saving rewrites the whole file from the live config, so a key `to_darl`
     // skips is one the user loses the moment they change anything else on
     // the settings page. Optional settings are given values here, since a
     // config that never set them has nothing to write.
@@ -1188,7 +1188,7 @@ fn test_every_setting_survives_a_save() {
         extensions: vec![("probe".to_string(), false)],
         ..Config::default()
     };
-    let written = config.to_tdl();
+    let written = config.to_darl();
     let schema = include_str!("schema.rs");
     let dropped: Vec<String> = schema_keys(schema)
         .into_iter()
@@ -1209,7 +1209,7 @@ fn test_the_settings_a_save_used_to_drop_come_back() {
     config.dim_inactive = !config.dim_inactive;
     config.restore_session = !config.restore_session;
 
-    let reloaded = Config::parse(&config.to_tdl());
+    let reloaded = Config::parse(&config.to_darl());
     assert_eq!(reloaded.dim_inactive, config.dim_inactive);
     assert_eq!(reloaded.restore_session, config.restore_session);
     assert_eq!(
@@ -1236,7 +1236,7 @@ fn test_the_builtin_settings_give_every_setting_a_value_but_those_unset_by_defau
         "ui-font",
     ];
     let schema = include_str!("schema.rs");
-    let builtin = include_str!("../../builtin/settings.tdl");
+    let builtin = include_str!("../../builtin/settings.darl");
     let commented: Vec<String> = schema_keys(schema)
         .into_iter()
         .filter(|key| !UNSET_BY_DEFAULT.contains(&key.as_str()))
@@ -1279,14 +1279,14 @@ fn test_a_file_setting_one_key_of_a_block_keeps_the_builtin_rest() {
 
 #[test]
 fn test_shipped_sample_settings_parse_cleanly() {
-    // `builtin/settings.tdl` is where every default comes from, and the
+    // `builtin/settings.darl` is where every default comes from, and the
     // installers ship it as the file users copy; a key it cannot read would
     // leave Winter with no defaults at all.
-    let sample = include_str!("../../builtin/settings.tdl");
+    let sample = include_str!("../../builtin/settings.darl");
     let (_, error) = Config::parse_checked(sample);
     assert!(
         error.is_none(),
-        "builtin settings.tdl failed to parse: {error:?}"
+        "builtin settings.darl failed to parse: {error:?}"
     );
 }
 
@@ -1307,7 +1307,7 @@ fn test_a_keybindings_file_that_does_not_parse_says_so_without_rejecting_the_set
         config
             .keybindings_error
             .as_deref()
-            .is_some_and(|e| e.starts_with("keybindings.tdl ignored")),
+            .is_some_and(|e| e.starts_with("keybindings.darl ignored")),
         "{:?}",
         config.keybindings_error
     );
@@ -1333,7 +1333,7 @@ fn test_every_scalar_color_is_read_applied_and_written_under_its_name() {
         let mut theme = Theme::dark();
         config.colors.apply(&mut theme);
         assert_eq!(Some((color.read)(&theme)), rgb, "{} is applied", color.name);
-        let written = config.colors.to_tdl().expect("a colors block");
+        let written = config.colors.to_darl().expect("a colors block");
         assert!(written.contains(color.name), "{} is written", color.name);
     }
 }

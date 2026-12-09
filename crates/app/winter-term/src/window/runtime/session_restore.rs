@@ -116,7 +116,7 @@ impl App {
                     }
                 }
             } else {
-                // The configured shell must win over a pane's saved command, otherwise a `shell`/`shell-windows`/etc. change in settings.tdl is silently ignored on every restore since the session always has a saved value.
+                // The configured shell must win over a pane's saved command, otherwise a `shell`/`shell-windows`/etc. change in settings.darl is silently ignored on every restore since the session always has a saved value.
                 let executable = shell.as_deref().or(cmd.as_deref()).unwrap_or("/bin/sh");
                 let mut builder = CommandBuilder::new(executable);
                 if let Some(dir) = cwd {

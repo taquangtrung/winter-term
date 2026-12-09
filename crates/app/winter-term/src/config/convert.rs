@@ -1,5 +1,5 @@
 //! Converting the KDL files Winter used to read (`settings.kdl`,
-//! `keybindings.kdl`) to Tydal, once, keeping every comment.
+//! `keybindings.kdl`) to Darl, once, keeping every comment.
 //!
 //! A node becomes an entry: one argument its value, several a list, none
 //! `true`, properties an inline object; a node with children a block, its
@@ -11,12 +11,16 @@
 use std::path::Path;
 
 use kdl::{KdlDocument, KdlEntry, KdlNode, KdlValue};
-use tydal_core::syntax::quote_string;
-use tydal_core::value::is_bare_key;
+use darl_core::syntax::quote_string;
+use darl_core::value::is_bare_key;
 
 // ========================================================================
 // Constants
 // ========================================================================
+
+/// The extension Winter's files had while Darl was called Tydal: one is
+/// renamed to `.darl` the first time Winter reads it.
+pub(crate) const TYDAL_EXTENSION: &str = "tdl";
 
 /// What a level of nesting indents by.
 const INDENT: &str = "  ";
@@ -50,7 +54,7 @@ pub(crate) enum Shape {
     Approvals,
 }
 
-/// Tydal text being written, a line at a time.
+/// Darl text being written, a line at a time.
 struct Writer {
     /// Whether a block or list was just opened: the blank its first entry's
     /// text starts with is the rest of the opening line, no blank line.
@@ -283,16 +287,25 @@ impl Writer {
 // Functions
 // ========================================================================
 
-/// Converts the KDL file at `old` to Tydal at `new`, once: only when `new`
-/// is not there and `old` is. `old` is left as it was, a backup. Says what
-/// was done, or why it could not be, for a notice.
+/// Brings `new` up to date, once: only when it is not there. A `.tdl` file
+/// of its name, from while Darl was Tydal, is renamed to it; failing that,
+/// the KDL file at `old` is converted, `old` left as it was, a backup. Says
+/// what was done, or why it could not be, for a notice.
 pub(crate) fn migrate(old: &Path, new: &Path, shape: Shape) -> Option<String> {
     if new.exists() {
         return None;
     }
+    let tydal = new.with_extension(TYDAL_EXTENSION);
+    if tydal.exists() {
+        let (from, to) = (file_name(&tydal), file_name(new));
+        return Some(match std::fs::rename(&tydal, new) {
+            Ok(()) => format!("{from} was renamed {to}"),
+            Err(error) => format!("{from} could not be renamed {to}: {error}"),
+        });
+    }
     let text = std::fs::read_to_string(old).ok()?;
     let (from, to) = (file_name(old), file_name(new));
-    let converted = match kdl_to_tydal(&text, shape) {
+    let converted = match kdl_to_darl(&text, shape) {
         Ok(converted) => converted,
         Err(problem) => return Some(format!("{from} could not be converted to {to}: {problem}")),
     };
@@ -310,8 +323,8 @@ fn file_name(path: &Path) -> String {
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
 }
 
-/// `text`, a KDL file holding `shape`, as Tydal.
-pub(crate) fn kdl_to_tydal(text: &str, shape: Shape) -> Result<String, String> {
+/// `text`, a KDL file holding `shape`, as Darl.
+pub(crate) fn kdl_to_darl(text: &str, shape: Shape) -> Result<String, String> {
     let document: KdlDocument = text
         .parse()
         .map_err(|error: kdl::KdlError| error.to_string())?;
@@ -405,7 +418,7 @@ fn arguments(node: &KdlNode) -> Vec<&KdlEntry> {
         .collect()
 }
 
-/// `value` as Tydal writes it.
+/// `value` as Darl writes it.
 fn value(value: &KdlValue) -> String {
     match value {
         KdlValue::String(text) => quote_string(text),
@@ -464,10 +477,10 @@ fn trailing_of(node: &KdlNode) -> String {
         .map_or_else(String::new, |comment| format!(" #{comment}"))
 }
 
-/// The text of the `//` comment in `trivia`, after the slashes, as Tydal
+/// The text of the `//` comment in `trivia`, after the slashes, as Darl
 /// would say it: an example line of the file (`shell "/bin/zsh"`)
 /// converted as the file is, KDL's `#true`, `#false`, and `#null` and its
-/// `.kdl` files named as Tydal's.
+/// `.kdl` files named as Darl's.
 fn comment_of(trivia: &str, shape: Shape) -> Option<String> {
     let at = trivia.find("//")?;
     let text = trivia[at + 2..].trim_end();
@@ -479,7 +492,7 @@ fn comment_of(trivia: &str, shape: Shape) -> Option<String> {
         text.replace("#true", "true")
             .replace("#false", "false")
             .replace("#null", "null")
-            .replace(".kdl", ".tdl"),
+            .replace(".kdl", ".darl"),
     )
 }
 
@@ -525,6 +538,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_a_tydal_file_is_renamed_to_darl_ahead_of_converting_kdl() {
+        let dir = std::env::temp_dir().join(format!("winter-migrate-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (kdl, tydal, darl) = (
+            dir.join("settings.kdl"),
+            dir.join("settings.tdl"),
+            dir.join("settings.darl"),
+        );
+        std::fs::write(&kdl, "font-size 9").unwrap();
+        std::fs::write(&tydal, "font-size: 13\n").unwrap();
+        let said = migrate(&kdl, &darl, Shape::Settings);
+        let renamed = std::fs::read_to_string(&darl);
+        let tydal_left = tydal.exists();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(said.as_deref(), Some("settings.tdl was renamed settings.darl"));
+        assert_eq!(renamed.unwrap(), "font-size: 13\n");
+        assert!(!tydal_left);
+    }
+
+    #[test]
     fn test_settings_convert_with_their_comments_lists_and_labelled_blocks() {
         let kdl = r##"// Winter's settings.
 
@@ -547,12 +580,12 @@ colors {
     keyword.control "#ff0000"
 }
 "##;
-        let tydal = kdl_to_tydal(kdl, Shape::Settings).expect("converts");
+        let darl = kdl_to_darl(kdl, Shape::Settings).expect("converts");
         assert_eq!(
-            tydal,
+            darl,
             r##"# Winter's settings.
 
-# The font, in settings.tdl.
+# The font, in settings.darl.
 # shell: "/bin/zsh"
 #   auto-start: ["rust", "python"]
 # only "this" matters
@@ -574,7 +607,7 @@ colors {
 }
 "##
         );
-        assert!(tydal_syntax_reads(&tydal));
+        assert!(darl_syntax_reads(&darl));
     }
 
     #[test]
@@ -586,9 +619,9 @@ colors {
     forward_search "F6" "F7" in="editor" when="lang == latex|bibtex"
 }
 "#;
-        let tydal = kdl_to_tydal(kdl, Shape::Keybindings).expect("converts");
+        let darl = kdl_to_darl(kdl, Shape::Keybindings).expect("converts");
         assert_eq!(
-            tydal,
+            darl,
             r#"bindings: [
   # Save.
   { command: save, keys: "C-S-s", context: "editor.insert" }
@@ -597,7 +630,7 @@ colors {
 ]
 "#
         );
-        assert!(tydal_syntax_reads(&tydal));
+        assert!(darl_syntax_reads(&darl));
     }
 
     #[test]
@@ -607,29 +640,29 @@ colors {
     granted { read "~/Notes" "~/Papers"; write "~/Notes"; }
 }
 "#;
-        let tydal = kdl_to_tydal(approvals, Shape::Approvals).expect("converts");
+        let darl = kdl_to_darl(approvals, Shape::Approvals).expect("converts");
         assert_eq!(
-            tydal,
+            darl,
             "approval.notes {\n  hash: \"9f2c\"\n  asked { read: [\"~/Notes\"] }\n  granted { read: [\"~/Notes\", \"~/Papers\"], write: [\"~/Notes\"] }\n}\n"
         );
-        assert!(tydal_syntax_reads(&tydal));
+        assert!(darl_syntax_reads(&darl));
         let tasks = "task \"check\" \"cargo check\" on-save=#true {\n    env LEVEL=3\n}\n";
-        let tydal = kdl_to_tydal(tasks, Shape::Tasks).expect("converts");
+        let darl = kdl_to_darl(tasks, Shape::Tasks).expect("converts");
         assert_eq!(
-            tydal,
+            darl,
             "tasks: [\n  { name: \"check\", command: \"cargo check\", on-save: true, env: { LEVEL: \"3\" } }\n]\n"
         );
-        assert!(tydal_syntax_reads(&tydal));
+        assert!(darl_syntax_reads(&darl));
     }
 
-    /// Whether `text` parses as Tydal.
-    fn tydal_syntax_reads(text: &str) -> bool {
-        let mut sources = tydal_core::value::SourceMap::new();
-        let id = sources.add(tydal_core::value::Source::new(
+    /// Whether `text` parses as Darl.
+    fn darl_syntax_reads(text: &str) -> bool {
+        let mut sources = darl_core::value::SourceMap::new();
+        let id = sources.add(darl_core::value::Source::new(
             "converted",
-            tydal_core::value::Format::Tydal,
+            darl_core::value::Format::Darl,
             text,
         ));
-        tydal_core::syntax::parse(id, text).is_ok()
+        darl_core::syntax::parse(id, text).is_ok()
     }
 }

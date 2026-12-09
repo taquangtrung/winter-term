@@ -229,12 +229,12 @@ impl<'de> Visitor<'de> for PresentList {
     }
 }
 
-/// `value` as Tydal writes it.
-pub(crate) fn tdl_bool(value: bool) -> &'static str {
+/// `value` as Darl writes it.
+pub(crate) fn darl_bool(value: bool) -> &'static str {
     if value { "true" } else { "false" }
 }
 
-pub(crate) use crate::render::{tdl_key, tdl_string};
+pub(crate) use crate::render::{darl_key, darl_string};
 /// Interpret a `window-controls-side` config value: `"left"` (the default)
 /// or `"right"`. Unknown values fall back to the default left side.
 pub(super) fn controls_side_from_value(value: &str) -> ControlsSide {
@@ -298,7 +298,7 @@ pub(super) fn cursor_config_from_file(file: CursorBlock, defaults: &CursorConfig
             .unwrap_or(defaults.visual),
     }
 }
-/// The bindings with a condition a `keybindings.tdl` gives on this
+/// The bindings with a condition a `keybindings.darl` gives on this
 /// platform, and what is wrong with the records that could not be read. A
 /// file that does not read gives none, as [`parse_keys`] says why.
 pub(super) fn parse_when_keys(text: &str) -> (Vec<winter_model::input::WhenBinding>, Vec<String>) {
@@ -308,7 +308,7 @@ pub(super) fn parse_when_keys(text: &str) -> (Vec<winter_model::input::WhenBindi
     }
 }
 
-/// Parse a standalone `keybindings.tdl` into the mode -> (key -> action) map.
+/// Parse a standalone `keybindings.darl` into the mode -> (key -> action) map.
 /// An empty file is an empty map (callers keep their defaults); one that does
 /// not read says why and on which line, so the user learns their bindings
 /// were not applied.

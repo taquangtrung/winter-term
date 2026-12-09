@@ -30,7 +30,7 @@ const REPEAT_LAST_COMMAND: &str = "repeat_last_command";
 /// What an agents picker asked for.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::window) enum AgentRequest {
-    /// Start a new agent of the kind `settings.tdl` calls this.
+    /// Start a new agent of the kind `settings.darl` calls this.
     New(String),
     /// Show an agent, or open a stopped one again.
     Open(Agent),

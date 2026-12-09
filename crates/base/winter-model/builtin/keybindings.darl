@@ -1,9 +1,9 @@
 # winter default keybindings: embedded in the binary as the built-in
 # defaults (see model::input::Keymap::default), and also installed as
-# a reference copy at ~/.config/winter-term/keybindings.tdl.
+# a reference copy at ~/.config/winter-term/keybindings.darl.
 #
 # This is not a "sample with placeholder values": it IS what ships. Copy it
-# to ~/.config/winter-term/keybindings.tdl (or %APPDATA%\winter-term on
+# to ~/.config/winter-term/keybindings.darl (or %APPDATA%\winter-term on
 # Windows) and edit it there; unmentioned commands keep these defaults,
 # mentioned ones are replaced by your version.
 #
@@ -31,7 +31,7 @@
 # Chords are written the way Emacs writes them: modifier prefixes, then the key.
 #   C- = Ctrl, M- = Alt (Meta), S- = Shift, s- = Super (the logo key; Cmd on
 #     macOS), always in that order: "C-M-S-s-n". On macOS, Option is M-
-#     only while `option-as-alt` in settings.tdl says so.
+#     only while `option-as-alt` in settings.darl says so.
 #   Named keys: RET, TAB, SPC, ESC, DEL (Backspace), <delete>, <insert>,
 #     <home>, <end>, <prior> (PageUp), <next> (PageDown), <up>, <down>,
 #     <left>, <right>, and the function keys F1..F24, written so, not <f1>.
@@ -125,7 +125,7 @@ bindings: [
   { command: prev_reference, keys: "S-F8" }
   # Run one of the project's builds in its Compile tab (VS Code's Run
   # Build Task): the LaTeX document a .tex file belongs to, the project's
-  # .winter/tasks.tdl, or what its files suggest.
+  # .winter/tasks.darl, or what its files suggest.
   { command: compile_task, keys: "C-S-b" }
   { command: compile_task, keys: "s-S-b", platform: macos }
   # From the line of LaTeX under the cursor to where it was set in the

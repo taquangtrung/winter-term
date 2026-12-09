@@ -73,7 +73,7 @@ pub(in crate::window) struct WorkspaceState {
     pub(in crate::window) parked: HashMap<String, Layout>,
     /// The views' state of each workspace switched away from, by name.
     pub(in crate::window) parked_views: HashMap<String, ViewsSession>,
-    /// The settings the window's workspace sets over `settings.tdl`, in
+    /// The settings the window's workspace sets over `settings.darl`, in
     /// force while it is the window's.
     pub(in crate::window) settings: BTreeMap<String, String>,
 }
@@ -898,7 +898,7 @@ mod tests {
         assert!(!answer.ok);
     }
 
-    /// What `settings.tdl` says of whether the status bar shows the mode.
+    /// What `settings.darl` says of whether the status bar shows the mode.
     fn user_show_mode() -> bool {
         crate::config::Config::load_checked().0.status_bar.show_mode
     }

@@ -5,12 +5,12 @@
 //! commands, `RET` runs one, `c` captures new keys for it, `a` captures one
 //! more, `S-c` captures keys for this platform alone, `d` takes its keys away,
 //! and `x` gives it back its built-in ones, every change saved to the user's
-//! `keybindings.tdl`.
+//! `keybindings.darl`.
 //!
 //! Misty draws the page as a view ([`PageView`]): a table whose keys are key
 //! caps, the selected command in a thin accent border with buttons for what
 //! can be done to it, which a click works as its keys do. The keys are the
-//! page's own, the `keys` block of `keybindings.tdl`; the view takes only
+//! page's own, the `keys` block of `keybindings.darl`; the view takes only
 //! the pointer.
 
 use std::borrow::Cow;
@@ -100,13 +100,13 @@ const TITLE: &str = "Keyboard Shortcuts";
 /// The symbol marking a binding of the user's own in the source column,
 /// and what its tooltip says; a built-in binding, or none, is unmarked.
 const USER_SYMBOL: &str = "symbols/edit";
-const USER_SYMBOL_TOOLTIP: &str = "Your keys, in keybindings.tdl";
+const USER_SYMBOL_TOOLTIP: &str = "Your keys, in keybindings.darl";
 
 /// What a row's tooltip says of where the command's binding comes from,
 /// and of a key another command of its block has too.
 const DETAIL_DEFAULT: &str = "built-in keys";
 const DETAIL_UNBOUND: &str = "no keys: runs from the command picker";
-const DETAIL_USER: &str = "your keys, in keybindings.tdl";
+const DETAIL_USER: &str = "your keys, in keybindings.darl";
 const DETAIL_SHARED: &str = "shares a key with";
 
 /// Where a command of the window's own is said to run.
@@ -286,7 +286,7 @@ enum Source {
     Default,
     /// None: the command runs only from the palette.
     Unbound,
-    /// The user's own `keybindings.tdl`.
+    /// The user's own `keybindings.darl`.
     User,
 }
 
@@ -377,7 +377,7 @@ struct Capture {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct CommandRow {
     action: String,
-    /// The block of `keybindings.tdl` it is bound in.
+    /// The block of `keybindings.darl` it is bound in.
     block: &'static str,
     chord: String,
     label: String,
@@ -763,7 +763,7 @@ impl Keys {
         match command.source {
             Source::User => {
                 let message = format!(
-                    "{} goes back to its built-in keys; yours leave keybindings.tdl.",
+                    "{} goes back to its built-in keys; yours leave keybindings.darl.",
                     command.label
                 );
                 self.asked = Some(Asked::Reset(self.selected()));

@@ -211,7 +211,7 @@ impl App {
     }
 
     /// Put the server `name` first for its languages, saving that to
-    /// `settings.tdl`, and install it in a terminal tab where it is not.
+    /// `settings.darl`, and install it in a terminal tab where it is not.
     pub(in crate::window) fn install_server(&mut self, name: &str) {
         let Some(server) = self
             .config

@@ -117,7 +117,7 @@ const ASK_NEW_FILE: &str = "new-file";
 const ASK_RENAME: &str = "rename";
 const ASK_SEARCH: &str = "search";
 
-/// The commands the `dir` block of `keybindings.tdl` can bind.
+/// The commands the `dir` block of `keybindings.darl` can bind.
 pub const COMMANDS: &[EditorCommand] = &[EditorCommand {
     label: "Toggle Edit Mode",
     name: TOGGLE_EDIT,

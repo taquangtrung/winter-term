@@ -355,21 +355,21 @@ mod tests {
     }
 
     #[test]
-    fn test_tydal_is_read() {
-        assert_eq!(read_as("settings.tdl"), Some("tydal"));
-        let tydal = words(
-            "settings.tdl",
+    fn test_darl_is_read() {
+        assert_eq!(read_as("settings.darl"), Some("darl"));
+        let darl = words(
+            "settings.darl",
             "lsp { rust { delay: 300ms, theme: dark } } # x",
         );
         // Keys and brackets in JSON's colors.
         let json = words("a.json", r#"{"lsp": [1]}"#);
-        assert_eq!(hue(tydal["lsp"]), hue(json["\"lsp\""]));
-        assert_eq!(hue(tydal["delay"]), hue(json["\"lsp\""]));
-        assert_eq!(hue(tydal["{"]), hue(json["{"]));
-        assert_eq!(color(tydal["300"]), color_row("constant.numeric"));
-        assert_eq!(color(tydal["ms"]), color_row("keyword.other.unit"));
-        assert_eq!(color(tydal["x"]), color_row("comment"));
-        let schema = words("settings.schema.tdl", "type Port = Int where it >= 1");
+        assert_eq!(hue(darl["lsp"]), hue(json["\"lsp\""]));
+        assert_eq!(hue(darl["delay"]), hue(json["\"lsp\""]));
+        assert_eq!(hue(darl["{"]), hue(json["{"]));
+        assert_eq!(color(darl["300"]), color_row("constant.numeric"));
+        assert_eq!(color(darl["ms"]), color_row("keyword.other.unit"));
+        assert_eq!(color(darl["x"]), color_row("comment"));
+        let schema = words("settings.schema.darl", "type Port = Int where it >= 1");
         assert_eq!(color(schema["Port"]), color_row("entity.name.type"));
         assert_eq!(color(schema["where"]), color_row("keyword.control"));
     }

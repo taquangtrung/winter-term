@@ -29,7 +29,7 @@ Compile (`C-S-b`, or `Compile: Run a Task`) runs a build and turns every place i
 
 ## Tasks
 
-The tasks offered are the `.tex` document you are in, then `.winter/tasks.tdl` in the project's root, then what the project's files suggest (`cargo`, `make`, `go`, `package.json` scripts, `latexmk`).
+The tasks offered are the `.tex` document you are in, then `.winter/tasks.darl` in the project's root, then what the project's files suggest (`cargo`, `make`, `go`, `package.json` scripts, `latexmk`).
 
 ```text
 tasks: [
@@ -43,4 +43,4 @@ tasks: [
 
 ## LaTeX
 
-`LaTeX: Compile Document` builds the document with `latexmk`, and lists LaTeX's warnings and overfull boxes after the output. A PDF tab showing the document reloads by itself. In the `compile` block of `settings.tdl`, `latex-command` sets the command and `latex-on-save` rebuilds on save.
+`LaTeX: Compile Document` builds the document with `latexmk`, and lists LaTeX's warnings and overfull boxes after the output. A PDF tab showing the document reloads by itself. In the `compile` block of `settings.darl`, `latex-command` sets the command and `latex-on-save` rebuilds on save.

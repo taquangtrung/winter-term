@@ -24,7 +24,7 @@ Events live in one file a year, `<year>.md`, with a `## ` heading a day and a `-
 
 A heading may also be an ISO date (`## 2026-11-02`). A line with no time is an all-day event.
 
-The first time you use Agenda, Winter asks where to keep its files in the file browser, open in `~/.local/share/winter-term` with `agenda` typed in: `Enter` makes that folder and keeps it, or go anywhere and choose `./`, or type a new folder's name. The events go in its `Calendar` folder, the [GTD tasks](gtd.md) in its `GTD` folder. To move them, change `folder` in the `agenda` block of `settings.tdl`:
+The first time you use Agenda, Winter asks where to keep its files in the file browser, open in `~/.local/share/winter-term` with `agenda` typed in: `Enter` makes that folder and keeps it, or go anywhere and choose `./`, or type a new folder's name. The events go in its `Calendar` folder, the [GTD tasks](gtd.md) in its `GTD` folder. To move them, change `folder` in the `agenda` block of `settings.darl`:
 
 ```text
 agenda {
@@ -32,4 +32,4 @@ agenda {
 }
 ```
 
-A [GTD task](gtd.md) with a due date shows in the footer on that day. The keys are rebound with `context: "agenda.calendar"` in `keybindings.tdl`.
+A [GTD task](gtd.md) with a due date shows in the footer on that day. The keys are rebound with `context: "agenda.calendar"` in `keybindings.darl`.

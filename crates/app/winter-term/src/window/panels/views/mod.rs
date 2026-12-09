@@ -7,7 +7,7 @@
 //! The window says when one comes into sight, and it catches up once then.
 //!
 //! Most views are a [`PanelList`] of rows, a cursor, and the panel keys
-//! (block `panel` of `keybindings.tdl`), wrapped as a page by
+//! (block `panel` of `keybindings.darl`), wrapped as a page by
 //! [`PanelPage`]; a view says what its rows are and what opening one does
 //! ([`PanelView`]).
 
@@ -113,7 +113,7 @@ const KEYS: KeyTable<ListAct> = KeyTable {
     title: "Panel",
 };
 
-/// The panels' key tables, for the Keys page and `keybindings.tdl`.
+/// The panels' key tables, for the Keys page and `keybindings.darl`.
 pub(crate) const KEY_TABLES: &[&dyn Listed] = &[
     &KEYS,
     &sessions::KEYS,

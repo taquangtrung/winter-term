@@ -64,7 +64,7 @@ base64 = "0.22"
 # Each crate turns on the formats it decodes.
 image = { version = "0.25", default-features = false }
 # Reads the KDL files Winter's settings were once kept in, to convert them
-# to Tydal once.
+# to Darl once.
 kdl = "6"
 pollster = "0.4"
 # Each crate turns on what it renders to.
@@ -81,11 +81,11 @@ cherry = { version = "0.0.2", default-features = false }
 # Syntax coloring: VS Code's TextMate grammars, tokenized as VS Code does,
 # with `grammars` bundling them.
 syntactic = { version = "0.1.0", features = ["grammars"] }
-# Tydal, the typed language Winter's settings, keybindings, themes, tasks,
+# Darl, the typed language Winter's settings, keybindings, themes, tasks,
 # and extension packages are written in: parsed, read into structs through
 # serde, and edited by path keeping the comments people write.
-tydal-core = "0.0.1"
-tydal-serde = "0.0.1"
+darl-core = "0.0.1"
+darl-serde = "0.0.1"
 winter-dir = { version = "0.1.0", path = "crates/tools/winter-dir" }
 winter-git = { version = "0.1.0", path = "crates/tools/winter-git" }
 winter-monitor = { version = "0.1.0", path = "crates/tools/winter-monitor" }

@@ -2,10 +2,10 @@
 
 Winter's settings live in two files in `~/.config/winter-term/` (`%APPDATA%\winter-term` on Windows):
 
-- `settings.tdl` for appearance and behavior;
-- `keybindings.tdl` for keys (see [Keys](keys.md#rebinding-keys)).
+- `settings.darl` for appearance and behavior;
+- `keybindings.darl` for keys (see [Keys](keys.md#rebinding-keys)).
 
-Both are [Tydal](https://github.com/taquangtrung/tydal), written `name: value`, with `name { … }` blocks and `#` comments. Anything you leave out keeps its default. A `settings.kdl` or `keybindings.kdl` from an older Winter is converted once, its comments kept, and left beside the new file. Changes apply when you save the file, with no restart.
+Both are [Darl](https://github.com/taquangtrung/darl), written `name: value`, with `name { … }` blocks and `#` comments. Anything you leave out keeps its default. A `settings.kdl` or `keybindings.kdl` from an older Winter is converted once, its comments kept, and left beside the new file. Changes apply when you save the file, with no restart.
 
 ## The Settings page
 
@@ -91,7 +91,7 @@ Beside picks the pane already showing the same tool, else one showing a page or 
 
 ## Themes
 
-A theme is a Tydal file under `themes/`, with an optional `base: dark` or `base: light` and a `colors` block over it. A `colors` block in `settings.tdl` works too. `section-heading` colors the headings over a picker's sections, such as Quick Open's Tabs and Files. A `states` block sets how strongly the pointer lights what it is over, as the foreground's opacity out of 255: `states { hover: 12, press: 22 }`. Recolor syntax by TextMate scope, such as `syntax { "entity.name.function": "#bf73df" }`; `Developer: Inspect Tokens and Scopes` shows the scopes under the cursor.
+A theme is a Darl file under `themes/`, with an optional `base: dark` or `base: light` and a `colors` block over it. A `colors` block in `settings.darl` works too. `section-heading` colors the headings over a picker's sections, such as Quick Open's Tabs and Files. A `states` block sets how strongly the pointer lights what it is over, as the foreground's opacity out of 255: `states { hover: 12, press: 22 }`. Recolor syntax by TextMate scope, such as `syntax { "entity.name.function": "#bf73df" }`; `Developer: Inspect Tokens and Scopes` shows the scopes under the cursor.
 
 ## Updating without losing your session
 

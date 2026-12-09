@@ -2,19 +2,19 @@
 
 use std::path::PathBuf;
 
-use crate::render::{Theme, parse_theme_file, theme_tdl};
+use crate::render::{Theme, parse_theme_file, theme_darl};
 
 use super::config_dir;
-use super::convert::{Shape, migrate};
+use super::convert::{Shape, TYDAL_EXTENSION, migrate};
 
 // ========================================================================
 // Constants
 // ========================================================================
 
 /// The extension of a theme file.
-const THEME_EXTENSION: &str = "tdl";
+const THEME_EXTENSION: &str = "darl";
 
-/// The extension theme files had before Winter's files were Tydal; one is
+/// The extension theme files had before Winter's files were Darl; one is
 /// converted the first time its theme is named.
 const OLD_THEME_EXTENSION: &str = "kdl";
 
@@ -22,8 +22,8 @@ const OLD_THEME_EXTENSION: &str = "kdl";
 // Themes
 // ========================================================================
 
-/// Names (filename without `.tdl`) of the theme files in `themes/`, sorted,
-/// with those still in a `.kdl` file not yet converted. An absent or
+/// Names (filename without `.darl`) of the theme files in `themes/`, sorted,
+/// with those still in a `.tdl` or `.kdl` file not yet converted. An absent or
 /// unreadable directory yields an empty list.
 pub fn available_themes() -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(themes_dir())
@@ -33,7 +33,7 @@ pub fn available_themes() -> Vec<String> {
         .filter_map(|entry| {
             let path = entry.path();
             let extension = path.extension()?.to_str()?;
-            if extension != THEME_EXTENSION && extension != OLD_THEME_EXTENSION {
+            if ![THEME_EXTENSION, TYDAL_EXTENSION, OLD_THEME_EXTENSION].contains(&extension) {
                 return None;
             }
             path.file_stem()?.to_str().map(str::to_string)
@@ -43,7 +43,7 @@ pub fn available_themes() -> Vec<String> {
     names.dedup();
     names
 }
-/// Load and resolve `themes/<name>.tdl` into a full [`Theme`] (its `base` preset
+/// Load and resolve `themes/<name>.darl` into a full [`Theme`] (its `base` preset
 /// with its `colors` layered on top), or say why it could not be: a name that
 /// is not a plain file name (it may not reach outside the themes directory),
 /// a file that is missing, or one that does not parse.
@@ -63,7 +63,7 @@ pub fn load_named_theme(name: &str) -> Result<Theme, String> {
     parse_theme_file(&text).map_err(|e| format!("theme \"{name}\" does not parse: {e}"))
 }
 /// The file path a named theme's colors are read from and saved to:
-/// `themes/<name>.tdl`.
+/// `themes/<name>.darl`.
 pub fn named_theme_path(name: &str) -> PathBuf {
     themes_dir().join(format!("{name}.{THEME_EXTENSION}"))
 }
@@ -71,7 +71,7 @@ pub fn named_theme_path(name: &str) -> PathBuf {
 pub(crate) fn themes_dir() -> PathBuf {
     config_dir().join("themes")
 }
-/// Whether `name` is safe to use as a `themes/<name>.tdl` file stem: non-empty
+/// Whether `name` is safe to use as a `themes/<name>.darl` file stem: non-empty
 /// and restricted to characters that can't escape `themes_dir()` (no `/`, `.`,
 /// or other path-traversal characters).
 pub fn is_valid_theme_name(name: &str) -> bool {
@@ -80,7 +80,7 @@ pub fn is_valid_theme_name(name: &str) -> bool {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
-/// Write a new `themes/<name>.tdl` seeded with `theme`'s full resolved colors,
+/// Write a new `themes/<name>.darl` seeded with `theme`'s full resolved colors,
 /// so the file is immediately usable as a starting point for hand-editing.
 /// Errors if `name` is invalid or a theme with that name already exists (never
 /// overwrites a file the user may have edited).
@@ -99,7 +99,7 @@ pub fn save_named_theme(name: &str, theme: &Theme) -> std::io::Result<()> {
             format!("a theme named \"{name}\" already exists"),
         ));
     }
-    std::fs::write(path, theme_tdl(theme))
+    std::fs::write(path, theme_darl(theme))
 }
 
 // ========================================================================

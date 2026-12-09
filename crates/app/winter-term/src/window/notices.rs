@@ -446,7 +446,7 @@ mod tests {
     #[test]
     fn test_a_slip_in_a_config_that_applied_is_a_card_not_an_error_dialog() {
         let mut app = App::new();
-        let slip = "settings.tdl: copilot has no setting named enable";
+        let slip = "settings.darl: copilot has no setting named enable";
         app.notify(crate::window::notice::WindowNotice::ConfigSlip(
             slip.to_string(),
         ));

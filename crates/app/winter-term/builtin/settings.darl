@@ -1,16 +1,16 @@
 # Winter's built-in settings: Winter reads its defaults from this file, and
-# lays your ~/.config/winter-term/settings.tdl over it. A setting your file
+# lays your ~/.config/winter-term/settings.darl over it. A setting your file
 # leaves out, or gives a value Winter cannot use, keeps the value here.
 #
 # Every option is shown. One commented out has no value by default, and its
 # comment says what having none means.
 #
-# Keybindings live in a separate file: ~/.config/winter-term/keybindings.tdl
-# User themes live in: ~/.config/winter-term/themes/<name>.tdl
+# Keybindings live in a separate file: ~/.config/winter-term/keybindings.darl
+# User themes live in: ~/.config/winter-term/themes/<name>.darl
 
 # ── Theme ─────────────────────────────────────────────────────────────────────
 # Built-in values: "dark", "light", "auto" (follows system appearance).
-# Custom: the filename (without .tdl) of a file in ~/.config/winter-term/themes/.
+# Custom: the filename (without .darl) of a file in ~/.config/winter-term/themes/.
 theme: "dark"
 
 # ── Terminal ──────────────────────────────────────────────────────────────────
@@ -386,7 +386,7 @@ copilot {
 # runs the chosen one's install command in a terminal tab, and puts it first
 # for its languages.
 #
-# A server entry in your own settings.tdl is taken over the one by its name
+# A server entry in your own settings.darl is taken over the one by its name
 # below, setting by setting, and comes before the others of its languages:
 # `server "basedpyright"` alone makes it Python's. One by a new name adds a
 # server, its command being its name unless it gives one. Its settings, all

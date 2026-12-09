@@ -1,31 +1,31 @@
-//! Setting one command's keys in `keybindings.tdl`, as the Keys view does
+//! Setting one command's keys in `keybindings.darl`, as the Keys view does
 //! when a binding is assigned there. Only the command's own records change:
 //! every other record of the file, its comments and layout too, is kept as
 //! it was written, since the file is the user's to edit by hand as well.
 
 use std::io::ErrorKind;
 
-use tydal_core::value::Path;
+use darl_core::value::Path;
 use winter_base::persist::write_atomic;
 use winter_model::input::{
     BINDINGS_LIST, BindingRecord, CONTEXT_FIELD, Keys, PLATFORM_FIELD, read_records,
 };
 
 use super::config_dir;
-use super::schema::{tdl_key, tdl_string};
+use super::schema::{darl_key, darl_string};
 
 // ========================================================================
 // Constants
 // ========================================================================
 
 /// The file the user's keybindings live in, in the config directory.
-pub(crate) const KEYBINDINGS_FILE: &str = "keybindings.tdl";
+pub(crate) const KEYBINDINGS_FILE: &str = "keybindings.darl";
 
 // ========================================================================
 // Functions
 // ========================================================================
 
-/// Bind `command` in `block` to `chords` in the user's `keybindings.tdl`,
+/// Bind `command` in `block` to `chords` in the user's `keybindings.darl`,
 /// replacing whatever the file bound it to there, on `platform` alone where
 /// one is named; with no `chords`, take the file's binding of it away, so the
 /// built-in one is in force again. The config watcher then puts the change in
@@ -46,7 +46,7 @@ pub(crate) fn save_command_binding(
     write_atomic(&path, written).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-/// `text`, a `keybindings.tdl`, with `command` in `block` bound to `chords`
+/// `text`, a `keybindings.darl`, with `command` in `block` bound to `chords`
 /// alone on `platform` (every platform where `None`): every record binding
 /// it there on that platform, or on every platform, is gone, and, unless
 /// `chords` is empty, one record at the end of the `bindings` list binds it
@@ -74,7 +74,7 @@ fn bind_command(
             && record.platform.as_deref() == platform;
         if binds_it {
             text =
-                tydal_core::syntax::edit::remove(&text, &path(&format!("{BINDINGS_LIST}[{at}]")))
+                darl_core::syntax::edit::remove(&text, &path(&format!("{BINDINGS_LIST}[{at}]")))
                     .map_err(|error| left(error.to_string()))?;
         }
     }
@@ -82,7 +82,7 @@ fn bind_command(
         return Ok(text);
     }
     let record = record_text(block, command, chords, platform);
-    tydal_core::syntax::edit::push(&text, &path(BINDINGS_LIST), &record)
+    darl_core::syntax::edit::push(&text, &path(BINDINGS_LIST), &record)
         .map_err(|error| left(error.to_string()))
 }
 
@@ -91,18 +91,18 @@ fn bind_command(
 /// not the one the command binds in by itself.
 fn record_text(block: &str, command: &str, chords: &[String], platform: Option<&str>) -> String {
     let keys = match chords {
-        [one] => tdl_string(one),
+        [one] => darl_string(one),
         _ => format!(
             "[{}]",
             chords
                 .iter()
-                .map(|chord| tdl_string(chord))
+                .map(|chord| darl_string(chord))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
     };
     let mut fields = vec![
-        format!("command: {}", tdl_key(command)),
+        format!("command: {}", darl_key(command)),
         format!("keys: {keys}"),
     ];
     let own = BindingRecord {
@@ -113,10 +113,10 @@ fn record_text(block: &str, command: &str, chords: &[String], platform: Option<&
         when: None,
     };
     if own.block() != block {
-        fields.push(format!("{CONTEXT_FIELD}: {}", tdl_key(block)));
+        fields.push(format!("{CONTEXT_FIELD}: {}", darl_key(block)));
     }
     if let Some(platform) = platform {
-        fields.push(format!("{PLATFORM_FIELD}: {}", tdl_key(platform)));
+        fields.push(format!("{PLATFORM_FIELD}: {}", darl_key(platform)));
     }
     format!("{{ {} }}", fields.join(", "))
 }

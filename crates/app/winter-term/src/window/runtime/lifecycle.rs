@@ -74,7 +74,7 @@ pub(in crate::window) struct ConfigWatch {
     /// Something not understood in a config that applied from startup,
     /// held as [`Self::pending_error`] is.
     pub(in crate::window) pending_slip: Option<String>,
-    /// Whether settings.tdl failed to parse when last read, so what is in
+    /// Whether settings.darl failed to parse when last read, so what is in
     /// force is not what the file says and the settings page must not save
     /// over it.
     pub(in crate::window) settings_rejected: bool,

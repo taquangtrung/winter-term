@@ -18,8 +18,8 @@ test-support = []
 
 [dependencies]
 serde.workspace = true
-tydal-core.workspace = true
-tydal-serde.workspace = true
+darl-core.workspace = true
+darl-serde.workspace = true
 regex.workspace = true
 unicode-segmentation.workspace = true
 unicode-width.workspace = true

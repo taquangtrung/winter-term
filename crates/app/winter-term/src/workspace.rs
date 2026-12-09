@@ -46,7 +46,7 @@ pub struct Workspace {
     /// never left, which opens as one terminal at its first root.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<Session>,
-    /// The settings this workspace changes over `settings.tdl`, by the key and
+    /// The settings this workspace changes over `settings.darl`, by the key and
     /// value the settings page writes them with, in force while it is the
     /// window's.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

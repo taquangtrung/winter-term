@@ -64,7 +64,7 @@ Search is literal text (`editor-literal-search: false` makes it a regular expres
 
 ## Multiple cursors
 
-Several cursors edit at once; every key that types, edits, or moves acts at each. Bind these commands in `keybindings.tdl` with `context: editor`:
+Several cursors edit at once; every key that types, edits, or moves acts at each. Bind these commands in `keybindings.darl` with `context: editor`:
 
 - `Cursors: Add Cursor at Next Match` (like VS Code's `C-d`), `Cursors: Add Cursor at Every Match`.
 - `Cursors: Add Cursor Below`, `Cursors: Add Cursor Above`.
@@ -83,7 +83,7 @@ A language server answers the editor's questions about your code. None starts by
 - `lsp { auto-start "rust" }` starts a language's server when one of its files opens.
 - `LSP: Stop`, `LSP: Restart`, and `LSP: Show Running Language Servers` do what they say.
 
-Winter knows rust-analyzer, pyright and its relatives, gopls, clangd, typescript-language-server, texlab, marksman, and more. To add one, give it a `server` block in `settings.tdl`:
+Winter knows rust-analyzer, pyright and its relatives, gopls, clangd, typescript-language-server, texlab, marksman, and more. To add one, give it a `server` block in `settings.darl`:
 
 ```text
 lsp {
@@ -119,7 +119,7 @@ With no server, `M-.` still goes to a definition: it looks the name up among wha
 
 ## Completion
 
-The completion popup opens with `C-SPC`, or by itself after three letters or a `\`, `/`, `{`, or `#`. `C-n` and `C-p` move through the list without typing anything. `Tab` or `RET` takes the highlighted entry, or the first when none is; `Esc` closes it. To have `RET` break the line instead, put `{ command: insert_newline, keys: "RET", context: editor, when: "completion" }` in `keybindings.tdl`.
+The completion popup opens with `C-SPC`, or by itself after three letters or a `\`, `/`, `{`, or `#`. `C-n` and `C-p` move through the list without typing anything. `Tab` or `RET` takes the highlighted entry, or the first when none is; `Esc` closes it. To have `RET` break the line instead, put `{ command: insert_newline, keys: "RET", context: editor, when: "completion" }` in `keybindings.darl`.
 
 Entries come from the language server, file paths, your snippets, the words of your open files, and in LaTeX and Markdown from the project itself:
 
@@ -131,7 +131,7 @@ Entries come from the language server, file paths, your snippets, the words of y
 | After `\` | Commands, common ones and those the project defines |
 | `[text](…)` in Markdown | Files beside the document, or after `#` its headings |
 
-None of these needs a language server. Choose which a language uses, in order, with `completion { backends { rust: [lsp, snippets] } }`, naming an extension's by its full id (`example.markers`), and turn off the automatic popup with `completion { auto: false }`. Your own snippets go in `snippets/<language>/` beside `settings.tdl`, one file per snippet, named for what you type to get it.
+None of these needs a language server. Choose which a language uses, in order, with `completion { backends { rust: [lsp, snippets] } }`, naming an extension's by its full id (`example.markers`), and turn off the automatic popup with `completion { auto: false }`. Your own snippets go in `snippets/<language>/` beside `settings.darl`, one file per snippet, named for what you type to get it.
 
 ## GitHub Copilot
 

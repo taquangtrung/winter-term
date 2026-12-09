@@ -1,6 +1,6 @@
 # Keys
 
-The Normal, Insert, and Visual keys below are built in. The window keys at the end, and every editor's own keys, can be rebound in `keybindings.tdl` or on the [Keyboard Shortcuts](keyboard-shortcuts.md) page.
+The Normal, Insert, and Visual keys below are built in. The window keys at the end, and every editor's own keys, can be rebound in `keybindings.darl` or on the [Keyboard Shortcuts](keyboard-shortcuts.md) page.
 
 ## Motions
 
@@ -211,7 +211,7 @@ These work in a panel's view; see [Panels](basics.md#panels) for the panels them
 
 ## Rebinding keys
 
-`keybindings.tdl` holds one `bindings` list. Each record names a command and its keys, one or a list:
+`keybindings.darl` holds one `bindings` list. Each record names a command and its keys, one or a list:
 
 ```text
 bindings: [
@@ -230,7 +230,7 @@ bindings: [
 - `when: "…"` binds a single key only where a condition holds, ahead of the tab's own keys, as VS Code's `when` does: `{ command: accept_completion, keys: "TAB", context: editor, when: "completion" }`. Conditions are joined with `&&` and negated with `!`: `completion` (the completion popup is open), `selection`, `lsp` (a language server serves the file), a mode (`insert`, `normal`, `visual`, `replace`), a focus (`editor`, `git`, `terminal`), and `lang == rust`. A compared value may list several with `|`: `lang == latex|bibtex`. Where several hold, the one with the most conditions wins, then yours.
 - A mistake in the file (a key that does not parse, a command that does not exist, two bindings that clash) is reported when the file loads.
 
-On Linux and Windows, most of Winter's keys use `C-S-`, so a `C-<letter>` reaches the shell, except `C-j`, `C-[` (the shell's `Esc`), and `C-]`, which Winter keeps. A key you bind in `keybindings.tdl` that takes one of these from programs in terminals (`C-<letter>`, or `C-[`, `C-]`, `C-\\`, `C-^`, `C-_`, `C-@`, alone or leading a sequence such as `C-x C-o`) still works, but Winter warns that the shell, nano, Emacs, or an agent no longer gets it. On macOS the usual Cmd keys are added too (`s-t`, `s-w`, `s-c`, `s-v`, `s-,`, `s-1` to `s-9`, `s-d`). Option types characters unless `option-as-alt` makes it Alt: `"left"` (the default), `"right"`, `"both"`, or `"none"`.
+On Linux and Windows, most of Winter's keys use `C-S-`, so a `C-<letter>` reaches the shell, except `C-j`, `C-[` (the shell's `Esc`), and `C-]`, which Winter keeps. A key you bind in `keybindings.darl` that takes one of these from programs in terminals (`C-<letter>`, or `C-[`, `C-]`, `C-\\`, `C-^`, `C-_`, `C-@`, alone or leading a sequence such as `C-x C-o`) still works, but Winter warns that the shell, nano, Emacs, or an agent no longer gets it. On macOS the usual Cmd keys are added too (`s-t`, `s-w`, `s-c`, `s-v`, `s-,`, `s-1` to `s-9`, `s-d`). Option types characters unless `option-as-alt` makes it Alt: `"left"` (the default), `"right"`, `"both"`, or `"none"`.
 
 Vim's motions are built in and cannot be rebound.
 

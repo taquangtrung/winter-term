@@ -37,7 +37,7 @@ pub struct AppState {
     /// Files opened in an editor or handed to `$EDITOR`, most recent first.
     #[serde(default)]
     pub recent_files: Vec<PathBuf>,
-    /// Each project's `.winter/tasks.tdl` as it read when the user trusted
+    /// Each project's `.winter/tasks.darl` as it read when the user trusted
     /// it to run commands on its own, by the project's root. A file that has
     /// changed since is not trusted until it is again.
     #[serde(default)]

@@ -1,7 +1,7 @@
 //! The text editor's own commands: those that reach past the text Cherry
 //! edits, to a terminal, the clipboard, git, a dictionary, the problems
 //! checkers found, or how every editor draws. Each is described here once,
-//! for the palette to list and `keybindings.tdl` to bind.
+//! for the palette to list and `keybindings.darl` to bind.
 
 use std::ops::Range;
 

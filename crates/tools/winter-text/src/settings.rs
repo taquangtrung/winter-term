@@ -1,5 +1,5 @@
 //! The settings the text editor follows, handed to it before each paint by
-//! whatever keeps them (the app's `settings.tdl`), so the editor needs
+//! whatever keeps them (the app's `settings.darl`), so the editor needs
 //! nothing of how they are read. Their defaults are the built-in settings',
 //! written again here for an editor no host has handed settings to yet; the
 //! app's tests hold the two to the same values.
@@ -68,7 +68,7 @@ pub struct EditorSettings {
     /// them among their back-ends.
     pub completers: Vec<crate::ExtensionCompleter>,
     /// The folder of the user's snippets, a folder a language beside
-    /// `settings.tdl`, or `None` for none.
+    /// `settings.darl`, or `None` for none.
     pub snippets_dir: Option<std::path::PathBuf>,
     /// Whether `j` and `k` go by screen rows through a wrapped line, and
     /// `gj` and `gk` by lines: the window's `display-line-motions`.
@@ -146,7 +146,7 @@ impl Default for CompletionConfig {
 // ========================================================================
 
 impl InsertModeKeys {
-    /// The keys `settings.tdl` names: `"vim"`, else Emacs's.
+    /// The keys `settings.darl` names: `"vim"`, else Emacs's.
     pub fn from_value(value: &str) -> Self {
         match value.trim().to_ascii_lowercase().as_str() {
             "vim" => Self::Vim,
@@ -154,7 +154,7 @@ impl InsertModeKeys {
         }
     }
 
-    /// What `settings.tdl` calls these keys.
+    /// What `settings.darl` calls these keys.
     pub fn as_value(self) -> &'static str {
         match self {
             Self::Emacs => "emacs",

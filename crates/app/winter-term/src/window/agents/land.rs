@@ -145,7 +145,7 @@ impl App {
     }
 
     /// The window is quitting: end the agents running in its tabs where
-    /// `settings.tdl` says so, else say how many keep running, on the
+    /// `settings.darl` says so, else say how many keep running, on the
     /// desktop, since the window is going.
     pub(in crate::window) fn leave_agents(
         &mut self,

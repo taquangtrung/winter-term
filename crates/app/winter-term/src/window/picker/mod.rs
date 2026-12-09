@@ -437,7 +437,7 @@ impl App {
         }
     }
 
-    /// Press the keys of `spec`, written as `keybindings.tdl` writes them and
+    /// Press the keys of `spec`, written as `keybindings.darl` writes them and
     /// separated by spaces, into the open picker, settling it after each.
     pub(in crate::window) fn press_in_picker(&mut self, spec: &str) {
         let focused = self.layout().focused();
