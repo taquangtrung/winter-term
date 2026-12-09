@@ -18,7 +18,7 @@ test-support = []
 
 [dependencies]
 serde.workspace = true
-darl-core.workspace = true
+darl.workspace = true
 regex.workspace = true
 unicode-segmentation.workspace = true
 unicode-width.workspace = true

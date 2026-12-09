@@ -13,4 +13,4 @@ readme = "README.md"
 
 [dependencies]
 serde.workspace = true
-darl-core.workspace = true
+darl.workspace = true

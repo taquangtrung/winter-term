@@ -3,8 +3,8 @@
 //! said with the line it went wrong on.
 
 use serde::Deserialize;
-use darl_core::syntax::{SyntaxError, parse};
-use darl_core::value::{Format, Member, Object, Source, SourceMap, Value, ValueKind};
+use darl::syntax::{SyntaxError, parse};
+use darl::value::{Format, Member, Object, Source, SourceMap, Value, ValueKind};
 
 use super::diagnostics::{ConfigProblem, line_number};
 
@@ -26,7 +26,7 @@ pub(crate) fn deserialize<'de, T: Deserialize<'de>>(
     value: &'de Value,
     text: &str,
 ) -> Result<T, ConfigProblem> {
-    darl_core::serde::from_value(value).map_err(|error| ConfigProblem {
+    darl::serde::from_value(value).map_err(|error| ConfigProblem {
         line: error
             .provenance()
             .map_or(1, |provenance| line_number(text, provenance.span.start)),

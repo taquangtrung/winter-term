@@ -84,7 +84,7 @@ syntactic = { version = "0.1.0", features = ["grammars"] }
 # Darl, the typed language Winter's settings, keybindings, themes, tasks,
 # and extension packages are written in: parsed, read into structs through
 # serde, and edited by path keeping the comments people write.
-darl-core = { version = "0.0.1", features = ["serde"] }
+darl = { version = "0.0.1", features = ["serde"] }
 winter-dir = { version = "0.1.0", path = "crates/tools/winter-dir" }
 winter-git = { version = "0.1.0", path = "crates/tools/winter-git" }
 winter-monitor = { version = "0.1.0", path = "crates/tools/winter-monitor" }

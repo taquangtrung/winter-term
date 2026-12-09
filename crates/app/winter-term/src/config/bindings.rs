@@ -5,7 +5,7 @@
 
 use std::io::ErrorKind;
 
-use darl_core::value::Path;
+use darl::value::Path;
 use winter_base::persist::write_atomic;
 use winter_model::input::{
     BINDINGS_LIST, BindingRecord, CONTEXT_FIELD, Keys, PLATFORM_FIELD, read_records,
@@ -74,7 +74,7 @@ fn bind_command(
             && record.platform.as_deref() == platform;
         if binds_it {
             text =
-                darl_core::syntax::edit::remove(&text, &path(&format!("{BINDINGS_LIST}[{at}]")))
+                darl::syntax::edit::remove(&text, &path(&format!("{BINDINGS_LIST}[{at}]")))
                     .map_err(|error| left(error.to_string()))?;
         }
     }
@@ -82,7 +82,7 @@ fn bind_command(
         return Ok(text);
     }
     let record = record_text(block, command, chords, platform);
-    darl_core::syntax::edit::push(&text, &path(BINDINGS_LIST), &record)
+    darl::syntax::edit::push(&text, &path(BINDINGS_LIST), &record)
         .map_err(|error| left(error.to_string()))
 }
 

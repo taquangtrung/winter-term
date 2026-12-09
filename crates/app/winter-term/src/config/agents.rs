@@ -5,7 +5,7 @@
 //! back as given.
 
 use serde::Deserialize;
-use darl_core::value::Value;
+use darl::value::Value;
 
 use super::document::{deserialize, member, members};
 use super::schema::{darl_key, darl_string};

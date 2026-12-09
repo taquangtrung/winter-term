@@ -19,8 +19,8 @@
 //! bind one.
 
 use serde::Deserialize;
-use darl_core::syntax::parse;
-use darl_core::value::{Format, Source, SourceMap};
+use darl::syntax::parse;
+use darl::value::{Format, Source, SourceMap};
 
 use super::actions::EditBinding;
 use super::keymap::{Blocks, EDITING_BLOCK, WINDOW_BLOCK};
@@ -125,7 +125,7 @@ pub fn read_records(text: &str) -> Result<Vec<BindingRecord>, String> {
         .map_err(|error| format!("line {}: {error}", line(error.span.start)))?
         .into_value();
     let file: KeyFile =
-        darl_core::serde::from_value(&root).map_err(|error| match error.provenance() {
+        darl::serde::from_value(&root).map_err(|error| match error.provenance() {
             Some(at) => format!("line {}: {}", line(at.span.start), error.message()),
             None => error.message().to_string(),
         })?;

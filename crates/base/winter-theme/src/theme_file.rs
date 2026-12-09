@@ -575,13 +575,13 @@ fn is_light_background(bg: Rgb) -> bool {
 
 /// `text` as Darl writes text: in quotes, escaped.
 pub fn darl_string(text: &str) -> String {
-    darl_core::syntax::quote_string(text)
+    darl::syntax::quote_string(text)
 }
 
 /// `name` as a Darl key: bare when it can be, else quoted, so a name with
 /// a dot is never read as a path.
 pub fn darl_key(name: &str) -> String {
-    match darl_core::value::is_bare_key(name) {
+    match darl::value::is_bare_key(name) {
         true => name.to_string(),
         false => darl_string(name),
     }
@@ -589,17 +589,17 @@ pub fn darl_key(name: &str) -> String {
 
 /// `text`, a Darl file, read as a `T`; what is wrong said with its line.
 fn read_file<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String> {
-    let mut sources = darl_core::value::SourceMap::new();
-    let id = sources.add(darl_core::value::Source::new(
+    let mut sources = darl::value::SourceMap::new();
+    let id = sources.add(darl::value::Source::new(
         "theme",
-        darl_core::value::Format::Darl,
+        darl::value::Format::Darl,
         text,
     ));
     let line = |offset: usize| text[..offset.min(text.len())].matches('\n').count() + 1;
-    let root = darl_core::syntax::parse(id, text)
+    let root = darl::syntax::parse(id, text)
         .map_err(|error| format!("line {}: {error}", line(error.span.start)))?
         .into_value();
-    darl_core::serde::from_value(&root).map_err(|error| match error.provenance() {
+    darl::serde::from_value(&root).map_err(|error| match error.provenance() {
         Some(at) => format!("line {}: {}", line(at.span.start), error.message()),
         None => error.message().to_string(),
     })

@@ -11,8 +11,8 @@
 use std::path::Path;
 
 use kdl::{KdlDocument, KdlEntry, KdlNode, KdlValue};
-use darl_core::syntax::quote_string;
-use darl_core::value::is_bare_key;
+use darl::syntax::quote_string;
+use darl::value::is_bare_key;
 
 // ========================================================================
 // Constants
@@ -657,12 +657,12 @@ colors {
 
     /// Whether `text` parses as Darl.
     fn darl_syntax_reads(text: &str) -> bool {
-        let mut sources = darl_core::value::SourceMap::new();
-        let id = sources.add(darl_core::value::Source::new(
+        let mut sources = darl::value::SourceMap::new();
+        let id = sources.add(darl::value::Source::new(
             "converted",
-            darl_core::value::Format::Darl,
+            darl::value::Format::Darl,
             text,
         ));
-        darl_core::syntax::parse(id, text).is_ok()
+        darl::syntax::parse(id, text).is_ok()
     }
 }

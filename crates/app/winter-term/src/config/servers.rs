@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
-use darl_core::value::Value;
+use darl::value::Value;
 use winter_lsp::servers::Server;
 
 use super::document::{deserialize, member, members};
