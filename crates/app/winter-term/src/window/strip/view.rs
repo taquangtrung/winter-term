@@ -43,9 +43,9 @@ const FULL_WIDTH_TAB_LIMIT: usize = 3;
 /// How many logical pixels the minimum tab width drops per extra tab.
 const TAB_WIDTH_STEP: f32 = 30.0;
 
-/// The symbol a tab whose file is not on disk wears, as VS Code marks a
-/// deleted file, its color, and its words.
-const MISSING_SYMBOL: &str = "diff-removed";
+/// The symbol a tab whose file is not on disk wears, a circle with a bar cut
+/// out of it, its color, and its words.
+const MISSING_SYMBOL: &str = "file-missing";
 const MISSING_COLOR: ThemeToken = ThemeToken::Danger;
 const MISSING_NOTE: &str = "Not on disk";
 
@@ -636,8 +636,8 @@ impl App {
         }
     }
 
-    /// The badge of a tab whose file is not on disk: VS Code's sign for a
-    /// deleted file in the danger color, which no other tab state uses, its
+    /// The badge of a tab whose file is not on disk: a circle with a bar cut out, in
+    /// the danger color, which no other tab state uses, its
     /// words saying so; `None` for any other tab.
     pub(in crate::window) fn missing_badge(&self, tab: TabId) -> Option<TabBadge> {
         let missing = self.open_tabs.page(&tab).is_some_and(|slot| {

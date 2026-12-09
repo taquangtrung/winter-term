@@ -20,7 +20,7 @@ Most of these are from [vscode-icons](https://github.com/vscode-icons/vscode-ico
 
 ## `symbols/`: LSP and UI symbols
 
-Codicons from `@vscode/codicons` by Microsoft Corporation, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Codicons from `@vscode/codicons` by Microsoft Corporation, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `file-missing.svg`, worn by a tab whose file is gone, is Winter's own work, drawn in their style.
 
 ## `winter-terminal.svg`
 
