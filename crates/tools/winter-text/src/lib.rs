@@ -44,6 +44,7 @@ use winter_model::paint::{Frame as PaintFrame, IconKind, MarkLook, Row, WrapInde
 use session::DiskChange;
 
 mod citations;
+mod commands;
 mod completing;
 mod conflict;
 pub mod diff;
@@ -888,8 +889,8 @@ impl Page for TextEditor {
 
     /// Writes the file for the window's [`SAVE_ALL`] (a build about to
     /// start); turns the color swatches off or on for [`TOGGLE_SWATCHES`];
-    /// runs Cherry's command of any other name, its words joined by
-    /// hyphens rather than underscores (`upcase_word` runs `upcase-word`).
+    /// runs the Cherry command any other name stands for
+    /// ([`commands::cherry_id`]).
     /// `None` for a command Cherry does not have.
     fn run_command(&mut self, name: &str) -> Option<EditorOutcome> {
         if name == SAVE_ALL {
@@ -909,7 +910,7 @@ impl Page for TextEditor {
         if let Some(outcome) = self.run_lsp_command(name) {
             return Some(outcome);
         }
-        let id = name.replace('_', "-");
+        let id = commands::cherry_id(name);
         let view = self.view_id();
         let (ran, requests) = session::with(|session| {
             let ran = session.editor.run_command(view, &id, None);

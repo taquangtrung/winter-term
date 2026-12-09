@@ -50,33 +50,79 @@ pub const DIFF_BUFFER: &str = "compare_with_buffer";
 /// The text editor's commands for writing Markdown and LaTeX, by the name
 /// its `run_command` knows each by.
 pub const WRITING_COMMANDS: &[&str] = &[
-    "next_heading",
-    "prev_heading",
-    "promote_heading",
-    "demote_heading",
+    TOGGLE_BOLD,
+    TOGGLE_ITALIC,
+    TOGGLE_CODE,
+    TOGGLE_MATH,
+    TOGGLE_STRIKETHROUGH,
+    INSERT_LINK,
+    WORD_COUNT,
+    NEXT_HEADING,
+    PREV_HEADING,
+    PROMOTE_HEADING,
+    DEMOTE_HEADING,
     "promote_subtree",
     "demote_subtree",
-    "toggle_markdown_bold",
-    "toggle_markdown_italic",
-    "toggle_markdown_code",
-    "toggle_markdown_math",
-    "toggle_markdown_task",
-    "renumber_list",
-    "markdown_word_count",
-    "insert_markdown_link",
+    TOGGLE_MARKDOWN_TASK,
+    RENUMBER_LIST,
     "start_environment",
     "rename_environment",
     "toggle_display_math",
-    "insert_latex_link",
     "extract_to_newcommand",
-    "toggle_latex_bold",
-    "toggle_latex_italic",
-    "toggle_latex_emph",
-    "toggle_latex_typewriter",
-    "toggle_latex_sans",
-    "toggle_latex_small_caps",
-    "latex_word_count",
+    TOGGLE_LATEX_EMPH,
+    TOGGLE_LATEX_SANS,
+    TOGGLE_LATEX_SMALL_CAPS,
 ];
+
+/// Wrap the selection, or the word at the cursor, in the file's markup for
+/// bold, or unwrap the run of bold the cursor is in.
+pub const TOGGLE_BOLD: &str = "toggle_bold";
+
+/// [`TOGGLE_BOLD`] for italic.
+pub const TOGGLE_ITALIC: &str = "toggle_italic";
+
+/// [`TOGGLE_BOLD`] for inline code.
+pub const TOGGLE_CODE: &str = "toggle_code";
+
+/// [`TOGGLE_BOLD`] for inline math.
+pub const TOGGLE_MATH: &str = "toggle_math";
+
+/// [`TOGGLE_BOLD`] for strikethrough.
+pub const TOGGLE_STRIKETHROUGH: &str = "toggle_strikethrough";
+
+/// Make the selection, or the word at the cursor, a link in the file's
+/// markup.
+pub const INSERT_LINK: &str = "insert_link";
+
+/// Say how many words of prose the selection, or the file, holds.
+pub const WORD_COUNT: &str = "word_count";
+
+/// Step to the next Markdown heading.
+pub const NEXT_HEADING: &str = "next_heading";
+
+/// Step to the previous Markdown heading.
+pub const PREV_HEADING: &str = "prev_heading";
+
+/// Raise the Markdown heading or list item on the cursor's line.
+pub const PROMOTE_HEADING: &str = "promote_heading";
+
+/// Lower the Markdown heading or list item on the cursor's line.
+pub const DEMOTE_HEADING: &str = "demote_heading";
+
+/// Tick or untick the Markdown task box on the cursor's line.
+pub const TOGGLE_MARKDOWN_TASK: &str = "toggle_markdown_task";
+
+/// Number the Markdown list the cursor is in again.
+pub const RENUMBER_LIST: &str = "renumber_list";
+
+/// [`TOGGLE_BOLD`] for LaTeX's emphasis.
+pub const TOGGLE_LATEX_EMPH: &str = "toggle_latex_emph";
+
+/// [`TOGGLE_BOLD`] for LaTeX's sans-serif face.
+pub const TOGGLE_LATEX_SANS: &str = "toggle_latex_sans";
+
+/// [`TOGGLE_BOLD`] for LaTeX's small capitals.
+pub const TOGGLE_LATEX_SMALL_CAPS: &str = "toggle_latex_small_caps";
 
 /// The text editor's command that copies the selected lines, or the whole
 /// file, as rich text in the theme's syntax colors.

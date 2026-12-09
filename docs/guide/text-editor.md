@@ -142,27 +142,28 @@ Copilot ships as an extension and is on by default; `extensions { copilot: false
 - Its suggestion shows dim at the cursor. `Tab` (or `C-RET`) takes it all, `M-f` its next word, `C-.` its next line.
 - `M-n` / `M-p` show other suggestions, `C-g` hides it, and `C-\` asks for one.
 
-## Markdown and LaTeX
+## Markup
+
+The markup commands work in Markdown, LaTeX, Typst, Org, and HTML files, each writing its own markup: `Markup: Toggle Bold` writes `**word**` in Markdown and `\textbf{word}` in LaTeX. Run them from the palette, or bind them a key.
+
+| Command | Action |
+|---|---|
+| `Markup: Toggle Bold`, `Italic`, `Inline Code`, `Inline Math`, `Strikethrough` | Wrap the selection or the word at the cursor, or unwrap the run the cursor is in |
+| `Markup: Insert Link` | Make the selection or the word a link, and type its address |
+| `File: Word Count` | Count the words of the selection or the file, leaving out markup, code, and math |
+
+A style the file's markup lacks, such as strikethrough in LaTeX, says so and changes nothing.
 
 | Markdown | Action |
 |---|---|
-| `C-c C-n` / `C-c C-p` | Next, previous heading |
-| `C-c C-u` | Parent heading |
-| `C-c -` / `C-c =` | Promote, demote the heading or list item |
-| `C-c b` / `C-c i` / ``C-c ` `` | Bold, italic, inline code |
-| `C-c x` | Toggle the task box |
-| `C-c n` | Renumber the list |
-| `M-RET` | New list item or heading below |
-| `C-c w` | Count the words |
+| `Markdown: Next Heading`, `Previous Heading` | Go to the next or previous heading |
+| `Markdown: Promote Heading or List Item`, `Demote …` | Raise or lower the heading or list item |
+| `Markdown: Toggle Task Box` | Tick or untick the task box |
+| `Markdown: Renumber the List` | Number the list again |
 
 | LaTeX | Action |
 |---|---|
-| `C-c C-n` / `C-c C-p` | Next, previous section |
-| `C-c C-e` | Start an environment |
-| `C-c e` | Rename the enclosing environment |
-| `C-c b` / `C-c i` | `\textbf`, `\textit` |
-| `C-c C-f` then a letter | `\textbf`, `\textit`, `\emph`, `\texttt`, `\textsf`, `\textsc` |
-| `C-c w` | Count the words with `texcount` |
+| `LaTeX: Toggle Emphasis`, `Sans Serif`, `Small Caps` | `\emph`, `\textsf`, `\textsc` |
 | `M-S-c` | Find a citation in the project's `.bib` files by key, title, author, or year, and insert it |
 
 Markup markers (`**`, `\textbf{`, a heading's `#`s) are hidden and their text drawn as it reads. `editor-markup-markers: "show-on-cursor"` shows them on the cursor's line, and `"visible"` always.

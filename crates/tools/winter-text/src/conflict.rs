@@ -35,9 +35,9 @@ const MARKERS: &str = "conflict-markers";
 
 /// The host commands of a file holding conflicts, and their keys in every
 /// mode.
-const NEXT: &str = "conflict-next";
-const PREVIOUS: &str = "conflict-previous";
-const MENU: &str = "conflict-menu";
+pub(crate) const NEXT: &str = "conflict-next";
+pub(crate) const PREVIOUS: &str = "conflict-previous";
+pub(crate) const MENU: &str = "conflict-menu";
 const KEEP: &str = "conflict-keep-";
 const STEP_KEYS: [(&str, &str); 3] = [(NEXT, "M-n"), (PREVIOUS, "M-p"), (MENU, "C-c m")];
 const KEY_MODES: [Mode; 3] = [Mode::Insert, Mode::Normal, Mode::Visual];
