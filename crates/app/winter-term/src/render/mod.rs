@@ -37,8 +37,8 @@ pub use winter_theme::{
 /// [`pane_h_pad`].
 pub const PANE_H_PAD: f32 = 6.0;
 
-/// How wide a pane's scrollbar is, in screen pixels: it runs down the pane
-/// just inside [`PANE_H_PAD`] from its right edge.
+/// How wide a pane's scrollbar is, in screen pixels: it runs down the
+/// pane's right edge, inside the [`PANE_H_PAD`] margin beside the text.
 pub const SCROLLBAR_WIDTH: f32 = 5.0;
 
 /// [`PANE_H_PAD`] in screen pixels at `scale_factor`, on whole pixels so the

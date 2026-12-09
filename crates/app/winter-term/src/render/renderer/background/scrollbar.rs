@@ -40,8 +40,9 @@ pub(super) struct ScrollbarParams<'a> {
     /// The pane's background in linear space, dimmed toward when unfocused.
     pub(super) bg_lin: (f32, f32, f32),
     pub(super) cell_h: f32,
-    /// Right edge of the pane's content area, which the bar hugs.
-    pub(super) content_right: f32,
+    /// Right edge of the pane, which the bar runs down against, in the
+    /// margin beside the text.
+    pub(super) pane_right: f32,
     pub(super) dim: bool,
     pub(super) hovered: bool,
     pub(super) offset_y: f32,
@@ -67,10 +68,10 @@ pub(super) fn scrollbar_quads(p: ScrollbarParams) -> Vec<SolidFill> {
     let top_virtual = p.scrollback_len.saturating_sub(p.scroll_offset) as f32;
     let thumb_top_frac = (top_virtual / total).clamp(0.0, 1.0 - thumb_h_frac);
 
-    // Hug the right content edge of the pane (snapped to whole pixels so
-    // every pane's scrollbar renders at the same crisp width, instead of
-    // landing on the last grid column with a variable sub-column gap).
-    let sb_x1 = p.content_right.round();
+    // Against the pane's right edge, in the margin beside the text, with
+    // no gap before the split (snapped to whole pixels so every pane's
+    // scrollbar renders at the same crisp width).
+    let sb_x1 = p.pane_right.round();
     let sb_x0 = sb_x1 - SCROLLBAR_WIDTH;
     let track_y0 = p.offset_y;
     let track_y1 = p.offset_y + p.rows as f32 * p.cell_h;
@@ -180,7 +181,7 @@ mod tests {
             active: true,
             bg_lin: (0.0, 0.0, 0.0),
             cell_h: 10.0,
-            content_right: 100.0,
+            pane_right: 100.0,
             dim: false,
             hovered: false,
             offset_y: 0.0,

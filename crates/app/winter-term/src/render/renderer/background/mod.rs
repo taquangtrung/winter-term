@@ -58,8 +58,9 @@ pub(super) struct BgParams<'a> {
     pub(super) cursor_unfocused: bool,
     pub(super) cursor_shape: CursorShape,
     pub(super) cw: f32,
-    /// Right edge (px) of the pane's content area; the scrollbar hugs it.
-    pub(super) content_right: f32,
+    /// Right edge (px) of the pane, which the scrollbar runs down against,
+    /// in the margin beside the text.
+    pub(super) pane_right: f32,
     /// When `true`, lerp all drawn colors toward the background to dim this pane.
     pub(super) dim: bool,
     pub(super) hide_cursor: bool,
@@ -409,7 +410,7 @@ pub(super) fn build_bg_fills(grid: &Grid, params: BgParams) -> PaneFills {
             active: params.scrollbar_active,
             bg_lin,
             cell_h: ch,
-            content_right: params.content_right,
+            pane_right: params.pane_right,
             dim: params.dim,
             hovered: params.scrollbar_hover,
             opacity: params.scrollbar_opacity,
@@ -562,7 +563,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 40.0,
+                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -605,7 +606,7 @@ mod tests {
                 &grid,
                 BgParams {
                     ch: 20.0,
-                    content_right: 100.0,
+                    pane_right: 100.0,
                     cursor_unfocused: false,
                     cursor_shape: CursorShape::Block,
                     cw: TEST_CELL_W,
@@ -673,7 +674,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 40.0,
+                pane_right: 40.0,
                 cursor_unfocused: true,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -727,7 +728,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 40.0,
+                pane_right: 40.0,
                 cursor_unfocused: true,
                 cursor_shape: CursorShape::Bar,
                 cw: 10.0,
@@ -780,7 +781,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 40.0,
+                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -854,7 +855,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 80.0,
+                pane_right: 80.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -907,7 +908,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 40.0,
+                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Bar,
                 cw: 10.0,
@@ -965,7 +966,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 40.0,
+                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1010,7 +1011,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 40.0,
+                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1061,7 +1062,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 40.0,
+                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1121,7 +1122,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 40.0,
+                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1174,7 +1175,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 40.0,
+                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1221,7 +1222,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 40.0,
+                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1257,7 +1258,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 40.0,
+                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1392,7 +1393,7 @@ mod tests {
         let theme = Theme::default();
         let params = |selection| BgParams {
             ch: 20.0,
-            content_right: 40.0,
+            pane_right: 40.0,
             cursor_unfocused: false,
             cursor_shape: CursorShape::Block,
             cw: 10.0,
@@ -1443,7 +1444,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 40.0,
+                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1479,7 +1480,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 40.0,
+                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1527,7 +1528,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 40.0,
+                pane_right: 40.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1578,7 +1579,7 @@ mod tests {
             &grid,
             BgParams {
                 ch: 20.0,
-                content_right: 100.0,
+                pane_right: 100.0,
                 cursor_unfocused: false,
                 cursor_shape: CursorShape::Block,
                 cw: 10.0,
@@ -1703,7 +1704,7 @@ mod tests {
     fn plain_params(theme: &Theme) -> BgParams<'_> {
         BgParams {
             ch: 20.0,
-            content_right: 100.0,
+            pane_right: 100.0,
             cursor_unfocused: false,
             cursor_shape: CursorShape::Block,
             cw: TEST_CELL_W,

@@ -69,7 +69,7 @@ impl GpuRenderer {
             grid,
             BgParams {
                 ch: self.fonts.cell_height,
-                content_right: rect.x + rect.width - self.pane_pad(),
+                pane_right: rect.x + rect.width,
                 cursor_unfocused: pane.cursor_unfocused,
                 cursor_shape: pane.cursor_shape,
                 cw: self.fonts.cell_width,
