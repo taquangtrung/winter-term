@@ -864,7 +864,7 @@ impl TextEditor {
     }
 
     /// The word the cursor is on, what a rename starts from.
-    fn word_here(&self) -> String {
+    pub(crate) fn word_here(&self) -> String {
         session::with(|session| {
             let cursor = session.editor.view(self.view_id())?.cursor();
             let text = session.editor.document(self.document)?;

@@ -345,9 +345,12 @@ bindings: [
   { command: first_error, keys: "M-g M-e", context: editor }
   { command: next_error, keys: "M-g S-M-n", context: editor }
   { command: prev_error, keys: "M-g S-M-p", context: editor }
-  { command: list_problems, keys: "C-M-p", context: editor }
   { command: navigate_to_offset, keys: "M-g M-c", context: editor }
   { command: display_offset, keys: "M-g c", context: editor }
+  { command: next_problem_in_file, keys: "S-M-n", context: editor }
+  { command: prev_problem_in_file, keys: "S-M-p", context: editor }
+  { command: send_to_terminal, keys: "C-S-RET", context: editor }
+  { command: look_up_word, keys: "S-M-t", context: editor }
 
   # The completion menu: TAB and RET take the highlighted entry, or the
   # first. A record of yours with the same condition wins over this one, so
@@ -369,9 +372,7 @@ bindings: [
 # The text editor's commands. Its language server chords (M-. to the
 # definition, M-, for what a name is, C-c C-/ for references, C-c C-r to
 # rename, M-\ for a fix) work while a server serves the file (LSP: Start
-# runs one). The problems every back-end found, a server's and the
-# spelling's, are stepped through in the file with S-M-n and S-M-p and
-# through the writing issues with M-s e, M-s ], and M-s [, all built in.
+# runs one).
 # Every editing key is Cherry's, the editor the text editor runs on, and a
 # record with context: editor gives one of Cherry's commands, named as Cherry
 # names it, its keys in Normal mode in place of its own:

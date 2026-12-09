@@ -37,8 +37,6 @@ pub const MERGE_PREV: &str = "prev_conflict";
 /// the cursor to keep.
 pub const MERGE_RESOLVE: &str = "resolve_conflict";
 
-/// The text editor's command that turns its color swatches off or on.
-pub const TOGGLE_SWATCHES: &str = "toggle_swatches";
 
 // The text editor's language server commands.
 

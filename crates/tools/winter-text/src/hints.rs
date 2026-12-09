@@ -114,12 +114,32 @@ impl TextEditor {
         Some(HintAsks { ids, port, version })
     }
 
-    /// Lays in the hints a server answered about the text at `version`.
+    /// Shows the hints in every editor where they are hidden, else hides
+    /// them, asking this tab's server again when shown. Whether they show.
+    pub(super) fn toggle_hints(&mut self) -> bool {
+        self.hints.asked = None;
+        session::with(|session| {
+            session.hints_on = !session.hints_on;
+            if !session.hints_on {
+                let documents: Vec<_> = session.files.keys().copied().collect();
+                for document in documents {
+                    session.editor.set_inlays(document, HINT_INLAYS, Vec::new());
+                }
+            }
+            session.hints_on
+        })
+    }
+
+    /// Lays in the hints a server answered about the text at `version`,
+    /// while hints show.
     pub(super) fn take_hints(&mut self, version: u64, answer: &Value) {
         if version != self.version() {
             return;
         }
         session::with(|session| {
+            if !session.hints_on {
+                return;
+            }
             let Some(text) = session.editor.document(self.document) else {
                 return;
             };

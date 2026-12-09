@@ -112,7 +112,8 @@ pub const COMMAND_BLOCKS: &[CommandBlock] = &[
     },
     CommandBlock {
         block: "editor",
-        commands: winter_text::COMMANDS,
+        // Read from `TEXT_COMMANDS`, which `block_commands` gives instead.
+        commands: &[],
         title: "Editor",
     },
 ];
@@ -130,11 +131,7 @@ static TEXT_COMMANDS: LazyLock<Vec<EditorCommand>> = LazyLock::new(|| {
             label: builtin.title,
             name: builtin.id,
         });
-    winter_text::COMMANDS
-        .iter()
-        .copied()
-        .chain(palette)
-        .collect()
+    winter_text::commands().chain(palette).collect()
 });
 
 /// What `keybindings.tdl` binds an entry of a key table to, to take its

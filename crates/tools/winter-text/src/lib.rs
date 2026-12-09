@@ -32,10 +32,9 @@ use winter_lsp::protocol::TextEdit;
 use winter_lsp::{Event, Incoming, Port};
 use winter_model::editor::EditPoint;
 use winter_model::editor::{
-    Editor, EditorCommand, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, FILE_REVERT,
-    FileEdit, JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Notice, OpenTarget, Page,
-    PaletteCommand, PromptReply, SAVE_ALL, ScrollPosition, SharedText, TOGGLE_SWATCHES,
-    TargetStyles, TokenInspectData, menu_groups,
+    Editor, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, FILE_REVERT, FileEdit,
+    JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Notice, OpenTarget, Page, PaletteCommand,
+    PromptReply, SAVE_ALL, ScrollPosition, SharedText, TargetStyles, TokenInspectData, menu_groups,
 };
 use winter_model::input::{Key, KeyContext};
 use winter_model::modal::EditMode;
@@ -58,6 +57,8 @@ mod keys;
 mod language;
 mod markup;
 mod notice;
+mod own;
+pub use own::commands;
 mod requests;
 mod servers;
 mod session;
@@ -80,10 +81,6 @@ pub use sources::ExtensionCompleter;
 // ========================================================================
 // Constants
 // ========================================================================
-
-/// The text editor's commands the palette runs by name: none of Winter's
-/// own, as Cherry runs every editing command.
-pub const COMMANDS: &[EditorCommand] = &[];
 
 /// What a tab's title ends with while its file has edits not written.
 pub const DIRTY_MARK: &str = " [+]";
@@ -890,10 +887,8 @@ impl Page for TextEditor {
     }
 
     /// Writes the file for the window's [`SAVE_ALL`] (a build about to
-    /// start); turns the color swatches off or on for [`TOGGLE_SWATCHES`];
-    /// runs the Cherry command any other name stands for
-    /// ([`commands::cherry_id`]).
-    /// `None` for a command Cherry does not have.
+    /// start); runs the editor's own commands (`own`), then a language
+    /// server's, then Cherry's. `None` for a command none of them has.
     fn run_command(&mut self, name: &str) -> Option<EditorOutcome> {
         if name == SAVE_ALL {
             return Some(self.write());
@@ -904,10 +899,8 @@ impl Page for TextEditor {
         if name == LATEX_FIND_CITATION {
             return Some(self.find_citation());
         }
-        if name == TOGGLE_SWATCHES {
-            let on = session::with(|session| session.toggle_swatches());
-            self.notice = Some(TextNotice::Swatches(on));
-            return Some(EditorOutcome::Consumed);
+        if let Some(outcome) = own::run(self, name) {
+            return Some(outcome);
         }
         if let Some(outcome) = self.run_lsp_command(name) {
             return Some(outcome);
@@ -928,7 +921,10 @@ impl Page for TextEditor {
     }
 
     fn palette_commands(&self) -> Vec<PaletteCommand> {
-        commands::palette(&self.language())
+        let language = self.language();
+        let mut commands = commands::palette(&language);
+        commands.extend(own::palette(&language));
+        commands
     }
 
     /// When a half-typed key times out, the text edited since its server
@@ -1191,6 +1187,13 @@ impl Page for TextEditor {
             session::with(|session| session.git_answered(self.document, &output));
             return EditorOutcome::Consumed;
         }
+        if output.tag == own::TAG_LOOK_UP {
+            if !winter_vcs::exec::succeeded(&output) {
+                let failed = format!("GoldenDict did not run: {}", output.failure());
+                self.notice = Some(TextNotice::CommandFailed(failed));
+            }
+            return EditorOutcome::Consumed;
+        }
         let log = winter_vcs::exec::succeeded(&output).then_some(output.stdout.as_str());
         self.take_messages(output.tag, log)
             .unwrap_or(EditorOutcome::Consumed)
@@ -1208,7 +1211,8 @@ impl Page for TextEditor {
     }
 
     fn on_prompt(&mut self, reply: PromptReply) -> EditorOutcome {
-        self.on_conflict_prompt(&reply)
+        own::on_prompt(self, &reply)
+            .or_else(|| self.on_conflict_prompt(&reply))
             .or_else(|| self.on_lsp_prompt(&reply))
             .or_else(|| self.on_citation_prompt(&reply))
             .unwrap_or(EditorOutcome::Ignored)

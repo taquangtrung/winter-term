@@ -89,6 +89,8 @@ pub(crate) enum TextNotice {
     NothingToSuggest(String),
     /// The jump list has nowhere further back (`true`) or forward.
     Nowhere(bool),
+    /// The cursor is on the char at this offset, of this many.
+    Offset(usize, usize),
     /// A rebase plan starts by folding into nothing, with the action it
     /// starts with.
     PlanFolds(String),
@@ -102,8 +104,8 @@ pub(crate) enum TextNotice {
     StaleEdits,
     /// A server is still starting, by its name.
     StillStarting(String),
-    /// Color swatches were turned on (`true`) or off.
-    Swatches(bool),
+    /// What a toggle changes, turned on (`true`) or off.
+    Toggled(&'static str, bool),
     /// A close would drop edits not written.
     Unsaved,
     /// The file could not be written, with the system's error.
@@ -243,10 +245,11 @@ impl TextNotice {
             }),
             Self::ServerFailed(error) => Notice::error(error),
             Self::StaleEdits => Notice::info("the file changed while the server worked: ask again"),
+            Self::Offset(at, of) => Notice::info(format!("Offset {at} of {of}")).unlogged(),
             Self::StillStarting(server) => Notice::info(format!("{server} is still starting")),
-            Self::Swatches(on) => {
+            Self::Toggled(what, on) => {
                 let state = if on { "on" } else { "off" };
-                Notice::info(format!("Color swatches {state}")).unlogged()
+                Notice::info(format!("{what} {state}")).unlogged()
             }
             Self::Unsaved => Notice::error("No write since last change (add ! to override)"),
             Self::WriteFailed(error) => Notice::error(error),
@@ -317,7 +320,8 @@ mod tests {
             TextNotice::Renamed(3),
             TextNotice::StaleEdits,
             TextNotice::StillStarting("rust-analyzer".to_string()),
-            TextNotice::Swatches(true),
+            TextNotice::Toggled("Color swatches", true),
+            TextNotice::Offset(12, 40),
             TextNotice::Unsaved,
         ]
     }

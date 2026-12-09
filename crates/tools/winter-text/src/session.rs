@@ -66,6 +66,8 @@ pub(crate) struct Session {
     pub(crate) spelling: HashMap<DocumentId, Spelling>,
     /// Whether the colors files write are drawn on the colors they name.
     pub(crate) swatches_on: bool,
+    /// Whether a language server's inlay hints show, in every editor.
+    pub(crate) hints_on: bool,
 }
 
 /// What a look at a document's file on disk found.
@@ -171,6 +173,7 @@ impl Session {
             completions: HashMap::new(),
             spelling: HashMap::new(),
             swatches_on: true,
+            hints_on: true,
         }
     }
 

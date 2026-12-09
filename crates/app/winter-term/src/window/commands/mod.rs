@@ -187,19 +187,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "PDF: Go to LaTeX Source (SyncTeX Backward)",
         |app, focused| app.run_editor_command(focused, winter_model::editor::SYNCTEX_BACKWARD),
     ),
-    editor("toggle_swatches", "Editor: Toggle Color Swatches"),
-    editor("toggle_inlay_hints", "Editor: Toggle Inlay Hints"),
-    editor("restore_undone_branch", "Edit: Restore an Undone Branch"),
-    editor("act_at_cursor", "Editor: Act on What Is at the Cursor"),
-    editor("toggle_sticky_scroll", "Editor: Toggle Sticky Scroll"),
-    editor(
-        "send_to_terminal",
-        "Editor: Send Selection or Line to Terminal",
-    ),
-    editor(
-        "copy_rich_text",
-        "Clipboard: Copy as Rich Text (Syntax Colors)",
-    ),
     window(
         "start_language_server",
         "LSP: Start the Language Server for This File",
@@ -235,8 +222,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     editor("rename_symbol", "LSP: Rename Symbol"),
     editor("quick_fix", "LSP: Quick Fix and Refactor"),
     editor("format_document", "LSP: Format Document"),
-    editor("next_problem_in_file", "Problems: Next Problem in File"),
-    editor("prev_problem_in_file", "Problems: Previous Problem in File"),
     editor("first_problem", "Problems: First Problem in Project"),
     editor("next_problem", "Problems: Next Problem in Project"),
     editor("prev_problem", "Problems: Previous Problem in Project"),
@@ -255,7 +240,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "prev_writing_issue",
         "Problems: Previous Writing Issue in Project",
     ),
-    editor("list_problems", "Problems: List in Project"),
     editor("navigate_back", "Navigate: Back"),
     editor("navigate_forward", "Navigate: Forward"),
     editor("next_conflict", "Merge: Next Conflict"),
@@ -292,8 +276,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("open_hex", "File: Open in Hex Editor", |app, focused| {
         app.open_focused_with("hex", focused);
     }),
-    editor("blame_file", "Git: Blame Current File"),
-    editor("navigate_to_char", "Navigate: To a Character"),
     window(
         "toggle_markup_markers",
         "Editor: Toggle Hide Markup Markers",
@@ -307,10 +289,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("run_cargo_fix", "Rust: Run Cargo Fix", |app, _| {
         app.cargo_fix()
     }),
-    editor("flash_line", "Editor: Flash Current Line"),
-    editor("navigate_to_offset", "Navigate: To an Offset"),
-    editor("display_offset", "Editor: Display Current Offset"),
-    editor("local_history", "File: Local History"),
     editor("revert_file", "File: Revert"),
     window(
         "clear_clipboard_ring",
@@ -322,10 +300,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "compare_with_revision",
         "Diff: Compare Buffer with Revision",
     ),
-    editor(
-        "compare_with_two_files",
-        "Diff: Compare Buffer with Two Files",
-    ),
     editor("merge_file", "Merge: Merge Another File into This One"),
     editor(
         "resolve_conflicts_3way",
@@ -333,12 +307,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     ),
     editor("insert_symbol", "Edit: Insert Math or Greek Symbol"),
     editor("find_citation", "LaTeX: Find Citation"),
-    editor("look_up_word", "Dictionary: Look Up Word at Cursor"),
-    editor(
-        "toggle_occurrence_highlights",
-        "Editor: Toggle Occurrence Highlights",
-    ),
-    editor("delete_highlight", "Editor: Delete Current Highlight"),
     editor(
         "toggle_executable",
         "Dir: Toggle Executable Permission (+x/-x)",

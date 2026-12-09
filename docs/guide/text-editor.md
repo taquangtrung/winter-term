@@ -41,14 +41,11 @@ Coming back to the editor (from another pane, tab, or window) puts it in Normal 
 - `"a` to `"z` are Winter's own registers, shared with the terminals' Normal mode.
 - `"_` takes nothing, so `"_dd` deletes without touching the clipboard.
 - `Clipboard: Paste from Clipboard Ring` lists everything copied this session.
+- `Clipboard: Copy as Rich Text` copies the selected lines, or the file, in their syntax colors, for pasting into a document.
 
 ## Search
 
 Search is literal text (`editor-literal-search: false` makes it a regular expression). A lower-case query matches any case; a capital makes it exact. `*` and `#` search for the word under the cursor.
-
-## Acting on what is at the cursor
-
-`M-a` lists what can be done with what is under the cursor: open a URL or a `path:line`, show a commit hash, or, with a language server, go to a name's definition, find its uses, or rename it.
 
 ## The command line
 
@@ -63,7 +60,7 @@ Search is literal text (`editor-literal-search: false` makes it a regular expres
 ## Selecting and undoing
 
 - `S-M-<right>` grows the selection to the next enclosing piece of code (word, string, brackets, line, function); `S-M-<left>` shrinks it back.
-- Typing after an undo keeps what was undone as a branch. `C-M-/` lists those branches so you can bring one back.
+- Typing after an undo keeps what was undone as a branch. `g-` and `g+` step back and forward through every state the text has been in, branches included.
 
 ## Multiple cursors
 
@@ -112,7 +109,7 @@ While a server serves the file, in Normal mode:
 | `C-c C-r` or `F2` | Rename everywhere |
 | `M-\` or `C-.` | Fixes and refactorings |
 | `C-S-M-i` | Format the file |
-| `S-M-n` / `S-M-p`, or `]d` / `[d` | Next, previous problem |
+| `S-M-n` / `S-M-p` | Next, previous problem in the file |
 
 With no server, `M-.` still goes to a definition: it looks the name up among what the project's files define, by name, and lists them when there are several. `C-M-o` picks from all of them (see [Pickers](pickers.md)). `LSP: Find References` lists every place the name is written.
 
@@ -230,7 +227,9 @@ In a file with conflict markers, `M-n` and `M-p` step between conflicts. With th
 - **Sticky scroll:** the function or heading you are inside stays pinned at the top. `Editor: Toggle Sticky Scroll` turns it off.
 - **Scroll margin:** `scroll-margin` rows (5 by default) stay above and below the cursor, like Vim's `scrolloff`.
 - **Colors:** `#rrggbb` colors are drawn on that color. `Editor: Toggle Color Swatches` turns it off.
-- **Git changes:** the gutter marks added, changed, and deleted lines since the last commit.
+- **Occurrences:** the other places of the word at the cursor are lit. `Editor: Toggle Occurrence Highlights` turns it off.
+- **Git changes:** the gutter marks added, changed, and deleted lines since the last commit. `Git: Blame File` shows who last changed each line.
+- **Offsets:** `M-g c` shows which character the cursor is on; `M-g M-c` goes to one by its number.
 
 ## Files
 
@@ -238,6 +237,5 @@ In a file with conflict markers, `M-n` and `M-p` step between conflicts. With th
 - A file changed by another program is reloaded if you have no edits, your cursor staying on its line. With edits, they are kept, a notice says the file changed, and saving asks before overwriting.
 - A file deleted or moved away keeps its text, and its tab wears a red minus sign ("Not on disk") until you save it back.
 - `File: Revert` (`M-S-r`) reads the file again from disk. With unsaved edits it asks first; an undo brings them back.
-- Every save keeps a copy; `File: Local History` lists them so you can compare and take changes back.
 - The editor refuses files that are binary, not UTF-8, or over four megabytes; open them in [Hex](viewers.md#hex).
 - `File: Open Scratchpad` opens a scratch file for notes.
