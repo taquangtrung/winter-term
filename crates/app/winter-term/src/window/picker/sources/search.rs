@@ -183,7 +183,7 @@ impl ProjectSearch {
 
 impl Source<WindowOutcome, Preview> for ProjectSearch {
     fn id(&self) -> &'static str {
-        "project_search"
+        "search_project"
     }
 
     /// Every match leads with its file's icon.
@@ -305,7 +305,7 @@ impl PdfSearch {
 
 impl Source<WindowOutcome, Preview> for PdfSearch {
     fn id(&self) -> &'static str {
-        "pdf_search"
+        "search_pdf"
     }
 
     /// Every match leads with its file's icon.
@@ -423,7 +423,7 @@ impl TodoSearch {
 
 impl Source<WindowOutcome, Preview> for TodoSearch {
     fn id(&self) -> &'static str {
-        "todo"
+        "list_todos"
     }
 
     fn title(&self) -> String {

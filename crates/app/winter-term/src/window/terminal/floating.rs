@@ -66,7 +66,7 @@ const WINDOW_NOTE: &str = "for tabs in no project";
 
 /// Tooltip title for the header's close button, paired with the toggle key.
 const HIDE_LABEL: &str = "Hide Floating Terminal";
-const TOGGLE_COMMAND: &str = "floating_terminal";
+const TOGGLE_COMMAND: &str = "toggle_floating_terminal";
 
 // ========================================================================
 // Data Structures

@@ -36,7 +36,7 @@ pub struct Keymap {
     /// `close_pane_N`/`focus_pane_N`/`goto_tab_N`, `N` = `1..9`).
     pub(super) index_specific: Vec<(Key, IndexAction)>,
     /// Direct chords bound to a command-palette action name with no
-    /// `WindowAction` variant (`mux_new_session`, `export_block_svg`, …),
+    /// `WindowAction` variant (`new_mux_session`, `export_block_svg`, …),
     /// dispatched through `run_command` instead of `to_action()`.
     pub named: Vec<(Key, String)>,
     /// Window sequences, each naming a `WindowAction`, an index action, or a
@@ -795,10 +795,10 @@ mod tests {
         // keybindings worked.
         for name in [
             "copy_selection",
-            "clipboard_paste",
-            "font_decrease",
-            "font_increase",
-            "font_reset",
+            "paste_clipboard",
+            "decrease_font_size",
+            "increase_font_size",
+            "reset_font_size",
             "scroll_line_up",
             "scroll_line_down",
             "scroll_page_up",
@@ -1098,7 +1098,7 @@ mod tests {
                 .find(|(bound, _)| bound == chord)
                 .map(|(_, name)| name.as_str())
         };
-        assert_eq!(named(&ctrl_alt_z), Some("project_files"));
+        assert_eq!(named(&ctrl_alt_z), Some("find_project_file"));
         assert_eq!(named(&ctrl_z), None, "the extra Alt is a different key");
         let mut pending = PendingPrefix::None;
         assert_eq!(
@@ -1370,17 +1370,17 @@ mod tests {
 
     #[test]
     fn test_config_binds_a_chord_to_a_palette_only_command() {
-        // `mux_new_session` has no `WindowAction` variant; the chord must
+        // `new_mux_session` has no `WindowAction` variant; the chord must
         // resolve to `RunCommand`, not silently drop like it used to.
         let mut bindings = HashMap::new();
-        bindings.insert("F5".to_string(), "mux_new_session".to_string());
+        bindings.insert("F5".to_string(), "new_mux_session".to_string());
         let keymap = Keymap::from_config(Some(&bindings), None);
 
         let f5 = key(KeyCode::F(5));
         let mut pending = PendingPrefix::None;
         assert_eq!(
             resolve_with(Mode::Normal, &f5, &mut pending, &keymap, 0, None, false),
-            Action::RunCommand("mux_new_session".to_string())
+            Action::RunCommand("new_mux_session".to_string())
         );
     }
     #[test]
@@ -1389,7 +1389,7 @@ mod tests {
         // focus_left) to a named command must actually take effect, not be
         // shadowed by the still-active default.
         let mut bindings = HashMap::new();
-        bindings.insert("M-h".to_string(), "mux_new_session".to_string());
+        bindings.insert("M-h".to_string(), "new_mux_session".to_string());
         let keymap = Keymap::from_config(Some(&bindings), None);
 
         let alt_h = key(KeyCode::Char('h'));
@@ -1397,15 +1397,15 @@ mod tests {
         let mut pending = PendingPrefix::None;
         assert_eq!(
             resolve_with(Mode::Normal, &alt_h, &mut pending, &keymap, 0, None, false),
-            Action::RunCommand("mux_new_session".to_string())
+            Action::RunCommand("new_mux_session".to_string())
         );
     }
     #[test]
     fn test_chord_hint_reports_a_bound_named_command() {
         let mut bindings = HashMap::new();
-        bindings.insert("F5".to_string(), "mux_new_session".to_string());
+        bindings.insert("F5".to_string(), "new_mux_session".to_string());
         let keymap = Keymap::from_config(Some(&bindings), None);
-        assert_eq!(keymap.chord_hint("mux_new_session"), "F5");
+        assert_eq!(keymap.chord_hint("new_mux_session"), "F5");
         assert_eq!(keymap.chord_hint("go_to_recent_dir"), "");
     }
     #[test]
@@ -2190,13 +2190,13 @@ mod tests {
         let keymap = Keymap::from_blocks(&default_bindings_for("linux"));
         let chords = |spec: &str| parse_chord_sequence(spec).expect("chords");
         for (spec, command) in [
-            ("C-c C-r", "lsp_rename"),
-            ("F2", "lsp_rename"),
-            ("C-c C-/", "lsp_references"),
-            ("M-,", "lsp_hover"),
-            ("K", "lsp_hover"),
-            ("M-\\", "lsp_quick_fix"),
-            ("C-S-M-i", "lsp_format"),
+            ("C-c C-r", "rename_symbol"),
+            ("F2", "rename_symbol"),
+            ("C-c C-/", "find_references"),
+            ("M-,", "show_hover"),
+            ("K", "show_hover"),
+            ("M-\\", "quick_fix"),
+            ("C-S-M-i", "format_document"),
             ("M-<left>", "navigate_back"),
         ] {
             assert_eq!(

@@ -458,16 +458,16 @@ mod tests {
             ..context("editor", "normal")
         };
         let cases = [
-            ("F6", "latex", Some("synctex_forward")),
-            ("F6", "bibtex", Some("synctex_forward")),
-            ("F6", "markdown", Some("markdown_preview")),
+            ("F6", "latex", Some("show_in_pdf")),
+            ("F6", "bibtex", Some("show_in_pdf")),
+            ("F6", "markdown", Some("preview_markdown")),
             ("F6", "rust", None),
-            ("S-F6", "latex", Some("synctex_forward_other_pane")),
-            ("S-F6", "markdown", Some("markdown_preview")),
-            ("F7", "bibtex", Some("synctex_forward_other_pane")),
-            ("F7", "markdown", Some("markdown_preview")),
+            ("S-F6", "latex", Some("show_in_pdf_in_other_pane")),
+            ("S-F6", "markdown", Some("preview_markdown")),
+            ("F7", "bibtex", Some("show_in_pdf_in_other_pane")),
+            ("F7", "markdown", Some("preview_markdown")),
             ("F7", "rust", None),
-            ("M-S-c", "latex", Some("latex_find_citation")),
+            ("M-S-c", "latex", Some("find_citation")),
             ("M-S-c", "bibtex", None),
             ("M-S-c", "rust", None),
         ];
@@ -491,7 +491,10 @@ mod tests {
             map.lookup(&key, &context(focus, mode))
                 .map(|binding| binding.command.clone())
         };
-        assert_eq!(found("editor", "normal").as_deref(), Some("lsp_definition"));
+        assert_eq!(
+            found("editor", "normal").as_deref(),
+            Some("go_to_definition")
+        );
         assert_eq!(found("editor", "insert"), None);
         assert_eq!(
             found("terminal", "insert"),
@@ -505,7 +508,7 @@ mod tests {
         let records = read_records(
             r#"bindings: [
   { command: new_terminal, keys: "C-t" }
-  { command: lsp_rename, keys: "F2", context: editor, when: "lsp" }
+  { command: rename_symbol, keys: "F2", context: editor, when: "lsp" }
   { command: split, keys: "C-x", when: "terminal", platform: macos }
   { command: long, keys: "M-g x", when: "terminal" }
   { command: broken, keys: "F3", when: "mode == sleeping" }
@@ -516,7 +519,7 @@ mod tests {
         assert_eq!(bindings.len(), 1, "{bindings:?}");
         assert_eq!(
             (bindings[0].block.as_str(), bindings[0].command.as_str()),
-            ("editor", "lsp_rename")
+            ("editor", "rename_symbol")
         );
         assert_eq!(problems.len(), 2, "{problems:?}");
         let (on_mac, _) = when_bindings(&records, "macos", true);

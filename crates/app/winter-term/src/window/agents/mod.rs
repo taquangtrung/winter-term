@@ -72,9 +72,9 @@ const GIT_ENV: [(&str, &str); 3] = [
 ];
 
 /// The pickers' ids and titles.
-const NEW_PICKER: &str = "agent_new";
+const NEW_PICKER: &str = "new_agent";
 const NEW_TITLE: &str = "Agent: run which agent";
-const LIST_PICKER: &str = "agent_list";
+const LIST_PICKER: &str = "list_agents";
 const LIST_TITLE: &str = "Agents: Enter shows or opens again";
 
 /// What the row of a session whose worktree is gone says, which `Enter`
@@ -88,22 +88,22 @@ const NEW_AGENT_ROW: &str = "New Agent…";
 const ROW_ACTIONS: [ListingAction; 4] = [
     ListingAction {
         button: None,
-        id: ActionId("agent_review"),
+        id: ActionId("review_agent"),
         title: "Review",
     },
     ListingAction {
         button: None,
-        id: ActionId("agent_merge"),
+        id: ActionId("merge_agent"),
         title: "Merge",
     },
     ListingAction {
         button: None,
-        id: ActionId("agent_discard"),
+        id: ActionId("discard_agent"),
         title: "Discard",
     },
     ListingAction {
         button: None,
-        id: ActionId("agent_stop"),
+        id: ActionId("stop_agent"),
         title: "Stop",
     },
 ];
@@ -518,7 +518,7 @@ impl App {
             let end = WindowOutcome::Agent(AgentRequest::EndSession(session));
             listing.push(Entry::new(row, end));
         }
-        let new = WindowOutcome::RunCommand("agent_new".to_string());
+        let new = WindowOutcome::RunCommand("new_agent".to_string());
         listing.push(Entry::new(Row::new(RowKey(0), NEW_AGENT_ROW), new));
         self.open_picker(Box::new(listing));
     }

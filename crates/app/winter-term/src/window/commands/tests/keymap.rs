@@ -34,7 +34,7 @@ fn test_every_default_named_chord_dispatches_to_a_real_command() {
 #[test]
 fn test_a_sequence_may_name_a_palette_command_and_run_three_chords() {
     let mut bindings = HashMap::new();
-    bindings.insert("C-x t n".to_string(), "mux_new_session".to_string());
+    bindings.insert("C-x t n".to_string(), "new_mux_session".to_string());
     let keymap = Keymap::from_config(Some(&bindings), None);
     let ctrl_x = Key {
         ctrl: true,
@@ -47,9 +47,9 @@ fn test_a_sequence_may_name_a_palette_command_and_run_three_chords() {
     );
     assert_eq!(
         keymap.resolve_sequence(&[ctrl_x, t, key(KeyCode::Char('n'))], None),
-        SequenceStep::Run(Action::RunCommand("mux_new_session".to_string()))
+        SequenceStep::Run(Action::RunCommand("new_mux_session".to_string()))
     );
-    assert_eq!(keymap.chord_hint("mux_new_session"), "C-x t n");
+    assert_eq!(keymap.chord_hint("new_mux_session"), "C-x t n");
 }
 
 /// The palette's and the editors' commands, as the app checks against.

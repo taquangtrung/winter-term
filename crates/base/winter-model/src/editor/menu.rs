@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn test_a_command_entry_types_no_keys() {
-        let item = EditorMenuItem::command("lsp_rename", "Rename Symbol");
+        let item = EditorMenuItem::command("rename_symbol", "Rename Symbol");
         assert!(item.keys().is_empty());
         assert!(!item.is_separator());
     }

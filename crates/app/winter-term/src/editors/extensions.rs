@@ -41,7 +41,7 @@ use crate::extensions::package::GrantKind;
 const TITLE: &str = "Extensions";
 
 /// The palette command that installs an extension from its component.
-const INSTALL_COMMAND: &str = "extension_install";
+const INSTALL_COMMAND: &str = "install_extension";
 
 /// The section the installer's row is in, and what that row says.
 const INSTALL_SECTION: &str = "Install";

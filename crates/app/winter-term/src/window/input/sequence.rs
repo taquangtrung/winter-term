@@ -606,7 +606,7 @@ mod tests {
         let key = input::table::keys("M-S-r").expect("a chord")[0];
         assert_eq!(
             keymap.resolve_sequence(&[key], Some("editor")),
-            SequenceStep::Editor("file_revert".to_string())
+            SequenceStep::Editor("revert_file".to_string())
         );
         assert_eq!(keymap.resolve_sequence(&[key], None), SequenceStep::Miss);
         assert_eq!(
@@ -669,10 +669,10 @@ mod tests {
         assert_eq!(notice, None, "every name is one the text editor runs");
         let keys = |spec: &str| input::table::keys(spec).expect("chords");
         for (spec, command) in [
-            ("C-c C-r", "lsp_rename"),
-            ("C-c C-/", "lsp_references"),
-            ("M-,", "lsp_hover"),
-            ("M-\\", "lsp_quick_fix"),
+            ("C-c C-r", "rename_symbol"),
+            ("C-c C-/", "find_references"),
+            ("M-,", "show_hover"),
+            ("M-\\", "quick_fix"),
             ("M-<left>", "navigate_back"),
         ] {
             assert_eq!(
@@ -696,14 +696,14 @@ mod tests {
         // knows none of Winter's commands, then refused by the keymap, whose
         // list of the editor's commands was empty.
         let mut editor = HashMap::new();
-        editor.insert("M-g M-n".to_string(), "problem_next".to_string());
+        editor.insert("M-g M-n".to_string(), "next_problem".to_string());
         editor.insert("M-g M-c".to_string(), "navigate_to_offset".to_string());
         let mut blocks = HashMap::new();
         blocks.insert("editor".to_string(), editor);
         let (keymap, notice) = keymap_from_blocks(&blocks);
         assert_eq!(notice, None);
         assert_eq!(
-            keymap.editor_chord_hint("editor", "problem_next"),
+            keymap.editor_chord_hint("editor", "next_problem"),
             "M-g M-n"
         );
     }

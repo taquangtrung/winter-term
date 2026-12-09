@@ -40,7 +40,7 @@ impl App {
     /// The file picker over the focused tab's project (`C-M-z`).
     pub(in crate::window) fn open_project_files(&mut self) {
         let root = project::root(&self.focused_start_dir());
-        self.toggle_picker("project_files", |_| {
+        self.toggle_picker("find_project_file", |_| {
             Some(Box::new(FileSource::project(root)))
         });
     }
@@ -60,7 +60,7 @@ impl App {
     /// Project search (`C-M-g`).
     pub(in crate::window) fn open_project_search(&mut self) {
         let root = project::root(&self.focused_start_dir());
-        self.toggle_picker("project_search", |_| {
+        self.toggle_picker("search_project", |_| {
             Some(Box::new(ProjectSearch::new(root)))
         });
     }
@@ -69,13 +69,13 @@ impl App {
     /// it is typed.
     pub(in crate::window) fn open_pdf_search(&mut self) {
         let root = project::root(&self.focused_start_dir());
-        self.toggle_picker("pdf_search", |_| Some(Box::new(PdfSearch::new(root))));
+        self.toggle_picker("search_pdf", |_| Some(Box::new(PdfSearch::new(root))));
     }
 
     /// The Todo picker: the comment keywords across the focused tab's project.
     pub(in crate::window) fn open_todo_list(&mut self) {
         let root = project::root(&self.focused_start_dir());
-        self.toggle_picker("todo", |app| {
+        self.toggle_picker("list_todos", |app| {
             Some(Box::new(TodoSearch::new(root, &app.config.todo_keywords)))
         });
     }

@@ -446,7 +446,7 @@ impl App {
     pub(in crate::window) fn open_workspace_remover(&mut self) {
         self.open_workspace_list(
             WorkspaceRequest::Remove,
-            "workspace_remove",
+            "remove_workspace",
             "Workspaces: Enter forgets one, its folders untouched",
         );
     }

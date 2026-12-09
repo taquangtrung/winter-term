@@ -25,7 +25,7 @@ const SEARCHING: &str = "Looking for comments…";
 const NOTHING_FOUND: &str = "Nothing to do";
 
 /// What opens the Todo page in the main area.
-const TODO_COMMAND: &str = "todo";
+const TODO_COMMAND: &str = "list_todos";
 
 // ========================================================================
 // Data Structures

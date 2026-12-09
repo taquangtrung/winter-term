@@ -149,8 +149,8 @@ impl IconRow for Row {
 pub(in crate::window) fn action_for(id: &str, key: &Key) -> Option<ActionId> {
     let table = match id {
         "buffers" => &BUFFER_KEYS,
-        "find_file" | "project_files" => &FILE_KEYS,
-        "pdf_search" | "project_search" | "todo" => &SEARCH_KEYS,
+        "find_file" | "find_project_file" => &FILE_KEYS,
+        "search_pdf" | "search_project" | "list_todos" => &SEARCH_KEYS,
         _ => return None,
     };
     find(table, key)

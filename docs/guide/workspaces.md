@@ -6,7 +6,7 @@ A workspace is a project the window can switch to and back from, coming back as 
 |---|---|
 | `Workspace: Mark Folder as Workspace` | Make the project in front a workspace |
 | `Workspace: Switch` | Go to a workspace |
-| `Workspace: Open Recent` | Go to a recent workspace (bind `workspace_recent` for a key) |
+| `Workspace: Open Recent` | Go to a recent workspace (bind `open_recent_workspace` for a key) |
 | `Workspace: Add Folder` | Add the project in front to this workspace |
 | `Workspace: Rename` | Rename this workspace |
 | `Workspace: Remove` | Forget a workspace; its folders are left alone |

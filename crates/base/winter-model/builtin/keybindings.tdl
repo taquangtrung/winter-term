@@ -10,7 +10,7 @@
 # The file is one list, `bindings`, of records. Each names a command and
 # its keys, one chord sequence or a list of them:
 #   { command: new_terminal, keys: "C-S-n" }
-#   { command: font_increase, keys: ["C-=", "C-+"] }
+#   { command: increase_font_size, keys: ["C-=", "C-+"] }
 #   { command: toggle_archive, keys: "none", context: dir }
 # Records naming the same command add up; "none" takes an editor's key away.
 #
@@ -104,7 +104,7 @@ bindings: [
   { command: new_terminal, keys: "s-t", platform: macos }
   # One terminal over the middle of the window, put away and brought
   # back with the same key, its program running while out of sight.
-  { command: floating_terminal, keys: "C-j" }
+  { command: toggle_floating_terminal, keys: "C-j" }
   { command: reopen_closed_tab, keys: "C-S-t" }
   { command: new_window, keys: "C-M-S-n" }
   { command: new_window, keys: "s-n", platform: macos }
@@ -115,7 +115,7 @@ bindings: [
   { command: close_other_tabs, keys: "M-S-q" }
 
   # The agents, the ones waiting for you first, to show or act on one.
-  { command: agent_list, keys: "C-M-a" }
+  { command: list_agents, keys: "C-M-a" }
   # Every agent and terminal session as a gallery of tiles over the window.
   { command: sessions_gallery, keys: "C-S-a" }
 
@@ -135,12 +135,12 @@ bindings: [
   # double-click, or the menu's SyncTeX Backward. In a Markdown file the
   # same keys show it rendered in the pane beside instead. Each binds only
   # in the files it works on, so elsewhere the keys stay free.
-  { command: synctex_forward, keys: "F6", when: "lang == latex|bibtex" }
-  { command: synctex_forward_other_pane, keys: ["S-F6", "F7"], when: "lang == latex|bibtex" }
-  { command: markdown_preview, keys: ["F6", "S-F6", "F7"], when: "lang == markdown" }
+  { command: show_in_pdf, keys: "F6", when: "lang == latex|bibtex" }
+  { command: show_in_pdf_in_other_pane, keys: ["S-F6", "F7"], when: "lang == latex|bibtex" }
+  { command: preview_markdown, keys: ["F6", "S-F6", "F7"], when: "lang == markdown" }
   # A citation from the project's .bib files, searched by its key, title,
   # authors, or year, inserted at the cursor.
-  { command: latex_find_citation, keys: "M-S-c", when: "lang == latex" }
+  { command: find_citation, keys: "M-S-c", when: "lang == latex" }
 
   # Focus pane N.
   { command: focus_pane_1, keys: "M-1" }
@@ -187,20 +187,20 @@ bindings: [
   # Clipboard, and the focused tab's directory copied as text.
   { command: copy_selection, keys: "C-S-c" }
   { command: copy_selection, keys: "s-c", platform: macos }
-  { command: clipboard_paste, keys: "C-S-v" }
-  { command: clipboard_paste, keys: "s-v", platform: macos }
+  { command: paste_clipboard, keys: "C-S-v" }
+  { command: paste_clipboard, keys: "s-v", platform: macos }
   { command: copy_working_dir, keys: "M-'" }
 
   # Settings and font size.
   { command: open_settings, keys: ["C-,", "C-M-,"] }
   { command: open_settings, keys: "s-,", platform: macos }
   { command: keyboard_shortcuts, keys: "C-M-." }
-  { command: font_increase, keys: ["C-=", "C-+"] }
-  { command: font_increase, keys: ["s-=", "s-+"], platform: macos }
-  { command: font_decrease, keys: "C--" }
-  { command: font_decrease, keys: "s--", platform: macos }
-  { command: font_reset, keys: "C-0" }
-  { command: font_reset, keys: "s-0", platform: macos }
+  { command: increase_font_size, keys: ["C-=", "C-+"] }
+  { command: increase_font_size, keys: ["s-=", "s-+"], platform: macos }
+  { command: decrease_font_size, keys: "C--" }
+  { command: decrease_font_size, keys: "s--", platform: macos }
+  { command: reset_font_size, keys: "C-0" }
+  { command: reset_font_size, keys: "s-0", platform: macos }
   { command: reload, keys: "C-M-S-r" }
   # Full screen: F11 as desktop apps have it on Linux and Windows. macOS
   # has its own C-s-f, and keeps F11 to show the desktop.
@@ -215,19 +215,19 @@ bindings: [
 
   # Palettes.
   { command: toggle_command_palette, keys: "M-x" }
-  { command: workspace_recent, keys: "C-S-r" }
+  { command: open_recent_workspace, keys: "C-S-r" }
   # Reopen the last picker as it was left.
-  { command: picker_resume, keys: "C-M-r" }
-  { command: notifications, keys: "C-M-m" }
-  { command: scratch, keys: "C-M-'" }
+  { command: resume_picker, keys: "C-M-r" }
+  { command: open_notifications, keys: "C-M-m" }
+  { command: open_scratchpad, keys: "C-M-'" }
   # Search the focused tab's text as you type, going to each match in place.
   { command: skim_text, keys: "C-M-s" }
   # Back to the most recently used terminal tab of the focused pane.
   { command: reveal_terminal, keys: "C-S-m" }
   # The symbols of the focused file, as VS Code's Go to Symbol.
-  { command: file_symbols, keys: "C-'" }
+  { command: go_to_file_symbol, keys: "C-'" }
   # The symbols the focused tab's project defines, read by their grammars.
-  { command: project_symbols, keys: "C-M-o" }
+  { command: go_to_project_symbol, keys: "C-M-o" }
   # The panels around the main area: each shows and focuses its panel, or
   # hides it when it has the keyboard. An empty bottom panel opens with a
   # shell, an empty sidebar with the launcher. macOS keeps the Ctrl keys
@@ -245,20 +245,20 @@ bindings: [
   # directory), to fuzzy-find one and open it. Held by the window, so it
   # never reaches the shell, where C-M-z would arrive as ESC C-z and
   # suspend the job just as C-z does.
-  { command: project_files, keys: "C-M-z" }
-  { command: project_files, keys: "s-M-z", platform: macos }
+  { command: find_project_file, keys: "C-M-z" }
+  { command: find_project_file, keys: "s-M-z", platform: macos }
   # Every file under the focused tab's working directory, to fuzzy-find
   # one and open it: the same picker, kept to where the tab is.
   { command: find_file, keys: "M-S-z" }
   # Search the project as you type, as VS Code's Search: the lines found
   # stream in; a `*` stands for anything, and ` @ <file>` after the
   # pattern filters by path.
-  { command: project_search, keys: "C-M-g" }
-  { command: project_search, keys: "s-S-f", platform: macos }
+  { command: search_project, keys: "C-M-g" }
+  { command: search_project, keys: "s-S-f", platform: macos }
 
   # Editors: a pane holding an editor tab instead of a terminal. The file
   # browser and Git sit where VS Code keeps its Explorer and Source Control.
-  { command: dir, keys: "C-S-d" }
+  { command: open_working_dir, keys: "C-S-d" }
   { command: browse_files, keys: "C-S-f" }
   { command: browse_files, keys: "s-S-e", platform: macos }
   { command: git_status, keys: "C-S-g" }
@@ -274,14 +274,14 @@ bindings: [
   { command: open_path_at_cursor, keys: "M-." }
   # In the text editor, the definition of the name under the cursor: its
   # language server's answer, else what the project's files define.
-  { command: lsp_definition, keys: "M-.", when: "editor && normal" }
+  { command: go_to_definition, keys: "M-.", when: "editor && normal" }
   { command: open_with, keys: "C-M-S-e" }
 
   # Keyboard macros, on Emacs's function keys: F3 starts recording, F4
   # stops it, or replays the last macro when none is being recorded. A
   # full-screen program (mc, htop) gets both keys instead.
-  { command: macro_start_recording, keys: "F3" }
-  { command: macro_stop_or_replay, keys: "F4" }
+  { command: start_recording_macro, keys: "F3" }
+  { command: stop_recording_or_replay_macro, keys: "F4" }
 
   # Jump between prompt blocks, as Terminal.app and iTerm2 step through
   # their marks on macOS.
@@ -308,7 +308,7 @@ bindings: [
   { command: save, keys: "s-s", context: "editor.visual", platform: macos }
   # Read the file again, dropping unsaved edits after asking: VS Code's
   # Revert File, on the key every tool reads its state again with.
-  { command: file_revert, keys: "M-S-r", context: editor }
+  { command: revert_file, keys: "M-S-r", context: editor }
   { command: toggle-wrap, keys: "M-z", context: editor }
   { command: toggle-wrap, keys: "M-z", context: "editor.insert" }
   { command: toggle-wrap, keys: "M-z", context: "editor.visual" }
@@ -323,31 +323,31 @@ bindings: [
   # references, its type, implementation, and declaration, the call's
   # signature, the fixes there, formatting, and back and forward over
   # the jumps made. M-. goes to the definition (above).
-  { command: lsp_hover, keys: ["M-,", "M-0", "K"], context: editor }
-  { command: lsp_rename, keys: ["C-c C-r", "F2"], context: editor }
-  { command: lsp_references, keys: "C-c C-/", context: editor }
-  { command: lsp_peek_definition, keys: "M-F12", context: editor }
-  { command: lsp_peek_references, keys: "S-M-F12", context: editor }
-  { command: lsp_type_definition, keys: "C-c C-[", context: editor }
-  { command: lsp_implementation, keys: "C-c C-]", context: editor }
-  { command: lsp_declaration, keys: "C-c C-\\", context: editor }
-  { command: lsp_signature, keys: "C-S-SPC", context: editor }
-  { command: lsp_quick_fix, keys: ["M-\\", "C-."], context: editor }
-  { command: lsp_format, keys: "C-S-M-i", context: editor }
+  { command: show_hover, keys: ["M-,", "M-0", "K"], context: editor }
+  { command: rename_symbol, keys: ["C-c C-r", "F2"], context: editor }
+  { command: find_references, keys: "C-c C-/", context: editor }
+  { command: peek_definition, keys: "M-F12", context: editor }
+  { command: peek_references, keys: "S-M-F12", context: editor }
+  { command: go_to_type_definition, keys: "C-c C-[", context: editor }
+  { command: go_to_implementation, keys: "C-c C-]", context: editor }
+  { command: go_to_declaration, keys: "C-c C-\\", context: editor }
+  { command: show_signature, keys: "C-S-SPC", context: editor }
+  { command: quick_fix, keys: ["M-\\", "C-."], context: editor }
+  { command: format_document, keys: "C-S-M-i", context: editor }
   { command: navigate_back, keys: "M-<left>", context: editor }
   { command: navigate_forward, keys: "M-<right>", context: editor }
 
   # The text editor: the project's problems, offsets, and BibTeX.
-  { command: problem_first, keys: "M-e", context: editor }
-  { command: problem_next, keys: "M-g M-n", context: editor }
-  { command: problem_prev, keys: "M-g M-p", context: editor }
-  { command: problem_first_error, keys: "M-g M-e", context: editor }
-  { command: problem_next_error, keys: "M-g S-M-n", context: editor }
-  { command: problem_prev_error, keys: "M-g S-M-p", context: editor }
-  { command: problem_list, keys: "C-M-p", context: editor }
+  { command: first_problem, keys: "M-e", context: editor }
+  { command: next_problem, keys: "M-g M-n", context: editor }
+  { command: prev_problem, keys: "M-g M-p", context: editor }
+  { command: first_error, keys: "M-g M-e", context: editor }
+  { command: next_error, keys: "M-g S-M-n", context: editor }
+  { command: prev_error, keys: "M-g S-M-p", context: editor }
+  { command: list_problems, keys: "C-M-p", context: editor }
   { command: navigate_to_offset, keys: "M-g M-c", context: editor }
   { command: display_offset, keys: "M-g c", context: editor }
-  { command: bibtex_sort_year_ascending, keys: "C-M-S-s", context: editor }
+  { command: sort_entries_by_year_asc, keys: "C-M-S-s", context: editor }
 
   # The completion menu: TAB and RET take the highlighted entry, or the
   # first. A record of yours with the same condition wins over this one, so

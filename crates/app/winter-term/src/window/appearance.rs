@@ -308,7 +308,7 @@ impl App {
     }
     /// Validate `name`, save the currently active (resolved) theme's colors as
     /// `themes/<name>.tdl`, and switch to it. Reports success or failure as a
-    /// status notice. Like the `theme_dark`/`theme_light`/`theme_auto` quick
+    /// status notice. Like the `dark_theme`/`light_theme`/`auto_theme` quick
     /// commands, this only previews the switch in `config.theme`; it does not
     /// persist the selection to `settings.tdl`.
     pub(in crate::window) fn create_named_theme(&mut self, name: &str) {

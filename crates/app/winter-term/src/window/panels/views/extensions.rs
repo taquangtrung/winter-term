@@ -37,7 +37,7 @@ const AFTER_RELOAD: &str = "After a reload";
 const EXTENSION_ICON: &str = "extensions";
 
 /// What opens the Extensions page in the main area.
-const MANAGE_COMMAND: &str = "extension_manage";
+const MANAGE_COMMAND: &str = "manage_extensions";
 
 /// The keys of the rows that stand for no extension: each section's
 /// heading, and the note under an empty Installed.

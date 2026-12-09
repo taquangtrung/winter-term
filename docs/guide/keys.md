@@ -216,7 +216,7 @@ These work in a panel's view; see [Panels](basics.md#panels) for the panels them
 ```text
 bindings: [
   { command: new_terminal, keys: "C-S-n" }
-  { command: font_increase, keys: ["C-=", "C-+"] }
+  { command: increase_font_size, keys: ["C-=", "C-+"] }
   { command: open_remote, keys: "M-g r", context: git }
   { command: toggle_archive, keys: "M-z", context: dir }
   { command: kill_buffer, keys: "s-k", platform: macos }
@@ -236,4 +236,4 @@ Vim's motions are built in and cannot be rebound.
 
 ## Typing into every pane
 
-`Terminal: Broadcast Input to Every Pane (Toggle)` sends what you type to every terminal on screen at once, like tmux's synchronized panes. The mode shows `[ALL PANES]` while it is on. Bind `broadcast_input` to give it a key.
+`Terminal: Toggle Broadcast Input to Every Pane` sends what you type to every terminal on screen at once, like tmux's synchronized panes. The mode shows `[ALL PANES]` while it is on. Bind `toggle_broadcast_input` to give it a key.

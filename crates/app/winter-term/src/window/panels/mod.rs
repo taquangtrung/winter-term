@@ -101,15 +101,15 @@ impl ViewKind {
     /// The command that shows it, whose keys its tooltip names.
     pub(in crate::window) fn command(self) -> &'static str {
         match self {
-            ViewKind::Bottom(BottomPanelKind::Output) => "bottom_panel_output",
-            ViewKind::Bottom(BottomPanelKind::Problems) => "bottom_panel_problems",
-            ViewKind::Bottom(BottomPanelKind::Search) => "bottom_panel_search",
-            ViewKind::Sidebar(SidebarKind::Files) => "sidebar_files",
-            ViewKind::Sidebar(SidebarKind::Git) => "sidebar_git",
-            ViewKind::Sidebar(SidebarKind::Outline) => "sidebar_outline",
-            ViewKind::Sidebar(SidebarKind::Todo) => "sidebar_todo",
-            ViewKind::Sidebar(SidebarKind::Extensions) => "sidebar_extensions",
-            ViewKind::Sidebar(SidebarKind::Sessions) => "sidebar_sessions",
+            ViewKind::Bottom(BottomPanelKind::Output) => "output_panel",
+            ViewKind::Bottom(BottomPanelKind::Problems) => "problems_panel",
+            ViewKind::Bottom(BottomPanelKind::Search) => "search_panel",
+            ViewKind::Sidebar(SidebarKind::Files) => "files_sidebar",
+            ViewKind::Sidebar(SidebarKind::Git) => "git_sidebar",
+            ViewKind::Sidebar(SidebarKind::Outline) => "outline_sidebar",
+            ViewKind::Sidebar(SidebarKind::Todo) => "todo_sidebar",
+            ViewKind::Sidebar(SidebarKind::Extensions) => "extensions_sidebar",
+            ViewKind::Sidebar(SidebarKind::Sessions) => "sessions_sidebar",
         }
     }
 

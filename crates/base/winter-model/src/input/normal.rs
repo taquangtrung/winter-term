@@ -1384,7 +1384,7 @@ mod tests {
         for mode in [Mode::Normal, Mode::Insert] {
             assert_eq!(
                 resolve_simple(mode, &chord),
-                Action::RunCommand("file_symbols".to_string()),
+                Action::RunCommand("go_to_file_symbol".to_string()),
                 "{mode:?}"
             );
         }

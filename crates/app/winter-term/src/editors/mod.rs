@@ -212,7 +212,7 @@ pub fn split_key_overrides(blocks: &Blocks) -> SplitKeys {
     let mut problems = Vec::new();
     for (block, chords) in blocks {
         if winter_text::is_cherry_block(block) {
-            // A name the editor runs itself (`problem_next`, `lsp_rename`)
+            // A name the editor runs itself (`next_problem`, `rename_symbol`)
             // stays the keymap's; any other is Cherry's, which says what it
             // does not know.
             let named = block_commands(block).unwrap_or_default();
@@ -282,7 +282,7 @@ pub fn split_key_overrides(blocks: &Blocks) -> SplitKeys {
 
 /// The commands an editor's block may bind, or `None` for no editor's block:
 /// the text editor's are the palette's commands the focused editor runs
-/// (`problem_next`, `lsp_rename`), which its `run_command` takes.
+/// (`next_problem`, `rename_symbol`), which its `run_command` takes.
 pub fn block_commands(block: &str) -> Option<&'static [EditorCommand]> {
     let commands = COMMAND_BLOCKS
         .iter()
@@ -449,7 +449,7 @@ mod tests {
             tables: overrides,
         } = split_key_overrides(&blocks(&[
             ("editor", "F5", "delete-char"),
-            ("editor", "M-g M-n", "problem_next"),
+            ("editor", "M-g M-n", "next_problem"),
             ("editor.insert", "none", "undo"),
             ("dir", "M-z", "toggle_archive"),
             ("dir", "M-S-z", "toggle_archive"),
@@ -477,11 +477,11 @@ mod tests {
         assert_eq!(cherry["editor.insert"]["undo"], Vec::<String>::new());
         assert_eq!(
             rest["editor"].get("M-g M-n").map(String::as_str),
-            Some("problem_next"),
+            Some("next_problem"),
             "Winter's own command stays the keymap's"
         );
         assert!(
-            !cherry["editor"].contains_key("problem_next"),
+            !cherry["editor"].contains_key("next_problem"),
             "not Cherry's"
         );
         assert!(

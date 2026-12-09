@@ -68,7 +68,7 @@ pub(in crate::window) struct FileSource {
 impl FileSource {
     /// The files of the project at `root`, as `C-M-z` lists them.
     pub(in crate::window) fn project(root: PathBuf) -> Self {
-        Self::with("project_files", root)
+        Self::with("find_project_file", root)
     }
 
     /// The files under `root`, as `M-S-z` lists them.

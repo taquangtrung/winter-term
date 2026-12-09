@@ -62,35 +62,31 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "View: Toggle Right Sidebar",
         |app, _| app.toggle_panel(Panel::Sidebar(Edge::Right)),
     ),
-    window("sidebar_files", "Sidebar: Files", |app, _| {
+    window("files_sidebar", "Sidebar: Files", |app, _| {
         app.open_sidebar_view(SidebarKind::Files)
     }),
-    window("sidebar_git", "Sidebar: Git", |app, _| {
+    window("git_sidebar", "Sidebar: Git", |app, _| {
         app.open_sidebar_view(SidebarKind::Git)
     }),
-    window("sidebar_outline", "Sidebar: Outline", |app, _| {
+    window("outline_sidebar", "Sidebar: Outline", |app, _| {
         app.open_sidebar_view(SidebarKind::Outline)
     }),
-    window("sidebar_extensions", "Sidebar: Extensions", |app, _| {
+    window("extensions_sidebar", "Sidebar: Extensions", |app, _| {
         app.open_sidebar_view(SidebarKind::Extensions)
     }),
-    window("sidebar_todo", "Sidebar: Todo", |app, _| {
+    window("todo_sidebar", "Sidebar: Todo", |app, _| {
         app.open_sidebar_view(SidebarKind::Todo)
     }),
-    window("sidebar_sessions", "Sidebar: Sessions", |app, _| {
+    window("sessions_sidebar", "Sidebar: Sessions", |app, _| {
         app.open_sidebar_view(SidebarKind::Sessions)
     }),
-    window("bottom_panel_output", "Bottom Panel: Output", |app, _| {
+    window("output_panel", "Bottom Panel: Output", |app, _| {
         app.open_bottom_view(BottomPanelKind::Output, true);
     }),
-    window(
-        "bottom_panel_problems",
-        "Bottom Panel: Problems",
-        |app, _| {
-            app.open_bottom_view(BottomPanelKind::Problems, true);
-        },
-    ),
-    window("bottom_panel_search", "Bottom Panel: Search", |app, _| {
+    window("problems_panel", "Bottom Panel: Problems", |app, _| {
+        app.open_bottom_view(BottomPanelKind::Problems, true);
+    }),
+    window("search_panel", "Bottom Panel: Search", |app, _| {
         app.open_bottom_view(BottomPanelKind::Search, true);
     }),
     window(
@@ -164,43 +160,42 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Export: Scrollback to HTML",
         |app, focused| app.export_scrollback_html(focused),
     ),
-    window("dir", "Dir: Open Working Directory", |app, _| {
-        app.open_dir_editor()
-    }),
+    window(
+        "open_working_dir",
+        "Dir: Open Working Directory",
+        |app, _| app.open_dir_editor(),
+    ),
     window(
         "inspect_tokens",
         "Developer: Inspect Tokens and Scopes",
         |app, focused| app.toggle_token_inspect(focused),
     ),
     window(
-        "synctex_forward",
+        "show_in_pdf",
         "LaTeX: Show in PDF (SyncTeX Forward)",
         |app, focused| app.run_editor_command(focused, winter_model::editor::SYNCTEX_FORWARD),
     ),
     window(
-        "synctex_forward_other_pane",
+        "show_in_pdf_in_other_pane",
         "LaTeX: Show in PDF in the Other Pane (SyncTeX Forward)",
         |app, focused| {
             app.run_editor_command(focused, winter_model::editor::SYNCTEX_FORWARD_BESIDE)
         },
     ),
     window(
-        "synctex_backward",
+        "go_to_latex_source",
         "PDF: Go to LaTeX Source (SyncTeX Backward)",
         |app, focused| app.run_editor_command(focused, winter_model::editor::SYNCTEX_BACKWARD),
     ),
-    editor("editor_toggle_swatches", "Editor: Toggle Color Swatches"),
-    editor("editor_toggle_inlay_hints", "Editor: Toggle Inlay Hints"),
+    editor("toggle_swatches", "Editor: Toggle Color Swatches"),
+    editor("toggle_inlay_hints", "Editor: Toggle Inlay Hints"),
     editor("restore_undone_branch", "Edit: Restore an Undone Branch"),
     editor("act_at_cursor", "Editor: Act on What Is at the Cursor"),
     editor("expand_selection", "Edit: Expand Selection"),
-    editor(
-        "editor_toggle_sticky_scroll",
-        "Editor: Toggle Sticky Scroll",
-    ),
+    editor("toggle_sticky_scroll", "Editor: Toggle Sticky Scroll"),
     editor("shrink_selection", "Edit: Shrink Selection"),
     editor(
-        "editor_send_to_terminal",
+        "send_to_terminal",
         "Editor: Send Selection or Line to Terminal",
     ),
     editor(
@@ -208,15 +203,17 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Clipboard: Copy as Rich Text (Syntax Colors)",
     ),
     window(
-        "lsp_start",
+        "start_language_server",
         "LSP: Start the Language Server for This File",
         |app, _| app.start_lsp(),
     ),
-    window("lsp_stop", "LSP: Stop the Language Server", |app, _| {
-        app.stop_lsp()
-    }),
     window(
-        "lsp_restart",
+        "stop_language_server",
+        "LSP: Stop the Language Server",
+        |app, _| app.stop_lsp(),
+    ),
+    window(
+        "restart_language_server",
         "LSP: Restart the Language Server",
         |app, _| app.restart_lsp(),
     ),
@@ -228,79 +225,82 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("lsp_install", INSTALL_COMMAND_TITLE, |app, _| {
         app.offer_server_installs()
     }),
-    editor("lsp_definition", "LSP: Go to Definition"),
-    editor("lsp_declaration", "LSP: Go to Declaration"),
-    editor("lsp_type_definition", "LSP: Go to Type Definition"),
-    editor("lsp_implementation", "LSP: Go to Implementation"),
-    editor("lsp_references", "LSP: Find References"),
-    editor("lsp_peek_definition", "LSP: Peek Definition"),
-    editor("lsp_peek_references", "LSP: Peek References"),
-    editor("lsp_hover", "LSP: Show Hover"),
-    editor("lsp_signature", "LSP: Show Signature"),
-    editor("lsp_rename", "LSP: Rename Symbol"),
-    editor("lsp_quick_fix", "LSP: Quick Fix and Refactor"),
-    editor("lsp_format", "LSP: Format Document"),
-    editor("problem_next_in_file", "Problems: Next Problem in File"),
-    editor("problem_prev_in_file", "Problems: Previous Problem in File"),
-    editor("problem_first", "Problems: First Problem in Project"),
-    editor("problem_next", "Problems: Next Problem in Project"),
-    editor("problem_prev", "Problems: Previous Problem in Project"),
-    editor("problem_first_error", "Problems: First Error in Project"),
-    editor("problem_next_error", "Problems: Next Error in Project"),
-    editor("problem_prev_error", "Problems: Previous Error in Project"),
+    editor("go_to_definition", "LSP: Go to Definition"),
+    editor("go_to_declaration", "LSP: Go to Declaration"),
+    editor("go_to_type_definition", "LSP: Go to Type Definition"),
+    editor("go_to_implementation", "LSP: Go to Implementation"),
+    editor("find_references", "LSP: Find References"),
+    editor("peek_definition", "LSP: Peek Definition"),
+    editor("peek_references", "LSP: Peek References"),
+    editor("show_hover", "LSP: Show Hover"),
+    editor("show_signature", "LSP: Show Signature"),
+    editor("rename_symbol", "LSP: Rename Symbol"),
+    editor("quick_fix", "LSP: Quick Fix and Refactor"),
+    editor("format_document", "LSP: Format Document"),
+    editor("next_problem_in_file", "Problems: Next Problem in File"),
+    editor("prev_problem_in_file", "Problems: Previous Problem in File"),
+    editor("first_problem", "Problems: First Problem in Project"),
+    editor("next_problem", "Problems: Next Problem in Project"),
+    editor("prev_problem", "Problems: Previous Problem in Project"),
+    editor("first_error", "Problems: First Error in Project"),
+    editor("next_error", "Problems: Next Error in Project"),
+    editor("prev_error", "Problems: Previous Error in Project"),
     editor(
-        "problem_first_writing",
+        "first_writing_issue",
         "Problems: First Writing Issue in Project",
     ),
     editor(
-        "problem_next_writing",
+        "next_writing_issue",
         "Problems: Next Writing Issue in Project",
     ),
     editor(
-        "problem_prev_writing",
+        "prev_writing_issue",
         "Problems: Previous Writing Issue in Project",
     ),
-    editor("problem_list", "Problems: List in Project"),
+    editor("list_problems", "Problems: List in Project"),
     editor("navigate_back", "Navigate: Back"),
     editor("navigate_forward", "Navigate: Forward"),
-    editor("merge_next_conflict", "Merge: Next Conflict"),
-    editor("merge_prev_conflict", "Merge: Previous Conflict"),
-    editor("merge_resolve_conflict", "Merge: Resolve Conflict"),
-    editor("diff_buffer_disk", "Diff: Compare Buffer with File on Disk"),
+    editor("next_conflict", "Merge: Next Conflict"),
+    editor("prev_conflict", "Merge: Previous Conflict"),
+    editor("resolve_conflict", "Merge: Resolve Conflict"),
     editor(
-        "diff_buffer_clipboard",
+        "compare_with_disk",
+        "Diff: Compare Buffer with File on Disk",
+    ),
+    editor(
+        "compare_with_clipboard",
         "Diff: Compare Buffer with Clipboard",
     ),
     editor(
-        "diff_buffer_buffer",
+        "compare_with_buffer",
         "Diff: Compare Buffer with Another Open Buffer",
     ),
-    editor("markdown_next_heading", "Markdown: Next Heading"),
-    editor("markdown_prev_heading", "Markdown: Previous Heading"),
-    editor("markdown_promote", "Markdown: Promote Heading or List Item"),
-    editor("markdown_demote", "Markdown: Demote Heading or List Item"),
-    editor("markdown_promote_subtree", "Markdown: Promote Subtree"),
-    editor("markdown_demote_subtree", "Markdown: Demote Subtree"),
-    window("markdown_preview", "Markdown: Preview Beside", |app, _| {
+    editor("next_heading", "Markdown: Next Heading"),
+    editor("prev_heading", "Markdown: Previous Heading"),
+    editor("promote_heading", "Markdown: Promote Heading or List Item"),
+    editor("demote_heading", "Markdown: Demote Heading or List Item"),
+    editor("promote_subtree", "Markdown: Promote Subtree"),
+    editor("demote_subtree", "Markdown: Demote Subtree"),
+    window("preview_markdown", "Markdown: Preview Beside", |app, _| {
         app.open_markdown_preview()
     }),
     window(
-        "clipboard_ring",
+        "paste_from_clipboard_ring",
         "Clipboard: Paste from Clipboard Ring",
         |app, _| app.open_clip_ring(),
     ),
     window(
-        "dir_two_pane",
+        "open_file_manager",
         "Dir: Open Two-Pane File Manager",
         |app, _| app.open_commander(),
     ),
-    window("scratch", "File: Open Scratchpad", |app, _| {
+    window("open_scratchpad", "File: Open Scratchpad", |app, _| {
         app.open_scratch()
     }),
     window("open_hex", "File: Open in Hex Editor", |app, focused| {
         app.open_focused_with("hex", focused);
     }),
-    editor("git_blame", "Git: Blame Current File"),
+    editor("blame_file", "Git: Blame Current File"),
     editor("sort_lines_asc", "Edit: Sort Lines (Ascending)"),
     editor("sort_lines_desc", "Edit: Sort Lines (Descending)"),
     editor("deduplicate_lines", "Edit: Deduplicate Lines"),
@@ -316,70 +316,75 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Editor: Toggle Always Hide Markup Markers",
         |app, _| app.toggle_markup_markers(true),
     ),
-    window("cargo_fix", "Rust: Run Cargo Fix", |app, _| app.cargo_fix()),
-    editor("editor_recenter", "Editor: Recenter the Cursor's Line"),
-    editor("editor_flash_line", "Editor: Flash Current Line"),
+    window("run_cargo_fix", "Rust: Run Cargo Fix", |app, _| {
+        app.cargo_fix()
+    }),
+    editor("recenter_line", "Editor: Recenter the Cursor's Line"),
+    editor("flash_line", "Editor: Flash Current Line"),
     editor("navigate_to_offset", "Navigate: To an Offset"),
     editor("display_offset", "Editor: Display Current Offset"),
-    editor("file_history", "File: Local History"),
-    editor("file_revert", "File: Revert"),
-    editor("cursor_add_next", "Cursors: Add at the Next Occurrence"),
-    editor("cursor_add_all", "Cursors: Add at All Occurrences"),
-    editor("cursor_add_below", "Cursors: Add on the Line Below"),
-    editor("cursor_add_above", "Cursors: Add on the Line Above"),
-    editor("cursor_skip", "Cursors: Skip to the Next Occurrence"),
-    editor("cursor_remove_last", "Cursors: Remove the One Added Last"),
+    editor("local_history", "File: Local History"),
+    editor("revert_file", "File: Revert"),
+    editor("add_cursor_at_next", "Cursors: Add at the Next Occurrence"),
+    editor("add_cursors_at_all", "Cursors: Add at All Occurrences"),
+    editor("add_cursor_below", "Cursors: Add on the Line Below"),
+    editor("add_cursor_above", "Cursors: Add on the Line Above"),
+    editor(
+        "skip_to_next_occurrence",
+        "Cursors: Skip to the Next Occurrence",
+    ),
+    editor("remove_last_cursor", "Cursors: Remove the One Added Last"),
     editor("keep_main_cursor", "Cursors: Keep Only the Main One"),
     window(
-        "clipboard_ring_clear",
+        "clear_clipboard_ring",
         "Clipboard: Clear Clipboard Ring",
         |app, _| app.clear_clip_ring(),
     ),
-    editor("diff_buffer_file", "Diff: Compare Buffer with File"),
-    editor("diff_buffer_revision", "Diff: Compare Buffer with Revision"),
-    editor("diff_buffer_files", "Diff: Compare Buffer with Two Files"),
+    editor("compare_with_file", "Diff: Compare Buffer with File"),
+    editor(
+        "compare_with_revision",
+        "Diff: Compare Buffer with Revision",
+    ),
+    editor(
+        "compare_with_two_files",
+        "Diff: Compare Buffer with Two Files",
+    ),
     editor("merge_file", "Merge: Merge Another File into This One"),
     editor(
-        "merge_conflicts_3way",
+        "resolve_conflicts_3way",
         "Merge: Resolve Conflicts in a 3-Way Merge",
     ),
     editor("insert_symbol", "Edit: Insert Math or Greek Symbol"),
-    editor("latex_find_citation", "LaTeX: Find Citation"),
-    editor("dictionary_lookup", "Dictionary: Look Up Word at Cursor"),
+    editor("find_citation", "LaTeX: Find Citation"),
+    editor("look_up_word", "Dictionary: Look Up Word at Cursor"),
     editor(
-        "bibtex_sort_key_ascending",
+        "sort_entries_by_key_asc",
         "BibTeX: Sort Entries by Citation Key, Ascending (A-Z)",
     ),
     editor(
-        "bibtex_sort_key_descending",
+        "sort_entries_by_key_desc",
         "BibTeX: Sort Entries by Citation Key, Descending (Z-A)",
     ),
     editor(
-        "bibtex_sort_year_ascending",
+        "sort_entries_by_year_asc",
         "BibTeX: Sort Entries by Year, Ascending (Earliest First)",
     ),
     editor(
-        "bibtex_sort_year_descending",
+        "sort_entries_by_year_desc",
         "BibTeX: Sort Entries by Year, Descending (Latest First)",
     ),
     editor("change_occurrences", "Edit: Change All Occurrences"),
     editor(
-        "editor_toggle_occurrences",
+        "toggle_occurrence_highlights",
         "Editor: Toggle Occurrence Highlights",
     ),
     editor("next_occurrence", "Navigate: Next Occurrence"),
-    editor("editor_highlight_text", "Editor: Highlight Text"),
-    editor(
-        "editor_highlight_delete",
-        "Editor: Delete Current Highlight",
-    ),
-    editor(
-        "editor_highlight_delete_all",
-        "Editor: Delete All Highlights",
-    ),
+    editor("highlight_text", "Editor: Highlight Text"),
+    editor("delete_highlight", "Editor: Delete Current Highlight"),
+    editor("delete_all_highlights", "Editor: Delete All Highlights"),
     editor("prev_occurrence", "Navigate: Previous Occurrence"),
-    editor("function_start", "Navigate: Start of Function/Module"),
-    editor("function_end", "Navigate: End of Function/Module"),
+    editor("start_of_function", "Navigate: Start of Function/Module"),
+    editor("end_of_function", "Navigate: End of Function/Module"),
     editor("select_function", "Edit: Select Current Function/Module"),
     editor("next_fold", "Navigate: Next Fold"),
     editor("prev_fold", "Navigate: Previous Fold"),
@@ -400,7 +405,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     ),
     editor("toggle_hidden", "Dir: Toggle Hidden Files"),
     editor("extract_or_compress", "Dir: Extract or Compress in Place"),
-    editor("archive_compress", "Dir: Compress to Archive"),
+    editor("compress_to_archive", "Dir: Compress to Archive"),
     window(
         "repeat_last_command",
         "Palette: Repeat Last Command",
@@ -412,66 +417,60 @@ pub(crate) const BUILTIN: &[Builtin] = &[
             }
         },
     ),
-    editor("sexp_next", "S-Expression: Next"),
-    editor("sexp_prev", "S-Expression: Previous"),
+    editor("next_sexp", "S-Expression: Next"),
+    editor("prev_sexp", "S-Expression: Previous"),
     editor(
-        "sexp_up_backward",
+        "up_sexp_backward",
         "S-Expression: Up out of Brackets, Backward",
     ),
     editor(
-        "sexp_up_forward",
+        "up_sexp_forward",
         "S-Expression: Up out of Brackets, Forward",
     ),
-    editor("sexp_down", "S-Expression: Down into Inner Brackets"),
+    editor("down_sexp", "S-Expression: Down into Inner Brackets"),
+    editor("slurp_forward", "S-Expression: Slurp Forward into Brackets"),
     editor(
-        "sexp_slurp_forward",
-        "S-Expression: Slurp Forward into Brackets",
-    ),
-    editor(
-        "sexp_slurp_backward",
+        "slurp_backward",
         "S-Expression: Slurp Backward into Brackets",
     ),
+    editor("barf_forward", "S-Expression: Barf Forward out of Brackets"),
     editor(
-        "sexp_barf_forward",
-        "S-Expression: Barf Forward out of Brackets",
-    ),
-    editor(
-        "sexp_barf_backward",
+        "barf_backward",
         "S-Expression: Barf Backward out of Brackets",
     ),
     editor(
-        "sexp_splice",
+        "splice_sexp",
         "S-Expression: Splice (Unwrap Enclosing Brackets)",
     ),
-    editor("sexp_raise", "S-Expression: Raise the One at the Cursor"),
-    editor("markdown_bold", "Markdown: Toggle Bold"),
-    editor("markdown_italic", "Markdown: Toggle Italic"),
-    editor("markdown_code", "Markdown: Toggle Inline Code"),
-    editor("markdown_math", "Markdown: Toggle Inline Math"),
-    editor("markdown_task", "Markdown: Toggle Task Box"),
-    editor("markdown_renumber", "Markdown: Renumber the List"),
+    editor("raise_sexp", "S-Expression: Raise the One at the Cursor"),
+    editor("toggle_markdown_bold", "Markdown: Toggle Bold"),
+    editor("toggle_markdown_italic", "Markdown: Toggle Italic"),
+    editor("toggle_markdown_code", "Markdown: Toggle Inline Code"),
+    editor("toggle_markdown_math", "Markdown: Toggle Inline Math"),
+    editor("toggle_markdown_task", "Markdown: Toggle Task Box"),
+    editor("renumber_list", "Markdown: Renumber the List"),
     editor("markdown_word_count", "Markdown: Word Count"),
-    editor("markdown_insert_link", "Markdown: Insert Link"),
-    editor("latex_start_environment", "LaTeX: Start an Environment"),
+    editor("insert_markdown_link", "Markdown: Insert Link"),
+    editor("start_environment", "LaTeX: Start an Environment"),
     editor(
-        "latex_rename_environment",
+        "rename_environment",
         "LaTeX: Rename the Enclosing Environment",
     ),
     editor(
-        "latex_toggle_display",
+        "toggle_display_math",
         "LaTeX: Toggle Display Math Delimiters",
     ),
-    editor("latex_insert_link", "LaTeX: Insert Link"),
+    editor("insert_latex_link", "LaTeX: Insert Link"),
     editor(
-        "latex_extract_newcommand",
+        "extract_to_newcommand",
         "LaTeX: Extract Selection to \\newcommand",
     ),
-    editor("latex_bold", "LaTeX: Toggle Bold"),
-    editor("latex_italic", "LaTeX: Toggle Italic"),
-    editor("latex_emph", "LaTeX: Toggle Emphasis"),
-    editor("latex_typewriter", "LaTeX: Toggle Typewriter"),
-    editor("latex_sans", "LaTeX: Toggle Sans Serif"),
-    editor("latex_small_caps", "LaTeX: Toggle Small Caps"),
+    editor("toggle_latex_bold", "LaTeX: Toggle Bold"),
+    editor("toggle_latex_italic", "LaTeX: Toggle Italic"),
+    editor("toggle_latex_emph", "LaTeX: Toggle Emphasis"),
+    editor("toggle_latex_typewriter", "LaTeX: Toggle Typewriter"),
+    editor("toggle_latex_sans", "LaTeX: Toggle Sans Serif"),
+    editor("toggle_latex_small_caps", "LaTeX: Toggle Small Caps"),
     editor("latex_word_count", "LaTeX: Word Count"),
     window("compile_command", "Compile: Run a Command", |app, _| {
         app.compile_command()
@@ -487,7 +486,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("trust_project_tasks", TRUST_TASKS_TITLE, |app, _| {
         app.trust_project_tasks()
     }),
-    window("latex_compile", "LaTeX: Compile Document", |app, _| {
+    window("compile_latex", "LaTeX: Compile Document", |app, _| {
         app.compile_latex()
     }),
     window(
@@ -502,13 +501,13 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     ),
     #[cfg(feature = "wasm-extensions")]
     window(
-        "extension_install",
+        "install_extension",
         "Extensions: Install From File",
         |app, _| app.open_extension_installer(),
     ),
     #[cfg(feature = "wasm-extensions")]
     window(
-        "extension_manage",
+        "manage_extensions",
         "Extensions: Manage Extensions",
         |app, _| app.open_built_page(crate::window::editor::EditorKind::Extensions),
     ),
@@ -532,10 +531,10 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         app.focus_toward(FocusDir::Down)
     }),
     window("git_status", "Git: Status", |app, _| app.open_git_editor()),
-    window("todo", "Project: List Todos", |app, _| {
+    window("list_todos", "Project: List Todos", |app, _| {
         app.open_todo_editor()
     }),
-    window("pdf_search", "PDF: Search Text", |app, _| {
+    window("search_pdf", "PDF: Search Text", |app, _| {
         app.open_pdf_search()
     }),
     window("focus_left", "Pane: Focus Left", |app, _| {
@@ -547,13 +546,13 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("focus_up", "Pane: Focus Up", |app, _| {
         app.focus_toward(FocusDir::Up)
     }),
-    action("font_decrease", "Font Size: Decrease"),
-    action("font_increase", "Font Size: Increase"),
-    action("font_reset", "Font Size: Reset"),
+    action("decrease_font_size", "Font Size: Decrease"),
+    action("increase_font_size", "Font Size: Increase"),
+    action("reset_font_size", "Font Size: Reset"),
     window("skim_text", "Navigate: Skim Text", |app, focused| {
         app.open_skim(focused)
     }),
-    window("file_symbols", "File: Go to Symbol", |app, focused| {
+    window("go_to_file_symbol", "File: Go to Symbol", |app, focused| {
         app.open_outline(focused)
     }),
     window(
@@ -562,12 +561,12 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         |app, _| app.open_keys_editor(),
     ),
     window(
-        "profile_window",
-        "Developer: Profile the Window (Toggle)",
+        "toggle_window_profiling",
+        "Developer: Toggle Window Profiling",
         |app, _| app.toggle_profiling(),
     ),
     window(
-        "profiling_report",
+        "write_profiling_report",
         "Developer: Write a Profiling Report",
         |app, _| app.start_capture(Capture::Report),
     ),
@@ -579,16 +578,16 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("describe_key", "Help: Describe Key", |app, _| {
         app.start_describing_key()
     }),
-    window("project_search", "Project: Search as You Type", |app, _| {
+    window("search_project", "Project: Search as You Type", |app, _| {
         app.open_project_search()
     }),
-    window("picker_resume", "Picker: Resume Last Session", |app, _| {
+    window("resume_picker", "Picker: Resume Last Session", |app, _| {
         app.resume_picker()
     }),
     window("locate_files", "File: Locate Across the Drive", |app, _| {
         app.open_locate()
     }),
-    window("project_todos", "Project: Find Todo", |app, _| {
+    window("find_todo", "Project: Find Todo", |app, _| {
         app.open_todo_list()
     }),
     window("tab_keys", "Help: Keys of This Tab", |app, focused| {
@@ -597,30 +596,32 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("process_monitor", "System: Process Monitor", |app, _| {
         app.open_proc_editor()
     }),
-    window("project_files", "Project: Find File", |app, _| {
+    window("find_project_file", "Project: Find File", |app, _| {
         app.open_project_files()
     }),
-    window("project_symbols", "Project: Go to Symbol", |app, _| {
+    window("go_to_project_symbol", "Project: Go to Symbol", |app, _| {
         app.open_workspace_symbols()
     }),
     window(
-        "workspace_mark",
+        "mark_workspace",
         "Workspace: Mark Folder as Workspace",
         |app, _| app.mark_workspace(),
     ),
-    window("workspace_switch", "Workspace: Switch", |app, _| {
+    window("switch_workspace", "Workspace: Switch", |app, _| {
         app.open_workspace_switcher()
     }),
-    window("workspace_recent", "Workspace: Open Recent", |app, _| {
-        app.open_recent_workspaces()
-    }),
-    window("workspace_add_folder", "Workspace: Add Folder", |app, _| {
+    window(
+        "open_recent_workspace",
+        "Workspace: Open Recent",
+        |app, _| app.open_recent_workspaces(),
+    ),
+    window("add_workspace_folder", "Workspace: Add Folder", |app, _| {
         app.add_workspace_folder()
     }),
-    window("workspace_rename", "Workspace: Rename", |app, _| {
+    window("rename_workspace", "Workspace: Rename", |app, _| {
         app.rename_workspace()
     }),
-    window("workspace_remove", "Workspace: Remove", |app, _| {
+    window("remove_workspace", "Workspace: Remove", |app, _| {
         app.open_workspace_remover()
     }),
     window("find_file", "File: Find File", |app, _| {
@@ -658,30 +659,30 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         |app, _| app.move_tab(true),
     ),
     window(
-        "mux_attach_remote",
+        "attach_remote_mux_session",
         "Mux: Attach Remote Session",
         |app, _| app.open_mux_attach_remote(),
     ),
     window(
-        "mux_detach_session",
+        "detach_mux_session",
         "Mux: Detach Current Session",
         |app, focused| app.detach_mux_session(focused),
     ),
     window(
-        "mux_kill_session",
+        "kill_mux_session",
         "Mux: Kill Background Session",
         |app, _| app.open_mux_kill(),
     ),
     window(
-        "mux_list_sessions",
+        "list_mux_sessions",
         "Mux: List Background Sessions",
         |app, _| app.open_mux_sessions(),
     ),
-    window("mux_new_session", "Mux: New Session", |app, _| {
+    window("new_mux_session", "Mux: New Session", |app, _| {
         app.open_mux_new()
     }),
-    window("agent_new", "Agent: New", |app, _| app.open_agent_new()),
-    window("agent_list", "Agent: List", |app, _| app.open_agent_list()),
+    window("new_agent", "Agent: New", |app, _| app.open_agent_new()),
+    window("list_agents", "Agent: List", |app, _| app.open_agent_list()),
     window("agent_gallery", "Agent: Gallery", |app, _| {
         app.open_agent_overview()
     }),
@@ -691,25 +692,25 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("show_all_agents", "Agent: Show All", |app, _| {
         app.open_built_page(crate::window::editor::EditorKind::Agents)
     }),
-    window("agent_review", "Agent: Review", |app, _| {
+    window("review_agent", "Agent: Review", |app, _| {
         app.act_on_focused_agent(crate::window::agents::AgentAction::Review)
     }),
-    window("agent_merge", "Agent: Merge", |app, _| {
+    window("merge_agent", "Agent: Merge", |app, _| {
         app.act_on_focused_agent(crate::window::agents::AgentAction::Merge)
     }),
-    window("agent_discard", "Agent: Discard", |app, _| {
+    window("discard_agent", "Agent: Discard", |app, _| {
         app.act_on_focused_agent(crate::window::agents::AgentAction::Discard)
     }),
-    window("agent_stop", "Agent: Stop", |app, _| {
+    window("stop_agent", "Agent: Stop", |app, _| {
         app.act_on_focused_agent(crate::window::agents::AgentAction::Stop)
     }),
-    window("agent_stop_all", "Agent: Stop All", |app, _| {
+    window("stop_all_agents", "Agent: Stop All", |app, _| {
         app.stop_all_agents()
     }),
-    window("agent_manage", "Agent: Manage", |app, _| {
+    window("manage_agents", "Agent: Manage", |app, _| {
         app.manage_focused_agent()
     }),
-    window("agent_install_hooks", "Agent: Install Hooks", |app, _| {
+    window("install_agent_hooks", "Agent: Install Hooks", |app, _| {
         app.install_agent_hooks()
     }),
     window("new_terminal", "Tab: New Terminal", |app, _| app.new_tab()),
@@ -720,18 +721,16 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("next_block", "Block: Next", |app, focused| {
         app.focus_block(input::BlockNav::Next, focused)
     }),
-    window(
-        "terminal_toggle_gutter",
-        "Terminal: Toggle Gutter",
-        |app, _| app.toggle_terminal_gutter(),
-    ),
+    window("toggle_gutter", "Terminal: Toggle Gutter", |app, _| {
+        app.toggle_terminal_gutter()
+    }),
     window("next_tab", "Tab: Next", |app, _| app.cycle_tab(true)),
     window(
         "next_tab_of_kind",
         "Tab: Next of the Same Kind",
         |app, _| app.cycle_tab_of_kind(true),
     ),
-    window("notifications", "Notifications: Open", |app, _| {
+    window("open_notifications", "Notifications: Open", |app, _| {
         app.open_notifications()
     }),
     window("clear_notifications", "Notifications: Clear", |app, _| {
@@ -748,7 +747,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("open_settings", "Preferences: Open Settings", |app, _| {
         app.open_settings()
     }),
-    action("clipboard_paste", "Clipboard: Paste"),
+    action("paste_clipboard", "Clipboard: Paste"),
     window("prev_block", "Block: Previous", |app, focused| {
         app.focus_block(input::BlockNav::Previous, focused)
     }),
@@ -797,7 +796,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         |app, _| app.reveal_recent_terminal(),
     ),
     window(
-        "floating_terminal",
+        "toggle_floating_terminal",
         "Terminal: Toggle Floating Terminal",
         |app, _| app.toggle_floating_terminal(),
     ),
@@ -824,8 +823,8 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         app.term.search.query = Some(String::new())
     }),
     window(
-        "broadcast_input",
-        "Terminal: Broadcast Input to Every Pane (Toggle)",
+        "toggle_broadcast_input",
+        "Terminal: Toggle Broadcast Input to Every Pane",
         |app, _| app.toggle_broadcast(),
     ),
     window("go_to_pane", "Pane: Go to", |app, _| app.open_pane_picker()),
@@ -859,16 +858,16 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         app.stop_tasks(focused)
     })
     .with_hint("C-g"),
-    window("theme_auto", "Theme: Auto", |app, _| {
+    window("auto_theme", "Theme: Auto", |app, _| {
         app.set_theme(ThemeSetting::Auto)
     }),
-    window("theme_dark", "Theme: Dark", |app, _| {
+    window("dark_theme", "Theme: Dark", |app, _| {
         app.set_theme(ThemeSetting::Dark)
     }),
-    window("theme_light", "Theme: Light", |app, _| {
+    window("light_theme", "Theme: Light", |app, _| {
         app.set_theme(ThemeSetting::Light)
     }),
-    window("theme_new", "Theme: Create New", |app, _| {
+    window("create_new_theme", "Theme: Create New", |app, _| {
         app.open_overlay(Overlay::ThemeName(Field::line("")))
     }),
     window("toggle_fold", "Block: Toggle Fold", |app, focused| {
@@ -890,10 +889,13 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "View: Toggle Sentence Highlight",
         |app, _| app.toggle_sentence_highlight(),
     ),
-    action("macro_start_recording", "Macro: Start Recording"),
-    action("macro_stop_recording", "Macro: Stop Recording"),
-    action("macro_replay", "Macro: Replay Last Macro"),
-    action("macro_stop_or_replay", "Macro: Stop Recording or Replay"),
+    action("start_recording_macro", "Macro: Start Recording"),
+    action("stop_recording_macro", "Macro: Stop Recording"),
+    action("replay_last_macro", "Macro: Replay Last Macro"),
+    action(
+        "stop_recording_or_replay_macro",
+        "Macro: Stop Recording or Replay",
+    ),
     editor("query_replace", "Edit: Query Replace"),
     window("yank_block", "Block: Yank Source", |app, focused| {
         app.yank_block_source(focused)

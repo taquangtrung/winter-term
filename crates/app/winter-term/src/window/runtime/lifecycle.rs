@@ -748,7 +748,7 @@ mod tests {
         // `run_command` so the effect matches selecting it from the palette.
         let mut app = App::new();
         let focused = app.layout().focused();
-        app.handle_action(Action::RunCommand("mux_new_session".to_string()), focused);
+        app.handle_action(Action::RunCommand("new_mux_session".to_string()), focused);
         assert_eq!(app.parts.picker().map(|p| p.id()), Some("mux_new"));
     }
 }

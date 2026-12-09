@@ -62,7 +62,7 @@ const MAX_SLOW_TURNS: usize = 200;
 const MAX_KINDS: usize = 8;
 
 /// What a report says of the turns while profiling is off.
-const NOT_WATCHING: &str = "(profiling is off: turn it on with Developer: Profile the Window (Toggle), \
+const NOT_WATCHING: &str = "(profiling is off: turn it on with Developer: Toggle Window Profiling, \
                             or launch Winter with `winter --profile`)\n";
 
 /// The watchdog, once the program starts it.

@@ -824,7 +824,7 @@ fn test_a_window_command_a_file_s_editor_asks_for_leaves_it_open() {
     let tab = app.show_editor(EditorKind::Text, Box::new(editor));
     app.act_on_editor_outcome(
         tab,
-        EditorOutcome::RunActionHere("markdown_preview".to_string()),
+        EditorOutcome::RunActionHere("preview_markdown".to_string()),
     );
     assert!(app.open_tabs.is_page(&tab), "the file's tab is still open");
     let _ = std::fs::remove_dir_all(&dir);

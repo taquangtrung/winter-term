@@ -16,7 +16,7 @@ Profiling is off by default. Turn it on to have Winter record what goes wrong, t
 
 | Command | What it does |
 |---|---|
-| `Developer: Profile the Window (Toggle)` | Turns profiling on or off for this window. |
+| `Developer: Toggle Window Profiling` | Turns profiling on or off for this window. |
 | `winter --profile` | Opens a window with profiling on. |
 
 While profiling is on:

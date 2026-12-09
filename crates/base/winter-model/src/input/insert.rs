@@ -753,7 +753,7 @@ mod tests {
         };
         assert_eq!(
             resolve_simple(Mode::Insert, &ctrl_j),
-            Action::RunCommand("floating_terminal".to_string())
+            Action::RunCommand("toggle_floating_terminal".to_string())
         );
     }
     #[test]

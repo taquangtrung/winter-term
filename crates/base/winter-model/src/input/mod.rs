@@ -347,7 +347,7 @@ pub enum Action {
     /// Record, stop recording, or replay a keyboard macro.
     Macro(MacroStep),
     /// A chord bound to a command-palette action name with no `WindowAction`
-    /// variant (`mux_new_session`, `export_block_svg`, …); dispatched the
+    /// variant (`new_mux_session`, `export_block_svg`, …); dispatched the
     /// same way selecting that palette entry would be.
     RunCommand(String),
 }
@@ -484,9 +484,9 @@ pub mod test_support {
             ("M-g M-j", "move_tab_below"),
             ("M-g M-k", "move_tab_above"),
             ("M-g M-l", "move_tab_right"),
-            ("C-x (", "macro_start_recording"),
-            ("C-x )", "macro_stop_recording"),
-            ("C-x e", "macro_replay"),
+            ("C-x (", "start_recording_macro"),
+            ("C-x )", "stop_recording_macro"),
+            ("C-x e", "replay_last_macro"),
             ("F1 h", "tab_keys"),
             ("F1 k", "describe_key"),
         ]);
@@ -706,7 +706,7 @@ mod tests {
             shift: true,
             sup: false,
         };
-        let expected = Action::RunCommand("dir".to_string());
+        let expected = Action::RunCommand("open_working_dir".to_string());
         for mode in [Mode::Insert, Mode::Normal, Mode::Visual] {
             assert_eq!(resolve_simple(mode, &chord), expected, "mode {mode:?}");
         }
@@ -718,7 +718,7 @@ mod tests {
         // Named-command chords: each must parse from the sample keymap and
         // answer in Insert too, where there is no Normal-mode cursor, and
         // from inside an editor.
-        for (spec, command) in [("C-M-g", "project_search"), ("C-S-f", "browse_files")] {
+        for (spec, command) in [("C-M-g", "search_project"), ("C-S-f", "browse_files")] {
             let chord = chord::parse_chord(spec).expect("a chord");
             let expected = Action::RunCommand(command.to_string());
             for mode in [Mode::Insert, Mode::Normal, Mode::Visual] {

@@ -23,17 +23,17 @@ use self::context::ContextAction;
 pub(in crate::window) const SEPARATOR: ItemDef = leaf("-", "-");
 
 const WORKSPACE_ITEMS: &[ItemDef] = &[
-    leaf("workspace_switch", "Switch…"),
-    leaf("workspace_recent", "Open Recent…"),
+    leaf("switch_workspace", "Switch…"),
+    leaf("open_recent_workspace", "Open Recent…"),
     SEPARATOR,
-    leaf("workspace_add_folder", "Add Folder"),
-    leaf("workspace_rename", "Rename…"),
-    leaf("workspace_remove", "Remove…"),
+    leaf("add_workspace_folder", "Add Folder"),
+    leaf("rename_workspace", "Rename…"),
+    leaf("remove_workspace", "Remove…"),
 ];
 
 const SEARCH_ITEMS: &[ItemDef] = &[
-    leaf("project_files", "Find File in Project"),
-    leaf("project_search", "Search Project"),
+    leaf("find_project_file", "Find File in Project"),
+    leaf("search_project", "Search Project"),
     leaf("skim_text", "Skim Text"),
     SEPARATOR,
     leaf("search_blocks", "Search Blocks"),
@@ -41,15 +41,15 @@ const SEARCH_ITEMS: &[ItemDef] = &[
 ];
 
 const THEME_ITEMS: &[ItemDef] = &[
-    leaf("theme_auto", "Auto"),
-    leaf("theme_dark", "Dark"),
-    leaf("theme_light", "Light"),
+    leaf("auto_theme", "Auto"),
+    leaf("dark_theme", "Dark"),
+    leaf("light_theme", "Light"),
 ];
 
 const FONT_ITEMS: &[ItemDef] = &[
-    leaf("font_increase", "Increase"),
-    leaf("font_decrease", "Decrease"),
-    leaf("font_reset", "Reset"),
+    leaf("increase_font_size", "Increase"),
+    leaf("decrease_font_size", "Decrease"),
+    leaf("reset_font_size", "Reset"),
 ];
 
 const VIEW_ITEMS: &[ItemDef] = &[
@@ -71,15 +71,15 @@ const VIEW_ITEMS: &[ItemDef] = &[
 
 const TOOLS_ITEMS: &[ItemDef] = &[
     leaf("git_status", "Git Status"),
-    leaf("todo", "Todos"),
+    leaf("list_todos", "Todos"),
     SEPARATOR,
-    leaf("agent_new", "New Agent…"),
+    leaf("new_agent", "New Agent…"),
     leaf("show_all_agents", "Show All Agents"),
     SEPARATOR,
     leaf("process_monitor", "Process Monitor"),
     leaf("system_monitor", "Resource Monitor"),
     leaf("ports_monitor", "Port Monitor"),
-    leaf("notifications", "Notifications"),
+    leaf("open_notifications", "Notifications"),
 ];
 
 const TAB_ITEMS: &[ItemDef] = &[
@@ -115,7 +115,7 @@ pub(in crate::window) const MODERN_ITEMS: &[ItemDef] = &[
     leaf("new_terminal", "New Terminal"),
     leaf("new_window", "New Window"),
     leaf("find_file", "Open File…"),
-    leaf("dir", "Open Directory"),
+    leaf("open_working_dir", "Open Directory"),
     parent("Workspace", WORKSPACE_ITEMS),
     SEPARATOR,
     parent("Find & Search", SEARCH_ITEMS),
@@ -126,7 +126,7 @@ pub(in crate::window) const MODERN_ITEMS: &[ItemDef] = &[
     leaf("open_settings", "Settings"),
     leaf("keyboard_shortcuts", "Keyboard Shortcuts"),
     #[cfg(feature = "wasm-extensions")]
-    leaf("extension_manage", "Extensions"),
+    leaf("manage_extensions", "Extensions"),
     parent("Help", HELP_ITEMS),
 ];
 
@@ -143,8 +143,8 @@ const CLASSIC_MENUS: &[MenuDef] = &[
             leaf("new_window", "New Window"),
             SEPARATOR,
             leaf("find_file", "Open File…"),
-            leaf("dir", "Open Directory"),
-            leaf("scratch", "Open Scratchpad"),
+            leaf("open_working_dir", "Open Directory"),
+            leaf("open_scratchpad", "Open Scratchpad"),
             SEPARATOR,
             parent("Workspace", WORKSPACE_ITEMS),
             SEPARATOR,
@@ -155,13 +155,13 @@ const CLASSIC_MENUS: &[MenuDef] = &[
             leaf("open_settings", "Settings"),
             leaf("keyboard_shortcuts", "Keyboard Shortcuts"),
             #[cfg(feature = "wasm-extensions")]
-            leaf("extension_manage", "Extensions"),
+            leaf("manage_extensions", "Extensions"),
         ],
     },
     MenuDef {
         title: "Edit",
         items: &[
-            leaf("project_search", "Search Project"),
+            leaf("search_project", "Search Project"),
             leaf("skim_text", "Skim Text"),
             SEPARATOR,
             leaf("search_blocks", "Search Blocks"),

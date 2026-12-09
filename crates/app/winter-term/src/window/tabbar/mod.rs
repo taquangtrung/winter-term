@@ -938,7 +938,7 @@ mod tests {
         let mut app = App::new();
         app.open_sidebar_view(SidebarKind::Git);
         let git = app.layout().focused();
-        let keys = app.keymap.chord_hint("sidebar_git");
+        let keys = app.keymap.chord_hint("git_sidebar");
         let expected = match keys.is_empty() {
             true => "Git".to_string(),
             false => format!("Git ({keys})"),

@@ -68,7 +68,7 @@ fn test_choosing_a_command_runs_it_and_remembers_it_for_the_palette_alone() {
     );
     assert_eq!(app.pickers.history.of(COMMANDS_PICKER), ["new tab"]);
     assert!(
-        app.pickers.history.of("project_files").is_empty(),
+        app.pickers.history.of("find_project_file").is_empty(),
         "each picker its own"
     );
 }
@@ -116,18 +116,18 @@ fn test_a_command_bound_only_in_a_context_shows_the_key_that_runs_it_there() {
     let hint = |command: &str, context: &KeyContext| {
         palette_hint(&app.keymap, &app.when_keys, context, command)
     };
-    assert_eq!(hint("markdown_preview", &editing("markdown")), "F6");
-    assert_eq!(hint("synctex_forward", &editing("latex")), "F6");
+    assert_eq!(hint("preview_markdown", &editing("markdown")), "F6");
+    assert_eq!(hint("show_in_pdf", &editing("latex")), "F6");
     assert_eq!(
-        hint("synctex_forward_other_pane", &editing("bibtex")),
+        hint("show_in_pdf_in_other_pane", &editing("bibtex")),
         "S-F6"
     );
     assert_eq!(
-        hint("synctex_forward", &editing("markdown")),
+        hint("show_in_pdf", &editing("markdown")),
         "",
         "F6 previews there"
     );
-    assert_eq!(hint("markdown_preview", &KeyContext::default()), "");
+    assert_eq!(hint("preview_markdown", &KeyContext::default()), "");
     assert_eq!(
         hint("new_terminal", &editing("markdown")),
         app.keymap.chord_hint("new_terminal"),

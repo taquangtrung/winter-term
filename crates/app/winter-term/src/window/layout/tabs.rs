@@ -1275,7 +1275,7 @@ mod tests {
 
         // Detaching closes the pane's tab view; the session itself lives
         // on the server, out of the app's hands.
-        app.run_command("mux_detach_session", focused);
+        app.run_command("detach_mux_session", focused);
         assert_eq!(
             app.layout().members().len(),
             1,
