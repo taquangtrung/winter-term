@@ -1392,15 +1392,8 @@ dependencies = [
  "num-bigint",
  "regex",
  "semver",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "darl-serde"
-version = "0.0.1"
-dependencies = [
- "darl-core",
  "serde",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -7392,7 +7385,6 @@ name = "winter-model"
 version = "0.1.0"
 dependencies = [
  "darl-core",
- "darl-serde",
  "misty",
  "regex",
  "serde",
@@ -7498,7 +7490,6 @@ dependencies = [
  "blitz-traits",
  "chrono",
  "darl-core",
- "darl-serde",
  "flate2",
  "htmd",
  "image",
@@ -7595,7 +7586,6 @@ name = "winter-theme"
 version = "0.1.0"
 dependencies = [
  "darl-core",
- "darl-serde",
  "serde",
 ]
 

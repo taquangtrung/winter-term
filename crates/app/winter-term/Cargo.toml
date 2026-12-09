@@ -31,7 +31,6 @@ image = { workspace = true, features = ["bmp", "gif", "ico", "jpeg", "png", "web
 htmd = "0.5"
 kdl.workspace = true
 darl-core.workspace = true
-darl-serde.workspace = true
 miette = "7"
 notify = "8"
 # The Markdown preview, read with the parser the renderer already carries

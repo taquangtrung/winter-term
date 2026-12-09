@@ -26,7 +26,7 @@ pub(crate) fn deserialize<'de, T: Deserialize<'de>>(
     value: &'de Value,
     text: &str,
 ) -> Result<T, ConfigProblem> {
-    darl_serde::from_value(value).map_err(|error| ConfigProblem {
+    darl_core::serde::from_value(value).map_err(|error| ConfigProblem {
         line: error
             .provenance()
             .map_or(1, |provenance| line_number(text, provenance.span.start)),

@@ -599,7 +599,7 @@ fn read_file<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String> {
     let root = darl_core::syntax::parse(id, text)
         .map_err(|error| format!("line {}: {error}", line(error.span.start)))?
         .into_value();
-    darl_serde::from_value(&root).map_err(|error| match error.provenance() {
+    darl_core::serde::from_value(&root).map_err(|error| match error.provenance() {
         Some(at) => format!("line {}: {}", line(at.span.start), error.message()),
         None => error.message().to_string(),
     })
