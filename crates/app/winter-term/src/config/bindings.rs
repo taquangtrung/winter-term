@@ -73,9 +73,8 @@ fn bind_command(
             && record.block() == block
             && record.platform.as_deref() == platform;
         if binds_it {
-            text =
-                darl::syntax::edit::remove(&text, &path(&format!("{BINDINGS_LIST}[{at}]")))
-                    .map_err(|error| left(error.to_string()))?;
+            text = darl::syntax::edit::remove(&text, &path(&format!("{BINDINGS_LIST}[{at}]")))
+                .map_err(|error| left(error.to_string()))?;
         }
     }
     if chords.is_empty() {

@@ -8,7 +8,9 @@ use super::agents::write_agents;
 use super::config_dir;
 use super::read::SECS_PER_MINUTE;
 use super::read::SETTINGS_FILE;
-use super::schema::{controls_side_as_value, cursor_shape_as_value, darl_bool, darl_key, darl_string};
+use super::schema::{
+    controls_side_as_value, cursor_shape_as_value, darl_bool, darl_key, darl_string,
+};
 use super::servers::write_servers;
 
 // ========================================================================
@@ -256,7 +258,10 @@ impl Config {
             ("git", open.git),
             ("todo", open.todo),
         ] {
-            out.push_str(&format!("  {name}: {}\n", darl_string(placement.as_value())));
+            out.push_str(&format!(
+                "  {name}: {}\n",
+                darl_string(placement.as_value())
+            ));
         }
         out.push_str("}\n");
         out

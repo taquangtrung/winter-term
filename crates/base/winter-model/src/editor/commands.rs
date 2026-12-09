@@ -37,7 +37,6 @@ pub const MERGE_PREV: &str = "prev_conflict";
 /// the cursor to keep.
 pub const MERGE_RESOLVE: &str = "resolve_conflict";
 
-
 // The text editor's language server commands.
 
 /// Go to where the name under the cursor is defined.

@@ -2,9 +2,9 @@
 //! into a value tree, a part of it read into a struct, and what went wrong
 //! said with the line it went wrong on.
 
-use serde::Deserialize;
 use darl::syntax::{SyntaxError, parse};
 use darl::value::{Format, Member, Object, Source, SourceMap, Value, ValueKind};
+use serde::Deserialize;
 
 use super::diagnostics::{ConfigProblem, line_number};
 

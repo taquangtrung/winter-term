@@ -4,8 +4,8 @@
 //! merged over the built-in agents by name, those named first; and written
 //! back as given.
 
-use serde::Deserialize;
 use darl::value::Value;
+use serde::Deserialize;
 
 use super::document::{deserialize, member, members};
 use super::schema::{darl_key, darl_string};

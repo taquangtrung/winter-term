@@ -164,7 +164,11 @@ fn test_idle_tool_tabs_are_buried_after_10_minutes_unless_set_to_0() {
     assert_eq!(default, Some(Duration::from_secs(10 * 60)));
     let never = Config::parse("tabs {\n  bury-after: 0\n}");
     assert_eq!(never.tabs.bury_after, None);
-    assert_eq!(Config::parse(&never.to_darl()).tabs.bury_after, None, "kept");
+    assert_eq!(
+        Config::parse(&never.to_darl()).tabs.bury_after,
+        None,
+        "kept"
+    );
     let five = Config::parse("tabs {\n  bury-after: 5\n}");
     let again = Config::parse(&five.to_darl()).tabs.bury_after;
     assert_eq!(again, Some(Duration::from_secs(5 * 60)));

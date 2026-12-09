@@ -12,8 +12,8 @@ mod theme_file;
 pub use syntax::{SCOPE_COUNT, SCOPE_RULES, ScopeRule, SyntaxColors};
 pub use theme::{GitColors, PAGE_DETAIL_MIX, PAGE_DIM_MIX, Rgb, Theme};
 pub use theme_file::{
-    ColorOverrides, FileColors, SCALAR_COLORS, ScalarColor, parse_theme_file, darl_key, darl_string,
-    theme_darl,
+    ColorOverrides, FileColors, SCALAR_COLORS, ScalarColor, darl_key, darl_string,
+    parse_theme_file, theme_darl,
 };
 
 /// How far non-focused pane colors are lerped toward the background (0 = full,

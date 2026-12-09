@@ -18,9 +18,9 @@
 //! there after every record that names none, so its chords win where both
 //! bind one.
 
-use serde::Deserialize;
 use darl::syntax::parse;
 use darl::value::{Format, Source, SourceMap};
+use serde::Deserialize;
 
 use super::actions::EditBinding;
 use super::keymap::{Blocks, EDITING_BLOCK, WINDOW_BLOCK};

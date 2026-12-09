@@ -10,8 +10,8 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
 
-use serde::de::{self, Deserialize, Visitor};
 use darl::value::{Member, Value, ValueKind};
+use serde::de::{self, Deserialize, Visitor};
 use winter_ext_api::{Registry, SettingValue, Settings};
 
 use super::document::{entry_text, filtered, member, members};

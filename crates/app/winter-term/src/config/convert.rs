@@ -10,9 +10,9 @@
 
 use std::path::Path;
 
-use kdl::{KdlDocument, KdlEntry, KdlNode, KdlValue};
 use darl::syntax::quote_string;
 use darl::value::is_bare_key;
+use kdl::{KdlDocument, KdlEntry, KdlNode, KdlValue};
 
 // ========================================================================
 // Constants
@@ -552,7 +552,10 @@ mod tests {
         let renamed = std::fs::read_to_string(&darl);
         let tydal_left = tydal.exists();
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(said.as_deref(), Some("settings.tdl was renamed settings.darl"));
+        assert_eq!(
+            said.as_deref(),
+            Some("settings.tdl was renamed settings.darl")
+        );
         assert_eq!(renamed.unwrap(), "font-size: 13\n");
         assert!(!tydal_left);
     }
