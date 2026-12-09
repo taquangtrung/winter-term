@@ -448,7 +448,7 @@ mod tests {
             tables: overrides,
         } = split_key_overrides(&blocks(&[
             ("editor", "F5", "delete_char"),
-            ("editor", "M-g M-n", "next_problem"),
+            ("editor", "S-M-n", "next_problem_in_file"),
             ("editor.insert", "none", "undo"),
             ("dir", "M-z", "toggle_archive"),
             ("dir", "M-S-z", "toggle_archive"),
@@ -475,12 +475,12 @@ mod tests {
         assert_eq!(cherry["editor"]["delete_char"], ["F5"], "Cherry's");
         assert_eq!(cherry["editor.insert"]["undo"], Vec::<String>::new());
         assert_eq!(
-            rest["editor"].get("M-g M-n").map(String::as_str),
-            Some("next_problem"),
+            rest["editor"].get("S-M-n").map(String::as_str),
+            Some("next_problem_in_file"),
             "Winter's own command stays the keymap's"
         );
         assert!(
-            !cherry["editor"].contains_key("next_problem"),
+            !cherry["editor"].contains_key("next_problem_in_file"),
             "not Cherry's"
         );
         assert!(

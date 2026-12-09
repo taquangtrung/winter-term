@@ -110,6 +110,8 @@ While a server serves the file, in Normal mode:
 | `M-\` or `C-.` | Fixes and refactorings |
 | `C-S-M-i` | Format the file |
 | `S-M-n` / `S-M-p` | Next, previous problem in the file |
+| `M-e`, then `M-g M-n` / `M-g M-p` | First, next, previous problem in the project |
+| `M-g M-e`, then `M-g S-M-n` / `M-g S-M-p` | The same through the errors alone |
 
 With no server, `M-.` still goes to a definition: it looks the name up among what the project's files define, by name, and lists them when there are several. `C-M-o` picks from all of them (see [Pickers](pickers.md)). `LSP: Find References` lists every place the name is written.
 

@@ -696,15 +696,15 @@ mod tests {
         // knows none of Winter's commands, then refused by the keymap, whose
         // list of the editor's commands was empty.
         let mut editor = HashMap::new();
-        editor.insert("M-g M-n".to_string(), "next_problem".to_string());
+        editor.insert("S-M-n".to_string(), "next_problem_in_file".to_string());
         editor.insert("M-g M-c".to_string(), "navigate_to_offset".to_string());
         let mut blocks = HashMap::new();
         blocks.insert("editor".to_string(), editor);
         let (keymap, notice) = keymap_from_blocks(&blocks);
         assert_eq!(notice, None);
         assert_eq!(
-            keymap.editor_chord_hint("editor", "next_problem"),
-            "M-g M-n"
+            keymap.editor_chord_hint("editor", "next_problem_in_file"),
+            "M-S-n"
         );
     }
 

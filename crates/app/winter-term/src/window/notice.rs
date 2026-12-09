@@ -156,6 +156,14 @@ pub(in crate::window) enum WindowNotice {
     NoPlace,
     /// No command was run before to repeat.
     NoPreviousCommand,
+    /// Stepping through the project's problems found none of this kind, by
+    /// its name.
+    NoProblems(&'static str),
+    /// Stepping through the project's problems found none further this
+    /// way, of this kind.
+    NoMoreProblems(&'static str),
+    /// Stepping through the project's problems opened one of them.
+    ProblemStep(ProblemStep),
     /// A remote mux session was saved with no host.
     NoRemoteHost(String),
     /// No state directory to write a report to.
@@ -402,6 +410,17 @@ pub(in crate::window) struct EndedTask {
 // WindowNotice
 // ========================================================================
 
+/// Which problem of a project-wide walk was opened.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(in crate::window) struct ProblemStep {
+    /// Which, from 1.
+    pub(in crate::window) at: usize,
+    /// Of how many.
+    pub(in crate::window) count: usize,
+    /// What they are called: `problem`, `error`.
+    pub(in crate::window) noun: &'static str,
+}
+
 impl From<WindowNotice> for Notice {
     /// The notice the status bar shows: the one place its wording and
     /// severity are decided.
@@ -543,6 +562,11 @@ impl From<WindowNotice> for Notice {
             NoOtherWorkspace => Notice::info("no other workspace to go to"),
             NoPlace => Notice::refusal("no place on this line"),
             NoPreviousCommand => Notice::info("no previous command to repeat"),
+            NoProblems(noun) => Notice::info(format!("no {noun}s in the project")),
+            NoMoreProblems(noun) => Notice::info(format!("no more {noun}s")),
+            ProblemStep(step) => {
+                Notice::info(format!("{} {} of {}", step.noun, step.at, step.count)).unlogged()
+            }
             NoRemoteHost(saved) => Notice::error(format!(
                 "re-attaching to a remote mux session failed: no host in '{saved}'"
             )),

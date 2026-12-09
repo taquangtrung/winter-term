@@ -25,6 +25,7 @@ use super::editor::compile::TRUST_TASKS_TITLE;
 use super::input::overlay::{Overlay, RenameInput};
 use super::picker::WindowOutcome;
 use super::picker::sources::{Entry, Listing};
+use crate::window::editor::problems::{ProblemKind, Step};
 use crate::window::notice::WindowNotice;
 
 // ========================================================================
@@ -222,23 +223,68 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     editor("rename_symbol", "LSP: Rename Symbol"),
     editor("quick_fix", "LSP: Quick Fix and Refactor"),
     editor("format_document", "LSP: Format Document"),
-    editor("first_problem", "Problems: First Problem in Project"),
-    editor("next_problem", "Problems: Next Problem in Project"),
-    editor("prev_problem", "Problems: Previous Problem in Project"),
-    editor("first_error", "Problems: First Error in Project"),
-    editor("next_error", "Problems: Next Error in Project"),
-    editor("prev_error", "Problems: Previous Error in Project"),
-    editor(
+    window(
+        "first_problem",
+        "Problems: First Problem in Project",
+        |app, focused| {
+            app.step_problem(focused, ProblemKind::Any, Step::First);
+        },
+    ),
+    window(
+        "next_problem",
+        "Problems: Next Problem in Project",
+        |app, focused| {
+            app.step_problem(focused, ProblemKind::Any, Step::Next);
+        },
+    ),
+    window(
+        "prev_problem",
+        "Problems: Previous Problem in Project",
+        |app, focused| {
+            app.step_problem(focused, ProblemKind::Any, Step::Previous);
+        },
+    ),
+    window(
+        "first_error",
+        "Problems: First Error in Project",
+        |app, focused| {
+            app.step_problem(focused, ProblemKind::Error, Step::First);
+        },
+    ),
+    window(
+        "next_error",
+        "Problems: Next Error in Project",
+        |app, focused| {
+            app.step_problem(focused, ProblemKind::Error, Step::Next);
+        },
+    ),
+    window(
+        "prev_error",
+        "Problems: Previous Error in Project",
+        |app, focused| {
+            app.step_problem(focused, ProblemKind::Error, Step::Previous);
+        },
+    ),
+    window(
         "first_writing_issue",
         "Problems: First Writing Issue in Project",
+        |app, focused| {
+            app.step_problem(focused, ProblemKind::Writing, Step::First);
+        },
     ),
-    editor(
+    window(
         "next_writing_issue",
         "Problems: Next Writing Issue in Project",
+        |app, focused| {
+            app.step_problem(focused, ProblemKind::Writing, Step::Next);
+        },
     ),
-    editor(
+    window(
         "prev_writing_issue",
         "Problems: Previous Writing Issue in Project",
+        |app, focused| {
+            app.step_problem(focused, ProblemKind::Writing, Step::Previous);
+        },
     ),
     editor("navigate_back", "Navigate: Back"),
     editor("navigate_forward", "Navigate: Forward"),

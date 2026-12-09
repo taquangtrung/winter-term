@@ -202,6 +202,7 @@ impl App {
                 jobs: Jobs::new(waker.clone()),
                 lsp: crate::window::editor::lsp::LspState::new(&waker),
                 presence: Default::default(),
+                problem_walk: None,
                 prompts: Default::default(),
                 token_inspect: None,
             },

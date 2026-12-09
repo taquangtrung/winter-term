@@ -339,18 +339,21 @@ bindings: [
   { command: navigate_forward, keys: "M-<right>", context: editor }
 
   # The text editor: the project's problems and offsets.
-  { command: first_problem, keys: "M-e", context: editor }
-  { command: next_problem, keys: "M-g M-n", context: editor }
-  { command: prev_problem, keys: "M-g M-p", context: editor }
-  { command: first_error, keys: "M-g M-e", context: editor }
-  { command: next_error, keys: "M-g S-M-n", context: editor }
-  { command: prev_error, keys: "M-g S-M-p", context: editor }
+  { command: first_problem, keys: "M-e", when: "editor" }
+  { command: next_problem, keys: "M-g M-n", when: "editor" }
+  { command: prev_problem, keys: "M-g M-p", when: "editor" }
+  { command: first_error, keys: "M-g M-e", when: "editor" }
+  { command: next_error, keys: "M-g S-M-n", when: "editor" }
+  { command: prev_error, keys: "M-g S-M-p", when: "editor" }
   { command: navigate_to_offset, keys: "M-g M-c", context: editor }
   { command: display_offset, keys: "M-g c", context: editor }
   { command: next_problem_in_file, keys: "S-M-n", context: editor }
   { command: prev_problem_in_file, keys: "S-M-p", context: editor }
   { command: send_to_terminal, keys: "C-S-RET", context: editor }
   { command: look_up_word, keys: "S-M-t", context: editor }
+  { command: first_writing_issue, keys: "M-s e", when: "editor" }
+  { command: next_writing_issue, keys: "M-s ]", when: "editor" }
+  { command: prev_writing_issue, keys: "M-s [", when: "editor" }
 
   # The completion menu: TAB and RET take the highlighted entry, or the
   # first. A record of yours with the same condition wins over this one, so
