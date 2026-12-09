@@ -9,8 +9,10 @@ use misty::view::{HostedView, column, gallery};
 use misty::widgets::{Badge, RowContent, RowIcon, Tile, TileSource};
 use misty::{Element, EventCx, Frame, Input, Span, StyledText, Svg, ThemeToken};
 
+use winter_base::project;
 use winter_model::editor::PageView;
 use winter_model::paint::IconKind;
+use winter_model::path::expand_home;
 use winter_mux::protocol::SessionInfo;
 
 use super::{Agent, AgentRow, Done, ensure_mux_server, list_agents, mux_session_infos};
@@ -37,7 +39,7 @@ const PLACEHOLDER_SESSIONS: &str = "Agent, terminal, project, command, or folder
 /// The lines under each tile's title.
 const TILE_LINES: usize = 3;
 
-/// What parts an agent's name from its project in its tile's title.
+/// What parts a tile's name from its project in its title.
 const PROJECT_SEPARATOR: &str = " · ";
 
 /// Bundled symbol name for an ordinary terminal tile.
@@ -326,7 +328,13 @@ impl App {
             .map(tile_of_agent)
             .collect();
         if found.scope == OverviewScope::Sessions {
-            tiles.extend(self.terminal_entries().into_iter().map(tile_of_terminal));
+            tiles.extend(self.terminal_entries().into_iter().map(|entry| {
+                let project = entry
+                    .folder
+                    .as_deref()
+                    .and_then(|folder| project::repository_name(&expand_home(folder)));
+                tile_of_terminal(entry, project)
+            }));
             tiles.extend(
                 self.background_entries()
                     .into_iter()
@@ -413,7 +421,7 @@ fn tile_of_agent(row: AgentRow) -> OverviewTile {
         (Standing::Running, _) => RUNNING,
         (Standing::Stopped, _) => STOPPED,
     };
-    let title = agent_title(row.name.as_str(), row.columns[0].as_str());
+    let title = project_title(row.name.as_str(), row.columns[0].as_str());
     let tile = with_state(Tile::styled(title), badge, badge.2);
     let mut tile = match (row.standing.spinner(), row.standing) {
         (Some(color), Standing::Background) => tile.with_calm_spinner(color),
@@ -448,10 +456,11 @@ fn tile_of_agent(row: AgentRow) -> OverviewTile {
     }
 }
 
-/// The tile of an ordinary open terminal `entry`: its icon and current task or
-/// shell, a badge for how its command went, its workspace (when parked), its
-/// last command, and its folder with `pane:tab` in the bottom right corner.
-fn tile_of_terminal(entry: TerminalEntry) -> OverviewTile {
+/// The tile of an ordinary open terminal `entry` in `project`: its icon, its
+/// current task or shell and then its project, as an agent's, a badge for
+/// how its command went, its workspace (when parked), its last command, and
+/// its folder with `pane:tab` in the bottom right corner.
+fn tile_of_terminal(entry: TerminalEntry, project: Option<String>) -> OverviewTile {
     let (badge, name) = match entry.ran {
         Ran::Running => (TERMINAL_RUNNING, TERMINAL_RUNNING.2.to_string()),
         Ran::Waiting => (TERMINAL_WAITING, TERMINAL_WAITING.2.to_string()),
@@ -462,8 +471,10 @@ fn tile_of_terminal(entry: TerminalEntry) -> OverviewTile {
     let location = entry.workspace.clone().unwrap_or_default();
     let last = entry.last.unwrap_or_default();
     let folder = entry.folder.unwrap_or_default();
-    let mut tile = with_state(Tile::new(entry.task.as_str()), badge, name)
-        .with_busy(entry.ran == Ran::Running);
+    let project = project.unwrap_or_default();
+    let title = project_title(entry.task.as_str(), project.as_str());
+    let mut tile =
+        with_state(Tile::styled(title), badge, name).with_busy(entry.ran == Ran::Running);
     if let Some(tooltip) = tile_tooltip(folder.as_str(), entry.place) {
         tile = tile.with_tooltip(tooltip);
     }
@@ -477,6 +488,7 @@ fn tile_of_terminal(entry: TerminalEntry) -> OverviewTile {
     let place_text = place_label(entry.place).unwrap_or_default();
     let words = [
         entry.task.as_str(),
+        project.as_str(),
         location.as_str(),
         last.as_str(),
         folder.as_str(),
@@ -528,8 +540,8 @@ fn tile_of_background(entry: BackgroundEntry) -> OverviewTile {
     }
 }
 
-/// An agent tile's title: its `name`, then its `project` muted, when known.
-fn agent_title(name: &str, project: &str) -> StyledText {
+/// A tile's title: its `name`, then its `project` muted, when known.
+fn project_title(name: &str, project: &str) -> StyledText {
     let title = StyledText::plain(name, ThemeToken::Foreground.into());
     match project.is_empty() {
         true => title,
@@ -718,6 +730,29 @@ mod tests {
     }
 
     #[test]
+    fn test_a_terminal_s_project_follows_its_shell_in_the_title_as_an_agent_s() {
+        let entry = terminal_entry("zsh", Ran::Idle);
+        let tile = tile_of_terminal(entry, Some("winter-term".to_string()));
+        let spans: Vec<(String, TextColor)> = tile
+            .tile
+            .title
+            .spans()
+            .iter()
+            .map(|span| (span.text.clone(), span.color))
+            .collect();
+        assert_eq!(
+            spans,
+            [
+                ("zsh".to_string(), ThemeToken::Foreground.into()),
+                (" · winter-term".to_string(), ThemeToken::Muted.into()),
+            ]
+        );
+        assert!(tile.words.contains("winter-term"), "found by its project");
+        let homeless = tile_of_terminal(terminal_entry("zsh", Ran::Idle), None);
+        assert_eq!(homeless.tile.title.spans().len(), 1, "the shell alone");
+    }
+
+    #[test]
     fn test_an_agent_s_project_follows_its_name_in_the_title() {
         let title = |tile: &OverviewTile| -> Vec<(String, TextColor)> {
             let spans = tile.tile.title.spans();
@@ -769,7 +804,7 @@ mod tests {
 
     #[test]
     fn test_terminal_tiles_show_status_spin_while_running_and_reveal_their_tab() {
-        let running = tile_of_terminal(terminal_entry("cargo build", Ran::Running));
+        let running = tile_of_terminal(terminal_entry("cargo build", Ran::Running), None);
         assert!(running.tile.busy);
         assert_eq!(state_of(&running.tile), Some("Running"));
         assert_eq!(
@@ -779,11 +814,11 @@ mod tests {
         assert_eq!(running.tile.lines.len(), TILE_LINES);
         assert!(running.tile.icon.is_some());
 
-        let failed = tile_of_terminal(terminal_entry("zsh", Ran::Failed(1)));
+        let failed = tile_of_terminal(terminal_entry("zsh", Ran::Failed(1)), None);
         assert!(!failed.tile.busy);
         assert_eq!(state_of(&failed.tile), Some("Exited with code 1"));
 
-        let waiting = tile_of_terminal(terminal_entry("sudo apt update", Ran::Waiting));
+        let waiting = tile_of_terminal(terminal_entry("sudo apt update", Ran::Waiting), None);
         assert!(!waiting.tile.busy);
         assert_eq!(state_of(&waiting.tile), Some("Waiting for password"));
     }
@@ -920,7 +955,7 @@ mod tests {
 
         let tiles = vec![
             agent_tile("fix-login", "winter", Standing::Working),
-            tile_of_terminal(terminal_entry("cargo build", Ran::Running)),
+            tile_of_terminal(terminal_entry("cargo build", Ran::Running), None),
             tile_of_background(BackgroundEntry {
                 command: "npm run dev".to_string(),
                 name: "dev-server".to_string(),
@@ -963,7 +998,7 @@ mod tests {
         let term = |task: &str, at: Option<TabPlace>| {
             let mut entry = terminal_entry(task, Ran::Idle);
             entry.place = at;
-            tile_of_terminal(entry)
+            tile_of_terminal(entry, None)
         };
         let tiles = vec![
             agent_tile_at("stopped", "winter", Standing::Stopped, None),
@@ -1024,7 +1059,7 @@ mod tests {
         let unplaced_agent = agent_tile("stopped", "winter", Standing::Stopped);
         assert_eq!(unplaced_agent.tile.tooltip.as_deref(), Some("~/stopped"));
 
-        let placed_terminal = tile_of_terminal(terminal_entry("cargo build", Ran::Running));
+        let placed_terminal = tile_of_terminal(terminal_entry("cargo build", Ran::Running), None);
         assert_eq!(
             placed_terminal.tile.tooltip.as_deref(),
             Some("~/proj\nPane 1, tab 2")
