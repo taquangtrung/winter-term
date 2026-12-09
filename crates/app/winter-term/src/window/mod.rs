@@ -147,9 +147,6 @@ const AUTO_SCROLL_MAX_LINES_PER_TICK: usize = 4;
 /// `about_to_wait` tick.
 const AUTO_SCROLL_INTERVAL: Duration = Duration::from_millis(50);
 
-/// How wide a pane's scrollbar's track is at its right edge, in logical
-/// pixels: misty's, so the pointer hits the bar misty draws.
-pub(in crate::window) const SCROLLBAR_CLICK_WIDTH: f32 = misty::widgets::Scrollbar::TRACK_WIDTH;
 /// Pixel margin from the window's outer edge within which a press starts an
 /// OS-driven `drag_resize_window`. Only applies to the Modern title bar: with
 /// OS decorations off, nothing else offers a resize border.

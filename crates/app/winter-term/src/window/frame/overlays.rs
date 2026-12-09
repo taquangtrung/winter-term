@@ -346,22 +346,8 @@ impl App {
         cy: f32,
         rects: &[(TabId, Rect)],
     ) -> Option<TabId> {
-        let vp = self.viewport_rect();
-        let reach = self.layout().divider_reach();
-        let click_width = crate::window::SCROLLBAR_CLICK_WIDTH * self.layout().scale();
         rects.iter().find_map(|(id, r)| {
-            let pr = self.scrollbar_room(*id, Self::layout_rect_to_pane(*r));
-            let sb_x = pr.x + pr.width - click_width;
-            // The scrollbar must be separated from any adjacent separator bar, ending
-            // before the divider hit zone so hovering over the separator bar allows resize.
-            let has_divider_right = self.floating_terminal_shown().is_none()
-                && self.layout().divider_at(pr.x + pr.width, cy, vp).is_some();
-            let in_x = if has_divider_right {
-                cx >= sb_x && cx < pr.x + pr.width - reach
-            } else {
-                cx >= sb_x && cx <= pr.x + pr.width + 1.0
-            };
-            if in_x && cy >= pr.y && cy <= pr.y + pr.height {
+            if self.in_scrollbar_lane(*id, *r, cx, cy) {
                 let has_scroll = if let Some(term) = self.open_tabs.terminal(id) {
                     term.grid().history_len() > 0
                 } else if let Some(slot) = self.open_tabs.page(id) {

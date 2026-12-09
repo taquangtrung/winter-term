@@ -306,7 +306,7 @@ mod tests {
         // Rows of 20 in a pane 189 tall: nine of them, centred, from y 44.
         let pane = Rect::new(10.0, 40.0, 300.0, 189.0);
         let bar = pane_scrollbar(pane, 20.0, 2.0, 9, 90, 81);
-        assert_eq!(bar.track, Rect::new(290.0, 44.0, 20.0, 180.0));
+        assert_eq!(bar.track, Rect::new(294.0, 44.0, 16.0, 180.0));
         let thumb = bar.thumb(2.0);
         assert_eq!(thumb.y + thumb.height, 224.0, "scrolled to the end");
     }

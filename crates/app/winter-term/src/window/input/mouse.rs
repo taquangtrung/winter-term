@@ -14,9 +14,7 @@ use crate::render::{pane_scrollbar, text_area};
 use crate::window::input::overlay::Overlay;
 use crate::window::layout::bands::{HeaderButton, header_button};
 use crate::window::terminal::pointer::ScrollbarDrag;
-use crate::window::{
-    APPROX_CELL_HEIGHT, App, SCROLL_LINES_PER_WHEEL_NOTCH, SCROLLBAR_CLICK_WIDTH, Selection,
-};
+use crate::window::{APPROX_CELL_HEIGHT, App, SCROLL_LINES_PER_WHEEL_NOTCH, Selection};
 
 // ========================================================================
 // Constants
@@ -323,24 +321,10 @@ impl App {
                     .as_ref()
                     .map(|r| r.cell_size().1)
                     .unwrap_or(20.0);
-                let viewport = self.viewport_rect();
-                let reach = self.layout().divider_reach();
-                let click_width = SCROLLBAR_CLICK_WIDTH * self.layout().scale();
                 let scale = f64::from(self.layout().scale());
                 'scroll: for (id, rect) in self.pointer_rects() {
                     let pr = self.scrollbar_room(id, Self::layout_rect_to_pane(rect));
-                    let sb_x = pr.x + pr.width - click_width;
-                    let has_divider_right = self.floating_terminal_shown().is_none()
-                        && self
-                            .layout()
-                            .divider_at(pr.x + pr.width, y, viewport)
-                            .is_some();
-                    let in_x = if has_divider_right {
-                        x >= sb_x && x < pr.x + pr.width - reach
-                    } else {
-                        x >= sb_x && x <= pr.x + pr.width + 1.0
-                    };
-                    if in_x && y >= pr.y && y <= pr.y + pr.height {
+                    if self.in_scrollbar_lane(id, rect, x, y) {
                         if let Some(terminal) = self.open_tabs.terminal_mut(&id) {
                             let sbl = terminal.grid().history_len();
                             if sbl > 0 {
@@ -875,6 +859,9 @@ impl App {
             CursorIcon::Default
         } else if is_tab_dragging {
             CursorIcon::Grabbing
+        } else if self.over_text_scrollbar(misty::Point::new(x, y)) {
+            // A text tab's own bar wins over a split's resize zone too.
+            CursorIcon::Default
         } else {
             let vp = self.viewport_rect();
             match self.layout().divider_at(x, y, vp) {
@@ -2021,8 +2008,9 @@ mod tests {
         let left_rect = app.pane_rect(left).unwrap();
         let initial_width = left_rect.width;
 
-        // Position on left pane's scrollbar, which sits right beside the divider
-        let sb_x = left_rect.x + left_rect.width - 6.0;
+        // On the last pixel of the left pane's scrollbar, right beside the
+        // divider and inside its resize zone: the bar's lane wins there.
+        let sb_x = left_rect.x + left_rect.width - 1.0;
         let mid_y = left_rect.y + left_rect.height * 0.5;
 
         // Over scrollbar: cursor must be Default, NOT EwResize

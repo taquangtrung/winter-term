@@ -7,7 +7,7 @@
 use std::time::Instant;
 
 use misty::grid::Attributes;
-use misty::{EventCx, Frame, Input, Rect, Rgb};
+use misty::{EventCx, Frame, Input, Point, Rect, Rgb};
 use winter_emulator::{Color, Style};
 use winter_model::layout::TabId;
 use winter_text::{HighlightStyle, TextEditor};
@@ -42,6 +42,19 @@ impl App {
                 text.draw(frame, body, theme, &font, styles.clone(), focused);
             });
         }
+    }
+
+    /// Whether `point` is over the scrollbar of a text tab a pane shows,
+    /// which wins over a split's resize zone, as a terminal's does.
+    pub(in crate::window) fn over_text_scrollbar(&self, point: Point) -> bool {
+        self.shown_text_editors().into_iter().any(|(tab, body)| {
+            body.contains(point)
+                && self.open_tabs.page(&tab).is_some_and(|slot| {
+                    slot.page
+                        .with_kind(|text: &TextEditor| text.is_over_scrollbar(point))
+                        .unwrap_or(false)
+                })
+        })
     }
 
     /// When a text tab shown next needs drawing for its scroll's glide.
@@ -80,8 +93,9 @@ impl App {
             Input::Ime(_) => focused == Some(*tab),
             Input::PointerButton(button) => {
                 let at = button.position;
-                let on_divider =
-                    button.pressed && self.layout().divider_at(at.x, at.y, viewport).is_some();
+                let on_divider = button.pressed
+                    && self.layout().divider_at(at.x, at.y, viewport).is_some()
+                    && !self.over_text_scrollbar(at);
                 body.contains(at) && !on_scrollbar(*tab, at.x, at.y) && !on_divider
             }
             Input::Wheel(wheel) => body.contains(wheel.position),

@@ -555,6 +555,12 @@ impl TextEditor {
 
     /// `act` on the view the tab in front shows, a new view of the file
     /// for a tab that has none of its own yet.
+    /// Whether `point` is over the view's scrollbar while it shows, which
+    /// takes the pointer before a split's resize zone beside it.
+    pub fn is_over_scrollbar(&self, point: Point) -> bool {
+        self.with_view(|view| view.is_over_scrollbar(point))
+    }
+
     fn with_view<R>(&self, act: impl FnOnce(&mut EditorView) -> R) -> R {
         let mut slot = self.view.borrow_mut();
         let view = slot.get_or_insert_with(|| {
