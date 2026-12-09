@@ -120,7 +120,7 @@ impl App {
         // them as slices. Built before the view loop to satisfy the borrow checker.
         // The current match is the one in the tab with the keyboard: the
         // Floating Terminal while it shows.
-        let focused = self.key_target();
+        let focused = self.input_tab();
         let (search_match_data, search_current_data): (Vec<_>, Vec<_>) = rects
             .iter()
             .map(|(id, _)| self.search_highlight_cells(*id, focused))

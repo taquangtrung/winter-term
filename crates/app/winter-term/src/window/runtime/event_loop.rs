@@ -227,7 +227,7 @@ impl App {
     /// slow turn: a terminal and the program in its foreground, or a page's
     /// kind. Never its contents.
     fn turn_detail(&self) -> String {
-        let tab = self.layout().focused();
+        let tab = self.input_tab();
         if let Some(terminal) = self.open_tabs.terminal(&tab) {
             return match terminal.title_facts().program {
                 Some(program) => format!("terminal running {program}"),
@@ -361,6 +361,7 @@ impl App {
         // The bar lights its buttons, and switches the open menu, before
         // an open menu takes the pointer moving.
         let moved = matches!(input, Input::PointerMoved(_));
+        self.offer_to_layers(input);
         let picked = window.is_some_and(|window| {
             let mut ecx = cx.event_cx(window);
             // An open gallery is modal: it takes every input while it is up.
@@ -507,7 +508,7 @@ impl App {
             // A Vim prompt edit just echoed back: re-seed the nav cursor onto the
             // shell's new cursor position so it tracks the edited line.
             if self.term.nav_resync_pending {
-                let focused = self.layout().focused();
+                let focused = self.input_tab();
                 if self.open_tabs.mode(&focused) == Some(Mode::Normal) {
                     self.init_nav_cursor(focused);
                 }

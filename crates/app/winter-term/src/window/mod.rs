@@ -331,6 +331,9 @@ pub(in crate::window) struct InputState {
     /// Keys typed so far that have not resolved yet, and presses whose release
     /// is owed to a tab.
     pub(in crate::window) keys: PendingKeys,
+    /// The layers over the panes that hold the keyboard, as misty keeps
+    /// them: the Floating Terminal, a popover.
+    pub(in crate::window) layers: misty::FocusTree,
     /// Keyboard macro recording and replay state.
     pub(in crate::window) macro_state: macro_record::MacroState,
     pub(in crate::window) modifiers: Mods,

@@ -358,7 +358,7 @@ impl App {
     }
 
     pub(in crate::window) fn paste_text(&mut self, text: &str) {
-        let focused = self.key_target();
+        let focused = self.input_tab();
         self.paste_into_terminal(focused, text);
         // Each takes the paste as its own program reads one.
         for tab in self.broadcast_targets(focused) {
@@ -429,7 +429,7 @@ impl App {
     /// Paste `text` into the focused tab: an editor takes it as it likes, a
     /// terminal as a paste its program reads.
     fn paste_into_tab(&mut self, text: &str) {
-        let focused = self.key_target();
+        let focused = self.input_tab();
         let Some(slot) = self.open_tabs.page_mut(&focused) else {
             return self.paste_text(text);
         };

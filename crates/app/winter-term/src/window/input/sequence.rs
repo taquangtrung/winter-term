@@ -189,7 +189,7 @@ impl App {
     /// is shown at once and is not waited on. Called after every event, as
     /// any of them may start, finish, or move such a prefix.
     pub(in crate::window) fn sync_editor_hint(&mut self) {
-        let focused = self.layout().focused();
+        let focused = self.input_tab();
         let waiting = self
             .open_tabs
             .page(&focused)

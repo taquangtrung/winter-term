@@ -147,7 +147,7 @@ impl App {
         // replace; a list an editor asked for is its own question.
         let seeds = pick.is_none() && self.config.picker_word_at_point;
         let seed = (seeds && source.takes_word_at_point())
-            .then(|| self.word_at_point(self.layout().focused()))
+            .then(|| self.word_at_point(self.input_tab()))
             .flatten();
         let memory = picker::PickerMemory {
             history,
@@ -264,7 +264,7 @@ impl App {
             return;
         }
         let typed = std::mem::take(&mut self.pickers.typed);
-        let focused = self.layout().focused();
+        let focused = self.input_tab();
         let now = Instant::now();
         for key in typed {
             let Some(picker) = self.parts.picker_mut() else {
@@ -291,7 +291,7 @@ impl App {
     /// called again for work waiting on a pause.
     pub(in crate::window) fn tick_picker(&mut self, now: Instant) -> Option<Instant> {
         let panel_again = self.take_panel_preview();
-        let focused = self.layout().focused();
+        let focused = self.input_tab();
         let picker = self.parts.picker_mut()?;
         let kind = picker.preview_kind();
         let query = picker.query().to_string();
@@ -324,7 +324,7 @@ impl App {
     /// question it answered, if any, has been told already.
     pub(in crate::window) fn picker_dismissed(&mut self, overlay: PickerOverlay) {
         if overlay.quick.picker().preview_kind() == PreviewKind::Live {
-            let focused = self.layout().focused();
+            let focused = self.input_tab();
             self.cancel_jump(focused);
         }
         self.keep_picker(overlay.quick.into_picker());
@@ -440,7 +440,7 @@ impl App {
     /// Press the keys of `spec`, written as `keybindings.darl` writes them and
     /// separated by spaces, into the open picker, settling it after each.
     pub(in crate::window) fn press_in_picker(&mut self, spec: &str) {
-        let focused = self.layout().focused();
+        let focused = self.input_tab();
         let mut window = misty::testing::TestWindow::new(TEST_WINDOW.0, TEST_WINDOW.1);
         // The keys the app's window takes.
         window.set_key_scheme(misty::Application::key_scheme(self));

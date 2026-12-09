@@ -1186,7 +1186,9 @@ impl App {
             .collect();
         let areas = self.layout().rects(viewport);
         let focused = self.tabs.layout.focused();
-        let mode = self.open_tabs.mode(&focused);
+        // The status bar tells of the tab input goes to.
+        let input_tab = self.input_tab();
+        let mode = self.open_tabs.mode(&input_tab);
         let sentences = self.sentence_highlight();
         let settings = self.editor_settings();
         let (editor_paints, mut gutters) = paint_editors(
@@ -1277,8 +1279,8 @@ impl App {
         // Built only for a bar that shows: building it reads the disk.
         // Misty's status bar draws it over the frame.
         let _ = notice;
-        self.parts.drawn_status =
-            status_enabled.then(|| self.build_status_bar(mode, renderer.theme(), search, &focused));
+        self.parts.drawn_status = status_enabled
+            .then(|| self.build_status_bar(mode, renderer.theme(), search, &input_tab));
         // As tall as misty draws it in its font, so the line above it lands
         // on its top edge.
         let status = status_enabled.then(|| {

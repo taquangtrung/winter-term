@@ -7,6 +7,8 @@
 
 use std::time::{Duration, Instant};
 
+use misty::{FocusId, Input};
+
 use winter_model::layout::TabId;
 
 use crate::window::App;
@@ -15,6 +17,10 @@ use crate::window::input::overlay::Overlay;
 // ========================================================================
 // Constants
 // ========================================================================
+
+/// The Floating Terminal's id among the layers over the panes, which misty
+/// keeps the keyboard in and puts away on a press outside.
+const FLOATING_LAYER: FocusId = FocusId::new("winter.floating");
 
 /// What a program in focus-event mode is sent when its tab gains the keyboard.
 const FOCUS_IN: &[u8] = b"\x1b[I";
@@ -123,6 +129,40 @@ impl FocusSpot {
 // ========================================================================
 
 impl App {
+    /// The tab input acts on, the one answer every key, paste, and window
+    /// command asks: the Floating Terminal while it shows, else the focused
+    /// pane's tab. The layout's focused tab is only the pane to come back
+    /// to, never where input goes.
+    pub(in crate::window) fn input_tab(&self) -> TabId {
+        self.floating_terminal_shown()
+            .unwrap_or_else(|| self.layout().focused())
+    }
+
+    /// Hand `input` to the layers over the panes ahead of everything else,
+    /// as misty's popovers: a press outside the Floating Terminal puts it
+    /// away and goes on to what it landed on, so one click on a pane both
+    /// puts it away and acts there.
+    pub(in crate::window) fn offer_to_layers(&mut self, input: &Input) {
+        let shown = self.floating_terminal_shown().is_some();
+        let frame = self.floating_terminal_frame();
+        let layers = &mut self.input.layers;
+        layers.begin_frame();
+        if shown {
+            if !layers.is_trapped() {
+                layers.open_popover(FLOATING_LAYER);
+            }
+            layers.register(FLOATING_LAYER, frame);
+        }
+        layers.end_frame();
+        if !matches!(input, Input::PointerButton(button) if button.pressed) {
+            return;
+        }
+        layers.dispatch(input, |_, _| false);
+        if layers.take_dismissed().contains(&FLOATING_LAYER) {
+            self.hide_floating_terminal();
+        }
+    }
+
     /// The pane drawn as the active one: the focused tab, unless a popup or
     /// the Floating Terminal holds the keyboard over the panes, when every pane
     /// is drawn inactive.
@@ -154,7 +194,7 @@ impl App {
     /// closed tab, the window losing or gaining the keyboard.
     pub(in crate::window) fn sync_focus_reports(&mut self) {
         let now = FocusSpot {
-            tab: self.key_target(),
+            tab: self.input_tab(),
             window: self.input.focus.window,
         };
         let reports = focus_reports(self.input.focus.reported, now);
@@ -265,6 +305,35 @@ mod tests {
             tab: TabId(tab),
             window,
         }
+    }
+
+    #[test]
+    fn test_input_paths_ask_where_input_goes_never_the_pane_focus() {
+        // The modules that act on keys, pastes, and what the status bar
+        // tells of: each asks `input_tab`, which the Floating Terminal
+        // answers while it shows, never the layout's focused tab behind it.
+        const INPUT_PATHS: &[&str] = &[
+            "input/actions.rs",
+            "input/describe.rs",
+            "input/keys.rs",
+            "input/sequence.rs",
+            "picker/mod.rs",
+            "runtime/event_loop.rs",
+            "status/mod.rs",
+            "terminal/navigation/open.rs",
+            "terminal/pointer/clipboard.rs",
+        ];
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/window");
+        let found: Vec<String> = INPUT_PATHS
+            .iter()
+            .filter(|path| {
+                let text = std::fs::read_to_string(root.join(path)).expect("a source file");
+                let code = text.split("\nmod tests {").next().unwrap_or_default();
+                code.contains("layout().focused()")
+            })
+            .map(|path| path.to_string())
+            .collect();
+        assert!(found.is_empty(), "ask `input_tab()` in: {found:?}");
     }
 
     #[test]

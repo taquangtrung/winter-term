@@ -236,6 +236,7 @@ impl App {
                 focus: WindowFocus::default(),
                 ime: ImeState::default(),
                 keys: PendingKeys::default(),
+                layers: misty::FocusTree::new(),
                 macro_state: Default::default(),
                 modifiers: Mods::NONE,
                 pointer: PointerState::default(),

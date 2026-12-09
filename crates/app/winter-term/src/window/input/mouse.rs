@@ -219,7 +219,7 @@ impl App {
             self.press_in_dialog(button);
             return;
         }
-        let focused = self.key_target();
+        let focused = self.input_tab();
 
         // Tabbar/menubar clicks take precedence over the panes (including
         // mouse-tracking apps), and any click resolves an open menu.
@@ -703,7 +703,7 @@ impl App {
         // a press it was handed under drag tracking (?1002), and bare motion
         // under any-event tracking (?1003) unless Shift is held or a Shift
         // selection is being dragged, which are Winter's.
-        let focused = self.key_target();
+        let focused = self.input_tab();
         let reports_motion = self.open_tabs.terminal(&focused).is_some_and(|p| {
             match self.input.pointer.forwarded_button.is_some() {
                 true => p.mouse_drag_tracking(),
@@ -959,7 +959,7 @@ impl App {
         let focused = self
             .pane_at_pixel(x, y)
             .map(|(id, _)| id)
-            .unwrap_or_else(|| self.key_target());
+            .unwrap_or_else(|| self.input_tab());
         // A touchpad measures in pixels, which an editor that scrolls by the
         // pixel follows exactly rather than in whole rows.
         if let WheelDelta::Pixels(pixels) = delta

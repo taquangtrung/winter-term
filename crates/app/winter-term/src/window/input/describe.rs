@@ -68,7 +68,7 @@ impl App {
     /// What `typed` does in the focused tab: a window chord, then a key
     /// sequence, then the focused editor's own keys, then the terminal's.
     fn describe(&self, typed: &[Key]) -> Described {
-        let focused = self.layout().focused();
+        let focused = self.input_tab();
         if let [key] = typed
             && let Some(action) = self.keymap.global_action(key)
         {

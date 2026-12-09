@@ -332,7 +332,7 @@ impl App {
     /// tooltip: where commands run, the project and the directory worked
     /// in, the branch.
     pub(in crate::window) fn status_place_tooltip(&self, part: StatusHover) -> Option<String> {
-        let place = self.focused_place(&self.layout().focused());
+        let place = self.focused_place(&self.input_tab());
         match part {
             StatusHover::Host => match place.host {
                 Host::Container(name) => Some(format!("Commands run in the container {name}")),
@@ -373,7 +373,7 @@ impl App {
             // An editor's segments say in words what they mean, or nothing,
             // rather than repeating themselves.
             StatusSegmentKind::Editor => {
-                let focused = self.layout().focused();
+                let focused = self.input_tab();
                 let slot = self.open_tabs.page(&focused)?;
                 slot.page.status_tooltip(&clean)
             }
@@ -420,7 +420,7 @@ impl App {
         &self,
         idx: usize,
     ) -> Option<(StatusSegmentKind, StatusSegment)> {
-        let focused = self.layout().focused();
+        let focused = self.input_tab();
         let editor = self
             .open_tabs
             .page(&focused)

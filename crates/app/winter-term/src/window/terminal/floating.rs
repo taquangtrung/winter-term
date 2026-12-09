@@ -496,13 +496,6 @@ impl App {
         }
     }
 
-    /// The tab worked in, which keys and commands act on: the Floating Terminal
-    /// while it shows, else the focused tab.
-    pub(in crate::window) fn key_target(&self) -> TabId {
-        self.floating_terminal_shown()
-            .unwrap_or_else(|| self.layout().focused())
-    }
-
     /// `action` sent to `focused` and the tab it is for: one that arranges
     /// the panes or their tabs puts a shown Floating Terminal away and acts on
     /// the focused tab, and closing the Floating Terminal only puts it away;
@@ -539,10 +532,11 @@ impl App {
     }
 
     /// Hand `input` to a shown Floating Terminal as a stacking window: its
-    /// header's project tabs and close button take chrome events, a press
-    /// outside dismisses it, pointer events over its text area pass through
-    /// to the terminal mouse handler, and events over the header or outside
-    /// area are absorbed so nothing reaches the tiled panes underneath.
+    /// header's project tabs and close button take chrome events, pointer
+    /// events over its text area pass through to the terminal mouse handler,
+    /// and moves and wheel turns over the header or outside are absorbed so
+    /// nothing reaches the tiled panes underneath. A press outside never
+    /// gets here: [`App::offer_to_layers`] put it away first.
     pub(in crate::window) fn offer_to_floating_terminal(
         &mut self,
         input: &Input,
@@ -565,11 +559,9 @@ impl App {
         }
         let pressed_close = matches!(input, Input::PointerButton(press)
             if press.pressed && press.button == PointerButton::Left && on_close(press.position));
-        let outside = matches!(input, Input::PointerButton(press)
-            if press.pressed && !frame.contains(press.position));
         let continuing_gesture =
             self.input.pointer.mouse_down || self.input.pointer.forwarded_button.is_some();
-        if !pressed_close && !outside && !continuing_gesture {
+        if !pressed_close && !continuing_gesture {
             let response = match self.shown_floating_mut() {
                 Some(floating) => floating.strip.handle(input, cx),
                 None => TabStripResponse::Ignored,
@@ -595,7 +587,7 @@ impl App {
         }
         match input {
             Input::PointerButton(press) if press.pressed && press.button == PointerButton::Left => {
-                if pressed_close || outside {
+                if pressed_close {
                     self.hide_floating_terminal();
                     return true;
                 }
@@ -869,9 +861,11 @@ mod tests {
 
     use crate::window::test_support::{app_pane_and_id, idle_terminal, insert_dead_pane};
 
-    /// Offer `input` to `app`'s Floating Terminal, as the window does.
+    /// Offer `input` to `app`'s layers and then its Floating Terminal, as
+    /// the window does.
     fn offer(app: &mut App, input: &Input) -> bool {
         let mut window = misty::testing::TestWindow::new(800, 600);
+        app.offer_to_layers(input);
         app.offer_to_floating_terminal(input, &mut window.cx())
     }
 
@@ -881,12 +875,12 @@ mod tests {
         app.show_floating_for(None, idle_terminal());
         let tab = app.floating_terminal_shown().expect("shown");
         assert!(!app.layout().contains(tab), "in no pane");
-        assert_eq!(app.key_target(), tab, "it has the keyboard");
+        assert_eq!(app.input_tab(), tab, "it has the keyboard");
 
         app.toggle_floating_terminal_for(None);
         assert_eq!(app.floating_terminal_shown(), None, "put away");
         assert!(app.open_tabs.terminal(&tab).is_some(), "still running");
-        assert_eq!(app.key_target(), pane, "keys go back to the pane");
+        assert_eq!(app.input_tab(), pane, "keys go back to the pane");
 
         app.toggle_floating_terminal_for(None);
         assert_eq!(
@@ -1049,7 +1043,7 @@ mod tests {
 
     #[test]
     fn test_a_press_outside_puts_it_away_and_inside_text_reaches_the_terminal() {
-        let (mut app, _) = app_pane_and_id();
+        let (mut app, pane) = app_pane_and_id();
         assert!(!offer(&mut app, &Input::PointerMoved(Point::new(1.0, 1.0))));
         app.show_floating_for(None, idle_terminal());
         let frame = app.floating_terminal_frame();
@@ -1076,12 +1070,16 @@ mod tests {
             offer(&mut app, &press(on_header)),
             "a press on the frame chrome is absorbed"
         );
-        assert!(offer(&mut app, &press(Point::new(0.0, 0.0))));
+        assert!(
+            !offer(&mut app, &press(Point::new(0.0, 0.0))),
+            "a press outside goes on to what it landed on"
+        );
         assert_eq!(
             app.floating_terminal_shown(),
             None,
             "a press outside hides it"
         );
+        assert_eq!(app.input_tab(), pane, "input goes to the pane again");
     }
 
     #[test]

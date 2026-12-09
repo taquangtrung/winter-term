@@ -444,7 +444,7 @@ impl App {
     /// on, else the working directory (an editor's own, when the focused tab
     /// is an editor).
     pub(in crate::window) fn browser_place_at_point(&self) -> PathBuf {
-        match self.target_at_point(self.layout().focused()) {
+        match self.target_at_point(self.input_tab()) {
             Some(OpenTarget::File { path, .. }) => path,
             Some(OpenTarget::Url(_)) | None => self.focused_start_dir(),
         }
@@ -465,7 +465,7 @@ impl App {
     /// in Winter, a web or mail link in the system opener, anything else not
     /// at all.
     pub(in crate::window) fn open_link(&mut self, url: &str) {
-        let focused = self.layout().focused();
+        let focused = self.input_tab();
         let cwd = self.open_tabs.terminal(&focused).and_then(Terminal::cwd);
         match link_target(url, cwd.as_deref()) {
             Some(target) => self.open_target(target),
