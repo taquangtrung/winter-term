@@ -358,7 +358,7 @@ impl App {
     }
 
     pub(in crate::window) fn paste_text(&mut self, text: &str) {
-        let focused = self.layout().focused();
+        let focused = self.key_target();
         self.paste_into_terminal(focused, text);
         // Each takes the paste as its own program reads one.
         for tab in self.broadcast_targets(focused) {
@@ -429,7 +429,7 @@ impl App {
     /// Paste `text` into the focused tab: an editor takes it as it likes, a
     /// terminal as a paste its program reads.
     fn paste_into_tab(&mut self, text: &str) {
-        let focused = self.layout().focused();
+        let focused = self.key_target();
         let Some(slot) = self.open_tabs.page_mut(&focused) else {
             return self.paste_text(text);
         };
@@ -666,6 +666,23 @@ mod tests {
         app.show_editor(EditorKind::Proc, Box::new(PastedEditor(Rc::clone(&pasted))));
         app.paste_into_focus(CLIPBOARD);
         assert_eq!(*pasted.borrow(), CLIPBOARD, "the editor takes every line");
+    }
+
+    #[test]
+    fn test_a_paste_goes_to_the_floating_terminal_over_the_focused_tab() {
+        let pasted = Rc::new(RefCell::new(String::new()));
+        let mut app = App::new();
+        app.show_editor(EditorKind::Proc, Box::new(PastedEditor(Rc::clone(&pasted))));
+        let terminal = winter_terminal::session::Terminal::with_command(
+            40,
+            10,
+            winter_pty::CommandBuilder::new("cat"),
+            1000,
+        )
+        .expect("test terminal spawn");
+        app.show_floating_for(None, terminal);
+        app.paste_into_focus(CLIPBOARD);
+        assert_eq!(*pasted.borrow(), "", "the tab behind takes none of it");
     }
 
     /// An app whose focused pane holds `line` on its top row, in Visual mode with
