@@ -427,8 +427,12 @@ impl Layout {
     /// Split the focused pane in two, placing a new pane holding only the
     /// caller-allocated `new_id` beside it and focusing it. A panel does not
     /// split: with a panel focused, the main pane that last had focus splits.
-    /// A zoom ends: a split asks for both panes in sight.
+    /// A zoom ends: a split asks for both panes in sight. A tab already
+    /// placed is gone to instead: see [`Self::add_tab`].
     pub fn split(&mut self, direction: Direction, ratio: f32, new_id: TabId) {
+        if self.focus_if_placed(new_id) {
+            return;
+        }
         let target = match self.region_of(self.focused) {
             Some(Region::Main) => self.focused,
             _ => self.main_return(),
@@ -466,7 +470,14 @@ impl Layout {
     /// Add `new_id` to the focused pane, right after the tab it is showing,
     /// and show and focus it. With a panel focused, it goes to the main pane
     /// that last had focus.
+    ///
+    /// A tab is in one place: one already placed is shown and focused where
+    /// it is, never added a second time, so a terminal, whose buffer only one
+    /// tab may show, can never be in two strips.
     pub fn add_tab(&mut self, new_id: TabId) {
+        if self.focus_if_placed(new_id) {
+            return;
+        }
         let target = match self.panels.panel_of(self.focused) {
             Some(_) => self.main_return(),
             None => self.focused,
@@ -481,8 +492,12 @@ impl Layout {
 
     /// Add `new_id` to the pane holding `beside`, after the tab it shows,
     /// without showing it or moving the focus: a tab started in the
-    /// background, there in the strip to go to.
+    /// background, there in the strip to go to. A tab already placed stays
+    /// where it is.
     pub fn add_background_tab(&mut self, beside: TabId, new_id: TabId) {
+        if self.contains(new_id) {
+            return;
+        }
         if let Some(pane) = self.pane_of_mut(beside) {
             let at = pane.position(pane.active) + 1;
             pane.members.insert(at, new_id);
@@ -539,8 +554,15 @@ impl Layout {
     }
 
     /// Add `new_id` to the pane holding `beside`, and optionally show and
-    /// focus it.
+    /// focus it. A tab already placed stays where it is, shown and focused
+    /// there when `show`.
     pub fn add_tab_beside(&mut self, beside: TabId, new_id: TabId, show: bool) {
+        if self.contains(new_id) {
+            if show {
+                self.focus(new_id);
+            }
+            return;
+        }
         if let Some(pane) = self.pane_of_mut(beside) {
             let at = pane.position(pane.active) + 1;
             pane.members.insert(at, new_id);
@@ -961,6 +983,12 @@ impl Layout {
     }
 
     /// The pane holding `tab`, mutably.
+    /// Show and focus `tab` where it is, and say whether it was placed at
+    /// all: what adding a tab already placed comes to.
+    fn focus_if_placed(&mut self, tab: TabId) -> bool {
+        self.contains(tab) && self.focus(tab)
+    }
+
     fn pane_of_mut(&mut self, tab: TabId) -> Option<&mut Pane> {
         find_pane_mut(&mut self.root, tab)
     }
@@ -1117,6 +1145,23 @@ mod tests {
         x: 0.0,
         y: 0.0,
     };
+
+    #[test]
+    fn test_a_tab_already_placed_is_gone_to_never_added_twice() {
+        // Two pane 0 / 1 | 2, focus in 2.
+        let mut layout = Layout::with_root(TabId(0));
+        layout.add_tab(TabId(1));
+        layout.split(Direction::Horizontal, 0.5, TabId(2));
+        let placed = layout.members();
+        layout.add_tab(TabId(0));
+        assert_eq!(layout.focused(), TabId(0), "gone to");
+        layout.add_tab_beside(TabId(2), TabId(1), true);
+        assert_eq!(layout.focused(), TabId(1));
+        layout.add_background_tab(TabId(2), TabId(0));
+        layout.split(Direction::Vertical, 0.5, TabId(2));
+        assert_eq!(layout.focused(), TabId(2));
+        assert_eq!(layout.members(), placed, "each tab still in one place");
+    }
 
     #[test]
     fn test_a_background_tab_joins_the_strip_without_showing_or_taking_focus() {
