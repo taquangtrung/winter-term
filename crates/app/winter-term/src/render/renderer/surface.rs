@@ -85,6 +85,18 @@ impl GpuRenderer {
             scene_renderer: None,
         }
     }
+    /// Moves onto `gpu`, opened again after the old one was lost: every
+    /// texture made on the old one is dropped, and the theme generation
+    /// moves so what was drawn in its colors is drawn again.
+    pub fn move_to_gpu(&mut self, gpu: misty::Gpu) {
+        self.device = gpu.device().clone();
+        self.queue = gpu.queue().clone();
+        self.gpu = gpu;
+        self.image_pass = ImagePass::default();
+        self.scene_renderer = None;
+        self.theme_generation += 1;
+    }
+
     /// A number that moves with every theme change, for a texture drawn in
     /// the theme's colors to know it has to be drawn again.
     pub fn theme_generation(&self) -> u64 {

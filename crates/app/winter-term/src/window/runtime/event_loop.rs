@@ -17,6 +17,7 @@ use winter_model::mode::Mode;
 
 use crate::watchdog;
 use crate::window::appearance::{theme_for, ui_theme};
+use crate::window::frame::canvas::Textures;
 use crate::window::input::sequence::is_hint_redraw_due;
 use crate::window::notice::{InternalError, WindowNotice};
 use crate::window::{App, CURSOR_BLINK_PERIOD};
@@ -99,6 +100,22 @@ impl Application for App {
         self.connect_waker(cx.waker());
         self.survive(|app| app.init_window(cx, window));
         self.flush_window(cx);
+    }
+
+    /// The GPU was opened again after it was lost: the renderer moves onto
+    /// it, and every texture is uploaded again as it is next drawn.
+    fn gpu_reset(&mut self, cx: &mut AppContext<'_, crate::window::WindowMessage>) {
+        let Some(gpu) = cx.gpu().cloned() else {
+            return;
+        };
+        if let Some(renderer) = &mut self.renderer {
+            renderer.move_to_gpu(gpu.clone());
+        }
+        self.gpu = Some(gpu);
+        self.textures = Textures {
+            next_image_id: self.textures.next_image_id,
+            ..Textures::default()
+        };
     }
 
     fn input(
