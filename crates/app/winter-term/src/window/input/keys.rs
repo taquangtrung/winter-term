@@ -945,18 +945,33 @@ mod tests {
     fn test_f3_records_a_macro_and_f4_ends_it_then_replays_it() {
         let mut app = App::new();
         app.keymap = winter_model::input::Keymap::default();
-        // `C-=` makes the font bigger, which a replay can be seen doing again.
-        let bigger = input::Key::with_ctrl(KeyCode::Char('='));
+        // `C--` makes the font smaller, which a replay can be seen doing again.
+        let smaller = input::Key::with_ctrl(KeyCode::Char('-'));
         app.route_key(true, input::Key::plain(KeyCode::F(3)));
         assert!(app.input.macro_state.is_recording());
-        app.route_key(true, bigger);
+        app.route_key(true, smaller);
         app.route_key(true, input::Key::plain(KeyCode::F(4)));
         assert!(!app.input.macro_state.is_recording());
         // The F4 that ended it is left out, or each replay would replay again.
-        assert_eq!(app.input.macro_state.last_macro, vec![bigger]);
+        assert_eq!(app.input.macro_state.last_macro, vec![smaller]);
         let recorded = app.font_size();
         app.route_key(true, input::Key::plain(KeyCode::F(4)));
-        assert!(app.font_size() > recorded, "F4 again replays it");
+        assert!(app.font_size() < recorded, "F4 again replays it");
+    }
+
+    #[test]
+    fn test_ctrl_equals_resets_the_font_size_and_ctrl_plus_makes_it_bigger() {
+        let mut app = App::new();
+        app.keymap = winter_model::input::Keymap::default();
+        let start = app.font_size();
+        app.route_key(true, input::Key::with_ctrl_shift(KeyCode::Char('+')));
+        assert!(app.font_size() > start, "bigger");
+        app.route_key(true, input::Key::with_ctrl(KeyCode::Char('=')));
+        assert_eq!(app.font_size(), start, "reset");
+        app.route_key(true, input::Key::with_ctrl(KeyCode::Char('-')));
+        assert!(app.font_size() < start, "smaller");
+        app.route_key(true, input::Key::with_ctrl(KeyCode::Char('=')));
+        assert_eq!(app.font_size(), start, "reset again");
     }
 
     #[test]

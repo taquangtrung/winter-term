@@ -10,7 +10,7 @@
 # The file is one list, `bindings`, of records. Each names a command and
 # its keys, one chord sequence or a list of them:
 #   { command: new_terminal, keys: "C-S-n" }
-#   { command: increase_font_size, keys: ["C-=", "C-+"] }
+#   { command: increase_font_size, keys: "C-+" }
 #   { command: toggle_archive, keys: "none", context: dir }
 # Records naming the same command add up; "none" takes an editor's key away.
 #
@@ -196,12 +196,12 @@ bindings: [
   { command: open_settings, keys: ["C-,", "C-M-,"] }
   { command: open_settings, keys: "s-,", platform: macos }
   { command: keyboard_shortcuts, keys: "C-M-." }
-  { command: increase_font_size, keys: ["C-=", "C-+"] }
-  { command: increase_font_size, keys: ["s-=", "s-+"], platform: macos }
+  { command: increase_font_size, keys: "C-+" }
+  { command: increase_font_size, keys: "s-+", platform: macos }
   { command: decrease_font_size, keys: "C--" }
   { command: decrease_font_size, keys: "s--", platform: macos }
-  { command: reset_font_size, keys: "C-0" }
-  { command: reset_font_size, keys: "s-0", platform: macos }
+  { command: reset_font_size, keys: ["C-=", "C-0"] }
+  { command: reset_font_size, keys: ["s-=", "s-0"], platform: macos }
   { command: reload, keys: "C-M-S-r" }
   # Full screen: F11 as desktop apps have it on Linux and Windows. macOS
   # has its own C-s-f, and keeps F11 to show the desktop.

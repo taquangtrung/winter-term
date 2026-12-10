@@ -164,7 +164,7 @@ These work in every mode.
 | `C-S-c` / `C-S-v` | Copy, paste |
 | `C-,` or `C-M-,` | Settings |
 | `C-M-.` | Keyboard Shortcuts |
-| `C-=` / `C--` / `C-0` | Font bigger, smaller, reset |
+| `C-+` / `C--` / `C-=` or `C-0` | Font bigger, smaller, reset |
 | `C-M-S-r` | Reload |
 | `F11` | Full screen (on macOS, the system's `C-s-f`) |
 | `C-S-d` | Dir |
@@ -216,7 +216,7 @@ These work in a panel's view; see [Panels](basics.md#panels) for the panels them
 ```text
 bindings: [
   { command: new_terminal, keys: "C-S-n" }
-  { command: increase_font_size, keys: ["C-=", "C-+"] }
+  { command: increase_font_size, keys: "C-+" }
   { command: open_remote, keys: "M-g r", context: git }
   { command: toggle_archive, keys: "M-z", context: dir }
   { command: kill_buffer, keys: "s-k", platform: macos }
