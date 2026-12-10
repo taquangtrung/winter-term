@@ -48,7 +48,7 @@ fn shell_available(shell: &str) -> bool {
 /// Run `shell` interactively under a PTY with the integration sourced, submit
 /// a probe command, and return the parsed scrollback.
 fn run_probe(shell: &str, source_line: &str) -> Terminal {
-    let pty = NativePtySystem::default()
+    let pty = NativePtySystem
         .openpty(PtySize {
             rows: 24,
             cols: 80,

@@ -27,7 +27,7 @@ const READ_CHUNK: usize = 4096;
 /// Intended for non-interactive commands: it reads until the PTY reports EOF,
 /// which only happens after the child has exited.
 pub fn run_to_completion(command: CommandBuilder) -> Result<Terminal> {
-    let pty_system = NativePtySystem::default();
+    let pty_system = NativePtySystem;
     let pair = pty_system.openpty(PtySize {
         rows: DEFAULT_ROWS,
         cols: DEFAULT_COLS,

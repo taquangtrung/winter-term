@@ -419,7 +419,7 @@ impl Terminal {
             command.env(name, value);
         }
 
-        let pty_system = NativePtySystem::default();
+        let pty_system = NativePtySystem;
         let pair = pty_system.openpty(PtySize {
             rows: rows as u16,
             cols: cols as u16,
@@ -2030,7 +2030,7 @@ mod tests {
     fn test_a_pane_adopted_from_a_raw_pty_reads_and_writes_it_and_tracks_its_child() {
         // Stand in for the old process image: a pty and a child on it, of
         // which only the master descriptor and the child's id are carried on.
-        let pair = NativePtySystem::default()
+        let pair = NativePtySystem
             .openpty(PtySize {
                 rows: 4,
                 cols: 20,

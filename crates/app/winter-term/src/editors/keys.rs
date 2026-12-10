@@ -1233,7 +1233,7 @@ impl HostedView for Keys {
         // The divider right under the headings, as far below their text
         // as the page's header is above it.
         let headings = column([self.heading_view(), divider()]).gap(Space::Text(0.0));
-        let mut table = vec![headings.into()];
+        let mut table = vec![headings];
         if self.shown.is_empty() && !self.commands.is_empty() {
             table.push(text(EMPTY_FILTERED).muted().into());
         }

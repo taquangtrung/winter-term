@@ -181,7 +181,7 @@ impl Choices {
         if let Some(full_path) = path {
             lines.push(text(full_path).muted().scale(HEADER_PATH_SCALE).into());
         }
-        column(lines).gap(Space::Px(HEADER_TEXT_GAP_PX)).into()
+        column(lines).gap(Space::Px(HEADER_TEXT_GAP_PX))
     }
 
     /// One interactive choice row with icon, title, description, and key.

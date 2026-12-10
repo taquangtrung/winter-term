@@ -353,7 +353,8 @@ pub(crate) fn openpty(size: PtySize) -> anyhow::Result<PtyPair> {
             &mut slave,
             std::ptr::null_mut(),
             std::ptr::null_mut(),
-            &mut size,
+            // Raw: Linux's libc takes the size as `*const`, macOS's as `*mut`.
+            &raw mut size,
         )
     };
     if opened != 0 {

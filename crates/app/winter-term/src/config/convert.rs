@@ -85,10 +85,12 @@ impl Writer {
         for line in lines {
             match comment_of(line, self.shape) {
                 Some(comment) => self.line(depth, &format!("#{comment}")),
-                None if line.trim().is_empty() => {
-                    if !self.out.is_empty() && !self.out.ends_with("\n\n") && !self.opened {
-                        self.out.push('\n');
-                    }
+                None if line.trim().is_empty()
+                    && !self.out.is_empty()
+                    && !self.out.ends_with("\n\n")
+                    && !self.opened =>
+                {
+                    self.out.push('\n');
                 }
                 None => {}
             }

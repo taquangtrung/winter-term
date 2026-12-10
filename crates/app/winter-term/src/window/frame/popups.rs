@@ -275,7 +275,7 @@ mod tests {
     #[test]
     fn test_a_panel_line_lights_the_querys_marks_by_color_not_weight() {
         let theme = Theme::dark();
-        let runs = coloured_runs("let x = 1;", None, &[4..5], &theme);
+        let runs = coloured_runs("let x = 1;", None, std::slice::from_ref(&(4..5)), &theme);
         let looks: Vec<(&str, TextColor, bool)> = runs
             .spans()
             .iter()

@@ -490,7 +490,7 @@ mod tests {
             // A platform that cannot watch has nothing to test.
             return;
         }
-        assert_eq!(news, [file.clone()], "the removal told");
+        assert_eq!(news, std::slice::from_ref(&file), "the removal told");
         watch.unwatch(&file);
         assert!(watch.folders.is_empty(), "its folder let go");
     }

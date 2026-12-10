@@ -180,7 +180,7 @@ impl SessionManager {
             .collect::<Vec<_>>()
             .join(" ");
 
-        let pty_system = NativePtySystem::default();
+        let pty_system = NativePtySystem;
         let pair = pty_system.openpty(PtySize {
             rows,
             cols,
