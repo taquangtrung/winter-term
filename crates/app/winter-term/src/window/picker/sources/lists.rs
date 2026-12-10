@@ -29,6 +29,9 @@ use crate::window::recent::merged;
 /// What a buried buffer's row says at its right.
 pub(in crate::window) const BURIED_HINT: &str = "buried";
 
+/// What a Floating Terminal's row says at its right.
+pub(in crate::window) const FLOATING_HINT: &str = "floating";
+
 /// The buffers' second action, a button too.
 pub(in crate::window) const KILL_BUFFER: ListingAction = ListingAction {
     button: Some(IconKind::Symbol { name: "close" }),
@@ -87,8 +90,9 @@ impl App {
 
     /// Every buffer for the recent picker, terminals' included: the ones
     /// shown, in pane order, each gone to in the tab showing it, then the
-    /// buried ones, the most recently buried first. A buffer several tabs
-    /// show is one row, gone to in the first of them.
+    /// Floating Terminals, then the buried ones, the most recently buried
+    /// first. A buffer several tabs show is one row, gone to in the first of
+    /// them.
     fn recent_buffers_source(&self) -> Listing {
         let mut list =
             Listing::new("recent_buffers", SECTION_BUFFERS).extra_actions(&[KILL_BUFFER]);
@@ -106,7 +110,11 @@ impl App {
                 }
             }
         }
-        for entry in self.buried_entries() {
+        for entry in self
+            .floating_entries()
+            .into_iter()
+            .chain(self.buried_entries())
+        {
             list.push(entry);
         }
         list
@@ -168,8 +176,9 @@ impl App {
         list
     }
 
-    /// The buffer list: every terminal tab in pane order, then the buried
-    /// buffers, the most recently buried first, then the buffers shown, one
+    /// The buffer list: every terminal tab in pane order, then the Floating
+    /// Terminals, then the buried buffers, the most recently buried first,
+    /// then the buffers shown, one
     /// row each however many tabs show it. A page holds no buffer, so none
     /// is listed.
     pub(in crate::window) fn buffer_listing(&self) -> Listing {
@@ -197,7 +206,8 @@ impl App {
                 }
             }
         }
-        for entry in self.buried_entries().into_iter().chain(shown) {
+        let entries = self.floating_entries().into_iter();
+        for entry in entries.chain(self.buried_entries()).chain(shown) {
             list.push(entry);
         }
         list
@@ -335,18 +345,29 @@ impl App {
             .into_iter()
             .rev()
             .filter_map(|buffer| match self.open_tabs.is_terminal_buffer(buffer) {
-                true => Some(self.buried_terminal_entry(buffer)),
+                true => Some(self.unshown_terminal_entry(buffer, BURIED_HINT)),
                 false => self.buffer_entry(buffer, BURIED_HINT),
             })
             .collect()
     }
 
-    /// The row of `terminal`, buried with its program: shown in the focused
-    /// pane by its first action, ended by its second.
-    fn buried_terminal_entry(&self, terminal: BufferId) -> Entry {
+    /// One row per Floating Terminal running, shown or put away: choosing
+    /// one shows it over the window.
+    fn floating_entries(&self) -> Vec<Entry> {
+        self.parts
+            .floating
+            .iter()
+            .filter_map(|floating| self.open_tabs.buffer_of(&floating.tab))
+            .map(|terminal| self.unshown_terminal_entry(terminal, FLOATING_HINT))
+            .collect()
+    }
+
+    /// The row of `terminal`, which no pane shows, `hint` at its right:
+    /// shown by its first action, where it shows, ended by its second.
+    fn unshown_terminal_entry(&self, terminal: BufferId, hint: &str) -> Entry {
         let row = Row::new(RowKey(0), self.buffer_full_name(terminal))
             .with_icon_kind(self.buffer_icon_kind(terminal))
-            .with_hint(BURIED_HINT);
+            .with_hint(hint);
         let kill = Some(WindowOutcome::KillBuffer(terminal));
         Entry::new(row, WindowOutcome::ShowBuffer(terminal)).with_actions(vec![kill])
     }

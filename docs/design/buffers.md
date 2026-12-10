@@ -153,5 +153,5 @@ One pass, built from this design rather than migrated piece by piece:
 
 ## Open questions
 
-- **Quick Open and the Floating Terminals.** A Floating Terminal is a terminal buffer, so Quick Open's Buffers section could list each, hinted `floating`, choosing one showing it. Recommended, as a small change after the build; today the Sessions gallery and sidebar list them.
+- **Quick Open and the Floating Terminals.** Built 2026-12-11: Quick Open and `Buffer: Switch to` list each Floating Terminal running, hinted `floating`, choosing one showing it.
 - **A terminal in a tab and the Floating Terminal.** The model allows moving one to the other. Whether to offer it, and on which key, is left for later.

@@ -52,7 +52,7 @@ A **project** is the nearest folder at or above the tab's directory that holds a
 
 **PDF text search** (`PDF: Search Text`) finds text inside the project's PDFs as you type. `Enter` opens the PDF at the page.
 
-**Quick Open** (`C-S-z`) lists what you have or had open, in any project: every [buffer](basics.md#buffers), terminals too, each with where it is (`pane 2`, or `buried`), then the open pages, then the files and directories you opened lately. It searches no project's files; `Project: Find File` (`C-M-z`) does. See [One window, any project](basics.md#one-window-any-project).
+**Quick Open** (`C-S-z`) lists what you have or had open, in any project: every [buffer](basics.md#buffers), terminals too, each with where it is (`pane 2`, `floating` for a [Floating Terminal](terminal.md#floating-terminal), or `buried`), then the open pages, then the files and directories you opened lately. It searches no project's files; `Project: Find File` (`C-M-z`) does. See [One window, any project](basics.md#one-window-any-project).
 
 **Buffer: Switch to** lists every buffer: shown terminals, then buried buffers, then shown editors' buffers. `[+]` marks unsaved edits.
 

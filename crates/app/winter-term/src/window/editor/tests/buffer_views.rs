@@ -910,3 +910,27 @@ fn test_a_buried_record_s_id_never_pushes_the_tab_ids_handed_out_after_a_restore
     assert_eq!((buried_with, buried_without), (1, 0), "back, buried");
     assert_eq!(next_with, next_without, "the buried record took no tab id");
 }
+
+#[test]
+fn test_quick_open_lists_a_floating_terminal_put_away_and_choosing_it_shows_it() {
+    let mut app = App::new();
+    let project = PathBuf::from("/projects/a");
+    app.show_floating_for(Some(project), crate::window::test_support::idle_terminal());
+    let tab = app.floating_terminal_shown().expect("shown");
+    let terminal = buffer_of(&app, tab);
+    app.hide_floating_terminal();
+
+    let mut recent = app.recent_listing();
+    let misty::picker::Feed::Fixed(rows) = recent.feed("") else {
+        panic!("a listing gives its rows at once");
+    };
+    let row = rows
+        .into_iter()
+        .find(|row| recent.run(CHOOSE.id, row.key, "") == Some(WindowOutcome::ShowBuffer(terminal)))
+        .expect("listed");
+    assert_eq!(row.hint, "floating", "where it is");
+
+    app.show_buffer(terminal);
+    assert_eq!(app.floating_terminal_shown(), Some(tab), "over the window");
+    assert!(app.open_tabs.buried().is_empty(), "never buried");
+}
