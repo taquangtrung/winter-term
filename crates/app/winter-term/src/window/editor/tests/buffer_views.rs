@@ -879,3 +879,34 @@ fn test_a_job_s_answer_reaches_its_buffer_buried_since_it_asked() {
     }
     assert_eq!(*heard.borrow(), 1, "answered, buried");
 }
+
+#[test]
+fn test_a_buried_record_s_id_never_pushes_the_tab_ids_handed_out_after_a_restore() {
+    // A buried record is saved under an id past every tab's, a tab's only
+    // while it is read back; counted as one, each restart pushed the ids
+    // handed out next past it.
+    let mut app = App::new();
+    let lines = |words: &[&str]| words.iter().map(|word| word.to_string()).collect();
+    let buried = app.show_editor(
+        EditorKind::List,
+        Box::new(ListEditor::new("Recent", "", lines(&["~/notes.md"]))),
+    );
+    app.show_editor(
+        EditorKind::List,
+        Box::new(ListEditor::new("Shown", "", lines(&["~/a.rs"]))),
+    );
+    app.close_editor(buried);
+    let with = app.capture_session();
+    let mut without = with.clone();
+    without.editors.retain(|editor| !editor.buried);
+    let next_after = |session| {
+        let mut restored = App::new();
+        assert!(restored.restore_session(session));
+        (restored.open_tabs.buried().len(), restored.next_tab_id)
+    };
+
+    let (buried_with, next_with) = next_after(with);
+    let (buried_without, next_without) = next_after(without);
+    assert_eq!((buried_with, buried_without), (1, 0), "back, buried");
+    assert_eq!(next_with, next_without, "the buried record took no tab id");
+}

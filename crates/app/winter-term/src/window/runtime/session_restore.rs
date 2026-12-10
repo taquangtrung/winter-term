@@ -232,9 +232,12 @@ impl App {
         let placed = self.restore_placed_terminals(placed, &mut handovers, size, max_scrollback);
         // The Floating Terminal that showed before the reload shows again.
         self.reshow_floating_terminal();
+        // A buried record's id named a tab only while it was read back: past
+        // it, the buffer has none, so the ids handed out next may reuse it.
+        // Counted, each restart would push them up by the buffers buried.
         let max_id = terminal_map
             .keys()
-            .chain(restored.iter())
+            .chain(restored.iter().filter(|id| !buried.contains(id)))
             .chain(placed.iter())
             .map(|id| id.0)
             .max()
@@ -268,7 +271,8 @@ impl App {
     /// put away as its project's Floating Terminal. Only a program still
     /// running comes back, handed over by a reload or in a mux session (then
     /// attached again, `size` columns and rows); none is started afresh out
-    /// of sight. Returns the tabs that came back.
+    /// of sight. Returns the tabs that came back: a Floating Terminal's, as
+    /// a buried one keeps none.
     fn restore_placed_terminals(
         &mut self,
         placed: Vec<(TabId, Option<String>, TerminalPlace)>,
@@ -309,12 +313,15 @@ impl App {
                 TerminalPlace::Buried => {
                     self.open_tabs.bury(id);
                 }
-                TerminalPlace::Floating { project, shown } => self
-                    .parts
-                    .floating
-                    .push(FloatingTerminal::new(project.map(PathBuf::from), id, shown)),
+                TerminalPlace::Floating { project, shown } => {
+                    self.parts.floating.push(FloatingTerminal::new(
+                        project.map(PathBuf::from),
+                        id,
+                        shown,
+                    ));
+                    restored.push(id);
+                }
             }
-            restored.push(id);
         }
         restored
     }
