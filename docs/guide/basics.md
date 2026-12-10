@@ -67,10 +67,11 @@ Around the panes sit three panels: a left sidebar, a right sidebar, and a bottom
 
 ## Buffers
 
-An editor's contents are a buffer, kept apart from the tab showing it.
+What a tab shows is a buffer, kept apart from the tab: an editor's contents, or a terminal's program and screen. A page, such as Settings, has none.
 
-- Closing an editor's tab buries its buffer instead of dropping it. A build keeps running and a file keeps its edits.
-- `Buffer: Switch to` lists every buffer, buried ones too; `Enter` brings one back.
+- Closing a tab buries its buffer instead of dropping it. A build keeps running and a file keeps its edits.
+- A terminal is a special buffer: only one tab shows it at a time, since its program draws for one screen size.
+- Quick Open (`C-S-z`) and `Buffer: Switch to` list every buffer, buried ones too; `Enter` brings one back.
 - A Git, Dir, Diff, or Compile tab left behind another tab for 5 minutes is buried on its own, so tools do not pile up in a strip; its key brings it back as it was. A tab on screen, or with unsaved changes, stays. `tabs { bury-after 30 }` changes the minutes, and `0` turns it off.
 - `Tab: Bury Hidden Tools` buries every such tab at once, without waiting.
 - `C-M-S-q` (`Buffer: Kill`) lets a buffer go, asking first about unsaved edits or running work.

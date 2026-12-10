@@ -587,6 +587,37 @@ fn test_a_file_s_tab_is_listed_by_its_full_path_in_the_buffer_and_recent_lists()
 }
 
 #[test]
+fn test_a_terminal_s_buffer_is_never_shown_in_a_second_tab() {
+    let mut app = App::new();
+    let terminal = app.layout().focused();
+    app.open_tabs
+        .insert_terminal(terminal, crate::window::test_support::idle_terminal());
+    app.show_editor(EditorKind::List, Box::new(CountingEditor::default()));
+    let tabs = |app: &App| app.layout().pane_members().concat();
+    let before = tabs(&app);
+    app.show_buffer(terminal);
+    assert_eq!(tabs(&app), before, "no second tab of it");
+    assert_eq!(app.layout().focused(), terminal, "its one tab is gone to");
+}
+
+#[test]
+fn test_quick_open_lists_a_buffer_two_tabs_show_once() {
+    let (mut app, there, _) = editor_and_another_pane(Box::new(CountingEditor::default()));
+    app.show_buffer(there);
+    let here = app.layout().focused();
+    let mut recent = app.recent_listing();
+    let misty::picker::Feed::Fixed(rows) = recent.feed("") else {
+        panic!("a listing gives its rows at once");
+    };
+    let views = rows
+        .into_iter()
+        .filter_map(|row| recent.run(CHOOSE.id, row.key, ""))
+        .filter(|outcome| [here, there].map(WindowOutcome::FocusTab).contains(outcome))
+        .count();
+    assert_eq!(views, 1, "one buffer, one row");
+}
+
+#[test]
 fn test_a_recent_file_open_in_a_pane_is_listed_once_as_its_tab() {
     let dir = std::env::temp_dir().join(format!("winter-recent-dedup-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("dir");

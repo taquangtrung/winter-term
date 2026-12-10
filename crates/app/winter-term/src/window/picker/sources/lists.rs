@@ -45,8 +45,8 @@ const CLIP_RING_TITLE: &str = "Clipboard ring: Enter pastes one";
 const HISTORY_TITLE: &str = "Shell history: newest first, Enter inserts it";
 
 /// Section headings in Quick Open.
-const SECTION_TABS: &str = "Tabs";
 const SECTION_BUFFERS: &str = "Buffers";
+const SECTION_PAGES: &str = "Pages";
 const SECTION_FILES: &str = "Files";
 const SECTION_DIRS: &str = "Directories";
 
@@ -77,29 +77,55 @@ impl App {
     pub(in crate::window) fn recent_listing(&self) -> MultiSource<WindowOutcome, Preview> {
         let saved = crate::config::load_state();
         MultiSource::new("recent", QUICK_OPEN_TITLE)
-            .placeholder("Tab, buffer, file, or directory")
+            .placeholder("Buffer, page, file, or directory")
             .preview(PreviewKind::Panel)
-            .section(SECTION_TABS, self.recent_tabs_source())
             .section(SECTION_BUFFERS, self.recent_buffers_source())
+            .section(SECTION_PAGES, self.recent_pages_source())
             .section(SECTION_FILES, self.recent_files_source(saved.recent_files))
             .section(SECTION_DIRS, self.recent_dirs_source(saved.recent_dirs))
     }
 
-    /// Open pane tabs source for the recent picker.
-    fn recent_tabs_source(&self) -> Listing {
-        let mut list = Listing::new("recent_tabs", SECTION_TABS);
-        for entry in self.open_tab_entries() {
+    /// Every buffer for the recent picker, terminals' included: the ones
+    /// shown, in pane order, each gone to in the tab showing it, then the
+    /// buried ones, the most recently buried first. A buffer several tabs
+    /// show is one row, gone to in the first of them.
+    fn recent_buffers_source(&self) -> Listing {
+        let mut list =
+            Listing::new("recent_buffers", SECTION_BUFFERS).extra_actions(&[KILL_BUFFER]);
+        let mut listed = HashSet::new();
+        for (pane_index, tabs) in self.layout().pane_members().into_iter().enumerate() {
+            for tab in tabs {
+                let buffer = self.open_tabs.page(&tab).map(|slot| slot.buffer);
+                let new = match buffer {
+                    Some(None) => false,
+                    Some(Some(buffer)) => listed.insert(buffer),
+                    None => true,
+                };
+                if new {
+                    let row = self.tab_row(tab).with_hint(pane_hint(pane_index));
+                    list.push(Entry::new(row, WindowOutcome::FocusTab(tab)));
+                }
+            }
+        }
+        for entry in self.buried_entries() {
             list.push(entry);
         }
         list
     }
 
-    /// Buried buffers source for the recent picker.
-    fn recent_buffers_source(&self) -> Listing {
-        let mut list =
-            Listing::new("recent_buffers", SECTION_BUFFERS).extra_actions(&[KILL_BUFFER]);
-        for entry in self.buried_entries() {
-            list.push(entry);
+    /// The open pages for the recent picker, in pane order: Winter's own
+    /// state, which holds no buffer.
+    fn recent_pages_source(&self) -> Listing {
+        let mut list = Listing::new("recent_pages", SECTION_PAGES);
+        for (pane_index, tabs) in self.layout().pane_members().into_iter().enumerate() {
+            for tab in tabs {
+                if let Some(slot) = self.open_tabs.page(&tab)
+                    && slot.buffer.is_none()
+                {
+                    let row = self.tab_row(tab).with_hint(pane_hint(pane_index));
+                    list.push(Entry::new(row, WindowOutcome::FocusTab(tab)));
+                }
+            }
         }
         list
     }
@@ -154,7 +180,7 @@ impl App {
         let mut shown = Vec::new();
         let mut listed = HashSet::new();
         for (pane_index, tabs) in self.layout().pane_members().into_iter().enumerate() {
-            let pane = format!("pane {}", pane_index + 1);
+            let pane = pane_hint(pane_index);
             for tab in tabs {
                 match self.open_tabs.page(&tab).map(|slot| slot.buffer) {
                     // A page holds no buffer to list.
@@ -302,21 +328,6 @@ impl App {
         self.after_tab_change();
     }
 
-    /// One row per tab open in any pane, in pane order, each showing its
-    /// `pane:tab` position in its hint.
-    fn open_tab_entries(&self) -> Vec<Entry> {
-        let mut entries = Vec::new();
-        for (pane_index, tabs) in self.layout().pane_members().into_iter().enumerate() {
-            for (tab_index, tab) in tabs.into_iter().enumerate() {
-                let row =
-                    self.tab_row(tab)
-                        .with_hint(format!("{}:{}", pane_index + 1, tab_index + 1));
-                entries.push(Entry::new(row, WindowOutcome::FocusTab(tab)));
-            }
-        }
-        entries
-    }
-
     /// One row per buried buffer, the most recently buried first.
     fn buried_entries(&self) -> Vec<Entry> {
         self.open_tabs
@@ -377,6 +388,11 @@ impl App {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// The hint naming the pane at `pane_index` a row's buffer or page shows in.
+fn pane_hint(pane_index: usize) -> String {
+    format!("pane {}", pane_index + 1)
+}
 
 fn file_icon(path: &Path) -> IconKind {
     IconKind::File {
@@ -523,7 +539,7 @@ mod tests {
     }
 
     #[test]
-    fn test_recent_picker_groups_rows_under_panes_buffers_files_and_dirs_sections() {
+    fn test_recent_picker_groups_rows_under_buffers_pages_files_and_dirs_sections() {
         use misty::picker::{Feed, PickerMemory, PickerSession, Source};
         use misty::testing::{TestWindow, drawn_text};
         use misty::widgets::Picker;
@@ -551,6 +567,7 @@ mod tests {
         app.layout_mut().close(buried_tab);
         app.recent.files.insert(0, recent_file.clone());
         app.recent.dirs.insert(0, dir.clone());
+        app.open_keys_editor();
 
         let mut source = app.recent_listing();
         let Feed::Fixed(rows) = source.feed("") else {
@@ -566,11 +583,23 @@ mod tests {
         }
         assert_eq!(
             seen_sections,
-            [SECTION_TABS, SECTION_BUFFERS, SECTION_FILES, SECTION_DIRS]
+            [SECTION_BUFFERS, SECTION_PAGES, SECTION_FILES, SECTION_DIRS]
         );
+        let hints: Vec<&str> = rows
+            .iter()
+            .filter(|row| row.section.as_deref() == Some(SECTION_BUFFERS))
+            .map(|row| row.hint.as_str())
+            .collect();
         assert_eq!(
-            rows[0].hint, "1:1",
-            "tab rows show their pane:tab position in the hint"
+            hints.last(),
+            Some(&BURIED_HINT),
+            "a buried buffer says so, after the shown ones: {hints:?}"
+        );
+        assert!(
+            hints[..hints.len() - 1]
+                .iter()
+                .all(|hint| *hint == "pane 1"),
+            "{hints:?}"
         );
 
         let mut picker = Picker::new(PickerSession::synchronous(
@@ -584,7 +613,7 @@ mod tests {
         let bounds = frame.bounds();
         picker.draw(&mut frame, bounds, &theme);
         let text = drawn_text(&frame).join("\n");
-        for heading in [SECTION_TABS, SECTION_BUFFERS, SECTION_FILES, SECTION_DIRS] {
+        for heading in [SECTION_BUFFERS, SECTION_PAGES, SECTION_FILES, SECTION_DIRS] {
             assert!(text.contains(heading), "{heading:?} in {text:?}");
         }
 
@@ -594,9 +623,9 @@ mod tests {
                 .and_then(|at| view.rows.get(at))
                 .and_then(|shown| shown.row.section.clone())
         };
-        assert_eq!(selected_section(&picker).as_deref(), Some(SECTION_TABS));
-        picker.act(misty::picker::PickerAct::NextSection);
         assert_eq!(selected_section(&picker).as_deref(), Some(SECTION_BUFFERS));
+        picker.act(misty::picker::PickerAct::NextSection);
+        assert_eq!(selected_section(&picker).as_deref(), Some(SECTION_PAGES));
         picker.act(misty::picker::PickerAct::NextSection);
         assert_eq!(selected_section(&picker).as_deref(), Some(SECTION_FILES));
         picker.act(misty::picker::PickerAct::NextSection);
@@ -604,7 +633,7 @@ mod tests {
         picker.act(misty::picker::PickerAct::NextSection);
         assert_eq!(
             selected_section(&picker).as_deref(),
-            Some(SECTION_TABS),
+            Some(SECTION_BUFFERS),
             "wraps around to the first section"
         );
         picker.act(misty::picker::PickerAct::PreviousSection);

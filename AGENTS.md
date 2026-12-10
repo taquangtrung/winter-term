@@ -11,12 +11,12 @@ Winter uses one set of words from the UI to the code to the docs. Use them in ev
 | Window | One window on the desktop. Never a pane, as Vim and Emacs use the word. |
 | Pane | One leaf of the window's split tree: a strip of tabs, one shown. A split is the divider between panes, never a pane. |
 | Tab | One entry in a pane's strip. It is a terminal, a page, or an editor. |
-| Terminal | A tab running a program on a PTY. Its screen and scrollback are not a buffer. |
+| Terminal | A tab running a program on a PTY. Its program, screen, and scrollback are its buffer, a special one: shown in one tab at a time, never two at once, since its program draws for one screen size. |
 | Floating Terminal | One terminal over the middle of the window, toggled with `C-j`, its program running while put away. In no pane, never a tab in a strip. One per project (a working tree of any version control tool, an agent's worktree its own), the focused tab's project choosing which; a tab in no project has the window's own. One shows at a time; its header lists the projects whose one runs, and a click or `C-]` / `C-[` switches to another's. One starts only when `C-j` shows it. |
 | Page | A tab drawn by Winter showing Winter's own state (Settings, Notifications, System). One of each per window, never buried. |
 | Editor | A page whose contents are a buffer: a file, a directory, a repository, a build, a picker's rows saved as a list. The one that edits files is the **text editor**. |
-| Buffer | An editor's contents, shared by every tab showing it and buried when its last tab closes. Never a kind of tab, never a terminal. |
-| Buried | A closed tab kept alive out of sight: an editor's buffer, or a terminal with a program running. |
+| Buffer | What a tab shows that outlives the tab: an editor's contents, shared by every tab showing it, or a terminal's program, screen, and scrollback, which only one tab shows at a time. Buried when its last tab closes. Never a kind of tab; a page has none. |
+| Buried | A buffer whose last tab closed, kept alive out of sight: an editor's, or a terminal's with a program running. |
 | Shown | Visible on screen: the front tab of a pane in sight, or the view a shown panel shows. A tab behind another in its strip, zoomed out of sight, or buried is not shown. A panel is shown when the user has it open. |
 | Header | The line across the top of a tab, under its strip, for the tabs that need one, made of **segments**: its **path** (where it is, never "breadcrumbs"), the names of its columns, a summary of what it shows, and the **controls** that change how it lays out, at its right end. A header with a **title** is drawn **big**, the title in large type under the rest: for a view read at a glance whose title is what it shows (the month in Calendar, the day in Today). A tool worked in (Dir, Git, an editor, a list) keeps the **thin** header. Never a toolbar, which replaces it. |
 | Footer | The area across the bottom of a page, showing the selection's details. |
