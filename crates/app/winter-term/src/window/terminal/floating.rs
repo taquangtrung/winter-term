@@ -53,9 +53,6 @@ const SHARE: (f32, f32) = (0.8, 0.7);
 /// a pane's does, its side padding and scrollbar where a pane has them.
 const INSET: f32 = 8.0;
 
-/// The thickness of the line under its header, in logical pixels.
-const HEADER_LINE: f32 = 1.0;
-
 /// Bundled monochrome terminal symbol drawn on each Floating Terminal tab.
 const TERMINAL_SYMBOL: &str = "symbols/terminal";
 
@@ -734,19 +731,16 @@ impl App {
         let parts =
             PopupFrame::default().parts(floating.frame, &theme.shape, scale_factor, header_height);
         let strip = parts.strip;
-        let line = (HEADER_LINE * scale_factor as f32).round().max(1.0);
         let untitled = Paragraph::new();
         let mut header = FrameHeader::new(frame, theme, &untitled);
         header.close_lit = hovered;
         header.fill = Some(theme.surface);
+        // The strip draws the header's one line, open under the shown
+        // project's tab so the tab joins the terminal under it.
+        header.line = false;
         frame.overlay(|frame| draw_frame_header(frame, theme, &parts, &header));
         let close = parts.close.unwrap_or_default();
-        let room = Rect::new(
-            strip.x,
-            strip.y,
-            (close.x - strip.x).max(0.0),
-            (strip.height - line).max(0.0),
-        );
+        let room = Rect::new(strip.x, strip.y, (close.x - strip.x).max(0.0), strip.height);
         let ratio = room.height / frame.cell_metrics().height.max(1.0);
         let theme = theme.clone();
         if let Some(floating) = self.shown_floating_mut() {
@@ -754,6 +748,16 @@ impl App {
             floating.strip.set_height_ratio(Some(ratio));
             frame.overlay(|frame| {
                 floating.strip.draw(frame, room, &theme);
+                // The strip's line goes on under the close button.
+                let stroke = scale_factor.round().max(1.0) as f32;
+                let left = room.x + room.width;
+                let under = Rect::new(
+                    left,
+                    strip.y + strip.height - stroke,
+                    (strip.x + strip.width - left).max(0.0),
+                    stroke,
+                );
+                frame.fill_rect_over_text(under, theme.border);
             });
         }
     }
