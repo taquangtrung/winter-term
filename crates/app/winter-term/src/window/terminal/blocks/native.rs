@@ -19,6 +19,7 @@ use winter_model::picture::{Content, PictureClip, PictureFrame};
 use winter_terminal::chart::{self, ChartStyle};
 
 use super::text::{csv_to_table, json_to_text};
+use crate::render::Decoding;
 use crate::window::TerminalState;
 use crate::window::frame::canvas::{Fit, own_size, upload};
 use crate::window::frame::compose::EditorPaint;
@@ -101,7 +102,9 @@ pub(in crate::window) fn refresh_block_textures(
 
 /// Draw `block`'s content into its texture as it is shown in a pane
 /// `pane_width` wide, unless it is drawn that way already, and keep its own
-/// size. `false` for content that cannot be drawn.
+/// size. An image decoding off the window's thread is drawn once it is in,
+/// its band laid out from the size its header gives. `false` for content
+/// that cannot be drawn.
 fn draw_block(
     renderer: &mut GpuRenderer,
     block: &mut ImageBlock,
@@ -116,12 +119,14 @@ fn draw_block(
         Some(natural) => block_display(&block.content, natural, pane_width, band),
         None => (pane_width, band),
     };
-    let fit = Fit::shown(&block.content, shown);
+    let fit = Fit::shown(&block.content, block.natural.unwrap_or_default(), shown);
     if block.drawn == Some(fit) {
         return true;
     }
-    let Some(size) = upload(renderer, block.id, &block.content, fit) else {
-        return false;
+    let size = match upload(renderer, block.id, &block.content, fit) {
+        Decoding::Done(size) => size,
+        Decoding::Failed => return false,
+        Decoding::Waiting => return true,
     };
     // An SVG keeps the size it declares; everything else's is what drawing
     // it came to.

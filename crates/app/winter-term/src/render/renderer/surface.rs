@@ -5,6 +5,7 @@ use super::glyphs::{DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, FontConfig, clamp_fo
 use super::{FontState, FrameHits, FrameSize, GpuRenderer, WindowLayout};
 use crate::render::Themes;
 use crate::render::image::ImagePass;
+use crate::render::raster::RasterDecoder;
 use misty::{Font, Rect};
 use winter_theme::Theme;
 
@@ -82,6 +83,7 @@ impl GpuRenderer {
             image_pass,
             theme_generation: 0,
             svg_fontdb: None,
+            decoder: RasterDecoder::default(),
             scene_renderer: None,
         }
     }
@@ -93,6 +95,7 @@ impl GpuRenderer {
         self.queue = gpu.queue().clone();
         self.gpu = gpu;
         self.image_pass = ImagePass::default();
+        self.decoder = RasterDecoder::default();
         self.scene_renderer = None;
         self.theme_generation += 1;
     }

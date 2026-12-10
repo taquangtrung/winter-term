@@ -7,11 +7,13 @@
 
 mod image;
 mod markdown;
+mod raster;
 pub(crate) mod renderer;
 mod tabbar;
 mod theme;
 
 pub use image::ImagePlacement;
+pub(crate) use raster::{Decoding, halvings, raster_size};
 pub use renderer::{
     CellOverlay, FontConfig, PanePaint, StatusBell, StatusHover, StatusNotice, StatusSearch,
     THIN_SPACE, bold_weight, cell_at, cell_box, clamp_font_size, grid_area, pane_track,

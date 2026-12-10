@@ -8,6 +8,7 @@ use wgpu::{Device, Queue};
 
 use crate::render::Themes;
 use crate::render::image::ImagePass;
+use crate::render::raster::RasterDecoder;
 mod frame;
 mod paint;
 mod surface;
@@ -63,6 +64,8 @@ pub struct GpuRenderer {
     /// System fonts for SVG text, loaded lazily on first SVG with text and then
     /// reused (the scan costs ~150ms, so it is deferred off the startup path).
     svg_fontdb: Option<std::sync::Arc<resvg::usvg::fontdb::Database>>,
+    /// Decodes raster images off the window's thread.
+    decoder: RasterDecoder,
     /// Vello's renderer for scenes (a web page laid out by Blitz), on this
     /// device: `None` until the first scene, `Some(None)` once it failed to
     /// start.

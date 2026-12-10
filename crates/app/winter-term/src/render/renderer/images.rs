@@ -1,45 +1,48 @@
 //! Image and rich-content uploads: decoded rasters, SVG, markdown, and
 //! text, cached as GPU textures.
 
-use std::io::Cursor;
+use std::sync::Arc;
 
 use super::GpuRenderer;
 use super::svg::{MAX_SVG_DIM, rasterize_in_box};
 use crate::render::image::BYTES_PER_PIXEL;
-use image::{ImageReader, Limits, RgbaImage};
+use crate::render::raster::Decoding;
 use misty::{FontFamily, Paragraph, ParagraphMeasurer, Rgba, Span, TextColor};
 use vello::peniko::Color;
 use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene};
-
-// ========================================================================
-// Constants
-// ========================================================================
-
-/// The widest and tallest raster image decoded at all. Images come from
-/// whatever a program prints, so a few hundred bytes of PNG must not be let
-/// claim gigabytes on its way to the screen.
-const MAX_DECODE_DIM: u32 = 16384;
-
-/// The most memory one raster decode may take.
-const MAX_DECODE_ALLOC: u64 = 256 * 1024 * 1024;
 
 // ========================================================================
 // Implementation
 // ========================================================================
 
 impl GpuRenderer {
-    /// Decode `encoded` image bytes (PNG/JPEG/GIF/WebP) and cache them as a GPU
-    /// texture under `id`. Returns the pixel dimensions, or `None` if the bytes
-    /// could not be decoded.
-    pub fn upload_image(&mut self, id: u64, encoded: &[u8]) -> Option<(u32, u32)> {
-        let rgba = decode_limited(encoded)?;
-        // A texture past the GPU's limit is a validation error, and one image
-        // must not be able to take every window down: it is drawn smaller.
+    /// Cache `encoded` image bytes (PNG/JPEG/GIF/WebP) as a GPU texture under
+    /// `id`, halved `halvings` times. Decoded on a thread of its own: until
+    /// it is in, `id` keeps what it had and this says to wait. Done, it says
+    /// the image's own size.
+    pub fn upload_image(
+        &mut self,
+        id: u64,
+        encoded: &Arc<[u8]>,
+        halvings: u32,
+    ) -> Decoding<(u32, u32)> {
         let max = self.device.limits().max_texture_dimension_2d;
-        let rgba = fit_within(rgba, max);
-        let (width, height) = rgba.dimensions();
-        self.image_pass.upload(&self.gpu, id, &rgba, width, height);
-        Some((width, height))
+        match self.decoder.decode(id, encoded, halvings, max) {
+            Decoding::Done(decoded) => {
+                let (width, height) = decoded.rgba.dimensions();
+                self.image_pass
+                    .upload(&self.gpu, id, &decoded.rgba, width, height);
+                Decoding::Done(decoded.natural)
+            }
+            Decoding::Failed => Decoding::Failed,
+            Decoding::Waiting => Decoding::Waiting,
+        }
+    }
+
+    /// Take in the images decoded since the last look, and say whether one is
+    /// waiting to be drawn.
+    pub fn collect_decoded(&mut self) -> bool {
+        self.decoder.collect()
     }
 
     /// Rasterize an SVG to fill a fixed pixel box, preserving its aspect ratio
@@ -208,77 +211,16 @@ impl GpuRenderer {
     /// so callers can free on every removal path without first checking
     /// the block ever rasterized.
     pub fn free_image(&mut self, id: u64) {
-        self.image_pass.remove(id)
+        self.image_pass.remove(id);
+        self.decoder.forget(id);
     }
 }
 
 // ========================================================================
-// Decoding
+// Functions
 // ========================================================================
-
-/// Decode `encoded` as a raster image within [`MAX_DECODE_DIM`] and
-/// [`MAX_DECODE_ALLOC`], or `None` when it is no image or too large to take.
-fn decode_limited(encoded: &[u8]) -> Option<RgbaImage> {
-    let mut reader = ImageReader::new(Cursor::new(encoded))
-        .with_guessed_format()
-        .ok()?;
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(MAX_DECODE_DIM);
-    limits.max_image_height = Some(MAX_DECODE_DIM);
-    limits.max_alloc = Some(MAX_DECODE_ALLOC);
-    reader.limits(limits);
-    Some(reader.decode().ok()?.to_rgba8())
-}
-
-/// `image` scaled down, keeping its shape, so neither side exceeds `max`
-/// pixels; as it is when it already fits.
-fn fit_within(image: RgbaImage, max: u32) -> RgbaImage {
-    let (width, height) = image.dimensions();
-    if width <= max && height <= max {
-        return image;
-    }
-    let scale = f64::from(max) / f64::from(width.max(height));
-    let fitted = |side: u32| ((f64::from(side) * scale).floor() as u32).clamp(1, max);
-    image::imageops::thumbnail(&image, fitted(width), fitted(height))
-}
 
 /// Misty's exact text color for `color`.
 fn text_color(color: winter_theme::Rgb) -> TextColor {
     TextColor::Rgba(Rgba::new(color.r, color.g, color.b, u8::MAX))
-}
-
-// ========================================================================
-// Tests
-// ========================================================================
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_an_image_past_the_texture_limit_is_drawn_smaller_not_refused() {
-        let wide = RgbaImage::new(9000, 30);
-        let fitted = fit_within(wide, 8192);
-        assert_eq!(
-            fitted.dimensions(),
-            (8192, 27),
-            "shape kept, within the limit"
-        );
-        let small = RgbaImage::new(10, 10);
-        assert_eq!(fit_within(small, 8192).dimensions(), (10, 10));
-    }
-
-    #[test]
-    fn test_a_decode_past_the_size_limit_is_refused() {
-        let mut png = Vec::new();
-        RgbaImage::new(MAX_DECODE_DIM + 1, 1)
-            .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
-            .expect("encode");
-        assert!(decode_limited(&png).is_none());
-        let mut ok = Vec::new();
-        RgbaImage::new(4, 4)
-            .write_to(&mut Cursor::new(&mut ok), image::ImageFormat::Png)
-            .expect("encode");
-        assert_eq!(decode_limited(&ok).map(|i| i.dimensions()), Some((4, 4)));
-    }
 }

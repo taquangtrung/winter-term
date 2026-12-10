@@ -514,6 +514,10 @@ impl App {
         if crate::extensions::take_repaint() {
             self.dirty = true;
         }
+        // An image decoded on its own thread, which woke the loop: drawn now.
+        if self.renderer.as_mut().is_some_and(|r| r.collect_decoded()) {
+            self.dirty = true;
+        }
         // A tab closed on its own hands the keyboard on.
         self.sync_focus_reports();
         if self.quit_if_requested(cx) {

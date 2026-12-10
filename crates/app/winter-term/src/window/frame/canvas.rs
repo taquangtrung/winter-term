@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::render::renderer::GpuRenderer;
-use crate::render::{ImagePlacement, text_area};
+use crate::render::{Decoding, ImagePlacement, halvings, raster_size, text_area};
 
 use misty::Rect;
 use winter_model::editor::Appearance;
@@ -54,8 +54,10 @@ pub(in crate::window) struct Textures {
 /// How content is drawn into its texture.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::window) enum Fit {
-    /// At its own size: pixels, decoded or already drawn.
+    /// At its own size: pixels already drawn.
     Natural,
+    /// Decoded and halved this many times, to about the size it is shown.
+    Reduced(u32),
     /// At this many pixels across and down, vectors drawn again for it.
     Size(u32, u32),
     /// Laid out to this many pixels across.
@@ -84,9 +86,14 @@ pub(in crate::window) struct EditorTexture {
 // ========================================================================
 
 impl Fit {
-    /// How `content` shown `shown` pixels big is drawn: laid out to that
-    /// width, drawn again at that size, or at its own.
-    pub(in crate::window) fn shown(content: &Content, shown: (f32, f32)) -> Self {
+    /// How `content`, `natural` pixels big, shown `shown` pixels big is
+    /// drawn: laid out to that width, drawn again at that size, decoded
+    /// halved down to it, or at its own.
+    pub(in crate::window) fn shown(
+        content: &Content,
+        natural: (f32, f32),
+        shown: (f32, f32),
+    ) -> Self {
         match content {
             Content::Markdown(_) | Content::Text(_) => Self::Width(shown.0.floor().max(1.0) as u32),
             Content::Vector(_) => {
@@ -96,7 +103,8 @@ impl Fit {
                     (shown.1 * fit).round().max(1.0) as u32,
                 )
             }
-            Content::Pixels(_) | Content::Raster(_) | Content::Scene(_) => Self::Natural,
+            Content::Raster(_) => Self::Reduced(halvings(natural, shown)),
+            Content::Pixels(_) | Content::Scene(_) => Self::Natural,
         }
     }
 }
@@ -171,9 +179,11 @@ impl App {
                 let Some(clip) = frame.clip(bounds) else {
                     continue;
                 };
-                let fit = Fit::shown(&tile.content, (tile.width, tile.height));
-                if let Some((id, _)) = self.editor_texture(*tab, tile.key, &tile.content, |_| fit) {
-                    drawn.insert((*tab, tile.key));
+                let shown = (tile.width, tile.height);
+                let fit = |natural| Fit::shown(&tile.content, natural, shown);
+                // Still wanted while it decodes, or what is decoding is let go.
+                drawn.insert((*tab, tile.key));
+                if let Some((id, _)) = self.editor_texture(*tab, tile.key, &tile.content, fit) {
                     placements.push(place(id, clip));
                 }
             }
@@ -184,14 +194,14 @@ impl App {
             let view = picture.view;
             let shown_at = |natural| {
                 let frame = view.frame(natural, pane, vector);
-                Fit::shown(&picture.content, (frame.width, frame.height))
+                Fit::shown(&picture.content, natural, (frame.width, frame.height))
             };
+            drawn.insert((*tab, picture.key));
             let Some((id, natural)) =
                 self.editor_texture(*tab, picture.key, &picture.content, shown_at)
             else {
                 continue;
             };
-            drawn.insert((*tab, picture.key));
             if let Some(slot) = self.open_tabs.page_mut(tab) {
                 slot.page.set_picture_geometry(natural, pane);
             }
@@ -209,8 +219,10 @@ impl App {
 
     /// The texture holding `content`, keyed `key` by tab `tab`'s editor, and
     /// the content's own size: drawn the first time it is asked for, and
-    /// again whenever `fit` asks for it drawn differently. `None` for content
-    /// that cannot be drawn, which is said once.
+    /// again whenever `fit` asks for it drawn differently. While an image
+    /// decodes, the texture drawn before stands in for it. `None` for content
+    /// that cannot be drawn, which is said once, and for an image still
+    /// decoding with nothing drawn yet.
     fn editor_texture(
         &mut self,
         tab: TabId,
@@ -242,20 +254,30 @@ impl App {
         let natural = natural.or_else(|| own_size(renderer, content));
         // Content whose size comes from drawing it is drawn first to learn it.
         let want = fit(natural.unwrap_or((0.0, 0.0)));
-        let drawn = match uploaded == Some(want) && theme == theme_now {
-            true => natural,
+        // Only text is drawn in the theme's colors, so only text is drawn
+        // again for a new theme.
+        let current = uploaded == Some(want) && (theme == theme_now || !content.wraps());
+        let drawn = match current {
+            true => natural.map_or(Decoding::Failed, Decoding::Done),
             false => upload(renderer, id, content, want),
         };
         let held = self.textures.editors.get_mut(&(tab, key))?;
-        let Some(size) = drawn else {
-            held.failed = true;
-            let name = self
-                .open_tabs
-                .page(&tab)
-                .map(|slot| slot.page.title())
-                .unwrap_or_default();
-            self.notify(WindowNotice::CannotDraw(name));
-            return None;
+        let size = match drawn {
+            Decoding::Done(size) => size,
+            Decoding::Waiting => {
+                held.natural = natural;
+                return uploaded.and(natural).map(|natural| (id, natural));
+            }
+            Decoding::Failed => {
+                held.failed = true;
+                let name = self
+                    .open_tabs
+                    .page(&tab)
+                    .map(|slot| slot.page.title())
+                    .unwrap_or_default();
+                self.notify(WindowNotice::CannotDraw(name));
+                return None;
+            }
         };
         // A vector's own size is the one it declares, not the one it was
         // drawn at; everything else's is what drawing it came to.
@@ -301,17 +323,21 @@ impl App {
 // ========================================================================
 
 /// Draw `content` into texture `id` as `fit` says, and say what size it
-/// came to: its own for pixels, laid out for text, drawn for vectors. `None`
-/// for content that cannot be drawn.
+/// came to: its own for pixels and images, laid out for text, drawn for
+/// vectors. An image decodes off the window's thread, and says to wait
+/// until it is in.
 pub(in crate::window) fn upload(
     renderer: &mut GpuRenderer,
     id: u64,
     content: &Content,
     fit: Fit,
-) -> Option<(f32, f32)> {
+) -> Decoding<(f32, f32)> {
     let size = |(width, height): (u32, u32)| (width as f32, height as f32);
-    match (content, fit) {
-        (Content::Raster(bytes), _) => renderer.upload_image(id, bytes).map(size),
+    let drawn = |size: Option<(f32, f32)>| size.map_or(Decoding::Failed, Decoding::Done);
+    let sized = match (content, fit) {
+        (Content::Raster(bytes), Fit::Reduced(halvings)) => {
+            return renderer.upload_image(id, bytes, halvings).map(size);
+        }
         (Content::Pixels(pixels), _) => {
             renderer.upload_rgba(id, &pixels.rgba, pixels.width, pixels.height);
             Some(size((pixels.width, pixels.height)))
@@ -328,24 +354,31 @@ pub(in crate::window) fn upload(
         (Content::Text(text), Fit::Width(width)) => {
             renderer.upload_text(id, text, width as f32).map(size)
         }
-        // A fit that does not suit the content draws nothing: vectors are
-        // drawn at a size, text laid out to a width.
-        (Content::Vector(_), Fit::Natural | Fit::Width(_))
-        | (Content::Markdown(_) | Content::Text(_), Fit::Natural | Fit::Size(..)) => None,
-    }
+        // A fit that does not suit the content draws nothing: images are
+        // decoded at a reduction, vectors drawn at a size, text laid out to
+        // a width.
+        (Content::Raster(_), Fit::Natural | Fit::Size(..) | Fit::Width(_))
+        | (Content::Vector(_), Fit::Natural | Fit::Reduced(_) | Fit::Width(_))
+        | (
+            Content::Markdown(_) | Content::Text(_),
+            Fit::Natural | Fit::Reduced(_) | Fit::Size(..),
+        ) => None,
+    };
+    drawn(sized)
 }
 
 /// The size `content` gives itself, where that is known without drawing
-/// it: an SVG's declared size, or pixels already drawn.
+/// it: an SVG's declared size, an image's header, or pixels already drawn.
 pub(in crate::window) fn own_size(
     renderer: &mut GpuRenderer,
     content: &Content,
 ) -> Option<(f32, f32)> {
     match content {
         Content::Vector(svg) => renderer.svg_size(svg),
+        Content::Raster(bytes) => raster_size(bytes).map(|(w, h)| (w as f32, h as f32)),
         Content::Pixels(pixels) => Some((pixels.width as f32, pixels.height as f32)),
         Content::Scene(scene) => Some((scene.width as f32, scene.height as f32)),
-        Content::Markdown(_) | Content::Raster(_) | Content::Text(_) => None,
+        Content::Markdown(_) | Content::Text(_) => None,
     }
 }
 
@@ -371,6 +404,52 @@ mod tests {
             uploaded: None,
         };
         app.textures.editors.insert((tab, 1), texture);
+    }
+
+    #[test]
+    fn test_an_image_is_decoded_halved_to_its_shown_size_and_pixels_kept_whole() {
+        let photo = Content::Raster(std::sync::Arc::from(&[][..]));
+        let natural = (6000.0, 4000.0);
+        assert_eq!(
+            Fit::shown(&photo, natural, (1200.0, 800.0)),
+            Fit::Reduced(2)
+        );
+        assert_eq!(
+            Fit::shown(&photo, natural, (1300.0, 860.0)),
+            Fit::Reduced(2),
+            "a pane a little larger keeps the texture it has"
+        );
+        assert_eq!(Fit::shown(&photo, natural, natural), Fit::Reduced(0));
+        let text = Content::Text("a".into());
+        assert_eq!(Fit::shown(&text, natural, (300.4, 10.0)), Fit::Width(300));
+    }
+
+    #[test]
+    fn test_a_picture_not_drawn_yet_keeps_its_texture_across_frames() {
+        // An image still decoding draws nothing: let go each frame, it was
+        // asked for again under a new id, and its decode never came back.
+        let path = std::env::temp_dir().join(format!("winter-canvas-{}.png", std::process::id()));
+        image::RgbaImage::new(4, 4).save(&path).expect("png");
+        let mut app = App::new();
+        let tab = app.show_editor(EditorKind::Image, Box::new(ImageEditor::new(path.clone())));
+        let _ = std::fs::remove_file(&path);
+        let rects = [(tab, Rect::new(0.0, 0.0, 800.0, 600.0))];
+        app.editor_canvas_placements(&[tab], &rects, 16.0);
+        let first = app
+            .textures
+            .editors
+            .values()
+            .map(|held| held.id)
+            .collect::<Vec<_>>();
+        app.editor_canvas_placements(&[tab], &rects, 16.0);
+        let second = app
+            .textures
+            .editors
+            .values()
+            .map(|held| held.id)
+            .collect::<Vec<_>>();
+        assert_eq!(first.len(), 1, "asked for");
+        assert_eq!(first, second, "the same texture, not a new one each frame");
     }
 
     #[test]
