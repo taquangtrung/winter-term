@@ -75,11 +75,13 @@ const MUX_SESSION_LABEL: &str = "mux session";
 
 /// Extra filter keywords for terminal and background tiles.
 const FILTER_TERMINAL: &str = "terminal";
+const FILTER_FLOATING: &str = "floating";
 const FILTER_BACKGROUND: &str = "background terminal mux";
 
 /// Section headings in `Sessions: Gallery`.
 const SECTION_AGENTS: &str = "Agents";
 const SECTION_TERMINALS: &str = "Terminals";
+const SECTION_FLOATING: &str = "Floating";
 const SECTION_BACKGROUND: &str = "Background";
 
 // ========================================================================
@@ -147,6 +149,7 @@ struct OverviewTile {
 enum Section {
     Agents,
     Background,
+    Floating,
     Terminals,
 }
 
@@ -267,6 +270,7 @@ impl Section {
         match self {
             Self::Agents => SECTION_AGENTS,
             Self::Background => SECTION_BACKGROUND,
+            Self::Floating => SECTION_FLOATING,
             Self::Terminals => SECTION_TERMINALS,
         }
     }
@@ -276,7 +280,8 @@ impl Section {
         match self {
             Self::Agents => 0,
             Self::Terminals => 1,
-            Self::Background => 2,
+            Self::Floating => 2,
+            Self::Background => 3,
         }
     }
 }
@@ -459,7 +464,8 @@ fn tile_of_agent(row: AgentRow) -> OverviewTile {
 /// The tile of an ordinary open terminal `entry` in `project`: its icon, its
 /// current task or shell and then its project, as an agent's, a badge for
 /// how its command went, its workspace (when parked), its last command, and
-/// its folder with `pane:tab` in the bottom right corner.
+/// its folder with `pane:tab` in the bottom right corner. A Floating
+/// Terminal's goes in a section of its own.
 fn tile_of_terminal(entry: TerminalEntry, project: Option<String>) -> OverviewTile {
     let (badge, name) = match entry.ran {
         Ran::Running => (TERMINAL_RUNNING, TERMINAL_RUNNING.2.to_string()),
@@ -495,13 +501,17 @@ fn tile_of_terminal(entry: TerminalEntry, project: Option<String>) -> OverviewTi
         place_text.as_str(),
         entry.program.as_deref().unwrap_or_default(),
         FILTER_TERMINAL,
+        if entry.floating { FILTER_FLOATING } else { "" },
     ]
     .join(" ")
     .to_lowercase();
     OverviewTile {
         open: WindowOutcome::Agent(AgentRequest::ShowTab(entry.tab)),
         place: entry.place,
-        section: Section::Terminals,
+        section: match entry.floating {
+            true => Section::Floating,
+            false => Section::Terminals,
+        },
         tile,
         words,
     }
@@ -673,6 +683,7 @@ mod tests {
 
     fn terminal_entry(task: &str, ran: Ran) -> TerminalEntry {
         TerminalEntry {
+            floating: false,
             folder: Some("~/proj".to_string()),
             last: Some("cargo test".to_string()),
             place: Some(TabPlace { pane: 1, tab: 2 }),
@@ -946,6 +957,27 @@ mod tests {
         assert!(down > 0, "C-n moves down a row: {down}");
         send(&mut page, &mut window, KeyCode::Char('p'), Mods::CTRL);
         assert_eq!(page.state().cursor, 0, "C-p moves back up");
+    }
+
+    #[test]
+    fn test_floating_terminals_tile_in_their_own_section_after_the_terminals() {
+        let mut floating = terminal_entry("make install", Ran::Failed(2));
+        floating.floating = true;
+        floating.place = None;
+        let tiles = vec![
+            tile_of_background(BackgroundEntry {
+                command: "npm run dev".to_string(),
+                name: "dev-server".to_string(),
+            }),
+            tile_of_terminal(floating, None),
+            tile_of_terminal(terminal_entry("cargo build", Ran::Running), None),
+        ];
+        let mut overview = Overview::new(OverviewScope::Sessions, tiles);
+        assert_eq!(overview.section_before(0), Some(SECTION_TERMINALS));
+        assert_eq!(overview.section_before(1), Some(SECTION_FLOATING));
+        assert_eq!(overview.section_before(2), Some(SECTION_BACKGROUND));
+        overview.set_query("floating".to_string());
+        assert_eq!(overview.shown.len(), 1, "only the Floating Terminal");
     }
 
     #[test]

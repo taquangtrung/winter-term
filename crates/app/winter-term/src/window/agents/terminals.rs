@@ -34,7 +34,8 @@ const SHELLS: [&str; 6] = ["bash", "dash", "fish", "ksh", "sh", "zsh"];
 
 impl App {
     /// Every terminal open in the window: the window's workspace's, shown
-    /// or buried, then each workspace put aside's, by name.
+    /// or buried, then each workspace put aside's, by name, then each
+    /// Floating Terminal started, shown or put away.
     pub(in crate::window) fn terminal_entries(&self) -> Vec<TerminalEntry> {
         let mut own = self.layout().members();
         for tab in self.open_tabs.buried() {
@@ -56,6 +57,12 @@ impl App {
                     .filter_map(|tab| self.terminal_entry(tab, Some(name))),
             );
         }
+        let floating = self.parts.floating.iter().filter_map(|floating| {
+            let mut entry = self.terminal_entry(floating.tab, None)?;
+            entry.floating = true;
+            Some(entry)
+        });
+        entries.extend(floating);
         entries
     }
 
@@ -81,8 +88,12 @@ impl App {
             .collect()
     }
 
-    /// Show `tab`, going first to the workspace put aside it is in.
+    /// Show `tab`, going first to the workspace put aside it is in; a
+    /// Floating Terminal's shows over the window.
     pub(in crate::window) fn reveal_tab(&mut self, tab: TabId) {
+        if self.show_floating_terminal_of(tab) {
+            return;
+        }
         let parked = self
             .workspace
             .parked
@@ -177,6 +188,7 @@ impl App {
             (false, None) => (idle(), terminal.last_command(), Ran::Idle),
         };
         Some(TerminalEntry {
+            floating: false,
             folder: facts.cwd.map(|cwd| abbreviate_home(Path::new(&cwd))),
             last,
             place: self.tab_place(tab),
@@ -227,9 +239,12 @@ fn shell_name(terminal: &Terminal) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use winter_mux::protocol::SessionInfo;
 
     use super::*;
+    use crate::window::test_support::{app_pane_and_id, idle_terminal};
 
     fn session(name: &str) -> SessionInfo {
         SessionInfo {
@@ -240,6 +255,30 @@ mod tests {
             name: name.to_string(),
             rows: 24,
         }
+    }
+
+    #[test]
+    fn test_a_floating_terminal_is_listed_as_one_and_opening_it_shows_it() {
+        let (mut app, pane) = app_pane_and_id();
+        let (a, b) = (PathBuf::from("/projects/a"), PathBuf::from("/projects/b"));
+        app.show_floating_for(Some(a), idle_terminal());
+        let tab = app.floating_terminal_shown().expect("shown");
+        app.show_floating_for(Some(b), idle_terminal());
+        app.hide_floating_terminal();
+
+        let entries = app.terminal_entries();
+        let listed = entries.iter().find(|entry| entry.tab == tab);
+        assert!(listed.is_some_and(|entry| entry.floating), "{entries:?}");
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.tab == pane && !entry.floating),
+            "the pane's terminal is an ordinary one"
+        );
+
+        app.reveal_tab(tab);
+        assert_eq!(app.floating_terminal_shown(), Some(tab), "over the window");
+        assert!(!app.layout().contains(tab), "still in no pane");
     }
 
     #[test]

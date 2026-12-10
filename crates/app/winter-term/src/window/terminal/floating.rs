@@ -197,6 +197,18 @@ impl App {
         self.toggle_floating_terminal_for(project);
     }
 
+    /// Show the Floating Terminal on `tab` in place of any shown, as a
+    /// click on its header's tab does; false when `tab` is no Floating
+    /// Terminal's.
+    pub(in crate::window) fn show_floating_terminal_of(&mut self, tab: TabId) -> bool {
+        let Some(floating) = self.parts.floating.iter().find(|f| f.tab == tab) else {
+            return false;
+        };
+        let project = floating.project.clone();
+        self.switch_floating_terminal(project);
+        true
+    }
+
     /// Note on the shown Floating Terminal the projects its header lists:
     /// those whose Floating Terminal runs, in the order of the window's
     /// tabs, pane by pane, then of each workspace put aside's by name, then

@@ -72,6 +72,7 @@ const SUBTITLE_PAD_CELLS: usize = 2;
 /// Section headings for managed agents and open terminals.
 const AGENTS_HEADING: &str = "Agents";
 const TERMINALS_HEADING: &str = "Terminals";
+const FLOATING_HEADING: &str = "Floating";
 const BACKGROUND_HEADING: &str = "Background";
 
 /// What a session in the Background section's tooltip says it is.
@@ -308,6 +309,8 @@ pub(in crate::window) enum Standing {
 /// An ordinary terminal open in the window, as the view shows it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::window) struct TerminalEntry {
+    /// Whether it is a Floating Terminal, in no pane.
+    pub(in crate::window) floating: bool,
     /// Where its shell is.
     pub(in crate::window) folder: Option<String>,
     /// The command it ran last, once nothing runs in it: shown under its
@@ -526,8 +529,11 @@ impl SessionsView {
     /// Show `entries`, the window's ordinary open terminals.
     pub(in crate::window) fn set_terminals(&mut self, mut entries: Vec<TerminalEntry>) {
         // A parked workspace's terminals keep their groups, after the
-        // active one's.
-        entries.sort_by_key(|entry| (entry.workspace.is_some(), by_place(entry.place)));
+        // active one's; the Floating Terminals come last, in the order given.
+        entries.sort_by_key(|entry| {
+            let place = (!entry.floating).then(|| by_place(entry.place));
+            (entry.floating, entry.workspace.is_some(), place)
+        });
         if self.entries.as_ref() != Some(&entries) {
             self.entries = Some(entries);
             self.build_rows();
@@ -602,17 +608,13 @@ impl SessionsView {
         let entries = self.entries();
         let mut at = 0;
         while at < entries.len() {
-            let workspace = &entries[at].workspace;
-            let end = entries[at..]
-                .iter()
-                .position(|entry| &entry.workspace != workspace)
-                .map_or(entries.len(), |offset| at + offset);
+            let end = group_end(entries, at);
             let count = end - at;
-            let heading = match workspace {
-                Some(name) => section_row(first_terminal + at, name, count),
-                None => section_row(first_terminal + at, TERMINALS_HEADING, count),
-            };
-            rows.push(heading);
+            rows.push(section_row(
+                first_terminal + at,
+                group_heading(&entries[at]),
+                count,
+            ));
             for (offset, entry) in entries[at..end].iter().enumerate() {
                 let project = entry
                     .folder
@@ -980,15 +982,10 @@ impl HostedView for SessionsView {
         }
         let mut at = 0;
         while at < entries.len() {
-            let workspace = &entries[at].workspace;
-            let end = entries[at..]
-                .iter()
-                .position(|entry| &entry.workspace != workspace)
-                .map_or(entries.len(), |offset| at + offset);
+            let end = group_end(entries, at);
             let count = end - at;
             let separated = at > 0 || agent_count > 0;
-            let label = workspace.as_deref().unwrap_or(TERMINALS_HEADING);
-            items.push(cards::section_bar(label, separated));
+            items.push(cards::section_bar(group_heading(&entries[at]), separated));
             let mut terminal_cards: Vec<Element<'_, Self>> = Vec::with_capacity(count);
             for (offset, entry) in entries[at..end].iter().enumerate() {
                 let key = first_terminal + at + offset;
@@ -1285,6 +1282,27 @@ fn background_row(key: usize, entry: &BackgroundEntry) -> ListRow {
         subtitle: Some(entry.command.clone()),
         tooltip: Some(BACKGROUND_NOTE.to_string()),
         ..ListRow::default()
+    }
+}
+
+/// Where the group of terminals starting at `at` in `entries` ends: the
+/// window's workspace's, a workspace put aside's, or the Floating
+/// Terminals.
+fn group_end(entries: &[TerminalEntry], at: usize) -> usize {
+    let group = |entry: &TerminalEntry| (entry.floating, entry.workspace.clone());
+    let first = group(&entries[at]);
+    entries[at..]
+        .iter()
+        .position(|entry| group(entry) != first)
+        .map_or(entries.len(), |offset| at + offset)
+}
+
+/// The heading over the group of terminals `entry` opens.
+fn group_heading(entry: &TerminalEntry) -> &str {
+    match (entry.floating, entry.workspace.as_deref()) {
+        (true, _) => FLOATING_HEADING,
+        (false, Some(name)) => name,
+        (false, None) => TERMINALS_HEADING,
     }
 }
 
@@ -1692,6 +1710,7 @@ mod tests {
 
     fn terminal(tab: u64, task: &str, ran: Ran, workspace: Option<&str>) -> TerminalEntry {
         TerminalEntry {
+            floating: false,
             folder: Some("/src/app".to_string()),
             last: None,
             place: None,
@@ -1793,6 +1812,29 @@ mod tests {
         view.set_shown(false);
         assert!(view.watch.is_none());
         assert_eq!(view.next_tick(), None);
+    }
+
+    #[test]
+    fn test_floating_terminals_get_a_group_of_their_own_after_every_workspace() {
+        let mut view = SessionsView::default();
+        view.set_shown(true);
+        let mut floating = terminal(1, "make install", Ran::Running, None);
+        floating.floating = true;
+        view.set_terminals(vec![
+            floating,
+            terminal(2, "parked", Ran::Idle, Some("other")),
+            terminal(3, "shown", Ran::Idle, None),
+        ]);
+        let headings: Vec<&str> = view
+            .list
+            .rows
+            .iter()
+            .filter(|row| row.heading)
+            .map(|row| row.label.as_str())
+            .collect();
+        assert_eq!(headings, [TERMINALS_HEADING, "other", FLOATING_HEADING]);
+        let last = view.entries().last().expect("three terminals");
+        assert_eq!(last.task, "make install", "the Floating group comes last");
     }
 
     #[test]

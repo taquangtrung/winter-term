@@ -32,6 +32,7 @@ The Floating Terminal (`C-j`, or `Terminal: Toggle Floating Terminal`) is one te
 - Keys that arrange panes or tabs (a split, a new tab) put it away and act on the pane under it. `C-S-w` in it only puts it away.
 - `Terminal: Dock Floating Terminal` moves the shown Floating Terminal into the focused pane as a regular tab. `Terminal: Kill Floating Terminal` ends it directly instead of putting it away.
 - When its shell exits, it goes; the next `C-j` starts a fresh one.
+- `Sessions: Gallery` and `Sidebar: Sessions` list every Floating Terminal you have started under **Floating**, with how its command went; choosing one shows it.
 - A reload keeps it running, and showing if it was. Quitting ends it, unless `mux-terminals` is on: then its program runs in a mux session, keeps running after you quit, and is back, put away, when Winter starts again.
 
 ## Rich blocks
