@@ -261,7 +261,7 @@ pub fn dashboard<'a, A: 'static>(
     column([
         cpu_card(sample, usage, history),
         row(stacks)
-            .gap(Space::Cells(CARD_GAP_COLS))
+            .gap(Space::Text(CARD_GAP_COLS))
             .align(Align::Start),
     ])
 }
@@ -437,11 +437,11 @@ fn traffic_card<'a, A: 'static>(
         let mut cells = vec![Element::from(text(rate.name.clone())).grow(1.0)];
         let mut about = Vec::new();
         for (shown, said) in rates_of(rate) {
-            cells.push(Element::from(text(shown).muted()).width(Extent::Cells(RATE_COLS)));
+            cells.push(Element::from(text(shown).muted()).width(Extent::Text(RATE_COLS)));
             about.push(said);
         }
         row(cells)
-            .gap(Space::Cells(ROW_GAP_COLS))
+            .gap(Space::Text(ROW_GAP_COLS))
             .padding(READING_PADDING.0, READING_PADDING.1)
             .id(format!("{id}.{}", rate.name))
             .tooltip(about.join(", "))
@@ -459,7 +459,7 @@ fn side_by_side<'a, A: 'static>(
 ) -> Element<'a, A> {
     match split {
         true => row([column([first]).grow(1.0), column([second]).grow(1.0)])
-            .gap(Space::Cells(CARD_GAP_COLS))
+            .gap(Space::Text(CARD_GAP_COLS))
             .align(Align::Start),
         false => column([first, second]),
     }
@@ -526,12 +526,12 @@ fn headline_reading<'a, A: 'static>(
 ) -> Element<'a, A> {
     let tone = tone(tenths);
     let mut cells = vec![
-        Element::from(text(label.to_string())).width(Extent::Cells(SHORT_LABEL_COLS)),
+        Element::from(text(label.to_string())).width(Extent::Text(SHORT_LABEL_COLS)),
         Element::from(text(facts.unwrap_or_default()).muted()).grow(1.0),
         share_cell(tenths, tone),
     ];
     row(cells.drain(..))
-        .gap(Space::Cells(ROW_GAP_COLS))
+        .gap(Space::Text(ROW_GAP_COLS))
         .padding(READING_PADDING.0, READING_PADDING.1)
         .id(id)
 }
@@ -551,14 +551,14 @@ fn block_reading<'a, A: 'static>(
         left.push(text(sub.to_string()).muted().into());
     }
     let cells = [
-        row(left).gap(Space::Cells(ROW_GAP_COLS)).grow(1.0),
+        row(left).gap(Space::Text(ROW_GAP_COLS)).grow(1.0),
         text(facts).muted().into(),
         share_cell(tenths, tone),
     ];
-    let header = row(cells).gap(Space::Cells(ROW_GAP_COLS));
+    let header = row(cells).gap(Space::Text(ROW_GAP_COLS));
 
     column([header, flat_bar(share(tenths), tone)])
-        .gap(Space::Cells(BLOCK_GAP_ROWS))
+        .gap(Space::Text(BLOCK_GAP_ROWS))
         .padding(READING_PADDING.0, READING_PADDING.1)
         .id(id)
 }
@@ -584,7 +584,7 @@ fn flat_bar<'a, A: 'static>(fraction: f32, tone: ThemeToken) -> Element<'a, A> {
         }
     })
     .into();
-    bar.height(Extent::Cells(FLAT_BAR_ROWS))
+    bar.height(Extent::Text(FLAT_BAR_ROWS))
 }
 
 /// Right-aligned percentage cell colored by load threshold.
@@ -594,7 +594,7 @@ fn share_cell<'a, A: 'static>(tenths: u32, tone: ThemeToken) -> Element<'a, A> {
     let share = text(format!("{}%", format_percent(percent(tenths)))).color(tone);
     column([share.into()])
         .align(Align::End)
-        .width(Extent::Cells(SHARE_COLS))
+        .width(Extent::Text(SHARE_COLS))
 }
 
 /// `count` cores, `1 core` for one.
@@ -653,7 +653,7 @@ fn core_bars<'a, A: 'static>(cores: &[CoreReading], usage: &[u32]) -> Element<'a
     })
     .into();
 
-    column([chart.height(Extent::Cells(rows))])
+    column([chart.height(Extent::Text(rows))])
         .padding(READING_PADDING.0, READING_PADDING.1)
         .id("sys.cpu.cores")
         .tooltip(tooltip)

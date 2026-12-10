@@ -363,7 +363,7 @@ impl HostedView for Machine {
             Self::go,
             None,
         )
-        .content_padding(Space::Cells(CONTENT_PADDING_ROWS));
+        .content_padding(Space::Text(CONTENT_PADDING_ROWS));
         match &self.sample {
             Some(sample) => {
                 let history = &self.history;

@@ -879,14 +879,14 @@ fn row_view<S: PanelView>(list: &PanelList, at: usize) -> Element<'_, S> {
             .as_ref()
             .map(|mark| mark_view(&list.icons, list.spinner_epoch, mark));
         let slot = mark.unwrap_or_else(|| blank(Extent::Px(ICON_PX)));
-        row([slot]).width(Extent::Cells(cells))
+        row([slot]).width(Extent::Text(cells))
     });
     let trailing_detail = columns.detail.map(|cells| {
         let detail = shown.detail.as_deref().unwrap_or_default();
         let detail = Element::from(text(detail).muted());
         row([detail])
             .justify(Justify::End)
-            .width(Extent::Cells(cells))
+            .width(Extent::Text(cells))
     });
     let mut first_line: Vec<Element<'_, S>> = Vec::new();
     first_line.extend(leading_fold);

@@ -252,7 +252,7 @@ impl HostedView for Choices {
             // As wide as the pane up to its own width, so a narrow pane shows
             // the list whole rather than spilling past its edges.
             .width(Extent::Fraction(1.0))
-            .max_width(Extent::Cells(PANEL_COLS));
+            .max_width(Extent::Text(PANEL_COLS));
         column([panel])
             .align(Align::Center)
             .justify(Justify::Center)

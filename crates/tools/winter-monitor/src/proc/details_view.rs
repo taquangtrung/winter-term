@@ -136,13 +136,13 @@ fn cells<'a>(fixed: Vec<(String, f32)>, rest: String) -> Element<'a, Details> {
         .into_iter()
         .map(|(value, cols)| {
             Element::from(text(value).muted())
-                .width(Extent::Cells(cols))
+                .width(Extent::Text(cols))
                 .shrink(0.0)
         })
         .collect();
     shown.push(Element::from(text(rest)).grow(1.0));
     row(shown)
-        .gap(Space::Cells(GAP_COLS))
+        .gap(Space::Text(GAP_COLS))
         .padding(ROW_PADDING.0, ROW_PADDING.1)
 }
 
@@ -215,7 +215,7 @@ fn env_row((name, value): &(String, String)) -> Element<'_, Details> {
         Element::from(text(name.as_str()).color(ThemeToken::Accent)),
         Element::from(text(value.as_str())).grow(1.0),
     ])
-    .gap(Space::Cells(GAP_COLS))
+    .gap(Space::Text(GAP_COLS))
     .padding(ROW_PADDING.0, ROW_PADDING.1)
 }
 

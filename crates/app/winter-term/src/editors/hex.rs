@@ -345,7 +345,7 @@ impl HexEditor {
         parts.extend(self.lit_run(&chars, cursor, String::new()));
         parts.push(text("\u{2502}").monospace().muted().into());
         row(parts)
-            .gap(Space::Cells(0.0))
+            .gap(Space::Text(0.0))
             .align(Align::Start)
             .padding(ROW_PAD_COLS as f32, 0.0)
             .on_pointer_press(move |hex: &mut Self, press: Press| hex.click(index, press.point.x))
@@ -430,7 +430,7 @@ impl HexEditor {
                     .description(state)
                     .tooltip(self.path.display().to_string()),
             );
-        column([card.into(), file.into()]).gap(Space::Cells(0.5))
+        column([card.into(), file.into()]).gap(Space::Text(0.5))
     }
 
     /// An offset typed as a number, decimal or `0x` hex.
@@ -465,18 +465,18 @@ impl HostedView for HexEditor {
         let lines = lazy_column(self, self.list.cursor())
             .on_shown(|hex: &mut Self, shown| hex.list.view_mut().set_shown(shown));
         rows.push(lines.into());
-        let rows = column(rows).gap(Space::Cells(0.0)).grow(1.0);
+        let rows = column(rows).gap(Space::Text(0.0)).grow(1.0);
         let body = match self.beside {
             true => row([
                 rows,
                 column([self.inspector()])
-                    .width(Extent::Cells(INSPECTOR_COLS))
+                    .width(Extent::Text(INSPECTOR_COLS))
                     .shrink(0.0),
             ])
             // The rows take the whole height, the inspector at their top.
             .align(Align::Stretch)
-            .gap(Space::Cells(2.0)),
-            false => column([rows, self.inspector()]).gap(Space::Cells(0.5)),
+            .gap(Space::Text(2.0)),
+            false => column([rows, self.inspector()]).gap(Space::Text(0.5)),
         };
         let mode = match self.editing {
             true => badge("editing", ThemeToken::Accent).tooltip(EDITING_ABOUT),

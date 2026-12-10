@@ -148,7 +148,7 @@ pub fn monitor_page<'a, A: 'static, C: 'static>(
         None => line,
     };
     untitled_page()
-        .content_padding(Space::Cells(0.0))
+        .content_padding(Space::Text(0.0))
         .header(line)
 }
 

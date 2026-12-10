@@ -448,13 +448,13 @@ impl StartupEditor {
                 text(entry.name.as_str()).emphasized().into(),
                 badge(about, ThemeToken::Muted),
             ])
-            .gap(Space::Cells(1.0)),
+            .gap(Space::Text(1.0)),
         ];
         if let Some(source) = &entry.source {
             lines.push(text(source.display().to_string()).muted().into());
         }
         lines.push(text(entry.command.as_str()).into());
-        Some(column(lines).gap(Space::Cells(0.2)))
+        Some(column(lines).gap(Space::Text(0.2)))
     }
 }
 
@@ -495,7 +495,7 @@ impl HostedView for StartupEditor {
             Self::go,
             Some(filter),
         )
-        .filled(column(table).gap(Space::Cells(0.0)));
+        .filled(column(table).gap(Space::Text(0.0)));
         match self.detail.then(|| self.detail_view()).flatten() {
             Some(detail) => shown.footer(detail.padding(ROW_PADDING_COLS, 0.0)).into(),
             None => shown.into(),

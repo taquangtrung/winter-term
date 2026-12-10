@@ -1050,7 +1050,7 @@ impl Keys {
             .on_cancel(|keys: &mut Self| keys.leave_filter());
         let field = Element::from(field)
             .id(FILTER_ID)
-            .width(Extent::Cells(FILTER_COLS))
+            .width(Extent::Text(FILTER_COLS))
             .shrink(0.0);
         let Some(_) = self.recording else {
             return field;
@@ -1060,7 +1060,7 @@ impl Keys {
             None => RECORD_LABEL.to_string(),
         };
         row([text(label).muted().into(), field])
-            .gap(Space::Cells(1.0))
+            .gap(Space::Text(1.0))
             .align(Align::Center)
     }
 
@@ -1163,7 +1163,7 @@ impl Keys {
         };
         let line = table_row([
             name.into(),
-            row(chords).gap(Space::Cells(0.5)),
+            row(chords).gap(Space::Text(0.5)),
             source,
             lit(&command.action, &shown.matched.action).muted().into(),
         ])
@@ -1232,7 +1232,7 @@ impl HostedView for Keys {
     fn view(&self) -> Element<'_, Self> {
         // The divider right under the headings, as far below their text
         // as the page's header is above it.
-        let headings = column([self.heading_view(), divider()]).gap(Space::Cells(0.0));
+        let headings = column([self.heading_view(), divider()]).gap(Space::Text(0.0));
         let mut table = vec![headings.into()];
         if self.shown.is_empty() && !self.commands.is_empty() {
             table.push(text(EMPTY_FILTERED).muted().into());
@@ -1245,10 +1245,10 @@ impl HostedView for Keys {
                 .enumerate()
                 .map(|(at, shown)| self.row_view(at, shown)),
         );
-        let table = column(table).gap(Space::Cells(0.25));
+        let table = column(table).gap(Space::Text(0.25));
         let shown = untitled_page()
             .header(self.header_view())
-            .content_padding(Space::Cells(0.0))
+            .content_padding(Space::Text(0.0))
             .scrolling(table);
         let page: Element<'_, Self> = match self.shown.get(self.selected) {
             Some(row) => shown.footer(text(self.details(row.index)).muted()).into(),
@@ -1430,8 +1430,8 @@ fn symbol_view(symbol: &Svg, color: ThemeToken) -> Element<'_, Keys> {
         frame.draw_icon(symbol, square, theme.color(color));
     });
     Element::from(drawn)
-        .width(Extent::Cells(1.0))
-        .height(Extent::Cells(1.0))
+        .width(Extent::Text(1.0))
+        .height(Extent::Text(1.0))
 }
 
 /// A row of the commands' table: the command's name taking the room the
@@ -1440,13 +1440,11 @@ fn table_row<'a>(cells: [Element<'a, Keys>; 4]) -> Element<'a, Keys> {
     let [name, chords, source, id] = cells;
     row([
         column([name]).grow(1.0),
-        column([chords])
-            .width(Extent::Cells(CHORD_COLS))
-            .shrink(0.0),
+        column([chords]).width(Extent::Text(CHORD_COLS)).shrink(0.0),
         column([source])
-            .width(Extent::Cells(SOURCE_COLS))
+            .width(Extent::Text(SOURCE_COLS))
             .shrink(0.0),
-        column([id]).width(Extent::Cells(ID_COLS)).shrink(0.0),
+        column([id]).width(Extent::Text(ID_COLS)).shrink(0.0),
     ])
     .align(Align::Start)
     .padding(1.0, 0.25)

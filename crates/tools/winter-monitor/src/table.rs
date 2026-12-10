@@ -33,7 +33,7 @@ pub fn cell<'a, A: 'static>(
         false => column([content.into()]).align(Align::Start),
     };
     match width {
-        Some(width) => shown.width(Extent::Cells((width + 1) as f32)).shrink(0.0),
+        Some(width) => shown.width(Extent::Text((width + 1) as f32)).shrink(0.0),
         None => shown.grow(1.0),
     }
 }
@@ -43,7 +43,7 @@ pub fn cell<'a, A: 'static>(
 /// have.
 pub fn table_row<A: 'static>(cells: Vec<Element<'_, A>>) -> Element<'_, A> {
     row(cells)
-        .gap(Space::Cells(0.0))
+        .gap(Space::Text(0.0))
         .align(Align::Start)
         .padding(ROW_PADDING_COLS, 0.0)
         .row_padding()

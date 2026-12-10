@@ -530,7 +530,7 @@ impl Agents {
                     .muted()
                     .into(),
             ])
-            .gap(Space::Cells(0.25)),
+            .gap(Space::Text(0.25)),
         )
     }
 }
@@ -552,7 +552,7 @@ impl HostedView for Agents {
                     .map(|(at, managed)| self.row_view(at, managed))
                     .collect::<Vec<_>>(),
             )
-            .gap(Space::Cells(0.25)),
+            .gap(Space::Text(0.25)),
         };
         let mut shown = page(TITLE).scrolling(body);
         if let Some(footer) = self.footer() {

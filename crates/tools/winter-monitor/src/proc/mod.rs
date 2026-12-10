@@ -1214,7 +1214,7 @@ impl ProcEditor {
                 .grow(1.0)
                 .tooltip(process.command.as_str()),
         ])
-        .gap(Space::Cells(DETAIL_TITLE_GAP_COLS));
+        .gap(Space::Text(DETAIL_TITLE_GAP_COLS));
         detail_grid(
             title,
             [
@@ -1284,7 +1284,7 @@ impl HostedView for ProcEditor {
         let rows = lazy_column(self, self.list.cursor())
             .on_shown(|editor: &mut Self, shown| editor.list.view_mut().set_shown(shown));
         table.push(rows.into());
-        let table = column(table).gap(Space::Cells(0.0));
+        let table = column(table).gap(Space::Text(0.0));
         // The tab names the monitor and the header sums it up, so the
         // headings sit right under them, and the footer's text lines up
         // with the table's.
@@ -1673,16 +1673,16 @@ fn detail_grid<'a>(
                     cell(text(*label).muted(), Some(label_cols), false),
                     cell(value, width, false),
                 ])
-                .gap(Space::Cells(0.0))
+                .gap(Space::Text(0.0))
             });
-            let shown = column(lines).gap(Space::Cells(DETAIL_GAP_ROWS));
+            let shown = column(lines).gap(Space::Text(DETAIL_GAP_ROWS));
             match at < last {
                 true => shown.shrink(0.0),
                 false => shown.grow(1.0),
             }
         });
-    let grid = row(columns).gap(Space::Cells(DETAIL_COLUMN_GAP_COLS));
-    column([title, grid]).gap(Space::Cells(DETAIL_GAP_ROWS))
+    let grid = row(columns).gap(Space::Text(DETAIL_COLUMN_GAP_COLS));
+    column([title, grid]).gap(Space::Text(DETAIL_GAP_ROWS))
 }
 
 /// Whether `columns` and the command at its least fit a pane `cols` text

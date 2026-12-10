@@ -573,7 +573,7 @@ impl Todos {
                 text(place).monospace().muted().into(),
                 text(todo.source.trim()).monospace().into(),
             ])
-            .gap(Space::Cells(0.25)),
+            .gap(Space::Text(0.25)),
         )
     }
 }
@@ -593,7 +593,7 @@ impl HostedView for Todos {
                     .map(|at| self.row_view(at))
                     .collect::<Vec<_>>(),
             )
-            .gap(Space::Cells(0.25)),
+            .gap(Space::Text(0.25)),
         };
         let mut shown = page(TITLE)
             .scopes(self.scopes(), self.scope, |todos: &mut Self, scope| {

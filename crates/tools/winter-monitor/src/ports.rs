@@ -687,10 +687,10 @@ impl PortsEditor {
                     text(protocol_name(socket.protocol)).emphasized().into(),
                     text(reach).into(),
                 ])
-                .gap(Space::Cells(1.0)),
+                .gap(Space::Text(1.0)),
                 text(holder).muted().into(),
             ])
-            .gap(Space::Cells(0.2)),
+            .gap(Space::Text(0.2)),
         )
     }
 }
@@ -736,7 +736,7 @@ impl HostedView for PortsEditor {
             Self::go,
             Some(filter),
         )
-        .filled(column(table).gap(Space::Cells(0.0)));
+        .filled(column(table).gap(Space::Text(0.0)));
         match self.detail.then(|| self.detail_view()).flatten() {
             Some(detail) => shown.footer(detail.padding(ROW_PADDING_COLS, 0.0)).into(),
             None => shown.into(),

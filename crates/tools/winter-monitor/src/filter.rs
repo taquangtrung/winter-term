@@ -125,7 +125,7 @@ impl HeaderFilter {
             .on_cancel(move |page: &mut A| of(page).leave());
         Element::from(field)
             .id(FILTER_ID)
-            .width(Extent::Cells(FILTER_COLS))
+            .width(Extent::Text(FILTER_COLS))
             .shrink(0.0)
     }
 }
