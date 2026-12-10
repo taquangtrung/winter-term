@@ -314,6 +314,7 @@ impl Entry {
 
 #[cfg(test)]
 mod tests {
+    use crate::window::editor::buffers::BufferId;
     use winter_model::layout::TabId;
 
     use super::*;
@@ -329,9 +330,10 @@ mod tests {
         let mut list = Listing::new("buffers", "Buffers").extra_actions(&[KILL]);
         let row = || Row::new(RowKey(0), "x");
         list.push(Entry::new(row(), WindowOutcome::FocusTab(TabId(1))));
-        let kill = WindowOutcome::KillBuffer(TabId(2));
+        let kill = WindowOutcome::KillBuffer(BufferId(2));
         list.push(
-            Entry::new(row(), WindowOutcome::ShowBuffer(TabId(2))).with_actions(vec![Some(kill)]),
+            Entry::new(row(), WindowOutcome::ShowBuffer(BufferId(2)))
+                .with_actions(vec![Some(kill)]),
         );
         assert_eq!(
             list.actions(RowKey(0)).len(),
@@ -340,7 +342,7 @@ mod tests {
         );
         assert_eq!(list.actions(RowKey(1)).len(), 2);
         let killed = list.run(KILL.id, RowKey(1), "");
-        assert_eq!(killed, Some(WindowOutcome::KillBuffer(TabId(2))));
+        assert_eq!(killed, Some(WindowOutcome::KillBuffer(BufferId(2))));
         assert_eq!(list.run(KILL.id, RowKey(0), ""), None);
     }
 }

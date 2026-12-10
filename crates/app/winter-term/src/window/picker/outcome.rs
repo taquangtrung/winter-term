@@ -9,6 +9,7 @@ use winter_model::layout::TabId;
 
 use crate::window::App;
 use crate::window::agents::Agent;
+use crate::window::editor::buffers::BufferId;
 #[cfg(feature = "wasm-extensions")]
 use crate::window::extension_installs::ExtensionRequest;
 
@@ -43,8 +44,9 @@ pub(in crate::window) enum AgentRequest {
     /// Attach a mux session no tab shows in a tab of its own, by its name.
     AttachSession(String),
     /// Show this terminal, an agent's started by hand or one running none,
-    /// going to the workspace put aside it is in first.
-    ShowTab(TabId),
+    /// going to the workspace put aside it is in first, or showing it in a
+    /// tab, buried.
+    ShowTerminal(BufferId),
 }
 
 /// What a picker has the window do.
@@ -74,8 +76,8 @@ pub(in crate::window) enum WindowOutcome {
     InstallServer(String),
     /// Go to a place Skim or the outline found, in the focused tab.
     Jump(usize),
-    /// Kill the buffer a tab shows.
-    KillBuffer(TabId),
+    /// Kill a buffer, with every tab showing it.
+    KillBuffer(BufferId),
     /// Do something with a background mux session.
     Mux(MuxRequest),
     /// List a directory in a Dir editor.
@@ -103,7 +105,7 @@ pub(in crate::window) enum WindowOutcome {
     /// Save a picker's rows to a buffer of their own, as lines of text.
     SaveLines(SavedLines),
     /// Show a buffer in the focused pane, bringing it back if it is buried.
-    ShowBuffer(TabId),
+    ShowBuffer(BufferId),
     /// Type text into the focused terminal.
     TypeIntoTerminal(String),
     /// Switch to, forget, or name a workspace.
@@ -180,7 +182,7 @@ impl App {
             WindowOutcome::FocusTab(tab) => self.switch_to_tab(tab),
             WindowOutcome::InstallServer(name) => self.install_server(&name),
             WindowOutcome::Jump(target) => self.confirm_jump(target, focused),
-            WindowOutcome::KillBuffer(tab) => self.kill_buffer(tab),
+            WindowOutcome::KillBuffer(buffer) => self.kill_buffer(buffer),
             WindowOutcome::Mux(request) => self.carry_out_mux(request, focused),
             WindowOutcome::Agent(request) => self.carry_out_agent(request, focused),
             WindowOutcome::OpenDir(dir) => self.open_dir_editor_at(dir),
@@ -200,7 +202,7 @@ impl App {
             WindowOutcome::RunTyped(command) => self.run_typed_command(&command),
             WindowOutcome::SaveHits(save) => self.save_hits(save),
             WindowOutcome::SaveLines(saved) => self.save_lines(saved),
-            WindowOutcome::ShowBuffer(tab) => self.show_buffer(tab),
+            WindowOutcome::ShowBuffer(buffer) => self.show_buffer(buffer),
             WindowOutcome::TypeIntoTerminal(text) => {
                 if let Some(terminal) = self.open_tabs.terminal_mut(&focused) {
                     terminal.write(text.as_bytes());

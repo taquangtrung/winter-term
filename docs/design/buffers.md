@@ -1,6 +1,6 @@
 # Buffers design
 
-This document is the design for making the buffer the window's first-class object in the code, as it already is in Winter's vocabulary and on screen. Decided 2026-12-11: a terminal is a buffer, a special one that only one tab shows at a time. Nothing here is built yet. [architecture.md](../internals/architecture.md) describes the code as it stands.
+This document is the design for making the buffer the window's first-class object in the code, as it already is in Winter's vocabulary and on screen. Decided 2026-12-11: a terminal is a buffer, a special one that only one tab shows at a time. Built the same day; [As built](#as-built) says where the code differs from the plan below. [architecture.md](../internals/architecture.md) describes the code as it stands.
 
 ## Problem
 
@@ -117,6 +117,19 @@ The saved format does not change. A session keeps its tabs, each with an id the 
 - **Pages:** `PageTab` is unchanged.
 - **The terminal emulator, mux, and the PTY:** a `Terminal` moves into a `TerminalBuffer` whole.
 - **Behaviour:** every key, command, listing and notice works as before.
+
+## As built
+
+The model is the one above; its shape differs in these places:
+
+- **Two maps, one id.** `OpenTabs` keeps editor buffers (`EditorBuffer`) and terminal buffers (`TerminalBuffer`, in `terminals`) in maps of their own, both keyed by `BufferId` from one allocator, rather than one `Buffer` with a `Contents` enum. Each records `buried_at`; `buried()` merges the two by that stamp. Neither keeps a list of its views: a terminal's tab is found by `tab_of`, an editor's by `views_of_buffer`.
+- **Three kinds of tab.** `Tab` is `Editor` (a view with its own state), `Page`, or `Terminal(BufferId)`. `show(buffer, tab)` is where a view is attached, and refuses a terminal's second one with `Err(viewer)`.
+- **The Floating Terminal keeps a tab id.** `FloatingTerminal::tab` is still a terminal tab outside the layout: a terminal view like any other, so it holds its buffer through that tab. Put away, the tab stays, so the buffer is never buried.
+- **`Owner` for work a page also does.** Jobs, tab labels, progress, and ticks are keyed by `Owner`, which is `Buffer(BufferId)` or `Page(TabId)`, since a page runs jobs and takes a name too. Labels follow the buffer, contrary to the table above: a name given to a terminal stays with it through burial. A job's answer reaches a buried buffer through its kept view (`owner_page_mut`), and `act_on_owner_outcome` carries out what makes sense with no tab: notices, builds, jobs, and writes.
+- **Builds run buried.** A Compile buffer is made buried (`insert_buried_editor`), so Output keeps it with no tab, and showing it in the main area is `show_buffer`.
+- **Saved ids.** A buried record in a session is saved under `TabId(next_tab_id + buffer)`, past every tab id the layout names, so the format is unchanged and no record collides with a tab.
+- **Searching every buffer.** Opening a file, a PDF, a preview, or a Git view, and handing out language-server edits, look through every editor buffer, buried ones included (`any_buffer_holding`, `buffer_holding`), rather than through tabs.
+- **Tests.** `held_tab_ids` and `held_buffer_ids` list every record by kind of key, and `stale_records` names any left for a tab or buffer that is gone.
 
 ## Build
 

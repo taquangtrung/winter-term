@@ -16,7 +16,7 @@ use winter_model::path::abbreviate_home;
 
 use super::listing::{Entry, Listing, ListingAction};
 use crate::window::App;
-use crate::window::editor::buffers::{buffer_label, tab_icon};
+use crate::window::editor::buffers::{BufferId, buffer_label, tab_icon};
 use crate::window::picker::WindowOutcome;
 use crate::window::picker::sources::IconRow;
 use crate::window::picker::{FilePreview, Preview};
@@ -95,12 +95,11 @@ impl App {
         let mut listed = HashSet::new();
         for (pane_index, tabs) in self.layout().pane_members().into_iter().enumerate() {
             for tab in tabs {
-                let buffer = self.open_tabs.page(&tab).map(|slot| slot.buffer);
-                let new = match buffer {
-                    Some(None) => false,
-                    Some(Some(buffer)) => listed.insert(buffer),
-                    None => true,
-                };
+                // A page holds no buffer to list; a buffer is listed once.
+                let new = self
+                    .open_tabs
+                    .buffer_of(&tab)
+                    .is_some_and(|buffer| listed.insert(buffer));
                 if new {
                     let row = self.tab_row(tab).with_hint(pane_hint(pane_index));
                     list.push(Entry::new(row, WindowOutcome::FocusTab(tab)));
@@ -139,7 +138,7 @@ impl App {
             if winter_base::remote::parse(&path).is_none() && !path.is_file() {
                 continue;
             }
-            if self.any_tab_holding(None, &path).is_some() {
+            if self.any_buffer_holding(None, &path).is_some() {
                 continue;
             }
             let row = Row::new(RowKey(0), abbreviate_home(&path)).with_icon_kind(file_icon(&path));
@@ -182,15 +181,19 @@ impl App {
         for (pane_index, tabs) in self.layout().pane_members().into_iter().enumerate() {
             let pane = pane_hint(pane_index);
             for tab in tabs {
-                match self.open_tabs.page(&tab).map(|slot| slot.buffer) {
-                    // A page holds no buffer to list.
-                    Some(None) => {}
-                    Some(Some(buffer)) if !listed.insert(buffer) => {}
-                    Some(Some(_)) => shown.extend(self.buffer_entry(tab, &pane)),
-                    None => {
+                // A page holds no buffer to list; a buffer is listed once.
+                let Some(buffer) = self.open_tabs.buffer_of(&tab) else {
+                    continue;
+                };
+                if !listed.insert(buffer) {
+                    continue;
+                }
+                match self.open_tabs.is_terminal_buffer(buffer) {
+                    true => {
                         let row = self.tab_row(tab).with_hint(pane.clone());
                         list.push(Entry::new(row, WindowOutcome::FocusTab(tab)));
                     }
+                    false => shown.extend(self.buffer_entry(buffer, &pane)),
                 }
             }
         }
@@ -276,54 +279,51 @@ impl App {
         list
     }
 
-    /// Show the buffer of tab `tab` in the focused pane and focus it: the
-    /// pane's own tab on it where it has one, the buried buffer brought back,
-    /// else a new view of a buffer only other panes show. A pane never has
-    /// two tabs on one buffer. A buried terminal comes back here too; one a
-    /// pane shows is gone to wherever it is.
-    pub(in crate::window) fn show_buffer(&mut self, tab: TabId) {
-        if !self.open_tabs.is_page(&tab) {
-            match self.open_tabs.unbury(tab) {
-                true => {
-                    self.focus_main_area();
-                    self.layout_mut().add_tab(tab);
-                    self.after_tab_change();
-                }
-                false => self.switch_to_tab(tab),
-            }
+    /// Show buffer `buffer` in the focused pane and focus it: the pane's own
+    /// tab on it where it has one, a buried buffer brought back in a new
+    /// tab, else a new view of a buffer only other panes show. A pane never
+    /// has two tabs on one buffer. A buried terminal comes back here too;
+    /// one a tab shows is gone to wherever that is, as it shows in one tab
+    /// at a time.
+    pub(in crate::window) fn show_buffer(&mut self, buffer: BufferId) {
+        if let Some(viewer) = self
+            .open_tabs
+            .tab_of(buffer)
+            .filter(|_| self.open_tabs.is_terminal_buffer(buffer))
+        {
+            self.reveal_tab(viewer);
+            return;
+        }
+        if !self.open_tabs.is_buried(buffer) {
+            self.focus_main_area();
+            self.show_view_here(buffer);
+            return;
+        }
+        let tab = self.alloc_tab_id();
+        if let Err(viewer) = self.open_tabs.show(buffer, tab) {
+            self.reveal_tab(viewer);
             return;
         }
         self.focus_main_area();
-        if !self.open_tabs.unbury(tab) {
-            self.show_view_here(tab);
-            return;
-        }
         self.layout_mut().add_tab(tab);
-        let outcome = self
-            .open_tabs
-            .page_mut(&tab)
-            .map(|slot| slot.page.on_resume());
-        if let Some(outcome) = outcome {
-            self.act_on_editor_outcome(tab, outcome);
-        }
+        self.resume_editor(tab);
         self.after_tab_change();
     }
 
-    /// Go to the focused pane's tab on the buffer tab `tab` shows, or open a
+    /// Go to the focused pane's tab on editor buffer `buffer`, or open a
     /// view of it there.
-    fn show_view_here(&mut self, tab: TabId) {
+    fn show_view_here(&mut self, buffer: BufferId) {
         let pane = self.layout().tabs_in_pane(self.layout().focused());
-        let here = self
-            .open_tabs
-            .views_of(&tab)
-            .into_iter()
-            .find(|view| pane.contains(view));
-        if let Some(here) = here {
-            self.switch_to_tab(here);
+        let views = self.open_tabs.views_of_buffer(buffer);
+        if let Some(here) = views.iter().find(|view| pane.contains(view)) {
+            self.switch_to_tab(*here);
             return;
         }
+        let Some(of) = views.first() else {
+            return;
+        };
         let view = self.alloc_tab_id();
-        self.open_tabs.add_view(view, &tab);
+        self.open_tabs.add_view(view, of);
         self.layout_mut().add_tab(view);
         self.after_tab_change();
     }
@@ -332,33 +332,35 @@ impl App {
     fn buried_entries(&self) -> Vec<Entry> {
         self.open_tabs
             .buried()
-            .iter()
+            .into_iter()
             .rev()
-            .filter_map(|tab| match self.open_tabs.terminal(tab) {
-                Some(_) => Some(self.buried_terminal_entry(*tab)),
-                None => self.buffer_entry(*tab, BURIED_HINT),
+            .filter_map(|buffer| match self.open_tabs.is_terminal_buffer(buffer) {
+                true => Some(self.buried_terminal_entry(buffer)),
+                false => self.buffer_entry(buffer, BURIED_HINT),
             })
             .collect()
     }
 
-    /// The row of terminal tab `tab`, buried with its program: shown in the
-    /// focused pane by its first action, ended by its second.
-    fn buried_terminal_entry(&self, tab: TabId) -> Entry {
-        let row = self.tab_row(tab).with_hint(BURIED_HINT);
-        let kill = Some(WindowOutcome::KillBuffer(tab));
-        Entry::new(row, WindowOutcome::ShowBuffer(tab)).with_actions(vec![kill])
+    /// The row of `terminal`, buried with its program: shown in the focused
+    /// pane by its first action, ended by its second.
+    fn buried_terminal_entry(&self, terminal: BufferId) -> Entry {
+        let row = Row::new(RowKey(0), self.buffer_full_name(terminal))
+            .with_icon_kind(self.buffer_icon_kind(terminal))
+            .with_hint(BURIED_HINT);
+        let kill = Some(WindowOutcome::KillBuffer(terminal));
+        Entry::new(row, WindowOutcome::ShowBuffer(terminal)).with_actions(vec![kill])
     }
 
-    /// The row of the buffer of editor tab `tab`, `hint` at its right: shown
-    /// in the focused pane by its first action, killed by its second.
-    fn buffer_entry(&self, tab: TabId, hint: &str) -> Option<Entry> {
-        let slot = self.open_tabs.page(&tab)?;
+    /// The row of editor buffer `buffer`, `hint` at its right: shown in the
+    /// focused pane by its first action, killed by its second.
+    fn buffer_entry(&self, buffer: BufferId, hint: &str) -> Option<Entry> {
+        let slot = self.open_tabs.buffer_page(buffer)?;
         let label = buffer_label(slot.kind(), slot.page.as_editor()?);
         let row = Row::new(RowKey(0), label)
             .with_hint(hint)
             .with_icon_kind(tab_icon(slot.kind(), slot.page));
-        let kill = Some(WindowOutcome::KillBuffer(tab));
-        Some(Entry::new(row, WindowOutcome::ShowBuffer(tab)).with_actions(vec![kill]))
+        let kill = Some(WindowOutcome::KillBuffer(buffer));
+        Some(Entry::new(row, WindowOutcome::ShowBuffer(buffer)).with_actions(vec![kill]))
     }
 
     /// A tab's row: its full name and its icon.

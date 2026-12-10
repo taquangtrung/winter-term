@@ -1293,7 +1293,7 @@ impl App {
                 });
         // Gathered before the renderer is held mutably: the bands read app
         // state the views below borrow alongside it.
-        let focused_bands = self.term.block_bands(focused);
+        let focused_bands = self.term.block_bands(self.open_tabs.buffer_of(&focused));
         // Rasterized before the renderer is taken mutably below, since filling
         // the icon cache needs it mutably too.
         // Only where the keys go: a completion list in a pane typed into no
@@ -1331,7 +1331,13 @@ impl App {
         let Some(renderer) = self.renderer.as_mut() else {
             return;
         };
-        refresh_block_textures(&mut self.term.image_blocks, &rects, ch, renderer);
+        refresh_block_textures(
+            &mut self.term.image_blocks,
+            &self.open_tabs,
+            &rects,
+            ch,
+            renderer,
+        );
         let mut placements = image_placements(
             &self.term.image_blocks,
             &self.open_tabs,

@@ -15,6 +15,7 @@ use winter_model::path::abbreviate_home;
 use winter_terminal::session::Terminal;
 
 use super::super::App;
+use super::super::editor::buffers::BufferId;
 use super::super::notice::WindowNotice;
 use super::super::panels::views::sessions::{BackgroundEntry, Ran, Standing, TerminalEntry};
 use super::record;
@@ -37,15 +38,16 @@ impl App {
     /// or buried, then each workspace put aside's, by name, then each
     /// Floating Terminal started, shown or put away.
     pub(in crate::window) fn terminal_entries(&self) -> Vec<TerminalEntry> {
-        let mut own = self.layout().members();
-        for tab in self.open_tabs.buried() {
-            if !own.contains(tab) {
-                own.push(*tab);
-            }
-        }
+        let mut own: Vec<BufferId> = self
+            .layout()
+            .members()
+            .iter()
+            .filter_map(|tab| self.open_tabs.buffer_of(tab))
+            .collect();
+        own.extend(self.open_tabs.buried());
         let mut entries: Vec<TerminalEntry> = own
             .into_iter()
-            .filter_map(|tab| self.terminal_entry(tab, None))
+            .filter_map(|terminal| self.terminal_entry(terminal, None))
             .collect();
         let mut parked: Vec<(&String, &Layout)> = self.workspace.parked.iter().collect();
         parked.sort_by(|a, b| a.0.cmp(b.0));
@@ -53,12 +55,14 @@ impl App {
             entries.extend(
                 layout
                     .members()
-                    .into_iter()
-                    .filter_map(|tab| self.terminal_entry(tab, Some(name))),
+                    .iter()
+                    .filter_map(|tab| self.open_tabs.buffer_of(tab))
+                    .filter_map(|terminal| self.terminal_entry(terminal, Some(name))),
             );
         }
         let floating = self.parts.floating.iter().filter_map(|floating| {
-            let mut entry = self.terminal_entry(floating.tab, None)?;
+            let terminal = self.open_tabs.buffer_of(&floating.tab)?;
+            let mut entry = self.terminal_entry(terminal, None)?;
             entry.floating = true;
             Some(entry)
         });
@@ -88,6 +92,15 @@ impl App {
             .collect()
     }
 
+    /// Show `terminal`: where a tab shows it, as [`Self::reveal_tab`] does,
+    /// or buried, in a tab of its own.
+    pub(in crate::window) fn reveal_terminal(&mut self, terminal: BufferId) {
+        match self.open_tabs.tab_of(terminal) {
+            Some(tab) => self.reveal_tab(tab),
+            None => self.show_buffer(terminal),
+        }
+    }
+
     /// Show `tab`, going first to the workspace put aside it is in; a
     /// Floating Terminal's shows over the window.
     pub(in crate::window) fn reveal_tab(&mut self, tab: TabId) {
@@ -113,7 +126,10 @@ impl App {
     /// while nothing it left runs, its shells' spinner saying more until
     /// they end.
     pub(in crate::window) fn tab_shows_unseen(&self, tab: TabId) -> bool {
-        self.tabs.agents.unseen(tab) && self.tab_standing(tab) != Some(Standing::Background)
+        self.open_tabs
+            .buffer_of(&tab)
+            .is_some_and(|terminal| self.tabs.agents.unseen(terminal))
+            && self.tab_standing(tab) != Some(Standing::Background)
     }
 
     /// Whether `tab` is a terminal waiting for a password while out of sight.
@@ -128,15 +144,15 @@ impl App {
     /// `tab`, of the workspace put aside `workspace` names or the window's
     /// own, as the view lists it: `None` for no terminal, or one running an
     /// agent, which the Agents section lists.
-    fn terminal_entry(&self, tab: TabId, workspace: Option<&str>) -> Option<TerminalEntry> {
-        let terminal = self.open_tabs.terminal(&tab)?;
+    fn terminal_entry(&self, buffer: BufferId, workspace: Option<&str>) -> Option<TerminalEntry> {
+        let terminal = self.open_tabs.terminal_of(buffer)?;
         if terminal
             .mux_session()
             .is_some_and(|session| record::branch_of_session(session).is_some())
             || self
                 .tabs
                 .agents
-                .of(tab)
+                .of(buffer)
                 .is_some_and(|state| state != AgentState::Stopped)
         {
             return None;
@@ -156,7 +172,7 @@ impl App {
         let running = terminal.command_running() || facts.program.is_some();
         // Waiting at its prompt, it is named after its shell, as before it
         // ran anything; what it ran last goes under the name.
-        let idle = || shell_name(terminal).unwrap_or_else(|| self.tab_full_name(tab));
+        let idle = || shell_name(terminal).unwrap_or_else(|| self.buffer_full_name(buffer));
         let (task, last, ran) = match (running, last) {
             // The processes say what runs exactly; the shell's own word, as
             // it echoed the line being edited, can hold its redraws.
@@ -167,7 +183,7 @@ impl App {
                         last.and_then(|(command, code)| code.is_none().then(|| command.to_string()))
                     })
                     .or_else(|| facts.program.clone())
-                    .unwrap_or_else(|| self.tab_full_name(tab)),
+                    .unwrap_or_else(|| self.buffer_full_name(buffer)),
                 None,
                 if terminal.is_waiting_for_password() {
                     Ran::Waiting
@@ -191,11 +207,11 @@ impl App {
             floating: false,
             folder: facts.cwd.map(|cwd| abbreviate_home(Path::new(&cwd))),
             last,
-            place: self.tab_place(tab),
+            place: self.terminal_place(buffer),
             program: facts.program,
             ran,
-            tab,
             task,
+            terminal: buffer,
             workspace: workspace.map(str::to_string),
         })
     }
@@ -265,14 +281,16 @@ mod tests {
         let tab = app.floating_terminal_shown().expect("shown");
         app.show_floating_for(Some(b), idle_terminal());
         app.hide_floating_terminal();
+        let floating = app.open_tabs.buffer_of(&tab).expect("a terminal");
+        let pane_terminal = app.open_tabs.buffer_of(&pane).expect("a terminal");
 
         let entries = app.terminal_entries();
-        let listed = entries.iter().find(|entry| entry.tab == tab);
+        let listed = entries.iter().find(|entry| entry.terminal == floating);
         assert!(listed.is_some_and(|entry| entry.floating), "{entries:?}");
         assert!(
             entries
                 .iter()
-                .any(|entry| entry.tab == pane && !entry.floating),
+                .any(|entry| entry.terminal == pane_terminal && !entry.floating),
             "the pane's terminal is an ordinary one"
         );
 
@@ -316,10 +334,11 @@ mod tests {
               \x1b]133;D;1\x1b\\\x1b]133;A\x1b\\$ ",
         );
         app.open_tabs.insert_terminal(tab, terminal);
+        let buffer = app.open_tabs.buffer_of(&tab).expect("a terminal");
         let entry = app
             .terminal_entries()
             .into_iter()
-            .find(|entry| entry.tab == tab)
+            .find(|entry| entry.terminal == buffer)
             .expect("listed");
         assert_eq!(entry.task, "cat", "named after its shell, not the command");
         assert_eq!(entry.last.as_deref(), Some("cargo test"));

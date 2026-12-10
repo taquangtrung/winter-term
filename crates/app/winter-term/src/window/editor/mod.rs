@@ -30,7 +30,6 @@ pub(crate) mod remote;
 pub(in crate::window) mod send;
 pub(in crate::window) mod tab_keys;
 
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -71,6 +70,7 @@ use super::commands::window_commands;
 use super::notices::now_seconds;
 use super::panels::ViewKind;
 use super::{App, SPLIT_RATIO};
+use crate::window::editor::buffers::{BufferId, Owner};
 use crate::window::editor::notice::HostNotice;
 use buffers::PageRef;
 
@@ -497,7 +497,7 @@ impl App {
         // out with it rather than waiting for a keystroke.
         let first = editor.initial_request();
         let tab_id = self.show_editor_beside(spot, EditorKind::Git, Box::new(editor));
-        self.host.jobs.spawn(tab_id, first);
+        self.spawn_job(tab_id, first);
     }
 
     /// Show the differences between the two files `request` names, in a diff
@@ -507,7 +507,7 @@ impl App {
         let editor = GitEditor::comparing(request, git_editor_command());
         let first = editor.initial_request();
         let tab_id = self.show_editor_beside(spot, EditorKind::Git, Box::new(editor));
-        self.host.jobs.spawn(tab_id, first);
+        self.spawn_job(tab_id, first);
     }
 
     /// Read a git view (a commit, a log, a blame) in a tab of its own beside
@@ -516,22 +516,21 @@ impl App {
     /// instead.
     pub(in crate::window) fn open_git_view(&mut self, view: GitViewRequest) {
         let request = view.request.clone();
-        let open = self
-            .open_tabs
-            .pages()
-            .find(|(_, slot)| {
+        let buffers: Vec<BufferId> = self.open_tabs.editor_buffers().map(|(id, _)| id).collect();
+        let open = buffers.into_iter().find(|buffer| {
+            self.open_tabs.buffer_page(*buffer).is_some_and(|slot| {
                 slot.page
                     .with_kind(|git: &GitEditor| git.shows_view(&request))
                     .unwrap_or(false)
             })
-            .map(|(tab, _)| *tab);
-        if let Some(tab) = open {
-            self.show_buffer(tab);
+        });
+        if let Some(buffer) = open {
+            self.show_buffer(buffer);
             return;
         }
         let editor = GitEditor::viewing(view, git_editor_command());
         let tab_id = self.show_editor(EditorKind::Git, Box::new(editor));
-        self.host.jobs.spawn(tab_id, request);
+        self.spawn_job(tab_id, request);
     }
 
     /// Focus the open git editor for `repo` if one exists, reading it again,
@@ -558,7 +557,7 @@ impl App {
             let editor = GitEditor::new(repo, git_editor_command());
             let first = editor.initial_request();
             let tab_id = self.show_editor_beside(spot, EditorKind::Git, Box::new(editor));
-            self.host.jobs.spawn(tab_id, first);
+            self.spawn_job(tab_id, first);
         }
     }
 
@@ -621,8 +620,12 @@ impl App {
                 false => Fit::Tool,
             });
         }
+        let state = self
+            .open_tabs
+            .buffer_of(&tab)
+            .and_then(|terminal| self.tabs.agents.of(terminal));
         let agent = matches!(
-            self.tabs.agents.of(tab),
+            state,
             Some(AgentState::Asking(_) | AgentState::Working | AgentState::Waiting)
         );
         let at_work = self.open_tabs.terminal(&tab).is_some_and(|terminal| {
@@ -645,10 +648,14 @@ impl App {
         }
     }
 
-    /// Show the buried buffer of tab `tab` at `spot`, as
+    /// Show buried buffer `buffer` at `spot`, in a new tab, as
     /// [`Self::show_editor_beside`] shows a new editor.
-    pub(in crate::window) fn show_buried_beside(&mut self, spot: Spot, tab: TabId) {
-        self.open_tabs.unbury(tab);
+    pub(in crate::window) fn show_buried_beside(&mut self, spot: Spot, buffer: BufferId) {
+        let tab = self.alloc_tab_id();
+        if let Err(viewer) = self.open_tabs.show(buffer, tab) {
+            self.show_tab(viewer);
+            return;
+        }
         self.focus_main_area();
         match spot {
             Spot::Focused => self.layout_mut().add_tab(tab),
@@ -710,14 +717,14 @@ impl App {
     }
 
     /// The buried buffer of `kind` matching `predicate`, the most recently
-    /// buried first, by the tab it was last shown in.
+    /// buried first.
     pub(in crate::window) fn buried_matching(
         &self,
         kind: EditorKind,
         predicate: &dyn Fn(&dyn Editor) -> bool,
-    ) -> Option<TabId> {
-        self.open_tabs.buried().iter().rev().copied().find(|tab| {
-            self.open_tabs.page(tab).is_some_and(|slot| {
+    ) -> Option<BufferId> {
+        self.open_tabs.buried().into_iter().rev().find(|buffer| {
+            self.open_tabs.buffer_page(*buffer).is_some_and(|slot| {
                 slot.kind == kind && slot.page.as_editor().is_some_and(predicate)
             })
         })
@@ -760,7 +767,7 @@ impl App {
 
     /// Have the editor in `tab` read again what it shows, as it does when a tab
     /// that covered it closes.
-    fn resume_editor(&mut self, tab: TabId) {
+    pub(in crate::window) fn resume_editor(&mut self, tab: TabId) {
         let Some(slot) = self.open_tabs.page_mut(&tab) else {
             return;
         };
@@ -811,19 +818,10 @@ impl App {
             self.notify(HostNotice::NoMarkdown);
             return;
         };
-        let open = self
-            .open_tabs
-            .pages()
-            .find(|(_, slot)| {
-                slot.kind() == EditorKind::Preview
-                    && slot
-                        .page
-                        .as_editor()
-                        .is_some_and(|editor| editor.holds_file(&path))
-            })
-            .map(|(tab, _)| *tab);
-        if let Some(tab) = open {
-            self.show_tab(tab);
+        if let Some(buffer) =
+            self.buffer_holding(EditorKind::Preview, |editor| editor.holds_file(&path))
+        {
+            self.go_to_buffer(buffer);
             self.set_focus(focused);
             return;
         }
@@ -878,12 +876,14 @@ impl App {
             .collect();
         let mut any = false;
         for (tab, path, known) in followers {
+            // From the editor holding the text, shown or buried.
+            let own = self.open_tabs.buffer_of(&tab);
             let text = self
                 .open_tabs
-                .pages()
-                .filter(|(other, _)| **other != tab)
-                .find_map(|(_, slot)| {
-                    slot.page
+                .editor_buffers()
+                .filter(|(other, _)| Some(*other) != own)
+                .find_map(|(_, held)| {
+                    held.editor
                         .with_kind(|text: &TextEditor| text.shared_text(&path, known))
                         .flatten()
                 });
@@ -949,24 +949,29 @@ impl App {
     /// later tick than it did keeps the earlier one, and may be ticked before
     /// it has anything to do, unless it called the earlier one off.
     pub(in crate::window) fn tick_editors(&mut self, now: Instant) -> Option<Instant> {
-        // One tick per buffer, however many tabs show it.
-        let mut buffers = HashSet::new();
-        let due: Vec<TabId> = self
+        // One tick per buffer, however many tabs show it, and one for a
+        // buried buffer seeing its work through.
+        let is_due = |tick_at: Option<Instant>| tick_at.is_some_and(|at| at <= now);
+        let mut due: Vec<Owner> = self
             .open_tabs
-            .pages()
-            .filter(|(_, slot)| slot.tick_at.is_some_and(|at| at <= now))
-            .filter(|(_, slot)| slot.buffer.is_none_or(|buffer| buffers.insert(buffer)))
-            .map(|(tab, _)| *tab)
+            .editor_buffers()
+            .filter(|(_, held)| is_due(held.tick_at))
+            .map(|(buffer, _)| Owner::Buffer(buffer))
             .collect();
-        for tab_id in due {
-            let Some(slot) = self.open_tabs.page_mut(&tab_id) else {
+        due.extend(
+            self.open_tabs
+                .pages()
+                .filter(|(_, slot)| slot.buffer.is_none() && is_due(slot.tick_at))
+                .map(|(tab, _)| Owner::Page(*tab)),
+        );
+        for owner in due {
+            let Some(slot) = self.open_tabs.owner_page_mut(owner) else {
                 continue;
             };
             *slot.tick_at = None;
             let outcome = slot.page.on_tick(now);
-            self.act_on_editor_outcome(tab_id, outcome);
+            self.act_on_owner_outcome(owner, outcome);
         }
-        let buried: HashSet<TabId> = self.open_tabs.buried().iter().copied().collect();
         let pages = self
             .open_tabs
             .page_ticks_mut()
@@ -987,8 +992,7 @@ impl App {
                 // A buried buffer does nothing on a timer: it is ticked only
                 // to see work already under way through, and catches up on
                 // the rest once a pane shows it again.
-                let is_buried = slot.loaded.is_some_and(|tab| buried.contains(&tab));
-                if is_buried && !slot.editor.has_work_in_flight() {
+                if slot.buried_at.is_some() && !slot.editor.has_work_in_flight() {
                     slot.tick_at = None;
                     return None;
                 }
@@ -1040,11 +1044,22 @@ impl App {
         kind: Option<EditorKind>,
     ) -> bool {
         let focused = self.layout().focused();
-        let Some((tab, held)) = self
-            .pane_tab_holding(focused, kind, &target.path)
-            .or_else(|| self.any_tab_holding(kind, &target.path))
-        else {
-            return false;
+        let (tab, held) = match self.pane_tab_holding(focused, kind, &target.path) {
+            Some(found) => found,
+            None => {
+                let Some((buffer, held)) = self.any_buffer_holding(kind, &target.path) else {
+                    return false;
+                };
+                // Shown elsewhere, its tab; buried, a new tab here.
+                let tab = match self.open_tabs.tab_of(buffer) {
+                    Some(tab) => tab,
+                    None => {
+                        self.show_buffer(buffer);
+                        self.layout().focused()
+                    }
+                };
+                (tab, held)
+            }
         };
         let target = OpenTarget {
             path: held,
@@ -1117,23 +1132,19 @@ impl App {
         beside: bool,
     ) {
         let here = self.layout().tabs_in_pane(self.layout().focused());
+        // Shown beside, never in the focused pane, where the source is.
         let open = self
-            .open_tabs
-            .pages()
-            .filter(|(tab, _)| !beside || !here.contains(tab))
-            .find(|(_, slot)| {
-                slot.kind() == EditorKind::Pdf
-                    && slot
-                        .page
-                        .as_editor()
-                        .is_some_and(|editor| editor.holds_file(&path))
-            })
-            .map(|(tab, _)| *tab);
-        let tab = match open {
-            Some(tab) => {
-                self.show_tab(tab);
-                tab
-            }
+            .buffer_holding(EditorKind::Pdf, |editor| editor.holds_file(&path))
+            .filter(|buffer| {
+                !beside
+                    || !self
+                        .open_tabs
+                        .views_of_buffer(*buffer)
+                        .iter()
+                        .any(|view| here.contains(view))
+            });
+        let tab = match open.and_then(|buffer| self.go_to_buffer(buffer)) {
+            Some(tab) => tab,
             None if beside => {
                 let spot = self.prefer_other_pane(Some(EditorKind::Pdf));
                 self.show_editor_beside(spot, EditorKind::Pdf, Box::new(PdfEditor::new(path)))
@@ -1211,7 +1222,7 @@ impl App {
         let diff = self.show_editor(EditorKind::Git, Box::new(git));
         self.set_focus(message);
         self.host.commit_companions.insert(message, diff);
-        self.host.jobs.spawn(diff, first);
+        self.spawn_job(diff, first);
         self.after_tab_change();
     }
 
@@ -1242,11 +1253,12 @@ impl App {
     pub(in crate::window) fn buried_sessions(&self) -> Vec<EditorSession> {
         self.open_tabs
             .buried()
-            .iter()
-            .filter_map(|id| {
-                let slot = self.open_tabs.page(id)?;
+            .into_iter()
+            .filter_map(|buffer| {
+                let slot = self.open_tabs.buffer_page(buffer)?;
+                let id = self.saved_id_of(buffer);
                 if slot.kind == EditorKind::List {
-                    return list_session(*id, slot, true);
+                    return list_session(id, slot, true);
                 }
                 if !slot.kind.info().is_some_and(|info| info.kept_buried) {
                     return None;
@@ -1324,7 +1336,7 @@ impl App {
         let first = editor.with_kind(GitEditor::initial_request);
         self.open_tabs.insert_editor(id, kind, editor);
         if let Some(first) = first {
-            self.host.jobs.spawn(id, first);
+            self.spawn_job(id, first);
         }
         true
     }

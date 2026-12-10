@@ -368,7 +368,9 @@ impl App {
                 let tab = input.tab;
                 let name = input.field.text().to_string();
                 self.parts.overlay = None;
-                self.tabs.set_name(tab, Some(name));
+                if let Some(owner) = self.open_tabs.owner_of(&tab) {
+                    self.tabs.set_name(owner, Some(name));
+                }
             }
             EditOutcome::Cancel => self.parts.overlay = None,
             _ => {}
@@ -634,12 +636,13 @@ impl App {
             let full_screen = terminal.is_some_and(|p| p.grid().is_alt_screen());
             // A tab known to hold an agent, or one whose program (or what it
             // started under it, as an agent a `make dev` runs) is one.
-            let agent = self.tabs.agents.of(focused).is_some()
+            let shown = self.open_tabs.buffer_of(&focused);
+            let agent = shown.is_some_and(|shown| self.tabs.agents.of(shown).is_some())
                 || terminal
                     .is_some_and(|p| self.agent_kind_in(&p.title_facts().programs).is_some());
             let pending_tab_completion = self
                 .open_tabs
-                .terminal_tab_mut(&focused)
+                .terminal_buffer_mut(&focused)
                 .is_some_and(|tab| tab.pending_tab_completion);
             if !escape_enters_normal(running, full_screen, agent, pending_tab_completion) {
                 return KeyRoute::Pass;
@@ -653,7 +656,7 @@ impl App {
         }
         let pending_tab_completion = self
             .open_tabs
-            .terminal_tab_mut(&focused)
+            .terminal_buffer_mut(&focused)
             .is_some_and(|tab| std::mem::take(&mut tab.pending_tab_completion));
         let terminal = self.open_tabs.terminal(&focused);
         let has_foreground_process = terminal.is_some_and(|p| p.has_foreground_process());
@@ -757,7 +760,7 @@ impl App {
         action: &Action,
         at_prompt: bool,
     ) {
-        if let Some(tab) = self.open_tabs.terminal_tab_mut(&focused) {
+        if let Some(tab) = self.open_tabs.terminal_buffer_mut(&focused) {
             tab.prompt_shadow
                 .get_or_insert_with(PromptShadow::default)
                 .apply_insert_key(key, at_prompt);
@@ -796,6 +799,7 @@ impl App {
 mod tests {
     use std::time::Duration;
 
+    use crate::window::editor::buffers::Owner;
     use crate::window::input::overlay::RenameInput;
     use crate::window::test_support::*;
     use winter_model::mode::Mode;
@@ -1144,7 +1148,8 @@ mod tests {
         // Winter takes its first Escape.
         let (mut app, id) = app_pane_and_id();
         app.config.status_bar.enabled = false;
-        app.set_agent_state(id, crate::control::AgentState::Working);
+        let terminal = app.open_tabs.buffer_of(&id).expect("a terminal");
+        app.set_agent_state(terminal, crate::control::AgentState::Working);
         app.open_tabs
             .terminal_mut(&id)
             .unwrap()
@@ -1302,14 +1307,19 @@ mod tests {
             app.route_key(true, typed(c));
         }
         app.route_key(true, input::Key::plain(KeyCode::Enter));
-        assert_eq!(app.tabs.name(renamed), Some("hi"));
-        assert_eq!(app.tabs.name(other), None);
+        let name = |app: &App, tab: TabId| {
+            let owner = app.open_tabs.owner_of(&tab).unwrap_or(Owner::Page(tab));
+            app.tabs.name(owner).map(str::to_string)
+        };
+        assert_eq!(name(&app, renamed).as_deref(), Some("hi"));
+        assert_eq!(name(&app, other), None);
     }
 
     #[test]
     fn test_a_tab_name_is_edited_at_its_caret_with_the_emacs_keys() {
         let (mut app, renamed) = app_pane_and_id();
-        app.tabs.set_name(renamed, Some("hello".to_string()));
+        let owner = app.open_tabs.owner_of(&renamed).expect("a terminal");
+        app.tabs.set_name(owner, Some("hello".to_string()));
         app.run_command("rename_tab", renamed);
         let ctrl_a = input::Key {
             ctrl: true,

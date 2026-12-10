@@ -259,11 +259,9 @@ impl App {
             return None;
         }
         self.tell_extension_settings();
-        let buried = self.open_tabs.buried();
         let shown = self
             .open_tabs
             .pages()
-            .filter(|(id, _)| !buried.contains(id))
             .filter_map(|(id, slot)| {
                 Some((
                     *id,

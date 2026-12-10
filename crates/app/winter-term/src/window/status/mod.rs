@@ -398,11 +398,11 @@ impl App {
     }
 
     /// How the agents in the window's terminals stand (see
-    /// [`App::tab_standing`]), by the kind its programs say each is.
+    /// [`App::terminal_standing`]), by the kind its programs say each is.
     pub(in crate::window) fn agent_summary(&self) -> AgentSummary {
         let mut summary = AgentSummary::default();
-        for (tab, terminal) in self.open_tabs.terminals() {
-            let Some(standing) = self.tab_standing(*tab) else {
+        for (buffer, terminal) in self.open_tabs.terminals() {
+            let Some(standing) = self.terminal_standing(buffer) else {
                 continue;
             };
             let kind = self
@@ -874,6 +874,7 @@ mod tests {
     #[test]
     fn test_the_agents_segment_counts_an_agent_waiting_on_its_shells_apart() {
         let (mut app, tab) = crate::window::test_support::app_pane_and_id();
+        let tab = app.open_tabs.buffer_of(&tab).expect("a terminal");
         app.take_hook_state(tab, crate::control::AgentState::Waiting);
         assert_eq!(app.agent_summary().counts(), "1 waiting");
         app.busy

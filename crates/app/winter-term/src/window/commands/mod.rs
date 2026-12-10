@@ -694,7 +694,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         app.open_buffer_list()
     }),
     window("kill_buffer", "Buffer: Kill", |app, focused| {
-        app.kill_buffer(focused)
+        app.kill_shown_buffer(focused)
     }),
     window("quick_open", "Navigate: Quick Open", |app, _| {
         app.open_recent_list()
@@ -735,7 +735,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         app.dirty = true;
     }),
     window("stop_tasks", "Tasks: Stop Running", |app, focused| {
-        app.stop_tasks(focused)
+        if let Some(owner) = app.open_tabs.owner_of(&focused) {
+            app.stop_tasks(owner);
+        }
     })
     .with_hint("C-g"),
     window("auto_theme", "Theme: Auto", |app, _| {
@@ -924,7 +926,12 @@ impl App {
 
     /// Ask for a new name for tab `focused`.
     fn open_tab_rename(&mut self, focused: TabId) {
-        let text = self.tabs.name(focused).unwrap_or_default().to_string();
+        let text = self
+            .open_tabs
+            .owner_of(&focused)
+            .and_then(|owner| self.tabs.name(owner))
+            .unwrap_or_default()
+            .to_string();
         self.open_overlay(Overlay::Rename(RenameInput::new(focused, &text)));
     }
 
@@ -937,7 +944,7 @@ impl App {
     /// Fold every block of the terminal in tab `focused`, or unfold them
     /// all where any is folded.
     fn toggle_block_folds(&mut self, focused: TabId) {
-        if let Some(tab) = self.open_tabs.terminal_tab_mut(&focused) {
+        if let Some(tab) = self.open_tabs.terminal_buffer_mut(&focused) {
             let folded = &mut tab.folded_blocks;
             if folded.is_empty() {
                 folded.insert(0);

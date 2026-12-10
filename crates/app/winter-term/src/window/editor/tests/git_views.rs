@@ -70,7 +70,7 @@ fn test_closing_commit_editor_focuses_git_view_of_repo() {
     let editor = app.layout().focused();
     assert_ne!(editor, git_tab);
 
-    app.host.jobs.cancel_for(git_tab);
+    app.host.jobs.cancel_for(owner(&app, git_tab));
     app.close_editor(editor);
     assert_eq!(
         app.layout().focused(),
@@ -78,7 +78,7 @@ fn test_closing_commit_editor_focuses_git_view_of_repo() {
         "closing the commit editor focuses on the repo's git view"
     );
     assert!(
-        app.host.jobs.is_busy_for(git_tab),
+        app.host.jobs.is_busy_for(owner(&app, git_tab)),
         "and reads it again, the commit having changed it"
     );
 }
@@ -476,7 +476,8 @@ fn test_the_git_view_opens_here_by_default_right_after_the_tab_it_came_from() {
 fn test_beside_never_covers_an_agent_and_splits_instead() {
     let (mut app, first, second) = two_panes();
     app.config.open.git = Placement::Beside;
-    app.take_hook_state(second, AgentState::Working);
+    let agent = crate::window::test_support::terminal_in(&mut app, second);
+    app.take_hook_state(agent, AgentState::Working);
 
     app.open_git_editor();
 
@@ -576,10 +577,10 @@ fn test_a_restored_git_tab_asks_git_for_its_repository() {
         path: dir.to_string_lossy().to_string(),
     };
     let mut app = App::new();
-    assert!(app.host.jobs.busy_tabs().is_empty());
+    assert!(app.host.jobs.busy_owners().is_empty());
     assert!(app.restore_editor(TabId(7), &editor));
     assert!(
-        !app.host.jobs.busy_tabs().is_empty(),
+        !app.host.jobs.busy_owners().is_empty(),
         "its first read is under way, not awaited"
     );
 
@@ -590,7 +591,7 @@ fn test_a_restored_git_tab_asks_git_for_its_repository() {
     let mut app = App::new();
     assert!(app.restore_editor(TabId(8), &dir_editor));
     assert!(
-        app.host.jobs.busy_tabs().is_empty(),
+        app.host.jobs.busy_owners().is_empty(),
         "a listing reads on its own"
     );
     let _ = std::fs::remove_dir_all(&dir);

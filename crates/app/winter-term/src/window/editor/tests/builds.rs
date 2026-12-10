@@ -19,12 +19,15 @@ fn test_saving_a_tex_file_builds_its_document_only_when_asked_and_keeps_the_focu
     app.open_text_editor(OpenTarget::file(root.clone()));
     let editing = app.layout().focused();
     app.on_file_written(&root);
-    assert!(compile_tabs(&app).is_empty(), "off unless the settings ask");
+    assert!(
+        compile_buffers(&app).is_empty(),
+        "off unless the settings ask"
+    );
 
     app.config.compile.latex_on_save = true;
     app.on_file_written(&root);
     app.on_file_written(&root);
-    assert_eq!(compile_tabs(&app).len(), 1, "one tab, rebuilt in place");
+    assert_eq!(compile_buffers(&app).len(), 1, "one tab, rebuilt in place");
     assert_eq!(app.layout().focused(), editing, "the file keeps the focus");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -41,7 +44,7 @@ fn test_f8_from_a_file_walks_the_newest_build() {
     app.show_editor(EditorKind::Dir, Box::new(LocatedEditor(dir.clone())));
     app.recompile();
     tick_until_idle(&mut app);
-    assert_eq!(compile_tabs(&app).len(), 1);
+    assert_eq!(compile_buffers(&app).len(), 1);
 
     app.set_focus(editing);
     app.step_error(editing, true);
@@ -52,7 +55,7 @@ fn test_f8_from_a_file_walks_the_newest_build() {
         "{:?}",
         app.parts.notice_text()
     );
-    assert_eq!(app.newest_build(), compile_tabs(&app).first().copied());
+    assert_eq!(app.newest_build(), compile_buffers(&app).first().copied());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -65,14 +68,14 @@ fn test_the_task_list_comes_before_any_tab_and_a_choice_runs_beside_the_work() {
     let working = app.layout().focused();
     app.compile_task();
     assert!(app.is_picker_open("tasks"));
-    assert!(compile_tabs(&app).is_empty(), "nothing is opened to ask");
+    assert!(compile_buffers(&app).is_empty(), "nothing is opened to ask");
     app.settle_picker();
     let labels = app.picker_labels();
     assert_eq!(labels, ["first", "second", "Type a command…"]);
 
     choose_palette_entry(&mut app, 1);
-    assert_eq!(compile_tabs(&app).len(), 1);
-    let compile_tab = compile_tabs(&app)[0];
+    assert_eq!(compile_buffers(&app).len(), 1);
+    let compile_tab = compile_buffers(&app)[0];
     assert!(
         app.open_tabs.buried().contains(&compile_tab),
         "the build opens no tab"
@@ -104,7 +107,7 @@ fn test_one_task_runs_at_once_in_a_tab_left_behind_the_work() {
         app.parts.picker().is_none(),
         "nothing to choose, nothing asked"
     );
-    assert_eq!(compile_tabs(&app).len(), 1, "it runs");
+    assert_eq!(compile_buffers(&app).len(), 1, "it runs");
     assert_eq!(
         app.layout().focused(),
         working,
@@ -117,7 +120,7 @@ fn test_one_task_runs_at_once_in_a_tab_left_behind_the_work() {
     );
     tick_until_idle(&mut app);
     app.compile_task();
-    assert_eq!(compile_tabs(&app).len(), 1, "again, in the same tab");
+    assert_eq!(compile_buffers(&app).len(), 1, "again, in the same tab");
     tick_until_idle(&mut app);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -132,17 +135,17 @@ fn test_a_task_runs_again_in_its_buffer_and_output_shows_it_in_the_main_area_whe
     app.compile_task();
     choose_palette_entry(&mut app, 0);
     tick_until_idle(&mut app);
-    let compile_tab = compile_tabs(&app)[0];
+    let compile_tab = compile_buffers(&app)[0];
 
     app.compile_task();
     choose_palette_entry(&mut app, 0);
     assert_eq!(
-        compile_tabs(&app),
+        compile_buffers(&app),
         [compile_tab],
         "the same buffer, not a new one"
     );
     assert!(
-        !app.layout().contains(compile_tab),
+        app.open_tabs.is_buried(compile_tab),
         "still out of the panes"
     );
     assert_eq!(app.layout().focused(), working, "without taking the focus");
@@ -158,8 +161,9 @@ fn test_a_task_runs_again_in_its_buffer_and_output_shows_it_in_the_main_area_whe
     }
     app.sync_shown();
     app.sync_panel_views();
-    assert_eq!(app.layout().region_of(compile_tab), Some(Region::Main));
-    assert_eq!(app.layout().focused(), compile_tab);
+    let shown = app.open_tabs.tab_of(compile_tab).expect("shown");
+    assert_eq!(app.layout().region_of(shown), Some(Region::Main));
+    assert_eq!(app.layout().focused(), shown);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -174,7 +178,7 @@ fn test_each_task_runs_in_a_tab_of_its_own_and_again_in_the_same_one() {
         choose_palette_entry(&mut app, at);
         tick_until_idle(&mut app);
     }
-    assert_eq!(compile_tabs(&app).len(), 2, "one tab per task, reused");
+    assert_eq!(compile_buffers(&app).len(), 2, "one tab per task, reused");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -215,8 +219,9 @@ fn test_a_place_opened_from_the_compile_tab_opens_beside_it() {
     app.show_editor(EditorKind::Dir, Box::new(LocatedEditor(dir.clone())));
     app.recompile();
     tick_until_idle(&mut app);
-    let compile = compile_tabs(&app)[0];
+    let compile = compile_buffers(&app)[0];
     app.show_build_in_main_area(compile);
+    let compile = app.open_tabs.tab_of(compile).expect("shown");
     app.open_beside(compile, OpenTarget::at(dir.join("a.c"), 1, Some(3)));
     let shown = app.layout().shown_tabs();
     assert!(
@@ -244,11 +249,14 @@ fn test_saving_runs_the_projects_on_save_tasks_once_they_are_trusted() {
     std::fs::write(&file, "x\n").expect("file");
     let mut app = App::new();
     app.on_file_written(&file);
-    assert!(compile_tabs(&app).is_empty(), "not trusted, so nothing ran");
+    assert!(
+        compile_buffers(&app).is_empty(),
+        "not trusted, so nothing ran"
+    );
 
     crate::config::trust_tasks(&winter_base::project::root(&dir), tasks);
     app.on_file_written(&file);
-    assert_eq!(compile_tabs(&app).len(), 1, "only the on-save task");
+    assert_eq!(compile_buffers(&app).len(), 1, "only the on-save task");
     tick_until_idle(&mut app);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -403,16 +411,17 @@ fn test_killing_a_run_s_buffer_leaves_it_in_output_and_d_lets_it_go() {
     app.show_editor(EditorKind::Dir, Box::new(LocatedEditor(dir.clone())));
     app.run_shell_task("true");
     tick_until_idle(&mut app);
-    let [run] = compile_tabs(&app)[..] else {
-        panic!("one run: {:?}", compile_tabs(&app));
+    let [run] = compile_buffers(&app)[..] else {
+        panic!("one run: {:?}", compile_buffers(&app));
     };
     app.show_build_in_main_area(run);
+    let tab = app.open_tabs.tab_of(run).expect("shown");
     app.kill_buffer(run);
-    assert!(!app.layout().contains(run), "its tab closed");
+    assert!(!app.layout().contains(tab), "its tab closed");
     assert_eq!(app.builds_newest_first(), [run], "still in Output");
 
     app.remove_run(run);
-    assert!(compile_tabs(&app).is_empty(), "d lets it go");
+    assert!(compile_buffers(&app).is_empty(), "d lets it go");
     assert!(app.builds_newest_first().is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -424,11 +433,11 @@ fn test_a_run_still_going_is_not_removed() {
     let mut app = App::new();
     app.show_editor(EditorKind::Dir, Box::new(LocatedEditor(dir.clone())));
     app.run_shell_task("sleep 30");
-    let [run] = compile_tabs(&app)[..] else {
+    let [run] = compile_buffers(&app)[..] else {
         panic!("one run");
     };
     app.remove_run(run);
-    assert_eq!(compile_tabs(&app), [run], "refused while it runs");
+    assert_eq!(compile_buffers(&app), [run], "refused while it runs");
     app.kill_buffer_now(run);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -444,7 +453,7 @@ fn test_output_keeps_only_the_newest_finished_runs() {
         tick_until_idle(&mut app);
     }
     assert_eq!(
-        compile_tabs(&app).len(),
+        compile_buffers(&app).len(),
         MAX_KEPT + 1,
         "the cap, and the newest"
     );

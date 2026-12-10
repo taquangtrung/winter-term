@@ -26,6 +26,7 @@ use winter_base::wake::Waker;
 use self::command::run_command;
 use self::search::{search_tree, walk_size};
 use crate::window::EditorHost;
+use crate::window::editor::buffers::Owner;
 use crate::window::notice::WindowNotice;
 
 // ========================================================================
@@ -71,7 +72,7 @@ pub(in crate::window) struct Jobs {
     /// Answers given without running anything: requests turned away at
     /// capacity, or whose worker could not start. Each still answers the editor
     /// that asked, which would otherwise wait for ever on a reply.
-    refused: Vec<(TabId, JobReply)>,
+    refused: Vec<(Owner, JobReply)>,
     /// The jobs whose answers are still wanted. A cancelled job leaves this
     /// map, so its answer is discarded when it eventually arrives.
     running: HashMap<u64, RunningJob>,
@@ -90,15 +91,17 @@ struct RunningJob {
     label: Option<String>,
     /// The latest step of its progress, for a command that reports it:
     /// written by its worker as each step comes.
+    /// Who asked: a buffer, whichever tab shows it, buried or not, or a
+    /// page.
+    owner: Owner,
     progress: Arc<Mutex<Option<String>>>,
-    tab: TabId,
     started: Instant,
     /// The paths file work changes, told to every page once it is done.
     touched: Vec<PathBuf>,
 }
 
-/// A finished job: which job it was, and what came back. Which tab it goes
-/// to is the running job's, which a closed view may have handed on.
+/// A finished job: which job it was, and what came back. Who it goes to is
+/// the running job's owner.
 struct Finished {
     id: u64,
     reply: JobReply,
@@ -122,23 +125,24 @@ impl Jobs {
         }
     }
 
-    /// The tabs with a job running for them, whatever the job is.
-    pub(in crate::window) fn busy_tabs(&self) -> HashSet<TabId> {
-        self.running.values().map(|job| job.tab).collect()
+    /// The buffers and pages with a job running for them, whatever the job
+    /// is.
+    pub(in crate::window) fn busy_owners(&self) -> HashSet<Owner> {
+        self.running.values().map(|job| job.owner).collect()
     }
 
-    /// Whether `tab` has a job running for it.
-    pub(in crate::window) fn is_busy_for(&self, tab: TabId) -> bool {
-        self.running.values().any(|job| job.tab == tab)
+    /// Whether `owner` has a job running for it.
+    pub(in crate::window) fn is_busy_for(&self, owner: Owner) -> bool {
+        self.running.values().any(|job| job.owner == owner)
     }
 
-    /// Ask every job started for `tab` to stop, keeping their answers: a
+    /// Ask every job started for `owner` to stop, keeping their answers: a
     /// stopped command still answers (as stopped), so the editor that asked
     /// hears how it ended. Returns the command lines stopped.
-    pub(in crate::window) fn stop_for(&mut self, tab: TabId) -> Vec<String> {
+    pub(in crate::window) fn stop_for(&mut self, owner: Owner) -> Vec<String> {
         self.running
             .values()
-            .filter(|job| job.tab == tab)
+            .filter(|job| job.owner == owner)
             .filter_map(|job| {
                 job.cancel.store(true, Ordering::Relaxed);
                 job.label.clone()
@@ -154,18 +158,18 @@ impl Jobs {
             .collect()
     }
 
-    /// Each tab with a program running for it long enough to be worth
-    /// mentioning, with that program's command line: the first such
-    /// program of each tab.
-    pub(in crate::window) fn long_jobs(&self) -> Vec<(TabId, String)> {
-        let mut long: Vec<(TabId, String)> = Vec::new();
+    /// Each buffer or page with a program running for it long enough to be
+    /// worth mentioning, with that program's command line: the first such
+    /// program of each.
+    pub(in crate::window) fn long_jobs(&self) -> Vec<(Owner, String)> {
+        let mut long: Vec<(Owner, String)> = Vec::new();
         for job in self.running.values() {
             let Some(label) = &job.label else {
                 continue;
             };
             let is_long = job.started.elapsed() >= PROGRESS_DELAY;
-            if is_long && !long.iter().any(|(tab, _)| *tab == job.tab) {
-                long.push((job.tab, label.clone()));
+            if is_long && !long.iter().any(|(owner, _)| *owner == job.owner) {
+                long.push((job.owner, label.clone()));
             }
         }
         long
@@ -183,20 +187,20 @@ impl Jobs {
             .min()
     }
 
-    /// The latest step of progress a program running long for `tab` has
+    /// The latest step of progress a program running long for `owner` has
     /// reported, if it reports any.
-    pub(in crate::window) fn progress_for(&self, tab: TabId) -> Option<String> {
+    pub(in crate::window) fn progress_for(&self, owner: Owner) -> Option<String> {
         self.running
             .values()
-            .filter(|job| job.tab == tab && job.started.elapsed() >= PROGRESS_DELAY)
+            .filter(|job| job.owner == owner && job.started.elapsed() >= PROGRESS_DELAY)
             .find_map(|job| job.progress.lock().ok()?.clone())
     }
 
-    /// Start `request` on behalf of `pane`. Turned away when the runner is
+    /// Start `request` on behalf of `owner`. Turned away when the runner is
     /// already at capacity, with an answer saying so.
-    pub(in crate::window) fn spawn(&mut self, tab: TabId, request: JobRequest) {
+    pub(in crate::window) fn spawn(&mut self, owner: Owner, request: JobRequest) {
         if self.running.len() >= MAX_IN_FLIGHT {
-            self.refused.push((tab, refusal(&request, TOO_BUSY)));
+            self.refused.push((owner, refusal(&request, TOO_BUSY)));
             return;
         }
         let id = self.next_id;
@@ -208,8 +212,8 @@ impl Jobs {
             RunningJob {
                 cancel: Arc::clone(&cancel),
                 label: progress_label(&request),
+                owner,
                 progress: Arc::clone(&progress),
-                tab,
                 started: Instant::now(),
                 touched: touched_paths(&request),
             },
@@ -239,14 +243,14 @@ impl Jobs {
         if spawned.is_err() {
             // A job with no worker would read as running for ever.
             self.running.remove(&id);
-            self.refused.push((tab, fallback));
+            self.refused.push((owner, fallback));
         }
     }
 
-    /// Ask every job started for `pane` to stop, and discard their answers.
-    pub(in crate::window) fn cancel_for(&mut self, tab: TabId) {
+    /// Ask every job started for `owner` to stop, and discard their answers.
+    pub(in crate::window) fn cancel_for(&mut self, owner: Owner) {
         self.running.retain(|_, job| {
-            if job.tab != tab {
+            if job.owner != owner {
                 return true;
             }
             job.cancel.store(true, Ordering::Relaxed);
@@ -254,23 +258,12 @@ impl Jobs {
         });
     }
 
-    /// Have the jobs started for `from` answer to `to` instead: a view of a
-    /// buffer closing while another view of it stays open.
-    pub(in crate::window) fn hand_over(&mut self, from: TabId, to: TabId) {
-        for job in self.running.values_mut().filter(|job| job.tab == from) {
-            job.tab = to;
-        }
-        for (tab, _) in self.refused.iter_mut().filter(|(tab, _)| *tab == from) {
-            *tab = to;
-        }
-    }
-
     /// Every answer that has arrived since the last call, each with the
     /// paths its file work changed.
-    pub(in crate::window) fn drain(&mut self) -> Vec<(TabId, JobReply, Vec<PathBuf>)> {
+    pub(in crate::window) fn drain(&mut self) -> Vec<(Owner, JobReply, Vec<PathBuf>)> {
         let mut done: Vec<_> = std::mem::take(&mut self.refused)
             .into_iter()
-            .map(|(tab, reply)| (tab, reply, Vec::new()))
+            .map(|(owner, reply)| (owner, reply, Vec::new()))
             .collect();
         while let Ok(finished) = self.rx.try_recv() {
             // A job cancelled while it ran is no longer in the map, and its
@@ -278,8 +271,7 @@ impl Jobs {
             let Some(job) = self.running.remove(&finished.id) else {
                 continue;
             };
-            // To the tab the job is for now, which a closed view hands on.
-            done.push((job.tab, finished.reply, job.touched));
+            done.push((job.owner, finished.reply, job.touched));
         }
         done
     }
@@ -290,10 +282,10 @@ impl Jobs {
 // ========================================================================
 
 impl App {
-    /// Stop every task running for `tab`, saying what is being stopped. Each
-    /// still answers its editor, as stopped, once it has ended.
-    pub(in crate::window) fn stop_tasks(&mut self, tab: TabId) {
-        let stopped = self.host.jobs.stop_for(tab);
+    /// Stop every task running for `owner`, saying what is being stopped.
+    /// Each still answers its editor, as stopped, once it has ended.
+    pub(in crate::window) fn stop_tasks(&mut self, owner: Owner) {
+        let stopped = self.host.jobs.stop_for(owner);
         match stopped.is_empty() {
             true => self.notify(WindowNotice::NothingRunning),
             false => self.notify(WindowNotice::Stopping(stopped)),
@@ -301,22 +293,32 @@ impl App {
     }
 
     /// Hand each finished job's answer to the editor that asked for it,
-    /// every page first told the paths its file work changed.
+    /// every page first told the paths its file work changed. A buffer
+    /// buried since it asked hears its answer too.
     pub(in crate::window) fn deliver_finished_jobs(&mut self) -> bool {
         let finished = self.host.jobs.drain();
         let mut any = false;
-        for (tab_id, reply, touched) in finished {
+        for (owner, reply, touched) in finished {
             if !touched.is_empty() {
                 self.tell_paths_changed(&touched);
             }
-            let Some(slot) = self.open_tabs.page_mut(&tab_id) else {
+            let Some(slot) = self.open_tabs.owner_page_mut(owner) else {
                 continue;
             };
             let outcome = slot.page.on_job(reply);
-            self.act_on_editor_outcome(tab_id, outcome);
+            self.act_on_owner_outcome(owner, outcome);
             any = true;
         }
         any
+    }
+
+    /// Start `request` for whatever tab `tab` shows: its buffer, which
+    /// hears the answer whichever tab shows it then, or its page. A tab
+    /// gone has nobody to answer, and starts nothing.
+    pub(in crate::window) fn spawn_job(&mut self, tab: TabId, request: JobRequest) {
+        if let Some(owner) = self.open_tabs.owner_of(&tab) {
+            self.host.jobs.spawn(owner, request);
+        }
     }
 
     /// Tell every page and editor that Winter's file work changed `paths`.
@@ -453,12 +455,13 @@ fn read_files(paths: &[PathBuf]) -> Vec<(PathBuf, String)> {
 // ========================================================================
 
 impl Jobs {
-    /// Every tab a job in flight, or an answer not yet given, is for.
+    /// Every buffer or page a job in flight, or an answer not yet given,
+    /// is for.
     #[cfg(test)]
-    pub(in crate::window) fn tabs(&self) -> Vec<TabId> {
-        let running = self.running.values().map(|job| job.tab);
+    pub(in crate::window) fn owners(&self) -> Vec<Owner> {
+        let running = self.running.values().map(|job| job.owner);
         running
-            .chain(self.refused.iter().map(|(tab, _)| *tab))
+            .chain(self.refused.iter().map(|(owner, _)| *owner))
             .collect()
     }
 }
@@ -482,6 +485,11 @@ mod tests {
     };
     use super::search::search_with_ripgrep;
     use super::*;
+
+    /// The page of tab `n`, as what asks for a job.
+    fn page(n: u64) -> Owner {
+        Owner::Page(TabId(n))
+    }
 
     /// What git answers `job` with, run as the window runs it.
     fn git(job: JobRequest) -> winter_model::editor::CommandOutput {
@@ -599,7 +607,7 @@ mod tests {
         jobs: &mut Jobs,
         count: usize,
         timeout: Duration,
-    ) -> Vec<(TabId, JobReply)> {
+    ) -> Vec<(Owner, JobReply)> {
         let deadline = Instant::now() + timeout;
         let mut collected = Vec::new();
         while collected.len() < count && Instant::now() < deadline {
@@ -649,7 +657,7 @@ mod tests {
     #[test]
     fn test_a_long_job_is_mentioned_only_for_its_own_tab() {
         let mut jobs = Jobs::new(Waker::default());
-        jobs.spawn(TabId(1), command("sleep", &["5"]));
+        jobs.spawn(page(1), command("sleep", &["5"]));
         assert!(
             jobs.long_jobs().is_empty(),
             "a command that just started is not announced"
@@ -664,14 +672,14 @@ mod tests {
         for job in jobs.running.values_mut() {
             job.started = Instant::now() - PROGRESS_DELAY;
         }
-        let tabs: Vec<TabId> = jobs.long_jobs().into_iter().map(|(tab, _)| tab).collect();
-        assert_eq!(tabs, [TabId(1)], "its own tab alone");
+        let tabs: Vec<Owner> = jobs.long_jobs().into_iter().map(|(tab, _)| tab).collect();
+        assert_eq!(tabs, [page(1)], "its own tab alone");
         assert_eq!(
             jobs.next_long_at(),
             None,
             "announced, so nothing left to wake for"
         );
-        jobs.cancel_for(TabId(1));
+        jobs.cancel_for(page(1));
         assert!(
             jobs.long_jobs().is_empty(),
             "a cancelled job is no longer reported"
@@ -747,11 +755,11 @@ mod tests {
     #[test]
     fn test_a_long_job_s_progress_is_shown_only_for_its_own_tab() {
         let mut jobs = Jobs::new(Waker::default());
-        jobs.spawn(TabId(1), command("sleep", &["5"]));
+        jobs.spawn(page(1), command("sleep", &["5"]));
         let job = jobs.running.values_mut().next().expect("running");
         *job.progress.lock().expect("progress") = Some("Writing objects: 50% (1/2)".to_string());
         assert_eq!(
-            jobs.progress_for(TabId(1)),
+            jobs.progress_for(page(1)),
             None,
             "not yet long enough to announce"
         );
@@ -759,11 +767,11 @@ mod tests {
             .values_mut()
             .for_each(|job| job.started = Instant::now() - PROGRESS_DELAY);
         assert_eq!(
-            jobs.progress_for(TabId(1)).as_deref(),
+            jobs.progress_for(page(1)).as_deref(),
             Some("Writing objects: 50% (1/2)")
         );
-        assert_eq!(jobs.progress_for(TabId(2)), None, "another tab's job");
-        jobs.cancel_for(TabId(1));
+        assert_eq!(jobs.progress_for(page(2)), None, "another tab's job");
+        jobs.cancel_for(page(1));
     }
 
     /// A program's command, as the runner takes it.
@@ -852,7 +860,7 @@ mod tests {
     #[test]
     fn test_a_stopped_command_answers_its_editor_as_stopped() {
         let mut jobs = Jobs::new(Waker::default());
-        let tab = TabId(1);
+        let tab = page(1);
         jobs.spawn(tab, command("sleep", &["30"]));
         assert!(jobs.is_busy_for(tab));
         assert_eq!(jobs.stop_for(tab), vec!["sleep 30".to_string()]);
@@ -911,7 +919,7 @@ mod tests {
         std::fs::write(tree.0.join("sub").join("b.bin"), vec![0u8; 50]).expect("b");
 
         let mut jobs = Jobs::new(Waker::default());
-        let tab = TabId(7);
+        let tab = page(7);
         jobs.spawn(tab, JobRequest::DirSize(tree.0.clone()));
         assert!(!jobs.running.is_empty());
 
@@ -939,7 +947,7 @@ mod tests {
         std::fs::write(deeper.join("b.bin"), vec![0u8; 5]).expect("b");
 
         let mut jobs = Jobs::new(Waker::default());
-        jobs.spawn(TabId(1), JobRequest::DirSize(tree.0.clone()));
+        jobs.spawn(page(1), JobRequest::DirSize(tree.0.clone()));
         let replies = wait_for_replies(&mut jobs, 1, ARRIVES);
         let JobReply::DirSize { inner, .. } = &replies[0].1 else {
             panic!("expected a directory total");
@@ -961,7 +969,7 @@ mod tests {
         // answer has to be discarded on arrival, not merely asked to stop.
         let tree = TempTree::new("cancel");
         let mut jobs = Jobs::new(Waker::default());
-        let tab = TabId(1);
+        let tab = page(1);
         jobs.spawn(tab, JobRequest::DirSize(tree.0.clone()));
         jobs.cancel_for(tab);
 
@@ -977,13 +985,13 @@ mod tests {
     fn test_cancelling_one_pane_leaves_another_pane_running() {
         let tree = TempTree::new("cancel-one");
         let mut jobs = Jobs::new(Waker::default());
-        jobs.spawn(TabId(1), JobRequest::DirSize(tree.0.clone()));
-        jobs.spawn(TabId(2), JobRequest::DirSize(tree.0.clone()));
+        jobs.spawn(page(1), JobRequest::DirSize(tree.0.clone()));
+        jobs.spawn(page(2), JobRequest::DirSize(tree.0.clone()));
 
-        jobs.cancel_for(TabId(1));
+        jobs.cancel_for(page(1));
         let replies = wait_for_replies(&mut jobs, 1, ARRIVES);
         assert_eq!(replies.len(), 1);
-        assert_eq!(replies[0].0, TabId(2));
+        assert_eq!(replies[0].0, page(2));
     }
 
     #[test]
@@ -993,7 +1001,7 @@ mod tests {
         let tree = TempTree::new("limit");
         let mut jobs = Jobs::new(Waker::default());
         for _ in 0..MAX_IN_FLIGHT + 5 {
-            jobs.spawn(TabId(1), JobRequest::DirSize(tree.0.clone()));
+            jobs.spawn(page(1), JobRequest::DirSize(tree.0.clone()));
         }
         assert!(jobs.running.len() <= MAX_IN_FLIGHT);
     }
@@ -1009,7 +1017,7 @@ mod tests {
                     label: None,
                     progress: Arc::default(),
                     started: Instant::now(),
-                    tab: TabId(9),
+                    owner: page(9),
                     touched: Vec::new(),
                 },
             );
@@ -1035,13 +1043,14 @@ mod tests {
         // Regression: a dropped git read left the editor waiting on a reply
         // that never came, its view stuck as "watching".
         let mut jobs = full_runner();
-        jobs.spawn(TabId(1), command("git", &["status"]));
-        jobs.spawn(TabId(2), JobRequest::ReadFiles(vec![PathBuf::from("x")]));
+        jobs.spawn(page(1), command("git", &["status"]));
+        jobs.spawn(page(2), JobRequest::ReadFiles(vec![PathBuf::from("x")]));
+        let (first, second) = (page(1), page(2));
         match jobs.drain().as_slice() {
             [
-                (TabId(1), JobReply::Command(output), _),
-                (TabId(2), JobReply::Files(files), _),
-            ] => {
+                (one, JobReply::Command(output), _),
+                (two, JobReply::Files(files), _),
+            ] if (*one, *two) == (first, second) => {
                 assert_eq!(output.stderr, TOO_BUSY);
                 assert_eq!(output.tag, "test", "answered under the tag it asked with");
                 assert!(!output.succeeded());
@@ -1098,7 +1107,7 @@ mod tests {
         std::fs::write(tree.0.join("b.txt"), "nothing\n").expect("write");
 
         let mut jobs = Jobs::new(Waker::default());
-        jobs.spawn(TabId(1), JobRequest::Search(words(&tree.0, &["NEEDLE"])));
+        jobs.spawn(page(1), JobRequest::Search(words(&tree.0, &["NEEDLE"])));
         let replies = wait_for_replies(&mut jobs, 1, ARRIVES);
         let JobReply::Search(found) = &replies[0].1 else {
             panic!("expected a search answer, got {:?}", replies[0].1);
@@ -1121,7 +1130,7 @@ mod tests {
         std::fs::write(tree.0.join("d.txt"), "needle\n").expect("write");
 
         let mut jobs = Jobs::new(Waker::default());
-        jobs.spawn(TabId(1), JobRequest::Search(words(&tree.0, &["needle"])));
+        jobs.spawn(page(1), JobRequest::Search(words(&tree.0, &["needle"])));
         let replies = wait_for_replies(&mut jobs, 1, ARRIVES);
         let JobReply::Search(found) = &replies[0].1 else {
             panic!("expected a search answer");
@@ -1167,7 +1176,7 @@ mod tests {
         std::fs::write(tree.0.join("many.txt"), lines).expect("write");
 
         let mut jobs = Jobs::new(Waker::default());
-        jobs.spawn(TabId(1), JobRequest::Search(words(&tree.0, &["needle"])));
+        jobs.spawn(page(1), JobRequest::Search(words(&tree.0, &["needle"])));
         let replies = wait_for_replies(&mut jobs, 1, ARRIVES);
         let JobReply::Search(found) = &replies[0].1 else {
             panic!("expected a search answer");
@@ -1186,7 +1195,7 @@ mod tests {
 
         let mut jobs = Jobs::new(Waker::default());
         jobs.spawn(
-            TabId(1),
+            page(1),
             JobRequest::Search(words(&tree.0, &["TODO", "FIXME"])),
         );
         let replies = wait_for_replies(&mut jobs, 1, ARRIVES);
@@ -1209,7 +1218,7 @@ mod tests {
         let mut jobs = Jobs::new(Waker::default());
         let mut request = words(&tree.0, &["TODO", "FIXME"]);
         request.todos = true;
-        jobs.spawn(TabId(1), JobRequest::Search(request));
+        jobs.spawn(page(1), JobRequest::Search(request));
         let replies = wait_for_replies(&mut jobs, 1, ARRIVES);
         let JobReply::Search(found) = &replies[0].1 else {
             panic!("expected a search answer");
@@ -1224,7 +1233,7 @@ mod tests {
         std::fs::write(tree.0.join("a.txt"), "anything\n").expect("write");
 
         let mut jobs = Jobs::new(Waker::default());
-        jobs.spawn(TabId(1), JobRequest::Search(words(&tree.0, &[])));
+        jobs.spawn(page(1), JobRequest::Search(words(&tree.0, &[])));
         let replies = wait_for_replies(&mut jobs, 1, ARRIVES);
         let JobReply::Search(found) = &replies[0].1 else {
             panic!("expected a search answer");

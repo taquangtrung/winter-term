@@ -1808,7 +1808,7 @@ fn test_j_and_k_cross_a_block_band_in_one_stop_each() {
     let mut app = App::new();
     let id = app.layout().shown_tabs()[0];
     let terminal = pane_with_lines(&["above", "more", "", "", "", "below"]);
-    app.open_tabs.insert_terminal(id, terminal);
+    let buffer = app.open_tabs.insert_terminal(id, terminal);
     app.open_tabs.set_mode(&id, Mode::Normal);
     // A block band over the blank rows 2..5 (absolute rows 2..5, no
     // scrollback in the fixture, so viewport rows line up with them).
@@ -1822,7 +1822,7 @@ fn test_j_and_k_cross_a_block_band_in_one_stop_each() {
         max_rows: 3,
         natural: Some((80.0, 40.0)),
         segment_index: 1,
-        tab_id: id,
+        terminal: buffer,
     });
     app.set_nav_cursor(id, (1, 0));
 

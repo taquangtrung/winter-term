@@ -654,12 +654,13 @@ impl App {
     /// subtasks color and its shells in the processes one, a count of none
     /// left out; `None` with nothing running.
     pub(in crate::window) fn background_badge(&self, tab: TabId) -> Option<TabBadge> {
+        let terminal = self.open_tabs.buffer_of(&tab)?;
         let shells = self
             .busy
             .background
-            .get(&tab)
+            .get(&terminal)
             .map_or(&[][..], Vec::as_slice);
-        let helpers = self.subagents.of(tab);
+        let helpers = self.subagents.of(terminal);
         let color = match helpers.is_empty() {
             true => ThemeToken::Muted,
             false => ThemeToken::Subtasks,
@@ -669,7 +670,7 @@ impl App {
             (count(helpers), ThemeToken::Subtasks),
             (count(shells), ThemeToken::Processes),
         ];
-        let note = self.background_note(tab, shells);
+        let note = self.background_note(terminal, shells);
         Some(TabBadge::spinner(color, note).with_counts(counts).calm())
     }
 
@@ -871,11 +872,12 @@ mod tests {
         // A terminal holds no unsaved text, so its dot must not read as such.
         let mut app = App::new();
         let tab = app.layout().focused();
+        let tab_buffer = crate::window::test_support::terminal_in(&mut app, tab);
         app.input.focus.window = false;
-        app.take_hook_state(tab, AgentState::Waiting);
+        app.take_hook_state(tab_buffer, AgentState::Waiting);
         let waiting = app.strip_tab(tab, 0, Region::Main);
         assert!(waiting.attention && !waiting.modified);
-        app.take_hook_state(tab, AgentState::Working);
+        app.take_hook_state(tab_buffer, AgentState::Working);
         let working = app.strip_tab(tab, 0, Region::Main);
         assert!(!working.attention && working.busy);
     }
@@ -930,18 +932,19 @@ mod tests {
     fn test_an_agent_asking_wears_its_symbol_in_place_of_the_dot_seen_or_not() {
         let mut app = App::new();
         let tab = app.layout().focused();
+        let tab_buffer = crate::window::test_support::terminal_in(&mut app, tab);
         app.input.focus.window = false;
-        app.take_hook_state(tab, AgentState::Asking(AskKind::Permission));
+        app.take_hook_state(tab_buffer, AgentState::Asking(AskKind::Permission));
         let asking = app.strip_tab(tab, 0, Region::Main);
         assert!(asking.badge.is_some(), "its symbol is bundled");
         assert!(!asking.attention && !asking.busy, "not hidden by the dot");
         // A bell rung while it asks says no more than it did.
-        app.note_agent_attention(tab);
+        app.note_agent_attention(tab_buffer);
         assert_eq!(
             app.tab_standing(tab),
             Some(Standing::Asking(AskKind::Permission))
         );
-        app.take_hook_state(tab, AgentState::Working);
+        app.take_hook_state(tab_buffer, AgentState::Working);
         assert!(app.strip_tab(tab, 0, Region::Main).badge.is_none());
     }
 
@@ -949,11 +952,12 @@ mod tests {
     fn test_an_unseen_agent_shows_its_running_shells_and_the_dot_only_once_they_end() {
         let mut app = App::new();
         let tab = app.layout().focused();
+        let tab_buffer = crate::window::test_support::terminal_in(&mut app, tab);
         app.input.focus.window = false;
-        app.take_hook_state(tab, AgentState::Waiting);
+        app.take_hook_state(tab_buffer, AgentState::Waiting);
         app.busy
             .background
-            .insert(tab, vec!["npm run dev".to_string()]);
+            .insert(tab_buffer, vec!["npm run dev".to_string()]);
         let running = app.strip_tab(tab, 0, Region::Main);
         assert!(
             running.badge.is_some() && !running.attention,
@@ -971,9 +975,10 @@ mod tests {
     fn test_an_agent_waiting_on_subagents_counts_them_beside_its_shells() {
         let mut app = App::new();
         let tab = app.layout().focused();
-        app.take_hook_state(tab, AgentState::Waiting);
+        let tab_buffer = crate::window::test_support::terminal_in(&mut app, tab);
+        app.take_hook_state(tab_buffer, AgentState::Waiting);
         app.subagents
-            .insert(tab, vec!["Draft the spec".to_string()]);
+            .insert(tab_buffer, vec!["Draft the spec".to_string()]);
         assert_eq!(app.tab_standing(tab), Some(Standing::Background));
         let note = "Waiting, 1 subagent running: Draft the spec";
         let expected = |shells: u32, note: &str| {
@@ -987,7 +992,7 @@ mod tests {
         );
         app.busy
             .background
-            .insert(tab, vec!["npm run dev".to_string()]);
+            .insert(tab_buffer, vec!["npm run dev".to_string()]);
         let both = "Waiting, 1 shell running: npm run dev; 1 subagent running: Draft the spec";
         assert_eq!(
             app.strip_tab(tab, 0, Region::Main).badge,
@@ -999,9 +1004,10 @@ mod tests {
     fn test_an_agent_waiting_on_its_shells_wears_their_badge_not_the_spinner() {
         let mut app = App::new();
         let tab = app.layout().focused();
-        app.take_hook_state(tab, AgentState::Waiting);
+        let tab_buffer = crate::window::test_support::terminal_in(&mut app, tab);
+        app.take_hook_state(tab_buffer, AgentState::Waiting);
         let shells = vec!["npm run dev".to_string(), "cargo watch".to_string()];
-        app.busy.background.insert(tab, shells);
+        app.busy.background.insert(tab_buffer, shells);
         assert_eq!(app.tab_standing(tab), Some(Standing::Background));
         let waiting = app.strip_tab(tab, 0, Region::Main);
         let note = "Waiting, 2 shells running: npm run dev, cargo watch";

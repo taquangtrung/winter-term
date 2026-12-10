@@ -16,11 +16,11 @@ use winter_lsp::diagnostics::Backend;
 use winter_model::editor::{EditorOutcome, OpenTarget};
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyTable};
-use winter_model::layout::TabId;
 use winter_model::paint::{DiagnosticLevel, IconKind};
 
 use super::{ListAct, ListRow, PanelList, PanelView, RowIcon, list_view};
 use crate::editors::compile::Problem;
+use crate::window::editor::buffers::BufferId;
 
 // ========================================================================
 // Constants
@@ -76,7 +76,7 @@ pub(in crate::window) enum ProblemsAct {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::window) enum Source {
     /// The build of a Compile tab.
-    Build(TabId),
+    Build(BufferId),
     /// A checker the window runs: a language server, an extension's.
     Checker(Backend),
 }
@@ -93,7 +93,7 @@ pub(in crate::window) struct ProblemsView {
     scope: Option<Source>,
     /// The build asked to be shown in the main area, until the window takes
     /// it.
-    shown: Option<TabId>,
+    shown: Option<BufferId>,
     /// The sources, oldest first, with what each found.
     sources: Vec<Found>,
 }
@@ -168,8 +168,8 @@ impl ProblemsView {
         self.relist();
     }
 
-    /// Forget the build of tab `build`, which is gone.
-    pub(in crate::window) fn forget(&mut self, build: TabId) {
+    /// Forget the build run in buffer `build`, which is gone.
+    pub(in crate::window) fn forget(&mut self, build: BufferId) {
         let before = self.sources.len();
         self.sources
             .retain(|found| found.source != Source::Build(build));
@@ -182,7 +182,7 @@ impl ProblemsView {
     }
 
     /// The build asked to be shown in the main area, taken once.
-    pub(in crate::window) fn take_shown(&mut self) -> Option<TabId> {
+    pub(in crate::window) fn take_shown(&mut self) -> Option<BufferId> {
         self.shown.take()
     }
 
@@ -443,12 +443,12 @@ mod tests {
     fn test_a_build_s_new_places_replace_its_old_ones_and_files_head_their_problems() {
         let mut view = ProblemsView::default();
         view.set_source(
-            Source::Build(TabId(1)),
+            Source::Build(BufferId(1)),
             "build 1".to_string(),
             vec![problem("/b.rs", 4, DiagnosticLevel::Error)],
         );
         view.set_source(
-            Source::Build(TabId(2)),
+            Source::Build(BufferId(2)),
             "build 2".to_string(),
             vec![
                 problem("/a.rs", 9, DiagnosticLevel::Warning),
@@ -458,9 +458,13 @@ mod tests {
         let labels: Vec<String> = view.list.rows.iter().map(|row| row.label.clone()).collect();
         assert_eq!(labels, ["a.rs", "at 2", "at 9", "b.rs", "at 4"]);
         assert_eq!(view.counts(), (2, 1));
-        view.set_source(Source::Build(TabId(1)), "build 1".to_string(), Vec::new());
+        view.set_source(
+            Source::Build(BufferId(1)),
+            "build 1".to_string(),
+            Vec::new(),
+        );
         assert_eq!(view.counts(), (1, 1), "build 1's error fixed");
-        view.forget(TabId(2));
+        view.forget(BufferId(2));
         assert_eq!(view.title(), TITLE);
     }
 
@@ -468,7 +472,7 @@ mod tests {
     fn test_every_control_says_what_it_is_and_lights_under_the_pointer() {
         let mut view = ProblemsView::default();
         view.set_source(
-            Source::Build(TabId(1)),
+            Source::Build(BufferId(1)),
             "build 1".to_string(),
             vec![
                 problem("/a.rs", 2, DiagnosticLevel::Error),
@@ -484,7 +488,7 @@ mod tests {
     fn test_a_problem_shows_its_level_as_an_icon_under_its_file_s() {
         let mut view = ProblemsView::default();
         view.set_source(
-            Source::Build(TabId(1)),
+            Source::Build(BufferId(1)),
             "build 1".to_string(),
             vec![
                 problem("/a.rs", 2, DiagnosticLevel::Error),
@@ -501,7 +505,7 @@ mod tests {
     #[test]
     fn test_the_scope_row_narrows_to_one_source_and_drops_one_with_nothing() {
         let mut view = ProblemsView::default();
-        let build = |n| Source::Build(TabId(n));
+        let build = |n| Source::Build(BufferId(n));
         view.set_source(
             build(1),
             "check".to_string(),

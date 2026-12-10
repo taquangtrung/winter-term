@@ -506,7 +506,7 @@ fn tile_of_terminal(entry: TerminalEntry, project: Option<String>) -> OverviewTi
     .join(" ")
     .to_lowercase();
     OverviewTile {
-        open: WindowOutcome::Agent(AgentRequest::ShowTab(entry.tab)),
+        open: WindowOutcome::Agent(AgentRequest::ShowTerminal(entry.terminal)),
         place: entry.place,
         section: match entry.floating {
             true => Section::Floating,
@@ -649,8 +649,8 @@ fn symbol_icon(symbol: &'static str, color: ThemeToken) -> Option<RowIcon> {
 mod tests {
     use super::*;
 
+    use crate::window::editor::buffers::BufferId;
     use misty::TextColor;
-    use winter_model::layout::TabId;
 
     fn agent_tile(name: &str, project: &str, standing: Standing) -> OverviewTile {
         agent_tile_at(name, project, standing, None)
@@ -667,7 +667,7 @@ mod tests {
             columns: [project.to_string(), String::new(), format!("~/{name}")],
             kind: "claude".to_string(),
             name: name.to_string(),
-            open: WindowOutcome::Agent(AgentRequest::ShowTab(TabId(1))),
+            open: WindowOutcome::Agent(AgentRequest::ShowTerminal(BufferId(1))),
             place,
             standing,
             unread: false,
@@ -689,7 +689,7 @@ mod tests {
             place: Some(TabPlace { pane: 1, tab: 2 }),
             program: None,
             ran,
-            tab: TabId(7),
+            terminal: BufferId(7),
             task: task.to_string(),
             workspace: None,
         }
@@ -820,7 +820,7 @@ mod tests {
         assert_eq!(state_of(&running.tile), Some("Running"));
         assert_eq!(
             running.open,
-            WindowOutcome::Agent(AgentRequest::ShowTab(TabId(7)))
+            WindowOutcome::Agent(AgentRequest::ShowTerminal(BufferId(7)))
         );
         assert_eq!(running.tile.lines.len(), TILE_LINES);
         assert!(running.tile.icon.is_some());
@@ -861,6 +861,7 @@ mod tests {
         terminal.write(b"sleep 30\n");
         let tab = app.alloc_tab_id();
         app.open_tabs.insert_terminal(tab, terminal);
+        let tab_buffer = app.open_tabs.buffer_of(&tab).expect("a terminal");
         let deadline = Instant::now() + Duration::from_secs(5);
         let running = || {
             app.open_tabs
@@ -871,7 +872,11 @@ mod tests {
             assert!(Instant::now() < deadline, "the agent never started");
             std::thread::sleep(Duration::from_millis(50));
         }
-        assert_eq!(app.tabs.agents.of(tab), None, "nothing has said of it");
+        assert_eq!(
+            app.tabs.agents.of(tab_buffer),
+            None,
+            "nothing has said of it"
+        );
 
         app.show_overview(Overviewed {
             agents: Vec::new(),
@@ -879,9 +884,14 @@ mod tests {
             sessions: Vec::new(),
         });
 
-        assert!(app.tabs.agents.of(tab).is_some(), "taken in as an agent");
         assert!(
-            app.terminal_entries().iter().all(|entry| entry.tab != tab),
+            app.tabs.agents.of(tab_buffer).is_some(),
+            "taken in as an agent"
+        );
+        assert!(
+            app.terminal_entries()
+                .iter()
+                .all(|entry| entry.terminal != tab_buffer),
             "not among the terminals"
         );
     }

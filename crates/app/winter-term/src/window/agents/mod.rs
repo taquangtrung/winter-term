@@ -44,6 +44,7 @@ use server::ensure_mux_server;
 pub(in crate::window) use status::AgentStates;
 
 use super::App;
+use super::editor::buffers::{BufferId, Owner};
 use super::notice::WindowNotice;
 use super::panels::views::sessions::{Standing, TabPlace, agent_icon_kind};
 use super::picker::sources::listing::ListingAction;
@@ -309,7 +310,7 @@ impl App {
                 self.new_mux_tab(&session);
                 self.sync_live_views();
             }
-            AgentRequest::ShowTab(tab) => self.reveal_tab(tab),
+            AgentRequest::ShowTerminal(terminal) => self.reveal_terminal(terminal),
         }
     }
 
@@ -345,13 +346,14 @@ impl App {
     /// Name the tab attached to `session` after the agent's `branch`, which
     /// says both which agent it is and where it works; the tab, if any.
     fn name_agent_tab(&mut self, session: &str, branch: &str) -> Option<TabId> {
-        let tab = self
+        let terminal = self
             .open_tabs
             .terminals()
             .find(|(_, terminal)| terminal.mux_session() == Some(session))
-            .map(|(tab, _)| *tab)?;
-        self.tabs.set_name(tab, Some(branch.to_string()));
-        Some(tab)
+            .map(|(terminal, _)| terminal)?;
+        self.tabs
+            .set_name(Owner::Buffer(terminal), Some(branch.to_string()));
+        self.open_tabs.tab_of(terminal)
     }
 
     /// Look for the agents of the project the window works in, for the
@@ -370,15 +372,15 @@ impl App {
         });
     }
 
-    /// How `agent` stands, as every view shows it: as its tab stands (see
-    /// [`App::tab_standing`]), else as its session is.
+    /// How `agent` stands, as every view shows it: as its terminal stands
+    /// (see [`App::terminal_standing`]), else as its session is.
     pub(in crate::window) fn agent_standing(&self, agent: &Agent) -> Standing {
         let session = agent.session();
         let standing = self
             .open_tabs
             .terminals()
             .filter(|(_, terminal)| terminal.mux_session() == Some(session.as_str()))
-            .find_map(|(tab, _)| self.tab_standing(*tab));
+            .find_map(|(terminal, _)| self.terminal_standing(terminal));
         match (standing, agent.running) {
             (Some(standing), _) => standing,
             (None, true) => Standing::Running,
@@ -386,13 +388,13 @@ impl App {
         }
     }
 
-    /// The tab attached to `agent`'s session, shown or buried.
-    pub(in crate::window) fn agent_tab(&self, agent: &Agent) -> Option<TabId> {
+    /// The terminal attached to `agent`'s session, shown or buried.
+    pub(in crate::window) fn agent_terminal(&self, agent: &Agent) -> Option<BufferId> {
         let session = agent.session();
         self.open_tabs
             .terminals()
             .find(|(_, terminal)| terminal.mux_session() == Some(session.as_str()))
-            .map(|(tab, _)| *tab)
+            .map(|(terminal, _)| terminal)
     }
 
     /// The agent `settings.darl` calls `name`.
@@ -442,10 +444,10 @@ impl App {
     pub(in crate::window) fn agent_rows(&self, agents: Vec<Agent>) -> Vec<AgentRow> {
         let mut rows: Vec<(u8, AgentRow)> = Vec::new();
         for agent in agents {
-            let tab = self.agent_tab(&agent);
+            let terminal = self.agent_terminal(&agent);
             let standing = self.agent_standing(&agent);
-            let unread = tab.is_some_and(|tab| self.tabs.agents.unseen(tab));
-            let task = tab.and_then(|tab| self.agent_task(tab));
+            let unread = terminal.is_some_and(|terminal| self.tabs.agents.unseen(terminal));
+            let task = terminal.and_then(|terminal| self.agent_task(terminal));
             let act = |action| {
                 Some(WindowOutcome::Agent(AgentRequest::Act(
                     action,
@@ -464,7 +466,7 @@ impl App {
                 kind: agent.kind.clone(),
                 name: agent.branch.clone(),
                 open: WindowOutcome::Agent(AgentRequest::Open(agent)),
-                place: tab.and_then(|tab| self.tab_place(tab)),
+                place: terminal.and_then(|terminal| self.terminal_place(terminal)),
                 standing,
                 unread,
             };
@@ -475,7 +477,7 @@ impl App {
         for detected in self.detected_agents() {
             let cwd = self
                 .open_tabs
-                .terminal(&detected.tab)
+                .terminal_of(detected.terminal)
                 .and_then(|terminal| terminal.title_facts().cwd);
             let folder = cwd.as_deref().map(Path::new);
             let row = AgentRow {
@@ -483,7 +485,7 @@ impl App {
                 columns: place_columns(folder, detected.task.clone()),
                 kind: detected.agent.clone(),
                 name: detected.agent.clone(),
-                open: WindowOutcome::Agent(AgentRequest::ShowTab(detected.tab)),
+                open: WindowOutcome::Agent(AgentRequest::ShowTerminal(detected.terminal)),
                 place: detected.place,
                 standing: detected.standing,
                 unread: detected.unread,
@@ -528,13 +530,8 @@ impl App {
     /// its worktree, with its resume line.
     fn open_agent(&mut self, agent: Agent, focused: TabId) {
         let session = agent.session();
-        let attached = self
-            .open_tabs
-            .terminals()
-            .find(|(_, terminal)| terminal.mux_session() == Some(session.as_str()))
-            .map(|(tab, _)| *tab);
-        if let Some(tab) = attached {
-            self.show_tab(tab);
+        if let Some(terminal) = self.agent_terminal(&agent) {
+            self.reveal_terminal(terminal);
             return;
         }
         if agent.running {

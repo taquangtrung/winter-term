@@ -1215,7 +1215,7 @@ mod tests {
         app.reap_dead_panes();
         assert!(app.parts.floating.is_empty(), "ended with its shell");
         assert!(app.open_tabs.terminal(&tab).is_none());
-        assert!(app.stale_tab_ids().is_empty(), "nothing left behind");
+        assert!(app.stale_records().is_empty(), "nothing left behind");
     }
 
     #[test]

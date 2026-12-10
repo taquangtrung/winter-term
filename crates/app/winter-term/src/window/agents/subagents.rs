@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use winter_base::watch::FileWatch;
-use winter_model::layout::TabId;
+
+use crate::window::editor::buffers::BufferId;
 
 // ========================================================================
 // Constants
@@ -54,7 +55,7 @@ pub(in crate::window) struct Running {
     pub(in crate::window) quiet_at: Option<SystemTime>,
 }
 
-/// The subagents each agent tab has at work, kept for every view to show
+/// The subagents each agent has at work, by its terminal, kept for every view to show
 /// whether or not the Sessions sidebar is open: each agent's folder
 /// watched, read again when written to, and once its last subagent at
 /// work goes quiet.
@@ -62,10 +63,11 @@ pub(in crate::window) struct Running {
 pub(in crate::window) struct Subagents {
     /// When the next subagent at work counts as finished unless written to.
     quiet_at: Option<Instant>,
-    /// What each agent tab's subagents at work were asked to do.
-    running: HashMap<TabId, Vec<String>>,
-    /// The folder Claude keeps each agent tab's subagents in.
-    projects: HashMap<TabId, PathBuf>,
+    /// What each agent's subagents at work were asked to do, by its
+    /// terminal.
+    running: HashMap<BufferId, Vec<String>>,
+    /// The folder Claude keeps each agent's subagents in, by its terminal.
+    projects: HashMap<BufferId, PathBuf>,
     /// The watch on each of those folders.
     watches: HashMap<PathBuf, FileWatch>,
 }
@@ -75,19 +77,19 @@ pub(in crate::window) struct Subagents {
 // ========================================================================
 
 impl Subagents {
-    /// What `tab`'s subagents at work were asked to do; none for a tab
-    /// with none.
-    pub(in crate::window) fn of(&self, tab: TabId) -> &[String] {
-        self.running.get(&tab).map_or(&[], Vec::as_slice)
+    /// What the subagents at work of the agent in `terminal` were asked to
+    /// do; none for a terminal with none.
+    pub(in crate::window) fn of(&self, terminal: BufferId) -> &[String] {
+        self.running.get(&terminal).map_or(&[], Vec::as_slice)
     }
 
-    /// Follow `agents`, each agent tab and the folder Claude keeps its
+    /// Follow `agents`, each agent's terminal and the folder Claude keeps its
     /// subagents in, at `now`: watch those folders and no other, and read
     /// again each one new, written to, or due to go quiet. Whether what
     /// runs changed, and when this is next to be called.
     pub(in crate::window) fn follow(
         &mut self,
-        agents: HashMap<TabId, PathBuf>,
+        agents: HashMap<BufferId, PathBuf>,
         now: Instant,
     ) -> (bool, Option<Instant>) {
         let due = self.quiet_at.is_some_and(|at| at <= now);
@@ -141,11 +143,12 @@ impl Subagents {
         (changed, self.next_look(now))
     }
 
-    /// Note that `tab` has subagents at work asked to do `descriptions`,
-    /// as reading its folder would, for a test of what the views show.
+    /// Note that the agent in `terminal` has subagents at work asked to do
+    /// `descriptions`, as reading its folder would, for a test of what the
+    /// views show.
     #[cfg(test)]
-    pub(in crate::window) fn insert(&mut self, tab: TabId, descriptions: Vec<String>) {
-        self.running.insert(tab, descriptions);
+    pub(in crate::window) fn insert(&mut self, terminal: BufferId, descriptions: Vec<String>) {
+        self.running.insert(terminal, descriptions);
     }
 
     /// When to look again: the next subagent going quiet, or a watch with
@@ -316,7 +319,7 @@ mod tests {
         )
         .expect("transcript");
         let mut kept = Subagents::default();
-        let tab = TabId(7);
+        let tab = BufferId(7);
         let now = Instant::now();
         let (changed, next) = kept.follow(HashMap::from([(tab, project.clone())]), now);
         assert!(changed);

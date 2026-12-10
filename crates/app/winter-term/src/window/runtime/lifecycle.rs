@@ -16,6 +16,7 @@ use winter_terminal::session::{MUX_COMMAND_PREFIX, Terminal};
 
 use super::jobs::Jobs;
 use crate::window::appearance::SessionOverrides;
+use crate::window::editor::buffers::BufferId;
 use crate::window::frame::blink::Blinking;
 use crate::window::frame::canvas::Textures;
 use crate::window::input::focus::WindowFocus;
@@ -546,9 +547,9 @@ impl App {
     /// buried one, and every Floating Terminal. A reload carries them all
     /// over; a quit, those in a mux session.
     fn placed_terminals(&self) -> Vec<(TabId, &Terminal, TerminalPlace)> {
-        let buried = self.open_tabs.buried().iter().filter_map(|tab| {
-            let terminal = self.open_tabs.terminal(tab)?;
-            Some((*tab, terminal, TerminalPlace::Buried))
+        let buried = self.open_tabs.buried().into_iter().filter_map(|buffer| {
+            let terminal = self.open_tabs.terminal_of(buffer)?;
+            Some((self.saved_id_of(buffer), terminal, TerminalPlace::Buried))
         });
         let floating = self.parts.floating.iter().filter_map(|floating| {
             let terminal = self.open_tabs.terminal(&floating.tab)?;
@@ -564,6 +565,13 @@ impl App {
             ))
         });
         buried.chain(floating).collect()
+    }
+
+    /// The id buried buffer `buffer` is saved under in a session: past every
+    /// tab's, so it names none of the layout's, and its own, as no two
+    /// buffers share an id.
+    pub(in crate::window) fn saved_id_of(&self, buffer: BufferId) -> TabId {
+        TabId(self.next_tab_id + buffer.0)
     }
 
     /// Undo a handover whose `exec` will not happen: each program's PTY is
@@ -705,10 +713,14 @@ mod tests {
         let (mut app, pane) = app_pane_and_id();
         let buried = app.alloc_tab_id();
         app.open_tabs.insert_terminal(buried, idle_terminal());
+        let buffer = app.open_tabs.buffer_of(&buried).expect("a terminal");
         app.open_tabs.bury(buried);
         let project = std::path::PathBuf::from("/work/a");
         app.show_floating_for(Some(project), idle_terminal());
         let floating = app.floating_terminal_shown().expect("shown");
+        // A buried terminal has no tab: it is saved under an id past every
+        // tab's.
+        let buried = app.saved_id_of(buffer);
 
         let places: Vec<(TabId, TerminalPlace)> = app
             .placed_terminals()

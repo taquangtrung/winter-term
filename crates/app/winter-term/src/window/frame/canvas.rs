@@ -296,14 +296,12 @@ impl App {
     /// in its strip keeps its own, so switching back to it draws at once
     /// rather than decoding again; a buried one is drawn again when shown.
     fn forget_editor_textures(&mut self, shown: &[TabId], drawn: &HashSet<(TabId, u64)>) {
-        let buried = self.open_tabs.buried();
         let gone: Vec<(TabId, u64)> = self
             .textures
             .editors
             .keys()
             .filter(|(tab, key)| {
                 self.open_tabs.page(tab).is_none()
-                    || buried.contains(tab)
                     || (shown.contains(tab) && !drawn.contains(&(*tab, *key)))
             })
             .copied()
@@ -459,10 +457,11 @@ mod tests {
         let behind = app.show_editor(EditorKind::Image, image("/nowhere/behind.png"));
         let buried = app.show_editor(EditorKind::Image, image("/nowhere/buried.png"));
         app.show_editor(EditorKind::Image, image("/nowhere/front.png"));
-        app.close_tab(buried);
-        assert!(app.buried_tabs().contains(&buried));
         hold_texture(&mut app, behind);
         hold_texture(&mut app, buried);
+        let buffer = app.open_tabs.buffer_of(&buried).expect("a buffer");
+        app.close_tab(buried);
+        assert!(app.open_tabs.is_buried(buffer));
 
         app.forget_editor_textures(&[], &HashSet::new());
         assert!(

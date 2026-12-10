@@ -76,6 +76,7 @@ use winter_model::layout::TabId;
 use winter_model::notify::Notifier;
 use winter_model::picture::Content;
 
+use self::editor::buffers::BufferId;
 use self::editor::cursor::EditorCursor;
 use self::editor::prompt::ActionMenuCard;
 use self::frame::blink::Blinking;
@@ -289,7 +290,7 @@ pub(in crate::window) struct RuntimeState {
     /// The program in each terminal's foreground, how many shells Claude
     /// Code keeps under it, and whether it waits for a password, as the last
     /// frame drawn while the Sessions view was shown found them.
-    pub(in crate::window) seen_programs: HashMap<TabId, (Option<String>, usize, bool)>,
+    pub(in crate::window) seen_programs: HashMap<BufferId, (Option<String>, usize, bool)>,
     /// Each pane's tabs in strip order, as the last frame drawn while the
     /// Sessions view was shown found them, so a tab moved renumbers it.
     pub(in crate::window) seen_panes: Vec<Vec<TabId>>,
@@ -537,7 +538,8 @@ pub(in crate::window) struct ImageBlock {
     /// Segment position within the block's output list, paired with
     /// `block_index` for live-block matching.
     pub segment_index: usize,
-    pub tab_id: TabId,
+    /// The terminal that printed it, shown or buried.
+    pub terminal: BufferId,
 }
 
 /// The labels laid over the focused pane to jump with one key, and the last

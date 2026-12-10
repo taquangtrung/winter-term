@@ -5,19 +5,24 @@ use super::*;
 #[test]
 fn test_closing_an_editor_tab_buries_its_buffer_as_it_was() {
     // Closing loses nothing: the buffer is kept, state and all, and comes
-    // back under the same tab. A rebuilt editor would come back at zero.
+    // back as it was. A rebuilt editor would come back at zero.
     let (mut app, tab) = app_with_open_editor();
+    let buffer = buffer_of(&app, tab);
     tally(&mut app, tab, 3);
     app.close_editor(tab);
     assert!(!app.layout().contains(tab), "no pane shows it");
-    assert_eq!(app.open_tabs.buried(), [tab]);
+    assert_eq!(app.open_tabs.buried(), [buffer]);
     assert!(
         app.parts.confirm_prompt().is_none(),
         "and nothing was asked"
     );
 
-    app.show_buffer(tab);
-    assert_eq!(app.layout().focused(), tab, "back, under the tab it had");
+    app.show_buffer(buffer);
+    assert_eq!(
+        focused_buffer(&app),
+        Some(buffer),
+        "back, in a tab of its own"
+    );
     assert_eq!(showing(&app).as_deref(), Some("Counting 3"));
     assert!(app.open_tabs.buried().is_empty());
 }
@@ -25,10 +30,11 @@ fn test_closing_an_editor_tab_buries_its_buffer_as_it_was() {
 #[test]
 fn test_reopening_brings_back_the_tab_closed_last_as_it_was() {
     let (mut app, tab) = app_with_open_editor();
+    let buffer = buffer_of(&app, tab);
     tally(&mut app, tab, 3);
     app.close_editor(tab);
     app.reopen_closed_tab();
-    assert_eq!(app.layout().focused(), tab, "back, under the tab it had");
+    assert_eq!(focused_buffer(&app), Some(buffer), "back");
     assert_eq!(
         showing(&app).as_deref(),
         Some("Counting 3"),
@@ -40,11 +46,16 @@ fn test_reopening_brings_back_the_tab_closed_last_as_it_was() {
 fn test_reopening_passes_over_a_closed_buffer_since_killed() {
     let (mut app, tab) = app_with_open_editor();
     let other = app.show_editor(EditorKind::List, Box::new(CountingEditor::default()));
+    let (buffer, killed) = (buffer_of(&app, tab), buffer_of(&app, other));
     app.close_editor(tab);
     app.close_editor(other);
-    app.kill_buffer(other);
+    app.kill_buffer(killed);
     app.reopen_closed_tab();
-    assert_eq!(app.layout().focused(), tab, "the one closed before it");
+    assert_eq!(
+        focused_buffer(&app),
+        Some(buffer),
+        "the one closed before it"
+    );
 }
 
 #[test]
@@ -60,7 +71,7 @@ fn test_a_closed_terminal_is_kept_to_reopen_where_it_stood() {
     // Its program is gone, so it comes back as a new shell in the directory
     // the old one was in.
     let (mut app, _) = app_with_open_editor();
-    let terminal = terminal_tab(&mut app, false);
+    let terminal = terminal_buffer(&mut app, false);
     app.close_tab(terminal);
     assert!(matches!(
         app.tabs.closed.last(),
@@ -98,9 +109,10 @@ fn test_the_recently_used_walk_of_a_kind_skips_tabs_of_other_kinds() {
 #[test]
 fn test_kill_buffer_lets_a_buried_buffer_go() {
     let (mut app, tab) = app_with_open_editor();
+    let buffer = buffer_of(&app, tab);
     app.close_editor(tab);
-    app.kill_buffer(tab);
-    assert!(!app.open_tabs.is_page(&tab));
+    app.kill_buffer(buffer);
+    assert!(app.open_tabs.buffer_page(buffer).is_none());
     assert!(app.open_tabs.buried().is_empty());
 }
 
@@ -115,8 +127,8 @@ fn test_a_buried_buffer_is_ticked_only_for_work_under_way() {
 
 #[test]
 fn test_a_buffer_shown_again_is_ticked_again() {
-    let (mut app, tab, ticks) = ticks_after(false, |app, tab| app.close_editor(tab));
-    app.show_buffer(tab);
+    let (mut app, buffer, ticks) = ticks_after(false, |app, tab| app.close_editor(tab));
+    app.show_buffer(buffer);
     let end = Instant::now() + TICK_WAIT;
     while *ticks.borrow() == 0 && Instant::now() < end {
         app.tick_editors(Instant::now());
@@ -142,6 +154,7 @@ fn test_a_buffer_is_told_when_it_comes_into_sight_and_goes_behind_or_is_buried()
     );
     app.show_tab(tab);
     app.sync_shown();
+    let buffer = buffer_of(&app, tab);
     app.close_editor(tab);
     app.sync_shown();
     assert_eq!(
@@ -149,7 +162,7 @@ fn test_a_buffer_is_told_when_it_comes_into_sight_and_goes_behind_or_is_buried()
         ["shown", "hidden", "shown", "shed", "hidden"],
         "buried"
     );
-    app.show_buffer(tab);
+    app.show_buffer(buffer);
     app.sync_shown();
     assert_eq!(heard.borrow().last().copied(), Some("shown"));
 }
@@ -157,7 +170,7 @@ fn test_a_buffer_is_told_when_it_comes_into_sight_and_goes_behind_or_is_buried()
 #[test]
 fn test_closing_a_terminal_tab_ends_it_with_nothing_buried() {
     let (mut app, _) = app_with_open_editor();
-    let terminal = terminal_tab(&mut app, false);
+    let terminal = terminal_buffer(&mut app, false);
     app.close_tab(terminal);
     assert!(
         app.open_tabs.terminal(&terminal).is_none(),
@@ -175,8 +188,10 @@ fn test_the_buffer_list_reads_terminals_then_buried_newest_first_then_shown() {
     let older = app.show_editor(EditorKind::List, Box::new(CountingEditor::default()));
     let newer = app.show_editor(EditorKind::Sys, Box::new(CountingEditor::default()));
     let shown = app.show_editor(EditorKind::Proc, Box::new(CountingEditor::default()));
+    let [older_buffer, newer_buffer, shown] = [older, newer, shown].map(|tab| buffer_of(&app, tab));
     app.close_editor(older);
     app.close_editor(newer);
+    let (older, newer) = (older_buffer, newer_buffer);
 
     let mut listing = app.buffer_listing();
     assert_eq!(
@@ -193,7 +208,7 @@ fn test_the_buffer_list_reads_terminals_then_buried_newest_first_then_shown() {
 #[test]
 fn test_the_buffer_list_opens_a_buffer_another_pane_shows_as_a_view_here() {
     let (mut app, there, sibling) = editor_and_another_pane(Box::new(CountingEditor::default()));
-    app.show_buffer(there);
+    app.show_buffer(buffer_of(&app, there));
     let here = app.layout().focused();
     assert_ne!(here, there, "a tab of its own");
     assert_eq!(
@@ -208,7 +223,7 @@ fn test_the_buffer_list_opens_a_buffer_another_pane_shows_as_a_view_here() {
     );
 
     app.layout_mut().focus(sibling);
-    app.show_buffer(there);
+    app.show_buffer(buffer_of(&app, there));
     assert_eq!(
         app.layout().focused(),
         here,
@@ -219,7 +234,7 @@ fn test_the_buffer_list_opens_a_buffer_another_pane_shows_as_a_view_here() {
 #[test]
 fn test_each_view_keeps_its_own_cursor_through_keys_on_the_other() {
     let (mut app, there, _) = editor_and_another_pane(Box::new(ViewedEditor::default()));
-    app.show_buffer(there);
+    app.show_buffer(buffer_of(&app, there));
     let here = app.layout().focused();
     tally(&mut app, here, 2);
     assert_eq!(title_in(&mut app, here), "Viewed 2");
@@ -236,7 +251,7 @@ fn test_each_view_keeps_its_own_cursor_through_keys_on_the_other() {
 #[test]
 fn test_views_of_a_kind_with_no_view_state_share_one() {
     let (mut app, there, _) = editor_and_another_pane(Box::new(CountingEditor::default()));
-    app.show_buffer(there);
+    app.show_buffer(buffer_of(&app, there));
     let here = app.layout().focused();
     tally(&mut app, here, 2);
     assert_eq!(
@@ -249,7 +264,7 @@ fn test_views_of_a_kind_with_no_view_state_share_one() {
 #[test]
 fn test_closing_one_view_leaves_the_buffer_to_the_other() {
     let (mut app, there, _) = editor_and_another_pane(Box::new(UnsavedEditor("main.rs")));
-    app.show_buffer(there);
+    app.show_buffer(buffer_of(&app, there));
     let here = app.layout().focused();
     app.close_tab(here);
     assert!(app.parts.confirm_prompt().is_none(), "nothing is lost");
@@ -263,9 +278,9 @@ fn test_closing_one_view_leaves_the_buffer_to_the_other() {
 #[test]
 fn test_killing_a_buffer_closes_every_view_of_it() {
     let (mut app, there, _) = editor_and_another_pane(Box::new(CountingEditor::default()));
-    app.show_buffer(there);
+    app.show_buffer(buffer_of(&app, there));
     let here = app.layout().focused();
-    app.kill_buffer(here);
+    app.kill_buffer(buffer_of(&app, here));
     assert!(!app.open_tabs.is_page(&here));
     assert!(!app.open_tabs.is_page(&there));
     assert!(!app.layout().contains(there));
@@ -274,7 +289,7 @@ fn test_killing_a_buffer_closes_every_view_of_it() {
 #[test]
 fn test_moving_a_tab_into_a_pane_with_its_buffer_closes_the_moved_tab() {
     let (mut app, there, sibling) = editor_and_another_pane(Box::new(CountingEditor::default()));
-    app.show_buffer(there);
+    app.show_buffer(buffer_of(&app, there));
     let here = app.layout().focused();
     app.move_tab_to_pane(here, there);
     assert!(!app.layout().contains(here), "the moved tab closed");
@@ -291,7 +306,7 @@ fn test_a_buffer_shown_twice_is_ticked_once() {
         ticks: Rc::clone(&ticks),
     };
     let (mut app, there, _) = editor_and_another_pane(Box::new(editor));
-    app.show_buffer(there);
+    app.show_buffer(buffer_of(&app, there));
     let now = Instant::now();
     app.tick_editors(now);
     app.tick_editors(now + Duration::from_secs(1));
@@ -374,17 +389,18 @@ fn test_asking_for_the_status_again_reads_an_open_view_again() {
     // is the way to see what it is now, from the view or from beside it.
     let (mut app, first, _) = two_panes();
     app.open_git_editor();
-    let git = app.layout().focused();
+    let git_tab = app.layout().focused();
+    let git = owner(&app, git_tab);
 
     app.host.jobs.cancel_for(git);
     app.open_git_editor();
-    assert_eq!(app.layout().focused(), git);
+    assert_eq!(app.layout().focused(), git_tab);
     assert!(app.host.jobs.is_busy_for(git), "asked from the view itself");
 
     app.host.jobs.cancel_for(git);
     app.layout_mut().focus(first);
     app.open_git_editor();
-    assert_eq!(app.layout().focused(), git);
+    assert_eq!(app.layout().focused(), git_tab);
     assert!(
         app.host.jobs.is_busy_for(git),
         "asked from the pane beside it"
@@ -404,7 +420,7 @@ fn test_a_server_edit_to_a_file_not_open_lands_in_a_buried_buffer_of_it() {
     app.edit_file(&two, &[edit]);
     let buried = app.open_tabs.buried().to_vec();
     assert_eq!(buried.len(), 1, "opened, buried");
-    let slot = app.open_tabs.page(&buried[0]).expect("a buffer");
+    let slot = app.open_tabs.buffer_page(buried[0]).expect("a buffer");
     assert!(
         slot.page
             .as_editor()
@@ -505,9 +521,14 @@ fn test_listing_a_directory_a_buried_listing_shows_brings_it_back() {
     let mut app = App::new();
     app.open_dir_editor_at(dir.clone());
     let listing = app.layout().focused();
+    let buffer = buffer_of(&app, listing);
     app.close_editor(listing);
     app.open_dir_editor_at(dir.clone());
-    assert_eq!(app.layout().focused(), listing, "the buried listing, back");
+    assert_eq!(
+        focused_buffer(&app),
+        Some(buffer),
+        "the buried listing, back"
+    );
     assert_eq!(app.open_tabs.pages().count(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -573,7 +594,7 @@ fn test_a_file_s_tab_is_listed_by_its_full_path_in_the_buffer_and_recent_lists()
 
     let buffers = app.buffer_listing();
     assert_eq!(
-        label_of(buffers, WindowOutcome::ShowBuffer(tab)),
+        label_of(buffers, WindowOutcome::ShowBuffer(buffer_of(&app, tab))),
         Some(full.clone()),
         "not its name and folder apart"
     );
@@ -595,7 +616,7 @@ fn test_a_terminal_s_buffer_is_never_shown_in_a_second_tab() {
     app.show_editor(EditorKind::List, Box::new(CountingEditor::default()));
     let tabs = |app: &App| app.layout().pane_members().concat();
     let before = tabs(&app);
-    app.show_buffer(terminal);
+    app.show_buffer(buffer_of(&app, terminal));
     assert_eq!(tabs(&app), before, "no second tab of it");
     assert_eq!(app.layout().focused(), terminal, "its one tab is gone to");
 }
@@ -603,7 +624,7 @@ fn test_a_terminal_s_buffer_is_never_shown_in_a_second_tab() {
 #[test]
 fn test_quick_open_lists_a_buffer_two_tabs_show_once() {
     let (mut app, there, _) = editor_and_another_pane(Box::new(CountingEditor::default()));
-    app.show_buffer(there);
+    app.show_buffer(buffer_of(&app, there));
     let here = app.layout().focused();
     let mut recent = app.recent_listing();
     let misty::picker::Feed::Fixed(rows) = recent.feed("") else {
@@ -719,9 +740,142 @@ fn test_a_saved_list_comes_back_after_a_restart_in_its_tab_or_buried() {
     let title = |tab| restored.open_tabs.page(&tab).map(|slot| slot.page.title());
     assert_eq!(title(shown).as_deref(), Some("Search: let"));
     assert!(restored.layout().contains(shown), "in its pane");
-    assert_eq!(title(buried).as_deref(), Some("Recent"));
-    assert!(
-        restored.open_tabs.buried().contains(&buried),
-        "buried, as it was"
+    let buried: Vec<String> = restored
+        .open_tabs
+        .buried()
+        .into_iter()
+        .filter_map(|buffer| restored.open_tabs.buffer_page(buffer))
+        .map(|slot| slot.page.title())
+        .collect();
+    assert_eq!(buried, ["Recent"], "buried, as it was");
+}
+
+#[test]
+fn test_an_agent_s_terminal_buried_and_shown_again_keeps_everything_kept_about_it() {
+    // What the window keeps about a terminal is keyed by its buffer, so a
+    // tab closing over it loses none of it, and the tab showing it again
+    // finds all of it.
+    let (mut app, _, _) = two_panes();
+    let tab = terminal_buffer(&mut app, true);
+    let terminal = buffer_of(&app, tab);
+    app.open_tabs.set_mode(&tab, Mode::Normal);
+    app.set_agent_state(terminal, crate::control::AgentState::Working);
+    app.subagents
+        .insert(terminal, vec!["Draft the spec".to_string()]);
+    app.tabs
+        .set_name(Owner::Buffer(terminal), Some("agent".to_string()));
+    app.term.image_blocks.push(crate::window::ImageBlock {
+        abs_row: 0,
+        block_index: 0,
+        closed: false,
+        content: winter_model::picture::Content::Raster(std::sync::Arc::from(&[][..])),
+        drawn: None,
+        id: 1,
+        max_rows: 1,
+        natural: None,
+        segment_index: 0,
+        terminal,
+    });
+
+    app.close_tab_now(tab, Closing::Park);
+    assert!(app.open_tabs.is_buried(terminal), "its program runs on");
+    let kept = app.held_buffer_ids();
+    for record in ["agent state", "label", "image block"] {
+        assert!(kept.contains(&(record, terminal)), "{record}: {kept:?}");
+    }
+    assert!(app.stale_records().is_empty(), "{:?}", app.stale_records());
+
+    app.show_buffer(terminal);
+    let shown = app.layout().focused();
+    assert_eq!(focused_buffer(&app), Some(terminal), "back in a tab");
+    assert_eq!(
+        app.open_tabs.mode(&shown),
+        Some(Mode::Normal),
+        "in its mode"
     );
+    assert_eq!(app.tabs.name(Owner::Buffer(terminal)), Some("agent"));
+    assert_eq!(
+        app.tab_standing(shown),
+        Some(crate::window::panels::views::sessions::Standing::Working),
+        "still at work"
+    );
+    assert_eq!(
+        app.subagents.of(terminal),
+        ["Draft the spec"],
+        "its subagents"
+    );
+
+    app.kill_buffer_now(terminal);
+    assert!(app.open_tabs.terminal_of(terminal).is_none(), "killed");
+    assert!(app.stale_records().is_empty(), "{:?}", app.stale_records());
+}
+
+#[test]
+fn test_a_floating_terminal_put_away_is_never_buried() {
+    let mut app = App::new();
+    let project = PathBuf::from("/projects/a");
+    app.show_floating_for(Some(project), crate::window::test_support::idle_terminal());
+    let tab = app.floating_terminal_shown().expect("shown");
+    let terminal = buffer_of(&app, tab);
+    app.hide_floating_terminal();
+    assert!(app.open_tabs.terminal_of(terminal).is_some(), "it runs on");
+    assert!(!app.open_tabs.is_buried(terminal), "put away, not buried");
+    assert!(app.open_tabs.buried().is_empty());
+}
+
+/// An editor that notes each job answer it hears.
+struct AnsweredEditor(Rc<RefCell<usize>>);
+
+impl Page for AnsweredEditor {
+    fn title(&self) -> String {
+        "answered".to_string()
+    }
+
+    fn content(&mut self, _rows: usize, _cols: usize, _wrap: bool) -> Frame {
+        Frame::default()
+    }
+
+    fn on_key(&mut self, _key: &Key) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
+    fn on_job(&mut self, _reply: winter_model::editor::JobReply) -> EditorOutcome {
+        *self.0.borrow_mut() += 1;
+        EditorOutcome::Consumed
+    }
+}
+
+impl Editor for AnsweredEditor {}
+
+#[test]
+fn test_a_job_s_answer_reaches_its_buffer_buried_since_it_asked() {
+    // A job runs for the buffer, not for the tab that asked: the tab gone,
+    // the answer still lands, rather than being dropped for want of a tab.
+    let heard = Rc::new(RefCell::new(0));
+    let mut app = App::new();
+    let tab = app.show_editor(
+        EditorKind::List,
+        Box::new(AnsweredEditor(Rc::clone(&heard))),
+    );
+    let buffer = buffer_of(&app, tab);
+    app.spawn_job(
+        tab,
+        JobRequest::Command(CommandRequest {
+            id: 0,
+            args: Vec::new(),
+            cwd: std::env::temp_dir(),
+            env: Vec::new(),
+            program: "true".to_string(),
+            stdin: None,
+            tag: "test",
+        }),
+    );
+    app.close_editor(tab);
+    assert!(app.open_tabs.is_buried(buffer));
+    let end = Instant::now() + TICK_WAIT;
+    while *heard.borrow() == 0 && Instant::now() < end {
+        app.deliver_finished_jobs();
+        std::thread::sleep(TICK_STEP);
+    }
+    assert_eq!(*heard.borrow(), 1, "answered, buried");
 }

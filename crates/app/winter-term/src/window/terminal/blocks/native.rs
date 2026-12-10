@@ -21,6 +21,7 @@ use winter_terminal::chart::{self, ChartStyle};
 use super::text::{csv_to_table, json_to_text};
 use crate::render::Decoding;
 use crate::window::TerminalState;
+use crate::window::editor::buffers::BufferId;
 use crate::window::frame::canvas::{Fit, own_size, upload};
 use crate::window::frame::compose::EditorPaint;
 use crate::window::layout::open_tabs::OpenTabs;
@@ -83,19 +84,27 @@ const CLOSED_BLOCK_ALPHA: f32 = 0.5;
 // Functions
 // ========================================================================
 
+/// The tab showing `terminal` among `rects`, and where it is: `None` while
+/// it is buried, or its tab is out of sight.
+fn shown_in(tabs: &OpenTabs, rects: &[(TabId, Rect)], terminal: BufferId) -> Option<(TabId, Rect)> {
+    let tab = tabs.tab_of(terminal)?;
+    rects.iter().copied().find(|(id, _)| *id == tab)
+}
+
 /// Draw every block again where the size it is shown at has changed: text
 /// laid out to a pane whose width changed, and an SVG shown at a new size.
 pub(in crate::window) fn refresh_block_textures(
     blocks: &mut [ImageBlock],
+    tabs: &OpenTabs,
     rects: &[(TabId, Rect)],
     cell_height: f32,
     renderer: &mut GpuRenderer,
 ) {
     for block in blocks.iter_mut() {
-        let Some((_, rect)) = rects.iter().find(|(id, _)| *id == block.tab_id) else {
+        let Some((_, rect)) = shown_in(tabs, rects, block.terminal) else {
             continue;
         };
-        let pane_width = App::layout_rect_to_pane(*rect).width;
+        let pane_width = App::layout_rect_to_pane(rect).width;
         draw_block(renderer, block, pane_width, cell_height);
     }
 }
@@ -218,15 +227,15 @@ pub(in crate::window) fn image_placements(
 ) -> Vec<ImagePlacement> {
     let mut placements: Vec<ImagePlacement> = Vec::new();
     for img in blocks {
-        let Some((_, rect)) = rects.iter().find(|(id, _)| *id == img.tab_id) else {
+        let Some((tab, rect)) = shown_in(tabs, rects, img.terminal) else {
             continue;
         };
         // An editor owns every row of its tab, the same way an
         // alternate-screen app does below.
-        if covered.iter().any(|paint| paint.tab == img.tab_id) {
+        if covered.iter().any(|paint| paint.tab == tab) {
             continue;
         }
-        let Some(terminal) = tabs.terminal(&img.tab_id) else {
+        let Some(terminal) = tabs.terminal_of(img.terminal) else {
             continue;
         };
         // While the pane shows the alternate screen, a full-screen app owns
@@ -236,7 +245,7 @@ pub(in crate::window) fn image_placements(
         if terminal.grid().is_alt_screen() {
             continue;
         }
-        let pane_rect = text_area(App::layout_rect_to_pane(*rect), cell_height, pad);
+        let pane_rect = text_area(App::layout_rect_to_pane(rect), cell_height, pad);
         let top_row = terminal.grid().to_viewport_row(img.abs_row);
         let Some(natural) = img.natural else {
             continue;
@@ -342,7 +351,7 @@ fn content_of(mime: &str, value: &Value, style: &ChartStyle) -> Option<Content> 
 // ========================================================================
 
 impl App {
-    pub(in crate::window) fn create_block_tiles(&mut self, entries: &[(TabId, BlockEntry)]) {
+    pub(in crate::window) fn create_block_tiles(&mut self, entries: &[(BufferId, BlockEntry)]) {
         let ch = match &self.renderer {
             Some(r) => r.cell_size().1,
             None => return,
@@ -354,12 +363,12 @@ impl App {
             return;
         };
 
-        for (tab_id, entry) in entries {
-            if self.is_block_folded(*tab_id, entry.block_index) {
+        for (terminal, entry) in entries {
+            if self.is_block_folded(*terminal, entry.block_index) {
                 continue;
             }
-            let pane_rect = match rects.iter().find(|(id, _)| *id == *tab_id) {
-                Some((_, r)) => text_area(Self::layout_rect_to_pane(*r), ch, pad),
+            let pane_rect = match shown_in(&self.open_tabs, &rects, *terminal) {
+                Some((_, r)) => text_area(Self::layout_rect_to_pane(r), ch, pad),
                 None => continue,
             };
 
@@ -380,7 +389,7 @@ impl App {
                 max_rows: entry.reserved_rows,
                 natural: None,
                 segment_index: entry.segment_index,
-                tab_id: *tab_id,
+                terminal: *terminal,
             };
             let Some(renderer) = self.renderer.as_mut() else {
                 continue;
@@ -413,7 +422,7 @@ impl App {
             {
                 let pos = self.term.image_blocks.len() - 1;
                 let content_h = native_content_height(nat_w, nat_h, pane_rect.width);
-                self.set_band_rows(*tab_id, pos, block_rows(content_h, ch));
+                self.set_band_rows(*terminal, pos, block_rows(content_h, ch));
             }
         }
     }
@@ -435,7 +444,7 @@ impl App {
     /// Growing is refused when the taller band would not fit on screen (the
     /// block is clipped instead, as before); shrinking always fits by
     /// construction.
-    fn set_band_rows(&mut self, tab_id: TabId, pos: usize, rows: usize) {
+    fn set_band_rows(&mut self, terminal: BufferId, pos: usize, rows: usize) {
         let Some(block) = self.term.image_blocks.get(pos) else {
             return;
         };
@@ -448,30 +457,31 @@ impl App {
             let at = abs_row + have;
             if !self
                 .open_tabs
-                .terminal(&tab_id)
+                .terminal_of(terminal)
                 .is_some_and(|p| band_has_room(p, at, add))
             {
                 return;
             }
-            if let Some(terminal) = self.open_tabs.terminal_mut(&tab_id) {
-                terminal.insert_band_rows(at, add);
+            if let Some(term) = self.open_tabs.terminal_of_mut(terminal) {
+                term.insert_band_rows(at, add);
             }
-            self.term.shift_blocks_at_or_below(tab_id, at, add as isize);
+            self.term
+                .shift_blocks_at_or_below(terminal, at, add as isize);
         } else {
             let spare = have - rows;
             // The first row the block does not need; everything from there
             // down closes up against it.
             let at = abs_row + rows;
-            if let Some(terminal) = self.open_tabs.terminal_mut(&tab_id) {
-                terminal.remove_band_rows(at, spare);
+            if let Some(term) = self.open_tabs.terminal_of_mut(terminal) {
+                term.remove_band_rows(at, spare);
             }
             self.term
-                .shift_blocks_at_or_below(tab_id, at, -(spare as isize));
+                .shift_blocks_at_or_below(terminal, at, -(spare as isize));
         }
         self.term.image_blocks[pos].max_rows = rows;
     }
 
-    /// Drop every block of `tab_id` whose reserved band overlaps the erased
+    /// Drop every block of `terminal` whose reserved band overlaps the erased
     /// absolute row span `[start, end)`.
     ///
     /// A block draws an image over grid rows it does not own; erasing those
@@ -480,11 +490,11 @@ impl App {
     /// whatever the shell writes next.
     pub(in crate::window) fn drop_blocks_in(
         &mut self,
-        tab_id: TabId,
+        terminal: BufferId,
         (start, end): (usize, usize),
     ) {
         self.retain_image_blocks(|block| {
-            block.tab_id != tab_id
+            block.terminal != terminal
                 || block.abs_row >= end
                 || block.abs_row + block.max_rows <= start
         });
@@ -494,17 +504,17 @@ impl App {
     /// retention budget elided: the content is gone, so the texture can never
     /// show anything again, and an image block's decoded texture is megabytes
     /// that would otherwise never come back.
-    pub(in crate::window) fn drop_elided_blocks(&mut self, elided: &[(TabId, usize, usize)]) {
-        for &(tab_id, block_index, segment_index) in elided {
+    pub(in crate::window) fn drop_elided_blocks(&mut self, elided: &[(BufferId, usize, usize)]) {
+        for &(terminal, block_index, segment_index) in elided {
             self.retain_image_blocks(|block| {
-                block.tab_id != tab_id
+                block.terminal != terminal
                     || block.block_index != block_index
                     || block.segment_index != segment_index
             });
         }
     }
 
-    /// Push every absolute-row anchor the app holds for `tab_id` through a
+    /// Push every absolute-row anchor the app holds for `terminal` through a
     /// resize reflow's row remap (see [`winter_emulator::RowRemap`]): image
     /// blocks, the selection and its Visual anchor, the search
     /// cursor, vim marks and the jump/changelists. A resize rebuilds the live
@@ -514,15 +524,20 @@ impl App {
     /// overlap).
     pub(in crate::window) fn remap_pane_anchors(
         &mut self,
-        tab_id: TabId,
+        terminal: BufferId,
         remap: &winter_emulator::RowRemap,
     ) {
         let map = |row: usize| remap.map(row);
         for block in &mut self.term.image_blocks {
-            if block.tab_id == tab_id {
+            if block.terminal == terminal {
                 block.abs_row = map(block.abs_row);
             }
         }
+        self.dirty = true;
+        // The rest is kept about the tab showing it, while one does.
+        let Some(tab_id) = self.open_tabs.tab_of(terminal) else {
+            return;
+        };
         if let Some(span) = &mut self.term.selection.span
             && span.tab == tab_id
         {
@@ -556,7 +571,6 @@ impl App {
             vim.jump_list.remap_rows(&map);
             vim.change_list.remap_rows(&map);
         }
-        self.dirty = true;
     }
 
     /// Keep only the image blocks matching `keep`, freeing the GPU texture of
@@ -584,7 +598,7 @@ impl App {
         self.dirty = true;
     }
 
-    pub(in crate::window) fn update_live_tiles(&mut self, patched: &[(TabId, usize)]) {
+    pub(in crate::window) fn update_live_tiles(&mut self, patched: &[(BufferId, usize)]) {
         let Some(ch) = self
             .renderer
             .as_ref()
@@ -596,8 +610,8 @@ impl App {
             return;
         };
 
-        for (tab_id, entry_idx) in patched {
-            let entry = match self.open_tabs.terminal(tab_id) {
+        for (terminal, entry_idx) in patched {
+            let entry = match self.open_tabs.terminal_of(*terminal) {
                 Some(p) => p.block_queue().entries().get(*entry_idx).cloned(),
                 None => None,
             };
@@ -611,12 +625,12 @@ impl App {
                 continue;
             };
             let rects = self.pane_rects();
-            let Some((_, rect)) = rects.iter().find(|(id, _)| *id == *tab_id) else {
+            let Some((_, rect)) = shown_in(&self.open_tabs, &rects, *terminal) else {
                 continue;
             };
-            let pane_rect = Self::layout_rect_to_pane(*rect);
+            let pane_rect = Self::layout_rect_to_pane(rect);
             let Some(pos) = self.term.image_blocks.iter().position(|b| {
-                b.tab_id == *tab_id
+                b.terminal == *terminal
                     && b.block_index == entry.block_index
                     && b.segment_index == entry.segment_index
             }) else {
@@ -636,7 +650,7 @@ impl App {
                 // every patch would make the rows below it jitter.
                 let nat_h = block.natural.map_or(0.0, |(_, height)| height);
                 let want = block_rows(nat_h, ch).max(block.max_rows);
-                self.set_band_rows(*tab_id, pos, want);
+                self.set_band_rows(*terminal, pos, want);
             }
         }
     }
@@ -647,11 +661,11 @@ impl App {
 // ========================================================================
 
 impl TerminalState {
-    /// Move every block of `tab_id` anchored at or below
-    /// absolute `row` by `delta` rows, after a band above them changed size.
-    fn shift_blocks_at_or_below(&mut self, tab_id: TabId, row: usize, delta: isize) {
+    /// Move every block of `terminal` anchored at or below absolute `row`
+    /// by `delta` rows, after a band above them changed size.
+    fn shift_blocks_at_or_below(&mut self, terminal: BufferId, row: usize, delta: isize) {
         for block in &mut self.image_blocks {
-            if block.tab_id == tab_id && block.abs_row >= row {
+            if block.terminal == terminal && block.abs_row >= row {
                 block.abs_row = block.abs_row.saturating_add_signed(delta);
             }
         }
@@ -781,7 +795,7 @@ mod tests {
     /// rows of source segment `block_index`/`segment_index`, with a rasterized
     /// size that makes it placeable.
     fn image_block(
-        tab: TabId,
+        terminal: BufferId,
         abs_row: usize,
         block_index: usize,
         segment_index: usize,
@@ -796,7 +810,7 @@ mod tests {
             max_rows: 4,
             natural: Some((80.0, 40.0)),
             segment_index,
-            tab_id: tab,
+            terminal,
         }
     }
 
@@ -806,7 +820,7 @@ mod tests {
     /// of needing the pane id before the app exists.
     fn app_with_image_blocks(
         anchors: &[(usize, usize, usize)],
-    ) -> (App, TabId, Vec<(TabId, Rect)>) {
+    ) -> (App, BufferId, Vec<(TabId, Rect)>) {
         let mut app = App::new();
         let id = app.layout().shown_tabs()[0];
         let terminal = winter_terminal::session::Terminal::with_command(
@@ -816,15 +830,15 @@ mod tests {
             winter_emulator::MAX_SCROLLBACK,
         )
         .expect("test pane spawn");
-        app.open_tabs.insert_terminal(id, terminal);
+        let buffer = app.open_tabs.insert_terminal(id, terminal);
         app.term.image_blocks = anchors
             .iter()
             .map(|&(abs_row, block_index, segment_index)| {
-                image_block(id, abs_row, block_index, segment_index)
+                image_block(buffer, abs_row, block_index, segment_index)
             })
             .collect();
         let rects = vec![(id, Rect::new(0.0, 0.0, 400.0, 300.0))];
-        (app, id, rects)
+        (app, buffer, rects)
     }
 
     #[test]
@@ -832,7 +846,7 @@ mod tests {
         // Regression: a block anchored in the primary screen kept drawing on
         // top of vim/less/htop once the pane entered the alternate screen,
         // hiding the rows the full-screen app had drawn there.
-        let (mut app, tab_id, rects) = app_with_image_blocks(&[(1, 0, 1)]);
+        let (mut app, terminal, rects) = app_with_image_blocks(&[(1, 0, 1)]);
 
         let placements = image_placements(
             &app.term.image_blocks,
@@ -844,7 +858,7 @@ mod tests {
         assert_eq!(placements.len(), 1, "fixture: the block places normally");
 
         app.open_tabs
-            .terminal_mut(&tab_id)
+            .terminal_of_mut(terminal)
             .unwrap()
             .grid_mut()
             .enter_alt_screen();
@@ -861,7 +875,7 @@ mod tests {
         );
 
         app.open_tabs
-            .terminal_mut(&tab_id)
+            .terminal_of_mut(terminal)
             .unwrap()
             .grid_mut()
             .leave_alt_screen();
@@ -884,9 +898,9 @@ mod tests {
         // Regression: an elided block's ImageBlock entry (and its GPU texture)
         // stayed forever, because nothing connected the scrollback's retention
         // budget to the rendered block.
-        let (mut app, tab_id, _rects) = app_with_image_blocks(&[(2, 0, 1), (9, 1, 1)]);
+        let (mut app, terminal, _rects) = app_with_image_blocks(&[(2, 0, 1), (9, 1, 1)]);
 
-        app.drop_elided_blocks(&[(tab_id, 0, 1)]);
+        app.drop_elided_blocks(&[(terminal, 0, 1)]);
 
         assert_eq!(app.term.image_blocks.len(), 1);
         assert_eq!(
@@ -898,10 +912,10 @@ mod tests {
 
     #[test]
     fn test_drop_blocks_in_keeps_blocks_outside_the_erased_span() {
-        let (mut app, tab_id, _rects) = app_with_image_blocks(&[(2, 0, 1), (10, 1, 1)]);
+        let (mut app, terminal, _rects) = app_with_image_blocks(&[(2, 0, 1), (10, 1, 1)]);
 
         // Erase rows 0..5: only the band at row 2 overlaps.
-        app.drop_blocks_in(tab_id, (0, 5));
+        app.drop_blocks_in(terminal, (0, 5));
 
         assert_eq!(app.term.image_blocks.len(), 1);
         assert_eq!(app.term.image_blocks[0].abs_row, 10);
@@ -939,13 +953,13 @@ mod tests {
                 grid.print(ch); // row 5
             }
         }
-        app.open_tabs.insert_terminal(id, terminal);
-        app.term.image_blocks.push(image_block(id, 2, 0, 1));
+        let buffer = app.open_tabs.insert_terminal(id, terminal);
+        app.term.image_blocks.push(image_block(buffer, 2, 0, 1));
 
         let terminal = app.open_tabs.terminal_mut(&id).unwrap();
         terminal.resize(10, 8); // the 30 chars now wrap rows 0-2
         for remap in terminal.take_row_remaps() {
-            app.remap_pane_anchors(id, &remap);
+            app.remap_pane_anchors(buffer, &remap);
         }
 
         let grid = app.open_tabs.terminal(&id).unwrap().grid();

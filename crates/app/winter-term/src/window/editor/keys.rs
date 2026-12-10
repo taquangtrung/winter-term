@@ -19,6 +19,7 @@ use crate::window::picker::sources::{BrowserSource, Chooser, Choosing, Entry, Li
 use crate::window::runtime::jobs::STOP_TASKS_KEY;
 
 use super::EditorKind;
+use super::buffers::Owner;
 use super::prompt::{ActionMenuCard, ActivePick, ActivePrompt};
 use crate::window::editor::notice::{FileFailure, HostNotice};
 use crate::window::terminal::notice::TerminalNotice;
@@ -36,8 +37,11 @@ impl App {
         // The editor's running tasks stop on the stop key, ahead of any use the
         // editor makes of it (the PDF editor's `C-g`), but only while there is
         // something to stop.
-        if *key == STOP_TASKS_KEY && self.host.jobs.is_busy_for(tab_id) {
-            self.stop_tasks(tab_id);
+        let owner = self.open_tabs.owner_of(&tab_id);
+        if *key == STOP_TASKS_KEY
+            && let Some(owner) = owner.filter(|owner| self.host.jobs.is_busy_for(*owner))
+        {
+            self.stop_tasks(owner);
             return true;
         }
         // Wrap belongs to the pane, not the editor: every editor gets the
@@ -233,27 +237,13 @@ impl App {
     /// buried, else in a buffer opened for it and left buried, unsaved, as
     /// the edits were made to it rather than to the disk.
     pub(in crate::window) fn edit_file(&mut self, path: &Path, edits: &[FileEdit]) {
-        let held = self
-            .open_tabs
-            .pages()
-            .find(|(_, slot)| {
-                slot.kind() == EditorKind::Text
-                    && slot
-                        .page
-                        .as_editor()
-                        .is_some_and(|editor| editor.holds_file(path))
-            })
-            .map(|(tab, _)| *tab);
-        let tab = match held {
-            Some(tab) => tab,
+        let held = self.buffer_holding(EditorKind::Text, |editor| editor.holds_file(path));
+        let buffer = match held {
+            Some(buffer) => buffer,
             None => match TextEditor::new(path.to_path_buf(), None) {
-                Ok(editor) => {
-                    let tab = self.alloc_tab_id();
-                    self.open_tabs
-                        .insert_editor(tab, EditorKind::Text, Box::new(editor));
-                    self.open_tabs.bury(tab);
-                    tab
-                }
+                Ok(editor) => self
+                    .open_tabs
+                    .insert_buried_editor(EditorKind::Text, Box::new(editor)),
                 Err(e) => {
                     self.notify(HostNotice::ReadFailed(FileFailure {
                         error: e.to_string(),
@@ -263,7 +253,7 @@ impl App {
                 }
             },
         };
-        if let Some(slot) = self.open_tabs.page_mut(&tab) {
+        if let Some(slot) = self.open_tabs.owner_page_mut(Owner::Buffer(buffer)) {
             slot.page
                 .with_kind_mut(|text: &mut TextEditor| text.apply_text_edits(edits));
         }
@@ -299,6 +289,40 @@ impl App {
             true => self.notify(HostNotice::CopiedRich(lines)),
             false => self.notify(HostNotice::ClipboardFailed),
         }
+    }
+
+    /// Carry out what the editor of `owner` asked for unprompted, a job's
+    /// answer or a build run in the background: in a tab showing it, as any
+    /// outcome; buried, only what needs no tab, its notice said and its work
+    /// carried on, since nothing on screen is there to ask or open beside.
+    pub(in crate::window) fn act_on_owner_outcome(&mut self, owner: Owner, outcome: EditorOutcome) {
+        if let Some(tab) = self.open_tabs.owner_tab(owner) {
+            self.act_on_editor_outcome(tab, outcome);
+            return;
+        }
+        let Some(slot) = self.open_tabs.owner_page_mut(owner) else {
+            return;
+        };
+        let source = slot.kind().title();
+        let notice = slot
+            .page
+            .take_notice()
+            .map(|notice| notice.from_source(source));
+        let requests = slot.page.take_requests();
+        if let Some(notice) = notice {
+            self.notify_from(None, notice);
+        }
+        for request in requests {
+            self.carry_out_request(request);
+        }
+        match (outcome, owner) {
+            (EditorOutcome::Build(build), Owner::Buffer(run)) => self.on_build_start(run, build),
+            (EditorOutcome::Job(request), _) => self.host.jobs.spawn(owner, request),
+            (EditorOutcome::CancelJobs, _) => self.host.jobs.cancel_for(owner),
+            (EditorOutcome::Wrote(path), _) => self.on_file_written(&path),
+            _ => {}
+        }
+        self.dirty = true;
     }
 
     /// Carry out what an editor asked for. Returns whether the input that produced
@@ -365,7 +389,9 @@ impl App {
                 true
             }
             EditorOutcome::Build(build) => {
-                self.on_build_start(tab_id, build);
+                if let Some(run) = self.open_tabs.buffer_of(&tab_id) {
+                    self.on_build_start(run, build);
+                }
                 true
             }
             EditorOutcome::Compare(request) => {
@@ -406,12 +432,14 @@ impl App {
                 true
             }
             EditorOutcome::CancelJobs => {
-                self.host.jobs.cancel_for(tab_id);
+                if let Some(owner) = self.open_tabs.owner_of(&tab_id) {
+                    self.host.jobs.cancel_for(owner);
+                }
                 self.dirty = true;
                 true
             }
             EditorOutcome::Job(request) => {
-                self.host.jobs.spawn(tab_id, request);
+                self.spawn_job(tab_id, request);
                 true
             }
             EditorOutcome::Launch(launch) => {

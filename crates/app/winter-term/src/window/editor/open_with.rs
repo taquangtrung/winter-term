@@ -8,13 +8,14 @@ use crate::editors::image::ImageEditor;
 use crate::window::picker::sources::IconRow;
 use misty::picker::{Resume, Row, RowKey};
 use winter_base::remote;
-use winter_model::editor::OpenTarget;
+use winter_model::editor::{Editor, OpenTarget};
 use winter_model::layout::TabId;
 use winter_model::paint::IconKind;
 use winter_pdf::PdfEditor;
 
 use crate::window::App;
 use crate::window::editor::EditorKind;
+use crate::window::editor::buffers::BufferId;
 use crate::window::editor::notice::HostNotice;
 
 // ========================================================================
@@ -108,29 +109,54 @@ impl App {
             })
     }
 
-    /// A tab across any pane that has the file at `path` open, of `kind` where
-    /// one is named, and the path it holds the file under.
-    pub(in crate::window) fn any_tab_holding(
+    /// A buffer, shown or buried, that has the file at `path` open, of
+    /// `kind` where one is named, and the path it holds the file under.
+    pub(in crate::window) fn any_buffer_holding(
         &self,
         kind: Option<EditorKind>,
         path: &Path,
-    ) -> Option<(TabId, PathBuf)> {
+    ) -> Option<(BufferId, PathBuf)> {
         let real = path.canonicalize().ok();
         let spellings: Vec<&Path> = [Some(path), real.as_deref()]
             .into_iter()
             .flatten()
             .collect();
         self.open_tabs
-            .pages()
-            .filter(|(_, slot)| kind.is_none_or(|kind| slot.kind() == kind))
-            .find_map(|(tab, slot)| {
-                let held = spellings.iter().find(|spelling| {
-                    slot.page
-                        .as_editor()
-                        .is_some_and(|editor| editor.holds_file(spelling))
-                })?;
-                Some((*tab, held.to_path_buf()))
+            .editor_buffers()
+            .filter(|(_, held)| kind.is_none_or(|kind| held.kind == kind))
+            .find_map(|(buffer, held)| {
+                let path = spellings
+                    .iter()
+                    .find(|spelling| held.editor.holds_file(spelling))?;
+                Some((buffer, path.to_path_buf()))
             })
+    }
+
+    /// The editor buffer, shown or buried, of `kind` whose editor `holds`.
+    pub(in crate::window) fn buffer_holding(
+        &self,
+        kind: EditorKind,
+        holds: impl Fn(&dyn Editor) -> bool,
+    ) -> Option<BufferId> {
+        self.open_tabs
+            .editor_buffers()
+            .find(|(_, held)| held.kind == kind && holds(held.editor.as_ref()))
+            .map(|(buffer, _)| buffer)
+    }
+
+    /// Go to buffer `buffer`: to a tab showing it, wherever that is, or
+    /// buried, to a new tab in the focused pane. The tab it is in.
+    pub(in crate::window) fn go_to_buffer(&mut self, buffer: BufferId) -> Option<TabId> {
+        match self.open_tabs.tab_of(buffer) {
+            Some(tab) => {
+                self.show_tab(tab);
+                Some(tab)
+            }
+            None => {
+                self.show_buffer(buffer);
+                self.open_tabs.tab_of(buffer)
+            }
+        }
     }
 
     /// The file tab `id` shows, and the kind of editor showing it. `None` for

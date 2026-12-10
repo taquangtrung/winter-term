@@ -12,6 +12,7 @@ use winter_model::mode::Mode;
 use winter_terminal::session::Terminal;
 
 use super::App;
+use super::editor::buffers::BufferId;
 
 // ========================================================================
 // Constants
@@ -62,6 +63,14 @@ pub(in crate::window) fn insert_dead_pane(app: &mut App, id: TabId) {
 pub(in crate::window) fn idle_terminal() -> Terminal {
     Terminal::with_command(20, 5, winter_pty::CommandBuilder::new("true"), 1000)
         .expect("test terminal spawn")
+}
+
+/// The terminal tab `tab` shows, started idle where it shows none yet.
+pub(in crate::window) fn terminal_in(app: &mut App, tab: TabId) -> BufferId {
+    if app.open_tabs.buffer_of(&tab).is_none() {
+        app.open_tabs.insert_terminal(tab, idle_terminal());
+    }
+    app.open_tabs.buffer_of(&tab).expect("a terminal")
 }
 
 /// Write numbered lines into `grid` until well past its height, the shape

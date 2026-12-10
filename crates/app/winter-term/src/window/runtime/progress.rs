@@ -9,9 +9,9 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use misty::{Notice, Progress, ProgressId};
-use winter_model::layout::TabId;
 
 use crate::window::App;
+use crate::window::editor::buffers::Owner;
 use crate::window::notice::{EndedTask, WindowNotice};
 
 // ========================================================================
@@ -28,8 +28,8 @@ const FULL_PERCENT: f32 = 100.0;
 /// The notifier's tasks standing for Winter's long work.
 #[derive(Debug, Default)]
 pub(in crate::window) struct ProgressTasks {
-    /// The task of each tab with a long program running, by tab.
-    jobs: HashMap<TabId, ProgressId>,
+    /// The task of each buffer or page with a long program running.
+    jobs: HashMap<Owner, ProgressId>,
     /// The language servers' task while one works, and the work it is.
     lsp: Option<(ProgressId, String)>,
 }
@@ -47,32 +47,32 @@ impl App {
         let now = Instant::now();
         let long = self.host.jobs.long_jobs();
         let mut changed = false;
-        let ended: Vec<TabId> = self
+        let ended: Vec<Owner> = self
             .progress
             .jobs
             .keys()
-            .filter(|tab| !long.iter().any(|(running, _)| running == *tab))
+            .filter(|owner| !long.iter().any(|(running, _)| running == *owner))
             .copied()
             .collect();
-        for tab in ended {
-            if let Some(task) = self.progress.jobs.remove(&tab) {
+        for owner in ended {
+            if let Some(task) = self.progress.jobs.remove(&owner) {
                 let words = self.last_words(task);
                 changed |= self.parts.notifier.finish(task, words, now, 0);
             }
         }
-        for (tab, label) in long {
-            let task = match self.progress.jobs.get(&tab) {
+        for (owner, label) in long {
+            let task = match self.progress.jobs.get(&owner) {
                 Some(task) => *task,
                 None => {
-                    let source = self.tab_full_name(tab);
+                    let source = self.owner_full_name(owner);
                     let progress = Progress::new(label).from_source(source).cancellable();
                     let task = self.parts.notifier.start(progress, now);
-                    self.progress.jobs.insert(tab, task);
+                    self.progress.jobs.insert(owner, task);
                     changed = true;
                     task
                 }
             };
-            let step = self.host.jobs.progress_for(tab);
+            let step = self.host.jobs.progress_for(owner);
             let before = self.task_step(task);
             if before != step {
                 self.parts.notifier.set_step(task, step);
@@ -170,16 +170,16 @@ impl App {
     }
 
     /// Cancel was pressed on task `task`'s card: stop the programs of the
-    /// tab it stands for.
+    /// buffer or page it stands for.
     pub(in crate::window) fn cancel_task(&mut self, task: ProgressId) {
-        let tab = self
+        let owner = self
             .progress
             .jobs
             .iter()
             .find(|(_, running)| **running == task)
-            .map(|(tab, _)| *tab);
-        if let Some(tab) = tab {
-            self.stop_tasks(tab);
+            .map(|(owner, _)| *owner);
+        if let Some(owner) = owner {
+            self.stop_tasks(owner);
             self.dirty = true;
         }
     }

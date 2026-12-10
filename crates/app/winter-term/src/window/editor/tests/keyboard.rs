@@ -11,7 +11,7 @@ fn test_the_stop_key_stops_a_busy_editor_and_is_the_editor_s_own_when_idle() {
     // declines it.
     assert!(!app.offer_key_to_editor(tab, &STOP_TASKS_KEY));
     app.host.jobs.spawn(
-        tab,
+        owner(&app, tab),
         JobRequest::Command(CommandRequest {
             id: 0,
             args: vec!["30".to_string()],

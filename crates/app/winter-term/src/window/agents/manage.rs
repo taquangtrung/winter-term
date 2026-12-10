@@ -77,7 +77,11 @@ impl App {
             .foreground_group()
             .zip(self.agent_kind_in(&programs))
             .ok_or_else(|| "this tab runs no agent settings.darl offers".to_string())?;
-        if self.tabs.agents.of(tab) == Some(AgentState::Working) {
+        let working = self
+            .open_tabs
+            .buffer_of(&tab)
+            .and_then(|shown| self.tabs.agents.of(shown));
+        if working == Some(AgentState::Working) {
             return Err(format!(
                 "{} is working: move it once it waits for you",
                 kind.name

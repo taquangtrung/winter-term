@@ -14,6 +14,7 @@ use winter_terminal::session::{Reap, Terminal};
 
 use crate::window::RuntimeState;
 use crate::window::appearance::terminal_presentation;
+use crate::window::editor::buffers::{BufferId, Owner};
 use crate::window::editor::{Closing, EditorKind};
 use crate::window::notice::WindowNotice;
 use crate::window::{App, DEFAULT_COLS, DEFAULT_ROWS, SPLIT_RATIO};
@@ -150,7 +151,7 @@ impl App {
                 // any other way.
                 let first = editor.initial_request();
                 self.replace_with_editor(tab, EditorKind::Git, Box::new(editor));
-                self.host.jobs.spawn(tab, first);
+                self.spawn_job(tab, first);
             }
             Launch::Terminal => {
                 let (cols, rows) = self.focused_grid_size();
@@ -400,26 +401,30 @@ impl App {
     /// would leave the dead tab to ask again on the next frame.
     pub(in crate::window) fn reap_dead_panes(&mut self) {
         self.runtime.reap_strays();
-        let mut dead: Vec<TabId> = Vec::new();
-        for (id, pane) in self.open_tabs.terminals_mut() {
+        let mut dead: Vec<BufferId> = Vec::new();
+        for (terminal, pane) in self.open_tabs.terminals_mut() {
             match pane.reap() {
-                Reap::Close => dead.push(*id),
+                Reap::Close => dead.push(terminal),
                 Reap::Keep => {}
                 Reap::ShowedExit => self.dirty = true,
             }
         }
-        for id in dead {
+        for terminal in dead {
+            // Buried, it goes from there: nothing shows it to close.
+            let Some(id) = self.open_tabs.tab_of(terminal) else {
+                if let Some(released) = self.open_tabs.release(terminal) {
+                    self.forget_released(terminal, released);
+                }
+                continue;
+            };
             if self.reap_floating_terminal(id) {
                 continue;
             }
-            // One buried, or in a workspace put aside, goes from there: closing
-            // it here would find no such tab, and leave it to be reaped again
-            // on every pump.
+            // One in a workspace put aside goes from there: closing it here
+            // would find no such tab, and leave it to be reaped again on
+            // every pump.
             if !self.layout().contains(id) {
-                match self.open_tabs.buried().contains(&id) {
-                    true => self.drop_tab_state(id),
-                    false => self.close_parked_tab(id),
-                }
+                self.close_parked_tab(id);
                 continue;
             }
             // The window's last tab: with nothing to lose the window goes
@@ -439,29 +444,29 @@ impl App {
     }
     pub(in crate::window) fn drain_all_panes(&mut self) -> bool {
         let mut any = false;
-        let mut new_entries: Vec<(TabId, winter_terminal::block_queue::BlockEntry)> = Vec::new();
-        let mut patched_tiles: Vec<(TabId, usize)> = Vec::new();
-        let mut new_titles: Vec<(TabId, String)> = Vec::new();
-        let mut exited: Vec<TabId> = Vec::new();
-        let mut rang: Vec<TabId> = Vec::new();
-        let mut drained: Vec<TabId> = Vec::new();
-        let mut reported: Vec<(TabId, crate::control::AgentState)> = Vec::new();
+        let mut new_entries: Vec<(BufferId, winter_terminal::block_queue::BlockEntry)> = Vec::new();
+        let mut patched_tiles: Vec<(BufferId, usize)> = Vec::new();
+        let mut new_titles: Vec<(BufferId, String)> = Vec::new();
+        let mut exited: Vec<BufferId> = Vec::new();
+        let mut rang: Vec<BufferId> = Vec::new();
+        let mut drained: Vec<BufferId> = Vec::new();
+        let mut reported: Vec<(BufferId, crate::control::AgentState)> = Vec::new();
         // OSC 52 writes from the PTY, applied after the loop so the shared
         // clipboard handle can be borrowed without conflicting with `iter_mut`.
         let mut clipboard_write: Option<String> = None;
         // Panes whose PTY raised an OSC 52 read query, answered after the loop.
-        let mut clipboard_reads: Vec<TabId> = Vec::new();
+        let mut clipboard_reads: Vec<BufferId> = Vec::new();
         // Absolute row spans a `clear` (or any screen erase) blanked this pump,
         // per pane: the blocks anchored inside them are dropped below.
-        let mut erased: Vec<(TabId, (usize, usize))> = Vec::new();
+        let mut erased: Vec<(BufferId, (usize, usize))> = Vec::new();
         // Blocks the retention budget elided this pump, as
         // `(pane, block_index, segment_index)`: their rendered texture can
         // never show content again.
-        let mut elided: Vec<(TabId, usize, usize)> = Vec::new();
+        let mut elided: Vec<(BufferId, usize, usize)> = Vec::new();
         // Row remaps from resizes applied during this pump (mux session
         // geometry), drained after the loop so `self` is free to be borrowed
         // mutably for the app's own anchors.
-        let mut remapped: Vec<(TabId, winter_emulator::RowRemap)> = Vec::new();
+        let mut remapped: Vec<(BufferId, winter_emulator::RowRemap)> = Vec::new();
         // What went wrong reading a terminal's output: its parse was reset.
         let mut failures: Vec<String> = Vec::new();
         // Whether a command started or finished in any terminal, as its shell
@@ -486,32 +491,37 @@ impl App {
         // Only output in sight is drawn: a terminal out of sight (behind
         // another tab, buried, a Floating Terminal put away) printing, as an
         // agent's spinner does many times a second, costs no frame.
-        let in_sight: HashSet<TabId> = self
+        let in_sight: HashSet<BufferId> = self
             .pane_rects()
             .into_iter()
             .map(|(id, _)| id)
             .chain(self.floating_terminal_shown())
+            .filter_map(|id| self.open_tabs.buffer_of(&id))
             .collect();
         let now = Instant::now();
         for (id, terminal) in self.open_tabs.terminals_mut() {
             any |= terminal.settle_history(now);
             for remap in terminal.take_row_remaps() {
-                remapped.push((*id, remap));
+                remapped.push((id, remap));
             }
             let prev_count = terminal.block_queue().entries().len();
             let was_running = terminal.command_running();
             if terminal.drain_output() {
                 crate::diagnose::note_output(|| {
                     let program = terminal.title_facts().program;
-                    format!("tab {} ({})", id.0, program.as_deref().unwrap_or("shell"))
+                    format!(
+                        "terminal {} ({})",
+                        id.0,
+                        program.as_deref().unwrap_or("shell")
+                    )
                 });
                 terminal.grid_mut().detect_urls();
-                any |= in_sight.contains(id);
-                drained.push(*id);
+                any |= in_sight.contains(&id);
+                drained.push(id);
                 // A program that finished leaves the title it set behind; it
                 // goes, before any the shell sets in its place below.
                 if terminal.take_program_exit() {
-                    exited.push(*id);
+                    exited.push(id);
                 }
                 turned |= terminal.command_running() != was_running;
             }
@@ -522,36 +532,36 @@ impl App {
                 clipboard_write = Some(text);
             }
             if terminal.take_clipboard_read() {
-                clipboard_reads.push(*id);
+                clipboard_reads.push(id);
             }
             // A bell, or a desktop notification asked for: an agent known to
             // run here waits for you.
             if terminal.take_bell() {
-                rang.push(*id);
+                rang.push(id);
             }
             // A managed agent's hook reports to the mux server, which passes
             // it on to the terminal attached to its session.
             if let Some(state) = terminal.take_agent_state() {
-                reported.push((*id, state));
+                reported.push((id, state));
             }
             if let Some(title) = terminal.take_title() {
-                new_titles.push((*id, title));
+                new_titles.push((id, title));
             }
             let curr_entries = terminal.block_queue().entries();
             if curr_entries.len() > prev_count {
                 for entry in &curr_entries[prev_count..] {
-                    new_entries.push((*id, entry.clone()));
+                    new_entries.push((id, entry.clone()));
                 }
             }
             let patched = terminal.drain_live_patches();
             for idx in patched {
-                patched_tiles.push((*id, idx));
+                patched_tiles.push((id, idx));
             }
             for (block_index, segment_index) in terminal.drain_elided_blocks() {
-                elided.push((*id, block_index, segment_index));
+                elided.push((id, block_index, segment_index));
             }
             for span in terminal.take_erased_spans() {
-                erased.push((*id, span));
+                erased.push((id, span));
             }
         }
         for why in failures {
@@ -559,7 +569,7 @@ impl App {
             any = true;
         }
         for id in &exited {
-            self.tabs.clear_program_title(*id);
+            self.tabs.clear_program_title(Owner::Buffer(*id));
         }
         for id in rang {
             self.note_agent_attention(id);
@@ -572,10 +582,11 @@ impl App {
             // again as it was is not.
             any |= !exited.is_empty();
             for (id, title) in new_titles {
-                any |= self.tabs.program_title(id) != Some(title.as_str());
+                let owner = Owner::Buffer(id);
+                any |= self.tabs.program_title(owner) != Some(title.as_str());
                 // An agent without hooks says how it stands in its title.
                 self.note_agent_title(id, &title);
-                self.tabs.set_program_title(id, title);
+                self.tabs.set_program_title(owner, title);
             }
             // What the agents are doing, as their titles now say.
             self.sync_live_views();
@@ -618,7 +629,7 @@ impl App {
                 .unwrap_or_default();
             let response = winter_terminal::session::osc52_read_response(&text);
             for id in clipboard_reads {
-                if let Some(terminal) = self.open_tabs.terminal_mut(&id) {
+                if let Some(terminal) = self.open_tabs.terminal_of_mut(id) {
                     terminal.write(&response);
                 }
             }
@@ -659,7 +670,8 @@ impl App {
             .collect();
 
         for (id, cols, rows) in sizes {
-            if let Some(terminal) = self.open_tabs.terminal_mut(&id) {
+            let shown = self.open_tabs.buffer_of(&id);
+            if let (Some(shown), Some(terminal)) = (shown, self.open_tabs.terminal_mut(&id)) {
                 // A resize reflows the grid, which snaps the view back to the live
                 // bottom; put the pane back where the user was reading. Starting or
                 // ending a `/` search toggles the forced status bar, resizing every
@@ -673,7 +685,7 @@ impl App {
                 // The reflow moved the content the app's anchors name; push
                 // them through the remap before the redraw lands.
                 for remap in terminal.take_row_remaps() {
-                    self.remap_pane_anchors(id, &remap);
+                    self.remap_pane_anchors(shown, &remap);
                 }
             }
         }
@@ -934,7 +946,7 @@ mod tests {
         let listing = app.show_editor(EditorKind::Dir, Box::new(DirEditor::new(dir)));
         assert_eq!(app.layout().tabs_in_pane(listing), vec![listing]);
         assert!(!app.layout().contains(launcher));
-        assert!(app.buried_tabs().is_empty(), "nothing to come back to");
+        assert!(app.open_tabs.buried().is_empty(), "nothing to come back to");
         assert!(launcher_dir(&app, launcher).is_none());
     }
 

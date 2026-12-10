@@ -21,7 +21,8 @@ use crate::editors::compile::{
 use misty::picker::{Resume, Row, RowKey};
 use winter_base::project;
 use winter_model::editor::{BuildStart, SAVE_ALL};
-use winter_model::layout::TabId;
+
+use crate::window::editor::buffers::{BufferId, Owner};
 
 use crate::window::picker::WindowOutcome;
 use crate::window::picker::sources::{Entry, Listing};
@@ -65,16 +66,16 @@ const DEFAULT_MARK: &str = "default";
 /// What the window keeps of its builds.
 #[derive(Debug, Default)]
 pub(in crate::window) struct Builds {
-    /// The build each Compile tab runs, by which a task finds its tab.
-    by_tab: HashMap<TabId, BuildStart>,
+    /// The build each Compile buffer runs, by which a task finds its run.
+    by_buffer: HashMap<BufferId, BuildStart>,
     /// The tasks the open task list offers, in its order.
     choices: Option<Choices>,
-    /// The Compile tab whose build was started last: the one rerun and
+    /// The Compile buffer whose build was started last: the one rerun and
     /// next-error mean.
-    pub(in crate::window) newest: Option<TabId>,
-    /// The Compile tabs in the order their builds last started, the newest
-    /// last: the order Output lists them in, newest first.
-    started: Vec<TabId>,
+    pub(in crate::window) newest: Option<BufferId>,
+    /// The Compile buffers in the order their builds last started, the
+    /// newest last: the order Output lists them in, newest first.
+    started: Vec<BufferId>,
 }
 
 /// The tasks a task list is offering, and the project they are for.
@@ -89,17 +90,17 @@ struct Choices {
 // ========================================================================
 
 impl Builds {
-    /// Every Compile tab a build is kept for.
+    /// Every Compile buffer a build is kept for.
     #[cfg(test)]
-    pub(in crate::window) fn tabs(&self) -> Vec<TabId> {
-        self.by_tab.keys().copied().chain(self.newest).collect()
+    pub(in crate::window) fn buffers(&self) -> Vec<BufferId> {
+        self.by_buffer.keys().copied().chain(self.newest).collect()
     }
 
-    /// Forget the build of tab `tab`, which has closed.
-    pub(in crate::window) fn forget(&mut self, tab: TabId) {
-        self.by_tab.remove(&tab);
-        self.started.retain(|started| *started != tab);
-        if self.newest == Some(tab) {
+    /// Forget the build of buffer `run`, which was let go.
+    pub(in crate::window) fn forget(&mut self, run: BufferId) {
+        self.by_buffer.remove(&run);
+        self.started.retain(|started| *started != run);
+        if self.newest == Some(run) {
             self.newest = None;
         }
     }
@@ -235,9 +236,9 @@ impl App {
     /// has run, the focused project's default. Output shows it, without
     /// taking the focus.
     pub(in crate::window) fn recompile(&mut self) {
-        if let Some(tab) = self.newest_build() {
-            self.run_compile_command(tab, RERUN_COMMAND);
-            self.show_build_output(tab);
+        if let Some(run) = self.newest_build() {
+            self.run_compile_command(run, RERUN_COMMAND);
+            self.show_build_output(run);
             return;
         }
         let (root, file) = self.compile_context();
@@ -301,51 +302,51 @@ impl App {
         }
     }
 
-    /// The Compile tab `tab` is starting `build`: save what is being
+    /// The Compile buffer `run` is starting `build`: save what is being
     /// edited first, and take it as the newest build.
-    pub(in crate::window) fn on_build_start(&mut self, tab: TabId, build: BuildStart) {
+    pub(in crate::window) fn on_build_start(&mut self, run: BufferId, build: BuildStart) {
         self.save_edited_files();
         remember_compile_command(&build.root, &build.command);
-        self.host.compile.by_tab.insert(tab, build);
-        self.host.compile.newest = Some(tab);
-        self.host.compile.started.retain(|started| *started != tab);
-        self.host.compile.started.push(tab);
+        self.host.compile.by_buffer.insert(run, build);
+        self.host.compile.newest = Some(run);
+        self.host.compile.started.retain(|started| *started != run);
+        self.host.compile.started.push(run);
         self.trim_runs();
         self.dirty = true;
     }
 
-    /// Let Output's run of tab `tab` go, with its problems: what `d` there
-    /// asks. A run still going is stopped first, by its owner.
-    pub(in crate::window) fn remove_run(&mut self, tab: TabId) {
-        if self.is_running(tab) {
+    /// Let Output's run `run` go, with its problems: what `d` there asks.
+    /// A run still going is stopped first, by its owner.
+    pub(in crate::window) fn remove_run(&mut self, run: BufferId) {
+        if self.is_running(run) {
             self.notify(HostNotice::StillRunning);
             return;
         }
-        self.kill_buffer_now(tab);
+        self.kill_buffer_now(run);
     }
 
     /// Let the oldest finished runs go past [`MAX_FINISHED_RUNS`], never
     /// one running, starting, or shown in a pane.
     fn trim_runs(&mut self) {
         let newest = self.host.compile.newest;
-        let finished: Vec<TabId> = self
+        let finished: Vec<BufferId> = self
             .host
             .compile
             .started
             .iter()
             .copied()
-            .filter(|tab| Some(*tab) != newest && !self.layout().contains(*tab))
-            .filter(|tab| self.is_compile_tab(*tab) && !self.is_running(*tab))
+            .filter(|run| Some(*run) != newest && self.open_tabs.is_buried(*run))
+            .filter(|run| self.is_compile_buffer(*run) && !self.is_running(*run))
             .collect();
         let extra = finished.len().saturating_sub(MAX_FINISHED_RUNS);
-        for tab in finished.into_iter().take(extra) {
-            self.kill_buffer_now(tab);
+        for run in finished.into_iter().take(extra) {
+            self.kill_buffer_now(run);
         }
     }
 
-    /// Whether the run of tab `tab` is going, or about to.
-    fn is_running(&self, tab: TabId) -> bool {
-        self.open_tabs.page(&tab).is_some_and(|slot| {
+    /// Whether run `run` is going, or about to.
+    fn is_running(&self, run: BufferId) -> bool {
+        self.open_tabs.buffer_page(run).is_some_and(|slot| {
             slot.page.is_busy()
                 || slot
                     .page
@@ -354,26 +355,26 @@ impl App {
         })
     }
 
-    /// Open the next or previous place the Compile tab `tab`'s build
-    /// pointed at. `false` when `tab` is no Compile tab.
-    pub(in crate::window) fn step_compile_error(&mut self, tab: TabId, forward: bool) -> bool {
-        if !self.is_compile_tab(tab) {
+    /// Open the next or previous place the build of Compile buffer `run`
+    /// pointed at. `false` when `run` is no Compile buffer.
+    pub(in crate::window) fn step_compile_error(&mut self, run: BufferId, forward: bool) -> bool {
+        if !self.is_compile_buffer(run) {
             return false;
         }
         let command = match forward {
             true => NEXT_PLACE_COMMAND,
             false => PREVIOUS_PLACE_COMMAND,
         };
-        self.run_compile_command(tab, command);
+        self.run_compile_command(run, command);
         true
     }
 
-    /// The Compile tab whose build was started last, while it is open.
-    pub(in crate::window) fn newest_build(&self) -> Option<TabId> {
+    /// The Compile buffer whose build was started last, while it is held.
+    pub(in crate::window) fn newest_build(&self) -> Option<BufferId> {
         self.host
             .compile
             .newest
-            .filter(|tab| self.is_compile_tab(*tab))
+            .filter(|run| self.is_compile_buffer(*run))
     }
 
     /// Build the document `file` belongs to in its own Compile tab.
@@ -394,76 +395,72 @@ impl App {
     }
 
     fn run_task(&mut self, root: &Path, task: Task) {
-        let tab = self.build_tab(root, task);
-        self.run_compile_command(tab, RERUN_COMMAND);
-        self.show_build_output(tab);
+        let run = self.build_buffer(root, task);
+        self.run_compile_command(run, RERUN_COMMAND);
+        self.show_build_output(run);
     }
 
     /// Run `task` of the project at `root` without showing it: Output lists
     /// it, and how it ended is said in the status bar.
     fn run_task_quietly(&mut self, root: &Path, task: Task) {
-        let tab = self.build_tab(root, task);
+        let run = self.build_buffer(root, task);
         let command = self
             .host
             .compile
-            .by_tab
-            .get(&tab)
+            .by_buffer
+            .get(&run)
             .map(|build| build.command.clone())
             .unwrap_or_default();
         self.notify(HostNotice::Building(command));
-        self.run_compile_command(tab, RERUN_COMMAND);
+        self.run_compile_command(run, RERUN_COMMAND);
     }
 
-    /// The Compile tab that runs `task` of the project at `root`: the one
-    /// that ran it before, else a new one, buried.
-    fn build_tab(&mut self, root: &Path, task: Task) -> TabId {
+    /// The Compile buffer that runs `task` of the project at `root`: the
+    /// one that ran it before, else a new one, buried.
+    fn build_buffer(&mut self, root: &Path, task: Task) -> BufferId {
         let build = task.build_start(root);
-        if let Some(tab) = self.tab_running(&build) {
-            return tab;
+        if let Some(run) = self.buffer_running(&build) {
+            return run;
         }
         let editor =
             CompileEditor::new(root.to_path_buf(), task, self.config.compile.jump_to_error);
-        let tab = self.alloc_tab_id();
-        self.open_tabs
-            .insert_editor(tab, EditorKind::Compile, Box::new(editor));
-        self.open_tabs.bury(tab);
-        self.host.compile.by_tab.insert(tab, build);
-        tab
+        let run = self
+            .open_tabs
+            .insert_buried_editor(EditorKind::Compile, Box::new(editor));
+        self.host.compile.by_buffer.insert(run, build);
+        run
     }
 
-    /// Have the Compile tab `tab` carry out `command`.
-    fn run_compile_command(&mut self, tab: TabId, command: &str) {
+    /// Have the Compile buffer `run` carry out `command`, shown or buried.
+    fn run_compile_command(&mut self, run: BufferId, command: &str) {
+        let owner = Owner::Buffer(run);
         let outcome = self
             .open_tabs
-            .page_mut(&tab)
+            .owner_page_mut(owner)
             .and_then(|slot| slot.page.run_command(command));
         if let Some(outcome) = outcome {
-            self.act_on_editor_outcome(tab, outcome);
+            self.act_on_owner_outcome(owner, outcome);
         }
         self.dirty = true;
     }
 
     /// Write every file a text editor holds edits to.
     fn save_edited_files(&mut self) {
-        let edited: Vec<TabId> = self
+        // Shown or buried: a build reads what is on disk.
+        let edited: Vec<BufferId> = self
             .open_tabs
-            .pages()
-            .filter(|(_, slot)| {
-                slot.kind() == EditorKind::Text
-                    && slot
-                        .page
-                        .as_editor()
-                        .is_some_and(|editor| editor.is_dirty())
-            })
-            .map(|(tab, _)| *tab)
+            .editor_buffers()
+            .filter(|(_, held)| held.kind == EditorKind::Text && held.editor.is_dirty())
+            .map(|(buffer, _)| buffer)
             .collect();
-        for tab in edited {
+        for buffer in edited {
+            let owner = Owner::Buffer(buffer);
             let outcome = self
                 .open_tabs
-                .page_mut(&tab)
+                .owner_page_mut(owner)
                 .and_then(|slot| slot.page.run_command(SAVE_ALL));
             if let Some(outcome) = outcome {
-                self.act_on_editor_outcome(tab, outcome);
+                self.act_on_owner_outcome(owner, outcome);
             }
         }
     }
@@ -472,37 +469,37 @@ impl App {
     // Tabs
     // --------------------------------------------------------------------
 
-    /// Every Compile tab a build ran in, the one started last first.
-    pub(in crate::window) fn builds_newest_first(&self) -> Vec<TabId> {
+    /// Every Compile buffer a build ran in, the one started last first.
+    pub(in crate::window) fn builds_newest_first(&self) -> Vec<BufferId> {
         self.host
             .compile
             .started
             .iter()
             .rev()
             .copied()
-            .filter(|tab| self.is_compile_tab(*tab))
+            .filter(|run| self.is_compile_buffer(*run))
             .collect()
     }
 
-    /// The open Compile tab running `build`.
-    fn tab_running(&self, build: &BuildStart) -> Option<TabId> {
+    /// The Compile buffer held running `build`.
+    fn buffer_running(&self, build: &BuildStart) -> Option<BufferId> {
         self.host
             .compile
-            .by_tab
+            .by_buffer
             .iter()
-            .find(|(tab, known)| *known == build && self.is_compile_tab(**tab))
-            .map(|(tab, _)| *tab)
+            .find(|(run, known)| *known == build && self.is_compile_buffer(**run))
+            .map(|(run, _)| *run)
     }
 
-    /// Whether tab `tab` is a run Output lists: a Compile tab a build ran
-    /// in.
-    pub(in crate::window) fn is_run(&self, tab: TabId) -> bool {
-        self.host.compile.by_tab.contains_key(&tab) && self.is_compile_tab(tab)
+    /// Whether buffer `buffer` is a run Output lists: a Compile buffer a
+    /// build ran in.
+    pub(in crate::window) fn is_run(&self, buffer: BufferId) -> bool {
+        self.host.compile.by_buffer.contains_key(&buffer) && self.is_compile_buffer(buffer)
     }
 
-    fn is_compile_tab(&self, tab: TabId) -> bool {
+    fn is_compile_buffer(&self, buffer: BufferId) -> bool {
         self.open_tabs
-            .page(&tab)
+            .buffer_page(buffer)
             .is_some_and(|slot| slot.kind() == EditorKind::Compile)
     }
 

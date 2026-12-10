@@ -149,9 +149,10 @@ fn test_closing_an_editor_leaves_the_terminal_as_it_was() {
     app.open_tabs.insert_terminal(terminal, shell);
     app.open_tabs.set_mode(&terminal, Mode::Normal);
     let tab = app.show_editor(EditorKind::List, Box::new(CountingEditor::default()));
+    let buffer = buffer_of(&app, tab);
 
     app.close_editor(tab);
-    assert_eq!(app.open_tabs.buried(), [tab]);
+    assert_eq!(app.open_tabs.buried(), [buffer]);
     assert_eq!(app.layout().members(), vec![terminal]);
     assert_eq!(app.open_tabs.mode(&terminal), Some(Mode::Normal));
 }
@@ -175,7 +176,7 @@ fn test_two_tabs_on_one_file_keep_their_own_cursor() {
     std::fs::write(&file, "one\ntwo\nthree\n").expect("temp file");
     let editor = winter_text::TextEditor::new(file, None).expect("opens");
     let (mut app, there, _) = editor_and_another_pane(Box::new(editor));
-    app.show_buffer(there);
+    app.show_buffer(buffer_of(&app, there));
     let here = app.layout().focused();
     for _ in 0..2 {
         app.offer_key_to_editor(here, &press(KeyCode::Char('j')));
@@ -413,8 +414,9 @@ fn test_ctrl_shift_c_with_nothing_selected_reaches_the_editor() {
 #[test]
 fn test_an_editor_closing_itself_closes_its_tab() {
     let (mut app, pane) = app_with_open_editor();
+    let buffer = buffer_of(&app, pane);
     assert!(app.offer_key_to_editor(pane, &press(KeyCode::Char('q'))));
-    assert_eq!(app.open_tabs.buried(), [pane], "the page is buried");
+    assert_eq!(app.open_tabs.buried(), [buffer], "the page is buried");
     assert_eq!(app.layout().members().len(), 1, "the terminal tab is not");
 }
 
@@ -424,9 +426,10 @@ fn test_an_editor_running_a_command_closes_first() {
     // runs against the tab shown in its place.
     let (mut app, pane) = app_with_open_editor();
     let tabs_before = app.layout().members().len();
+    let buffer = buffer_of(&app, pane);
 
     assert!(app.offer_key_to_editor(pane, &press(KeyCode::Char('r'))));
-    assert_eq!(app.open_tabs.buried(), [pane], "the page closed");
+    assert_eq!(app.open_tabs.buried(), [buffer], "the page closed");
     assert_eq!(
         app.layout().members().len(),
         tabs_before,
@@ -507,10 +510,11 @@ fn test_an_image_closed_and_opened_again_draws_the_file_as_it_is_now() {
     let mut app = App::new();
     app.open_path_editor(OpenTarget::file(path.clone()));
     let tab = app.layout().focused();
+    let buffer = buffer_of(&app, tab);
     app.sync_shown();
     let key = |app: &App| {
         app.open_tabs
-            .page(&tab)
+            .buffer_page(buffer)
             .and_then(|slot| slot.page.picture())
             .map(|picture| picture.key)
     };
@@ -519,7 +523,7 @@ fn test_an_image_closed_and_opened_again_draws_the_file_as_it_is_now() {
 
     app.close_tab(tab);
     app.sync_shown();
-    assert!(app.buried_tabs().contains(&tab), "closing buries it");
+    assert!(app.open_tabs.is_buried(buffer), "closing buries it");
     std::fs::write(&path, "<svg xmlns='http://www.w3.org/2000/svg' id='new'/>").expect("rewritten");
     let later = std::time::SystemTime::now() + Duration::from_secs(5);
     std::fs::File::options()
@@ -529,7 +533,11 @@ fn test_an_image_closed_and_opened_again_draws_the_file_as_it_is_now() {
         .expect("a later time");
 
     app.open_path_editor(OpenTarget::file(path.clone()));
-    assert_eq!(app.layout().focused(), tab, "the buried buffer comes back");
+    assert_eq!(
+        focused_buffer(&app),
+        Some(buffer),
+        "the buried buffer comes back"
+    );
     app.sync_shown();
     app.dirty = false;
     let due = app.tick_editors(Instant::now()).expect("a read falls due");

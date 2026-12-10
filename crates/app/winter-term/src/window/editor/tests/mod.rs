@@ -267,7 +267,7 @@ fn row_actions(listing: &mut Listing) -> Vec<Option<WindowOutcome>> {
 fn ticks_after(
     busy: bool,
     before: impl FnOnce(&mut App, TabId),
-) -> (App, TabId, Rc<RefCell<usize>>) {
+) -> (App, BufferId, Rc<RefCell<usize>>) {
     let ticks = Rc::new(RefCell::new(0));
     let mut app = App::new();
     let editor = PollingEditor {
@@ -276,13 +276,31 @@ fn ticks_after(
         ticks: Rc::clone(&ticks),
     };
     let tab = app.show_editor(EditorKind::Proc, Box::new(editor));
+    let buffer = buffer_of(&app, tab);
     before(&mut app, tab);
     let end = Instant::now() + TICK_WAIT;
     while Instant::now() < end {
         app.tick_editors(Instant::now());
         std::thread::sleep(TICK_STEP);
     }
-    (app, tab, ticks)
+    (app, buffer, ticks)
+}
+
+/// The buffer tab `tab` shows.
+fn buffer_of(app: &App, tab: TabId) -> BufferId {
+    app.open_tabs
+        .buffer_of(&tab)
+        .expect("a tab showing a buffer")
+}
+
+/// The buffer the focused tab shows.
+fn focused_buffer(app: &App) -> Option<BufferId> {
+    app.open_tabs.buffer_of(&app.layout().focused())
+}
+
+/// What tab `tab` runs its jobs as.
+fn owner(app: &App, tab: TabId) -> Owner {
+    app.open_tabs.owner_of(&tab).expect("an open tab")
 }
 
 /// An editor that notes what the window tells it about being shown.
@@ -420,7 +438,7 @@ fn browse_to(app: &mut App, label: &str) {
 
 /// A terminal tab over `cat`, with a full-screen program on it when
 /// `busy`, standing in for an agent or an editor that owns the pane.
-fn terminal_tab(app: &mut App, busy: bool) -> TabId {
+fn terminal_buffer(app: &mut App, busy: bool) -> TabId {
     let id = app.layout().focused();
     let mut terminal = winter_terminal::session::Terminal::with_command(
         20,
@@ -522,12 +540,12 @@ fn latex_project(name: &str) -> PathBuf {
     dir
 }
 
-/// The Compile tabs open.
-fn compile_tabs(app: &App) -> Vec<TabId> {
+/// The Compile buffers, shown or buried.
+fn compile_buffers(app: &App) -> Vec<BufferId> {
     app.open_tabs
-        .pages()
-        .filter(|(_, slot)| slot.kind() == EditorKind::Compile)
-        .map(|(tab, _)| *tab)
+        .editor_buffers()
+        .filter(|(_, held)| held.kind == EditorKind::Compile)
+        .map(|(buffer, _)| buffer)
         .collect()
 }
 
@@ -536,10 +554,11 @@ fn compile_tabs(app: &App) -> Vec<TabId> {
 fn tick_until_idle(app: &mut App) {
     let end = Instant::now() + Duration::from_secs(10);
     while Instant::now() < end {
+        // A build runs buried, so its buffer, not a tab, is asked.
         let busy = app
             .open_tabs
-            .pages()
-            .any(|(_, slot)| slot.page.next_tick().is_some() && slot.kind() == EditorKind::Compile);
+            .editor_buffers()
+            .any(|(_, held)| held.kind == EditorKind::Compile && held.editor.next_tick().is_some());
         if !busy {
             return;
         }

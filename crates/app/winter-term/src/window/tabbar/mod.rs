@@ -18,7 +18,7 @@ use winter_terminal::session::TitleFacts;
 
 use crate::window::App;
 use crate::window::editor::EditorKind;
-use crate::window::editor::buffers::shown_path;
+use crate::window::editor::buffers::{BufferId, Owner, shown_path};
 use crate::window::layout::bands::{HeaderButton, header_button};
 use crate::window::panels::ViewKind;
 use crate::window::panels::views::sessions::Standing;
@@ -87,14 +87,18 @@ impl App {
     /// with as many of the directories above it as tell it from another such
     /// tab's; else what it shows, its directory shortened.
     pub(in crate::window) fn tab_title(&self, tab: TabId) -> String {
-        if self.tabs.name(tab).is_none()
-            && let Some(cwd) = self.idle_directory(tab)
+        let shown = self.open_tabs.buffer_of(&tab);
+        if let Some(terminal) = shown
+            && self.tabs.name(Owner::Buffer(terminal)).is_none()
+            && let Some(cwd) = self.idle_directory(terminal)
         {
             let others: Vec<String> = self
                 .open_tabs
                 .terminals()
-                .filter(|(other, _)| **other != tab && self.tabs.name(**other).is_none())
-                .filter_map(|(other, _)| self.idle_directory(*other))
+                .filter(|(other, _)| {
+                    *other != terminal && self.tabs.name(Owner::Buffer(*other)).is_none()
+                })
+                .filter_map(|(other, _)| self.idle_directory(other))
                 .collect();
             return distinct_name(&cwd, &others);
         }
@@ -111,11 +115,22 @@ impl App {
         self.tab_name(tab, NameLength::Full)
     }
 
-    /// The directory a terminal is in, while its shell waits at its prompt
-    /// with no program of its own running. `None` for any other tab, a mux
-    /// terminal, and one whose directory is not known.
-    fn idle_directory(&self, tab: TabId) -> Option<String> {
-        let terminal = self.open_tabs.terminal(&tab)?;
+    /// Buffer `buffer`'s full name, shown or buried, as
+    /// [`Self::tab_full_name`] names a tab showing it.
+    pub(in crate::window) fn buffer_full_name(&self, buffer: BufferId) -> String {
+        self.owner_full_name(Owner::Buffer(buffer))
+    }
+
+    /// The full name of `owner`, a buffer or a page.
+    pub(in crate::window) fn owner_full_name(&self, owner: Owner) -> String {
+        self.owner_name(owner, NameLength::Full)
+    }
+
+    /// The directory `terminal` is in, while its shell waits at its prompt
+    /// with no program of its own running. `None` for a mux terminal, and
+    /// one whose directory is not known.
+    fn idle_directory(&self, terminal: BufferId) -> Option<String> {
+        let terminal = self.open_tabs.terminal_of(terminal)?;
         if terminal.mux_session().is_some() || !terminal.is_at_prompt() {
             return None;
         }
@@ -126,29 +141,41 @@ impl App {
         }
     }
 
-    /// A tab's name at `length`: for the short one a name the user gave it,
-    /// then an editor's own label (the full path it shows, for the full
-    /// one), else what the terminal says about itself.
-    fn tab_name(&self, focused: TabId, length: NameLength) -> String {
+    /// A tab's name at `length`: the name of what it shows.
+    fn tab_name(&self, tab: TabId, length: NameLength) -> String {
+        match self.open_tabs.owner_of(&tab) {
+            Some(owner) => self.owner_name(owner, length),
+            None => TERMINAL_NAME.to_string(),
+        }
+    }
+
+    /// The name of `owner`, a buffer or a page, at `length`: for the short
+    /// one a name the user gave it, then an editor's own label (the full
+    /// path it shows, for the full one), else what the terminal says about
+    /// itself.
+    fn owner_name(&self, owner: Owner, length: NameLength) -> String {
         if length == NameLength::Short
-            && let Some(name) = self.tabs.name(focused)
+            && let Some(name) = self.tabs.name(owner)
         {
             return name.to_string();
         }
-        if let Some(slot) = self.open_tabs.page(&focused) {
+        if let Some(slot) = self.open_tabs.owner_page(owner) {
             let path = match length {
                 NameLength::Full => slot.page.as_editor().and_then(shown_path),
                 NameLength::Short => None,
             };
             return path.unwrap_or_else(|| slot.tab_label());
         }
-        let terminal = self.open_tabs.terminal(&focused);
+        let terminal = match owner {
+            Owner::Buffer(buffer) => self.open_tabs.terminal_of(buffer),
+            Owner::Page(_) => None,
+        };
         let facts = terminal.map(|terminal| terminal.title_facts());
         let remote = facts.as_ref().and_then(|facts| facts.host.remote_name());
         // An OSC 0/2 title is the app's own presentation of itself (butterfly,
         // for one, puts the open file's name there), so it wins over the
         // process-name/cwd heuristic below.
-        if let Some(title) = self.tabs.program_title(focused).filter(|t| !t.is_empty()) {
+        if let Some(title) = self.tabs.program_title(owner).filter(|t| !t.is_empty()) {
             return clean_title(title, remote);
         }
         let (Some(terminal), Some(facts)) = (terminal, facts.as_ref()) else {
@@ -466,13 +493,15 @@ impl App {
         if let Some(standing @ Standing::Asking(_)) = self.tab_standing(tab) {
             said.push(standing.meaning().to_string());
         }
-        if self.tab_standing(tab) == Some(Standing::Background) {
+        if self.tab_standing(tab) == Some(Standing::Background)
+            && let Some(terminal) = self.open_tabs.buffer_of(&tab)
+        {
             let shells = self
                 .busy
                 .background
-                .get(&tab)
+                .get(&terminal)
                 .map_or(&[][..], Vec::as_slice);
-            said.push(self.background_note(tab, shells));
+            said.push(self.background_note(terminal, shells));
         }
         if self.tab_shows_unseen(tab) || self.tab_waiting_for_password(tab) {
             said.push(WAITING.to_string());
@@ -608,7 +637,8 @@ mod tests {
         let tab = app.show_editor(EditorKind::Text, Box::new(editor));
         assert_eq!(app.tab_title(tab), "notes.txt");
         assert_eq!(app.tab_full_name(tab), file.display().to_string());
-        app.tabs.set_name(tab, Some("work".to_string()));
+        let owner = app.open_tabs.owner_of(&tab).expect("a buffer");
+        app.tabs.set_name(owner, Some("work".to_string()));
         assert_eq!(app.tab_title(tab), "work", "a name given is the short name");
         assert_eq!(app.tab_full_name(tab), file.display().to_string());
         let _ = std::fs::remove_dir_all(&dir);
@@ -618,19 +648,20 @@ mod tests {
     fn test_osc_title_is_used_before_process_and_cwd_fallbacks() {
         let mut app = App::new();
         let focused = app.layout().focused();
+        let owner = Owner::Buffer(crate::window::test_support::terminal_in(&mut app, focused));
         // An app-set title (e.g. butterfly naming the open file) shows as-is,
         // even though a foreground process may also be running in the pane.
         app.tabs
-            .set_program_title(focused, "butterfly — Winter Term.md".into());
+            .set_program_title(owner, "butterfly — Winter Term.md".into());
         assert_eq!(app.tab_title(focused), "butterfly — Winter Term.md");
 
         // A shell-style "user@host: cwd" title is cleaned to its cwd part.
         app.tabs
-            .set_program_title(focused, "user@host:~/notes".into());
+            .set_program_title(owner, "user@host:~/notes".into());
         assert_eq!(app.tab_title(focused), "~/notes");
 
         // An empty title falls through to the remaining fallbacks.
-        app.tabs.set_program_title(focused, String::new());
+        app.tabs.set_program_title(owner, String::new());
         assert_eq!(app.tab_title(focused), "Terminal");
     }
 
@@ -856,7 +887,8 @@ mod tests {
                 &Default::default(),
             )),
         );
-        app.tabs.set_name(keys, Some("work".to_string()));
+        app.tabs
+            .set_name(Owner::Page(keys), Some("work".to_string()));
         assert_eq!(app.tab_title(keys), "work");
     }
 

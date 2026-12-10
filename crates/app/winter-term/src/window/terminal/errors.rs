@@ -15,6 +15,7 @@ use winter_model::layout::TabId;
 
 use super::navigation::resolve_existing_path;
 use crate::window::App;
+use crate::window::editor::buffers::BufferId;
 use crate::window::terminal::notice::{ErrorStep, TerminalNotice};
 
 // ========================================================================
@@ -37,9 +38,20 @@ pub(in crate::window) struct ErrorWalk {
     /// The command block the references came from.
     block: usize,
     /// The terminal that printed them, which the walk keeps reading from while
-    /// the editor it opens has the focus.
-    tab: TabId,
+    /// the editor it opens has the focus, or after its tab closed.
+    terminal: BufferId,
     targets: Vec<OpenTarget>,
+}
+
+// ========================================================================
+// ErrorWalk Implementations
+// ========================================================================
+
+impl ErrorWalk {
+    /// Whether the walk reads terminal `terminal`'s output.
+    pub(in crate::window) fn is_in(&self, terminal: BufferId) -> bool {
+        self.terminal == terminal
+    }
 }
 
 // ========================================================================
@@ -53,34 +65,37 @@ impl App {
         // A Compile tab walks its own build's places: the one focused, else
         // the one whose build was asked for last, unless a terminal is
         // focused, whose own output is what is meant.
-        if self.step_compile_error(focused, forward) {
+        let shown = self.open_tabs.buffer_of(&focused);
+        if shown.is_some_and(|run| self.step_compile_error(run, forward)) {
             return;
         }
         match self.open_tabs.is_terminal(&focused) {
             true => self.host.compile.newest = None,
             false => {
-                if let Some(tab) = self.newest_build() {
-                    self.step_compile_error(tab, forward);
+                if let Some(run) = self.newest_build() {
+                    self.step_compile_error(run, forward);
                     return;
                 }
             }
         }
-        let tab = match self.open_tabs.is_terminal(&focused) {
-            true => focused,
-            false => match &self.term.error_walk {
-                Some(walk) => walk.tab,
+        let terminal = match shown.filter(|_| self.open_tabs.is_terminal(&focused)) {
+            Some(terminal) => terminal,
+            None => match &self.term.error_walk {
+                Some(walk) => walk.terminal,
                 None => {
                     self.notify(TerminalNotice::NoErrorOutput);
                     return;
                 }
             },
         };
-        let Some((block, targets)) = self.latest_references(tab) else {
+        let Some((block, targets)) = self.latest_references(terminal) else {
             self.notify(TerminalNotice::NoReferences);
             return;
         };
         let at = match self.term.error_walk.take() {
-            Some(walk) if walk.tab == tab && walk.block == block && walk.targets == targets => {
+            Some(walk)
+                if walk.terminal == terminal && walk.block == block && walk.targets == targets =>
+            {
                 let count = targets.len();
                 match forward {
                     true => (walk.at + 1) % count,
@@ -100,17 +115,17 @@ impl App {
         self.term.error_walk = Some(ErrorWalk {
             at,
             block,
-            tab,
             targets,
+            terminal,
         });
         self.open_path_editor(target);
         self.notify(TerminalNotice::ErrorStep(step));
     }
 
-    /// The newest command block in `tab` that printed a reference to a file
-    /// that exists, with every such reference in it.
-    fn latest_references(&self, tab: TabId) -> Option<(usize, Vec<OpenTarget>)> {
-        let terminal = self.open_tabs.terminal(&tab)?;
+    /// The newest command block in `terminal` that printed a reference to a
+    /// file that exists, with every such reference in it.
+    fn latest_references(&self, terminal: BufferId) -> Option<(usize, Vec<OpenTarget>)> {
+        let terminal = self.open_tabs.terminal_of(terminal)?;
         let blocks = terminal.scrollback().blocks();
         blocks.iter().enumerate().rev().find_map(|(index, block)| {
             let targets = references(&block.plain_text(), block.cwd.as_deref());

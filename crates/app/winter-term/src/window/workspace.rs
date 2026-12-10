@@ -235,8 +235,8 @@ impl App {
 
     /// Close a tab of a workspace put aside, as a shell exiting in it does:
     /// with nothing left in it, the workspace is no longer open, and opens
-    /// as it was saved when next switched to.
-    pub(in crate::window) fn close_parked_tab(&mut self, tab: TabId) {
+    /// as it was saved when next switched to. Whether `tab` was one.
+    pub(in crate::window) fn close_parked_tab(&mut self, tab: TabId) -> bool {
         let Some(name) = self
             .workspace
             .parked
@@ -244,7 +244,7 @@ impl App {
             .find(|(_, layout)| layout.contains(tab))
             .map(|(name, _)| name.clone())
         else {
-            return;
+            return false;
         };
         self.drop_tab_state(tab);
         let closed = self
@@ -255,6 +255,7 @@ impl App {
         if !closed {
             self.workspace.parked.remove(&name);
         }
+        true
     }
 
     /// Put the window's layout aside as the workspace `name`'s, its tabs left
@@ -722,8 +723,9 @@ mod tests {
         let tab = scratch
             .app
             .show_editor(crate::window::editor::EditorKind::Text, Box::new(editor));
+        let buffer = scratch.app.open_tabs.buffer_of(&tab).expect("a buffer");
         scratch.app.close_everything();
-        assert_eq!(scratch.app.buried_tabs(), [tab]);
+        assert_eq!(scratch.app.open_tabs.buried(), [buffer]);
         assert!(!scratch.app.layout().contains(tab));
         assert_eq!(
             scratch.app.layout().members().len(),
@@ -731,8 +733,8 @@ mod tests {
             "a layout of a tab never opened"
         );
         assert_eq!(
-            scratch.app.stale_tab_ids(),
-            [],
+            scratch.app.stale_records(),
+            Vec::<String>::new(),
             "nothing kept for the tabs that went"
         );
     }
@@ -1182,6 +1184,7 @@ mod tests {
         scratch.add("b", scratch.folder("b"));
         scratch.shell(true);
         let shell = scratch.app.layout().focused();
+        let shell = scratch.app.open_tabs.buffer_of(&shell).expect("a terminal");
         scratch.app.switch_workspace("b").expect("goes through");
         assert!(
             scratch.app.parts.confirm_prompt().is_none(),

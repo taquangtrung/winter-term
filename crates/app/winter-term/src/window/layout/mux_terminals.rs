@@ -6,7 +6,6 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use winter_model::layout::TabId;
 use winter_mux::client::MuxClient;
 use winter_mux::protocol::Spawn;
 use winter_mux::server::default_socket_path;
@@ -81,22 +80,6 @@ impl App {
         }
     }
 
-    /// End the session tab `tab`'s terminal runs in, when `mux-terminals`
-    /// started it: its tab is closing for good, and it would otherwise run
-    /// on with nothing to show it. An agent's session, and one made by hand,
-    /// are left running.
-    pub(in crate::window) fn end_terminal_session(&self, tab: TabId) {
-        let Some(session) = self
-            .open_tabs
-            .terminal(&tab)
-            .and_then(Terminal::mux_session)
-            .filter(|session| is_terminal_session(session))
-        else {
-            return;
-        };
-        end_session(&default_socket_path(), session);
-    }
-
     /// The window is quitting: unless the next start restores its tabs,
     /// end the sessions `mux-terminals` started whose shell waits at its
     /// prompt, as nothing would come back to them and nothing runs in them.
@@ -121,6 +104,20 @@ impl App {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// End the session `terminal` runs in, when `mux-terminals` started it: it
+/// is let go of for good, and its session would otherwise run on with
+/// nothing to show it. An agent's session, and one made by hand, are left
+/// running.
+pub(in crate::window) fn end_terminal_session(terminal: &Terminal) {
+    let Some(session) = terminal
+        .mux_session()
+        .filter(|session| is_terminal_session(session))
+    else {
+        return;
+    };
+    end_session(&default_socket_path(), session);
+}
 
 /// Whether `session` is one `mux-terminals` started for a terminal, which
 /// ends when its tab closes for good, unlike an agent's or one made by hand.

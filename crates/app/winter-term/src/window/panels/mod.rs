@@ -31,6 +31,7 @@ use crate::session::{DockSession, DocksSession, MAX_SEARCH_LINES, SearchSession,
 use crate::window::App;
 use crate::window::agents::Agent;
 use crate::window::editor::EditorKind;
+use crate::window::editor::buffers::BufferId;
 use crate::window::notice::WindowNotice;
 use views::extensions::{ExtensionEntry, ExtensionsRequest, ExtensionsView};
 use views::files::FilesView;
@@ -221,13 +222,13 @@ impl App {
         self.take_view_requests();
     }
 
-    /// Keep the build of tab `tab`, just started, in the Output view, and
-    /// show it there without taking the keyboard.
-    pub(in crate::window) fn show_build_output(&mut self, tab: TabId) {
+    /// Keep run `run`, just started, in the Output view, and show it there
+    /// without taking the keyboard.
+    pub(in crate::window) fn show_build_output(&mut self, run: BufferId) {
         self.open_bottom_view(BottomPanelKind::Output, false);
         self.sync_builds();
         self.with_view(BottomPanelKind::Output, |view: &mut OutputView| {
-            view.select_run(tab)
+            view.select_run(run)
         });
     }
 
@@ -240,10 +241,10 @@ impl App {
         });
     }
 
-    /// Forget the build of tab `tab`, which has closed, in Problems.
-    pub(in crate::window) fn forget_build_problems(&mut self, tab: TabId) {
+    /// Forget the build run in buffer `run`, which was let go, in Problems.
+    pub(in crate::window) fn forget_build_problems(&mut self, run: BufferId) {
         self.with_view(BottomPanelKind::Problems, |view: &mut ProblemsView| {
-            view.forget(tab)
+            view.forget(run)
         });
     }
 
@@ -317,11 +318,11 @@ impl App {
         let builds = self.builds_newest_first();
         let runs: Vec<Run> = builds
             .iter()
-            .filter_map(|tab| {
-                self.compile_editor(*tab, |editor| Run {
+            .filter_map(|run| {
+                self.compile_editor(*run, |editor| Run {
+                    buffer: *run,
                     name: editor.task_name().to_string(),
                     state: editor.run_state(),
-                    tab: *tab,
                 })
             })
             .collect();
@@ -372,13 +373,13 @@ impl App {
                     view.set_checkers(generation, found)
                 });
             }
-            for tab in builds {
-                let found = self.compile_editor(tab, |editor| {
+            for run in builds {
+                let found = self.compile_editor(run, |editor| {
                     (editor.task_name().to_string(), editor.problems())
                 });
                 if let Some((name, found)) = found {
                     self.view_mut(problems, |view: &mut ProblemsView| {
-                        view.set_source(Source::Build(tab), name, found)
+                        view.set_source(Source::Build(run), name, found)
                     });
                 }
             }
@@ -532,13 +533,13 @@ impl App {
         let panes = self.layout().pane_members();
         let moved = panes != self.runtime.seen_panes;
         self.runtime.seen_panes = panes;
-        let programs: HashMap<TabId, (Option<String>, usize, bool)> = self
+        let programs: HashMap<BufferId, (Option<String>, usize, bool)> = self
             .open_tabs
             .terminals()
-            .map(|(tab, terminal)| {
+            .map(|(buffer, terminal)| {
                 let facts = terminal.title_facts();
                 (
-                    *tab,
+                    buffer,
                     (
                         facts.program,
                         facts.shells.len(),
@@ -587,20 +588,20 @@ impl App {
         agents
             .into_iter()
             .map(|agent| {
-                let tab = self.agent_tab(&agent);
+                let terminal = self.agent_terminal(&agent);
                 let standing = self.agent_standing(&agent);
-                let shells = tab
-                    .and_then(|tab| self.open_tabs.terminal(&tab))
+                let shells = terminal
+                    .and_then(|terminal| self.open_tabs.terminal_of(terminal))
                     .map(|terminal| terminal.title_facts().shells)
                     .unwrap_or_default();
                 let subagents = self.subagents_of(&agent.kind, Some(&agent.worktree));
                 Managed {
                     background: Background::of(standing, shells),
                     subagents,
-                    place: tab.and_then(|tab| self.tab_place(tab)),
+                    place: terminal.and_then(|terminal| self.terminal_place(terminal)),
                     standing,
-                    task: tab.and_then(|tab| self.agent_task(tab)),
-                    unread: tab.is_some_and(|tab| self.tabs.agents.unseen(tab)),
+                    task: terminal.and_then(|terminal| self.agent_task(terminal)),
+                    unread: terminal.is_some_and(|terminal| self.tabs.agents.unseen(terminal)),
                     agent,
                 }
             })
@@ -636,6 +637,12 @@ impl App {
         })
     }
 
+    /// Where the tab showing `terminal` is in the main area, while one
+    /// does.
+    pub(in crate::window) fn terminal_place(&self, terminal: BufferId) -> Option<TabPlace> {
+        self.tab_place(self.open_tabs.tab_of(terminal)?)
+    }
+
     /// Have the Sessions view and the Agents page look again, when in
     /// sight: an agent was started, or ended.
     pub(in crate::window) fn refresh_agents_view(&mut self) {
@@ -645,16 +652,11 @@ impl App {
         self.refresh_agents_page();
     }
 
-    /// Show the build of tab `tab` in the main area, where its tab is or,
-    /// buried, beside the main tab that last had the keyboard.
-    pub(in crate::window) fn show_build_in_main_area(&mut self, tab: TabId) {
+    /// Show run `run` in the main area, where a tab shows it or, buried,
+    /// beside the main tab that last had the keyboard.
+    pub(in crate::window) fn show_build_in_main_area(&mut self, run: BufferId) {
         self.focus_main_area();
-        if self.open_tabs.unbury(tab) {
-            self.layout_mut().add_tab(tab);
-        } else {
-            self.layout_mut().focus(tab);
-        }
-        self.after_tab_change();
+        self.show_buffer(run);
     }
 
     // --------------------------------------------------------------------
@@ -929,10 +931,10 @@ impl App {
     /// Run `run` on the Compile editor of tab `tab`.
     fn compile_editor<R>(
         &mut self,
-        tab: TabId,
+        buffer: BufferId,
         run: impl FnOnce(&CompileEditor) -> R,
     ) -> Option<R> {
-        let slot = self.open_tabs.page(&tab)?;
+        let slot = self.open_tabs.buffer_page(buffer)?;
         slot.page.with_kind(|editor: &CompileEditor| run(editor))
     }
 
@@ -1123,7 +1125,9 @@ mod tests {
         app.sync_shown();
         app.follow_terminal_programs();
         assert!(
-            app.runtime.seen_programs.contains_key(&tab),
+            app.open_tabs
+                .buffer_of(&tab)
+                .is_some_and(|terminal| app.runtime.seen_programs.contains_key(&terminal)),
             "each terminal's program, once shown"
         );
         assert_eq!(app.runtime.seen_panes, [vec![tab]], "and each pane's tabs");

@@ -196,8 +196,12 @@ impl App {
             if layout.as_ref().is_some_and(|l| l.contains(*id)) {
                 continue;
             }
+            // Each comes back as a buffer no tab shows: the id it was saved
+            // under names no tab of the layout.
             match buried.contains(id) {
-                true => self.open_tabs.bury(*id),
+                true => {
+                    self.open_tabs.bury(*id);
+                }
                 false => {
                     self.open_tabs.remove_editor(id);
                 }
@@ -302,7 +306,9 @@ impl App {
             }
             self.open_tabs.insert_terminal(id, terminal);
             match place {
-                TerminalPlace::Buried => self.open_tabs.bury(id),
+                TerminalPlace::Buried => {
+                    self.open_tabs.bury(id);
+                }
                 TerminalPlace::Floating { project, shown } => self
                     .parts
                     .floating

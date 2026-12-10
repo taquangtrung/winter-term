@@ -251,7 +251,7 @@ impl App {
         self.open_tabs
             .terminals()
             .filter(|(_, terminal)| terminal.mux_session() == Some(session.as_str()))
-            .any(|(tab, _)| self.tabs.agents.of(*tab) == Some(AgentState::Working))
+            .any(|(terminal, _)| self.tabs.agents.of(terminal) == Some(AgentState::Working))
     }
 }
 

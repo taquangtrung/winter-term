@@ -31,6 +31,7 @@ use winter_model::mode::Mode;
 use winter_model::paint::{Place, uncovered_rows};
 
 use crate::window::App;
+use crate::window::editor::buffers::BufferId;
 
 use self::history::{InsertSession, LastChange};
 use crate::window::TerminalState;
@@ -309,7 +310,7 @@ impl App {
 
         // The pane's block bands, gathered before the mutable pane borrow so
         // the two borrows of `self` don't overlap.
-        let bands = self.term.block_bands(focused);
+        let bands = self.term.block_bands(self.open_tabs.buffer_of(&focused));
         let crosses = self.config.line_crossing_char_motions;
         // Read the stored cursor before mutably borrowing the terminal, since
         // both live in the same tab.
@@ -523,11 +524,11 @@ impl TerminalState {
     /// These spans are what the pane's grid reserved for a block, so they are
     /// where a vertical motion stops once (see [`vertical_band_stop`]) and
     /// what the block-as-cursor outline is drawn around.
-    pub(in crate::window) fn block_bands(&self, tab_id: TabId) -> Vec<(usize, usize)> {
+    pub(in crate::window) fn block_bands(&self, terminal: Option<BufferId>) -> Vec<(usize, usize)> {
         let mut bands: Vec<(usize, usize)> = self
             .image_blocks
             .iter()
-            .filter(|block| block.tab_id == tab_id)
+            .filter(|block| Some(block.terminal) == terminal)
             .map(|block| (block.abs_row, block.max_rows))
             .collect();
         bands.sort_unstable_by_key(|&(abs_row, _)| abs_row);

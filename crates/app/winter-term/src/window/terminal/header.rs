@@ -78,8 +78,12 @@ impl App {
             return false;
         };
         let agent = || {
+            let state = self
+                .open_tabs
+                .buffer_of(&tab)
+                .and_then(|terminal| self.tabs.agents.of(terminal));
             matches!(
-                self.tabs.agents.of(tab),
+                state,
                 Some(AgentState::Asking(_) | AgentState::Working | AgentState::Waiting)
             )
         };
@@ -188,13 +192,14 @@ mod tests {
     #[test]
     fn test_by_default_a_header_shows_for_a_full_screen_program_or_an_agent() {
         let (mut app, tab) = terminal_app();
+        let terminal = app.open_tabs.buffer_of(&tab).expect("a terminal");
         assert!(
             !app.shows_terminal_header(tab),
             "a shell's prompt says where it is"
         );
-        app.set_agent_state(tab, AgentState::Working);
+        app.set_agent_state(terminal, AgentState::Working);
         assert!(app.shows_terminal_header(tab), "an agent at work");
-        app.set_agent_state(tab, AgentState::Stopped);
+        app.set_agent_state(terminal, AgentState::Stopped);
         assert!(!app.shows_terminal_header(tab), "an agent gone");
         app.open_tabs
             .terminal_mut(&tab)
@@ -206,18 +211,19 @@ mod tests {
     #[test]
     fn test_each_choice_shows_the_header_where_it_says() {
         let (mut app, tab) = terminal_app();
+        let terminal = app.open_tabs.buffer_of(&tab).expect("a terminal");
         app.open_tabs
             .terminal_mut(&tab)
             .expect("the terminal")
             .feed_program_output(ENTER_FULL_SCREEN);
         app.config.terminal_header = TerminalHeader::AgentsOnly;
         assert!(!app.shows_terminal_header(tab), "no agent runs");
-        app.set_agent_state(tab, AgentState::Waiting);
+        app.set_agent_state(terminal, AgentState::Waiting);
         assert!(app.shows_terminal_header(tab), "an agent waiting");
         app.config.terminal_header = TerminalHeader::Never;
         assert!(!app.shows_terminal_header(tab));
         app.config.terminal_header = TerminalHeader::Always;
-        app.set_agent_state(tab, AgentState::Stopped);
+        app.set_agent_state(terminal, AgentState::Stopped);
         assert!(app.shows_terminal_header(tab), "a plain shell too");
     }
 

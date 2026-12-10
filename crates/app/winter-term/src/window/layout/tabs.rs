@@ -8,8 +8,10 @@ use winter_model::layout::{FocusDir, Layout, Region, TabId};
 
 use winter_terminal::session::Terminal;
 
-use crate::window::editor::buffers::BufferId;
+use crate::window::editor::buffers::{BufferId, Owner};
 use crate::window::editor::{Closing, EditorKind};
+use crate::window::layout::mux_terminals::end_terminal_session;
+use crate::window::layout::open_tabs::Released;
 use crate::window::notice::{Failure, HostSession, MuxStarted, WindowNotice};
 use crate::window::strip::StripHit;
 use crate::window::{App, DEFAULT_COLS, DEFAULT_ROWS};
@@ -42,11 +44,13 @@ pub(in crate::window) struct TabsState {
     /// When each tab in a strip but out of sight stopped being shown, for
     /// burying the idle ones (see [`App::bury_idle_tabs`]).
     pub(in crate::window) hidden_since: HashMap<TabId, Instant>,
-    /// What each tab is called, by the user and by its program.
-    pub(in crate::window) labels: HashMap<TabId, TabLabel>,
-    /// What was shown at the last frame, and a tab showing it: the only
-    /// pages, editors, and views that do work of their own.
-    pub(in crate::window) shown: HashMap<ShownKey, TabId>,
+    /// What each buffer or page is called, by the user and by its program:
+    /// a buffer's name stays with it while it is buried.
+    pub(in crate::window) labels: HashMap<Owner, TabLabel>,
+    /// What was shown at the last frame, a buffer or a page, and a tab
+    /// showing it: the only pages, editors, and views that do work of their
+    /// own.
+    pub(in crate::window) shown: HashMap<Owner, TabId>,
     /// The focused pane's recency order, frozen while the recency commands
     /// step through it, so repeated steps walk usage history instead of
     /// reshuffling it. `None` once a deliberate switch ends the walk.
@@ -55,21 +59,13 @@ pub(in crate::window) struct TabsState {
     pub(in crate::window) strip_hover: StripHit,
 }
 
-/// What the window tells is shown or not: a buffer, whichever tabs show it,
-/// or a page or view of its own.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(in crate::window) enum ShownKey {
-    Buffer(BufferId),
-    Tab(TabId),
-}
-
 /// A tab closed, as reopening it brings it back: an editor whose buffer was
 /// buried, as it was left, or a terminal, whose program is gone, as a new
 /// shell where it last stood.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::window) enum ClosedTab {
-    /// A tab buried: an editor's buffer, or a terminal with its program.
-    Buried(TabId),
+    /// A buffer buried: an editor's, or a terminal with its program.
+    Buried(BufferId),
     /// A terminal, by the directory its shell was in.
     Terminal(Option<String>),
 }
@@ -111,29 +107,29 @@ impl Default for TabsState {
 // ========================================================================
 
 impl TabsState {
-    /// The name the user gave tab `tab`, if any.
-    pub(in crate::window) fn name(&self, tab: TabId) -> Option<&str> {
-        self.labels.get(&tab)?.name.as_deref()
+    /// The name the user gave `owner`, if any.
+    pub(in crate::window) fn name(&self, owner: Owner) -> Option<&str> {
+        self.labels.get(&owner)?.name.as_deref()
     }
 
-    /// Name tab `tab`, or drop its name with `None` or an empty one.
-    pub(in crate::window) fn set_name(&mut self, tab: TabId, name: Option<String>) {
-        self.labels.entry(tab).or_default().name = name.filter(|name| !name.is_empty());
+    /// Name `owner`, or drop its name with `None` or an empty one.
+    pub(in crate::window) fn set_name(&mut self, owner: Owner, name: Option<String>) {
+        self.labels.entry(owner).or_default().name = name.filter(|name| !name.is_empty());
     }
 
-    /// The title tab `tab`'s program set, if it set one.
-    pub(in crate::window) fn program_title(&self, tab: TabId) -> Option<&str> {
-        self.labels.get(&tab)?.title.as_deref()
+    /// The title the program in `owner` set, if it set one.
+    pub(in crate::window) fn program_title(&self, owner: Owner) -> Option<&str> {
+        self.labels.get(&owner)?.title.as_deref()
     }
 
-    /// Record the title tab `tab`'s program set.
-    pub(in crate::window) fn set_program_title(&mut self, tab: TabId, title: String) {
-        self.labels.entry(tab).or_default().title = Some(title);
+    /// Record the title the program in `owner` set.
+    pub(in crate::window) fn set_program_title(&mut self, owner: Owner, title: String) {
+        self.labels.entry(owner).or_default().title = Some(title);
     }
 
-    /// Forget the title tab `tab`'s program set, once it has finished.
-    pub(in crate::window) fn clear_program_title(&mut self, tab: TabId) {
-        if let Some(label) = self.labels.get_mut(&tab) {
+    /// Forget the title the program in `owner` set, once it has finished.
+    pub(in crate::window) fn clear_program_title(&mut self, owner: Owner) {
+        if let Some(label) = self.labels.get_mut(&owner) {
             label.title = None;
         }
     }
@@ -178,8 +174,8 @@ impl App {
     pub(in crate::window) fn reopen_closed_tab(&mut self) {
         while let Some(closed) = self.tabs.closed.pop() {
             match closed {
-                ClosedTab::Buried(tab) if self.open_tabs.buried().contains(&tab) => {
-                    self.show_buffer(tab);
+                ClosedTab::Buried(buffer) if self.open_tabs.is_buried(buffer) => {
+                    self.show_buffer(buffer);
                     return;
                 }
                 ClosedTab::Buried(_) => continue,
@@ -329,10 +325,6 @@ impl App {
     /// Show `pane` as a deliberate selection, wherever it is, ending any
     /// recency walk.
     pub(in crate::window) fn show_tab(&mut self, tab: TabId) {
-        if self.open_tabs.buried().contains(&tab) {
-            self.show_buffer(tab);
-            return;
-        }
         if !self.set_focus(tab) {
             return;
         }
@@ -470,7 +462,7 @@ impl App {
     /// [`Page::set_shown`]: winter_model::editor::Page::set_shown
     pub(in crate::window) fn sync_shown(&mut self) {
         let viewport = self.viewport_rect();
-        let now: HashMap<ShownKey, TabId> = self
+        let now: HashMap<Owner, TabId> = self
             .layout()
             .panes(viewport)
             .into_iter()
@@ -480,22 +472,26 @@ impl App {
         let gone = was
             .iter()
             .filter(|(key, _)| !now.contains_key(key))
-            .map(|(_, tab)| (*tab, false));
+            .map(|(key, tab)| (*key, *tab, false));
         let came = now
             .iter()
             .filter(|(key, _)| !was.contains_key(key))
-            .map(|(_, tab)| (*tab, true));
-        let told: Vec<(TabId, bool)> = gone.chain(came).collect();
+            .map(|(key, tab)| (*key, *tab, true));
+        let told: Vec<(Owner, TabId, bool)> = gone.chain(came).collect();
         let instant = Instant::now();
-        self.note_hidden(&told, instant);
+        let hidden: Vec<(TabId, bool)> =
+            told.iter().map(|(_, tab, shown)| (*tab, *shown)).collect();
+        self.note_hidden(&hidden, instant);
         self.seed_hidden_idle_tabs(instant);
-        for (tab, shown) in told {
+        // Told by what it is, not by the tab: a buffer buried since the last
+        // frame has no tab, and hears it is not shown all the same.
+        for (owner, _, shown) in told {
             let outcome = self
                 .open_tabs
-                .page_mut(&tab)
+                .owner_page_mut(owner)
                 .map(|slot| slot.page.set_shown(shown));
             if let Some(outcome) = outcome {
-                self.act_on_editor_outcome(tab, outcome);
+                self.act_on_owner_outcome(owner, outcome);
             }
         }
     }
@@ -508,12 +504,10 @@ impl App {
 
     /// What telling `tab` it is shown reaches: its buffer, or the page or
     /// view itself; `None` for a terminal, which is told nothing.
-    fn shown_key(&self, tab: TabId) -> Option<ShownKey> {
-        let slot = self.open_tabs.page(&tab)?;
-        Some(match slot.buffer {
-            Some(buffer) => ShownKey::Buffer(buffer),
-            None => ShownKey::Tab(tab),
-        })
+    fn shown_key(&self, tab: TabId) -> Option<Owner> {
+        self.open_tabs
+            .owner_of(&tab)
+            .filter(|_| !self.open_tabs.is_terminal(&tab))
     }
 
     /// Move the focused tab one place along its strip.
@@ -723,10 +717,14 @@ impl App {
     /// buried, or another terminal by its directory. An editor forgotten has
     /// nothing to come back to.
     fn remember_closed(&mut self, tab: TabId, closing: Closing) {
-        let closed = match self.open_tabs.terminal(&tab) {
-            _ if self.buries(tab, closing) => ClosedTab::Buried(tab),
-            Some(terminal) => ClosedTab::Terminal(terminal.cwd()),
-            None => return,
+        let buried = self
+            .open_tabs
+            .buffer_of(&tab)
+            .filter(|_| self.buries(tab, closing));
+        let closed = match (buried, self.open_tabs.terminal(&tab)) {
+            (Some(buffer), _) => ClosedTab::Buried(buffer),
+            (None, Some(terminal)) => ClosedTab::Terminal(terminal.cwd()),
+            (None, None) => return,
         };
         self.tabs.closed.retain(|kept| *kept != closed);
         self.tabs.closed.push(closed);
@@ -734,40 +732,14 @@ impl App {
         self.tabs.closed.drain(..over);
     }
 
-    /// Forget everything kept about one tab: its terminal or its editor's
-    /// buffer, and every per-tab record the rest of the app holds under its id.
+    /// Forget everything kept about one tab, and the buffer it showed when
+    /// no other tab shows it: a page with its tab, a buffer let go of.
+    /// Another view of the buffer keeps it, its work going on.
     pub(in crate::window) fn drop_tab_state(&mut self, tab: TabId) {
-        // A view of a buffer another tab still shows hands its work on to that
-        // tab, and the buffer lives on. Otherwise the work would come back to
-        // a tab that is gone, and the editor hears it is over.
-        let other_view = self
-            .open_tabs
-            .views_of(&tab)
-            .into_iter()
-            .find(|view| *view != tab);
-        match other_view {
-            Some(other) => self.host.jobs.hand_over(tab, other),
-            None => {
-                self.host.jobs.cancel_for(tab);
-                if let Some(editor) = self
-                    .open_tabs
-                    .page_mut(&tab)
-                    .and_then(|slot| slot.page.as_editor_mut())
-                {
-                    editor.on_closed();
-                }
-            }
-        }
         self.host
             .commit_companions
             .retain(|_, companion| *companion != tab);
         self.hide_tab_state(tab);
-        self.end_terminal_session(tab);
-        self.open_tabs.remove(&tab);
-        self.tabs.labels.remove(&tab);
-        self.retain_image_blocks(|img| img.tab_id != tab);
-        self.host.compile.forget(tab);
-        self.forget_build_problems(tab);
         if self.host.token_inspect == Some(tab) {
             self.host.token_inspect = None;
         }
@@ -775,27 +747,72 @@ impl App {
         // between would wear the spinner.
         self.busy.since.remove(&tab);
         self.busy.spinning.remove(&tab);
+        let owner = self.open_tabs.owner_of(&tab);
+        if let Some(Owner::Page(page)) = owner {
+            self.host.jobs.cancel_for(Owner::Page(page));
+            self.tabs.labels.remove(&Owner::Page(page));
+        }
+        let buffer = owner.and_then(|owner| match owner {
+            Owner::Buffer(buffer) => Some(buffer),
+            Owner::Page(_) => None,
+        });
+        if let (Some(buffer), Some(released)) = (buffer, self.open_tabs.remove(&tab)) {
+            self.forget_released(buffer, released);
+        }
+    }
+
+    /// Forget every record kept about buffer `buffer`, just let go of as
+    /// `released`: its jobs, its build, its name, its terminal's pictures
+    /// and agent, and the editor told it is over.
+    pub(in crate::window) fn forget_released(&mut self, buffer: BufferId, released: Released) {
+        let owner = Owner::Buffer(buffer);
+        self.host.jobs.cancel_for(owner);
+        self.tabs.labels.remove(&owner);
+        // Whatever kind it was: a record kept by its id outlives it otherwise.
+        self.host.compile.forget(buffer);
+        self.forget_build_problems(buffer);
+        match released {
+            Released::Editor(mut held) => held.editor.on_closed(),
+            Released::Terminal(held) => {
+                end_terminal_session(&held.terminal);
+                self.retain_image_blocks(|img| img.terminal != buffer);
+                self.tabs.agents.forget(buffer);
+                if self
+                    .term
+                    .error_walk
+                    .as_ref()
+                    .is_some_and(|walk| walk.is_in(buffer))
+                {
+                    self.term.error_walk = None;
+                }
+            }
+        }
     }
 
     /// Every tab id a record of the window holds, with the record's name:
     /// what closing a tab has to clear. Each record kept per tab, wherever
     /// its module keeps it, is listed here, so a test can find one a close
-    /// path left behind.
+    /// path left behind. A record about a buffer is in
+    /// [`Self::held_buffer_ids`] instead.
     #[cfg(test)]
     pub(in crate::window) fn held_tab_ids(&self) -> Vec<(&'static str, TabId)> {
         let mut held: Vec<(&'static str, TabId)> = Vec::new();
         let mut add = |record: &'static str, tabs: Vec<TabId>| {
             held.extend(tabs.into_iter().map(|tab| (record, tab)))
         };
+        let page = |owner: &Owner| match owner {
+            Owner::Page(tab) => Some(*tab),
+            Owner::Buffer(_) => None,
+        };
         add(
-            "terminal",
-            self.open_tabs.terminals().map(|(tab, _)| *tab).collect(),
-        );
-        add(
-            "editor",
+            "page",
             self.open_tabs.pages().map(|(tab, _)| *tab).collect(),
         );
-        add("label", self.tabs.labels.keys().copied().collect());
+        add("label", self.tabs.labels.keys().filter_map(page).collect());
+        add(
+            "job",
+            self.host.jobs.owners().iter().filter_map(page).collect(),
+        );
         add(
             "hidden since",
             self.tabs.hidden_since.keys().copied().collect(),
@@ -809,8 +826,6 @@ impl App {
             "commit companion",
             self.host.commit_companions.values().copied().collect(),
         );
-        add("build", self.host.compile.tabs());
-        add("job", self.host.jobs.tabs());
         add(
             "busy",
             self.busy
@@ -818,14 +833,6 @@ impl App {
                 .keys()
                 .chain(&self.busy.spinning)
                 .copied()
-                .collect(),
-        );
-        add(
-            "image block",
-            self.term
-                .image_blocks
-                .iter()
-                .map(|block| block.tab_id)
                 .collect(),
         );
         add(
@@ -874,19 +881,72 @@ impl App {
         held
     }
 
-    /// The tab ids [`Self::held_tab_ids`] holds for tabs that are gone: in
-    /// no pane, not buried, in no workspace put aside, and not the Quick
-    /// Terminal.
+    /// Every buffer id a record of the window holds, with the record's
+    /// name: what killing a buffer has to clear, and what burying it keeps.
     #[cfg(test)]
-    pub(in crate::window) fn stale_tab_ids(&self) -> Vec<(&'static str, TabId)> {
+    pub(in crate::window) fn held_buffer_ids(&self) -> Vec<(&'static str, BufferId)> {
+        let mut held: Vec<(&'static str, BufferId)> = Vec::new();
+        let mut add = |record: &'static str, buffers: Vec<BufferId>| {
+            held.extend(buffers.into_iter().map(|buffer| (record, buffer)))
+        };
+        let buffer = |owner: &Owner| match owner {
+            Owner::Buffer(buffer) => Some(*buffer),
+            Owner::Page(_) => None,
+        };
+        add(
+            "label",
+            self.tabs.labels.keys().filter_map(buffer).collect(),
+        );
+        add(
+            "job",
+            self.host.jobs.owners().iter().filter_map(buffer).collect(),
+        );
+        add("build", self.host.compile.buffers());
+        add("agent state", self.tabs.agents.terminals());
+        add("background", self.busy.background.keys().copied().collect());
+        add(
+            "image block",
+            self.term
+                .image_blocks
+                .iter()
+                .map(|block| block.terminal)
+                .collect(),
+        );
+        held
+    }
+
+    /// Every record naming a tab or a buffer that is gone, as `record: id`:
+    /// a tab in no pane, in no workspace put aside, and not a Floating
+    /// Terminal's; a buffer neither shown nor buried. A buried buffer has no
+    /// tab, so a tab record of one is stale.
+    #[cfg(test)]
+    pub(in crate::window) fn stale_records(&self) -> Vec<String> {
         let parked = self.parked_tabs();
-        self.held_tab_ids()
+        let tabs = self
+            .held_tab_ids()
             .into_iter()
             .filter(|(_, tab)| {
                 !self.layout().contains(*tab)
-                    && !self.buried_tabs().contains(tab)
                     && !parked.contains(tab)
                     && !self.is_floating_terminal(*tab)
+            })
+            .map(|(record, tab)| format!("{record}: {tab:?}"));
+        let buffers = self
+            .stale_buffer_ids()
+            .into_iter()
+            .map(|(record, buffer)| format!("{record}: {buffer:?}"));
+        tabs.chain(buffers).collect()
+    }
+
+    /// The buffer ids [`Self::held_buffer_ids`] holds for buffers that are
+    /// gone: neither shown nor buried.
+    #[cfg(test)]
+    pub(in crate::window) fn stale_buffer_ids(&self) -> Vec<(&'static str, BufferId)> {
+        self.held_buffer_ids()
+            .into_iter()
+            .filter(|(_, buffer)| {
+                self.open_tabs.terminal_of(*buffer).is_none()
+                    && self.open_tabs.buffer_page(*buffer).is_none()
             })
             .collect()
     }
@@ -1061,16 +1121,20 @@ mod tests {
             crate::window::editor::EditorKind::Dir,
             Box::new(winter_dir::DirEditor::new(dir)),
         );
-        app.tabs.set_name(tab, Some("named".to_string()));
+        let owner = app.open_tabs.owner_of(&tab).expect("an editor");
+        let Owner::Buffer(buffer) = owner else {
+            panic!("a directory is a buffer");
+        };
+        app.tabs.set_name(owner, Some("named".to_string()));
         app.vim.tab_mut(tab);
-        app.host.compile.newest = Some(tab);
+        app.host.compile.newest = Some(buffer);
         app.host.token_inspect = Some(tab);
         app.host.commit_companions.insert(message, tab);
 
         app.drop_tab_state(tab);
 
         assert!(!app.open_tabs.is_page(&tab), "the tab");
-        assert_eq!(app.tabs.name(tab), None, "its name");
+        assert_eq!(app.tabs.name(owner), None, "its name");
         assert!(!app.vim.tabs.contains_key(&tab), "its Vim state");
         assert_eq!(app.host.compile.newest, None, "its build");
         assert_eq!(app.host.token_inspect, None, "the inspector on it");
@@ -1083,9 +1147,11 @@ mod tests {
     /// Give `tab` something in every per-tab record a test can fill without
     /// a GPU: what each close path must clear.
     fn mark_everything(app: &mut App, tab: TabId) {
-        app.tabs.set_name(tab, Some("named".to_string()));
+        let owner = app.open_tabs.owner_of(&tab).expect("an open tab");
+        let buffer = app.open_tabs.buffer_of(&tab).expect("a buffer");
+        app.tabs.set_name(owner, Some("named".to_string()));
         app.vim.tab_mut(tab);
-        app.host.compile.newest = Some(tab);
+        app.host.compile.newest = Some(buffer);
         app.host.token_inspect = Some(tab);
         app.busy.since.insert(tab, Instant::now());
         app.busy.spinning.insert(tab);
@@ -1102,10 +1168,10 @@ mod tests {
             max_rows: 1,
             natural: None,
             segment_index: 0,
-            tab_id: tab,
+            terminal: buffer,
         });
         app.host.jobs.spawn(
-            tab,
+            owner,
             winter_model::editor::JobRequest::Command(winter_model::editor::CommandRequest {
                 args: vec!["5".to_string()],
                 cwd: std::env::temp_dir(),
@@ -1138,13 +1204,22 @@ mod tests {
         app.host.commit_companions.insert(opened[0], opened[1]);
 
         app.close_tab_now(opened[0], Closing::Forget);
-        assert_eq!(app.stale_tab_ids(), [], "closing a tab");
+        assert_eq!(app.stale_records(), Vec::<String>::new(), "closing a tab");
         app.close_pane_now(opened[2]);
-        assert_eq!(app.stale_tab_ids(), [], "closing a pane");
+        assert_eq!(app.stale_records(), Vec::<String>::new(), "closing a pane");
         app.close_tab_now(opened[3], Closing::Keep);
-        assert_eq!(app.stale_tab_ids(), [], "closing a tab to keep");
+        assert_eq!(
+            app.stale_records(),
+            Vec::<String>::new(),
+            "closing a tab to keep"
+        );
         app.close_other_panes_now(first);
-        assert_eq!(app.stale_tab_ids(), [], "closing the other panes");
+        assert_eq!(
+            app.stale_records(),
+            Vec::<String>::new(),
+            "closing the other panes"
+        );
+        let first = app.open_tabs.owner_of(&first).expect("the last tab");
         app.host.jobs.cancel_for(first);
     }
 
@@ -1180,20 +1255,21 @@ mod tests {
         let tab = app.layout().focused();
         app.vim.tab_mut(tab).marks.insert('a', (1, 0));
         app.vim.tab_mut(tab).jump_list.push((2, 0));
-        app.tabs.set_name(tab, Some("work".to_string()));
-        app.tabs.set_program_title(tab, "vim".to_string());
+        let owner = Owner::Buffer(crate::window::test_support::terminal_in(&mut app, tab));
+        app.tabs.set_name(owner, Some("work".to_string()));
+        app.tabs.set_program_title(owner, "vim".to_string());
 
         app.drop_tab_state(tab);
 
         assert!(app.vim.tab(tab).is_none());
-        assert_eq!(app.tabs.name(tab), None);
-        assert_eq!(app.tabs.program_title(tab), None);
+        assert_eq!(app.tabs.name(owner), None);
+        assert_eq!(app.tabs.program_title(owner), None);
     }
 
     #[test]
     fn test_an_empty_name_puts_the_tab_back_to_its_own_title() {
         let mut state = TabsState::default();
-        let tab = TabId(3);
+        let tab = Owner::Page(TabId(3));
         state.set_name(tab, Some("work".to_string()));
         state.set_name(tab, Some(String::new()));
         assert_eq!(state.name(tab), None);

@@ -9,12 +9,12 @@ use std::sync::mpsc;
 use super::extension_inline::InlineOffers;
 use super::extension_servers::ExtensionServers;
 use crate::window::App;
+use crate::window::editor::buffers::{BufferId, Owner};
 use misty::picker::{Resume, Row, RowKey};
 use winter_base::wake::Waker;
 use winter_lsp::servers::{self, Server};
 use winter_lsp::{Event, Hub, Incoming, ServerId};
 use winter_model::editor::EditorOutcome;
-use winter_model::layout::TabId;
 use winter_text::TextEditor;
 
 use crate::window::editor::notice::{
@@ -316,7 +316,7 @@ impl App {
     /// have changed since last time.
     fn hand_servers_over(&mut self) {
         let generation = self.host.lsp.hub.generation();
-        let editors = self.open_tabs.pages().count();
+        let editors = self.open_tabs.editor_buffers().count();
         if self.host.lsp.handed == (generation, editors) {
             return;
         }
@@ -336,8 +336,8 @@ impl App {
         }
         let wanted: Vec<(String, PathBuf)> = self
             .open_tabs
-            .pages()
-            .filter_map(|(_, slot)| slot.page.with_kind(TextEditor::lsp_subject).flatten())
+            .editor_buffers()
+            .filter_map(|(_, held)| held.editor.with_kind(TextEditor::lsp_subject).flatten())
             .filter(|(language, _)| self.config.lsp.auto_start.contains(language))
             .collect();
         for (language, path) in wanted {
@@ -401,11 +401,17 @@ impl App {
                 if !once {
                     self.dirty = true;
                 }
-                let focused = self.layout().focused();
-                let mut tabs: Vec<TabId> = self.open_tabs.pages().map(|(tab, _)| *tab).collect();
-                tabs.sort_by_key(|tab| *tab != focused);
-                for tab in tabs {
-                    let Some(outcome) = self.open_tabs.page_mut(&tab).and_then(|slot| {
+                // Every text buffer, shown or buried, the focused one first.
+                let focused = self.open_tabs.buffer_of(&self.layout().focused());
+                let mut buffers: Vec<BufferId> = self
+                    .open_tabs
+                    .editor_buffers()
+                    .map(|(buffer, _)| buffer)
+                    .collect();
+                buffers.sort_by_key(|buffer| Some(*buffer) != focused);
+                for buffer in buffers {
+                    let owner = Owner::Buffer(buffer);
+                    let Some(outcome) = self.open_tabs.owner_page_mut(owner).and_then(|slot| {
                         slot.page
                             .with_kind_mut(|text: &mut TextEditor| text.on_lsp(&incoming))
                     }) else {
@@ -414,7 +420,7 @@ impl App {
                     if outcome == EditorOutcome::Ignored {
                         continue;
                     }
-                    self.act_on_editor_outcome(tab, outcome);
+                    self.act_on_owner_outcome(owner, outcome);
                     self.dirty = true;
                     if once {
                         break;

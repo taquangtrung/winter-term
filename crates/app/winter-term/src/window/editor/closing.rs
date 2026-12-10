@@ -12,6 +12,7 @@ use misty::Confirmation;
 use winter_model::layout::TabId;
 
 use crate::window::App;
+use crate::window::editor::buffers::BufferId;
 use crate::window::layout::mux_terminals::is_terminal_session;
 
 use crate::window::EditorHost;
@@ -74,8 +75,8 @@ pub(in crate::window) enum PendingClose {
     Terminal(TabId),
     /// This one tab.
     Tab(TabId),
-    /// The buffer this tab shows, and every tab on it; or this terminal.
-    Kill(TabId),
+    /// This buffer, and every tab showing it.
+    Kill(BufferId),
     /// The whole window.
     Quit,
     /// The window, replaced by the binary now on disk.
@@ -122,11 +123,13 @@ impl PendingClose {
             | Self::TabsToLeft(tab)
             | Self::TabsToRight(tab)
             | Self::Terminal(tab)
-            | Self::Tab(tab)
-            | Self::Kill(tab) => Some(tab),
-            Self::Agent | Self::Quit | Self::Reload | Self::ReloadForExtensions | Self::Switch => {
-                None
-            }
+            | Self::Tab(tab) => Some(tab),
+            Self::Agent
+            | Self::Kill(_)
+            | Self::Quit
+            | Self::Reload
+            | Self::ReloadForExtensions
+            | Self::Switch => None,
         }
     }
 }
@@ -141,74 +144,64 @@ impl App {
         self.close_tab_now(tab_id, Closing::Keep);
     }
 
-    /// Kill the buffer tab `tab` shows, asking first about unsaved text or a
-    /// build or search still running. On a terminal's tab, shown or buried,
-    /// end the terminal, asking first about a program running in it. A run
-    /// Output lists only closes its tabs: Output keeps it.
-    pub(in crate::window) fn kill_buffer(&mut self, tab: TabId) {
-        if self.is_run(tab) {
+    /// Kill the buffer tab `tab` shows; a page, which has none, only
+    /// closes.
+    pub(in crate::window) fn kill_shown_buffer(&mut self, tab: TabId) {
+        match self.open_tabs.buffer_of(&tab) {
+            Some(buffer) => self.kill_buffer(buffer),
+            None => self.close_tab_now(tab, Closing::Forget),
+        }
+    }
+
+    /// Kill buffer `buffer`, asking first about unsaved text or a build or
+    /// search still running, or for a terminal, shown or buried, about a
+    /// program running in it. A run Output lists only closes its tabs:
+    /// Output keeps it.
+    pub(in crate::window) fn kill_buffer(&mut self, buffer: BufferId) {
+        if self.is_run(buffer) {
             // A run's buffer is Output's: its tabs close, and it stays there,
             // buried, until `d` there lets it go.
-            let shown = self.open_tabs.views_of(&tab).into_iter();
-            for view in shown
-                .filter(|view| self.layout().contains(*view))
-                .collect::<Vec<_>>()
-            {
+            for view in self.open_tabs.views_of_buffer(buffer) {
                 self.close_tab_now(view, Closing::Keep);
             }
             return;
         }
-        let Some(slot) = self.open_tabs.page(&tab) else {
-            let lost = self
-                .running_reason(&[tab], Going::Tabs)
-                .into_iter()
-                .collect();
-            if !self.ask_close(lost, "terminal", PendingClose::Kill(tab)) {
-                self.kill_buffer_now(tab);
-            }
-            return;
+        let what = match self.open_tabs.is_terminal_buffer(buffer) {
+            true => "terminal",
+            false => "buffer",
         };
-        let title = slot.page.title();
-        let mut lost = Vec::new();
-        if slot
-            .page
-            .as_editor()
-            .is_some_and(|editor| editor.is_dirty())
-        {
-            lost.push(Loss::Unsaved(vec![title.clone()]));
+        let mut lost = self.unsaved_reasons(&[buffer]);
+        lost.extend(self.running_reason(&[buffer], Going::Tabs));
+        lost.extend(self.busy_reason(buffer));
+        if !self.ask_close(lost, what, PendingClose::Kill(buffer)) {
+            self.kill_buffer_now(buffer);
         }
-        if slot.page.is_busy() {
-            lost.push(Loss::Running(vec![title]));
+    }
+
+    /// Kill buffer `buffer` without asking: every tab showing it closes,
+    /// and it is let go, its editor told it is over.
+    pub(in crate::window) fn kill_buffer_now(&mut self, buffer: BufferId) {
+        for view in self.open_tabs.views_of_buffer(buffer) {
+            if !self.reap_floating_terminal(view) && !self.close_parked_tab(view) {
+                self.close_tab_now(view, Closing::Forget);
+            }
         }
-        if self.ask_close(lost, "buffer", PendingClose::Kill(tab)) {
+        // The window's last tab stays, the window quitting instead.
+        let views = self.open_tabs.views_of_buffer(buffer);
+        if views.iter().any(|view| self.layout().contains(*view)) {
             return;
         }
-        self.kill_buffer_now(tab);
-    }
-
-    /// Kill the buffer tab `tab` shows without asking: every other tab on it
-    /// closes, then `tab`, whose editor hears it is over; a buried buffer's
-    /// tab is let go.
-    pub(in crate::window) fn kill_buffer_now(&mut self, tab: TabId) {
-        let others = self
-            .open_tabs
-            .views_of(&tab)
-            .into_iter()
-            .filter(|view| *view != tab);
-        for view in others.collect::<Vec<_>>() {
-            self.close_tab_now(view, Closing::Forget);
-        }
-        match self.layout().contains(tab) {
-            true => self.close_tab_now(tab, Closing::Forget),
-            false => self.drop_tab_state(tab),
+        // Buried: let go of here.
+        if let Some(released) = self.open_tabs.release(buffer) {
+            self.forget_released(buffer, released);
         }
     }
 
-    /// Whether closing tab `tab` with `closing` buries it rather than letting
-    /// go of what it holds: a terminal with a program running in it, as
-    /// `closing` says, and an editor's last view, when the editor says it is worth keeping (see
-    /// [`winter_model::editor::Editor::is_kept_when_closed`]). Closing one of
-    /// several views of a buffer only closes the view.
+    /// Whether closing tab `tab` with `closing` buries its buffer rather
+    /// than letting go of it: a terminal with a program running in it, as
+    /// `closing` says, and an editor's last view, when the editor says it is
+    /// worth keeping (see [`winter_model::editor::Editor::is_kept_when_closed`]).
+    /// Closing one of several views of a buffer only closes the view.
     pub(in crate::window) fn buries(&self, tab: TabId, closing: Closing) -> bool {
         if let Some(terminal) = self.open_tabs.terminal(&tab) {
             let runs_on = terminal
@@ -230,10 +223,27 @@ impl App {
             })
     }
 
-    /// Every buffer no pane shows, by the tab it was last shown in, and every
-    /// terminal buried with a program running in it.
-    pub(in crate::window) fn buried_tabs(&self) -> Vec<TabId> {
-        self.open_tabs.buried().to_vec()
+    /// The buffers the tabs among `tabs` show, each once: what closing them
+    /// could lose. A page loses nothing.
+    fn buffers_shown(&self, tabs: &[TabId]) -> Vec<BufferId> {
+        let mut buffers: Vec<BufferId> = Vec::new();
+        for buffer in tabs.iter().filter_map(|tab| self.open_tabs.buffer_of(tab)) {
+            if !buffers.contains(&buffer) {
+                buffers.push(buffer);
+            }
+        }
+        buffers
+    }
+
+    /// The buffers the Floating Terminals hold.
+    fn floating_buffers(&self) -> Vec<BufferId> {
+        let tabs: Vec<TabId> = self
+            .parts
+            .floating
+            .iter()
+            .map(|floating| floating.tab)
+            .collect();
+        self.buffers_shown(&tabs)
     }
 
     /// Ask before closing a pane whose editor tabs hold edits on no disk, or
@@ -316,9 +326,9 @@ impl App {
     /// buried buffers included, and programs still running, a Floating
     /// Terminal's too.
     fn quit_losses(&self) -> Vec<Loss> {
-        let mut everything = self.every_open_tab();
-        everything.extend(self.buried_tabs());
-        everything.extend(self.parts.floating.iter().map(|floating| floating.tab));
+        let mut everything = self.buffers_shown(&self.every_open_tab());
+        everything.extend(self.open_tabs.buried());
+        everything.extend(self.floating_buffers());
         let mut lost = self.unsaved_reasons(&everything);
         lost.extend(self.running_reason(&everything, Going::Window));
         lost
@@ -337,20 +347,20 @@ impl App {
     /// cannot hand the programs in the panes over to the new binary, those
     /// are asked about too, since they end with it.
     pub(in crate::window) fn ask_before_reloading(&mut self) -> bool {
-        let everything = self.every_open_tab();
+        let everything = self.buffers_shown(&self.every_open_tab());
         let mut buffers = everything.clone();
-        buffers.extend(self.buried_tabs());
+        buffers.extend(self.open_tabs.buried());
         let mut lost = self.unsaved_reasons(&buffers);
         lost.extend(self.host.jobs_reason());
         // On Unix the programs of the window's own tabs, of the terminals
         // buried, and of the Floating Terminals are handed over; those of the
         // workspaces put aside are not. Elsewhere every program ends.
         let ended = match cfg!(unix) {
-            true => self.parked_tabs(),
+            true => self.buffers_shown(&self.parked_tabs()),
             false => {
                 let mut all = everything;
-                all.extend(self.buried_tabs());
-                all.extend(self.parts.floating.iter().map(|floating| floating.tab));
+                all.extend(self.open_tabs.buried());
+                all.extend(self.floating_buffers());
                 all
             }
         };
@@ -358,10 +368,12 @@ impl App {
         self.ask_close(lost, "window for the reload", PendingClose::Reload)
     }
 
-    /// Put the question, if there is anything to ask about.
-    fn ask_before_closing(&mut self, panes: &[TabId], what: &str, pending: PendingClose) -> bool {
-        let mut lost = self.unsaved_reasons(panes);
-        lost.extend(self.running_reason(panes, Going::Tabs));
+    /// Put the question about closing `tabs`, if there is anything to ask
+    /// about.
+    fn ask_before_closing(&mut self, tabs: &[TabId], what: &str, pending: PendingClose) -> bool {
+        let buffers = self.buffers_shown(tabs);
+        let mut lost = self.unsaved_reasons(&buffers);
+        lost.extend(self.running_reason(&buffers, Going::Tabs));
         self.ask_close(lost, what, pending)
     }
 
@@ -387,30 +399,39 @@ impl App {
         true
     }
 
-    /// What closing `panes` would lose in unwritten edits, as a reason.
-    fn unsaved_reasons(&self, panes: &[TabId]) -> Vec<Loss> {
-        let unsaved = self.unsaved_in(panes);
+    /// What letting `buffers` go would lose in unwritten edits, as a reason.
+    fn unsaved_reasons(&self, buffers: &[BufferId]) -> Vec<Loss> {
+        let unsaved = self.unsaved_in(buffers);
         match unsaved.is_empty() {
             true => Vec::new(),
             false => vec![Loss::Unsaved(unsaved)],
         }
     }
 
-    /// What closing `panes` would end of the programs running in them, as
-    /// `going` says what goes.
-    fn running_reason(&self, panes: &[TabId], going: Going) -> Option<Loss> {
-        let running = self.running_in(panes, going);
+    /// What letting `buffers` go would end of the programs running in them,
+    /// as `going` says what goes.
+    fn running_reason(&self, buffers: &[BufferId], going: Going) -> Option<Loss> {
+        let running = self.running_in(buffers, going);
         (!running.is_empty()).then_some(Loss::Running(running))
     }
 
-    /// The program running in each terminal among `panes` that has one beyond
-    /// its shell, named as the system names it. A program in a mux session
-    /// runs on past the window, and past its tab unless `mux-terminals`
-    /// started the session: it is not counted.
-    fn running_in(&self, panes: &[TabId], going: Going) -> Vec<String> {
-        panes
+    /// What killing editor buffer `buffer` would stop of the work it has
+    /// under way, a build or a search, as a reason.
+    fn busy_reason(&self, buffer: BufferId) -> Option<Loss> {
+        let slot = self.open_tabs.buffer_page(buffer)?;
+        slot.page
+            .is_busy()
+            .then(|| Loss::Running(vec![slot.page.title()]))
+    }
+
+    /// The program running in each terminal among `buffers` that has one
+    /// beyond its shell, named as the system names it. A program in a mux
+    /// session runs on past the window, and past its tab unless
+    /// `mux-terminals` started the session: it is not counted.
+    fn running_in(&self, buffers: &[BufferId], going: Going) -> Vec<String> {
+        buffers
             .iter()
-            .filter_map(|pane| self.open_tabs.terminal(pane))
+            .filter_map(|buffer| self.open_tabs.terminal_of(*buffer))
             .filter(|terminal| match terminal.mux_session() {
                 None => true,
                 Some(session) => going == Going::Tabs && is_terminal_session(session),
@@ -424,12 +445,12 @@ impl App {
             .collect()
     }
 
-    /// What every editor tab among `panes` is holding that is on no disk,
+    /// What every editor among `buffers` is holding that is on no disk,
     /// named as the editors name themselves.
-    fn unsaved_in(&self, panes: &[TabId]) -> Vec<String> {
-        panes
+    fn unsaved_in(&self, buffers: &[BufferId]) -> Vec<String> {
+        buffers
             .iter()
-            .filter_map(|pane| self.open_tabs.page(pane))
+            .filter_map(|buffer| self.open_tabs.buffer_page(*buffer))
             .filter(|slot| {
                 slot.page
                     .as_editor()
@@ -457,7 +478,7 @@ impl App {
             PendingClose::TabsToRight(keep) => self.close_tabs_to_right_now(keep),
             PendingClose::Terminal(pane) => self.close_pane_now(pane),
             PendingClose::Tab(pane) => self.close_tab_now(pane, Closing::Keep),
-            PendingClose::Kill(tab) => self.kill_buffer_now(tab),
+            PendingClose::Kill(buffer) => self.kill_buffer_now(buffer),
             PendingClose::Quit => self.runtime.exit.requested = true,
             PendingClose::Reload => {
                 self.runtime.exit.reload_confirmed = true;
@@ -480,8 +501,8 @@ impl App {
             let elsewhere_lost = match pending {
                 PendingClose::Quit => false,
                 _ => {
-                    let mut elsewhere = self.parked_tabs();
-                    elsewhere.extend(self.buried_tabs());
+                    let mut elsewhere = self.buffers_shown(&self.parked_tabs());
+                    elsewhere.extend(self.open_tabs.buried());
                     let mut lost = self.unsaved_reasons(&elsewhere);
                     lost.extend(self.running_reason(&elsewhere, Going::Window));
                     !lost.is_empty()

@@ -17,7 +17,6 @@ use misty::{Element, HostedView, IconSet, ThemeToken};
 use winter_model::editor::EditorOutcome;
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyTable};
-use winter_model::layout::TabId;
 use winter_model::paint::IconKind;
 use winter_model::path::{abbreviate_home, expand_home};
 
@@ -28,6 +27,7 @@ use super::{
 use crate::control::AskKind;
 use crate::icons;
 use crate::window::agents::{Agent, AgentAction};
+use crate::window::editor::buffers::BufferId;
 use crate::window::picker::AgentRequest;
 
 // ========================================================================
@@ -277,8 +277,8 @@ pub(in crate::window) struct Detected {
     /// Where its tab is, while it is in the main area.
     pub(in crate::window) place: Option<TabPlace>,
     pub(in crate::window) standing: Standing,
-    /// Its terminal's tab.
-    pub(in crate::window) tab: TabId,
+    /// Its terminal.
+    pub(in crate::window) terminal: BufferId,
     /// What it is doing, as its terminal's title says.
     pub(in crate::window) task: Option<String>,
     /// Whether it waits for you and its tab has not been seen since.
@@ -321,7 +321,8 @@ pub(in crate::window) struct TerminalEntry {
     /// Program currently running in the terminal, when known.
     pub(in crate::window) program: Option<String>,
     pub(in crate::window) ran: Ran,
-    pub(in crate::window) tab: TabId,
+    /// Its terminal.
+    pub(in crate::window) terminal: BufferId,
     /// What it runs, the command line, else the program; at its prompt, its
     /// shell; else its tab's name.
     pub(in crate::window) task: String,
@@ -741,10 +742,10 @@ impl SessionsView {
         }
     }
 
-    /// Select the terminal card at `key` and show its tab.
-    fn click_terminal(&mut self, key: usize, tab: TabId) {
+    /// Select the terminal card at `key` and show its terminal.
+    fn click_terminal(&mut self, key: usize, terminal: BufferId) {
         self.list.select_key(key, false);
-        self.request = Some(AgentRequest::ShowTab(tab));
+        self.request = Some(AgentRequest::ShowTerminal(terminal));
     }
 
     /// Dispatch an inline card action for a managed agent.
@@ -790,10 +791,10 @@ impl SessionsView {
             return Some(AgentRequest::Open(managed.agent.clone()));
         }
         if let Some(detected) = self.detected_at(key) {
-            return Some(AgentRequest::ShowTab(detected.tab));
+            return Some(AgentRequest::ShowTerminal(detected.terminal));
         }
         if let Some(entry) = self.terminal_at(key) {
-            return Some(AgentRequest::ShowTab(entry.tab));
+            return Some(AgentRequest::ShowTerminal(entry.terminal));
         }
         self.background_at(key)
             .map(|entry| AgentRequest::AttachSession(entry.name.clone()))
@@ -1158,7 +1159,7 @@ fn detected_card<'a>(
     {
         header.push(drawn);
     }
-    let id = |part: &str| format!("session-detected/{}/{part}", detected.tab.0);
+    let id = |part: &str| format!("session-detected/{}/{part}", detected.terminal.0);
     header.extend(name_parts(&detected.agent, list_row.detail.as_deref(), id));
     if let Some(mark) = list_row.mark.as_ref() {
         header.push(mark_view(icons, spinner_epoch, mark));
@@ -1175,7 +1176,7 @@ fn detected_card<'a>(
         ));
     }
     cards::card_shell(
-        format!("session-detected/{}", detected.tab.0),
+        format!("session-detected/{}", detected.terminal.0),
         selected,
         list_row.tooltip.as_deref(),
         lines,
@@ -1196,8 +1197,8 @@ fn terminal_card<'a>(
 ) -> Element<'a, SessionsView> {
     // Its parts come and go (a folder, a last command, a mark moving under
     // the name), so each keeps its own id.
-    let tab = entry.tab;
-    let id = |part: &str| format!("session-term/{}/{part}", tab.0);
+    let terminal = entry.terminal;
+    let id = |part: &str| format!("session-term/{}/{part}", terminal.0);
     let mut header: Vec<Element<'a, SessionsView>> = Vec::from_iter(number_view(key, number));
     if let Some(icon) = list_row.icon.as_ref()
         && let Some(drawn) = cards::leading_icon(icons, icon)
@@ -1228,11 +1229,11 @@ fn terminal_card<'a>(
         lines.push(row(last).gap(cards::inline_gap()).id(id("last")));
     }
     cards::card_shell(
-        format!("session-term/{}", tab.0),
+        format!("session-term/{}", terminal.0),
         selected,
         list_row.tooltip.as_deref(),
         lines,
-        move |view: &mut SessionsView, _| view.click_terminal(key, tab),
+        move |view: &mut SessionsView, _| view.click_terminal(key, terminal),
     )
 }
 
@@ -1716,13 +1717,13 @@ mod tests {
             place: None,
             program: None,
             ran,
-            tab: TabId(tab),
             task: task.to_string(),
+            terminal: BufferId(tab),
             workspace: workspace.map(str::to_string),
         }
     }
 
-    fn by_hand(tab: TabId) -> Detected {
+    fn by_hand(terminal: BufferId) -> Detected {
         Detected {
             agent: "claude".to_string(),
             background: Background::default(),
@@ -1730,8 +1731,8 @@ mod tests {
             folder: Some("/src/app".to_string()),
             place: None,
             standing: Standing::Waiting,
-            tab,
             task: Some("Refactor the parser".to_string()),
+            terminal,
             unread: false,
         }
     }
@@ -1743,7 +1744,7 @@ mod tests {
             managed("agent/claude-1", Standing::Working),
             managed("agent/codex-1", Standing::Waiting),
         ]);
-        view.set_detected(vec![by_hand(TabId(3))]);
+        view.set_detected(vec![by_hand(BufferId(3))]);
         view.set_terminals(vec![
             terminal(1, "cargo test", Ran::Running, None),
             terminal(2, "make lint", Ran::Failed(2), None),
@@ -1994,7 +1995,7 @@ mod tests {
     fn test_background_subagents_are_watched_only_while_shown_and_said_on_the_card() {
         let project = std::env::temp_dir().join(format!("winter-claude-{}", std::process::id()));
         std::fs::create_dir_all(&project).expect("a project folder");
-        let mut detected = by_hand(TabId(5));
+        let mut detected = by_hand(BufferId(5));
         detected.subagents = Subagents::new(
             Some(project.clone()),
             vec!["Draft the spec".to_string()],
@@ -2088,7 +2089,10 @@ mod tests {
         let first_detected = 2 * KEYS_PER_AGENT;
         view.list.select_key(first_detected, false);
         view.act(ListAct::Open);
-        assert_eq!(view.take_request(), Some(AgentRequest::ShowTab(TabId(3))));
+        assert_eq!(
+            view.take_request(),
+            Some(AgentRequest::ShowTerminal(BufferId(3)))
+        );
         view.own_key(&Key::plain(KeyCode::Char('m')));
         assert_eq!(
             view.take_request(),
@@ -2099,7 +2103,10 @@ mod tests {
         let first_terminal = 3 * KEYS_PER_AGENT;
         view.list.select_key(first_terminal + 2, false);
         view.act(ListAct::Open);
-        assert_eq!(view.take_request(), Some(AgentRequest::ShowTab(TabId(4))));
+        assert_eq!(
+            view.take_request(),
+            Some(AgentRequest::ShowTerminal(BufferId(4)))
+        );
         view.own_key(&Key::plain(KeyCode::Char('m')));
         assert_eq!(view.take_request(), None, "plain terminal has no branch");
     }
@@ -2129,7 +2136,7 @@ mod tests {
             let mut view = SessionsView::default();
             view.set_shown(true);
             view.set_agents(vec![managed("agent/claude-1", Standing::Working)]);
-            let mut detected = by_hand(TabId(5));
+            let mut detected = by_hand(BufferId(5));
             detected.folder = None;
             view.set_detected(vec![detected]);
             view
@@ -2208,9 +2215,12 @@ mod tests {
         view.set_shown(true);
         view.set_terminals(vec![terminal(7, "cargo test", Ran::Running, None)]);
         let key = view.first_terminal_key();
-        view.click_terminal(key, TabId(7));
+        view.click_terminal(key, BufferId(7));
         assert_eq!(view.selected_key(), Some(key));
-        assert_eq!(view.take_request(), Some(AgentRequest::ShowTab(TabId(7))));
+        assert_eq!(
+            view.take_request(),
+            Some(AgentRequest::ShowTerminal(BufferId(7)))
+        );
     }
 
     #[test]
@@ -2366,7 +2376,7 @@ mod tests {
         let mut view = SessionsView::default();
         view.set_shown(true);
         view.set_agents(vec![managed("agent/claude-1", Standing::Working)]);
-        view.set_detected(vec![by_hand(TabId(3))]);
+        view.set_detected(vec![by_hand(BufferId(3))]);
         view.set_terminals(vec![terminal(1, "cargo test", Ran::Running, None)]);
         let (unnamed, unlit) = super::super::tests::control_faults_in(view);
         assert!(unnamed.is_empty(), "unnamed: {unnamed:?}");

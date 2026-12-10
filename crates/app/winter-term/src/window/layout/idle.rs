@@ -183,10 +183,11 @@ mod tests {
     fn test_a_hidden_tool_tab_past_the_limit_is_buried_its_buffer_kept() {
         let now = Instant::now();
         let (mut app, tab) = hidden_tab(EditorKind::Git, false, now - LIMIT);
+        let buffer = app.open_tabs.buffer_of(&tab).expect("a buffer");
         app.bury_idle_tabs(now);
         assert!(!app.layout().contains(tab), "gone from its strip");
-        assert!(app.buried_tabs().contains(&tab), "its buffer is kept");
-        assert!(app.stale_tab_ids().is_empty(), "nothing left behind");
+        assert!(app.open_tabs.is_buried(buffer), "its buffer is kept");
+        assert!(app.stale_records().is_empty(), "nothing left behind");
     }
 
     #[test]
@@ -237,6 +238,7 @@ mod tests {
         let mut app = App::new();
         app.config.tabs.bury_after = Some(LIMIT);
         let tab = app.show_editor(EditorKind::Git, Box::new(Tool { dirty: false }));
+        let buffer = app.open_tabs.buffer_of(&tab).expect("a buffer");
         app.show_editor(EditorKind::Git, Box::new(Tool { dirty: false }));
         // Never passed through `note_hidden`, as with a restored hidden tab.
         assert!(!app.tabs.hidden_since.contains_key(&tab));
@@ -247,7 +249,7 @@ mod tests {
 
         assert_eq!(app.bury_idle_tabs(now + LIMIT), None);
         assert!(!app.layout().contains(tab), "buried once the deadline hits");
-        assert!(app.buried_tabs().contains(&tab));
+        assert!(app.open_tabs.is_buried(buffer));
     }
 
     #[test]
@@ -258,10 +260,11 @@ mod tests {
         let dirty = app.show_editor(EditorKind::Diff, Box::new(Tool { dirty: true }));
         let text = app.show_editor(EditorKind::Text, Box::new(Tool { dirty: false }));
         let front = app.show_editor(EditorKind::Git, Box::new(Tool { dirty: false }));
+        let buffer = app.open_tabs.buffer_of(&tool).expect("a buffer");
 
         app.bury_hidden_tools();
         assert!(!app.layout().contains(tool), "hidden, with no limit set");
-        assert!(app.buried_tabs().contains(&tool), "its buffer is kept");
+        assert!(app.open_tabs.is_buried(buffer), "its buffer is kept");
         for (tab, why) in [
             (dirty, "unsaved changes stay"),
             (text, "a text editor stays"),
@@ -269,7 +272,7 @@ mod tests {
         ] {
             assert!(app.layout().contains(tab), "{why}");
         }
-        assert!(app.stale_tab_ids().is_empty(), "nothing left behind");
+        assert!(app.stale_records().is_empty(), "nothing left behind");
     }
 
     #[test]

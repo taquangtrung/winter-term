@@ -19,6 +19,7 @@ use winter_model::layout::TabId;
 use winter_model::path::abbreviate_home;
 
 use super::super::App;
+use super::super::editor::buffers::{BufferId, Owner};
 use super::super::notice::WindowNotice;
 use super::super::panels::views::sessions::{Background, Detected, Standing};
 use super::{record, subagents};
@@ -59,16 +60,17 @@ const LINE_PREFIX: [char; 2] = ['↳', '•'];
 // Data Structures
 // ========================================================================
 
-/// How the agent in each terminal that runs one stands.
+/// How the agent in each terminal that runs one stands, by its terminal:
+/// shown or buried, it stands as it did.
 #[derive(Debug, Default)]
 pub(in crate::window) struct AgentStates {
-    /// The tabs whose agents report through their hooks, which the title
-    /// then never overrules.
-    reporting: HashSet<TabId>,
-    states: HashMap<TabId, AgentState>,
-    /// The tabs whose agents started waiting out of sight and have not been
-    /// seen since, which carry the attention dot.
-    unseen: HashSet<TabId>,
+    /// The terminals whose agents report through their hooks, which the
+    /// title then never overrules.
+    reporting: HashSet<BufferId>,
+    states: HashMap<BufferId, AgentState>,
+    /// The terminals whose agents started waiting out of sight and have not
+    /// been seen since, which carry the attention dot.
+    unseen: HashSet<BufferId>,
 }
 
 // ========================================================================
@@ -76,15 +78,33 @@ pub(in crate::window) struct AgentStates {
 // ========================================================================
 
 impl AgentStates {
-    /// How the agent in `tab` stands, if it runs one known to Winter.
-    pub(in crate::window) fn of(&self, tab: TabId) -> Option<AgentState> {
-        self.states.get(&tab).copied()
+    /// How the agent in `terminal` stands, if it runs one known to Winter.
+    pub(in crate::window) fn of(&self, terminal: BufferId) -> Option<AgentState> {
+        self.states.get(&terminal).copied()
     }
 
-    /// Whether the agent in `tab` waits for you and its tab has not been
-    /// seen since it started.
-    pub(in crate::window) fn unseen(&self, tab: TabId) -> bool {
-        self.unseen.contains(&tab)
+    /// Whether the agent in `terminal` waits for you and has not been seen
+    /// since it started.
+    pub(in crate::window) fn unseen(&self, terminal: BufferId) -> bool {
+        self.unseen.contains(&terminal)
+    }
+
+    /// Forget the agent in `terminal`, let go of.
+    pub(in crate::window) fn forget(&mut self, terminal: BufferId) {
+        self.reporting.remove(&terminal);
+        self.states.remove(&terminal);
+        self.unseen.remove(&terminal);
+    }
+
+    /// Every terminal a record is kept for.
+    #[cfg(test)]
+    pub(in crate::window) fn terminals(&self) -> Vec<BufferId> {
+        let states = self
+            .states
+            .keys()
+            .chain(&self.reporting)
+            .chain(&self.unseen);
+        states.copied().collect()
     }
 }
 
@@ -98,7 +118,7 @@ impl App {
     /// the one showing the session it came from, for a session run apart
     /// from its terminal (see [`crate::agent_jobs`]).
     pub(in crate::window) fn take_agent_report(&mut self, report: &AgentReport) {
-        let tab = self
+        let terminal = self
             .open_tabs
             .terminals()
             .find(|(_, terminal)| {
@@ -106,20 +126,20 @@ impl App {
                     .child_pid()
                     .is_some_and(|pid| report.ancestors.contains(&pid))
             })
-            .map(|(tab, _)| *tab)
+            .map(|(terminal, _)| terminal)
             .or_else(|| {
                 let dir = crate::agent_jobs::claude_sessions()?;
-                self.tab_showing_job(dir, &report.ancestors)
+                self.terminal_showing_job(dir, &report.ancestors)
             });
-        if let Some(tab) = tab {
-            self.take_hook_state(tab, report.state);
+        if let Some(terminal) = terminal {
+            self.take_hook_state(terminal, report.state);
         }
     }
 
     /// The terminal whose foreground program is the client attached to the
     /// session among `ancestors`, as Claude Code's process files in `dir`
     /// link them by the session's job.
-    fn tab_showing_job(&self, dir: &Path, ancestors: &[u32]) -> Option<TabId> {
+    fn terminal_showing_job(&self, dir: &Path, ancestors: &[u32]) -> Option<BufferId> {
         let job = crate::agent_jobs::session_job(dir, ancestors)?;
         self.open_tabs
             .terminals()
@@ -129,14 +149,14 @@ impl App {
                     .and_then(|pid| crate::agent_jobs::parked_job(dir, pid))
                     .is_some_and(|parked| parked == job)
             })
-            .map(|(tab, _)| *tab)
+            .map(|(terminal, _)| terminal)
     }
 
-    /// `state`, as the hook of the agent in `tab` reports it: through
+    /// `state`, as the hook of the agent in `terminal` reports it: through
     /// `winter agent report`, or the mux server passing that on.
-    pub(in crate::window) fn take_hook_state(&mut self, tab: TabId, state: AgentState) {
-        self.tabs.agents.reporting.insert(tab);
-        self.set_agent_state(tab, state);
+    pub(in crate::window) fn take_hook_state(&mut self, terminal: BufferId, state: AgentState) {
+        self.tabs.agents.reporting.insert(terminal);
+        self.set_agent_state(terminal, state);
     }
 
     /// `Agent: Install Hooks`: add Winter's hooks to the settings of the
@@ -153,24 +173,24 @@ impl App {
         });
     }
 
-    /// What `tab`'s new `title` says of the agent in it, where its hooks do
-    /// not report: a spinner leading it says it works, any other title that
-    /// it waits, and a program no longer an agent's that it stopped. An
-    /// agent first seen is taken in without a notice.
-    pub(in crate::window) fn note_agent_title(&mut self, tab: TabId, title: &str) {
-        if self.tabs.agents.reporting.contains(&tab) {
+    /// What `terminal`'s new `title` says of the agent in it, where its
+    /// hooks do not report: a spinner leading it says it works, any other
+    /// title that it waits, and a program no longer an agent's that it
+    /// stopped. An agent first seen is taken in without a notice.
+    pub(in crate::window) fn note_agent_title(&mut self, terminal: BufferId, title: &str) {
+        if self.tabs.agents.reporting.contains(&terminal) {
             return;
         }
-        let Some(terminal) = self.open_tabs.terminal(&tab) else {
+        let Some(term) = self.open_tabs.terminal_of(terminal) else {
             return;
         };
-        let managed = terminal
+        let managed = term
             .mux_session()
             .is_some_and(|session| session.starts_with(record::SESSION_PREFIX));
-        let programs = terminal.title_facts().programs;
+        let programs = term.title_facts().programs;
         let known = managed || self.agent_kind_in(&programs).is_some();
-        let spinning = screen_spinning(terminal.grid());
-        let before = self.tabs.agents.of(tab);
+        let spinning = screen_spinning(term.grid());
+        let before = self.tabs.agents.of(terminal);
         let state = match (known, before) {
             (false, None | Some(AgentState::Stopped)) => return,
             (false, Some(_)) => AgentState::Stopped,
@@ -178,13 +198,17 @@ impl App {
             (true, _) => title_state(title),
         };
         match before {
-            Some(_) => self.set_agent_state(tab, state),
-            None => {
-                self.tabs.agents.states.insert(tab, state);
-                self.dirty = true;
-                self.sync_live_views();
-            }
+            Some(_) => self.set_agent_state(terminal, state),
+            None => self.take_in_agent(terminal, state),
         }
+    }
+
+    /// Take in the agent first seen in `terminal`, standing at `state`, as
+    /// a title first seen is: without a notice.
+    fn take_in_agent(&mut self, terminal: BufferId, state: AgentState) {
+        self.tabs.agents.states.insert(terminal, state);
+        self.dirty = true;
+        self.sync_live_views();
     }
 
     /// Take in the agents running in the window's terminals that nothing
@@ -192,42 +216,48 @@ impl App {
     /// after a reload the window knows of none. Each is taken in as its
     /// terminal's title says, without a notice, as one first seen is.
     pub(in crate::window) fn take_in_running_agents(&mut self) {
-        let unknown: Vec<(TabId, AgentState)> = self
+        let unknown: Vec<(BufferId, AgentState)> = self
             .open_tabs
             .terminals()
-            .filter(|(tab, _)| self.tabs.agents.of(**tab).is_none())
-            .filter(|(_, terminal)| {
-                self.agent_kind_in(&terminal.title_facts().programs)
-                    .is_some()
-            })
-            .map(|(tab, _)| {
-                let title = self.tabs.program_title(*tab).unwrap_or_default();
-                (*tab, title_state(title))
+            .filter(|(terminal, _)| self.tabs.agents.of(*terminal).is_none())
+            .filter(|(_, term)| self.agent_kind_in(&term.title_facts().programs).is_some())
+            .map(|(terminal, _)| {
+                let title = self
+                    .tabs
+                    .program_title(Owner::Buffer(terminal))
+                    .unwrap_or_default();
+                (terminal, title_state(title))
             })
             .collect();
-        for (tab, state) in unknown {
-            self.tabs.agents.states.insert(tab, state);
+        for (terminal, state) in unknown {
+            self.tabs.agents.states.insert(terminal, state);
             self.dirty = true;
         }
     }
 
-    /// What the agent in `tab` is doing, as its terminal's title says.
-    pub(in crate::window) fn agent_task(&self, tab: TabId) -> Option<String> {
-        task_of(self.tabs.program_title(tab)?)
+    /// What the agent in `terminal` is doing, as its title says.
+    pub(in crate::window) fn agent_task(&self, terminal: BufferId) -> Option<String> {
+        task_of(self.tabs.program_title(Owner::Buffer(terminal))?)
     }
 
-    /// How the agent in `tab` stands, the one answer every view shows: as
-    /// its hook or title last said, waiting on background work while it
-    /// waits with shells or subagents left running (as the spinners and
-    /// the subagents' folders last said); `None` for a tab running no
-    /// agent, or a stopped one.
+    /// How the agent in the terminal tab `tab` shows stands: see
+    /// [`Self::terminal_standing`]. `None` for any other tab.
     pub(in crate::window) fn tab_standing(&self, tab: TabId) -> Option<Standing> {
-        match self.tabs.agents.of(tab)? {
+        self.terminal_standing(self.open_tabs.buffer_of(&tab)?)
+    }
+
+    /// How the agent in `terminal` stands, the one answer every view shows:
+    /// as its hook or title last said, waiting on background work while it
+    /// waits with shells or subagents left running (as the spinners and the
+    /// subagents' folders last said); `None` for a terminal running no
+    /// agent, or a stopped one.
+    pub(in crate::window) fn terminal_standing(&self, terminal: BufferId) -> Option<Standing> {
+        match self.tabs.agents.of(terminal)? {
             AgentState::Asking(kind) => Some(Standing::Asking(kind)),
             AgentState::Working => Some(Standing::Working),
             AgentState::Waiting
-                if self.busy.background.contains_key(&tab)
-                    || !self.subagents.of(tab).is_empty() =>
+                if self.busy.background.contains_key(&terminal)
+                    || !self.subagents.of(terminal).is_empty() =>
             {
                 Some(Standing::Background)
             }
@@ -236,21 +266,21 @@ impl App {
         }
     }
 
-    /// Follow the subagents of every agent tab running Claude at `now`, for
+    /// Follow the subagents of every agent running Claude at `now`, for
     /// every view to show whether or not the Sessions sidebar is open:
     /// when the window is next to look.
     pub(in crate::window) fn follow_subagents(&mut self, now: Instant) -> Option<Instant> {
-        let agents: HashMap<TabId, PathBuf> = subagents::home()
+        let agents: HashMap<BufferId, PathBuf> = subagents::home()
             .map(|home| {
                 self.tabs
                     .agents
                     .states
                     .keys()
-                    .filter_map(|tab| {
-                        let facts = self.open_tabs.terminal(tab)?.title_facts();
+                    .filter_map(|terminal| {
+                        let facts = self.open_tabs.terminal_of(*terminal)?.title_facts();
                         let kind = self.agent_kind_in(&facts.programs)?;
                         let cwd = facts.cwd.filter(|_| kind.name == subagents::CLAUDE)?;
-                        Some((*tab, subagents::project_dir(&home, Path::new(&cwd))))
+                        Some((*terminal, subagents::project_dir(&home, Path::new(&cwd))))
                     })
                     .collect()
             })
@@ -260,11 +290,15 @@ impl App {
         next
     }
 
-    /// What an agent tab's work left running in the background means, as
-    /// its tooltip and screen readers say it: its `shells`, then its
-    /// subagents, each counted and listed.
-    pub(in crate::window) fn background_note(&self, tab: TabId, shells: &[String]) -> String {
-        let helpers = self.subagents.of(tab);
+    /// What the work of the agent in `terminal` left running in the
+    /// background means, as its tooltip and screen readers say it: its
+    /// `shells`, then its subagents, each counted and listed.
+    pub(in crate::window) fn background_note(
+        &self,
+        terminal: BufferId,
+        shells: &[String],
+    ) -> String {
+        let helpers = self.subagents.of(terminal);
         let mut parts = Vec::new();
         if !shells.is_empty() {
             parts.push(crate::window::strip::busy::background_note(shells));
@@ -291,18 +325,23 @@ impl App {
             .tabs
             .agents
             .states
-            .iter()
-            .filter(|(tab, _)| {
-                self.open_tabs.terminal(tab).is_some_and(|terminal| {
-                    !terminal
-                        .mux_session()
-                        .is_some_and(|session| record::branch_of_session(session).is_some())
-                })
-            })
-            .filter_map(|(tab, _)| {
-                let standing = self.tab_standing(*tab)?;
-                let facts = self.open_tabs.terminal(tab)?.title_facts();
-                let shells = self.busy.background.get(tab).cloned().unwrap_or_default();
+            .keys()
+            .filter_map(|terminal| {
+                let term = self.open_tabs.terminal_of(*terminal)?;
+                let managed = term
+                    .mux_session()
+                    .is_some_and(|session| record::branch_of_session(session).is_some());
+                if managed {
+                    return None;
+                }
+                let standing = self.terminal_standing(*terminal)?;
+                let facts = term.title_facts();
+                let shells = self
+                    .busy
+                    .background
+                    .get(terminal)
+                    .cloned()
+                    .unwrap_or_default();
                 let background = Background::of(standing, shells);
                 let kind = self
                     .agent_kind_in(&facts.programs)
@@ -312,60 +351,55 @@ impl App {
                     facts.cwd.as_deref().map(Path::new),
                 );
                 let folder = facts.cwd.map(|cwd| abbreviate_home(Path::new(&cwd)));
-                let agent = self
-                    .agent_kind_in(&facts.programs)
-                    .map_or_else(|| self.tab_full_name(*tab), |kind| kind.name.clone());
+                let agent = kind.unwrap_or_else(|| self.buffer_full_name(*terminal));
                 Some(Detected {
                     agent,
                     background,
                     subagents,
                     folder,
-                    place: self.tab_place(*tab),
+                    place: self.terminal_place(*terminal),
                     standing,
-                    tab: *tab,
-                    task: self.agent_task(*tab),
-                    unread: self.tabs.agents.unseen(*tab),
+                    task: self.agent_task(*terminal),
+                    terminal: *terminal,
+                    unread: self.tabs.agents.unseen(*terminal),
                 })
             })
             .collect();
-        detected.sort_by_key(|detected| detected.tab.0);
+        detected.sort_by_key(|detected| detected.terminal);
         detected
     }
 
-    /// What `tab`'s screen, new output on it, says of the agent in it, where
-    /// its hooks do not report: working while a line is led by a spinner,
-    /// as an agent that sets no title (Antigravity) draws one, else as its
-    /// title says. A terminal known to run no agent is left alone.
-    pub(in crate::window) fn note_agent_screen(&mut self, tab: TabId) {
-        if self.tabs.agents.reporting.contains(&tab) {
+    /// What `terminal`'s screen, new output on it, says of the agent in it,
+    /// where its hooks do not report: working while a line is led by a
+    /// spinner, as an agent that sets no title (Antigravity) draws one, else
+    /// as its title says. A terminal known to run no agent is left alone.
+    pub(in crate::window) fn note_agent_screen(&mut self, terminal: BufferId) {
+        if self.tabs.agents.reporting.contains(&terminal) {
             return;
         }
-        let Some(terminal) = self.open_tabs.terminal(&tab) else {
+        let Some(term) = self.open_tabs.terminal_of(terminal) else {
             return;
         };
         let known = self
             .tabs
             .agents
-            .of(tab)
+            .of(terminal)
             .is_some_and(|state| state != AgentState::Stopped)
-            || self
-                .agent_kind_in(&terminal.title_facts().programs)
-                .is_some();
+            || self.agent_kind_in(&term.title_facts().programs).is_some();
         if !known {
             return;
         }
-        let state = match screen_spinning(terminal.grid()) {
+        let state = match screen_spinning(term.grid()) {
             true => AgentState::Working,
-            false => title_state(self.tabs.program_title(tab).unwrap_or_default()),
+            false => title_state(
+                self.tabs
+                    .program_title(Owner::Buffer(terminal))
+                    .unwrap_or_default(),
+            ),
         };
-        match self.tabs.agents.of(tab) {
-            Some(_) => self.set_agent_state(tab, state),
-            // First seen, as a title first seen is: no notice.
-            None => {
-                self.tabs.agents.states.insert(tab, state);
-                self.dirty = true;
-                self.sync_live_views();
-            }
+        match self.tabs.agents.of(terminal) {
+            Some(_) => self.set_agent_state(terminal, state),
+            None => self.take_in_agent(terminal, state),
         }
     }
 
@@ -387,37 +421,36 @@ impl App {
         })
     }
 
-    /// A bell or a desktop-notification sequence from `tab`: an agent known
-    /// to run there now waits for you, unless its hook said it asks you
-    /// something, which says more. A terminal not known to run one is left
-    /// alone, since any program rings the bell.
-    pub(in crate::window) fn note_agent_attention(&mut self, tab: TabId) {
-        match self.tabs.agents.of(tab) {
+    /// A bell or a desktop-notification sequence from `terminal`: an agent
+    /// known to run there now waits for you, unless its hook said it asks
+    /// you something, which says more. A terminal not known to run one is
+    /// left alone, since any program rings the bell.
+    pub(in crate::window) fn note_agent_attention(&mut self, terminal: BufferId) {
+        match self.tabs.agents.of(terminal) {
             None | Some(AgentState::Asking(_)) => {}
-            Some(_) => self.set_agent_state(tab, AgentState::Waiting),
+            Some(_) => self.set_agent_state(terminal, AgentState::Waiting),
         }
     }
 
-    /// The agent in `tab` now stands at `state`; the attention dot marks it
-    /// when it starts waiting, or asking, where the user cannot see it.
-    pub(in crate::window) fn set_agent_state(&mut self, tab: TabId, state: AgentState) {
-        let open: Vec<TabId> = self.open_tabs.terminals().map(|(tab, _)| *tab).collect();
-        let agents = &mut self.tabs.agents;
-        // A tab gone takes its agent's state with it.
-        agents.states.retain(|tab, _| open.contains(tab));
-        agents.unseen.retain(|tab| open.contains(tab));
-        let before = agents.states.insert(tab, state);
+    /// The agent in `terminal` now stands at `state`; the attention dot
+    /// marks it when it starts waiting, or asking, where the user cannot see
+    /// it.
+    pub(in crate::window) fn set_agent_state(&mut self, terminal: BufferId, state: AgentState) {
+        let before = self.tabs.agents.states.insert(terminal, state);
         if before == Some(state) {
             return;
         }
         self.dirty = true;
         // In front of its pane, buried or zoomed out of sight being neither.
-        let in_front = self.layout().main_shown_tabs().contains(&tab);
+        let in_front = self
+            .open_tabs
+            .tab_of(terminal)
+            .is_some_and(|tab| self.layout().main_shown_tabs().contains(&tab));
         let out_of_sight = !self.input.focus.window || !in_front;
         let needs_you = matches!(state, AgentState::Waiting | AgentState::Asking(_));
         match needs_you && out_of_sight {
-            true => self.tabs.agents.unseen.insert(tab),
-            false => self.tabs.agents.unseen.remove(&tab),
+            true => self.tabs.agents.unseen.insert(terminal),
+            false => self.tabs.agents.unseen.remove(&terminal),
         };
         self.sync_live_views();
     }
@@ -429,12 +462,17 @@ impl App {
         if !self.input.focus.window || self.tabs.agents.unseen.is_empty() {
             return;
         }
-        let in_front = self.layout().main_shown_tabs();
+        let in_front: Vec<BufferId> = self
+            .layout()
+            .main_shown_tabs()
+            .iter()
+            .filter_map(|tab| self.open_tabs.buffer_of(tab))
+            .collect();
         let before = self.tabs.agents.unseen.len();
         self.tabs
             .agents
             .unseen
-            .retain(|tab| !in_front.contains(tab));
+            .retain(|terminal| !in_front.contains(terminal));
         // A card's dot goes with its tab's.
         if self.tabs.agents.unseen.len() != before {
             self.sync_live_views();
@@ -522,6 +560,12 @@ fn title_state(title: &str) -> AgentState {
 mod tests {
     use super::*;
 
+    /// The focused tab's terminal, started idle where it has none.
+    fn focused_terminal(app: &mut App) -> BufferId {
+        let tab = app.layout().focused();
+        crate::window::test_support::terminal_in(app, tab)
+    }
+
     #[test]
     fn test_a_report_reaches_the_terminal_its_shell_is_an_ancestor_of() {
         let mut app = App::new();
@@ -533,6 +577,7 @@ mod tests {
             ancestors: vec![999_999, shell, 1],
             state,
         };
+        let tab = app.open_tabs.buffer_of(&tab).expect("a terminal");
         app.take_agent_report(&report(AgentState::Working));
         assert_eq!(app.tabs.agents.of(tab), Some(AgentState::Working));
         app.take_agent_report(&AgentReport {
@@ -650,7 +695,7 @@ mod tests {
     #[test]
     fn test_a_title_never_overrules_an_agent_whose_hooks_report() {
         let mut app = App::new();
-        let tab = app.layout().focused();
+        let tab = focused_terminal(&mut app);
         app.take_hook_state(tab, AgentState::Waiting);
         app.note_agent_title(tab, "⠋ working away");
         assert_eq!(app.tabs.agents.of(tab), Some(AgentState::Waiting));
@@ -659,7 +704,7 @@ mod tests {
     #[test]
     fn test_a_bell_means_waiting_only_where_an_agent_is_known_to_run() {
         let mut app = App::new();
-        let tab = app.layout().focused();
+        let tab = focused_terminal(&mut app);
         app.note_agent_attention(tab);
         assert_eq!(app.tabs.agents.of(tab), None, "any program rings the bell");
         app.set_agent_state(tab, AgentState::Working);
@@ -671,7 +716,7 @@ mod tests {
     fn test_the_attention_dot_lasts_from_waiting_out_of_sight_until_seen() {
         // An idle agent you have looked at is no news, however long it idles.
         let mut app = App::new();
-        let tab = app.layout().focused();
+        let tab = focused_terminal(&mut app);
         app.input.focus.window = true;
         app.set_agent_state(tab, AgentState::Waiting);
         assert!(!app.tabs.agents.unseen(tab), "waiting in sight");
@@ -705,12 +750,13 @@ mod tests {
         )
         .expect("a terminal");
         app.open_tabs.insert_terminal(tab, terminal);
+        let tab = app.open_tabs.buffer_of(&tab).expect("a terminal");
         app.input.focus.window = false;
         app.set_agent_state(tab, AgentState::Waiting);
         let unread = |app: &App| {
             app.detected_agents()
                 .iter()
-                .find(|detected| detected.tab == tab)
+                .find(|detected| detected.terminal == tab)
                 .map(|detected| detected.unread)
         };
         assert_eq!(unread(&app), Some(true), "waiting out of sight");

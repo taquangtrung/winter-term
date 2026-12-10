@@ -1,7 +1,8 @@
-//! Buffers: the editors a window has open, held apart from the tabs that
-//! show them. A tab on an editor is a view: which buffer it shows, and what
-//! the host keeps of that tab's last frame. The buffer is the editor itself,
-//! its kind, and when it next wants a tick.
+//! Buffers: what a window's tabs show, held apart from the tabs. An editor's
+//! buffer is the editor itself, its kind, and when it next wants a tick; a
+//! tab on it is a view: which buffer it shows, and what the host keeps of
+//! that tab's last frame. A terminal's buffer is kept beside the tabs too
+//! (`OpenTabs`), numbered from the same ids.
 //!
 //! Several tabs may show one buffer, each a view with its own cursor and
 //! scroll. The editor holds one view's state at a time, the loaded one; the
@@ -26,14 +27,28 @@ use super::column::RowCursor;
 // Data Structures
 // ========================================================================
 
-/// Which buffer, among a window's.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(in crate::window) struct BufferId(u64);
+/// Which buffer, among a window's: an editor's or a terminal's.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(in crate::window) struct BufferId(pub(in crate::window) u64);
+
+/// What runs work and hears what comes of it: a buffer, shown or buried,
+/// whichever tab shows it, or a page, which has no buffer and goes with its
+/// tab. Jobs, builds, a tab's name, and the busy spinner are kept by it.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(in crate::window) enum Owner {
+    Buffer(BufferId),
+    Page(TabId),
+}
 
 /// One editor and what goes with it whichever tab shows it.
-pub(in crate::window) struct Buffer {
+pub(in crate::window) struct EditorBuffer {
+    /// When it was buried, by the window's count of burials: `None` while
+    /// a tab shows it.
+    pub(in crate::window) buried_at: Option<u64>,
     pub(in crate::window) editor: Box<dyn Editor>,
-    kind: EditorKind,
+    /// The view its last tab left when it was buried, to come back in.
+    pub(in crate::window) kept: Option<TabView>,
+    pub(in crate::window) kind: EditorKind,
     /// The tab whose view state the editor holds now.
     pub(in crate::window) loaded: Option<TabId>,
     /// The earliest tick the editor has asked for since its last one. Kept
@@ -43,10 +58,13 @@ pub(in crate::window) struct Buffer {
     pub(in crate::window) tick_at: Option<Instant>,
 }
 
-/// Every buffer of a window, by id.
+/// Every editor's buffer of a window, by id, and the ids every buffer is
+/// numbered from.
 #[derive(Default)]
 pub(in crate::window) struct Buffers {
-    buffers: HashMap<BufferId, Buffer>,
+    buffers: HashMap<BufferId, EditorBuffer>,
+    /// How many buffers have been buried, the last burial's stamp.
+    burials: u64,
     next_id: u64,
 }
 
@@ -119,16 +137,30 @@ pub(in crate::window) struct PageMut<'a> {
 // ========================================================================
 
 impl Buffers {
+    /// A new buffer's id, an editor's or a terminal's.
+    pub(in crate::window) fn next_id(&mut self) -> BufferId {
+        let id = BufferId(self.next_id);
+        self.next_id += 1;
+        id
+    }
+
+    /// The stamp of a burial now, later than every one before.
+    pub(in crate::window) fn burial(&mut self) -> u64 {
+        self.burials += 1;
+        self.burials
+    }
+
     /// Hold `editor`, of `kind`, as a new buffer.
     pub(in crate::window) fn insert(
         &mut self,
         kind: EditorKind,
         editor: Box<dyn Editor>,
     ) -> BufferId {
-        let id = BufferId(self.next_id);
-        self.next_id += 1;
-        let buffer = Buffer {
+        let id = self.next_id();
+        let buffer = EditorBuffer {
+            buried_at: None,
             editor,
+            kept: None,
             kind,
             loaded: None,
             tick_at: None,
@@ -137,21 +169,28 @@ impl Buffers {
         id
     }
 
-    pub(in crate::window) fn get(&self, id: BufferId) -> Option<&Buffer> {
+    pub(in crate::window) fn get(&self, id: BufferId) -> Option<&EditorBuffer> {
         self.buffers.get(&id)
     }
 
-    pub(in crate::window) fn get_mut(&mut self, id: BufferId) -> Option<&mut Buffer> {
+    pub(in crate::window) fn get_mut(&mut self, id: BufferId) -> Option<&mut EditorBuffer> {
         self.buffers.get_mut(&id)
     }
 
     /// Let buffer `id` go, handing it back.
-    pub(in crate::window) fn remove(&mut self, id: BufferId) -> Option<Buffer> {
+    pub(in crate::window) fn remove(&mut self, id: BufferId) -> Option<EditorBuffer> {
         self.buffers.remove(&id)
     }
 
+    /// Every buffer, in no particular order.
+    pub(in crate::window) fn iter(&self) -> impl Iterator<Item = (BufferId, &EditorBuffer)> {
+        self.buffers.iter().map(|(id, buffer)| (*id, buffer))
+    }
+
     /// Every buffer, to change, in no particular order.
-    pub(in crate::window) fn iter_mut(&mut self) -> impl Iterator<Item = (BufferId, &mut Buffer)> {
+    pub(in crate::window) fn iter_mut(
+        &mut self,
+    ) -> impl Iterator<Item = (BufferId, &mut EditorBuffer)> {
         self.buffers.iter_mut().map(|(id, buffer)| (*id, buffer))
     }
 }
@@ -247,13 +286,22 @@ impl ScreenSkip {
 
 impl<'a> PageRef<'a> {
     /// Editor tab `tab`, showing `buffer`.
-    pub(in crate::window) fn of_editor(tab: &'a EditorTab, buffer: &'a Buffer) -> Self {
+    pub(in crate::window) fn of_editor(tab: &'a EditorTab, buffer: &'a EditorBuffer) -> Self {
+        Self::of_buffer(tab.buffer, buffer, &tab.view)
+    }
+
+    /// Buffer `id`, `buffer`, in `view`: a tab's, or the one it was buried in.
+    pub(in crate::window) fn of_buffer(
+        id: BufferId,
+        buffer: &'a EditorBuffer,
+        view: &'a TabView,
+    ) -> Self {
         Self {
-            buffer: Some(tab.buffer),
+            buffer: Some(id),
             kind: buffer.kind,
             page: buffer.editor.as_ref(),
             tick_at: buffer.tick_at,
-            view: &tab.view,
+            view,
         }
     }
 
@@ -297,12 +345,30 @@ impl<'a> PageRef<'a> {
 
 impl<'a> PageMut<'a> {
     /// Editor tab `tab`, showing `buffer`, to change.
-    pub(in crate::window) fn of_editor(tab: &'a mut EditorTab, buffer: &'a mut Buffer) -> Self {
+    pub(in crate::window) fn of_editor(
+        tab: &'a mut EditorTab,
+        buffer: &'a mut EditorBuffer,
+    ) -> Self {
         Self {
             kind: buffer.kind,
             page: buffer.editor.as_mut(),
             tick_at: &mut buffer.tick_at,
             view: &mut tab.view,
+        }
+    }
+
+    /// A buried editor, `editor` of `kind`, in the view it was buried in.
+    pub(in crate::window) fn of_buffer(
+        editor: &'a mut Box<dyn Editor>,
+        kind: EditorKind,
+        tick_at: &'a mut Option<Instant>,
+        view: &'a mut TabView,
+    ) -> Self {
+        Self {
+            kind,
+            page: editor.as_mut(),
+            tick_at,
+            view,
         }
     }
 

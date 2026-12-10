@@ -7,6 +7,7 @@ use winter_model::layout::TabId;
 
 use crate::control::AgentState;
 use crate::window::App;
+use crate::window::editor::buffers::BufferId;
 
 // ========================================================================
 // Constants
@@ -33,9 +34,9 @@ pub(in crate::window) struct Busy {
     /// The tabs busy long enough to show a spinner, which misty's strips
     /// turn.
     pub(in crate::window) spinning: HashSet<TabId>,
-    /// The tabs of agents waiting with shells left running in the
+    /// The terminals of agents waiting with shells left running in the
     /// background, and those shells' commands: a badge on the strip.
-    pub(in crate::window) background: HashMap<TabId, Vec<String>>,
+    pub(in crate::window) background: HashMap<BufferId, Vec<String>>,
 }
 
 // ========================================================================
@@ -88,7 +89,13 @@ impl App {
     /// dirty when a spinner or a badge starts or stops, and returns when one
     /// next may on its own.
     pub(in crate::window) fn update_spinners(&mut self, now: Instant) -> Option<Instant> {
-        let mut busy = self.host.jobs.busy_tabs();
+        // What is busy is a buffer or a page; its spinner turns on the tab
+        // showing it.
+        let owners = self.host.jobs.busy_owners();
+        let mut busy: HashSet<TabId> = owners
+            .into_iter()
+            .filter_map(|owner| self.open_tabs.owner_tab(owner))
+            .collect();
         busy.extend(
             self.open_tabs
                 .pages()
@@ -97,22 +104,22 @@ impl App {
         );
         let mut quiet_at: Option<Instant> = None;
         let mut background = HashMap::new();
-        for (tab, terminal) in self.open_tabs.terminals() {
+        for (buffer, terminal) in self.open_tabs.terminals() {
             let until = match terminal.working(now) {
                 true => {
-                    busy.insert(*tab);
+                    busy.extend(self.open_tabs.tab_of(buffer));
                     terminal.working_until()
                 }
                 // The agent's report that it waits starts this; its shells
                 // are read again only while the tab wears their badge.
                 false => {
-                    let shells = background_shells(self.tabs.agents.of(*tab), || {
+                    let shells = background_shells(self.tabs.agents.of(buffer), || {
                         terminal.title_facts().shells
                     });
                     if shells.is_empty() {
                         continue;
                     }
-                    background.insert(*tab, shells);
+                    background.insert(buffer, shells);
                     Some(now + SHELLS_AGAIN)
                 }
             };

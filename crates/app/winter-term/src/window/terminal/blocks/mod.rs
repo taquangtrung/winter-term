@@ -10,6 +10,7 @@ use winter_model::layout::TabId;
 use winter_model::mode::Mode;
 
 use crate::window::App;
+use crate::window::editor::buffers::BufferId;
 use crate::window::terminal::notice::TerminalNotice;
 
 // ========================================================================
@@ -97,7 +98,7 @@ impl App {
             return;
         };
 
-        let Some(tab) = self.open_tabs.terminal_tab_mut(&focused) else {
+        let Some(tab) = self.open_tabs.terminal_buffer_mut(&focused) else {
             return;
         };
         if !tab.folded_blocks.remove(&idx) {
@@ -106,10 +107,14 @@ impl App {
         self.dirty = true;
     }
 
-    pub(in crate::window) fn is_block_folded(&self, tab_id: TabId, block_index: usize) -> bool {
+    pub(in crate::window) fn is_block_folded(
+        &self,
+        terminal: BufferId,
+        block_index: usize,
+    ) -> bool {
         self.open_tabs
-            .terminal_tab(&tab_id)
-            .is_some_and(|tab| tab.folded_blocks.contains(&block_index))
+            .terminal_buffer_of(terminal)
+            .is_some_and(|held| held.folded_blocks.contains(&block_index))
     }
 
     /// Scroll the focused pane so the next or previous block's first row is

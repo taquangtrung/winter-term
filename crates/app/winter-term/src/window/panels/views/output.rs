@@ -4,7 +4,7 @@
 //! lines the list, following the end while the cursor is on the last line;
 //! `h` goes back to the builds, and `]` and `[` read the next and previous
 //! build. `t` shows the build in the main area. A run stays until `d` lets
-//! it go, whatever happens to its tab.
+//! it go, whatever happens to its tabs.
 //!
 //! The window hands it the builds, and the lines of the one shown as they
 //! come: the last that fit beside the builds, or every new line of the one
@@ -17,10 +17,10 @@ use misty::{Element, HostedView, ThemeToken};
 use winter_model::editor::EditorOutcome;
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyTable};
-use winter_model::layout::TabId;
 
 use super::{ListAct, ListRow, Mark, PanelList, PanelView, list_view};
 use crate::editors::compile::RunState;
+use crate::window::editor::buffers::BufferId;
 
 // ========================================================================
 // Constants
@@ -92,14 +92,14 @@ pub(in crate::window) struct OutputView {
     /// The builds, as the rows list them, or the lines of the one read.
     list: PanelList,
     /// The build whose lines are the list, while one is read.
-    reading: Option<TabId>,
+    reading: Option<BufferId>,
     /// The build asked to be let go, until the window takes it.
-    removed: Option<TabId>,
+    removed: Option<BufferId>,
     /// The builds, newest first.
     runs: Vec<Run>,
     /// The build asked to be shown in the main area, until the window takes
     /// it.
-    shown: Option<TabId>,
+    shown: Option<BufferId>,
 }
 
 /// One build the view lists.
@@ -107,7 +107,7 @@ pub(in crate::window) struct OutputView {
 pub(in crate::window) struct Run {
     pub(in crate::window) name: String,
     pub(in crate::window) state: RunState,
-    pub(in crate::window) tab: TabId,
+    pub(in crate::window) buffer: BufferId,
 }
 
 // ========================================================================
@@ -125,7 +125,7 @@ impl OutputView {
         self.runs = runs;
         let gone = self
             .reading
-            .is_some_and(|read| self.runs.iter().all(|run| run.tab != read));
+            .is_some_and(|read| self.runs.iter().all(|run| run.buffer != read));
         if gone {
             self.reading = None;
         }
@@ -137,28 +137,28 @@ impl OutputView {
         }
     }
 
-    /// Put the cursor on the build of tab `tab`: a build just started.
-    pub(in crate::window) fn select_run(&mut self, tab: TabId) {
+    /// Put the cursor on the run of buffer `run`: a build just started.
+    pub(in crate::window) fn select_run(&mut self, run: BufferId) {
         if self.reading.is_some() {
             return;
         }
-        if let Some(at) = self.runs.iter().position(|run| run.tab == tab) {
+        if let Some(at) = self.runs.iter().position(|held| held.buffer == run) {
             self.list.select_key(at, false);
         }
     }
 
     /// The build read, else the one the cursor is on.
-    pub(in crate::window) fn selected_run(&self) -> Option<TabId> {
+    pub(in crate::window) fn selected_run(&self) -> Option<BufferId> {
         if self.reading.is_some() {
             return self.reading;
         }
         let row = self.list.selected_row()?;
-        self.runs.get(row.key).map(|run| run.tab)
+        self.runs.get(row.key).map(|run| run.buffer)
     }
 
     /// The build read and how many of its lines the view holds, for the
     /// window to hand over the rest.
-    pub(in crate::window) fn reading(&self) -> Option<(TabId, usize)> {
+    pub(in crate::window) fn reading(&self) -> Option<(BufferId, usize)> {
         Some((self.reading?, self.list.rows.len()))
     }
 
@@ -190,12 +190,12 @@ impl OutputView {
     }
 
     /// The build asked to be shown in the main area, taken once.
-    pub(in crate::window) fn take_shown(&mut self) -> Option<TabId> {
+    pub(in crate::window) fn take_shown(&mut self) -> Option<BufferId> {
         self.shown.take()
     }
 
     /// The build asked to be let go, taken once.
-    pub(in crate::window) fn take_removed(&mut self) -> Option<TabId> {
+    pub(in crate::window) fn take_removed(&mut self) -> Option<BufferId> {
         self.removed.take()
     }
 
@@ -210,10 +210,10 @@ impl OutputView {
         self.list.set_rows(rows);
     }
 
-    /// Read the build of tab `tab`, its lines the list once the window
+    /// Read the run of buffer `run`, its lines the list once the window
     /// hands them over.
-    fn read(&mut self, tab: TabId) {
-        self.reading = Some(tab);
+    fn read(&mut self, run: BufferId) {
+        self.reading = Some(run);
         self.list.set_rows(Vec::new());
     }
 
@@ -230,11 +230,11 @@ impl OutputView {
     fn read_along(&mut self, step: isize) {
         let at = self
             .reading
-            .and_then(|read| self.runs.iter().position(|run| run.tab == read));
+            .and_then(|read| self.runs.iter().position(|run| run.buffer == read));
         let next = at
             .and_then(|at| at.checked_add_signed(step))
             .and_then(|at| self.runs.get(at));
-        if let Some(next) = next.map(|run| run.tab) {
+        if let Some(next) = next.map(|run| run.buffer) {
             self.read(next);
         }
     }
@@ -301,7 +301,7 @@ impl HostedView for OutputView {
             let name = self
                 .runs
                 .iter()
-                .find(|run| run.tab == read)
+                .find(|run| run.buffer == read)
                 .map_or("", |run| run.name.as_str());
             let head = Element::from(text(name).muted().emphasized())
                 .padding_px(LINES_PADDING_PX.0, LINES_PADDING_PX.1)
@@ -376,7 +376,7 @@ mod tests {
         Run {
             name: format!("build {tab}"),
             state,
-            tab: TabId(tab),
+            buffer: BufferId(tab),
         }
     }
 
@@ -385,10 +385,10 @@ mod tests {
         let mut view = OutputView::default();
         view.set_runs(vec![run(1, RunState::Running)]);
         view.set_runs(vec![run(2, RunState::Running), run(1, RunState::Failed)]);
-        assert_eq!(view.selected_run(), Some(TabId(1)), "still on build 1");
-        view.select_run(TabId(2));
+        assert_eq!(view.selected_run(), Some(BufferId(1)), "still on build 1");
+        view.select_run(BufferId(2));
         view.act(ListAct::OpenTool);
-        assert_eq!(view.take_shown(), Some(TabId(2)));
+        assert_eq!(view.take_shown(), Some(BufferId(2)));
         assert_eq!(view.take_shown(), None);
     }
 
@@ -406,7 +406,7 @@ mod tests {
         let mut view = OutputView::default();
         view.set_runs(vec![run(2, RunState::Running), run(1, RunState::Failed)]);
         view.act(ListAct::Open);
-        assert_eq!(view.reading(), Some((TabId(2), 0)), "build 2 read");
+        assert_eq!(view.reading(), Some((BufferId(2), 0)), "build 2 read");
         let on = |view: &OutputView| view.list.selected_row().map(|row| row.key);
         let lines = |words: &[&str]| words.iter().map(|word| word.to_string()).collect();
         view.add_lines(0, lines(&["a", "b"]));
@@ -420,7 +420,7 @@ mod tests {
         view.add_lines(4, lines(&["e"]));
         assert_eq!(on(&view), Some(4), "following again");
         view.add_lines(0, lines(&["again"]));
-        assert_eq!(view.reading(), Some((TabId(2), 1)), "started over");
+        assert_eq!(view.reading(), Some((BufferId(2), 1)), "started over");
 
         view.own_key(&Key {
             alt: false,
@@ -429,9 +429,13 @@ mod tests {
             shift: false,
             sup: false,
         });
-        assert_eq!(view.reading(), Some((TabId(1), 0)), "the next build read");
+        assert_eq!(
+            view.reading(),
+            Some((BufferId(1), 0)),
+            "the next build read"
+        );
         view.act(ListAct::Collapse);
         assert_eq!(view.reading(), None, "back to the builds");
-        assert_eq!(view.selected_run(), Some(TabId(1)), "on the one read");
+        assert_eq!(view.selected_run(), Some(BufferId(1)), "on the one read");
     }
 }

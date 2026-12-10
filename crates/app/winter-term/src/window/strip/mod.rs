@@ -12,7 +12,9 @@ use misty::{CellMetrics, Rect};
 
 use winter_model::layout::{FocusDir, PaneArea, Region, TabId};
 use winter_model::paint::IconKind;
+use winter_terminal::session::Terminal;
 
+use crate::window::editor::buffers::BufferId;
 use crate::window::{APPROX_CELL_HEIGHT, APPROX_CELL_WIDTH, App};
 
 // ========================================================================
@@ -79,6 +81,14 @@ fn pane_drop_split_dir(x: f32, y: f32, pr: &Rect) -> FocusDir {
         FocusDir::Left
     } else {
         FocusDir::Right
+    }
+}
+
+/// A terminal's icon: the program running in it, else a terminal's own.
+fn terminal_icon(terminal: Option<&Terminal>) -> IconKind {
+    match terminal.and_then(|terminal| terminal.title_facts().program) {
+        Some(name) => IconKind::Program { name },
+        None => IconKind::Terminal,
     }
 }
 
@@ -175,16 +185,17 @@ impl App {
     /// What `tab` holds, as its icon depicts it: its editor, or a terminal
     /// by the program running in it.
     pub(in crate::window) fn tab_icon_kind(&self, tab: TabId) -> IconKind {
-        if let Some(slot) = self.open_tabs.page(&tab) {
-            return slot.tab_icon();
+        match self.open_tabs.page(&tab) {
+            Some(slot) => slot.tab_icon(),
+            None => terminal_icon(self.open_tabs.terminal(&tab)),
         }
-        let program = self
-            .open_tabs
-            .terminal(&tab)
-            .and_then(|terminal| terminal.title_facts().program);
-        match program {
-            Some(name) => IconKind::Program { name },
-            None => IconKind::Terminal,
+    }
+
+    /// Buffer `buffer`'s icon, shown or buried, as a tab showing it wears.
+    pub(in crate::window) fn buffer_icon_kind(&self, buffer: BufferId) -> IconKind {
+        match self.open_tabs.buffer_page(buffer) {
+            Some(slot) => slot.tab_icon(),
+            None => terminal_icon(self.open_tabs.terminal_of(buffer)),
         }
     }
 

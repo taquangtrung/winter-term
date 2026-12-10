@@ -34,8 +34,9 @@ impl App {
                     })
                     .unwrap_or_default(),
                 pane_title: self
-                    .tabs
-                    .program_title(focused)
+                    .open_tabs
+                    .owner_of(&focused)
+                    .and_then(|owner| self.tabs.program_title(owner))
                     .map(|title| {
                         clean_title(
                             title,
