@@ -19,6 +19,12 @@ const BYTES_PER_KB: u64 = 1024;
 /// Kilobytes in the mebibytes `nvidia-smi` reports.
 const KB_PER_MIB: f64 = 1024.0;
 
+/// The label `nvidia-smi -q` puts before a process's video memory.
+const NVIDIA_MEMORY_KEY: &str = "Used GPU Memory";
+
+/// The label `nvidia-smi -q` puts before a process's pid.
+const NVIDIA_PID_KEY: &str = "Process ID";
+
 /// How many fields `ps` prints before the command line, which holds spaces.
 const PS_FIELDS: usize = 6;
 
@@ -319,34 +325,32 @@ fn windows_process(row: &[Value]) -> Option<RawProcess> {
 // GPU (NVIDIA)
 // ========================================================================
 
-/// Video memory in kilobytes by pid from `nvidia-smi -q -x`, summed over the
-/// GPUs a process uses. The XML query is the one that lists graphics
-/// processes (the display server, every accelerated window) as well as
-/// compute ones. A process whose memory is `N/A`, as under a Windows display
-/// driver, is left out rather than counted as zero.
-pub fn parse_nvidia_smi_xml(text: &str) -> HashMap<u32, u64> {
+/// Video memory in kilobytes by pid from `nvidia-smi -q -d PIDS`, summed
+/// over the GPUs a process uses. The full query is the one that lists
+/// graphics processes (the display server, every accelerated window) as well
+/// as compute ones, and `-d PIDS` keeps it to them, several times cheaper
+/// than the whole report. A process whose memory is `N/A`, as under a
+/// Windows display driver, is left out rather than counted as zero.
+pub fn parse_nvidia_smi_pids(text: &str) -> HashMap<u32, u64> {
     let mut usage: HashMap<u32, u64> = HashMap::new();
-    for block in text.split("<process_info>").skip(1) {
-        let block = block.split("</process_info>").next().unwrap_or_default();
-        let Some(pid) = tag_text(block, "pid").and_then(|pid| pid.parse::<u32>().ok()) else {
-            continue;
-        };
-        let Some(mib) = tag_text(block, "used_memory")
-            .and_then(|memory| memory.split_whitespace().next())
-            .and_then(|number| number.parse::<f64>().ok())
-            .filter(|mib| mib.is_finite() && *mib >= 0.0)
-        else {
-            continue;
-        };
-        *usage.entry(pid).or_default() += (mib * KB_PER_MIB) as u64;
+    let mut pid = None;
+    for (key, value) in text.lines().filter_map(|line| line.split_once(':')) {
+        match key.trim() {
+            NVIDIA_PID_KEY => pid = value.trim().parse::<u32>().ok(),
+            NVIDIA_MEMORY_KEY => {
+                let mib = value
+                    .split_whitespace()
+                    .next()
+                    .and_then(|number| number.parse::<f64>().ok())
+                    .filter(|mib| mib.is_finite() && *mib >= 0.0);
+                if let (Some(pid), Some(mib)) = (pid.take(), mib) {
+                    *usage.entry(pid).or_default() += (mib * KB_PER_MIB) as u64;
+                }
+            }
+            _ => {}
+        }
     }
     usage
-}
-
-/// The text between `<tag>` and `</tag>` in `block`.
-fn tag_text<'a>(block: &'a str, tag: &str) -> Option<&'a str> {
-    let rest = block.split_once(&format!("<{tag}>"))?.1;
-    Some(rest.split_once(&format!("</{tag}>"))?.0.trim())
 }
 
 // ========================================================================
@@ -480,22 +484,33 @@ mod tests {
 
     #[test]
     fn test_nvidia_smi_sums_a_process_over_gpus_and_skips_unreadable_memory() {
-        let xml = "<gpu><processes>\
-            <process_info><pid>10</pid><type>G</type><process_name>/usr/lib/Xorg</process_name><used_memory>349 MiB</used_memory></process_info>\
-            <process_info><pid>11</pid><used_memory>N/A</used_memory></process_info>\
-            </processes></gpu><gpu><processes>\
-            <process_info><pid>10</pid><used_memory>1 MiB</used_memory></process_info>\
-            </processes></gpu>";
-        let usage = parse_nvidia_smi_xml(xml);
+        let text = "\
+GPU 00000000:01:00.0
+    Processes
+        Process ID                        : 10
+            Type                          : G
+            Name                          : /usr/lib/Xorg -core :0
+            Used GPU Memory               : 349 MiB
+        Process ID                        : 11
+            Used GPU Memory               : N/A
+        Process ID                        : 12
+GPU 00000000:02:00.0
+    Processes
+        Process ID                        : 10
+            Used GPU Memory               : 1 MiB
+";
+        let usage = parse_nvidia_smi_pids(text);
         // Two GPUs hold 349 and 1 MiB of it: 350 MiB, not whichever came last.
         assert_eq!(usage.get(&10), Some(&(350 * 1024)));
         // `N/A` is unknown, which must not read as a process using none.
         assert_eq!(usage.get(&11), None);
+        // A pid with no memory line is not given the next process's memory.
+        assert_eq!(usage.get(&12), None);
     }
 
     #[test]
     fn test_text_that_is_not_nvidia_smi_output_lists_nothing() {
-        assert!(parse_nvidia_smi_xml("NVIDIA-SMI has failed").is_empty());
+        assert!(parse_nvidia_smi_pids("NVIDIA-SMI has failed").is_empty());
     }
 
     #[test]

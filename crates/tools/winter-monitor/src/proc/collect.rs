@@ -32,6 +32,10 @@ const PS_COLUMNS: &str = "pid=,ppid=,pcpu=,rss=,state=,user=,args=";
 /// The columns for a second `ps`, which gives each process's executable.
 const PS_COMM_COLUMNS: &str = "pid=,comm=";
 
+/// The `nvidia-smi` arguments that report each process's video memory, and
+/// nothing else: the whole report takes several times longer to gather.
+const NVIDIA_PIDS_QUERY: [&str; 3] = ["-q", "-d", "PIDS"];
+
 /// The PowerShell that lists the machine's memory and processes as JSON. Each
 /// process is an array `[pid, ppid, name, path, command line, cpu time, working
 /// set]`; the leading comma keeps PowerShell from flattening one into the next.
@@ -84,7 +88,7 @@ fn attach_video_memory(sample: &mut ProcessSample, usage: Option<HashMap<u32, u6
 /// Per-process video memory from `nvidia-smi`, or nothing when there is no
 /// NVIDIA GPU or the editor does not answer in time.
 fn query_video_memory() -> Option<HashMap<u32, u64>> {
-    gpu::query_nvidia(&["-q", "-x"]).map(|xml| parse::parse_nvidia_smi_xml(&xml))
+    gpu::query_nvidia(&NVIDIA_PIDS_QUERY).map(|text| parse::parse_nvidia_smi_pids(&text))
 }
 
 /// Read each numbered directory of `/proc`. A process can exit between being
