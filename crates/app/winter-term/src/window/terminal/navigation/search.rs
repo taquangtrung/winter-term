@@ -70,6 +70,10 @@ pub(in crate::window) struct SearchState {
     /// `N` forward (both reversed from the `/`/`*` default). `SearchNext`
     /// (`n`) walks in this direction; `SearchPrevious` (`N`) walks the other.
     pub(in crate::window) reverse: bool,
+    /// The tab the live search belongs to: the one it was started in, or the
+    /// one `n`/`N` last stepped it in. Its matches light there alone, never
+    /// in a tab focus moves to.
+    pub(in crate::window) tab: Option<TabId>,
 }
 
 // ========================================================================
@@ -187,6 +191,7 @@ impl App {
                 })
             });
         self.term.search.origin = pos.map(|p| (focused, p));
+        self.term.search.tab = Some(focused);
     }
 
     /// Repeat the search from the cursor (`n`/`N`). See [`App::search_step`].
@@ -242,6 +247,7 @@ impl App {
         };
         // Remembered past the end of this search so `n`/`N` can revive it.
         self.term.search.last = Some(query.clone());
+        self.term.search.tab = Some(focused);
 
         // Both the match list and the scan origin are read under one immutable
         // borrow of the pane, before the counters below take `&mut self`.

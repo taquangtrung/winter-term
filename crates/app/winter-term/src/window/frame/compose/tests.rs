@@ -23,6 +23,7 @@ fn test_a_lit_search_marks_an_editors_matches_and_the_one_its_cursor_is_on() {
     slot.view.painted = Some(grid);
     slot.view.cursor_line = Some(1);
     app.term.search.query = Some("mod".to_string());
+    app.term.search.tab = Some(tab);
 
     let (matches, current) = app.search_highlight_cells(tab, tab);
     let row = |row, cols: std::ops::Range<usize>| cols.map(move |col| (row, col));
@@ -41,6 +42,14 @@ fn test_a_lit_search_marks_an_editors_matches_and_the_one_its_cursor_is_on() {
         elsewhere.is_empty() && unfocused.is_empty(),
         "a search lights the focused tab alone, not the window"
     );
+    let other = app.show_editor(
+        crate::window::editor::EditorKind::Dir,
+        Box::new(winter_dir::DirEditor::new(dir.clone())),
+    );
+    let painted = app.open_tabs.page(&tab).and_then(|slot| slot.view.painted.clone());
+    app.open_tabs.page_mut(&other).expect("the other editor").view.painted = painted;
+    let (moved, _) = app.search_highlight_cells(other, other);
+    assert!(moved.is_empty(), "focus moved to another tab takes no search with it");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

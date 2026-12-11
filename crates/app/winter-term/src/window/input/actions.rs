@@ -486,6 +486,7 @@ impl App {
         self.term.search.match_total = 0;
         self.term.search.current = None;
         self.term.search.origin = None;
+        self.term.search.tab = None;
         // Mirrors `start_search`: the status bar drops back to its configured
         // (hidden) visibility, giving the pane area its row back, so resize
         // immediately to match.

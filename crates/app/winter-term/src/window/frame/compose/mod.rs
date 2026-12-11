@@ -1046,8 +1046,15 @@ impl App {
             .editor_prompt()
             .and_then(|prompt| prompt.typed_search())
             .map(|(text, _)| text);
+        // The live search lights only the tab it belongs to.
+        let live = self
+            .term
+            .search
+            .query
+            .clone()
+            .filter(|_| self.term.search.tab == Some(id));
         let Some(query) = typed
-            .or_else(|| self.term.search.query.clone())
+            .or(live)
             .filter(|query| !query.is_empty())
         else {
             return Default::default();
