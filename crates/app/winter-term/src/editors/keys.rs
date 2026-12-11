@@ -25,8 +25,8 @@ use crate::window::winter_key;
 use misty::layout::Align;
 use misty::picker::Query;
 use misty::view::{
-    Dialog, Extent, Press, Space, Text, badge, canvas, column, dialog, divider, row, text,
-    text_field, untitled_page,
+    Dialog, Extent, LazySource, Press, Space, Text, badge, canvas, column, dialog, divider,
+    lazy_column, row, text, text_field, untitled_page,
 };
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect};
 use misty::{Confirmation, Paragraph, Svg, TextColor, Theme, ThemeToken};
@@ -121,6 +121,9 @@ const ID_COLS: f32 = 30.0;
 /// About how many of the pane's text rows a command's row takes, for how
 /// far a page key moves: misty lays the rows out and scrolls them itself.
 const ROWS_PER_COMMAND: usize = 2;
+
+/// The gap between two commands' rows, in text rows.
+const ROW_GAP: f32 = 0.25;
 
 /// The editor's own keys in the list.
 const KEYS: KeyTable<Command> = KeyTable {
@@ -1177,7 +1180,6 @@ impl Keys {
         // The footer says the selected row's details.
         match selected {
             true => line
-                .keep_in_view()
                 .background(ThemeToken::CursorLine)
                 .border(ThemeToken::Accent)
                 .corners(misty::view::Corners::Control),
@@ -1224,6 +1226,18 @@ impl Keys {
     }
 }
 
+impl LazySource<Keys> for Keys {
+    fn count(&self) -> usize {
+        self.shown.len()
+    }
+
+    /// Shown command `index`, half the gap between rows above it and half
+    /// below, so the rows keep their spacing however many are built.
+    fn row(&self, index: usize) -> Element<'_, Keys> {
+        column([self.row_view(index, &self.shown[index])]).padding(0.0, ROW_GAP / 2.0)
+    }
+}
+
 impl HostedView for Keys {
     /// The heading and the count, the filter (and the capture line while
     /// keys are captured), the table of commands, and the selected one's
@@ -1237,19 +1251,14 @@ impl HostedView for Keys {
         if self.shown.is_empty() && !self.commands.is_empty() {
             table.push(text(EMPTY_FILTERED).muted().into());
         }
-        // Every command, the page scrolling them and keeping the selected
-        // one in view.
-        table.extend(
-            self.shown
-                .iter()
-                .enumerate()
-                .map(|(at, shown)| self.row_view(at, shown)),
-        );
-        let table = column(table).gap(Space::Text(0.25));
+        // Nearly a thousand commands: misty builds only the rows that
+        // show, and scrolls to the selected one as it moves.
+        table.push(lazy_column(self, self.selected).into());
+        let table = column(table).gap(Space::Text(0.0));
         let shown = untitled_page()
             .header(self.header_view())
             .content_padding(Space::Text(0.0))
-            .scrolling(table);
+            .filled(table);
         let page: Element<'_, Self> = match self.shown.get(self.selected) {
             Some(row) => shown.footer(text(self.details(row.index)).muted()).into(),
             None => shown.into(),
@@ -2128,16 +2137,18 @@ mod tests {
         let mut window = TestWindow::new(1400, 900);
         as_page(&mut editor, |page| {
             let frame = drawn(page, &window);
+            let first = {
+                let keys = page.view.state();
+                keys.commands[keys.shown[0].index].label.clone()
+            };
             let tree = misty::testing::access_tree(&frame, "page");
-            let table = tree
+            let row = tree
                 .nodes
                 .iter()
-                .find(|(_, node)| node.role() == misty::accesskit::Role::ScrollView)
+                .find(|(_, node)| node.label() == Some(first.as_str()))
                 .and_then(|(_, node)| node.bounds())
-                .expect("the table scrolls");
-            // The first row, under the column headings.
-            let cell = frame.cell_metrics().height;
-            let point = misty::Point::new(table.x0 as f32 + 40.0, table.y0 as f32 + 2.5 * cell);
+                .expect("the first row is drawn");
+            let point = misty::Point::new(row.x0 as f32 + 40.0, ((row.y0 + row.y1) / 2.0) as f32);
             let press = Input::PointerButton(misty::ButtonInput::press(
                 misty::PointerButton::Right,
                 point,
@@ -2286,6 +2297,17 @@ mod tests {
         );
     }
 
+    #[test]
+    fn test_the_page_builds_only_the_commands_that_show() {
+        crate::editors::view_tests::assert_builds_only_what_shows(|commands| {
+            KeysEditor::of(Keys::from_rows(
+                (0..commands)
+                    .map(|at| row(&format!("act_{at:04}"), "", &format!("Act {at:04}")))
+                    .collect(),
+            ))
+        });
+    }
+
     fn every_command() -> Keys {
         Keys::new(
             &Keymap::default(),
@@ -2367,3 +2389,4 @@ mod tests {
         assert!(unlit.is_empty(), "unlit under the pointer: {unlit:?}");
     }
 }
+
