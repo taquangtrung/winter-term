@@ -96,7 +96,6 @@ impl Session {
     /// taken once it is done.
     pub(crate) fn check_spelling(&mut self, document: DocumentId) {
         let version = self.editor.document_version(document).unwrap_or(0);
-        let lines = self.lines(document);
         let Some(path) = self.files.get(&document).map(|file| file.path.clone()) else {
             return;
         };
@@ -113,6 +112,12 @@ impl Session {
         if spelling.checked == Some(now) || spelling.running.is_some() {
             return;
         }
+        // Copied only when there is something to check: this runs each
+        // frame, and the copy is the whole document.
+        let lines = self.lines(document);
+        let Some(spelling) = self.spelling.get_mut(&document) else {
+            return;
+        };
         let long = lines.iter().map(|line| line.len() + 1).sum::<usize>() > LONG_PAST_BYTES;
         let settled = spelling.checked_at.is_none_or(|at| at.elapsed() >= SETTLE);
         if long && !settled {
