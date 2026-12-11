@@ -39,7 +39,7 @@ use misty::{
 use winter_model::editor::refresh::RefreshTimer;
 use winter_model::editor::{
     CommandOutput, EditorMenuItem, EditorOutcome, JobReply, JobRequest, Notice, OwnView, Page,
-    PageView, PromptMode, PromptReply, PromptRequest, SearchReport, ViewSlot, menu_of,
+    PageView, PromptMode, PromptReply, PromptRequest, ViewSlot, menu_of,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::input::{CursorMove, Key, format_key};
@@ -69,7 +69,6 @@ use notice::{Acting, ProcConfirmation, ProcNotice, Renice, Signalled};
 
 /// The questions the editor asks.
 const ASK_RENICE: &str = "proc-renice-value";
-const ASK_SEARCH: &str = "proc-search";
 
 /// The pane height below which the footer describing the selected process
 /// is left out, so the list keeps what room there is.
@@ -241,28 +240,12 @@ const KEYS: KeyTable<Act> = KeyTable {
             keys: &["l", "<right>"],
             label: "Unfold",
         },
-        Binding {
-            action: Act::Search,
-            id: "search",
-            keys: &["/"],
-            label: "Search",
-        },
-        Binding {
-            action: Act::NextMatch,
-            id: "next_match",
-            keys: &["n"],
-            label: "Next Match",
-        },
-        Binding {
-            action: Act::PreviousMatch,
-            id: "previous_match",
-            keys: &["N"],
-            label: "Previous Match",
-        },
+        // `/` gives the filter the keys, as it searches elsewhere: a filter
+        // keeps every match in sight, and in the tree, where each came from.
         Binding {
             action: Act::Filter,
             id: "filter",
-            keys: &["f"],
+            keys: &["/", "f"],
             label: "Filter…",
         },
         // Escape first lets go of a filter, and only then closes, so the key
@@ -435,15 +418,12 @@ enum Act {
     Fold,
     Kill,
     KillTree,
-    NextMatch,
     Open,
     Pause,
-    PreviousMatch,
     Refresh,
     Renice,
     Resume,
     Reverse,
-    Search,
     Sort,
     Suspend,
     Terminate,
@@ -886,39 +866,6 @@ impl ProcEditor {
             mode: PromptMode::Text,
             tag: ASK_RENICE,
         })
-    }
-
-    /// Ask what to move the cursor to.
-    fn ask_search(&self) -> EditorOutcome {
-        EditorOutcome::Prompt(PromptRequest::search(ASK_SEARCH))
-    }
-
-    /// Remember `query` and move to the next process it matches.
-    fn search_for(&mut self, query: &str) -> EditorOutcome {
-        let labels = self.search_labels();
-        if let Some(miss) = self.list.search_for(&labels, query.trim()) {
-            self.notice = Some(ProcNotice::Search(miss));
-        }
-        EditorOutcome::Consumed
-    }
-
-    /// Move to the next listed process matching the last search, looking one
-    /// past the cursor and wrapping so the cursor's own row is tried last, or
-    /// report that there is nothing to move to.
-    fn search_step(&mut self, forward: bool) -> EditorOutcome {
-        let labels = self.search_labels();
-        if let Some(miss) = self.list.search_step(&labels, forward) {
-            self.notice = Some(ProcNotice::Search(miss));
-        }
-        EditorOutcome::Consumed
-    }
-
-    /// What a search reads over, one label per listed process.
-    fn search_labels(&self) -> Vec<String> {
-        self.rows
-            .iter()
-            .map(|row| self.processes[row.index].search_text())
-            .collect()
     }
 
     /// A key over the list: a command of the page's, else a motion.
@@ -1399,10 +1346,6 @@ impl Page for ProcEditor {
         self.notice.take().map(ProcNotice::into_notice)
     }
 
-    fn take_search(&mut self) -> Option<SearchReport> {
-        self.list.take_search()
-    }
-
     /// Insert while the filter field has the keys.
     fn status(&self) -> EditorStatus {
         self.filter.status()
@@ -1438,10 +1381,6 @@ impl Page for ProcEditor {
         self.list.view_mut().release();
         let answer = reply.answer;
         match reply.tag {
-            ASK_SEARCH => match answer {
-                Some(text) => self.search_for(&text),
-                None => EditorOutcome::Consumed,
-            },
             ASK_RENICE => {
                 let pid = self.pending_renice.take();
                 let (Some(value), Some(pid)) = (answer, pid) else {
@@ -1462,14 +1401,6 @@ impl Page for ProcEditor {
                 }
             }
             _ => EditorOutcome::Consumed,
-        }
-    }
-
-    fn on_prompt_input(&mut self, query: &str, tag: &'static str) -> EditorOutcome {
-        if tag == ASK_SEARCH && !query.trim().is_empty() {
-            self.search_for(query)
-        } else {
-            EditorOutcome::Ignored
         }
     }
 
@@ -1593,9 +1524,6 @@ impl ProcEditor {
                 self.set_folded(Some(false));
                 EditorOutcome::Consumed
             }
-            Act::Search => self.ask_search(),
-            Act::NextMatch => self.search_step(true),
-            Act::PreviousMatch => self.search_step(false),
             Act::Filter => {
                 self.filter.enter();
                 EditorOutcome::Consumed

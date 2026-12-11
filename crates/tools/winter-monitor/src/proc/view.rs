@@ -162,13 +162,6 @@ impl Process {
                 .as_deref()
                 .is_some_and(|user| user.to_lowercase().contains(needle))
     }
-
-    /// What a search reads for this process: the same fields a filter does,
-    /// a line each, so no match runs from one field into the next.
-    pub(super) fn search_text(&self) -> String {
-        let user = self.user.as_deref().unwrap_or_default();
-        format!("{}\n{}\n{}\n{user}", self.name, self.command, self.pid)
-    }
 }
 
 // ========================================================================

@@ -9,7 +9,6 @@
 use std::fmt;
 
 use winter_model::editor::{Confirmation, Notice};
-use winter_model::notice::SearchMiss;
 
 use super::act::{NICE_RANGE, Signal};
 
@@ -50,8 +49,6 @@ pub(crate) enum ProcNotice {
     Gone(u32),
     /// A signal or priority change that could not be asked for.
     Refused(ActRefusal),
-    /// A search over the processes that moved nowhere.
-    Search(SearchMiss),
 }
 
 /// A signal or priority change under way, as its report will name it.
@@ -128,7 +125,6 @@ impl ProcNotice {
             Self::Failed(detail) => Notice::error(COMMAND_FAILED).with_detail(detail),
             Self::Gone(pid) => Notice::info(format!("pid {pid} is no longer the process chosen")),
             Self::Refused(refusal) => Notice::refusal(refusal.to_string()),
-            Self::Search(miss) => miss.into_notice(),
         }
     }
 }
@@ -196,7 +192,6 @@ mod tests {
             ProcNotice::Refused(ActRefusal::NoSuspendOnWindows),
             ProcNotice::Refused(ActRefusal::NotNiceValue("20".to_string())),
             ProcNotice::Refused(ActRefusal::NotPriorityClass("Fast".to_string())),
-            ProcNotice::Search(SearchMiss::NoSearch),
         ];
         for notice in every {
             let text = notice.clone().into_notice().text;

@@ -329,6 +329,27 @@ pub fn header_view<'a, A: 'static>(
     on_path: impl Fn(&mut A, usize) + 'static,
     on_part: impl Fn(&mut A, u16) + 'static,
 ) -> Element<'a, A> {
+    header_line(header, None, on_path, on_part)
+}
+
+/// [`header_view`] with `field`, a page's filter, after the summary and
+/// before the controls, which keep the right edge.
+pub fn header_view_with_field<'a, A: 'static>(
+    header: &Header,
+    field: Element<'a, A>,
+    on_path: impl Fn(&mut A, usize) + 'static,
+    on_part: impl Fn(&mut A, u16) + 'static,
+) -> Element<'a, A> {
+    header_line(header, Some(field), on_path, on_part)
+}
+
+/// The line [`header_view`] and [`header_view_with_field`] draw.
+fn header_line<'a, A: 'static>(
+    header: &Header,
+    field: Option<Element<'a, A>>,
+    on_path: impl Fn(&mut A, usize) + 'static,
+    on_part: impl Fn(&mut A, u16) + 'static,
+) -> Element<'a, A> {
     let on_path: PathCallback<A> = Rc::new(on_path);
     let on_part: PartCallback<A> = Rc::new(on_part);
     let mut start: Vec<Element<'a, A>> = Vec::new();
@@ -337,13 +358,14 @@ pub fn header_view<'a, A: 'static>(
         start.push(path_trail(path, on_path, Rc::clone(&on_part)));
     }
     let mut end: Vec<Element<'a, A>> = Vec::new();
-    for parts in [
-        header.summary().collect::<Vec<_>>(),
-        header.controls().collect::<Vec<_>>(),
-    ] {
-        if !parts.is_empty() {
-            end.push(summary_strip(&parts, Rc::clone(&on_part)));
-        }
+    let summary: Vec<_> = header.summary().collect();
+    if !summary.is_empty() {
+        end.push(summary_strip(&summary, Rc::clone(&on_part)));
+    }
+    end.extend(field);
+    let controls: Vec<_> = header.controls().collect();
+    if !controls.is_empty() {
+        end.push(summary_strip(&controls, Rc::clone(&on_part)));
     }
     let line = bar(start, end).gap(Space::Px(SUMMARY_GAP_PX));
     match header.title() {
@@ -690,6 +712,77 @@ mod tests {
             tree_right(&["12 processes", "filter: vim", "paused"]),
             alone,
             "facts that come do not move it"
+        );
+    }
+
+    /// A page whose header holds a filter field.
+    struct Filtered {
+        header: Header,
+        theme: misty::Theme,
+    }
+
+    impl misty::App for Filtered {
+        fn view(&self, _window: misty::WindowId) -> Element<'_, Self> {
+            let field = misty::view::text_field("")
+                .search()
+                .placeholder("Filter")
+                .on_change(|_: &mut Self, _| {});
+            misty::view::untitled_page()
+                .header(header_view_with_field(
+                    &self.header,
+                    Element::from(field).width(misty::view::Extent::Text(20.0)),
+                    |_: &mut Self, _| {},
+                    |_: &mut Self, _| {},
+                ))
+                .filled(column(Vec::new()))
+                .into()
+        }
+
+        fn theme(&self) -> &misty::Theme {
+            &self.theme
+        }
+    }
+
+    #[test]
+    fn test_a_header_s_field_sits_before_its_controls_which_keep_the_edge() {
+        let shown = Filtered {
+            header: Header::new(vec![
+                HeaderSegment::Path(vec![PathPart::new("Process Monitor")]),
+                HeaderSegment::Summary(vec![HeaderPart::label(
+                    "12 processes",
+                    ToolbarTone::Normal,
+                )]),
+                HeaderSegment::Controls(vec![
+                    HeaderPart::choice("Flat", true, None, "Listed flat"),
+                    HeaderPart::choice("Tree", false, Some(7), "List as a tree"),
+                ]),
+            ]),
+            theme: misty::Theme::dark(),
+        };
+        let window = misty::testing::TreeWindow::new(shown, "header", 800, 200);
+        let tree = misty::testing::access_tree(window.frame(), "header");
+        let bounds = |found: &dyn Fn(&misty::accesskit::Node) -> bool| {
+            let (_, node) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| found(node))
+                .expect("drawn");
+            node.bounds().expect("bounds")
+        };
+        // A label of the summary is no node, so the path stands for the left.
+        let path = bounds(&|node| node.label() == Some("Process Monitor"));
+        let field = bounds(&|node| matches!(node.role(), Role::SearchInput | Role::TextInput));
+        let flat = bounds(&|node| node.role() == Role::Button && node.label() == Some("Flat"));
+        let tree_choice =
+            bounds(&|node| node.role() == Role::Button && node.label() == Some("Tree"));
+        assert!(path.x1 < field.x0, "right of the path: {path:?} {field:?}");
+        assert!(
+            field.x1 <= flat.x0,
+            "before the controls: {field:?} {flat:?}"
+        );
+        assert!(
+            tree_choice.x1 > 740.0,
+            "the controls keep the right edge: {tree_choice:?}"
         );
     }
 }

@@ -16,8 +16,7 @@ use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Inp
 
 use winter_model::editor::refresh::RefreshTimer;
 use winter_model::editor::{
-    EditorMenuItem, EditorOutcome, JobReply, JobRequest, Notice, OwnView, Page, PromptReply,
-    PromptRequest, SearchReport, ViewSlot, menu_of,
+    EditorMenuItem, EditorOutcome, JobReply, JobRequest, Notice, OwnView, Page, ViewSlot, menu_of,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::input::{Key, format_key};
@@ -41,9 +40,6 @@ use crate::table::{ROW_PADDING_COLS, cell, fit, heading, marked, table_row};
 
 /// What the monitor is called in the pane title.
 const TITLE: &str = "Port Monitor";
-
-/// The questions the monitor asks.
-const ASK_SEARCH: &str = "ports-search";
 
 /// How long after a listing arrives the next is asked for, and how long
 /// one may be outstanding before it is asked for again.
@@ -101,27 +97,9 @@ const KEYS: KeyTable<Act> = KeyTable {
             label: "Reverse the Sort",
         },
         Binding {
-            action: Act::Search,
-            id: "search",
-            keys: &["/"],
-            label: "Search",
-        },
-        Binding {
-            action: Act::NextMatch,
-            id: "next_match",
-            keys: &["n"],
-            label: "Next Match",
-        },
-        Binding {
-            action: Act::PreviousMatch,
-            id: "previous_match",
-            keys: &["N"],
-            label: "Previous Match",
-        },
-        Binding {
             action: Act::Filter,
             id: "filter",
-            keys: &["f"],
+            keys: &["/", "f"],
             label: "Filter…",
         },
         Binding {
@@ -182,12 +160,9 @@ enum Act {
     CopyLine,
     Filter,
     Kill,
-    NextMatch,
     Pause,
-    PreviousMatch,
     Refresh,
     Reverse,
-    Search,
     Sort,
     Terminate,
 }
@@ -415,14 +390,6 @@ impl PortsEditor {
         }
     }
 
-    /// What a search reads over, one label per row.
-    fn search_labels(&self) -> Vec<String> {
-        self.rows
-            .iter()
-            .map(|at| line_of(&self.sockets[*at]))
-            .collect()
-    }
-
     /// Sort by `key`, or turn the sort round when it already is.
     fn sort_on(&mut self, key: SortKey) {
         match key == self.sort {
@@ -458,14 +425,6 @@ impl PortsEditor {
             Act::Reverse => {
                 self.direction = self.direction.reversed();
                 self.rebuild();
-                EditorOutcome::Consumed
-            }
-            Act::Search => EditorOutcome::Prompt(PromptRequest::search(ASK_SEARCH)),
-            Act::NextMatch | Act::PreviousMatch => {
-                let labels = self.search_labels();
-                if let Some(miss) = self.list.search_step(&labels, act == Act::NextMatch) {
-                    self.notice = Some(ProcNotice::Search(miss));
-                }
                 EditorOutcome::Consumed
             }
             Act::Filter => {
@@ -816,10 +775,6 @@ impl Page for PortsEditor {
         self.notice.take().map(ProcNotice::into_notice)
     }
 
-    fn take_search(&mut self) -> Option<SearchReport> {
-        self.list.take_search()
-    }
-
     /// Insert while the filter field has the keys.
     fn status(&self) -> EditorStatus {
         self.filter.status()
@@ -842,20 +797,6 @@ impl Page for PortsEditor {
         match (self.pending.take(), yes) {
             (Some(pending), true) => self.send_signal(pending),
             (_, _) => EditorOutcome::Consumed,
-        }
-    }
-
-    fn on_prompt(&mut self, reply: PromptReply) -> EditorOutcome {
-        self.list.view_mut().release();
-        match (reply.tag, reply.answer) {
-            (ASK_SEARCH, Some(answer)) => {
-                let labels = self.search_labels();
-                if let Some(miss) = self.list.search_for(&labels, answer.trim()) {
-                    self.notice = Some(ProcNotice::Search(miss));
-                }
-                EditorOutcome::Consumed
-            }
-            _ => EditorOutcome::Consumed,
         }
     }
 

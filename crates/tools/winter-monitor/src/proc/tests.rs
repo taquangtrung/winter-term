@@ -10,8 +10,6 @@ use winter_model::process::{CpuReading, RawProcess};
 use super::act::Signal;
 use super::*;
 
-use winter_model::notice::SearchMiss;
-
 /// The mark on a name too long for its column.
 const ELLIPSIS: char = '\u{2026}';
 
@@ -265,51 +263,17 @@ fn test_a_filter_narrows_the_list_and_escape_clears_it_and_never_closes() {
 }
 
 #[test]
-fn test_f_puts_the_keys_in_the_filter_field_and_slash_asks_for_a_search() {
-    let mut editor = loaded_editor();
-    assert_eq!(editor.status().mode, None, "no mode over the list");
-    assert_eq!(
-        editor.on_key(&press(KeyCode::Char('f'))),
-        EditorOutcome::Consumed
-    );
-    assert!(editor.filter.typing(), "the field has the keys");
-    assert_eq!(editor.status().mode, Some(EditMode::Insert));
-    let asked = match editor.on_key(&press(KeyCode::Char('/'))) {
-        EditorOutcome::Prompt(request) => request.tag,
-        other => panic!("expected a prompt, got {other:?}"),
-    };
-    assert_eq!(asked, ASK_SEARCH);
-}
-
-#[test]
-fn test_a_search_moves_to_the_match_keeps_the_list_and_n_wraps_back() {
-    let mut editor = loaded_editor();
-    let listed = editor.rows.len();
-    cursor_on(&mut editor, "server");
-    editor.on_prompt(PromptReply {
-        answer: Some("work".to_string()),
-        tag: ASK_SEARCH,
-    });
-    assert_eq!(editor.selected().unwrap().name, "worker");
-    assert_eq!(editor.rows.len(), listed, "a search narrows nothing");
-    editor.on_key(&press(KeyCode::Char('n')));
-    assert_eq!(editor.selected().unwrap().name, "worker", "the only match");
-    editor.on_prompt(PromptReply {
-        answer: Some("absent".to_string()),
-        tag: ASK_SEARCH,
-    });
-    assert_eq!(
-        editor.selected().unwrap().name,
-        "worker",
-        "a miss stays put"
-    );
-    assert_eq!(
-        editor.notice.take(),
-        Some(ProcNotice::Search(SearchMiss::NotFound(
-            "absent".to_string()
-        ))),
-        "and says so"
-    );
+fn test_slash_and_f_put_the_keys_in_the_filter_field() {
+    for key in ['/', 'f'] {
+        let mut editor = loaded_editor();
+        assert_eq!(editor.status().mode, None, "no mode over the list");
+        assert_eq!(
+            editor.on_key(&press(KeyCode::Char(key))),
+            EditorOutcome::Consumed
+        );
+        assert!(editor.filter.typing(), "{key} gives the field the keys");
+        assert_eq!(editor.status().mode, Some(EditMode::Insert));
+    }
 }
 
 #[test]

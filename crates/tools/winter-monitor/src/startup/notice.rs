@@ -2,7 +2,6 @@
 //! takes it, so its wording is decided in one `match`.
 
 use winter_model::editor::Notice;
-use winter_model::notice::SearchMiss;
 
 // ========================================================================
 // Data Structures
@@ -23,8 +22,6 @@ pub(crate) enum StartupNotice {
     },
     /// An entry changed in its file, not here.
     NotHere,
-    /// A search over the entries that moved nowhere.
-    Search(SearchMiss),
     /// A service turned on or off, or why it could not be.
     Toggled {
         /// What the command said, where it failed.
@@ -51,7 +48,6 @@ impl StartupNotice {
                 if on { "enable" } else { "disable" }
             )),
             Self::NotHere => Notice::refusal("change it in its file: Enter opens it"),
-            Self::Search(miss) => miss.into_notice(),
             Self::Toggled {
                 failure: None,
                 name,

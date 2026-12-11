@@ -20,7 +20,7 @@ use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Inp
 
 use winter_model::editor::{
     CommandRequest, EditorMenuItem, EditorOutcome, JobReply, JobRequest, Notice, OpenTarget,
-    OwnView, Page, PromptReply, PromptRequest, SearchReport, ViewSlot, menu_of,
+    OwnView, Page, ViewSlot, menu_of,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::input::{Key, format_key};
@@ -43,9 +43,6 @@ use self::notice::StartupNotice;
 
 /// What the monitor is called in the pane title.
 const TITLE: &str = "Startup Programs";
-
-/// The questions the monitor asks.
-const ASK_SEARCH: &str = "startup-search";
 
 /// The tag of a service turned on or off.
 const TAG_TOGGLE: &str = "startup-toggle";
@@ -83,27 +80,9 @@ const KEYS: KeyTable<Act> = KeyTable {
             label: "Turn On / Off",
         },
         Binding {
-            action: Act::Search,
-            id: "search",
-            keys: &["/"],
-            label: "Search",
-        },
-        Binding {
-            action: Act::NextMatch,
-            id: "next_match",
-            keys: &["n"],
-            label: "Next Match",
-        },
-        Binding {
-            action: Act::PreviousMatch,
-            id: "previous_match",
-            keys: &["N"],
-            label: "Previous Match",
-        },
-        Binding {
             action: Act::Filter,
             id: "filter",
-            keys: &["f"],
+            keys: &["/", "f"],
             label: "Filter…",
         },
         Binding {
@@ -150,11 +129,8 @@ enum Act {
     CopyCommand,
     CopyName,
     Filter,
-    NextMatch,
     Open,
-    PreviousMatch,
     Refresh,
-    Search,
     Toggle,
 }
 
@@ -309,14 +285,6 @@ impl StartupEditor {
         }))
     }
 
-    /// What a search reads over, one label per row.
-    fn search_labels(&self) -> Vec<String> {
-        self.rows
-            .iter()
-            .map(|at| line_of(&self.entries[*at]))
-            .collect()
-    }
-
     /// Do what one of the monitor's own keys asks. `None` for a key with
     /// nothing to do now, which then reaches the motion layer.
     fn run(&mut self, act: Act) -> Option<EditorOutcome> {
@@ -334,14 +302,6 @@ impl StartupEditor {
                 }
             },
             Act::Toggle => self.toggle(),
-            Act::Search => EditorOutcome::Prompt(PromptRequest::search(ASK_SEARCH)),
-            Act::NextMatch | Act::PreviousMatch => {
-                let labels = self.search_labels();
-                if let Some(miss) = self.list.search_step(&labels, act == Act::NextMatch) {
-                    self.notice = Some(StartupNotice::Search(miss));
-                }
-                EditorOutcome::Consumed
-            }
             Act::Filter => {
                 self.filter.enter();
                 EditorOutcome::Consumed
@@ -576,10 +536,6 @@ impl Page for StartupEditor {
         self.notice.take().map(StartupNotice::into_notice)
     }
 
-    fn take_search(&mut self) -> Option<SearchReport> {
-        self.list.take_search()
-    }
-
     /// Insert while the filter field has the keys.
     fn status(&self) -> EditorStatus {
         self.filter.status()
@@ -595,17 +551,6 @@ impl Page for StartupEditor {
         let mut rows = table::help(&KEYS);
         rows.extend(VimNav::help());
         rows
-    }
-
-    fn on_prompt(&mut self, reply: PromptReply) -> EditorOutcome {
-        self.list.view_mut().release();
-        if let (ASK_SEARCH, Some(answer)) = (reply.tag, reply.answer) {
-            let labels = self.search_labels();
-            if let Some(miss) = self.list.search_for(&labels, answer.trim()) {
-                self.notice = Some(StartupNotice::Search(miss));
-            }
-        }
-        EditorOutcome::Consumed
     }
 
     fn on_job(&mut self, reply: JobReply) -> EditorOutcome {

@@ -4,10 +4,10 @@
 //! parts pressed for what their keys do.
 
 use misty::Element;
-use misty::layout::Align;
-use misty::view::{Page, Space, row, untitled_page};
+use misty::view::{Page, Space, untitled_page};
 use winter_model::editor::{
     EditorOutcome, Header, HeaderPart, HeaderPlace, HeaderSegment, PathPart, header_view,
+    header_view_with_field,
 };
 use winter_model::view::ToolbarTone;
 
@@ -32,10 +32,6 @@ const SYSTEM_PAGES: [(&str, &str); 4] = [
     (PORT_MONITOR, "ports_monitor"),
     (STARTUP_PROGRAMS, "startup_programs"),
 ];
-
-/// The room between the header and a filter field at its right, in
-/// logical pixels.
-const FILTER_GAP_PX: f32 = 12.0;
 
 /// What a page's header sums it up with, and what a press on a part of it
 /// runs.
@@ -140,12 +136,11 @@ pub fn monitor_page<'a, A: 'static, C: 'static>(
         }
     };
     let header = monitor_header(shown, &summary(monitor));
-    let line = header_view(&header, |_: &mut A, _| {}, pressed);
+    // The filter sits between the summary and the controls, which keep the
+    // right edge, as on every header.
     let line = match filter {
-        Some(field) => row([line.grow(1.0), field])
-            .gap(Space::Px(FILTER_GAP_PX))
-            .align(Align::Center),
-        None => line,
+        Some(field) => header_view_with_field(&header, field, |_: &mut A, _| {}, pressed),
+        None => header_view(&header, |_: &mut A, _| {}, pressed),
     };
     untitled_page()
         .content_padding(Space::Text(0.0))

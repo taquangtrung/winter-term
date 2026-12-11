@@ -48,7 +48,7 @@ pub use commands::*;
 pub use compare::{CompareRequest, DiffMerge, DiffRequest, DiffText, FileShape, GitViewRequest};
 pub use header::{
     HEADER_TITLE_SCALE, Header, HeaderPart, HeaderPlace, HeaderSegment, PATH_SEPARATOR, PATH_TRAIL,
-    PathPart, header_view,
+    PathPart, header_view, header_view_with_field,
 };
 pub use jobs::{
     BuildStart, CommandOutput, CommandRequest, DirTotal, FileOps, JobReply, JobRequest,
