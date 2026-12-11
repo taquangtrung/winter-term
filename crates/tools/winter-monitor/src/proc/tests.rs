@@ -78,6 +78,24 @@ fn command_of(outcome: EditorOutcome) -> CommandRequest {
 }
 
 #[test]
+fn test_the_page_builds_only_the_processes_that_show() {
+    winter_model::editor::test_support::assert_builds_only_what_shows(|processes| {
+        let mut editor = ProcEditor::new();
+        let entries = (0..processes as u32)
+            .map(|pid| raw(pid + 1, 0, &format!("p{pid}"), 0))
+            .collect();
+        editor.on_job(JobReply::Processes(Ok(ProcessSample {
+            cores: 1,
+            entries,
+            has_gpu: false,
+            taken: Instant::now(),
+            total_mem_kb: 1_000_000,
+        })));
+        editor
+    });
+}
+
+#[test]
 fn test_the_first_tick_asks_for_a_snapshot_and_a_pending_one_is_not_asked_twice() {
     let mut editor = ProcEditor::new();
     let now = Instant::now();

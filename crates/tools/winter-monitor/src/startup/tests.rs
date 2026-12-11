@@ -46,6 +46,21 @@ fn loaded_editor() -> StartupEditor {
     editor
 }
 
+#[test]
+fn test_the_page_builds_only_the_entries_that_show() {
+    winter_model::editor::test_support::assert_builds_only_what_shows(|entries| {
+        let mut editor = StartupEditor::new();
+        let listed = (0..entries)
+            .map(|at| {
+                let name = format!("s{at:04}.service");
+                entry(StartupKind::Systemd, StartupScope::User, &name, at % 2 == 0)
+            })
+            .collect();
+        editor.on_job(JobReply::Monitor(MonitorAnswer::Startup(Ok(listed))));
+        editor
+    });
+}
+
 fn drawn(editor: &mut StartupEditor, window: &TestWindow) -> misty::Frame {
     let mut frame = window.frame();
     let bounds = frame.bounds();

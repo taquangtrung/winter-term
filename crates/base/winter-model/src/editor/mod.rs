@@ -24,6 +24,8 @@ mod popup;
 mod prompt;
 pub mod refresh;
 mod search;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 mod view;
 
 use std::any::Any;

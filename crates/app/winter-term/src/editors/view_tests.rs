@@ -28,6 +28,8 @@ pub(crate) fn drawn(page: &mut dyn Page, window: &TestWindow) -> Frame {
     frame
 }
 
+pub(crate) use winter_model::editor::test_support::assert_builds_only_what_shows;
+
 /// The controls of `page` drawn over `window` that the pointer does not
 /// light, as AGENTS.md asks each page's test to check.
 pub(crate) fn unlit(page: &mut dyn Page, window: &mut TestWindow) -> Vec<String> {

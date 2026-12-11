@@ -101,10 +101,10 @@ A key runs its command only where that command works. Built-in keys live in `cra
 
 A page built on misty is one of two kinds, and says which. Neither guesses how many rows fit.
 
-- **Scrolling** (`page(..).scrolling(content)`) for content built in full: a form, sections, a table of a few hundred rows. misty scrolls it; a row the cursor is on takes `Element::keep_in_view`.
-- **Filled** (`page(..).filled(content)`) for a long list: the content holds a `lazy_column` over a `LazySource`, which builds only the rows that show. Its `on_shown` reports them, for the keys that go by the screen (`ListView`'s `Viewport::set_shown`).
+- **Scrolling** (`page(..).scrolling(content)`) for content built in full whose size the page fixes: a form, sections, a dashboard. misty scrolls it; a row the cursor is on takes `Element::keep_in_view`.
+- **Filled** (`page(..).filled(content)`) for any list that grows with what the page reads (commands, files, comments, processes, hits), however few rows it holds today: the content holds a `lazy_column` over a `LazySource`, which builds only the rows that show. Its `on_shown` reports them, for the keys that go by the screen (`ListView`'s `Viewport::set_shown`).
 - **Never count rows that fit.** No estimate of a row's height or of the bars around a list: misty measures what it lays out.
-- **Test it.** `view_tests::drawn` fails on an element that scrolls itself inside a scrolling page (`misty::testing::nested_scrolls`).
+- **Test it.** `view_tests::drawn` fails on an element that scrolls itself inside a scrolling page (`misty::testing::nested_scrolls`). A filled page's test calls `winter_model::editor::test_support::assert_builds_only_what_shows`, which draws it over a few hundred rows and four times as many and fails when it lays out more elements the second time (`misty::testing::laid_out`). A debug build stops on any container holding more than 500 elements, a list built whole.
 
 ## Motions
 

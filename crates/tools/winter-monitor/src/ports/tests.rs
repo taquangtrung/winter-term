@@ -36,6 +36,18 @@ fn loaded_editor() -> PortsEditor {
     editor
 }
 
+#[test]
+fn test_the_page_builds_only_the_sockets_that_show() {
+    winter_model::editor::test_support::assert_builds_only_what_shows(|sockets| {
+        let mut editor = PortsEditor::new();
+        let listed = (0..sockets as u16)
+            .map(|at| socket(1024 + at, true, Some(u32::from(at) + 1), "node"))
+            .collect();
+        editor.on_job(JobReply::Monitor(MonitorAnswer::Ports(Ok(listed))));
+        editor
+    });
+}
+
 /// `editor` drawn over `window`, told the window's text rows and columns
 /// first as the window tells a page.
 fn drawn(editor: &mut PortsEditor, window: &TestWindow) -> misty::Frame {

@@ -1014,6 +1014,16 @@ mod tests {
     }
 
     #[test]
+    fn test_the_page_builds_only_the_lines_that_show() {
+        crate::editors::view_tests::assert_builds_only_what_shows(|lines| {
+            let (mut editor, _) = viewer(&format!("lazy-{lines}"), &vec![0x41; lines * 16]);
+            editor.set_shown(true);
+            editor.on_tick(Instant::now());
+            editor
+        });
+    }
+
+    #[test]
     fn test_the_tables_keys_edit_take_back_and_write_a_byte() {
         let (mut editor, path) = viewer("keys", b"\x00\x00");
         press(&mut editor, KeyCode::Char('l'), false);
