@@ -6,9 +6,9 @@
 //! the session running, as dtach's does.
 
 use std::io::{self, Read, Write};
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use winter_base::tty::{self, RawMode};
 
@@ -22,9 +22,17 @@ use crate::transport::MuxTransport;
 /// The key that detaches: `C-\`, as dtach takes it.
 pub const DETACH_KEY: u8 = 0x1c;
 
-/// How long the loop rests when nothing came from the server, the keyboard,
-/// or a resize: short enough that typing feels direct.
-const IDLE_WAIT: Duration = Duration::from_millis(5);
+/// How long the loop rests between looks at the server while output, keys,
+/// or a resize came lately: short enough that a program's answer to what
+/// was typed shows at once.
+const BUSY_WAIT: Duration = Duration::from_millis(5);
+
+/// How long it rests once quiet for [`QUIET_AFTER`]: a key ends the rest at
+/// once, so only output that starts by itself waits up to this long.
+const IDLE_WAIT: Duration = Duration::from_millis(50);
+
+/// How long without output, keys, or a resize the session counts as quiet.
+const QUIET_AFTER: Duration = Duration::from_secs(1);
 
 /// How much one read of the keyboard takes at most.
 const READ_CHUNK: usize = 4096;
@@ -76,6 +84,9 @@ fn run(client: &mut impl MuxTransport, session: &str) -> anyhow::Result<Ended> {
     report_size(client, session)?;
     let keys = read_keys();
     let mut stdout = io::stdout().lock();
+    // A key that ended a rest, sent before any typed after it.
+    let mut held: Option<Vec<u8>> = None;
+    let mut last_busy = Instant::now();
     loop {
         let mut busy = false;
         while let Some(message) = client.recv()? {
@@ -98,7 +109,7 @@ fn run(client: &mut impl MuxTransport, session: &str) -> anyhow::Result<Ended> {
             return Ok(Ended::Closed);
         }
         loop {
-            let typed = match keys.try_recv() {
+            let typed = match held.take().map_or_else(|| keys.try_recv(), Ok) {
                 Ok(typed) => typed,
                 Err(TryRecvError::Empty) => break,
                 // The keyboard closed: nothing more can be typed.
@@ -117,9 +128,26 @@ fn run(client: &mut impl MuxTransport, session: &str) -> anyhow::Result<Ended> {
             busy = true;
             report_size(client, session)?;
         }
-        if !busy {
-            thread::sleep(IDLE_WAIT);
+        if busy {
+            last_busy = Instant::now();
+            continue;
         }
+        // Rest until a key is typed or it is time to look at the server
+        // again: never a busy loop, and a key is never kept waiting.
+        match keys.recv_timeout(rest(last_busy.elapsed())) {
+            Ok(typed) => held = Some(typed),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return detach(client),
+        }
+    }
+}
+
+/// How long to rest after `quiet` with nothing from the server, the
+/// keyboard, or a resize.
+fn rest(quiet: Duration) -> Duration {
+    match quiet < QUIET_AFTER {
+        true => BUSY_WAIT,
+        false => IDLE_WAIT,
     }
 }
 
@@ -183,6 +211,14 @@ fn before_detach(typed: &[u8]) -> (&[u8], bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_a_quiet_session_is_looked_at_ten_times_less_often() {
+        assert_eq!(rest(Duration::ZERO), BUSY_WAIT, "busy: direct");
+        // Before, an idle session was looked at 200 times a second.
+        assert_eq!(rest(QUIET_AFTER), IDLE_WAIT, "quiet: rests longer");
+        assert!(IDLE_WAIT >= BUSY_WAIT * 10);
+    }
 
     #[test]
     fn test_what_is_typed_after_the_detach_key_is_never_sent() {
