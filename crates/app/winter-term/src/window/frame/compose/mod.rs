@@ -1102,6 +1102,8 @@ impl App {
         // sets the flag again and earns its own frame.
         self.dirty = false;
         self.runtime.last_frame_at = Some(Instant::now());
+        // This frame shows all the output read so far.
+        self.runtime.output_frame_due = None;
         // Panels are measured in logical pixels, at the window's scale.
         if let Some(scale) = self
             .renderer

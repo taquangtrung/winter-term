@@ -287,6 +287,10 @@ pub(in crate::window) struct RuntimeState {
     /// When the last frame was drawn, so a hint that fell due is given the
     /// one frame that shows it rather than one every tick.
     pub(in crate::window) last_frame_at: Option<Instant>,
+    /// When a frame for program output read since the last frame is due,
+    /// held back to the output frame interval after the last frame;
+    /// `None` when the last frame shows all of it.
+    pub(in crate::window) output_frame_due: Option<Instant>,
     /// The program in each terminal's foreground, how many shells Claude
     /// Code keeps under it, and whether it waits for a password, as the last
     /// frame drawn while the Sessions view was shown found them.

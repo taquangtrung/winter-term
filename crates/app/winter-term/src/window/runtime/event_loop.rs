@@ -30,6 +30,13 @@ use crate::window::{App, CURSOR_BLINK_PERIOD};
 /// nothing, one over ssh or one being reconnected (see `prepare_wait`).
 const MUX_POLL_INTERVAL: Duration = Duration::from_millis(16);
 
+/// The least time between two frames drawn for program output, as kitty's
+/// `repaint_delay` is: a program printing flat out would otherwise have a
+/// frame drawn each turn, more than a screen shows, and the turns spent
+/// drawing are turns not spent reading what it prints. A key, the pointer,
+/// or any other change still draws at once.
+const OUTPUT_FRAME_INTERVAL: Duration = Duration::from_millis(10);
+
 /// How many panics the window carries on from within [`PANIC_WINDOW`]
 /// before it lets the next one take it down: past that it is panicking on
 /// every frame, and carrying on would only spin.
@@ -74,6 +81,12 @@ fn input_kind(input: &Input) -> &'static str {
 /// whole frame drawn twice a second for nothing.
 fn is_blink_active(blink_configured: bool, window_focused: bool, cursor_shown: bool) -> bool {
     blink_configured && window_focused && cursor_shown
+}
+
+/// When a frame showing output read at `now` is drawn: at once, unless the
+/// last frame was drawn within [`OUTPUT_FRAME_INTERVAL`].
+fn output_frame_at(last_frame: Option<Instant>, now: Instant) -> Instant {
+    last_frame.map_or(now, |last| (last + OUTPUT_FRAME_INTERVAL).max(now))
 }
 
 // ========================================================================
@@ -537,8 +550,18 @@ impl App {
                 }
                 self.term.nav_resync_pending = false;
             }
-            self.dirty = true;
             self.update_window_title();
+            let at = output_frame_at(self.runtime.last_frame_at, Instant::now());
+            let due = self.runtime.output_frame_due.map_or(at, |due| due.min(at));
+            self.runtime.output_frame_due = Some(due);
+        }
+        // The frame drawn for it clears this; until then it waits its turn.
+        if self
+            .runtime
+            .output_frame_due
+            .is_some_and(|due| due <= Instant::now())
+        {
+            self.dirty = true;
         }
 
         // Toasts whose time is up come down; the loop wakes for the next.
@@ -705,6 +728,7 @@ impl App {
             self.runtime.geometry_save_due,
             self.auto_scroll_deadline(),
             self.host.jobs.next_long_at(),
+            self.runtime.output_frame_due,
             mux,
         ]
         .into_iter()
@@ -720,6 +744,17 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_output_waits_for_the_frame_interval_only_after_a_frame() {
+        let now = Instant::now();
+        assert_eq!(output_frame_at(None, now), now, "no frame yet: at once");
+        let long_ago = now - OUTPUT_FRAME_INTERVAL * 2;
+        assert_eq!(output_frame_at(Some(long_ago), now), now);
+        // Output read just after a frame is held back to the interval's end.
+        let just = now - OUTPUT_FRAME_INTERVAL / 4;
+        assert_eq!(output_frame_at(Some(just), now), just + OUTPUT_FRAME_INTERVAL);
+    }
 
     #[test]
     fn test_a_quiet_window_asks_for_no_wakeup() {

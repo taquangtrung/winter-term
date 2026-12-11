@@ -227,6 +227,7 @@ impl App {
                 seen_headers: Vec::new(),
                 seen_programs: HashMap::new(),
                 last_frame_at: None,
+                output_frame_due: None,
                 strays: Vec::new(),
                 agents: Default::default(),
                 waker,
