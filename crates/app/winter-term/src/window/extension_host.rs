@@ -154,7 +154,9 @@ struct WatchedFile {
     path: PathBuf,
     /// Whether it has been watched before, so a fresh watch owes a look.
     started: bool,
-    watch: Option<FileWatch>,
+    /// The watch while the extension is shown: `Some(None)` where the
+    /// platform cannot watch, so it is not tried again until shown again.
+    watch: Option<Option<FileWatch>>,
 }
 
 /// What the editors showed when extensions were last told, to tell them
@@ -357,16 +359,17 @@ impl App {
                 continue;
             }
             match &mut file.watch {
-                Some(watch) => {
+                Some(Some(watch)) => {
                     if watch.changed(now) {
                         changed.push((file.extension, file.path.clone()));
                     }
                 }
+                Some(None) => {}
                 None => {
-                    file.watch = match file.path.is_dir() {
+                    file.watch = Some(match file.path.is_dir() {
                         true => FileWatch::tree(&file.path),
                         false => FileWatch::start(&file.path),
-                    };
+                    });
                     if std::mem::replace(&mut file.started, true) {
                         changed.push((file.extension, file.path.clone()));
                     }
@@ -375,7 +378,7 @@ impl App {
         }
         let next = watched
             .iter()
-            .filter_map(|file| file.watch.as_ref()?.next_look(now))
+            .filter_map(|file| file.watch.as_ref()?.as_ref()?.next_look(now))
             .min();
         self.host.extensions.watched = watched;
         for (extension, path) in changed {
@@ -1227,6 +1230,26 @@ mod tests {
         app.watch_for_extensions_at(now);
         assert!(looked(heard()), "shown again: told to look once");
         let _ = std::fs::remove_dir_all(file.parent().expect("dir"));
+    }
+
+    #[test]
+    fn test_a_watched_file_in_a_missing_folder_is_not_told_changed_each_turn() {
+        let mut app = App::new();
+        let (tab, file) = editing(&mut app, "missing");
+        std::fs::remove_dir_all(file.parent().expect("dir")).expect("folder removed");
+        app.run_command("probe.watch", tab);
+        show_probe(&mut app, true);
+        let now = Instant::now();
+        heard();
+        for _ in 0..3 {
+            app.watch_for_extensions_at(now);
+        }
+        let told = heard()
+            .iter()
+            .filter(|event| matches!(event, Event::FileChanged(_)))
+            .count();
+        // Each turn told it was a frame drawn as fast as the window could.
+        assert_eq!(told, 0, "a missing folder is no change");
     }
 
     /// The text of each row the editor in tab `tab` paints.

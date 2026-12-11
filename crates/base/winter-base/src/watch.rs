@@ -61,6 +61,9 @@ pub struct Pace {
 /// seen as well as one written in place. The watcher's thread wakes the
 /// window when there is news, so a quiet file costs nothing.
 pub struct FileWatch {
+    /// What is watched for while its folder is missing and the nearest
+    /// folder above it is watched in its place, to move onto once made.
+    awaited: Option<Target>,
     changes: Debounce,
     events: mpsc::Receiver<()>,
     news: Arc<AtomicBool>,
@@ -84,6 +87,15 @@ pub struct PresenceWatch {
     wanted: Arc<Mutex<HashSet<PathBuf>>>,
     /// The watcher, once a file is given.
     watcher: Option<RecommendedWatcher>,
+}
+
+/// What a [`FileWatch`] watches.
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum Target {
+    /// One file, by its path.
+    File(PathBuf),
+    /// Every file under a folder.
+    Tree(PathBuf),
 }
 
 /// One run of changes, from its first until it has gone quiet.
@@ -186,37 +198,70 @@ impl Debounce {
 // ========================================================================
 
 impl FileWatch {
-    /// Watch the file at `path`. `None` for a file on another machine, one
-    /// with no folder, or where the platform cannot watch: what holds it
-    /// then reads it again only when asked.
+    /// Watch the file at `path`, in a folder not made yet too: its making
+    /// is a change. `None` for a file on another machine, one with no
+    /// folder, or where the platform cannot watch: what holds it then reads
+    /// it again only when asked.
     pub fn start(path: &Path) -> Option<Self> {
         if crate::remote::parse(path).is_some() {
             return None;
         }
-        let folder = path
-            .parent()
+        path.parent()
             .filter(|folder| !folder.as_os_str().is_empty())?;
-        let name: OsString = path.file_name()?.to_os_string();
-        let about = move |changed: &Path| changed.file_name() == Some(name.as_os_str());
-        Self::watching(folder, RecursiveMode::NonRecursive, about)
+        Self::arm(Target::File(path.to_path_buf()))
     }
 
     /// Watch every file under the folder `folder`, at any depth, those made
-    /// after it started too: a change to any of them is a change. `None` as
-    /// for [`Self::start`], and for a folder not there.
+    /// after it started too: a change to any of them is a change, and so is
+    /// the folder's making when it is not there yet. `None` as for
+    /// [`Self::start`].
     pub fn tree(folder: &Path) -> Option<Self> {
-        if crate::remote::parse(folder).is_some() || !folder.is_dir() {
+        if crate::remote::parse(folder).is_some() {
             return None;
         }
-        Self::watching(folder, RecursiveMode::Recursive, |_: &Path| true)
+        Self::arm(Target::Tree(folder.to_path_buf()))
+    }
+
+    /// Watch `target`'s folder, or while it is missing the nearest folder
+    /// above it, for the next folder down toward it being made.
+    fn arm(target: Target) -> Option<Self> {
+        let folder = match &target {
+            Target::File(path) => path.parent()?.to_path_buf(),
+            Target::Tree(folder) => folder.clone(),
+        };
+        let folder = folder.as_path();
+        if folder.is_dir() {
+            return match &target {
+                Target::File(path) => {
+                    let name: OsString = path.file_name()?.to_os_string();
+                    let about =
+                        move |changed: &Path| changed.file_name() == Some(name.as_os_str());
+                    Self::watching(folder, RecursiveMode::NonRecursive, about, None)
+                }
+                Target::Tree(_) => {
+                    Self::watching(folder, RecursiveMode::Recursive, |_: &Path| true, None)
+                }
+            };
+        }
+        let base = folder.ancestors().skip(1).find(|above| above.is_dir())?;
+        let step = base.join(folder.strip_prefix(base).ok()?.components().next()?);
+        let made = step.clone();
+        let about = move |changed: &Path| changed == made;
+        let watch = Self::watching(base, RecursiveMode::NonRecursive, about, Some(target))?;
+        // Made between the look and the watch starting: no event will say so.
+        if step.is_dir() {
+            watch.news.store(true, Ordering::Release);
+        }
+        Some(watch)
     }
 
     /// Watch `folder` as `mode` says, a change to a path `about` takes in
-    /// being one.
+    /// being one, standing in for `awaited` when it is missing.
     fn watching(
         folder: &Path,
         mode: RecursiveMode,
         about: impl Fn(&Path) -> bool + Send + 'static,
+        awaited: Option<Target>,
     ) -> Option<Self> {
         let (tx, events) = mpsc::channel();
         let news = Arc::new(AtomicBool::new(false));
@@ -235,6 +280,7 @@ impl FileWatch {
             .ok()?;
         watcher.watch(folder, mode).ok()?;
         Some(Self {
+            awaited,
             changes: Debounce::new(FILE_PACE),
             events,
             news,
@@ -254,15 +300,34 @@ impl FileWatch {
 
     /// Whether the file is to be read again at `now`: the changes that
     /// arrived since the last call are taken in, and a read falls due as the
-    /// burst they belong to says.
+    /// burst they belong to says. A missing folder made since is a change at
+    /// once, the watch moved onto it.
     pub fn changed(&mut self, now: Instant) -> bool {
         // Cleared before the channel is read, so a change sent while it is
         // being read leaves the flag set for the next look.
-        self.news.store(false, Ordering::Release);
+        let news = self.news.swap(false, Ordering::AcqRel);
+        let mut arrived = false;
         while let Ok(()) = self.events.try_recv() {
+            arrived = true;
             self.changes.take_change(now);
         }
-        self.changes.take_due(now)
+        match self.awaited.clone() {
+            Some(target) if news || arrived => self.rearm(target),
+            Some(_) => false,
+            None => self.changes.take_due(now),
+        }
+    }
+
+    /// Move the watch toward `target` after a folder on the way to it was
+    /// made; whether it reached it, its file then possibly there.
+    fn rearm(&mut self, target: Target) -> bool {
+        match Self::arm(target) {
+            Some(watch) => {
+                *self = watch;
+                self.awaited.is_none()
+            }
+            None => false,
+        }
     }
 }
 
@@ -463,6 +528,43 @@ mod tests {
         }
         assert!(seen, "the save over it was seen");
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn test_a_file_watch_in_a_missing_folder_sees_the_folder_and_then_a_save() {
+        let root = std::env::temp_dir().join(format!("winter-missing-watch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("root");
+        let folder = root.join("a").join("b");
+        let file = folder.join("watched.txt");
+        let Some(mut watch) = FileWatch::start(&file) else {
+            // A platform that cannot watch has nothing to test.
+            let _ = std::fs::remove_dir_all(&root);
+            return;
+        };
+        let wait_for_change = |watch: &mut FileWatch| {
+            let end = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < end {
+                if watch
+                    .next_look(Instant::now())
+                    .is_some_and(|at| at <= Instant::now())
+                    && watch.changed(Instant::now())
+                {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            false
+        };
+        // Quiet while the folder is missing: the bug this guards against
+        // reported a change on every look.
+        assert_eq!(watch.next_look(Instant::now()), None, "nothing asked");
+        assert!(!watch.changed(Instant::now()), "no change while missing");
+        std::fs::create_dir_all(&folder).expect("folder made");
+        assert!(wait_for_change(&mut watch), "the folder's making seen");
+        std::fs::write(&file, "one").expect("file");
+        assert!(wait_for_change(&mut watch), "a save in it seen");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
