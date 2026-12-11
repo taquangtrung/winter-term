@@ -36,6 +36,8 @@ use winter_ext_api::{Command, Extension, Registry, Repaint, ViewKind};
 
 use winter_base::wake::wake_window;
 
+use crate::config::upgrade::upgrade;
+
 // ========================================================================
 // Constants
 // ========================================================================
@@ -214,6 +216,8 @@ fn disabled_list() -> HashSet<String> {
     }
     let path = crate::config::config_dir().join("settings.darl");
     let text = std::fs::read_to_string(path).unwrap_or_default();
+    // Read ahead of the settings, so before a Darl 0.0 file is rewritten.
+    let text = upgrade(&text).unwrap_or(text);
     crate::config::disabled_in(&text).into_iter().collect()
 }
 
