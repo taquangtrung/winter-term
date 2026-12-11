@@ -8,7 +8,8 @@ use super::svg::{MAX_SVG_DIM, rasterize_in_box};
 use crate::render::image::BYTES_PER_PIXEL;
 use crate::render::raster::Decoding;
 use misty::{FontFamily, Paragraph, ParagraphMeasurer, Rgba, Span, TextColor};
-use vello::peniko::Color;
+use vello::kurbo::{Affine, Rect as KurboRect};
+use vello::peniko::{Color, Fill};
 use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene};
 use winter_model::background::Background;
 
@@ -18,6 +19,9 @@ use winter_model::background::Background;
 
 /// The thread Vello's renderer is built on.
 const SCENE_RENDERER_THREAD: &str = "winter scene renderer";
+
+/// The side, in pixels, of the scene drawn to warm the renderer up.
+const WARM_UP_SIZE: u32 = 8;
 
 // ========================================================================
 // Implementation
@@ -208,10 +212,10 @@ impl GpuRenderer {
             SceneRenderer::Failed => return Decoding::Failed,
             SceneRenderer::Starting(_) => return Decoding::Waiting,
             SceneRenderer::Unstarted => {
-                let device = self.device.clone();
+                let (device, queue) = (self.device.clone(), self.queue.clone());
                 self.scene_renderer = SceneRenderer::Starting(Background::start(
                     SCENE_RENDERER_THREAD,
-                    move |_| build_scene_renderer(&device),
+                    move |_| build_scene_renderer(&device, &queue),
                 ));
                 return Decoding::Waiting;
             }
@@ -255,14 +259,60 @@ impl GpuRenderer {
 
 /// Vello's renderer on `device`, its shaders compiled: `None`, said once,
 /// when it cannot start, so a GPU that cannot run them is told once.
-fn build_scene_renderer(device: &wgpu::Device) -> Option<Renderer> {
+fn build_scene_renderer(device: &wgpu::Device, queue: &wgpu::Queue) -> Option<Renderer> {
     let options = RendererOptions {
         antialiasing_support: AaSupport::area_only(),
         ..Default::default()
     };
-    Renderer::new(device, options)
+    let mut renderer = Renderer::new(device, options)
         .inspect_err(|error| eprintln!("winter: cannot start the scene renderer: {error}"))
-        .ok()
+        .ok()?;
+    warm_up(&mut renderer, device, queue);
+    Some(renderer)
+}
+
+/// Draw one small scene and wait for it: a GPU compiles a pipeline the
+/// first time it runs, and the first scene the window drew held its thread
+/// for that (80 ms on an integrated GPU, seconds on a software one).
+fn warm_up(renderer: &mut Renderer, device: &wgpu::Device, queue: &wgpu::Queue) {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        label: Some(SCENE_RENDERER_THREAD),
+        mip_level_count: 1,
+        sample_count: 1,
+        size: wgpu::Extent3d {
+            depth_or_array_layers: 1,
+            height: WARM_UP_SIZE,
+            width: WARM_UP_SIZE,
+        },
+        usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let mut scene = Scene::new();
+    let side = f64::from(WARM_UP_SIZE);
+    scene.fill(
+        Fill::NonZero,
+        Affine::IDENTITY,
+        Color::WHITE,
+        None,
+        &KurboRect::new(0.0, 0.0, side, side),
+    );
+    let params = RenderParams {
+        antialiasing_method: AaConfig::Area,
+        base_color: Color::TRANSPARENT,
+        height: WARM_UP_SIZE,
+        width: WARM_UP_SIZE,
+    };
+    // A warm-up that fails changes nothing: the first real scene compiles
+    // what it needs, or says why it cannot be drawn.
+    if renderer
+        .render_to_texture(device, queue, &scene, &view, &params)
+        .is_ok()
+    {
+        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+    }
 }
 
 /// Misty's exact text color for `color`.
