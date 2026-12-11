@@ -27,6 +27,10 @@ pub(in crate::window) struct Blinking {
     /// When the next blink phase flip is due. Updated on every flip and on key
     /// press (which resets the cursor to visible to give feedback).
     pub(in crate::window) next_flip: Instant,
+    /// Whether the last frame drew a cursor or caret that blinks on this
+    /// clock: the clock runs only while one does. Taken as drawn until a
+    /// frame says otherwise.
+    pub(in crate::window) cursor_shown: bool,
     /// The phase of blinking text (SGR 5): its own clock, running only while
     /// the last frame drew some and the window has focus, whatever the
     /// cursor's blink setting.
@@ -51,8 +55,21 @@ impl Blinking {
         Self {
             phase: true,
             next_flip: now + CURSOR_BLINK_PERIOD,
+            cursor_shown: true,
             text: BlinkTimer::new(TEXT_BLINK_PERIOD, now),
         }
+    }
+
+    /// Note whether the frame drawn at `now` has a cursor that blinks. One
+    /// coming back after none starts lit, its clock restarted, as a key
+    /// press does: the clock stood still meanwhile, and its stale deadline
+    /// would hide the cursor the moment it is back.
+    pub(in crate::window) fn set_cursor_shown(&mut self, shown: bool, now: Instant) {
+        if shown && !self.cursor_shown {
+            self.phase = true;
+            self.next_flip = now + CURSOR_BLINK_PERIOD;
+        }
+        self.cursor_shown = shown;
     }
 }
 
@@ -121,6 +138,22 @@ mod tests {
     use super::*;
 
     const PERIOD: Duration = Duration::from_millis(100);
+
+    #[test]
+    fn test_a_cursor_back_after_none_starts_lit_with_a_whole_period() {
+        let start = Instant::now();
+        let mut blink = Blinking::new(start);
+        blink.phase = false;
+        blink.set_cursor_shown(false, start);
+        let later = start + CURSOR_BLINK_PERIOD * 10;
+        blink.set_cursor_shown(true, later);
+        assert!(blink.phase, "lit as it comes back");
+        assert_eq!(blink.next_flip, later + CURSOR_BLINK_PERIOD);
+        // Already shown, the clock is left alone.
+        blink.phase = false;
+        blink.set_cursor_shown(true, later + CURSOR_BLINK_PERIOD);
+        assert!(!blink.phase);
+    }
 
     #[test]
     fn test_an_active_timer_flips_once_per_period() {

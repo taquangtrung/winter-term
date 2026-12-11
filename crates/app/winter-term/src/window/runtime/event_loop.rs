@@ -65,13 +65,15 @@ fn input_kind(input: &Input) -> &'static str {
     }
 }
 
-/// Whether the blink timer should be running: it is configured on *and* the
-/// window has focus. An unfocused window draws its cursor in the steady "not
-/// receiving keystrokes" form, which does not consult the blink phase, so
-/// flipping it there cannot change a pixel and every redraw it asked for was
-/// waste a backgrounded window paid around the clock.
-fn is_blink_active(blink_configured: bool, window_focused: bool) -> bool {
-    blink_configured && window_focused
+/// Whether the blink timer should be running: it is configured on, the
+/// window has focus, *and* the last frame drew a cursor that blinks. An
+/// unfocused window draws its cursor in the steady "not receiving
+/// keystrokes" form, which does not consult the blink phase, and a page with
+/// no cursor (a monitor, Dir, Settings) draws none at all: flipping the
+/// phase there cannot change a pixel, and every redraw it asked for was a
+/// whole frame drawn twice a second for nothing.
+fn is_blink_active(blink_configured: bool, window_focused: bool, cursor_shown: bool) -> bool {
+    blink_configured && window_focused && cursor_shown
 }
 
 // ========================================================================
@@ -562,7 +564,11 @@ impl App {
 
         // Flip cursor blink phase when the timer fires, requesting a redraw to
         // show the updated state.
-        if is_blink_active(self.config.cursor.blink, self.input.focus.window) {
+        if is_blink_active(
+            self.config.cursor.blink,
+            self.input.focus.window,
+            self.blink.cursor_shown,
+        ) {
             let now = Instant::now();
             if now >= self.blink.next_flip {
                 self.blink.phase = !self.blink.phase;
@@ -653,8 +659,12 @@ impl App {
         // Nothing is polled: each source wakes the loop when it has
         // something, or names the moment it next needs a turn here.
         let now = Instant::now();
-        let blink = is_blink_active(self.config.cursor.blink, self.input.focus.window)
-            .then_some(self.blink.next_flip);
+        let blink = is_blink_active(
+            self.config.cursor.blink,
+            self.input.focus.window,
+            self.blink.cursor_shown,
+        )
+        .then_some(self.blink.next_flip);
         let text_blink = self.blink.text.deadline(self.is_text_blink_active());
         let wheel = self.step_wheel(now);
         let focus_flash = self.tick_focus_flash(now);
@@ -731,10 +741,12 @@ mod tests {
         // term puts a backgrounded window back on a 530ms redraw it cannot
         // show;
         // losing the config term blinks for users who turned blinking off.
-        assert!(is_blink_active(true, true));
-        assert!(!is_blink_active(true, false));
-        assert!(!is_blink_active(false, true));
-        assert!(!is_blink_active(false, false));
+        assert!(is_blink_active(true, true, true));
+        assert!(!is_blink_active(true, false, true));
+        assert!(!is_blink_active(false, true, true));
+        assert!(!is_blink_active(false, false, true));
+        // Nothing drawn blinks: nothing to flip.
+        assert!(!is_blink_active(true, true, false));
     }
 
     #[test]
@@ -779,6 +791,7 @@ mod bench {
 
     use crate::render::renderer::{FontConfig, GpuRenderer};
     use crate::window::App;
+    use crate::window::editor::EditorKind;
 
     /// The window's size, in pixels.
     const SIZE: (u32, u32) = (1920, 1080);
@@ -856,6 +869,22 @@ mod bench {
                 terminal.feed_program_output(format!("\r{glyph} working {frame}").as_bytes());
             }
         }
+    }
+
+    #[test]
+    fn test_the_cursor_clock_runs_only_while_a_frame_draws_a_cursor() {
+        let Some(mut app) = window(1) else {
+            // No GPU to draw a frame with: nothing to test.
+            return;
+        };
+        let probe = misty::testing::TestWindow::new(SIZE.0, SIZE.1);
+        app.draw_into(&mut probe.frame());
+        assert!(app.blink.cursor_shown, "a terminal's cursor blinks");
+        app.open_built_page(EditorKind::Proc);
+        app.draw_into(&mut probe.frame());
+        // Before, a page with no cursor drew the whole window twice a
+        // second for a phase nothing read.
+        assert!(!app.blink.cursor_shown, "the Process Monitor has none");
     }
 
     #[test]
