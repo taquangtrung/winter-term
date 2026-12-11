@@ -245,7 +245,7 @@ const KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::Filter,
             id: "filter",
-            keys: &["/", "f"],
+            keys: &["/"],
             label: "Filter…",
         },
         // Escape first lets go of a filter, and only then closes, so the key

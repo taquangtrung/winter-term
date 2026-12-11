@@ -263,17 +263,17 @@ fn test_a_filter_narrows_the_list_and_escape_clears_it_and_never_closes() {
 }
 
 #[test]
-fn test_slash_and_f_put_the_keys_in_the_filter_field() {
-    for key in ['/', 'f'] {
-        let mut editor = loaded_editor();
-        assert_eq!(editor.status().mode, None, "no mode over the list");
-        assert_eq!(
-            editor.on_key(&press(KeyCode::Char(key))),
-            EditorOutcome::Consumed
-        );
-        assert!(editor.filter.typing(), "{key} gives the field the keys");
-        assert_eq!(editor.status().mode, Some(EditMode::Insert));
-    }
+fn test_slash_alone_puts_the_keys_in_the_filter_field() {
+    let mut editor = loaded_editor();
+    editor.on_key(&press(KeyCode::Char('f')));
+    assert!(!editor.filter.typing(), "f no longer reaches the field");
+    assert_eq!(editor.status().mode, None, "no mode over the list");
+    assert_eq!(
+        editor.on_key(&press(KeyCode::Char('/'))),
+        EditorOutcome::Consumed
+    );
+    assert!(editor.filter.typing(), "/ gives the field the keys");
+    assert_eq!(editor.status().mode, Some(EditMode::Insert));
 }
 
 #[test]

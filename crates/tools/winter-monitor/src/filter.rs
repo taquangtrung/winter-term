@@ -1,6 +1,6 @@
 //! The filter a System page lists by: a field on its header line, borderless,
 //! that narrows the list as it is typed into and says how many rows it keeps
-//! while it holds text. The page's key (`f`) gives it the keyboard; `Enter`
+//! while it holds text. The page's key (`/`) gives it the keyboard; `Enter`
 //! and `Esc` hand the keys back to the list, keeping what is typed.
 
 use misty::view::{Extent, text_field};

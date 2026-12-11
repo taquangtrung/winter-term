@@ -99,7 +99,7 @@ const KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::Filter,
             id: "filter",
-            keys: &["/", "f"],
+            keys: &["/"],
             label: "Filter…",
         },
         Binding {
