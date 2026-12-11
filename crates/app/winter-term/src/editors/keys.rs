@@ -2389,4 +2389,3 @@ mod tests {
         assert!(unlit.is_empty(), "unlit under the pointer: {unlit:?}");
     }
 }
-

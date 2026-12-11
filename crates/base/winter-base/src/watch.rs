@@ -234,8 +234,7 @@ impl FileWatch {
             return match &target {
                 Target::File(path) => {
                     let name: OsString = path.file_name()?.to_os_string();
-                    let about =
-                        move |changed: &Path| changed.file_name() == Some(name.as_os_str());
+                    let about = move |changed: &Path| changed.file_name() == Some(name.as_os_str());
                     Self::watching(folder, RecursiveMode::NonRecursive, about, None)
                 }
                 Target::Tree(_) => {
@@ -532,7 +531,8 @@ mod tests {
 
     #[test]
     fn test_a_file_watch_in_a_missing_folder_sees_the_folder_and_then_a_save() {
-        let root = std::env::temp_dir().join(format!("winter-missing-watch-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("winter-missing-watch-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).expect("root");
         let folder = root.join("a").join("b");

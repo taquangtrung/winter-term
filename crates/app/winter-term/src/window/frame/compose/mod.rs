@@ -1053,10 +1053,7 @@ impl App {
             .query
             .clone()
             .filter(|_| self.term.search.tab == Some(id));
-        let Some(query) = typed
-            .or(live)
-            .filter(|query| !query.is_empty())
-        else {
+        let Some(query) = typed.or(live).filter(|query| !query.is_empty()) else {
             return Default::default();
         };
         if let Some(terminal) = self.open_tabs.terminal(&id) {
@@ -1337,14 +1334,15 @@ impl App {
         // panes, the Floating Terminal's cursor, and the focused pane's
         // terminal cursor or editor caret. The clock runs only while one is
         // drawn.
-        let popup_caret = palette_view.is_some()
-            || input_view.is_some()
-            || self.parts.drawn_find.is_some();
+        let popup_caret =
+            palette_view.is_some() || input_view.is_some() || self.parts.drawn_find.is_some();
         let pane_cursor = active.is_some_and(|tab| {
             editor_cursors.contains_key(&tab) || self.open_tabs.terminal(&tab).is_some()
         });
-        self.blink
-            .set_cursor_shown(popup_caret || floating.is_some() || pane_cursor, Instant::now());
+        self.blink.set_cursor_shown(
+            popup_caret || floating.is_some() || pane_cursor,
+            Instant::now(),
+        );
 
         let now = Instant::now();
         self.sync_scrollbars(now);

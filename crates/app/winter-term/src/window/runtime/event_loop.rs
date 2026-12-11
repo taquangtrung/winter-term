@@ -753,7 +753,10 @@ mod tests {
         assert_eq!(output_frame_at(Some(long_ago), now), now);
         // Output read just after a frame is held back to the interval's end.
         let just = now - OUTPUT_FRAME_INTERVAL / 4;
-        assert_eq!(output_frame_at(Some(just), now), just + OUTPUT_FRAME_INTERVAL);
+        assert_eq!(
+            output_frame_at(Some(just), now),
+            just + OUTPUT_FRAME_INTERVAL
+        );
     }
 
     #[test]

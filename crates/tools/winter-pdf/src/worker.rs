@@ -334,8 +334,7 @@ trailer << /Root 1 0 R >>
 
     #[test]
     fn test_a_drawn_page_is_news_and_text_read_ahead_is_not() {
-        let path =
-            std::env::temp_dir().join(format!("winter-pdf-news-{}.pdf", std::process::id()));
+        let path = std::env::temp_dir().join(format!("winter-pdf-news-{}.pdf", std::process::id()));
         std::fs::write(&path, ONE_PAGE).expect("a scratch PDF");
         let worker = Worker::open(path.clone());
         wait_for_news(&worker);

@@ -9,7 +9,6 @@ use std::thread;
 use winter_model::editor::BuildStart;
 use winter_model::input::KeyCode;
 
-
 /// How long a test waits between two looks at a running build.
 const POLL: Duration = Duration::from_millis(30);
 /// Long enough for a loaded machine to start and end a shell.
@@ -287,7 +286,10 @@ fn test_a_build_printing_nothing_asks_for_no_tick_until_it_ends() {
     // Before, a running build was looked at every 30 ms, and each look drew
     // the window. Shown, its clock turns once a second.
     let clock = editor.next_tick().expect("its clock turns");
-    assert!(clock >= Instant::now() + Duration::from_millis(500), "not sooner");
+    assert!(
+        clock >= Instant::now() + Duration::from_millis(500),
+        "not sooner"
+    );
     editor.set_shown(false);
     assert_eq!(editor.next_tick(), None, "quiet and not shown: nothing");
     let deadline = Instant::now() + PATIENCE;

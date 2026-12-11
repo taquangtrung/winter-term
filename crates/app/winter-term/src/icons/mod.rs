@@ -503,10 +503,7 @@ mod tests {
         assert!(contains(TERMINAL_ICON));
         assert!(contains(FALLBACK_EDITOR_ICON));
         assert_eq!(editor_icon("no-such-tool"), FALLBACK_EDITOR_ICON);
-        assert_eq!(
-            editor_icon("magic.meetings"),
-            "tabs/meetings"
-        );
+        assert_eq!(editor_icon("magic.meetings"), "tabs/meetings");
     }
 
     #[test]

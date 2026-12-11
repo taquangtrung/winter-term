@@ -1230,7 +1230,9 @@ impl HostedView for ProcEditor {
         // The tab names the monitor and the header sums it up, so the
         // headings sit right under them, and the footer's text lines up
         // with the table's.
-        let total = self.loaded.then(|| format!("{} processes", self.processes.len()));
+        let total = self
+            .loaded
+            .then(|| format!("{} processes", self.processes.len()));
         let count = format!("{} of {}", self.rows.len(), self.processes.len());
         let filter = self.filter.field(
             total,

@@ -355,7 +355,9 @@ mod tests {
         assert_eq!(screen.grid().to_text(), "5\n7\n8");
         let grid = screen.grid_mut();
         grid.scroll_up_history(2);
-        let shown: Vec<char> = (0..3).map(|row| grid.visible_cell(row, 0).unwrap().ch).collect();
+        let shown: Vec<char> = (0..3)
+            .map(|row| grid.visible_cell(row, 0).unwrap().ch)
+            .collect();
         assert_eq!(shown, ['4', ' ', '5']);
         grid.scroll_down_history(2);
         grid.resize(6, 3);

@@ -46,10 +46,20 @@ fn test_a_lit_search_marks_an_editors_matches_and_the_one_its_cursor_is_on() {
         crate::window::editor::EditorKind::Dir,
         Box::new(winter_dir::DirEditor::new(dir.clone())),
     );
-    let painted = app.open_tabs.page(&tab).and_then(|slot| slot.view.painted.clone());
-    app.open_tabs.page_mut(&other).expect("the other editor").view.painted = painted;
+    let painted = app
+        .open_tabs
+        .page(&tab)
+        .and_then(|slot| slot.view.painted.clone());
+    app.open_tabs
+        .page_mut(&other)
+        .expect("the other editor")
+        .view
+        .painted = painted;
     let (moved, _) = app.search_highlight_cells(other, other);
-    assert!(moved.is_empty(), "focus moved to another tab takes no search with it");
+    assert!(
+        moved.is_empty(),
+        "focus moved to another tab takes no search with it"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

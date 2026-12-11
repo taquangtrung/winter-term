@@ -483,8 +483,14 @@ fn test_beside_takes_an_agent_s_pane_rather_than_split() {
 
     let git = app.layout().focused();
     assert_eq!(app.layout().shown_tabs().len(), 2, "no pane split off");
-    assert!(app.layout().tabs_in_pane(second).contains(&git), "over the agent");
-    assert!(app.layout().tabs_in_pane(second).contains(&second), "the agent kept");
+    assert!(
+        app.layout().tabs_in_pane(second).contains(&git),
+        "over the agent"
+    );
+    assert!(
+        app.layout().tabs_in_pane(second).contains(&second),
+        "the agent kept"
+    );
     assert!(!app.layout().tabs_in_pane(first).contains(&git));
 }
 
@@ -507,8 +513,14 @@ fn test_beside_takes_an_idle_pane_before_an_agent_s() {
     app.open_git_editor();
 
     let git = app.layout().focused();
-    assert!(app.layout().tabs_in_pane(c).contains(&git), "in the idle pane");
-    assert!(!app.layout().tabs_in_pane(b).contains(&git), "the agent left in sight");
+    assert!(
+        app.layout().tabs_in_pane(c).contains(&git),
+        "in the idle pane"
+    );
+    assert!(
+        !app.layout().tabs_in_pane(b).contains(&git),
+        "the agent left in sight"
+    );
 }
 
 #[test]
@@ -539,7 +551,11 @@ fn test_the_markdown_preview_covers_an_agent_rather_than_split() {
         beside_file,
         "not with the file"
     );
-    assert_eq!(app.layout().focused(), source, "the focus stays on the file");
+    assert_eq!(
+        app.layout().focused(),
+        source,
+        "the focus stays on the file"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

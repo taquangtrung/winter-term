@@ -861,7 +861,10 @@ mod tests {
     #[test]
     fn test_text_offered_again_unchanged_asks_for_no_frame() {
         let mut preview = PreviewEditor::new(PathBuf::from("/nowhere/notes.md"));
-        assert!(preview.take_shared_text(shared(&paragraphs(3), 0, 1)), "new text");
+        assert!(
+            preview.take_shared_text(shared(&paragraphs(3), 0, 1)),
+            "new text"
+        );
         let same = SharedText {
             cursor: 0,
             lines: None,

@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use super::{GpuRenderer, SceneRenderer};
 use super::svg::{MAX_SVG_DIM, rasterize_in_box};
+use super::{GpuRenderer, SceneRenderer};
 use crate::render::image::BYTES_PER_PIXEL;
 use crate::render::raster::Decoding;
 use misty::{FontFamily, Paragraph, ParagraphMeasurer, Rgba, Span, TextColor};
@@ -213,10 +213,10 @@ impl GpuRenderer {
             SceneRenderer::Starting(_) => return Decoding::Waiting,
             SceneRenderer::Unstarted => {
                 let (device, queue) = (self.device.clone(), self.queue.clone());
-                self.scene_renderer = SceneRenderer::Starting(Background::start(
-                    SCENE_RENDERER_THREAD,
-                    move |_| build_scene_renderer(&device, &queue),
-                ));
+                self.scene_renderer =
+                    SceneRenderer::Starting(Background::start(SCENE_RENDERER_THREAD, move |_| {
+                        build_scene_renderer(&device, &queue)
+                    }));
                 return Decoding::Waiting;
             }
         };
@@ -348,13 +348,20 @@ mod tests {
         let scene = Scene::new();
         // Built on the window's thread, this call held it for seconds.
         assert_eq!(renderer.upload_scene(1, &scene, 8, 8), Decoding::Waiting);
-        assert_eq!(renderer.upload_scene(1, &scene, 8, 8), Decoding::Waiting, "started once");
+        assert_eq!(
+            renderer.upload_scene(1, &scene, 8, 8),
+            Decoding::Waiting,
+            "started once"
+        );
         let deadline = Instant::now() + PATIENCE;
         while !renderer.collect_decoded() {
             assert!(Instant::now() < deadline, "the scene renderer never came");
             thread::sleep(Duration::from_millis(10));
         }
-        assert_eq!(renderer.upload_scene(1, &scene, 8, 8), Decoding::Done((8, 8)));
+        assert_eq!(
+            renderer.upload_scene(1, &scene, 8, 8),
+            Decoding::Done((8, 8))
+        );
         assert!(!renderer.collect_decoded(), "taken in once");
     }
 }
