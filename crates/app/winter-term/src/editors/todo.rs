@@ -12,7 +12,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use misty::view::{Item, Press, Space, badge, column, item, page, text};
+use misty::view::{Item, LazySource, Press, Space, badge, column, item, lazy_column, page, text};
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect};
 use misty::{Theme, ThemeToken};
 
@@ -34,6 +34,9 @@ pub(crate) use comment::Comments;
 
 /// What the page and its tab are called.
 const TITLE: &str = "Todo";
+
+/// The gap between two rows of the list, in text rows.
+const ROW_GAP: f32 = 0.25;
 
 /// What the first of the heading's tabs, every keyword at once, is called.
 const ALL: &str = "All";
@@ -308,7 +311,7 @@ impl Page for TodoPage {
     fn status(&self) -> EditorStatus {
         EditorStatus {
             mode: None,
-            segments: vec![self.view.state().count()],
+            segments: vec![self.view.state().tally()],
         }
     }
 
@@ -510,7 +513,7 @@ impl Todos {
     }
 
     /// How many comments are listed, and in how many files.
-    fn count(&self) -> String {
+    fn tally(&self) -> String {
         let todos = self
             .rows
             .iter()
@@ -543,14 +546,7 @@ impl Todos {
                 .monospace()
                 .muted()
                 .into(),
-            Line::Todo(todo) => {
-                let row: Element<'_, Self> = self.todo_view(at, &self.found[todo]).into();
-                // The page scrolls the selected comment into view.
-                match at == self.selected {
-                    true => row.keep_in_view(),
-                    false => row,
-                }
-            }
+            Line::Todo(todo) => self.todo_view(at, &self.found[todo]).into(),
         }
     }
 
@@ -578,9 +574,22 @@ impl Todos {
     }
 }
 
+impl LazySource<Todos> for Todos {
+    fn count(&self) -> usize {
+        self.rows.len()
+    }
+
+    /// Row `index`, half the gap between rows above it and half below, so
+    /// the rows keep their spacing however many are built.
+    fn row(&self, index: usize) -> Element<'_, Todos> {
+        column([self.row_view(index)]).padding(0.0, ROW_GAP / 2.0)
+    }
+}
+
 impl HostedView for Todos {
-    /// The heading with a tab for each keyword, every comment, the page
-    /// scrolling them, and the selected one's line at the foot.
+    /// The heading with a tab for each keyword, the comments, misty
+    /// building those that show and scrolling to the selected one, and the
+    /// selected one's line at the foot.
     fn view(&self) -> Element<'_, Self> {
         let body: Element<'_, Self> = match (self.rows.is_empty(), self.searching) {
             (true, true) => text(SEARCHING).muted().into(),
@@ -588,18 +597,14 @@ impl HostedView for Todos {
                 text(NOTHING_FOUND).into(),
                 text(NOTHING_FOUND_DETAIL).muted().into(),
             ]),
-            (false, _) => column(
-                (0..self.rows.len())
-                    .map(|at| self.row_view(at))
-                    .collect::<Vec<_>>(),
-            )
-            .gap(Space::Text(0.25)),
+            // A project can hold thousands of comments.
+            (false, _) => lazy_column(self, self.selected).into(),
         };
         let mut shown = page(TITLE)
             .scopes(self.scopes(), self.scope, |todos: &mut Self, scope| {
                 todos.choose(scope)
             })
-            .scrolling(body);
+            .filled(body);
         if let Some(footer) = self.footer() {
             shown = shown.footer(footer);
         }
@@ -740,6 +745,17 @@ mod tests {
         ])
     }
 
+    #[test]
+    fn test_the_page_builds_only_the_comments_that_show() {
+        crate::editors::view_tests::assert_builds_only_what_shows(|comments| {
+            found(
+                (1..=comments)
+                    .map(|line| hit("src/a.rs", line, "// TODO: step"))
+                    .collect(),
+            )
+        });
+    }
+
     fn selected(page: &TodoPage) -> Option<(String, usize)> {
         let todo = page.view.state().selected_todo()?;
         Some((relative(Path::new("/repo"), &todo.path), todo.line))
@@ -833,13 +849,13 @@ mod tests {
         assert_eq!(page.view.state().scopes(), ["All 3", "TODO 2", "FIXME 1"]);
         press(&mut page, Act::NextKeyword);
         press(&mut page, Act::NextKeyword);
-        assert_eq!(page.view.state().count(), "1 comment");
+        assert_eq!(page.view.state().tally(), "1 comment");
         assert_eq!(selected(&page), Some(("src/a.rs".to_string(), 9)));
         press(&mut page, Act::NextKeyword);
         assert_eq!(page.view.state().scope, 2, "the last tab stays the last");
         press(&mut page, Act::PreviousKeyword);
         press(&mut page, Act::PreviousKeyword);
-        assert_eq!(page.view.state().count(), "3 comments in 2 files");
+        assert_eq!(page.view.state().tally(), "3 comments in 2 files");
     }
 
     #[test]
