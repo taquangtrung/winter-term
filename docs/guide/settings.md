@@ -87,7 +87,7 @@ open {
 | `agents` | A new agent's terminal, from `Agent: New` |
 | `todo` | The Todo page |
 
-Beside picks the pane already showing the same tool, else one showing a page or an editor. It never covers an agent or a program at work: with no free pane, it splits one off beside yours. Pages such as Settings and Keyboard Shortcuts always open here. Open Beside, `Markdown: Preview Beside`, and SyncTeX's other-pane key always open beside, choosing the pane the same way.
+Beside picks the pane already showing the same tool, else one showing a page or an editor. It never covers an agent or a program at work: with no free pane, it splits one off beside yours. Pages such as Settings and Keyboard Shortcuts always open here. Open Beside and SyncTeX's other-pane key always open beside, choosing the pane the same way. `Markdown: Preview Beside` does too, but splits only when no other pane is open: with every other pane busy, it opens on top in one of them, and what runs there keeps running.
 
 ## Themes
 

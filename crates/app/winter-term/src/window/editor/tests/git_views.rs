@@ -492,6 +492,38 @@ fn test_beside_never_covers_an_agent_and_splits_instead() {
 }
 
 #[test]
+fn test_the_markdown_preview_covers_an_agent_rather_than_split() {
+    let (mut app, first, second) = two_panes();
+    let agent = crate::window::test_support::terminal_in(&mut app, second);
+    app.take_hook_state(agent, AgentState::Working);
+    let dir = std::env::temp_dir().join(format!("winter-preview-busy-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let file = dir.join("notes.md");
+    std::fs::write(&file, "# notes\n").expect("file");
+    app.layout_mut().focus(first);
+    let source = app.show_editor(
+        EditorKind::Text,
+        Box::new(winter_text::TextEditor::new(file, None).expect("opens")),
+    );
+
+    let beside_file = app.layout().tabs_in_pane(source).len();
+
+    app.open_markdown_preview();
+
+    assert_eq!(app.layout().shown_tabs().len(), 2, "no pane split off");
+    let there = app.layout().tabs_in_pane(second);
+    assert!(there.contains(&second), "the agent kept: {there:?}");
+    assert_eq!(there.len(), 2, "the preview over the agent: {there:?}");
+    assert_eq!(
+        app.layout().tabs_in_pane(source).len(),
+        beside_file,
+        "not with the file"
+    );
+    assert_eq!(app.layout().focused(), source, "the focus stays on the file");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn test_beside_takes_the_pane_showing_the_same_tool_over_the_one_next_door() {
     // a | b | c, with a Dir listing shown in c: from a, b is next door.
     let mut app = App::new();

@@ -31,7 +31,7 @@ Hex shows a file's bytes, sixteen to a row, beside the characters they read as. 
 
 ## Markdown preview
 
-`F6` or `F7` (or `Markdown: Preview Beside`) shows the Markdown file in front rendered in the pane beside it, with code colored, math typeset, and Mermaid diagrams drawn.
+`F6` or `F7` (or `Markdown: Preview Beside`) shows the Markdown file in front rendered in another pane, splitting one off only when there is none, with code colored, math typeset, and Mermaid diagrams drawn.
 
 - It follows your typing, unsaved, and keeps the cursor's block in view; `f` stops following.
 - `j` `k`, `C-d` `C-u`, `gg` `G`, and the wheel scroll it.
