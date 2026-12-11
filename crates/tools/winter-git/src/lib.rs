@@ -57,7 +57,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use winter_base::bytes_text;
-use winter_model::background::{self, Background};
+use winter_model::background::Background;
 use winter_model::editor::{
     CommandRequest, CompareRequest, Editor, EditorCommand, EditorHint, EditorMenuItem,
     EditorOutcome, GitViewRequest, HIDE_SCOPES, JobReply, JobRequest, JumpStep, JumpTarget, Notice,
@@ -1687,9 +1687,14 @@ impl Page for GitEditor {
         {
             return Some(Instant::now());
         }
-        // An append to `.gitignore` under way is looked for soon.
-        if self.ignoring.is_some() {
-            return Some(Instant::now() + background::POLL);
+        // An append to `.gitignore` wakes the window as it is written, and
+        // is taken then.
+        if self
+            .ignoring
+            .as_ref()
+            .is_some_and(|ignoring| ignoring.is_done())
+        {
+            return Some(Instant::now());
         }
         // Nothing to watch until the repository is known and read once, and a
         // view the user is in the middle of (output, a popup, a question)

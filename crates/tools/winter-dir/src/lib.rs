@@ -41,7 +41,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use winter_field::Rows;
-use winter_model::background::{self, Background};
+use winter_model::background::Background;
 use winter_model::editor::{
     ARCHIVE_COMPRESS, ARCHIVE_EXTRACT, DiffRequest, DiffText, Editor, EditorCommand,
     EditorMenuItem, EditorOutcome, EditorStatus, HIDE_SCOPES, Header, HeaderSegment, JobReply,
@@ -923,13 +923,15 @@ impl Page for DirEditor {
     }
 
     fn next_tick(&self) -> Option<Instant> {
-        // A read under way is looked for soon, so it lands as it finishes.
-        // Sizes for a listing just landed are asked for on the very next tick.
-        let read = if self.sizes_due {
-            Some(Instant::now())
-        } else {
-            self.is_reading().then(|| Instant::now() + background::POLL)
-        };
+        // A read wakes the window as it lands, and is taken then, unless
+        // names are being edited, which hold it back. Sizes for a listing
+        // just landed are asked for on the very next tick.
+        let landed = self.edit.is_none()
+            && self
+                .reading
+                .as_ref()
+                .is_some_and(|reading| reading.is_done());
+        let read = (self.sizes_due || landed).then(Instant::now);
         // A walk under way turns its spinner one frame per tick.
         let spin = self
             .sizing

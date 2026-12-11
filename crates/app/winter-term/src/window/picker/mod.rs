@@ -290,7 +290,7 @@ impl App {
     /// Take in what the open picker's source and matcher sent; when to be
     /// called again for work waiting on a pause.
     pub(in crate::window) fn tick_picker(&mut self, now: Instant) -> Option<Instant> {
-        let panel_again = self.take_panel_preview();
+        self.take_panel_preview();
         let focused = self.input_tab();
         let picker = self.parts.picker_mut()?;
         let kind = picker.preview_kind();
@@ -312,7 +312,7 @@ impl App {
         if let Some(saved) = tick.saved {
             self.finish_picker(WindowOutcome::SaveLines(saved), focused);
         }
-        [tick.again, panel_again].into_iter().flatten().min()
+        tick.again
     }
 
     // --------------------------------------------------------------------

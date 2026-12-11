@@ -28,7 +28,7 @@ use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use winter_model::background::{Background, POLL};
+use winter_model::background::Background;
 use winter_model::editor::{
     Editor, EditorMenuItem, EditorOutcome, EditorStatus, Notice, OpenTarget, Page, PromptMode,
     PromptReply, PromptRequest, ScrollPosition, SearchReport, menu_groups, present,
@@ -286,6 +286,8 @@ pub struct CompileEditor {
     /// Whether the build was asked to stop, so its end reads as stopped.
     stopping: bool,
     task: Task,
+    /// Whether a tab shows the build, its running clock ticking only then.
+    tab_shown: bool,
     transcript: Transcript,
     /// The place the last step through them opened.
     walked: Option<usize>,
@@ -426,6 +428,7 @@ impl CompileEditor {
             starting: false,
             stopping: false,
             task,
+            tab_shown: true,
             transcript: Transcript::new(),
             walked: None,
         }
@@ -1249,6 +1252,11 @@ impl Page for CompileEditor {
         self.starting || self.runner.is_some()
     }
 
+    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
+        self.tab_shown = shown;
+        EditorOutcome::Consumed
+    }
+
     fn content(&mut self, rows: usize, cols: usize, wrap: bool) -> Frame {
         self.sync_rows();
         let total = self.view_len();
@@ -1402,11 +1410,23 @@ impl Page for CompileEditor {
         EditorOutcome::Consumed
     }
 
+    /// At once when the build has sent something or its log is read, both
+    /// waking the window as they arrive; else, while a tab shows a build
+    /// running, as its clock reaches the next second.
     fn next_tick(&self) -> Option<Instant> {
-        if self.starting {
+        let news = self.starting
+            || self.runner.as_ref().is_some_and(Runner::has_news)
+            || self.log.as_ref().is_some_and(Background::is_done);
+        if news {
             return Some(Instant::now());
         }
-        (self.runner.is_some() || self.log.is_some()).then(|| Instant::now() + POLL)
+        match &self.phase {
+            Phase::Running(running) if self.tab_shown => {
+                let whole = running.started.elapsed().as_secs() + 1;
+                Some(running.started + Duration::from_secs(whole))
+            }
+            Phase::Done(_) | Phase::Idle | Phase::Running(_) => None,
+        }
     }
 
     fn on_tick(&mut self, _now: Instant) -> EditorOutcome {
@@ -1554,7 +1574,7 @@ fn counted(errors: usize, warnings: usize) -> String {
 
 /// A duration as seconds, to a tenth.
 fn seconds(elapsed: Duration) -> String {
-    format!("{:.1}s", elapsed.as_secs_f64())
+    format!("{}s", elapsed.as_secs())
 }
 
 // ========================================================================

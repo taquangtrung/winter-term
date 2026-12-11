@@ -7,7 +7,6 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use winter_base::watch::FileWatch;
-use winter_model::background::POLL;
 use winter_model::editor::{
     Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorStatus, JobReply, JumpStep,
     JumpTarget, Notice, OpenTarget, Page, PdfMark, Popups, PromptReply, ScrollPosition,
@@ -24,6 +23,7 @@ use super::caret::{Effect, Operator};
 use super::keys::{COMMON_KEYS, CURSOR_KEYS, WINDOW_KEYS};
 use super::notice::PdfNotice;
 use super::toolbar::Button;
+use super::worker::Worker;
 use super::{
     ASK_PAGE, ASK_SEARCH, ASK_SEARCH_BACK, ASK_ZOOM, Act, BackSync, Command, GLIDE_FRAME, MENU,
     MENU_COPY, Mode, PdfEditor, PdfView, Pending, Prefix, SETTLE, TOOLBAR_ROWS, caret, open_source,
@@ -506,11 +506,15 @@ impl Page for PdfEditor {
             return None;
         }
         let now = Instant::now();
-        let waiting = self.document.is_none() || !self.requested.is_empty();
-        let busy = (self.worker.is_some() && waiting) || self.reload.is_some();
-        let work = match (self.glide.is_some(), busy) {
+        // A reply worth drawing wakes the window as it is sent: looked at
+        // then, never again and again while a page is drawn.
+        let news = [&self.worker, &self.reload]
+            .into_iter()
+            .flatten()
+            .any(Worker::has_news);
+        let work = match (self.glide.is_some(), news) {
             (true, _) => Some(now + GLIDE_FRAME),
-            (false, true) => Some(now + POLL),
+            (false, true) => Some(now),
             (false, false) => None,
         };
         let disk = match (self.disk_due, self.changed.is_some()) {

@@ -8,10 +8,9 @@
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
 
 use misty::picker::{PreviewUpdate, Query};
-use winter_model::background::{Background, POLL};
+use winter_model::background::Background;
 use winter_model::editor::{JumpPreview, JumpStep};
 use winter_model::layout::TabId;
 use winter_model::mode::Mode;
@@ -192,18 +191,23 @@ impl App {
         self.dirty = true;
     }
 
-    /// Take in a side panel read that finished; when to look again for one
-    /// still under way.
-    pub(in crate::window) fn take_panel_preview(&mut self) -> Option<Instant> {
-        let reading = self.pickers.panel.reading.as_ref()?;
+    /// Take in a side panel read that finished. One still under way wakes
+    /// the window as it lands, so nothing need look for it meanwhile.
+    pub(in crate::window) fn take_panel_preview(&mut self) {
+        let Some(reading) = self.pickers.panel.reading.as_ref() else {
+            return;
+        };
+        // Asked before the answer is looked for: done, its answer is there.
+        let done = reading.is_done();
         match reading.poll() {
             Some(text) => {
                 self.pickers.panel.reading = None;
                 self.pickers.panel.shown = Some(text);
                 self.dirty = true;
-                None
             }
-            None => Some(Instant::now() + POLL),
+            // Done with no answer: the read could not start, and never will.
+            None if done => self.pickers.panel.reading = None,
+            None => {}
         }
     }
 }

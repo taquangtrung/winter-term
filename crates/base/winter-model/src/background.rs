@@ -6,9 +6,10 @@
 //! next one in its place, asks it to stop, and an answer to work that has
 //! been replaced can never arrive: the receiver it would have come down is
 //! gone with it. That is what keeps a slow read from overwriting what a newer
-//! one already showed. The editor polls it from [`crate::editor::Page::on_tick`],
-//! after first giving it a moment to finish, so quick work lands in the same
-//! frame as the key that asked for it.
+//! one already showed. Its answer wakes the window, and the editor takes it
+//! from [`crate::editor::Page::on_tick`] once [`Background::is_done`] says
+//! it is there, after first giving it a moment to finish, so quick work
+//! lands in the same frame as the key that asked for it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
@@ -16,13 +17,6 @@ use std::thread;
 use std::time::Duration;
 
 use winter_base::wake::wake_window;
-
-// ========================================================================
-// Constants
-// ========================================================================
-
-/// How often an editor with work running looks for its answer.
-pub const POLL: Duration = Duration::from_millis(30);
 
 // ========================================================================
 // Data Structures

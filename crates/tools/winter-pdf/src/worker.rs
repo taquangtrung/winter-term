@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
 
@@ -12,6 +13,7 @@ use hayro::hayro_syntax::{LoadPdfError, Pdf};
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{PixmapSettings, RenderCache, RenderSettings, render};
 
+use winter_base::wake::wake_window;
 use winter_model::picture::Pixels;
 
 use super::document::page_text;
@@ -24,8 +26,18 @@ use super::text::PageText;
 
 /// The thread drawing one document, and the two ways to talk to it.
 pub struct Worker {
+    /// Set when a reply worth drawing is sent, cleared as replies are taken:
+    /// what tells the editor to look, so it need not look again and again.
+    news: Arc<AtomicBool>,
     replies: mpsc::Receiver<Reply>,
     requests: mpsc::Sender<Request>,
+}
+
+/// The thread's side of the replies: each one worth drawing wakes the
+/// window.
+struct Teller {
+    answer: mpsc::Sender<Reply>,
+    news: Arc<AtomicBool>,
 }
 
 /// A page to draw, at a scale, for the layout numbered `generation`.
@@ -80,19 +92,30 @@ impl Worker {
     pub fn open(path: PathBuf) -> Self {
         let (requests, asked) = mpsc::channel();
         let (answer, replies) = mpsc::channel();
+        let news = Arc::new(AtomicBool::new(false));
+        let teller = Teller {
+            answer,
+            news: Arc::clone(&news),
+        };
         let spawned = thread::Builder::new()
             .name("winter-pdf".to_string())
-            .spawn(move || serve(&path, &asked, &answer));
+            .spawn(move || serve(&path, &asked, &teller));
         if spawned.is_err() {
             // No thread: say so through the channel the thread would have used.
             let (answer, failed) = mpsc::channel();
             let _ = answer.send(Reply::Opened(Err("no thread to read it on".to_string())));
+            news.store(true, Ordering::Release);
             return Self {
+                news,
                 replies: failed,
                 requests,
             };
         }
-        Self { replies, requests }
+        Self {
+            news,
+            replies,
+            requests,
+        }
     }
 
     /// Ask for a page.
@@ -102,7 +125,37 @@ impl Worker {
 
     /// Everything the thread has said since the last call.
     pub fn poll(&self) -> Vec<Reply> {
+        // Cleared before the queue is read, so a reply sent while it is
+        // being read leaves the flag set for the next look.
+        self.news.store(false, Ordering::Release);
         self.replies.try_iter().collect()
+    }
+
+    /// Whether the thread has sent a reply worth drawing that is not taken
+    /// yet: the document, a page, or a page that failed.
+    pub fn has_news(&self) -> bool {
+        self.news.load(Ordering::Acquire)
+    }
+}
+
+// ========================================================================
+// Teller
+// ========================================================================
+
+impl Teller {
+    /// Send `reply`, waking the window for one worth drawing: a page's text
+    /// is read ahead for searches and wakes nothing. Whether the editor is
+    /// still there to hear it.
+    fn tell(&self, reply: Reply) -> bool {
+        let wakes = !matches!(reply, Reply::Text(..));
+        if self.answer.send(reply).is_err() {
+            return false;
+        }
+        if wakes {
+            self.news.store(true, Ordering::Release);
+            wake_window();
+        }
+        true
     }
 }
 
@@ -112,14 +165,14 @@ impl Worker {
 
 /// The thread's whole life: open the document, then draw what is asked
 /// until the worker is dropped.
-fn serve(path: &PathBuf, asked: &mpsc::Receiver<Request>, answer: &mpsc::Sender<Reply>) {
+fn serve(path: &PathBuf, asked: &mpsc::Receiver<Request>, answer: &Teller) {
     let pdf = match std::fs::read(path)
         .map_err(|e| e.to_string())
         .and_then(|bytes| Pdf::new(bytes).map_err(load_error))
     {
         Ok(pdf) => Arc::new(pdf),
         Err(why) => {
-            let _ = answer.send(Reply::Opened(Err(why)));
+            answer.tell(Reply::Opened(Err(why)));
             return;
         }
     };
@@ -135,7 +188,7 @@ fn serve(path: &PathBuf, asked: &mpsc::Receiver<Request>, answer: &mpsc::Sender<
         pdf: Arc::clone(&pdf),
         sizes,
     };
-    if answer.send(Reply::Opened(Ok(opened))).is_err() {
+    if !answer.tell(Reply::Opened(Ok(opened))) {
         return;
     }
     let cache = RenderCache::new();
@@ -152,10 +205,7 @@ fn serve(path: &PathBuf, asked: &mpsc::Receiver<Request>, answer: &mpsc::Sender<
                 Ok(request) => request,
                 Err(mpsc::TryRecvError::Empty) => {
                     unread.next();
-                    if answer
-                        .send(Reply::Text(page, page_text(&pdf, page)))
-                        .is_err()
-                    {
+                    if !answer.tell(Reply::Text(page, page_text(&pdf, page))) {
                         return;
                     }
                     continue;
@@ -215,7 +265,7 @@ fn serve(path: &PathBuf, asked: &mpsc::Receiver<Request>, answer: &mpsc::Sender<
                 }
                 Err(_) => Reply::Failed(request.page),
             };
-            if answer.send(reply).is_err() {
+            if !answer.tell(reply) {
                 return;
             }
         }
@@ -271,6 +321,40 @@ trailer << /Root 1 0 R >>
             thread::sleep(Duration::from_millis(5));
         }
         panic!("the worker never answered");
+    }
+
+    /// Wait until `worker` says it has news.
+    fn wait_for_news(worker: &Worker) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !worker.has_news() {
+            assert!(Instant::now() < deadline, "the worker never told");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn test_a_drawn_page_is_news_and_text_read_ahead_is_not() {
+        let path =
+            std::env::temp_dir().join(format!("winter-pdf-news-{}.pdf", std::process::id()));
+        std::fs::write(&path, ONE_PAGE).expect("a scratch PDF");
+        let worker = Worker::open(path.clone());
+        wait_for_news(&worker);
+        wait_for(&worker, |reply| matches!(reply, Reply::Opened(_)));
+        // The page's text is read meanwhile; it must not wake the window,
+        // which would draw a frame for each page of a long document.
+        thread::sleep(Duration::from_millis(200));
+        assert!(!worker.has_news(), "text read ahead is no news");
+        worker.request(Request {
+            generation: 1,
+            invert: false,
+            page: 0,
+            scale: 1.0,
+            thumb: false,
+        });
+        wait_for_news(&worker);
+        wait_for(&worker, |reply| matches!(reply, Reply::Page(_)));
+        assert!(!worker.has_news(), "taken");
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

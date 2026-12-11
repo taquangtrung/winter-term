@@ -9,6 +9,9 @@ use std::thread;
 use winter_model::editor::BuildStart;
 use winter_model::input::KeyCode;
 
+
+/// How long a test waits between two looks at a running build.
+const POLL: Duration = Duration::from_millis(30);
 /// Long enough for a loaded machine to start and end a shell.
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -39,10 +42,15 @@ fn build(editor: &mut CompileEditor) {
     run_to_end(editor);
 }
 
+/// Whether `editor` has a build starting, running, or its log being read.
+fn is_busy(editor: &CompileEditor) -> bool {
+    editor.starting || editor.runner.is_some() || editor.log.is_some()
+}
+
 /// Tick `editor` until its build and its log reading are done.
 fn run_to_end(editor: &mut CompileEditor) {
     let deadline = Instant::now() + PATIENCE;
-    while editor.next_tick().is_some() {
+    while is_busy(editor) {
         assert!(Instant::now() < deadline, "the build did not end");
         thread::sleep(POLL);
         editor.on_tick(Instant::now());
@@ -270,6 +278,30 @@ fn test_a_build_asks_the_host_before_it_starts_and_runs_on_the_next_tick() {
 
 #[cfg(unix)]
 #[test]
+fn test_a_build_printing_nothing_asks_for_no_tick_until_it_ends() {
+    let dir = scratch("quiet");
+    let mut editor = tab(&dir, "sleep 0.3");
+    editor.run_command(RERUN_COMMAND);
+    editor.on_tick(Instant::now());
+    assert!(editor.runner.is_some(), "the build runs");
+    // Before, a running build was looked at every 30 ms, and each look drew
+    // the window. Shown, its clock turns once a second.
+    let clock = editor.next_tick().expect("its clock turns");
+    assert!(clock >= Instant::now() + Duration::from_millis(500), "not sooner");
+    editor.set_shown(false);
+    assert_eq!(editor.next_tick(), None, "quiet and not shown: nothing");
+    let deadline = Instant::now() + PATIENCE;
+    while editor.next_tick().is_none() {
+        assert!(Instant::now() < deadline, "its end was never told");
+        thread::sleep(POLL);
+    }
+    run_to_end(&mut editor);
+    assert!(matches!(editor.phase, Phase::Done(_)), "the end taken");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
 fn test_errors_only_keeps_each_place_with_its_message_and_how_the_build_ended() {
     let dir = scratch("only");
     fs::write(dir.join("a.rs"), "").expect("writes a.rs");
@@ -312,7 +344,7 @@ fn test_a_failed_build_opens_its_first_error_once_when_asked_to() {
     editor.run_command(RERUN_COMMAND);
     let deadline = Instant::now() + PATIENCE;
     let mut opened = Vec::new();
-    while editor.next_tick().is_some() {
+    while is_busy(&editor) {
         assert!(Instant::now() < deadline, "the build did not end");
         thread::sleep(POLL);
         if let EditorOutcome::OpenBeside(target) = editor.on_tick(Instant::now()) {

@@ -66,6 +66,9 @@ pub struct Runner {
     events: mpsc::Receiver<Event>,
     /// Set once the build has exited.
     exited: Arc<AtomicBool>,
+    /// Set when an event is sent, cleared as they are taken: what tells the
+    /// editor to look, so it need not look again and again.
+    news: Arc<AtomicBool>,
     /// What kills the build where it leads no group to signal.
     killer: Box<dyn ChildKiller + Send + Sync>,
     /// Where what is typed for the build goes, as a terminal's keys would.
@@ -156,6 +159,8 @@ impl Runner {
         let (send, events) = mpsc::channel();
         let (drained, drained_wait) = mpsc::channel::<()>();
         let output = send.clone();
+        let news = Arc::new(AtomicBool::new(false));
+        let (output_news, exit_news) = (Arc::clone(&news), Arc::clone(&news));
         spawn_named("winter compile output", move || {
             let mut buffer = vec![0u8; READ_CHUNK];
             loop {
@@ -165,6 +170,7 @@ impl Runner {
                         if output.send(Event::Output(buffer[..read].to_vec())).is_err() {
                             break;
                         }
+                        output_news.store(true, Ordering::Release);
                         wake_window();
                     }
                 }
@@ -190,11 +196,13 @@ impl Runner {
                 },
             };
             let _ = send.send(Event::Exited(status));
+            exit_news.store(true, Ordering::Release);
             wake_window();
         })?;
         Ok(Self {
             events,
             exited,
+            news,
             input,
             killer,
             _master: pair.master,
@@ -214,7 +222,15 @@ impl Runner {
 
     /// What the build has sent since this was last asked, in order.
     pub fn take_events(&self) -> Vec<Event> {
+        // Cleared before the queue is read, so an event sent while it is
+        // being read leaves the flag set for the next look.
+        self.news.store(false, Ordering::Release);
         self.events.try_iter().collect()
+    }
+
+    /// Whether the build has sent something not taken yet.
+    pub fn has_news(&self) -> bool {
+        self.news.load(Ordering::Acquire)
     }
 
     /// Whether the build has exited, whether or not that has been taken yet.
