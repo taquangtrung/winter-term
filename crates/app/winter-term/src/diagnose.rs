@@ -516,6 +516,7 @@ mod system {
     #[cfg(test)]
     mod tests {
         use std::os::unix::fs::PermissionsExt as _;
+        use std::time::{Duration, Instant};
 
         use super::*;
 
@@ -545,15 +546,23 @@ mod system {
         #[test]
         fn test_the_programs_under_the_process_are_listed_by_name() {
             let mut child = Command::new("sleep").arg("30").spawn().expect("spawned");
-            let listed = processes();
-            let _ = child.kill();
-            let _ = child.wait();
-            assert!(
+            let has_sleep = |listed: &str| {
                 listed
                     .lines()
-                    .any(|line| line.trim_start().starts_with("sleep ")),
-                "{listed}"
-            );
+                    .any(|line| line.trim_start().starts_with("sleep "))
+            };
+            // The test binary's other tests start and end programs of their
+            // own the while, and the kernel's list of children is not whole
+            // while it changes: read again until the list settles.
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let mut listed = processes();
+            while !has_sleep(&listed) && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(20));
+                listed = processes();
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            assert!(has_sleep(&listed), "{listed}");
         }
 
         #[test]

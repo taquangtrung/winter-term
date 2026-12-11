@@ -43,26 +43,23 @@ pub(in crate::window) fn app_with_tabs(n: usize) -> App {
 }
 
 /// Inserts a real, already-exited `Pane` at `id` so `reap_dead_panes` sees
-/// it as dead. Waits for the child process to actually terminate rather
-/// than assuming immediate exit.
+/// it as dead.
 pub(in crate::window) fn insert_dead_pane(app: &mut App, id: TabId) {
-    let mut terminal = Terminal::with_command(20, 5, winter_pty::CommandBuilder::new("true"), 1000)
-        .expect("test pane spawn");
-    let deadline = Instant::now() + PTY_WAIT;
-    while Instant::now() < deadline {
-        if !terminal.is_alive() {
-            break;
-        }
-        std::thread::sleep(POLL_STEP);
-    }
-    app.open_tabs.insert_terminal(id, terminal);
+    app.open_tabs.insert_terminal(id, idle_terminal());
 }
 
-/// A terminal running a program that exits at once, for a tab whose mode
-/// is all a test is about.
+/// A terminal whose program has exited, for a tab whose mode is all a test
+/// is about. Waits for the program to be gone rather than assuming it went
+/// at once: while it runs, the terminal has a directory and a process to
+/// read, and a test reading either on a machine under load sees them.
 pub(in crate::window) fn idle_terminal() -> Terminal {
-    Terminal::with_command(20, 5, winter_pty::CommandBuilder::new("true"), 1000)
-        .expect("test terminal spawn")
+    let mut terminal = Terminal::with_command(20, 5, CommandBuilder::new("true"), 1000)
+        .expect("test terminal spawn");
+    let deadline = Instant::now() + PTY_WAIT;
+    while terminal.is_alive() && Instant::now() < deadline {
+        std::thread::sleep(POLL_STEP);
+    }
+    terminal
 }
 
 /// The terminal tab `tab` shows, started idle where it shows none yet.
