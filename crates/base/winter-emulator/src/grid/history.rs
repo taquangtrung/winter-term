@@ -97,7 +97,7 @@ impl Grid {
 
         let mut rebuilt: VecDeque<Row> = std::mem::take(&mut fold.scrollback);
         for row in 0..=fold.cursor.row {
-            let start = row * fold.cols;
+            let start = fold.row_start(row);
             rebuilt.push_back(Row {
                 cells: fold.cells[start..start + fold.cols].to_vec(),
                 meta: fold.row_meta[row],

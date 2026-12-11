@@ -14,6 +14,8 @@ impl Grid {
         if self.alt_buffer.is_some() {
             return;
         }
+        // The cells set aside are read as a plain screen, row 0 first.
+        self.in_order();
         self.alt_buffer = Some(Box::new(AltBuffer {
             cells: std::mem::take(&mut self.cells),
             cursor: self.cursor,
@@ -38,6 +40,7 @@ impl Grid {
             return;
         };
         self.cells = alt.cells;
+        self.origin = 0;
         // The primary screen's wrap facts come back with its cells, so a
         // wrapped line still copies and reflows as one after a full-screen app.
         self.row_meta = alt.row_meta;

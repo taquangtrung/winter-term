@@ -177,6 +177,8 @@ impl Grid {
                 .map(|abs| abs.saturating_sub(scrolled))
                 .collect(),
         });
+        // The replay may have turned the ring; the stored screen is in order.
+        g.in_order();
         ReflowedBuffer {
             cells: g.cells,
             cursor_col: g.cursor.col,
@@ -217,6 +219,7 @@ impl Grid {
         // replay the logical lines, which rebuilds wrapping, wide cells, soft
         // wrap facts, and scrollback overflow consistently.
         self.cells = vec![Cell::default(); cols * rows];
+        self.origin = 0;
         self.cols = cols;
         self.rows = rows;
         self.row_meta = vec![RowMeta::default(); rows];
@@ -299,7 +302,7 @@ impl Grid {
                 if is_cont && c < indent {
                     continue;
                 }
-                let cell = &self.cells[r * self.cols + c];
+                let cell = &self.cells[self.row_start(r) + c];
                 if cell.width != CellWidth::Spacer {
                     cur.push(cell.clone());
                 }

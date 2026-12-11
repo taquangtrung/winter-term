@@ -134,7 +134,7 @@ impl Grid {
         let mut spans: Vec<(usize, usize, String)> = Vec::new();
 
         for row in 0..self.rows {
-            let row_start = row * self.cols;
+            let row_start = self.row_start(row);
             let mut col = 0;
             while col < self.cols {
                 let prefix_len = url_prefix_len(&self.cells, row_start, col, self.cols);

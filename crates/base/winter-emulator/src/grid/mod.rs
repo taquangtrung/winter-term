@@ -42,6 +42,9 @@ pub struct Grid {
     /// Intern ID of the currently active OSC 8 hyperlink; 0 = none.
     active_link: u16,
     alt_buffer: Option<Box<AltBuffer>>,
+    /// The screen's cells, row after row, as a ring: screen row 0 starts at
+    /// physical row [`Self::origin`] (see [`Self::row_start`]), so scrolling
+    /// the whole screen moves where it starts instead of every cell.
     cells: Vec<Cell>,
     /// The G0/G1 character sets and which one prints.
     charsets: Charsets,
@@ -74,6 +77,9 @@ pub struct Grid {
     /// never live scrolling.
     row_meta: Vec<RowMeta>,
     rows: usize,
+    /// The physical row of `cells` that screen row 0 starts at; 0 while the
+    /// rows are in order (see [`Self::in_order`]).
+    origin: usize,
     /// What DECSC saved, for DECRC.
     saved_cursor: Option<SavedCursor>,
     /// DEC private mode values recorded by XTSAVE for XTRESTORE.
@@ -240,6 +246,7 @@ impl Grid {
             max_scrollback: MAX_SCROLLBACK,
             modes: ModeFlags::default(),
             next_url_scan: None,
+            origin: 0,
             row_meta: vec![RowMeta::default(); rows],
             rows,
             saved_cursor: None,
@@ -344,7 +351,7 @@ impl Grid {
         for row in 0..self.rows {
             let mut line = String::with_capacity(self.cols);
             for col in 0..self.cols {
-                let cell = &self.cells[row * self.cols + col];
+                let cell = &self.cells[self.row_start(row) + col];
                 line.push(cell.ch);
                 if let Some(tail) = &cell.tail {
                     line.push_str(tail);
@@ -395,9 +402,9 @@ impl Grid {
                 return None;
             }
             let live_row = row - self.scroll_offset.min(self.rows);
-            return self.cells.get(live_row * self.cols + col);
+            return self.cells.get(self.row_start(live_row) + col);
         }
-        self.cells.get(row * self.cols + col)
+        self.cells.get(self.row_start(row) + col)
     }
 
     /// Convert a currently-visible viewport row (0..[`Self::rows`]) to an
@@ -438,7 +445,7 @@ impl Grid {
         if live_row >= self.rows {
             return None;
         }
-        self.cells.get(live_row * self.cols + col)
+        self.cells.get(self.row_start(live_row) + col)
     }
 
     /// Index `abs_row` into the *retained* rows (`scrollback` then `cells`),
@@ -504,10 +511,26 @@ impl Grid {
 
     fn index(&self, row: usize, col: usize) -> Option<usize> {
         if row < self.rows && col < self.cols {
-            Some(row * self.cols + col)
+            Some(self.row_start(row) + col)
         } else {
             None
         }
+    }
+
+    /// Where screen row `row` starts in `cells`: its cells are the next
+    /// `cols`, since the ring turns by whole rows.
+    fn row_start(&self, row: usize) -> usize {
+        (self.origin + row) % self.rows.max(1) * self.cols
+    }
+
+    /// The screen's cells in order, row 0 first: for what reads several
+    /// rows as one slice. Costs a pass over the screen only while the ring
+    /// is turned.
+    fn in_order(&mut self) -> &mut [Cell] {
+        let turned = self.origin * self.cols;
+        self.cells.rotate_left(turned);
+        self.origin = 0;
+        &mut self.cells
     }
 }
 

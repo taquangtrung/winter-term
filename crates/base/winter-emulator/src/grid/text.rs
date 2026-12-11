@@ -131,7 +131,7 @@ impl Grid {
         let Some(k) = break_col else {
             return Vec::new();
         };
-        let row_start = row * self.cols;
+        let row_start = self.row_start(row);
         let carried = self.cells[row_start + k + 1..row_start + self.cols].to_vec();
         for index in &mut self.cells[row_start + k..row_start + self.cols] {
             *index = Cell::default();

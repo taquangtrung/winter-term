@@ -62,7 +62,7 @@ impl Grid {
     /// lines past the cap (see [`Self::trim_history`]), reusing an evicted
     /// row's allocation for the next row pushed.
     fn push_history(&mut self, row: usize) {
-        let start = row * self.cols;
+        let start = self.row_start(row);
         let meta = self.row_meta.get(row).copied().unwrap_or_default();
         let mut cells = self
             .spare_row
@@ -115,10 +115,19 @@ impl Grid {
     // --------------------------------------------------------------------
 
     /// Move rows `first..=last` up by `n`, blanking the `n` rows freed at
-    /// `last`. Rotates in place: no row is cloned or allocated.
+    /// `last`. Rotates in place: no row is cloned or allocated. The whole
+    /// screen, as each line printed at the bottom scrolls it, only turns the
+    /// ring; a region rotates its own rows.
     fn shift_rows_up(&mut self, first: usize, last: usize, n: usize) {
         let n = n.min(last + 1 - first);
-        self.cells[first * self.cols..(last + 1) * self.cols].rotate_left(n * self.cols);
+        if self.is_whole_screen(first, last) {
+            self.origin = (self.origin + n) % self.rows;
+            self.row_meta.rotate_left(n);
+            self.blank_rows(last + 1 - n, last + 1);
+            return;
+        }
+        let cols = self.cols;
+        self.in_order()[first * cols..(last + 1) * cols].rotate_left(n * cols);
         self.row_meta[first..=last].rotate_left(n);
         self.blank_rows(last + 1 - n, last + 1);
     }
@@ -126,15 +135,29 @@ impl Grid {
     /// `first`. The mirror of [`Self::shift_rows_up`].
     fn shift_rows_down(&mut self, first: usize, last: usize, n: usize) {
         let n = n.min(last + 1 - first);
-        self.cells[first * self.cols..(last + 1) * self.cols].rotate_right(n * self.cols);
+        if self.is_whole_screen(first, last) {
+            self.origin = (self.origin + self.rows - n) % self.rows;
+            self.row_meta.rotate_right(n);
+            self.blank_rows(first, first + n);
+            return;
+        }
+        let cols = self.cols;
+        self.in_order()[first * cols..(last + 1) * cols].rotate_right(n * cols);
         self.row_meta[first..=last].rotate_right(n);
         self.blank_rows(first, first + n);
     }
     /// Blank rows `first..end` in the erase background, with no wrap facts.
     fn blank_rows(&mut self, first: usize, end: usize) {
         let blank = self.blank_cell();
-        self.cells[first * self.cols..end * self.cols].fill(blank);
+        for row in first..end {
+            let start = self.row_start(row);
+            self.cells[start..start + self.cols].fill(blank.clone());
+        }
         self.row_meta[first..end].fill(RowMeta::default());
+    }
+    /// Whether rows `first..=last` are the whole screen.
+    fn is_whole_screen(&self, first: usize, last: usize) -> bool {
+        first == 0 && last + 1 == self.rows
     }
 
     // --------------------------------------------------------------------

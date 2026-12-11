@@ -83,7 +83,7 @@ impl Grid {
         let Some(start) = self.index(row, col) else {
             return;
         };
-        let row_end = row * self.cols + self.cols;
+        let row_end = self.row_start(row) + self.cols;
         let blank = self.blank_cell();
         // Rotating right brings the cells pushed off the right edge round to
         // the insertion point, where they are blanked.
@@ -101,7 +101,7 @@ impl Grid {
         let Some(start) = self.index(row, col) else {
             return;
         };
-        let row_end = row * self.cols + self.cols;
+        let row_end = self.row_start(row) + self.cols;
         let blank = self.blank_cell();
         self.cells[start..row_end].rotate_left(shift);
         self.cells[row_end - shift..row_end].fill(blank);

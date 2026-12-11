@@ -48,9 +48,10 @@ impl Grid {
 
         // The primary screen is what the scrollback sits above. With an
         // alternate screen up, the primary cells are the ones it set aside.
+        let screen = self.screen_in_order();
         let (primary, primary_cursor) = match &self.alt_buffer {
             Some(alt) => (alt.cells.as_slice(), Some((alt.cursor.row, alt.cursor.col))),
-            None => (self.cells.as_slice(), None),
+            None => (screen.as_slice(), None),
         };
         out.history_and_screen(self, primary);
 
@@ -66,7 +67,7 @@ impl Grid {
                 out.cursor_to(row, col);
             }
             out.raw(ENTER_ALT_SCREEN);
-            out.screen_at_positions(self, &self.cells);
+            out.screen_at_positions(self, &screen);
         }
 
         if self.scroll_top != 0 || self.scroll_bottom + 1 != self.rows {
@@ -90,6 +91,14 @@ impl Grid {
         out.set_style(&self.style);
         out.close_link();
         out.finish()
+    }
+
+    /// A copy of the screen's cells in order, row 0 first, for the dump to
+    /// read as one slice; the ring itself is left as it is.
+    fn screen_in_order(&self) -> Vec<Cell> {
+        let mut screen = self.cells.clone();
+        screen.rotate_left(self.origin * self.cols);
+        screen
     }
 }
 
@@ -321,6 +330,38 @@ mod tests {
     use crate::grid::Color;
 
     /// Build a screen from `bytes`, dump it, and rebuild it from the dump.
+    #[test]
+    fn test_a_screen_its_output_scrolled_reads_in_order_everywhere() {
+        // Seven lines on three rows scroll the whole screen four times,
+        // which turns the ring of rows rather than moving them.
+        let lines = b"1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7";
+        let (original, rebuilt) = round_trip(4, 3, lines);
+        assert_eq!(original.grid().to_text(), "5\n6\n7");
+        same_screen(original.grid(), rebuilt.grid());
+        assert_eq!(original.grid().scrollback_len(), 4);
+
+        let mut screen = original;
+        // A line fed at the foot of a region scrolls only the region.
+        screen.feed(b"\x1b[2;3r\x1b[3;1H\n\x1b[r");
+        assert_eq!(screen.grid().to_text(), "5\n7");
+        // An inserted line pushes the rows under it down.
+        screen.feed(b"\x1b[1;1H\x1b[L");
+        assert_eq!(screen.grid().to_text(), "\n5\n7");
+        // A full-screen app's screen and the one it set aside stay apart.
+        screen.feed(b"\x1b[?1049h\x1b[1;1Hx\x1b[?1049l");
+        assert_eq!(screen.grid().to_text(), "\n5\n7");
+        // More output turns the ring again; scrolling back reads the history.
+        screen.feed(b"\x1b[3;1H\r\n8");
+        assert_eq!(screen.grid().to_text(), "5\n7\n8");
+        let grid = screen.grid_mut();
+        grid.scroll_up_history(2);
+        let shown: Vec<char> = (0..3).map(|row| grid.visible_cell(row, 0).unwrap().ch).collect();
+        assert_eq!(shown, ['4', ' ', '5']);
+        grid.scroll_down_history(2);
+        grid.resize(6, 3);
+        assert_eq!(grid.to_text(), "5\n7\n8");
+    }
+
     fn round_trip(cols: usize, rows: usize, bytes: &[u8]) -> (Screen, Screen) {
         let mut original = Screen::new(cols, rows);
         original.feed(bytes);
