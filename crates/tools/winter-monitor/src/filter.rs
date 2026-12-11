@@ -1,6 +1,7 @@
 //! The filter a System page lists by: a field on its header line, borderless,
-//! that narrows the list as it is typed into and says how many rows it keeps
-//! while it holds text. The page's key (`/`) gives it the keyboard; `Enter`
+//! that narrows the list as it is typed into. Empty, it says how many rows
+//! the page lists, as the header has no count of its own; holding text, how
+//! many it keeps. The page's key (`/`) gives it the keyboard; `Enter`
 //! and `Esc` hand the keys back to the list, keeping what is typed.
 
 use misty::view::{Extent, text_field};
@@ -102,11 +103,13 @@ impl HeaderFilter {
         }
     }
 
-    /// The field, saying `count` while it holds text: what is typed set
-    /// through `of` with `changed` run after it, `Enter` and `Esc` leaving
-    /// it.
+    /// The field, saying `total`, what the page lists, while empty and
+    /// `count` while it holds text: what is typed set through `of` with
+    /// `changed` run after it, `Enter` and `Esc` leaving it. `total` is
+    /// `None` while the page has read nothing yet.
     pub fn field<'a, A: 'static>(
         &'a self,
+        total: Option<String>,
         count: String,
         of: fn(&mut A) -> &mut HeaderFilter,
         changed: fn(&mut A),
@@ -114,7 +117,10 @@ impl HeaderFilter {
         let field = text_field(&self.text)
             .search()
             .borderless()
-            .placeholder(PLACEHOLDER)
+            .placeholder(match total {
+                Some(total) => format!("{PLACEHOLDER} {total}"),
+                None => PLACEHOLDER.to_string(),
+            })
             .hint(&self.hint)
             .status(count)
             .on_change(move |page: &mut A, typed| {

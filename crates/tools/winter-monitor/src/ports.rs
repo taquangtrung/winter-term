@@ -455,22 +455,16 @@ impl PortsEditor {
     // Drawing
     // ====================================================================
 
-    /// The summary on the header: how many sockets, which are listed
-    /// and how, any filter, whether the readings are paused, and why the
-    /// last reading failed. Each part but the count and the error runs on a
-    /// press what its key does.
+    /// The summary on the header: which sockets are listed, whether the
+    /// readings are paused, and why the last reading failed; the filter
+    /// field says how many. Each part but the error runs on a press what
+    /// its key does.
     fn summary(&self) -> Vec<SummaryPart<Act>> {
-        let count = match (self.loaded, self.all) {
-            (false, _) => "reading sockets…".to_string(),
-            (true, true) => format!("{} sockets", self.listed()),
-            (true, false) => format!("{} listening", self.listed()),
-        };
         let listed = |chosen: bool, now: &str, switch: &str| match chosen {
             true => now.to_string(),
             false => format!("{switch} ({})", key_of(Act::All)),
         };
         let mut parts = vec![
-            SummaryPart::label(count, ToolbarTone::Normal),
             SummaryPart::choice(
                 "Listening",
                 !self.all,
@@ -684,10 +678,17 @@ impl HostedView for PortsEditor {
         // The tab names the monitor and the header sums it up, so the
         // headings sit right under them, and the footer's text lines up
         // with the table's.
+        let total = self.loaded.then(|| match self.all {
+            true => format!("{} sockets", self.listed()),
+            false => format!("{} listening", self.listed()),
+        });
         let count = format!("{} of {}", self.rows.len(), self.listed());
-        let filter =
-            self.filter
-                .field(count, |editor: &mut Self| &mut editor.filter, Self::rebuild);
+        let filter = self.filter.field(
+            total,
+            count,
+            |editor: &mut Self| &mut editor.filter,
+            Self::rebuild,
+        );
         let shown = monitor_page(
             self,
             PORT_MONITOR,

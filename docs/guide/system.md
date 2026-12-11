@@ -13,9 +13,9 @@ Each reads only while it is shown, and catches up when you come back to it. Each
 
 ## Process Monitor
 
-The Process Monitor lists every process on the machine, refreshed every two seconds, as a flat list; `=` shows them as a tree of which process started which. The header says how many there are; click `Flat` or `Tree` there to choose how they are listed. The footer describes the selected process: its name and command line (hover it for the whole), then its id, parent, owner, state, CPU and memory, video memory, how many children it started, and its paths.
+The Process Monitor lists every process on the machine, refreshed every two seconds, as a flat list; `=` shows them as a tree of which process started which. Click `Flat` or `Tree` in the header to choose how they are listed. The footer describes the selected process: its name and command line (hover it for the whole), then its id, parent, owner, state, CPU and memory, video memory, how many children it started, and its paths.
 
-The Process Monitor, the Port Monitor, and Startup Programs each have a filter in the header, between its summary and the controls at its right end. `/` or a click puts you in it, and the list narrows as you type; while it holds text it says how many rows it keeps. `Enter` or `Esc` goes back to the list, keeping the filter; `Esc` there clears it.
+The Process Monitor, the Port Monitor, and Startup Programs each have a filter in the header, left of the controls at its right end. Empty, it says how many rows the page lists. `/` or a click puts you in it, and the list narrows as you type; while it holds text it says how many rows it keeps. `Enter` or `Esc` goes back to the list, keeping the filter; `Esc` there clears it.
 
 | Key | Action |
 |---|---|
@@ -79,7 +79,7 @@ Usage bars and percentages turn amber at 75 percent and red at 90. The rates nee
 
 ## Port Monitor
 
-The Port Monitor lists the sockets waiting for connections and the process holding each, refreshed every two seconds: what answers "what is on port 3000?". `a` lists every socket, connections too. The header says how many sockets there are; click `Listening` or `All` there to choose which are listed. The footer describes the selected socket.
+The Port Monitor lists the sockets waiting for connections and the process holding each, refreshed every two seconds: what answers "what is on port 3000?". `a` lists every socket, connections too. Click `Listening` or `All` in the header to choose which are listed. The footer describes the selected socket.
 
 | Key | Action |
 |---|---|
@@ -104,7 +104,7 @@ The Startup Programs page lists what starts on its own, and whether each is on:
 - **cron:** the lines of your crontab.
 - **shell:** the files every new shell reads, such as `.bashrc` and `.zshrc`.
 
-It is read when first shown; `r` reads it again. The header says how many entries there are and how many are on.
+It is read when first shown; `r` reads it again. The filter says how many entries there are and how many are on.
 
 | Key | Action |
 |---|---|

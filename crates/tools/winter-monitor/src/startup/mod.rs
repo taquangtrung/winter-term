@@ -328,19 +328,13 @@ impl StartupEditor {
     // Drawing
     // ====================================================================
 
-    /// The summary on the header: how many entries and how many on, and
-    /// why the last reading failed.
+    /// The summary on the header: why the last reading failed; the filter
+    /// field says how many entries there are.
     fn summary(&self) -> Vec<SummaryPart<Act>> {
-        let on = self.entries.iter().filter(|entry| entry.enabled).count();
-        let count = match self.loaded {
-            false => "reading…".to_string(),
-            true => format!("{} entries, {on} on", self.entries.len()),
-        };
-        let mut parts = vec![SummaryPart::label(count, ToolbarTone::Normal)];
-        if let Some(why) = &self.error {
-            parts.push(SummaryPart::label(why.as_str(), ToolbarTone::Danger));
-        }
-        parts
+        self.error
+            .iter()
+            .map(|why| SummaryPart::label(why.as_str(), ToolbarTone::Danger))
+            .collect()
     }
 
     /// A press on a part of the summary: what its key does.
@@ -444,10 +438,17 @@ impl HostedView for StartupEditor {
         // The tab names the monitor and the header sums it up, so the
         // headings sit right under them, and the footer's text lines up
         // with the table's.
+        let total = self.loaded.then(|| {
+            let on = self.entries.iter().filter(|entry| entry.enabled).count();
+            format!("{} entries, {on} on", self.entries.len())
+        });
         let count = format!("{} of {}", self.rows.len(), self.entries.len());
-        let filter =
-            self.filter
-                .field(count, |editor: &mut Self| &mut editor.filter, Self::rebuild);
+        let filter = self.filter.field(
+            total,
+            count,
+            |editor: &mut Self| &mut editor.filter,
+            Self::rebuild,
+        );
         let shown = monitor_page(
             self,
             STARTUP_PROGRAMS,

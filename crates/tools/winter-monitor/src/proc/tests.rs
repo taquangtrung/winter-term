@@ -402,6 +402,20 @@ fn test_a_click_on_the_header_s_layout_choice_lists_the_tree() {
 }
 
 #[test]
+fn test_the_empty_filter_counts_the_processes_and_the_summary_does_not() {
+    let mut editor = loaded_editor();
+    let total = format!("{} processes", editor.processes.len());
+    let text = shown(&mut editor, &window(900));
+    let (header, _) = text.split_once("\nPID\n").expect("the headings");
+    assert_eq!(
+        header.matches(total.as_str()).count(),
+        1,
+        "counted once: {header:?}"
+    );
+    assert!(header.contains(&format!("Filter {total}")), "{header:?}");
+}
+
+#[test]
 fn test_choosing_another_system_page_in_the_path_asks_the_window_for_it() {
     let mut editor = loaded_editor();
     click(&mut editor, "System");

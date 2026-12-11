@@ -976,25 +976,20 @@ impl ProcEditor {
     // Drawing
     // ====================================================================
 
-    /// The summary on the header: how many processes, how they are
-    /// listed and sorted, any filter, whether the readings are paused, and
-    /// why the last snapshot failed. Each part but the count and the error
-    /// runs on a press what its key does. None while the details are open.
+    /// The summary on the header: how the processes are listed, whether
+    /// the readings are paused, and why the last snapshot failed; the filter
+    /// field says how many. Each part but the error runs on a press what its
+    /// key does. None while the details are open.
     fn summary(&self) -> Vec<SummaryPart<Act>> {
         if self.details.is_some() {
             return Vec::new();
         }
-        let count = match (self.loaded, self.processes.len()) {
-            (false, _) => "reading processes…".to_string(),
-            (true, count) => format!("{count} processes"),
-        };
         let flat = self.mode == ViewMode::Flat;
         let listed = |chosen: bool, now: &str, switch: &str| match chosen {
             true => now.to_string(),
             false => format!("{switch} ({})", key_of(Act::View)),
         };
         let mut parts = vec![
-            SummaryPart::label(count, ToolbarTone::Normal),
             SummaryPart::choice(
                 "Flat",
                 flat,
@@ -1235,10 +1230,14 @@ impl HostedView for ProcEditor {
         // The tab names the monitor and the header sums it up, so the
         // headings sit right under them, and the footer's text lines up
         // with the table's.
+        let total = self.loaded.then(|| format!("{} processes", self.processes.len()));
         let count = format!("{} of {}", self.rows.len(), self.processes.len());
-        let filter =
-            self.filter
-                .field(count, |editor: &mut Self| &mut editor.filter, Self::rebuild);
+        let filter = self.filter.field(
+            total,
+            count,
+            |editor: &mut Self| &mut editor.filter,
+            Self::rebuild,
+        );
         let shown = monitor_page(
             self,
             PROCESS_MONITOR,
