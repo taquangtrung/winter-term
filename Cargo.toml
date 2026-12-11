@@ -80,7 +80,7 @@ misty = "0.0.2"
 cherry = { version = "0.0.2", default-features = false }
 # Syntax coloring: VS Code's TextMate grammars, tokenized as VS Code does,
 # with `grammars` bundling them.
-syntactic = { version = "0.2.0", features = ["grammars"] }
+syntactic = { version = "0.2.1", features = ["grammars"] }
 # Darl, the typed language Winter's settings, keybindings, themes, tasks,
 # and extension packages are written in: parsed, read into structs through
 # serde, and edited by path keeping the comments people write.

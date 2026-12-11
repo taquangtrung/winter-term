@@ -359,7 +359,7 @@ mod tests {
         assert_eq!(read_as("settings.darl"), Some("darl"));
         let darl = words(
             "settings.darl",
-            "lsp { rust { delay: 300ms, theme: dark } } # x",
+            "lsp { rust { delay = 300ms, theme = dark } } # x",
         );
         // Keys and brackets in JSON's colors.
         let json = words("a.json", r#"{"lsp": [1]}"#);
