@@ -1,0 +1,10 @@
+{
+  // Each paragraph is one line, wrapped by the reader, so a line has no
+  // length to keep to.
+  "MD013": false,
+  // Tables are written compact, `|---|`, as much as spaced.
+  "MD060": false,
+  // A heading repeats under another section, as each has its own
+  // open questions.
+  "MD024": { "siblings_only": true }
+}
