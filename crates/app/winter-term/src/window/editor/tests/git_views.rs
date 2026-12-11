@@ -473,7 +473,7 @@ fn test_the_git_view_opens_here_by_default_right_after_the_tab_it_came_from() {
 }
 
 #[test]
-fn test_beside_never_covers_an_agent_and_splits_instead() {
+fn test_beside_takes_an_agent_s_pane_rather_than_split() {
     let (mut app, first, second) = two_panes();
     app.config.open.git = Placement::Beside;
     let agent = crate::window::test_support::terminal_in(&mut app, second);
@@ -482,13 +482,33 @@ fn test_beside_never_covers_an_agent_and_splits_instead() {
     app.open_git_editor();
 
     let git = app.layout().focused();
-    assert_eq!(app.layout().shown_tabs().len(), 3, "a pane of its own");
-    assert!(!app.layout().tabs_in_pane(second).contains(&git));
+    assert_eq!(app.layout().shown_tabs().len(), 2, "no pane split off");
+    assert!(app.layout().tabs_in_pane(second).contains(&git), "over the agent");
+    assert!(app.layout().tabs_in_pane(second).contains(&second), "the agent kept");
     assert!(!app.layout().tabs_in_pane(first).contains(&git));
-    assert!(
-        app.layout().shown_tabs().contains(&second),
-        "the agent stays in sight"
-    );
+}
+
+#[test]
+fn test_beside_takes_an_idle_pane_before_an_agent_s() {
+    // a | b | c, an agent working in b, next door to a, and c idle.
+    let mut app = App::new();
+    let a = app.layout().focused();
+    let c = app.alloc_tab_id();
+    app.layout_mut().split(Direction::Vertical, SPLIT_RATIO, c);
+    app.layout_mut().focus(a);
+    let b = app.alloc_tab_id();
+    app.layout_mut().split(Direction::Vertical, SPLIT_RATIO, b);
+    let agent = crate::window::test_support::terminal_in(&mut app, b);
+    app.take_hook_state(agent, AgentState::Working);
+    crate::window::test_support::terminal_in(&mut app, c);
+    app.layout_mut().focus(a);
+    app.config.open.git = Placement::Beside;
+
+    app.open_git_editor();
+
+    let git = app.layout().focused();
+    assert!(app.layout().tabs_in_pane(c).contains(&git), "in the idle pane");
+    assert!(!app.layout().tabs_in_pane(b).contains(&git), "the agent left in sight");
 }
 
 #[test]

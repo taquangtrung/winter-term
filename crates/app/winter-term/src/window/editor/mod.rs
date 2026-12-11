@@ -150,8 +150,8 @@ enum Fit {
     Tool,
     /// It shows a terminal at its prompt.
     Prompt,
-    /// It shows an agent or a program at work, which only a tab that takes
-    /// any other pane covers ([`App::take_other_pane`]).
+    /// It shows an agent or a program at work, which goes on behind the
+    /// tab opened over it.
     Busy,
 }
 
@@ -585,23 +585,10 @@ impl App {
     /// the work goes to, and focus it: the pane showing the same tool, else
     /// a page or an editor, else a terminal at its prompt, the pane beside
     /// this one in its row first, then the rest in tree order. A pane
-    /// showing an agent or a program at work stays in sight; with no other
-    /// pane to take, what opens is split off beside this one.
+    /// showing an agent or a program at work comes last, what runs there
+    /// going on behind the tab; only with no other pane at all is what
+    /// opens split off beside this one.
     pub(in crate::window) fn prefer_other_pane(&mut self, kind: Option<EditorKind>) -> Spot {
-        self.pick_other_pane(kind, false)
-    }
-
-    /// Pick the pane a tab of `kind` goes to as [`Self::prefer_other_pane`]
-    /// does, but take a pane showing an agent or a program at work, last of
-    /// all, before splitting: for a tab read beside a file, as its preview
-    /// is, which opens on top and leaves what runs there running.
-    pub(in crate::window) fn take_other_pane(&mut self, kind: Option<EditorKind>) -> Spot {
-        self.pick_other_pane(kind, true)
-    }
-
-    /// The pane [`Self::prefer_other_pane`] picks, a busy one among them
-    /// when `cover_busy`.
-    fn pick_other_pane(&mut self, kind: Option<EditorKind>, cover_busy: bool) -> Spot {
         self.focus_main_area();
         let focused = self.layout().focused();
         let panes = self.layout().main_shown_tabs();
@@ -616,7 +603,7 @@ impl App {
             .into_iter()
             .chain(rest)
             .filter(|tab| *tab != focused)
-            .filter_map(|tab| Some((self.fit_beside(tab, kind, cover_busy)?, tab)))
+            .map(|tab| (self.fit_beside(tab, kind), tab))
             .min_by_key(|(fit, _)| *fit);
         match fittest {
             Some((_, tab)) => {
@@ -628,14 +615,13 @@ impl App {
     }
 
     /// How well the pane showing `tab` takes a tab of `kind` beside the
-    /// work, or `None` for one that must stay in sight: an agent, or a
-    /// terminal with a program at work, unless `cover_busy`.
-    fn fit_beside(&self, tab: TabId, kind: Option<EditorKind>, cover_busy: bool) -> Option<Fit> {
+    /// work.
+    fn fit_beside(&self, tab: TabId, kind: Option<EditorKind>) -> Fit {
         if let Some(slot) = self.open_tabs.page(&tab) {
-            return Some(match Some(slot.kind) == kind {
+            return match Some(slot.kind) == kind {
                 true => Fit::SameTool,
                 false => Fit::Tool,
-            });
+            };
         }
         let state = self
             .open_tabs
@@ -649,8 +635,8 @@ impl App {
             terminal.command_running() || terminal.title_facts().program.is_some()
         });
         match agent || at_work {
-            false => Some(Fit::Prompt),
-            true => cover_busy.then_some(Fit::Busy),
+            false => Fit::Prompt,
+            true => Fit::Busy,
         }
     }
 
@@ -822,9 +808,8 @@ impl App {
         self.show_page_beside(spot, EditorKind::Todo, page);
     }
 
-    /// Show the Markdown file in front rendered, in another pane, a busy
-    /// one too ([`Self::take_other_pane`]), following its text as it is
-    /// written. The focus stays on the file.
+    /// Show the Markdown file in front rendered, in another pane, following
+    /// its text as it is written. The focus stays on the file.
     pub(in crate::window) fn open_markdown_preview(&mut self) {
         let focused = self.layout().focused();
         let path = self
@@ -846,7 +831,7 @@ impl App {
             self.set_focus(focused);
             return;
         }
-        let spot = self.take_other_pane(Some(EditorKind::Preview));
+        let spot = self.prefer_other_pane(Some(EditorKind::Preview));
         self.show_editor_beside(
             spot,
             EditorKind::Preview,
