@@ -9,6 +9,7 @@ use wgpu::{Device, Queue};
 use crate::render::Themes;
 use crate::render::image::ImagePass;
 use crate::render::raster::RasterDecoder;
+use winter_model::background::Background;
 mod frame;
 mod paint;
 mod surface;
@@ -67,9 +68,25 @@ pub struct GpuRenderer {
     /// Decodes raster images off the window's thread.
     decoder: RasterDecoder,
     /// Vello's renderer for scenes (a web page laid out by Blitz), on this
-    /// device: `None` until the first scene, `Some(None)` once it failed to
-    /// start.
-    scene_renderer: Option<Option<vello::Renderer>>,
+    /// device.
+    scene_renderer: SceneRenderer,
+}
+
+/// Vello's renderer for scenes, built the first time one is drawn, so a
+/// window that never shows a scene never compiles Vello's shaders. Built
+/// on a thread of its own: compiling them holds that thread for seconds on
+/// a slow GPU, and the window would hang while it did.
+#[derive(Default)]
+enum SceneRenderer {
+    /// It failed to start, and is not tried again on this device.
+    Failed,
+    /// Built, ready to draw.
+    Ready(Box<vello::Renderer>),
+    /// Being built; the window is woken when it is.
+    Starting(Background<Option<vello::Renderer>>),
+    /// No scene has been drawn yet.
+    #[default]
+    Unstarted,
 }
 
 /// The size of the frames a renderer renders, in pixels.

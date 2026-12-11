@@ -340,9 +340,11 @@ pub(in crate::window) fn upload(
             renderer.upload_rgba(id, &pixels.rgba, pixels.width, pixels.height);
             Some(size((pixels.width, pixels.height)))
         }
-        (Content::Scene(scene), _) => renderer
-            .upload_scene(id, &scene.scene, scene.width, scene.height)
-            .then(|| size((scene.width, scene.height))),
+        (Content::Scene(scene), _) => {
+            return renderer
+                .upload_scene(id, &scene.scene, scene.width, scene.height)
+                .map(size);
+        }
         (Content::Vector(svg), Fit::Size(width, height)) => renderer
             .upload_svg_in_box(id, svg, width, height)
             .then(|| size((width, height))),

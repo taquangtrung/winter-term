@@ -2,7 +2,7 @@
 
 use super::background::DIVIDER_THICKNESS;
 use super::glyphs::{DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, FontConfig, clamp_font_size};
-use super::{FontState, FrameHits, FrameSize, GpuRenderer, WindowLayout};
+use super::{FontState, FrameHits, FrameSize, GpuRenderer, SceneRenderer, WindowLayout};
 use crate::render::Themes;
 use crate::render::image::ImagePass;
 use crate::render::raster::RasterDecoder;
@@ -84,7 +84,7 @@ impl GpuRenderer {
             theme_generation: 0,
             svg_fontdb: None,
             decoder: RasterDecoder::default(),
-            scene_renderer: None,
+            scene_renderer: SceneRenderer::Unstarted,
         }
     }
     /// Moves onto `gpu`, opened again after the old one was lost: every
@@ -96,7 +96,7 @@ impl GpuRenderer {
         self.gpu = gpu;
         self.image_pass = ImagePass::default();
         self.decoder = RasterDecoder::default();
-        self.scene_renderer = None;
+        self.scene_renderer = SceneRenderer::Unstarted;
         self.theme_generation += 1;
     }
 

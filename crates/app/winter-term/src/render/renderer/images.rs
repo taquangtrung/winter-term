@@ -3,13 +3,21 @@
 
 use std::sync::Arc;
 
-use super::GpuRenderer;
+use super::{GpuRenderer, SceneRenderer};
 use super::svg::{MAX_SVG_DIM, rasterize_in_box};
 use crate::render::image::BYTES_PER_PIXEL;
 use crate::render::raster::Decoding;
 use misty::{FontFamily, Paragraph, ParagraphMeasurer, Rgba, Span, TextColor};
 use vello::peniko::Color;
 use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, Scene};
+use winter_model::background::Background;
+
+// ========================================================================
+// Constants
+// ========================================================================
+
+/// The thread Vello's renderer is built on.
+const SCENE_RENDERER_THREAD: &str = "winter scene renderer";
 
 // ========================================================================
 // Implementation
@@ -39,10 +47,28 @@ impl GpuRenderer {
         }
     }
 
-    /// Take in the images decoded since the last look, and say whether one is
-    /// waiting to be drawn.
+    /// Take in the images decoded since the last look, and the scene
+    /// renderer if it is built since, and say whether one is waiting to be
+    /// drawn.
     pub fn collect_decoded(&mut self) -> bool {
-        self.decoder.collect()
+        let decoded = self.decoder.collect();
+        decoded | self.take_scene_renderer()
+    }
+
+    /// Take in the scene renderer once its thread has built it, and say
+    /// whether it came: the scenes waiting on it can be drawn now.
+    fn take_scene_renderer(&mut self) -> bool {
+        let SceneRenderer::Starting(building) = &self.scene_renderer else {
+            return false;
+        };
+        if !building.is_done() {
+            return false;
+        }
+        self.scene_renderer = match building.poll().flatten() {
+            Some(renderer) => SceneRenderer::Ready(Box::new(renderer)),
+            None => SceneRenderer::Failed,
+        };
+        true
     }
 
     /// Rasterize an SVG to fill a fixed pixel box, preserving its aspect ratio
@@ -162,32 +188,36 @@ impl GpuRenderer {
     }
 
     /// Render a Vello `scene` into a `width` x `height` texture cached under
-    /// `id`, on this renderer's own device. Says whether it was drawn: not
-    /// when the size is past the GPU's limit or the scene renderer could not
-    /// start.
-    pub fn upload_scene(&mut self, id: u64, scene: &Scene, width: u32, height: u32) -> bool {
+    /// `id`, on this renderer's own device. Done with its size once drawn;
+    /// waiting while the scene renderer is built (see [`SceneRenderer`]);
+    /// failed when the size is past the GPU's limit or the scene renderer
+    /// could not start.
+    pub fn upload_scene(
+        &mut self,
+        id: u64,
+        scene: &Scene,
+        width: u32,
+        height: u32,
+    ) -> Decoding<(u32, u32)> {
         let max = self.device.limits().max_texture_dimension_2d;
         if width == 0 || height == 0 || width > max || height > max {
-            return false;
+            return Decoding::Failed;
         }
-        let device = &self.device;
-        // Built on first use, so a window that never shows a scene never
-        // compiles Vello's shaders; tried once, so a GPU that cannot run them
-        // is told once.
-        let started = self.scene_renderer.get_or_insert_with(|| {
-            let options = RendererOptions {
-                antialiasing_support: AaSupport::area_only(),
-                ..Default::default()
-            };
-            Renderer::new(device, options)
-                .inspect_err(|error| eprintln!("winter: cannot start the scene renderer: {error}"))
-                .ok()
-        });
-        let Some(renderer) = started else {
-            return false;
+        let renderer = match &mut self.scene_renderer {
+            SceneRenderer::Ready(renderer) => renderer,
+            SceneRenderer::Failed => return Decoding::Failed,
+            SceneRenderer::Starting(_) => return Decoding::Waiting,
+            SceneRenderer::Unstarted => {
+                let device = self.device.clone();
+                self.scene_renderer = SceneRenderer::Starting(Background::start(
+                    SCENE_RENDERER_THREAD,
+                    move |_| build_scene_renderer(&device),
+                ));
+                return Decoding::Waiting;
+            }
         };
         let Some(view) = self.image_pass.target(&self.gpu, id, width, height) else {
-            return false;
+            return Decoding::Failed;
         };
         let params = RenderParams {
             antialiasing_method: AaConfig::Area,
@@ -195,10 +225,13 @@ impl GpuRenderer {
             height,
             width,
         };
-        renderer
-            .render_to_texture(&self.device, &self.queue, scene, &view, &params)
-            .inspect_err(|error| eprintln!("winter: cannot draw a scene: {error}"))
-            .is_ok()
+        match renderer.render_to_texture(&self.device, &self.queue, scene, &view, &params) {
+            Ok(()) => Decoding::Done((width, height)),
+            Err(error) => {
+                eprintln!("winter: cannot draw a scene: {error}");
+                Decoding::Failed
+            }
+        }
     }
 
     /// The texture cached for `id`, for a host drawing a placement of it
@@ -220,7 +253,58 @@ impl GpuRenderer {
 // Functions
 // ========================================================================
 
+/// Vello's renderer on `device`, its shaders compiled: `None`, said once,
+/// when it cannot start, so a GPU that cannot run them is told once.
+fn build_scene_renderer(device: &wgpu::Device) -> Option<Renderer> {
+    let options = RendererOptions {
+        antialiasing_support: AaSupport::area_only(),
+        ..Default::default()
+    };
+    Renderer::new(device, options)
+        .inspect_err(|error| eprintln!("winter: cannot start the scene renderer: {error}"))
+        .ok()
+}
+
 /// Misty's exact text color for `color`.
 fn text_color(color: winter_theme::Rgb) -> TextColor {
     TextColor::Rgba(Rgba::new(color.r, color.g, color.b, u8::MAX))
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    use super::*;
+    use crate::render::FontConfig;
+
+    /// How long the test waits for Vello's shaders to compile on a slow GPU.
+    const PATIENCE: Duration = Duration::from_secs(120);
+
+    #[test]
+    fn test_the_first_scene_waits_for_its_renderer_built_off_the_window_s_thread() {
+        let Some(gpu) = misty::testing::gpu() else {
+            return;
+        };
+        let font = FontConfig {
+            family: None,
+            size: 13.0,
+        };
+        let mut renderer = GpuRenderer::new(gpu, 64, 64, 1.0, font);
+        let scene = Scene::new();
+        // Built on the window's thread, this call held it for seconds.
+        assert_eq!(renderer.upload_scene(1, &scene, 8, 8), Decoding::Waiting);
+        assert_eq!(renderer.upload_scene(1, &scene, 8, 8), Decoding::Waiting, "started once");
+        let deadline = Instant::now() + PATIENCE;
+        while !renderer.collect_decoded() {
+            assert!(Instant::now() < deadline, "the scene renderer never came");
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(renderer.upload_scene(1, &scene, 8, 8), Decoding::Done((8, 8)));
+        assert!(!renderer.collect_decoded(), "taken in once");
+    }
 }
