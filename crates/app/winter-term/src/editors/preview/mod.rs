@@ -501,11 +501,15 @@ impl PreviewEditor {
         Some((self.path.clone(), self.revision))
     }
 
-    /// Take the text of the file this view follows.
-    pub(crate) fn take_shared_text(&mut self, text: SharedText) {
+    /// Take the text of the file this view follows, and say whether it
+    /// changed what shows: new text, or the source's cursor moved. The
+    /// editor offers it on every turn, and a frame for each would be a
+    /// frame each turn, which itself makes the next turn.
+    pub(crate) fn take_shared_text(&mut self, text: SharedText) -> bool {
         self.fed = true;
         let moved = self.source_cursor != Some(text.cursor);
         self.source_cursor = Some(text.cursor);
+        let changed = moved || text.lines.is_some();
         if let Some(lines) = text.lines {
             self.revision = Some(text.revision);
             self.set_text(lines.join("\n"));
@@ -513,6 +517,7 @@ impl PreviewEditor {
         if moved && self.follow {
             self.follow_source();
         }
+        changed
     }
 }
 
@@ -851,6 +856,21 @@ mod tests {
         });
         preview.content(15, 40, false);
         preview.set_pane_size((400.0, 300.0));
+    }
+
+    #[test]
+    fn test_text_offered_again_unchanged_asks_for_no_frame() {
+        let mut preview = PreviewEditor::new(PathBuf::from("/nowhere/notes.md"));
+        assert!(preview.take_shared_text(shared(&paragraphs(3), 0, 1)), "new text");
+        let same = SharedText {
+            cursor: 0,
+            lines: None,
+            revision: 1,
+        };
+        // Offered each turn: a frame for each was a redraw loop.
+        assert!(!preview.take_shared_text(same.clone()), "nothing changed");
+        let moved = SharedText { cursor: 2, ..same };
+        assert!(preview.take_shared_text(moved), "the source's cursor moved");
     }
 
     #[test]

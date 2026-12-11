@@ -894,7 +894,7 @@ impl App {
                 slot.page
                     .with_kind_mut(|preview: &mut PreviewEditor| preview.take_shared_text(text))
             });
-            any |= taken.is_some();
+            any |= taken == Some(true);
         }
         any
     }
