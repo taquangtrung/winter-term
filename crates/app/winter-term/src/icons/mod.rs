@@ -45,50 +45,53 @@ const GUTTER_SET: &str = "gutter";
 /// The set the codicon symbols are drawn from.
 const SYMBOL_SET: &str = "symbols";
 
+/// The set of Winter's own tab icons, drawn in color.
+const TAB_SET: &str = "tabs";
+
 /// Where the SVGs extensions bring are kept, in the shared cache only.
 const EXTENSION_SET: &str = "extension";
 
 /// The bundled sets an extension may name its icons from: their names are
 /// kept, so an extension naming one finds it in every Winter after.
-const STABLE_SETS: [&str; 2] = ["apps", SYMBOL_SET];
+const STABLE_SETS: [&str; 3] = ["apps", SYMBOL_SET, TAB_SET];
 
 /// Editor kind to the packed icon naming it. A kind not listed gets
 /// [`FALLBACK_EDITOR_ICON`].
 const EDITOR_ICONS: [(&str, &str); 35] = [
-    ("agents", "symbols/hubot"),
+    ("agents", "tabs/agents"),
     ("bib", "file/file_bibtex"),
     ("bibliography", "file/file_bibtex"),
-    ("bookmarks", "symbols/bookmark"),
-    ("calendar", "symbols/calendar"),
-    ("compile", "file/file_makefile"),
+    ("bookmarks", "tabs/bookmarks"),
+    ("calendar", "tabs/calendar"),
+    ("compile", "tabs/compile"),
     ("diff", "file/file_diff"),
     ("dir", "file/default_folder"),
     ("docker", "file/file_docker"),
-    ("extensions", "file/file_package"),
-    ("files", "symbols/files"),
+    ("extensions", "tabs/extensions"),
+    ("files", "tabs/files"),
     ("git", "file/file_git"),
-    ("gtd", "file/file_todo"),
+    ("gtd", "tabs/todo"),
     ("hex", "file/file_hex"),
-    ("ideas", "symbols/lightbulb"),
+    ("ideas", "tabs/ideas"),
     ("image", "file/file_image"),
-    ("journal", "symbols/note"),
-    ("keys", "symbols/record-keys"),
-    ("launcher", "symbols/empty-window"),
-    ("list", "file/file_log"),
-    ("meetings", "symbols/comment-discussion-quote"),
-    ("notifications", "file/file_bell"),
-    ("outline", "symbols/list-tree"),
+    ("journal", "tabs/journal"),
+    ("keys", "tabs/keyboard"),
+    ("launcher", "tabs/launcher"),
+    ("list", "tabs/list"),
+    ("meetings", "tabs/meetings"),
+    ("notifications", "tabs/notifications"),
+    ("outline", "tabs/outline"),
     ("pdf", "file/file_pdf"),
-    ("ports", "symbols/plug"),
+    ("ports", "tabs/ports"),
     ("preview", "file/file_markdown"),
-    ("proc", "symbols/server-process"),
-    ("reading", "symbols/book"),
-    ("sessions", "symbols/terminal"),
-    ("settings", "symbols/settings-gear"),
-    ("startup", "symbols/rocket"),
-    ("sys", "symbols/dashboard"),
-    ("today", "file/file_notepad"),
-    ("todo", "file/file_todo"),
+    ("proc", "tabs/process-monitor"),
+    ("reading", "tabs/reading"),
+    ("sessions", "tabs/sessions"),
+    ("settings", "tabs/settings"),
+    ("startup", "tabs/startup"),
+    ("sys", "tabs/resource-monitor"),
+    ("today", "tabs/today"),
+    ("todo", "tabs/todo"),
     ("writing", "file/file_markdown"),
 ];
 
@@ -502,7 +505,7 @@ mod tests {
         assert_eq!(editor_icon("no-such-tool"), FALLBACK_EDITOR_ICON);
         assert_eq!(
             editor_icon("magic.meetings"),
-            "symbols/comment-discussion-quote"
+            "tabs/meetings"
         );
     }
 

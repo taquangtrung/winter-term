@@ -39,8 +39,9 @@ use self::today::TodayView;
 const ID: &str = "agenda";
 
 /// The views' icons.
-const CALENDAR_ICON: &str = "symbols/calendar";
-const GTD_ICON: &str = "symbols/checklist";
+const CALENDAR_ICON: &str = "tabs/calendar";
+const GTD_ICON: &str = "tabs/todo";
+const TODAY_ICON: &str = "tabs/today";
 
 /// The status bar segment counting the GTD tasks due soon, and the timer
 /// that has it count again as a day ends, both by that name.
@@ -116,6 +117,7 @@ impl Extension for Agenda {
         );
         let calendar_icon = || Icon::Named(CALENDAR_ICON.to_string());
         let gtd_icon = || Icon::Named(GTD_ICON.to_string());
+        let today_icon = || Icon::Named(TODAY_ICON.to_string());
         registry.command_with_icon(
             "calendar.open",
             "Agenda: Calendar",
@@ -159,7 +161,7 @@ impl Extension for Agenda {
         registry.view_with_icon(GTD_VIEW, GTD_TITLE, GtdView::keys(), gtd_icon(), || {
             Box::new(GtdView::new(gtd_dir()))
         });
-        registry.command_with_icon("today.open", "Agenda: Today", calendar_icon(), |host| {
+        registry.command_with_icon("today.open", "Agenda: Today", today_icon(), |host| {
             learn_offset(host);
             host.open_view(TODAY_VIEW);
         });
@@ -167,7 +169,7 @@ impl Extension for Agenda {
             TODAY_VIEW,
             TODAY_TITLE,
             TodayView::keys(),
-            calendar_icon(),
+            today_icon(),
             || {
                 Box::new(TodayView::new(
                     CalendarStore::new(calendar_dir(), None),

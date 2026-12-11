@@ -22,7 +22,7 @@ const ICON_PATH: &str = "assets/icons/winter-terminal.ico";
 
 /// Icon sets packed into the binary, each a directory of `.svg` files under
 /// `assets/icons/`. A name is the file's stem, prefixed by its set.
-const ICON_SETS: [&str; 5] = ["apps", "file", "git", "gutter", "symbols"];
+const ICON_SETS: [&str; 6] = ["apps", "file", "git", "gutter", "symbols", "tabs"];
 
 /// Icons packed from a single file under `assets/icons/` rather than a set's
 /// directory, as `(packed name, file)`: the app's own icon, which the

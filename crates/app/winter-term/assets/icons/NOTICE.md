@@ -22,6 +22,10 @@ Most of these are from [vscode-icons](https://github.com/vscode-icons/vscode-ico
 
 Codicons from `@vscode/codicons` by Microsoft Corporation, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `file-missing.svg`, worn by a tab whose file is gone, is Winter's own work, drawn in their style.
 
+## `tabs/`: tab icons
+
+The icons worn by the tabs of Winter's pages and tools (Settings, Keys, the System pages, Agents, the agenda's views, and the rest), in color. Winter's own work.
+
 ## `winter-terminal.svg`
 
 Winter's own icon, also packed as `app/winter-terminal` and drawn on every terminal tab.
