@@ -26,10 +26,10 @@ fn test_the_text_editors_own_defaults_are_the_built_in_settings() {
 #[test]
 fn test_lsp_settings_read_back_through_a_save() {
     let text = r#"lsp {
-  auto-start: ["rust", "python"]
+  auto-start = ["rust", "python"]
   server.basedpyright {}
   server.clangd {
-    command: ["clangd", "--background-index"]
+    command = ["clangd", "--background-index"]
   }
 }
 "#;
@@ -87,12 +87,12 @@ fn test_an_extension_s_completion_backend_is_one_a_setting_may_name() {
 #[test]
 fn test_completion_settings_read_back_and_an_unknown_backend_is_named() {
     let text = r#"completion {
-  auto: false
-  delay-ms: 120
-  min-chars: 2
+  auto = false
+  delay-ms = 120
+  min-chars = 2
   backends {
-    rust: "words"
-    python: ["snippets", "word"]
+    rust = "words"
+    python = ["snippets", "word"]
   }
 }
 "#;
@@ -129,32 +129,32 @@ fn test_default_config() {
 
 #[test]
 fn test_parse_minimal_config() {
-    let config = Config::parse("font-size: 18\nopacity: 0.9");
+    let config = Config::parse("font-size = 18\nopacity = 0.9");
     assert_eq!(config.font_size, 18.0);
     assert_eq!(config.opacity, 0.9);
 }
 
 #[test]
 fn test_parse_font_family() {
-    let config = Config::parse(r#"font: "FiraCode Nerd Font""#);
+    let config = Config::parse(r#"font = "FiraCode Nerd Font""#);
     assert_eq!(config.font_family.as_deref(), Some("FiraCode Nerd Font"));
 }
 
 #[test]
 fn test_default_font_family_is_none() {
     assert_eq!(Config::default().font_family, None);
-    assert_eq!(Config::parse("font-size: 12").font_family, None);
+    assert_eq!(Config::parse("font-size = 12").font_family, None);
 }
 
 #[test]
 fn test_the_interface_font_is_13_whatever_the_terminal_font_size() {
-    assert_eq!(Config::parse("font-size: 20").ui_font_size, 13.0);
-    assert_eq!(Config::parse("ui-font-size: 11").ui_font_size, 11.0);
+    assert_eq!(Config::parse("font-size = 20").ui_font_size, 13.0);
+    assert_eq!(Config::parse("ui-font-size = 11").ui_font_size, 11.0);
 }
 
 #[test]
 fn test_parse_scrollback_lines() {
-    let config = Config::parse("scrollback-lines: 50000");
+    let config = Config::parse("scrollback-lines = 50000");
     assert_eq!(config.scrollback_lines, Some(50_000));
 }
 
@@ -162,14 +162,14 @@ fn test_parse_scrollback_lines() {
 fn test_idle_tool_tabs_are_buried_after_5_minutes_unless_set_to_0() {
     let default = Config::parse("").tabs.bury_after;
     assert_eq!(default, Some(Duration::from_secs(5 * 60)));
-    let never = Config::parse("tabs {\n  bury-after: 0\n}");
+    let never = Config::parse("tabs {\n  bury-after = 0\n}");
     assert_eq!(never.tabs.bury_after, None);
     assert_eq!(
         Config::parse(&never.to_darl()).tabs.bury_after,
         None,
         "kept"
     );
-    let thirty = Config::parse("tabs {\n  bury-after: 30\n}");
+    let thirty = Config::parse("tabs {\n  bury-after = 30\n}");
     let again = Config::parse(&thirty.to_darl()).tabs.bury_after;
     assert_eq!(again, Some(Duration::from_secs(30 * 60)));
 }
@@ -177,14 +177,14 @@ fn test_idle_tool_tabs_are_buried_after_5_minutes_unless_set_to_0() {
 #[test]
 fn test_terminals_run_in_mux_sessions_only_when_asked_and_the_choice_is_kept() {
     assert!(!Config::parse("").mux_terminals, "off by default");
-    let config = Config::parse("mux-terminals: true");
+    let config = Config::parse("mux-terminals = true");
     assert!(config.mux_terminals);
     assert!(Config::parse(&config.to_darl()).mux_terminals);
 }
 
 #[test]
 fn test_scrollback_lines_zero_is_ignored() {
-    let config = Config::parse("scrollback-lines: 0");
+    let config = Config::parse("scrollback-lines = 0");
     assert_eq!(config.scrollback_lines, None);
 }
 
@@ -198,19 +198,19 @@ fn test_to_darl_roundtrips_scrollback_lines() {
 
 #[test]
 fn test_parse_shell() {
-    let config = Config::parse(r#"shell: "/usr/bin/fish""#);
+    let config = Config::parse(r#"shell = "/usr/bin/fish""#);
     assert_eq!(config.shell.as_deref(), Some("/usr/bin/fish"));
 }
 
 #[test]
 fn test_default_shell_is_none() {
     assert_eq!(Config::default().shell, None);
-    assert_eq!(Config::parse("font-size: 12").shell, None);
+    assert_eq!(Config::parse("font-size = 12").shell, None);
 }
 
 #[test]
 fn test_shell_whitespace_ignored() {
-    let config = Config::parse(r#"shell: "   ""#);
+    let config = Config::parse(r#"shell = "   ""#);
     assert_eq!(config.shell, None);
 }
 
@@ -218,18 +218,18 @@ fn test_shell_whitespace_ignored() {
 fn test_parse_colors_block() {
     let config = Config::parse(
         r##"colors {
-  background: "#1a1a2e"
-  foreground: "#e0e0e0"
-  cursor-bg: "#4fa2fa"
-  scrollbar: "#2f6099"
-  split: "#333333"
-  window-border: "#414248"
+  background = "#1a1a2e"
+  foreground = "#e0e0e0"
+  cursor-bg = "#4fa2fa"
+  scrollbar = "#2f6099"
+  split = "#333333"
+  window-border = "#414248"
   ansi {
-    black: "#000000"
-    red: "#c22727"
+    black = "#000000"
+    red = "#c22727"
   }
   indexed {
-    "136": "#af8700"
+    "136" = "#af8700"
   }
 }
 "##,
@@ -249,7 +249,7 @@ fn test_parse_colors_block() {
 
 #[test]
 fn test_no_colors_block_leaves_preset_untouched() {
-    let config = Config::parse(r#"theme: "dark""#);
+    let config = Config::parse(r#"theme = "dark""#);
     let mut theme = Theme::dark();
     config.colors.apply(&mut theme);
     assert_eq!(theme, Theme::dark());
@@ -263,11 +263,11 @@ fn test_todo_keywords_parse_clean_and_roundtrip() {
     );
     // Blanks and repeats are dropped, order is kept, and a name with a
     // space in it is the two words it would be read back as.
-    let config = Config::parse(r#"todo-keywords: ["FIXME", "", "TODO", "FIXME", "NOTE WIP"]"#);
+    let config = Config::parse(r#"todo-keywords = ["FIXME", "", "TODO", "FIXME", "NOTE WIP"]"#);
     assert_eq!(config.todo_keywords, ["FIXME", "TODO", "NOTE", "WIP"]);
     // A list left with nothing in it finds the defaults, not nothing.
     assert_eq!(
-        Config::parse("todo-keywords: true").todo_keywords,
+        Config::parse("todo-keywords = true").todo_keywords,
         Config::default().todo_keywords
     );
     assert_eq!(
@@ -283,16 +283,16 @@ fn test_the_popup_input_height_is_read_kept_in_range_and_written_back() {
         crate::render::DEFAULT_POPUP_INPUT_HEIGHT
     );
     assert_eq!(
-        Config::parse("popup-input-height: 2.5").popup_input_height,
+        Config::parse("popup-input-height = 2.5").popup_input_height,
         2.5
     );
     let (least, most) = crate::render::POPUP_INPUT_HEIGHT_RANGE;
     assert_eq!(
-        Config::parse("popup-input-height: 0.2").popup_input_height,
+        Config::parse("popup-input-height = 0.2").popup_input_height,
         least
     );
     assert_eq!(
-        Config::parse("popup-input-height: 9").popup_input_height,
+        Config::parse("popup-input-height = 9").popup_input_height,
         most
     );
     let mut config = Config::default();
@@ -307,7 +307,7 @@ fn test_window_title_template_defaults_and_roundtrips() {
         "Winter Term - {{ name }}"
     );
     assert_eq!(
-        Config::parse(r#"window-title-template: "{{ app_name }} — {{ pane_title }}""#)
+        Config::parse(r#"window-title-template = "{{ app_name }} — {{ pane_title }}""#)
             .window_title_template,
         "{{ app_name }} — {{ pane_title }}".to_string()
     );
@@ -317,7 +317,7 @@ fn test_window_title_template_defaults_and_roundtrips() {
         Config::default().window_title_template
     );
     assert_eq!(
-        Config::parse(r#"window-title-template: """#).window_title_template,
+        Config::parse(r#"window-title-template = """#).window_title_template,
         Config::default().window_title_template
     );
     // Serializes and parses back to the same template.
@@ -333,16 +333,16 @@ fn test_window_title_template_defaults_and_roundtrips() {
 fn test_title_bar_style_defaults_modern_and_roundtrips() {
     assert_eq!(Config::default().title_bar_style, TitleBarStyle::Modern);
     assert_eq!(
-        Config::parse(r#"title-bar-style: "system""#).title_bar_style,
+        Config::parse(r#"title-bar-style = "system""#).title_bar_style,
         TitleBarStyle::System
     );
     // `native` is an alias; unknown values fall back to the modern default.
     assert_eq!(
-        Config::parse(r#"title-bar-style: "native""#).title_bar_style,
+        Config::parse(r#"title-bar-style = "native""#).title_bar_style,
         TitleBarStyle::System
     );
     assert_eq!(
-        Config::parse(r#"title-bar-style: "bogus""#).title_bar_style,
+        Config::parse(r#"title-bar-style = "bogus""#).title_bar_style,
         TitleBarStyle::Modern
     );
     // Serializes and parses back to the same selection.
@@ -356,13 +356,13 @@ fn test_title_bar_style_defaults_modern_and_roundtrips() {
 
 #[test]
 fn test_parse_theme_auto() {
-    let config = Config::parse(r#"theme: "auto""#);
+    let config = Config::parse(r#"theme = "auto""#);
     assert_eq!(config.theme, ThemeSetting::Auto);
 }
 
 #[test]
 fn test_parse_theme_light() {
-    let config = Config::parse(r#"theme: "light""#);
+    let config = Config::parse(r#"theme = "light""#);
     assert_eq!(config.theme, ThemeSetting::Light);
 }
 
@@ -370,10 +370,10 @@ fn test_parse_theme_light() {
 fn test_parse_keybindings_puts_each_line_in_the_block_it_names() {
     let config = Config::parse_with_keys(
         "",
-        r#"bindings: [
-  { command: focus_down, keys: "j", context: normal }
-  { command: focus_up, keys: "k", context: normal }
-  { command: toggle_mode, keys: "C-SPC", context: insert }
+        r#"bindings = [
+  { command = focus_down, keys = "j", context = normal }
+  { command = focus_up, keys = "k", context = normal }
+  { command = toggle_mode, keys = "C-SPC", context = insert }
 ]
 "#,
     );
@@ -389,9 +389,9 @@ fn test_parse_keybindings_puts_each_line_in_the_block_it_names() {
 fn test_parse_commands_block() {
     let config = Config::parse_with_keys(
         "",
-        r#"bindings: [
-  { command: "example.word_count", keys: ["C-S-t", "F10"] }
-  { command: "example.flag_todos", keys: "C-S-c" }
+        r#"bindings = [
+  { command = "example.word_count", keys = ["C-S-t", "F10"] }
+  { command = "example.flag_todos", keys = "C-S-c" }
 ]
 "#,
     );
@@ -408,10 +408,10 @@ fn test_parse_commands_block() {
 fn test_parse_records_naming_one_command_add_up() {
     let config = Config::parse_with_keys(
         "",
-        r#"bindings: [
-  { command: split_down, keys: "M-S--" }
-  { command: "example.word_count", keys: "C-S-t" }
-  { command: split_down, keys: "M-|" }
+        r#"bindings = [
+  { command = split_down, keys = "M-S--" }
+  { command = "example.word_count", keys = "C-S-t" }
+  { command = split_down, keys = "M-|" }
 ]
 "#,
     );
@@ -428,8 +428,8 @@ fn test_parse_records_naming_one_command_add_up() {
 fn test_parse_a_line_naming_an_editor_binds_in_its_block() {
     let config = Config::parse_with_keys(
         "",
-        r#"bindings: [
-  { command: navigate_to_offset, keys: "M-g M-c", context: editor }
+        r#"bindings = [
+  { command = navigate_to_offset, keys = "M-g M-c", context = editor }
 ]
 "#,
     );
@@ -446,7 +446,7 @@ fn test_parse_a_line_naming_an_editor_binds_in_its_block() {
 
 #[test]
 fn test_opacity_clamped() {
-    let config = Config::parse("opacity: 0.05");
+    let config = Config::parse("opacity = 0.05");
     assert_eq!(config.opacity, 0.1);
 }
 
@@ -458,11 +458,11 @@ fn test_parse_invalid_returns_default() {
 
 #[test]
 fn test_parse_with_keys_merges_separate_files() {
-    let settings = r#"theme: "light"
-menu-style: "classic""#;
-    let keys = r#"bindings: [
-  { command: focus_down, keys: "j", context: normal }
-  { command: split_right, keys: "C-w v" }
+    let settings = r#"theme = "light"
+menu-style = "classic""#;
+    let keys = r#"bindings = [
+  { command = focus_down, keys = "j", context = normal }
+  { command = split_right, keys = "C-w v" }
 ]
 "#;
     let config = Config::parse_with_keys(settings, keys);
@@ -485,21 +485,24 @@ menu-style: "classic""#;
 
 #[test]
 fn test_parse_with_empty_keys_keeps_no_bindings() {
-    let config = Config::parse_with_keys("font-size: 12", "");
+    let config = Config::parse_with_keys("font-size = 12", "");
     assert!(config.keybindings.is_empty());
 }
 
 #[test]
 fn test_menu_style_defaults_to_modern_and_parses_classic() {
     assert_eq!(Config::default().menu_style, MenuStyle::Modern);
-    assert_eq!(Config::parse("font-size: 12").menu_style, MenuStyle::Modern);
     assert_eq!(
-        Config::parse(r#"menu-style: "classic""#).menu_style,
+        Config::parse("font-size = 12").menu_style,
+        MenuStyle::Modern
+    );
+    assert_eq!(
+        Config::parse(r#"menu-style = "classic""#).menu_style,
         MenuStyle::Classic
     );
     // An unrecognized value falls back to the modern default.
     assert_eq!(
-        Config::parse(r#"menu-style: "fancy""#).menu_style,
+        Config::parse(r#"menu-style = "fancy""#).menu_style,
         MenuStyle::Modern
     );
 }
@@ -508,9 +511,9 @@ fn test_menu_style_defaults_to_modern_and_parses_classic() {
 fn test_parse_cursor_block_and_synonyms() {
     let config = Config::parse(
         r#"cursor {
-  insert: "beam"
-  normal: "underline"
-  visual: "underscore"
+  insert = "beam"
+  normal = "underline"
+  visual = "underscore"
 }
 "#,
     );
@@ -525,11 +528,11 @@ fn test_parse_cursor_block_and_synonyms() {
 fn test_window_controls_side_defaults_left_parses_right() {
     assert_eq!(Config::default().window_controls_side, ControlsSide::Left);
 
-    let config = Config::parse(r#"window-controls-side: "right""#);
+    let config = Config::parse(r#"window-controls-side = "right""#);
     assert_eq!(config.window_controls_side, ControlsSide::Right);
 
     // Unknown values fall back to the left-side default.
-    let config = Config::parse(r#"window-controls-side: "sideways""#);
+    let config = Config::parse(r#"window-controls-side = "sideways""#);
     assert_eq!(config.window_controls_side, ControlsSide::Left);
 }
 
@@ -588,7 +591,7 @@ fn test_to_darl_omits_shell_when_none() {
 
 #[test]
 fn test_parse_shell_linux() {
-    let config = Config::parse(r#"shell-linux: "/usr/bin/fish""#);
+    let config = Config::parse(r#"shell-linux = "/usr/bin/fish""#);
     assert_eq!(config.shell_linux.as_deref(), Some("/usr/bin/fish"));
     assert_eq!(config.shell_macos, None);
     assert_eq!(config.shell_windows, None);
@@ -596,14 +599,14 @@ fn test_parse_shell_linux() {
 
 #[test]
 fn test_parse_shell_macos() {
-    let config = Config::parse(r#"shell-macos: "/bin/zsh""#);
+    let config = Config::parse(r#"shell-macos = "/bin/zsh""#);
     assert_eq!(config.shell_macos.as_deref(), Some("/bin/zsh"));
     assert_eq!(config.shell_linux, None);
 }
 
 #[test]
 fn test_parse_shell_windows() {
-    let config = Config::parse(r#"shell-windows: "pwsh.exe""#);
+    let config = Config::parse(r#"shell-windows = "pwsh.exe""#);
     assert_eq!(config.shell_windows.as_deref(), Some("pwsh.exe"));
     assert_eq!(config.shell_linux, None);
 }
@@ -676,7 +679,7 @@ fn test_theme_setting_from_and_to_value() {
 
 #[test]
 fn test_parse_and_roundtrip_named_theme() {
-    let config = Config::parse(r#"theme: "dracula""#);
+    let config = Config::parse(r#"theme = "dracula""#);
     assert_eq!(config.theme, ThemeSetting::Named("dracula".to_string()));
     let parsed = Config::parse(&config.to_darl());
     assert_eq!(parsed.theme, ThemeSetting::Named("dracula".to_string()));
@@ -794,11 +797,11 @@ fn test_status_bar_show_mode_defaults_on_and_parses_off() {
     let default = Config::default().status_bar;
     assert!(default.enabled && default.show_mode);
 
-    let config = Config::parse("status-bar {\n  show: false\n}\n");
+    let config = Config::parse("status-bar {\n  show = false\n}\n");
     assert!(!config.status_bar.enabled);
     assert!(config.status_bar.show_mode);
 
-    let config = Config::parse("status-bar {\n  show: true\n  show-mode: false\n}\n");
+    let config = Config::parse("status-bar {\n  show = true\n  show-mode = false\n}\n");
     assert!(config.status_bar.enabled);
     assert!(!config.status_bar.show_mode);
 }
@@ -807,7 +810,7 @@ fn test_status_bar_show_mode_defaults_on_and_parses_off() {
 fn test_status_bar_priority_is_read_and_written_back() {
     let (config, warning) = Config::parse_checked(
         r#"status-bar {
-  priority: ["probe.said", "tool"]
+  priority = ["probe.said", "tool"]
 }
 "#,
     );
@@ -826,7 +829,7 @@ fn test_status_bar_priority_is_read_and_written_back() {
 
 #[test]
 fn test_extensions_named_by_id_are_read_warned_of_and_written_back() {
-    let text = "extensions {\n  probe: false\n  keeper: true\n}\n";
+    let text = "extensions {\n  probe = false\n  keeper = true\n}\n";
     let (config, refused) = Config::parse_checked(text);
     assert_eq!(refused, None);
     assert_eq!(config.settings_warning, None, "both are extensions");
@@ -835,7 +838,7 @@ fn test_extensions_named_by_id_are_read_warned_of_and_written_back() {
         Config::parse(&config.to_darl()).extensions,
         config.extensions
     );
-    let unknown = Config::parse("extensions {\n  nope: false\n}\n");
+    let unknown = Config::parse("extensions {\n  nope = false\n}\n");
     assert!(
         unknown
             .settings_warning
@@ -844,7 +847,7 @@ fn test_extensions_named_by_id_are_read_warned_of_and_written_back() {
     );
     let slip = Config::parse(
         r#"extensions {
-  probe: "no"
+  probe = "no"
 }
 "#,
     );
@@ -861,7 +864,7 @@ fn test_cursor_blink_parses_and_round_trips() {
     let c = Config::default();
     assert!(c.cursor.blink, "blink defaults to true");
 
-    let no_blink = Config::parse("cursor {\n  blink: false\n}");
+    let no_blink = Config::parse("cursor {\n  blink = false\n}");
     assert!(!no_blink.cursor.blink);
 
     // Round-trip via to_darl / parse.
@@ -878,7 +881,7 @@ fn test_clipboard_read_parses_and_round_trips() {
         "clipboard_read defaults to false (refuse)"
     );
 
-    let enabled = Config::parse("clipboard-read: true");
+    let enabled = Config::parse("clipboard-read = true");
     assert!(enabled.clipboard_read);
 
     let text = enabled.to_darl();
@@ -891,7 +894,7 @@ fn test_ligatures_parses_and_round_trips() {
     let c = Config::default();
     assert!(!c.ligatures, "ligatures defaults to false");
 
-    let lig = Config::parse("ligatures: true");
+    let lig = Config::parse("ligatures = true");
     assert!(lig.ligatures);
 
     let text = lig.to_darl();
@@ -904,7 +907,7 @@ fn test_option_as_alt_parses_and_round_trips() {
     // The left key by default: a Mac's M- bindings answer out of the box.
     assert_eq!(Config::parse("").option_as_alt, OptionAsAlt::Left);
 
-    let both = Config::parse(r#"option-as-alt: "both""#);
+    let both = Config::parse(r#"option-as-alt = "both""#);
     assert_eq!(both.option_as_alt, OptionAsAlt::Both);
     assert_eq!(
         Config::parse(&both.to_darl()).option_as_alt,
@@ -917,7 +920,7 @@ fn test_url_underline_parses_and_round_trips() {
     let c = Config::default();
     assert!(!c.url_underline, "url_underline defaults to false");
 
-    let underline = Config::parse("url-underline: true");
+    let underline = Config::parse("url-underline = true");
     assert!(underline.url_underline);
 
     let text = underline.to_darl();
@@ -930,7 +933,7 @@ fn test_terminal_sticky_command_parses_and_round_trips() {
     let c = Config::default();
     assert!(!c.terminal_sticky_command, "off unless asked for");
 
-    let sticky = Config::parse("terminal-sticky-command: true");
+    let sticky = Config::parse("terminal-sticky-command = true");
     assert!(sticky.terminal_sticky_command);
 
     let restored = Config::parse(&sticky.to_darl());
@@ -942,7 +945,7 @@ fn test_wrap_indent_parses_and_round_trips() {
     let c = Config::default();
     assert!(c.wrap_indent, "wrap_indent defaults to true");
 
-    let disabled = Config::parse("wrap-indent: false");
+    let disabled = Config::parse("wrap-indent = false");
     assert!(!disabled.wrap_indent);
 
     let text = disabled.to_darl();
@@ -954,11 +957,11 @@ fn test_wrap_indent_parses_and_round_trips() {
 fn test_scroll_margin_defaults_to_five_and_is_held_to_its_most() {
     assert_eq!(Config::default().scroll_margin, DEFAULT_SCROLL_MARGIN);
     assert_eq!(
-        Config::parse(r#"theme: "dark""#).scroll_margin,
+        Config::parse(r#"theme = "dark""#).scroll_margin,
         5,
         "absent, the default"
     );
-    let none = Config::parse("scroll-margin: 0");
+    let none = Config::parse("scroll-margin = 0");
     assert_eq!(none.scroll_margin, 0, "0 turns it off");
     assert_eq!(
         Config::parse(&none.to_darl()).scroll_margin,
@@ -966,7 +969,7 @@ fn test_scroll_margin_defaults_to_five_and_is_held_to_its_most() {
         "and is written back"
     );
     assert_eq!(
-        Config::parse("scroll-margin: 9999").scroll_margin,
+        Config::parse("scroll-margin = 9999").scroll_margin,
         MAX_SCROLL_MARGIN
     );
 }
@@ -977,11 +980,11 @@ fn test_editor_insert_mode_keys_parses_and_round_trips() {
         Config::default().editor_insert_mode_keys,
         InsertModeKeys::Emacs
     );
-    let vim = Config::parse(r#"editor-insert-mode-keys: "vim""#);
+    let vim = Config::parse(r#"editor-insert-mode-keys = "vim""#);
     assert_eq!(vim.editor_insert_mode_keys, InsertModeKeys::Vim);
     let restored = Config::parse(&vim.to_darl());
     assert_eq!(restored.editor_insert_mode_keys, InsertModeKeys::Vim);
-    let unknown = Config::parse(r#"editor-insert-mode-keys: "nano""#);
+    let unknown = Config::parse(r#"editor-insert-mode-keys = "nano""#);
     assert_eq!(
         unknown.editor_insert_mode_keys,
         InsertModeKeys::Emacs,
@@ -994,7 +997,7 @@ fn test_the_vim_motion_settings_parse_and_round_trip() {
     let c = Config::default();
     assert!(c.line_crossing_char_motions && c.display_line_motions && c.editor_literal_search);
     let off = Config::parse(
-        "line-crossing-char-motions: false\ndisplay-line-motions: false\neditor-literal-search: false",
+        "line-crossing-char-motions = false\ndisplay-line-motions = false\neditor-literal-search = false",
     );
     let restored = Config::parse(&off.to_darl());
     for config in [&off, &restored] {
@@ -1002,7 +1005,7 @@ fn test_the_vim_motion_settings_parse_and_round_trip() {
         assert!(!config.display_line_motions);
         assert!(!config.editor_literal_search);
     }
-    let (old, error) = Config::parse_checked("screen-row-motions: false");
+    let (old, error) = Config::parse_checked("screen-row-motions = false");
     assert_eq!(error, None, "the old name still loads");
     assert!(!old.display_line_motions);
 }
@@ -1012,7 +1015,7 @@ fn test_wrap_words_parses_and_round_trips() {
     let c = Config::default();
     assert!(c.wrap_words, "wrap_words defaults to true");
 
-    let disabled = Config::parse("wrap-words: false");
+    let disabled = Config::parse("wrap-words = false");
     assert!(!disabled.wrap_words);
 
     let text = disabled.to_darl();
@@ -1025,7 +1028,7 @@ fn test_rainbow_parens_parses_and_round_trips() {
     let c = Config::default();
     assert!(!c.rainbow_parens, "rainbow_parens defaults to false");
 
-    let enabled = Config::parse("rainbow-parens: true");
+    let enabled = Config::parse("rainbow-parens = true");
     assert!(enabled.rainbow_parens);
 
     let text = enabled.to_darl();
@@ -1041,7 +1044,7 @@ fn test_sentence_highlight_parses_and_round_trips() {
         "sentence_highlight defaults to false"
     );
 
-    let enabled = Config::parse("sentence-highlight: true");
+    let enabled = Config::parse("sentence-highlight = true");
     assert!(enabled.sentence_highlight);
 
     let text = enabled.to_darl();
@@ -1056,7 +1059,7 @@ fn test_prompt_edit_bindings_parse_and_round_trip() {
         PromptEditBindings::Emacs
     );
 
-    let off = Config::parse(r#"prompt-edit-bindings: "none""#);
+    let off = Config::parse(r#"prompt-edit-bindings = "none""#);
     assert_eq!(off.prompt_edit_bindings, PromptEditBindings::None);
     assert_eq!(
         Config::parse(&off.to_darl()).prompt_edit_bindings,
@@ -1065,7 +1068,7 @@ fn test_prompt_edit_bindings_parse_and_round_trip() {
 
     // Spellings a user is likely to reach for.
     for spelling in ["none", "off", "vi"] {
-        let text = format!(r#"prompt-edit-bindings: "{spelling}""#);
+        let text = format!(r#"prompt-edit-bindings = "{spelling}""#);
         assert_eq!(
             Config::parse(&text).prompt_edit_bindings,
             PromptEditBindings::None,
@@ -1077,7 +1080,7 @@ fn test_prompt_edit_bindings_parse_and_round_trip() {
 #[test]
 fn test_unknown_prompt_edit_bindings_keeps_the_default() {
     // A typo must not silently disable a working feature.
-    let c = Config::parse(r#"prompt-edit-bindings: "emcas""#);
+    let c = Config::parse(r#"prompt-edit-bindings = "emcas""#);
     assert_eq!(c.prompt_edit_bindings, PromptEditBindings::Emacs);
 }
 
@@ -1097,8 +1100,8 @@ fn test_a_syntax_color_no_scope_goes_by_is_reported_and_the_rest_kept() {
     let (config, refused) = Config::parse_checked(
         r##"colors {
   syntax {
-    keyword: "#010203"
-    "entity.name.function.rust": "#040506"
+    keyword = "#010203"
+    "entity.name.function.rust" = "#040506"
   }
 }"##,
     );
@@ -1116,7 +1119,7 @@ fn test_a_syntax_color_no_scope_goes_by_is_reported_and_the_rest_kept() {
 
 #[test]
 fn test_parse_checked_reports_nothing_for_a_good_file() {
-    let (_, error) = Config::parse_checked("font-size: 17");
+    let (_, error) = Config::parse_checked("font-size = 17");
     assert!(error.is_none());
 }
 
@@ -1264,7 +1267,7 @@ fn test_occurrences_are_filled_and_brackets_outlined_by_default() {
 
 #[test]
 fn test_a_file_setting_one_key_of_a_block_keeps_the_builtin_rest() {
-    let config = Config::parse("completion {\n  auto: false\n}\nfont-size: 17");
+    let config = Config::parse("completion {\n  auto = false\n}\nfont-size = 17");
     assert!(!config.completion.auto);
     assert_eq!(config.completion.min_chars, 3, "the built-in file's");
     assert_eq!(config.completion.delay, Config::default().completion.delay);
@@ -1275,7 +1278,7 @@ fn test_a_file_setting_one_key_of_a_block_keeps_the_builtin_rest() {
     // A value that cannot be used falls back to the built-in one, too.
     let config = Config::parse(
         r#"compile {
-  latex-command: ""
+  latex-command = ""
 }"#,
     );
     assert!(config.compile.latex_command.starts_with("latexmk"));
@@ -1297,14 +1300,14 @@ fn test_shipped_sample_settings_parse_cleanly() {
 #[test]
 fn test_a_font_size_the_renderer_cannot_draw_is_held_to_one_it_can() {
     // `font-size 0` used to crash every launch: startup took it as is.
-    assert_eq!(Config::parse("font-size: 0").font_size, 6.0);
-    assert_eq!(Config::parse("font-size: -3").font_size, 6.0);
-    assert_eq!(Config::parse("font-size: 900").font_size, 72.0);
+    assert_eq!(Config::parse("font-size = 0").font_size, 6.0);
+    assert_eq!(Config::parse("font-size = -3").font_size, 6.0);
+    assert_eq!(Config::parse("font-size = 900").font_size, 72.0);
 }
 
 #[test]
 fn test_a_keybindings_file_that_does_not_parse_says_so_without_rejecting_the_settings() {
-    let (config, settings_error) = Config::parse_with_keys_checked("font-size: 17", "window {{{");
+    let (config, settings_error) = Config::parse_with_keys_checked("font-size = 17", "window {{{");
     assert_eq!(settings_error, None, "the settings still apply");
     assert_eq!(config.font_size, 17.0);
     assert!(
@@ -1319,7 +1322,7 @@ fn test_a_keybindings_file_that_does_not_parse_says_so_without_rejecting_the_set
 
 #[test]
 fn test_a_keybindings_file_that_does_not_parse_names_the_line_at_fault() {
-    let keys = "bindings: [\n  { command: focus_left, keys: \"M-h\" }\n]\nbroken {{\n";
+    let keys = "bindings = [\n  { command = focus_left, keys = \"M-h\" }\n]\nbroken {{\n";
     let (config, _) = Config::parse_with_keys_checked("", keys);
     let error = config.keybindings_error.expect("the file is rejected");
     assert!(error.contains("line 4"), "{error}");
@@ -1330,7 +1333,7 @@ fn test_every_scalar_color_is_read_applied_and_written_under_its_name() {
     // One table drives the schema, the overrides, the theme and both
     // writers: a color set in a file must come back out of each.
     for (index, color) in SCALAR_COLORS.iter().enumerate() {
-        let text = format!("colors {{\n  {}: \"#123456\"\n}}", color.name);
+        let text = format!("colors {{\n  {} = \"#123456\"\n}}", color.name);
         let config = Config::parse(&text);
         let rgb = ThemeRgb::parse_hex("#123456");
         assert_eq!(config.colors.scalars[index], rgb, "{} is read", color.name);

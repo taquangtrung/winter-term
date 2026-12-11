@@ -1,19 +1,19 @@
 # The Copilot extension Winter ships: what it may reach beyond its own
 # directory, and its commands.
 package {
-  id: "copilot"
-  name: "Copilot"
-  description: "GitHub Copilot's suggestions as ghost text, from its language server."
+  id = "copilot"
+  name = "Copilot"
+  description = "GitHub Copilot's suggestions as ghost text, from its language server."
 
   permissions {
     # The one program it has Winter run.
-    run: "copilot-language-server"
+    run = "copilot-language-server"
   }
 
   commands {
-    "copilot.sign_in": { title: "Copilot: Sign In" }
-    "copilot.sign_out": { title: "Copilot: Sign Out" }
-    "copilot.show_status": { title: "Copilot: Show Status" }
-    "copilot.install_server": { title: "Copilot: Install Language Server" }
+    "copilot.sign_in" = { title = "Copilot: Sign In" }
+    "copilot.sign_out" = { title = "Copilot: Sign Out" }
+    "copilot.show_status" = { title = "Copilot: Show Status" }
+    "copilot.install_server" = { title = "Copilot: Install Language Server" }
   }
 }

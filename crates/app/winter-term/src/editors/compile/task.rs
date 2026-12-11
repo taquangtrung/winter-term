@@ -4,16 +4,16 @@
 //! latexmk), and the command last run there.
 //!
 //! The project file is a list of named shell commands, each run in the
-//! project's root or in the directory `cwd` names. `default: true` marks
-//! the one a project builds with until another is chosen, `on-save: true`
+//! project's root or in the directory `cwd` names. `default = true` marks
+//! the one a project builds with until another is chosen, `on-save = true`
 //! one run whenever a file of the project is saved in Winter, and `env`
 //! sets variables for it:
 //!
 //! ```text
-//! tasks: [
-//!   { name: "build", command: "cargo build --workspace", default: true }
-//!   { name: "check", command: "cargo check", on-save: true }
-//!   { name: "docs", command: "make html", cwd: "docs", env: { SPHINXOPTS: "-W" } }
+//! tasks = [
+//!   { name = "build", command = "cargo build --workspace", default = true }
+//!   { name = "check", command = "cargo check", on-save = true }
+//!   { name = "docs", command = "make html", cwd = "docs", env = { SPHINXOPTS = "-W" } }
 //! ]
 //! ```
 

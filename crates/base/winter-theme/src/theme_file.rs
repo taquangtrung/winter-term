@@ -424,7 +424,7 @@ impl ColorOverrides {
                 // A scope (`entity.name`) or a selector of two is quoted, its
                 // dots never read as a path.
                 out.push_str(&format!(
-                    "    {}: {}\n",
+                    "    {} = {}\n",
                     darl_key(name),
                     darl_string(&rgb.to_hex())
                 ));
@@ -452,7 +452,7 @@ fn scalars_darl(background: Option<Rgb>, scalars: &[Option<Rgb>; SCALAR_COUNT]) 
     background
         .into_iter()
         .chain(rest)
-        .map(|(name, rgb)| format!("  {name}: {}\n", darl_string(&rgb.to_hex())))
+        .map(|(name, rgb)| format!("  {name} = {}\n", darl_string(&rgb.to_hex())))
         .collect()
 }
 
@@ -476,7 +476,7 @@ fn palette_darl(
         for (color_name, value) in ANSI_COLOR_NAMES.iter().zip(colors) {
             if let Some(rgb) = value {
                 out.push_str(&format!(
-                    "    {color_name}: {}\n",
+                    "    {color_name} = {}\n",
                     darl_string(&rgb.to_hex())
                 ));
             }
@@ -487,7 +487,7 @@ fn palette_darl(
         out.push_str("  indexed {\n");
         for (index, rgb) in indexed {
             out.push_str(&format!(
-                "    {}: {}\n",
+                "    {} = {}\n",
                 darl_string(&index.to_string()),
                 darl_string(&rgb.to_hex())
             ));
@@ -556,7 +556,7 @@ pub fn theme_darl(theme: &Theme) -> String {
     } else {
         "dark"
     };
-    let mut out = format!("base: {}\n\ncolors {{\n", darl_string(base));
+    let mut out = format!("base = {}\n\ncolors {{\n", darl_string(base));
     out.push_str(&scalars_darl(Some(theme.background), &theme_scalars(theme)));
     let ansi: [Option<Rgb>; ANSI_SLOTS] = std::array::from_fn(|i| Some(theme.ansi[i]));
     let brights: [Option<Rgb>; ANSI_SLOTS] =
@@ -600,7 +600,7 @@ fn read_file<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String> {
         .map_err(|error| format!("line {}: {error}", line(error.span.start)))?
         .into_value();
     darl::serde::from_value(&root).map_err(|error| match error.provenance() {
-        Some(at) => format!("line {}: {}", line(at.span.start), error.message()),
+        Some(at) => format!("line {} = {}", line(at.span.start), error.message()),
         None => error.message().to_string(),
     })
 }
@@ -638,7 +638,7 @@ mod tests {
             let colors = ColorOverrides::from_file(file.colors.expect("a colors block"));
             assert!(colors.background.is_some(), "{name}: background");
             for (color, value) in SCALAR_COLORS.iter().zip(&colors.scalars) {
-                assert!(value.is_some(), "{name}: {}", color.name);
+                assert!(value.is_some(), "{name} = {}", color.name);
             }
             assert!(
                 colors
@@ -650,12 +650,12 @@ mod tests {
             );
             assert!(
                 colors.unknown_syntax.is_empty(),
-                "{name}: {:?}",
+                "{name} = {:?}",
                 colors.unknown_syntax
             );
             for (index, rule) in SCOPE_RULES.iter().enumerate() {
                 if rule.colors() {
-                    assert!(colors.syntax.at(index).is_some(), "{name}: {}", rule.scope);
+                    assert!(colors.syntax.at(index).is_some(), "{name} = {}", rule.scope);
                 }
             }
         }
@@ -675,7 +675,7 @@ mod tests {
         let grey = theme.active_indicator;
         assert!(
             grey.r > 100 && grey.r < 150,
-            "half black over white: {grey:?}"
+            "half black over white = {grey:?}"
         );
     }
 
@@ -683,10 +683,10 @@ mod tests {
     fn test_parse_theme_file_applies_base_and_colors() {
         let theme = parse_theme_file(
             r##"
-base: light
+base = light
 colors {
-  background: "#282a36"
-  foreground: "#f8f8f2"
+  background = "#282a36"
+  foreground = "#f8f8f2"
 }
 "##,
         )
@@ -700,7 +700,7 @@ colors {
 
     #[test]
     fn test_parse_theme_file_defaults_base_to_dark() {
-        let theme = parse_theme_file("colors {\n  background: \"#000000\"\n}").unwrap();
+        let theme = parse_theme_file("colors {\n  background = \"#000000\"\n}").unwrap();
         assert_eq!(theme.cursor_bg, Theme::dark().cursor_bg);
         assert!(parse_theme_file("colors {{{").is_err());
     }
@@ -713,7 +713,7 @@ colors {
 
     #[test]
     fn test_a_theme_with_its_own_background_gets_a_title_bar_that_matches_it() {
-        let theme = parse_theme_file("colors {\n  background: \"#fdf6e3\"\n}").unwrap();
+        let theme = parse_theme_file("colors {\n  background = \"#fdf6e3\"\n}").unwrap();
         assert!(
             theme.tabbar_bg.luminance() > 0.7,
             "a light band over a light terminal, not the dark preset's: {}",

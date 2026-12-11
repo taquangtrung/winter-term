@@ -1,5 +1,5 @@
 //! Extensions' settings in `settings.darl`: a block named for each
-//! extension's id, as `copilot { completions: false }`, holding the settings
+//! extension's id, as `copilot { completions = false }`, holding the settings
 //! it declared (see [`Registry::setting`]).
 //!
 //! A top-level block that is none of Winter's own settings is set apart
@@ -107,7 +107,7 @@ impl ExtensionSettings {
         for (extension, values) in &self.blocks {
             out.push_str(&format!("{} {{\n", darl_key(extension)));
             for (name, value) in values {
-                out.push_str(&format!("  {}: {}\n", darl_key(name), value_darl(value)));
+                out.push_str(&format!("  {} = {}\n", darl_key(name), value_darl(value)));
             }
             out.push_str("}\n");
         }
@@ -347,7 +347,7 @@ mod tests {
 
     #[test]
     fn test_an_extension_s_block_is_set_apart_from_winter_s_own() {
-        let text = "font-size: 13\npilot {\n  enable: false\n}\ntheme: dark\n";
+        let text = "font-size = 13\npilot {\n  enable = false\n}\ntheme = dark\n";
         let root = super::super::document::read(text).expect("parses");
         let split = split(&root);
         let names: Vec<&str> = split.blocks.iter().map(|(name, _)| *name).collect();
@@ -361,7 +361,7 @@ mod tests {
 
     #[test]
     fn test_a_block_s_values_override_the_defaults_and_slips_are_said() {
-        let text = "pilot {\n  enable: false\n  delay: \"soon\"\n  colour: 3\n}\n";
+        let text = "pilot {\n  enable = false\n  delay = \"soon\"\n  colour = 3\n}\n";
         let (read, said) = read_text(text, &HashSet::new());
         let settings = read.of(&registry(), "pilot");
         assert_eq!(settings.switch("enable"), Some(false), "set");
@@ -379,7 +379,7 @@ mod tests {
 
     #[test]
     fn test_a_block_no_extension_claims_is_said_and_the_rest_read() {
-        let (read, said) = read_text("gone {\n  x: 1\n}\n", &HashSet::new());
+        let (read, said) = read_text("gone {\n  x = 1\n}\n", &HashSet::new());
         assert_eq!(read, ExtensionSettings::default());
         assert_eq!(
             said.as_deref(),
@@ -390,25 +390,25 @@ mod tests {
     #[test]
     fn test_the_block_of_an_extension_turned_off_is_kept_and_said_nothing_of() {
         let off = HashSet::from(["gone".to_string()]);
-        let (read, said) = read_text("gone {\n  x: 1 # mine\n}\n", &off);
+        let (read, said) = read_text("gone {\n  x = 1 # mine\n}\n", &off);
         assert_eq!(said, None, "disabled, not missing");
         let written = read.to_darl();
         assert!(
-            written.contains("gone {\n  x: 1 # mine\n}"),
+            written.contains("gone {\n  x = 1 # mine\n}"),
             "written back as written: {written}"
         );
         assert_eq!(
-            disabled_in("extensions {\n  a: false\n  b: true\n  c: false\n}\n"),
+            disabled_in("extensions {\n  a = false\n  b = true\n  c = false\n}\n"),
             ["a", "c"]
         );
-        let root = super::super::document::read("extensions {\n  a: \"no\"\n}\n").expect("parses");
+        let root = super::super::document::read("extensions {\n  a = \"no\"\n}\n").expect("parses");
         let (_, slips) = switches_in(&root);
         assert_eq!(slips, ["extensions: a takes true or false"]);
     }
 
     #[test]
     fn test_the_blocks_written_read_back_as_the_same() {
-        let text = "pilot {\n  enable: false\n  path: \"/opt/a b\"\n}\n";
+        let text = "pilot {\n  enable = false\n  path = \"/opt/a b\"\n}\n";
         let (first, _) = read_text(text, &HashSet::new());
         let (again, said) = read_text(&first.to_darl(), &HashSet::new());
         assert_eq!(again, first);

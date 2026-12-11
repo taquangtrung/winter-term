@@ -28,8 +28,8 @@ The first time you use Agenda, Winter asks where to keep its files in the file b
 
 ```text
 agenda {
-  folder: "~/Notes"
+  folder = "~/Notes"
 }
 ```
 
-A [GTD task](gtd.md) with a due date shows in the footer on that day. The keys are rebound with `context: "agenda.calendar"` in `keybindings.darl`.
+A [GTD task](gtd.md) with a due date shows in the footer on that day. The keys are rebound with `context = "agenda.calendar"` in `keybindings.darl`.

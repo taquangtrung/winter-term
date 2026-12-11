@@ -1038,7 +1038,7 @@ mod tests {
             "unchanged: not again"
         );
         app.config.extension_settings =
-            Config::parse("probe {\n  loud: true\n}\n").extension_settings;
+            Config::parse("probe {\n  loud = true\n}\n").extension_settings;
         app.watch_for_extensions();
         let changed: Vec<Event> = heard()
             .into_iter()
@@ -1221,7 +1221,7 @@ mod tests {
             None,
             "shown, and nothing changed: no tick asked for"
         );
-        assert!(watching(&app), "shown: watched");
+        assert!(watching(&app), "shown = watched");
         assert!(!looked(heard()), "nothing to catch up on yet");
         show_probe(&mut app, false);
         app.watch_for_extensions_at(now);

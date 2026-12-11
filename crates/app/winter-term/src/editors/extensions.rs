@@ -682,7 +682,7 @@ mod tests {
             extensions: root.join("extensions"),
         };
         let file = root.join("notes.wasm");
-        let package = "package {\n  id: \"notes\"\n  permissions { read: [\"~/Notes\"] }\n}";
+        let package = "package {\n  id = \"notes\"\n  permissions { read = [\"~/Notes\"] }\n}";
         std::fs::write(&file, module_with(package)).expect("built");
         let review = manage::review(&file, &places).expect("reads");
         manage::install(review, &places).expect("installs");

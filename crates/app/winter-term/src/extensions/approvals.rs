@@ -5,9 +5,9 @@
 //!
 //! ```text
 //! approval.example {
-//!   hash: "9f2c…"
-//!   asked { read: ["~/Notes"], write: ["~/Notes"] }
-//!   granted { read: ["~/Notes", "~/Papers"], write: ["~/Notes"] }
+//!   hash = "9f2c…"
+//!   asked { read = ["~/Notes"], write = ["~/Notes"] }
+//!   granted { read = ["~/Notes", "~/Papers"], write = ["~/Notes"] }
 //! }
 //! ```
 //!
@@ -148,7 +148,7 @@ impl Approvals {
         let mut out = String::new();
         for approval in &self.list {
             out.push_str(&format!("{APPROVAL_BLOCK}.{} {{\n", darl_key(&approval.id)));
-            out.push_str(&format!("  hash: {}\n", darl_string(&approval.hash)));
+            out.push_str(&format!("  hash = {}\n", darl_string(&approval.hash)));
             out.push_str(&format!("  asked {}\n", grants_block(&approval.asked)));
             out.push_str(&format!("  granted {}\n", grants_block(&approval.granted)));
             out.push_str("}\n");
@@ -184,7 +184,7 @@ fn grants_block(grants: &Grants) -> String {
                 .iter()
                 .map(|value| darl_string(value))
                 .collect();
-            format!("{}: [{}]", darl_key(kind.name()), values.join(", "))
+            format!("{} = [{}]", darl_key(kind.name()), values.join(", "))
         })
         .collect();
     match lists.is_empty() {

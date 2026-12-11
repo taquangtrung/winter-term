@@ -5,21 +5,21 @@
 //!
 //! ```text
 //! package {
-//!   id: "example"
-//!   name: "Example Extension"
-//!   version: "0.1.0"
-//!   api: 1
-//!   namespace: "example"
-//!   description: "Notes and tasks"
+//!   id = "example"
+//!   name = "Example Extension"
+//!   version = "0.1.0"
+//!   api = 1
+//!   namespace = "example"
+//!   description = "Notes and tasks"
 //!   permissions {
-//!     read: ["~/Notes", "~/Documents"]
-//!     write: ["~/Notes"]
-//!     run: ["some-language-server"]
-//!     net: ["api.example.com"]
+//!     read = ["~/Notes", "~/Documents"]
+//!     write = ["~/Notes"]
+//!     run = ["some-language-server"]
+//!     net = ["api.example.com"]
 //!   }
-//!   folder: { setting: "folder", ask: "Where should Example keep its notes?" }
+//!   folder = { setting = "folder", ask = "Where should Example keep its notes?" }
 //!   commands {
-//!     "magic.gtd": { title: "Magic: Open GTD Tasks" }
+//!     "magic.gtd" = { title = "Magic: Open GTD Tasks" }
 //!   }
 //! }
 //! ```
@@ -52,6 +52,7 @@ use crate::config::convert::{Shape, kdl_to_darl};
 use crate::config::diagnostics::ConfigProblem;
 use crate::config::document;
 use crate::config::schema::present_list;
+use crate::config::upgrade::upgrade;
 
 // ========================================================================
 // Constants
@@ -183,10 +184,11 @@ impl Package {
         };
         let file = match document::read(text) {
             Ok(_) => read(text).map_err(said)?,
-            // One built before packages were Darl carries KDL; what is
+            // One built for Darl 0.0 writes `:` where 0.1 writes `=`, and
+            // one built before packages were Darl carries KDL; what is
             // wrong is said of the Darl it should have been.
-            Err(problem) => kdl_to_darl(text, Shape::Settings)
-                .ok()
+            Err(problem) => upgrade(text)
+                .or_else(|| kdl_to_darl(text, Shape::Settings).ok())
                 .and_then(|darl| read(&darl).ok())
                 .ok_or_else(|| said(problem))?,
         };
@@ -395,19 +397,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_a_package_built_for_darl_0_0_still_reads() {
+        let text = "package {\n  id: \"old\"\n  commands {\n    \"old.go\": { title: \"Old: Go\" }\n  }\n}\n";
+        let package = Package::parse(text).expect("reads");
+        assert_eq!(package.id, "old");
+        assert_eq!(
+            package.titles.get("old.go").map(String::as_str),
+            Some("Old: Go")
+        );
+    }
+
+    #[test]
     fn test_a_package_says_what_it_is_asks_and_calls_its_commands() {
         let text = r#"
 package {
-  id: "magic"
-  name: "Magic Winter"
-  version: "0.1.0"
-  description: "Productivity suite"
+  id = "magic"
+  name = "Magic Winter"
+  version = "0.1.0"
+  description = "Productivity suite"
   permissions {
-    read: ["~/Notes", "~/Documents"]
-    write: ["~/Notes"]
+    read = ["~/Notes", "~/Documents"]
+    write = ["~/Notes"]
   }
   commands {
-    "magic.gtd": { title: "Magic: Open GTD Tasks" }
+    "magic.gtd" = { title = "Magic: Open GTD Tasks" }
   }
 }
 "#;
@@ -425,7 +438,8 @@ package {
 
     #[test]
     fn test_a_package_may_keep_its_files_in_a_folder_the_user_chooses() {
-        let text = "package {\n  id: \"a\"\n  folder: { setting: \"folder\", ask: \"Where?\" }\n}";
+        let text =
+            "package {\n  id = \"a\"\n  folder = { setting = \"folder\", ask = \"Where?\" }\n}";
         let package = Package::parse(text).expect("reads");
         let folder = package.folder.expect("a folder");
         assert_eq!(
@@ -433,13 +447,13 @@ package {
             ("folder", "Where?")
         );
         assert_eq!(
-            Package::parse("package { id: \"a\" }")
+            Package::parse("package { id = \"a\" }")
                 .expect("reads")
                 .folder,
             None
         );
         assert!(
-            Package::parse("package {\n  id: \"a\"\n  folder: { setting: \"f\" }\n}").is_err(),
+            Package::parse("package {\n  id = \"a\"\n  folder = { setting = \"f\" }\n}").is_err(),
             "no ask"
         );
     }
@@ -465,9 +479,9 @@ package {
     #[test]
     fn test_a_package_naming_what_it_has_no_place_for_is_refused() {
         for text in [
-            "package {\n  id: \"a\"\n  bindings { \"C-S-t\": { action: \"a.b\" } }\n}",
-            "package {\n  id: \"a\"\n  permissions { network: true }\n}",
-            "read: \"/notes\"",
+            "package {\n  id = \"a\"\n  bindings { \"C-S-t\" = { action = \"a.b\" } }\n}",
+            "package {\n  id = \"a\"\n  permissions { network = true }\n}",
+            "read = \"/notes\"",
         ] {
             assert!(Package::parse(text).is_err(), "{text}");
         }
@@ -475,18 +489,18 @@ package {
 
     #[test]
     fn test_a_package_in_a_later_format_is_refused_by_its_number() {
-        assert!(Package::parse("package { id: \"a\", api: 1 }").is_ok());
-        let later = format!("package {{ id: \"a\", api: {} }}", PACKAGE_API + 1);
+        assert!(Package::parse("package { id = \"a\", api = 1 }").is_ok());
+        let later = format!("package {{ id = \"a\", api = {} }}", PACKAGE_API + 1);
         let refused = Package::parse(&later).expect_err("refused");
         assert!(refused.contains("update Winter"), "{refused}");
     }
 
     #[test]
     fn test_a_command_titled_outside_its_package_s_id_is_refused() {
-        let text = "package {\n  id: \"a\"\n  commands { \"b.go\": { title: \"Go\" } }\n}";
+        let text = "package {\n  id = \"a\"\n  commands { \"b.go\" = { title = \"Go\" } }\n}";
         let refused = Package::parse(text).expect_err("refused");
         assert!(refused.contains("a."), "{refused}");
-        let own = "package {\n  id: \"a\"\n  commands { \"a.go\": { title: \"Go\" } }\n}";
+        let own = "package {\n  id = \"a\"\n  commands { \"a.go\" = { title = \"Go\" } }\n}";
         assert!(Package::parse(own).is_ok());
     }
 
@@ -500,21 +514,20 @@ package {
             ("notes-suite", "notes")
         );
         assert_eq!(
-            Package::parse("package { id: \"a\" }")
+            Package::parse("package { id = \"a\" }")
                 .expect("reads")
                 .namespace,
             "a",
             "its id where it names none"
         );
-        let stray =
-            "package {\n  id: \"notes-suite\"\n  commands { \"notes.inbox\": { title: \"G\" } }\n}";
+        let stray = "package {\n  id = \"notes-suite\"\n  commands { \"notes.inbox\" = { title = \"G\" } }\n}";
         let refused = Package::parse(stray).expect_err("refused");
         assert!(
             refused.contains("namespace=\"notes\""),
             "says how to fix it: {refused}"
         );
         for namespace in ["a.b", "", "a b", "../x"] {
-            let text = format!("package {{ id: \"a\", namespace: {namespace:?} }}");
+            let text = format!("package {{ id = \"a\", namespace = {namespace:?} }}");
             assert!(Package::parse(&text).is_err(), "{namespace:?}");
         }
     }
@@ -522,10 +535,10 @@ package {
     #[test]
     fn test_an_id_that_could_lead_out_of_its_directory_is_refused() {
         for id in ["", "..", "../x", "a/b", ".hidden", "a b"] {
-            let text = format!("package {{ id: {id:?} }}");
+            let text = format!("package {{ id = {id:?} }}");
             assert!(Package::parse(&text).is_err(), "{id:?}");
         }
-        assert!(Package::parse("package { id: \"my.ext-2_b\" }").is_ok());
+        assert!(Package::parse("package { id = \"my.ext-2_b\" }").is_ok());
     }
 
     #[test]

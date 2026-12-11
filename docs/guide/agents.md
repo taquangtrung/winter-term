@@ -134,7 +134,7 @@ The page keeps up by itself while it is shown: an agent started, ended, or chang
 
 ## When Winter quits
 
-Agents keep running when Winter quits, and a notification says how many. Set `stop-on-quit: true` in the `agents` block to end them instead. A session left after its folder was removed outside Winter shows in `Agent: List`, where `Enter` ends it.
+Agents keep running when Winter quits, and a notification says how many. Set `stop-on-quit = true` in the `agents` block to end them instead. A session left after its folder was removed outside Winter shows in `Agent: List`, where `Enter` ends it.
 
 ## Which agents are offered
 
@@ -143,15 +143,15 @@ The `agents` block of `settings.darl` lists them. Each entry gives the line type
 ```text
 agents {
   agent.claude {
-    command: "claude"
-    resume: "claude --continue"
+    command = "claude"
+    resume = "claude --continue"
   }
   agent.aider {
-    command: "aider --no-auto-commits"
+    command = "aider --no-auto-commits"
   }
 }
 ```
 
-Claude Code, Codex, Gemini, Antigravity, GitHub Copilot, Kiro, opencode, pi, and Summer are built in; an entry with the same name changes one, and a new name adds an agent. `worktrees: "../{repo}.worktrees"` in the same block says where the agents' folders go, relative to the repository, `{repo}` standing for its folder's name.
+Claude Code, Codex, Gemini, Antigravity, GitHub Copilot, Kiro, opencode, pi, and Summer are built in; an entry with the same name changes one, and a new name adds an agent. `worktrees = "../{repo}.worktrees"` in the same block says where the agents' folders go, relative to the repository, `{repo}` standing for its folder's name.
 
 A new folder holds only what git tracks: files git ignores, such as `.env`, installed packages, or build output, are not in it, so the first build there starts from nothing.

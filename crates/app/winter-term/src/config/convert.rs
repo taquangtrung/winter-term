@@ -10,9 +10,11 @@
 
 use std::path::Path;
 
-use darl::syntax::quote_string;
+use darl::syntax::{CURRENT_VERSION as DARL_VERSION, quote_string};
 use darl::value::is_bare_key;
 use kdl::{KdlDocument, KdlEntry, KdlNode, KdlValue};
+
+use super::upgrade::upgrade;
 
 // ========================================================================
 // Constants
@@ -114,7 +116,7 @@ impl Writer {
                 true => {
                     done.push(name);
                     self.leading(depth, leading_of(node));
-                    self.line(depth, &format!("{}: [", key(name)));
+                    self.line(depth, &format!("{} = [", key(name)));
                     for (at, item) in repeats.iter().enumerate() {
                         if at > 0 {
                             self.leading(depth + 1, leading_of(item));
@@ -148,7 +150,7 @@ impl Writer {
             let value = leaf_value(node)?;
             self.line(
                 depth,
-                &format!("{}: {value}{}", key(name), trailing_of(node)),
+                &format!("{} = {value}{}", key(name), trailing_of(node)),
             );
             return Ok(());
         };
@@ -164,7 +166,7 @@ impl Writer {
         self.line(depth, &format!("{head} {{{}", trailing_of(node)));
         for entry in node.entries() {
             if let Some(field) = entry.name() {
-                let text = format!("{}: {}", key(field.value()), value(entry.value()));
+                let text = format!("{} = {}", key(field.value()), value(entry.value()));
                 self.line(depth + 1, &text);
                 self.opened = true;
             }
@@ -190,7 +192,7 @@ impl Writer {
             .and_then(KdlValue::as_string)
             .ok_or_else(|| format!("the approval of {id} has no hash"))?;
         self.line(0, &format!("{}.{} {{", key(node.name().value()), key(&id)));
-        self.line(1, &format!("hash: {}", quote_string(hash)));
+        self.line(1, &format!("hash = {}", quote_string(hash)));
         for list in node.children().map(KdlDocument::nodes).unwrap_or_default() {
             let grants: Vec<String> = list
                 .children()
@@ -202,7 +204,7 @@ impl Writer {
                         .iter()
                         .map(|entry| value(entry.value()))
                         .collect();
-                    format!("{}: [{}]", key(kind.name().value()), values.join(", "))
+                    format!("{} = [{}]", key(kind.name().value()), values.join(", "))
                 })
                 .collect();
             let body = match grants.is_empty() {
@@ -218,7 +220,7 @@ impl Writer {
     /// Writes a `tasks.kdl`'s `task` lines as the `tasks` list, a record a
     /// line: its name, its command, and what it sets.
     fn tasks(&mut self, nodes: &[KdlNode]) -> Result<(), String> {
-        self.line(0, "tasks: [");
+        self.line(0, "tasks = [");
         for node in nodes {
             self.leading(1, leading_of(node));
             let words: Vec<String> = arguments(node)
@@ -228,10 +230,10 @@ impl Writer {
             let [name, command] = words.as_slice() else {
                 return Err("a task is written `task \"name\" \"command\"`".to_string());
             };
-            let mut fields = vec![format!("name: {name}"), format!("command: {command}")];
+            let mut fields = vec![format!("name = {name}"), format!("command = {command}")];
             for entry in node.entries() {
                 if let Some(field) = entry.name() {
-                    fields.push(format!("{}: {}", key(field.value()), value(entry.value())));
+                    fields.push(format!("{} = {}", key(field.value()), value(entry.value())));
                 }
             }
             let env: Vec<String> = node
@@ -246,11 +248,11 @@ impl Writer {
                         KdlValue::String(text) => text.clone(),
                         other => other.to_string(),
                     };
-                    Some(format!("{}: {}", key(name), quote_string(&text)))
+                    Some(format!("{} = {}", key(name), quote_string(&text)))
                 })
                 .collect();
             if !env.is_empty() {
-                fields.push(format!("env: {{ {} }}", env.join(", ")));
+                fields.push(format!("env = {{ {} }}", env.join(", ")));
             }
             self.line(
                 1,
@@ -265,7 +267,7 @@ impl Writer {
     /// list, a record a line.
     fn bindings(&mut self, commands: &KdlNode) -> Result<(), String> {
         self.leading(0, leading_of(commands));
-        self.line(0, "bindings: [");
+        self.line(0, "bindings = [");
         let nodes = commands
             .children()
             .map(KdlDocument::nodes)
@@ -289,14 +291,26 @@ impl Writer {
 // Functions
 // ========================================================================
 
-/// Brings `new` up to date, once: only when it is not there. A `.tdl` file
-/// of its name, from while Darl was Tydal, is renamed to it; failing that,
-/// the KDL file at `old` is converted, `old` left as it was, a backup. Says
-/// what was done, or why it could not be, for a notice.
+/// Brings `new` up to date, once. When it is not there, a `.tdl` file of
+/// its name, from while Darl was Tydal, is renamed to it; failing that, the
+/// KDL file at `old` is converted, `old` left as it was, a backup. When it
+/// is written in Darl 0.0, it is written again in 0.1. Says what was done,
+/// or why it could not be, for a notice.
 pub(crate) fn migrate(old: &Path, new: &Path, shape: Shape) -> Option<String> {
-    if new.exists() {
-        return None;
+    let brought = match new.exists() {
+        true => None,
+        false => bring_in(old, new, shape),
+    };
+    let upgraded = upgrade_file(new);
+    match (brought, upgraded) {
+        (Some(brought), Some(upgraded)) => Some(format!("{brought}; {upgraded}")),
+        (brought, upgraded) => brought.or(upgraded),
     }
+}
+
+/// Makes `new`, not there, from the `.tdl` file of its name or the KDL file
+/// at `old`, as [`migrate`] says.
+fn bring_in(old: &Path, new: &Path, shape: Shape) -> Option<String> {
     let tydal = new.with_extension(TYDAL_EXTENSION);
     if tydal.exists() {
         let (from, to) = (file_name(&tydal), file_name(new));
@@ -317,6 +331,18 @@ pub(crate) fn migrate(old: &Path, new: &Path, shape: Shape) -> Option<String> {
         )),
         Err(error) => Some(format!("{to} could not be written: {error}")),
     }
+}
+
+/// Writes the Darl 0.0 file at `path` again in Darl 0.1, saying so; `None`
+/// when it is not there or not written in 0.0.
+fn upgrade_file(path: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let upgraded = upgrade(&text)?;
+    let name = file_name(path);
+    Some(match std::fs::write(path, upgraded) {
+        Ok(()) => format!("{name} was rewritten for Darl {DARL_VERSION}"),
+        Err(error) => format!("{name} could not be rewritten for Darl {DARL_VERSION}: {error}"),
+    })
 }
 
 /// The last part of `path`, for a notice.
@@ -364,8 +390,8 @@ fn binding_record(node: &KdlNode) -> Result<String, String> {
         _ => format!("[{}]", keys.join(", ")),
     };
     let mut fields = vec![
-        format!("command: {}", symbol(command)),
-        format!("keys: {keys}"),
+        format!("command = {}", symbol(command)),
+        format!("keys = {keys}"),
     ];
     for entry in node.entries() {
         let Some(name) = entry.name() else {
@@ -379,7 +405,7 @@ fn binding_record(node: &KdlNode) -> Result<String, String> {
             KdlValue::String(text) if field != "when" => symbol(text),
             other => value(other),
         };
-        fields.push(format!("{}: {text}", key(field)));
+        fields.push(format!("{} = {text}", key(field)));
     }
     if node.children().is_some() {
         return Err(format!("{command}: a binding takes no block"));
@@ -396,7 +422,7 @@ fn leaf_value(node: &KdlNode) -> Result<String, String> {
         .iter()
         .filter_map(|entry| {
             let field = entry.name()?;
-            Some(format!("{}: {}", key(field.value()), value(entry.value())))
+            Some(format!("{} = {}", key(field.value()), value(entry.value())))
         })
         .collect();
     let values: Vec<String> = arguments(node)
@@ -526,7 +552,7 @@ fn example(text: &str, shape: Shape) -> Option<String> {
         Shape::Tasks | Shape::Approvals => None,
         Shape::Settings => {
             let value = leaf_value(node).ok()?;
-            Some(format!("{}: {value}", key(node.name().value())))
+            Some(format!("{} = {value}", key(node.name().value())))
         }
     }
 }
@@ -549,7 +575,7 @@ mod tests {
             dir.join("settings.darl"),
         );
         std::fs::write(&kdl, "font-size 9").unwrap();
-        std::fs::write(&tydal, "font-size: 13\n").unwrap();
+        std::fs::write(&tydal, "font-size = 13\n").unwrap();
         let said = migrate(&kdl, &darl, Shape::Settings);
         let renamed = std::fs::read_to_string(&darl);
         let tydal_left = tydal.exists();
@@ -558,8 +584,26 @@ mod tests {
             said.as_deref(),
             Some("settings.tdl was renamed settings.darl")
         );
-        assert_eq!(renamed.unwrap(), "font-size: 13\n");
+        assert_eq!(renamed.unwrap(), "font-size = 13\n");
         assert!(!tydal_left);
+    }
+
+    #[test]
+    fn test_a_darl_0_0_file_is_rewritten_for_0_1_once_its_comments_kept() {
+        let dir = std::env::temp_dir().join(format!("winter-upgrade-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (kdl, darl) = (dir.join("settings.kdl"), dir.join("settings.darl"));
+        std::fs::write(&darl, "# mine: kept\nfont-size: 13\n").unwrap();
+        let said = migrate(&kdl, &darl, Shape::Settings);
+        let again = migrate(&kdl, &darl, Shape::Settings);
+        let written = std::fs::read_to_string(&darl);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            said.as_deref(),
+            Some("settings.darl was rewritten for Darl 0.1")
+        );
+        assert_eq!(again, None, "once");
+        assert_eq!(written.unwrap(), "# mine: kept\nfont-size = 13\n");
     }
 
     #[test]
@@ -591,24 +635,24 @@ colors {
             r##"# Winter's settings.
 
 # The font, in settings.darl.
-# shell: "/bin/zsh"
-#   auto-start: ["rust", "python"]
+# shell = "/bin/zsh"
+#   auto-start = ["rust", "python"]
 # only "this" matters
-font-size: 13 # points
-todo-keywords: ["TODO", "FIXME"]
-blink: false
+font-size = 13 # points
+todo-keywords = ["TODO", "FIXME"]
+blink = false
 lsp {
   # Python.
   server.pyright {
-    languages: "python"
-    install: [
+    languages = "python"
+    install = [
       ["npm", "install", "-g", "pyright"]
       ["pipx", "install", "pyright"]
     ]
   }
 }
 colors {
-  "keyword.control": "#ff0000"
+  "keyword.control" = "#ff0000"
 }
 "##
         );
@@ -627,11 +671,11 @@ colors {
         let darl = kdl_to_darl(kdl, Shape::Keybindings).expect("converts");
         assert_eq!(
             darl,
-            r#"bindings: [
+            r#"bindings = [
   # Save.
-  { command: save, keys: "C-S-s", context: "editor.insert" }
-  { command: save, keys: "s-s", context: editor, platform: macos }
-  { command: forward_search, keys: ["F6", "F7"], context: editor, when: "lang == latex|bibtex" }
+  { command = save, keys = "C-S-s", context = "editor.insert" }
+  { command = save, keys = "s-s", context = editor, platform = macos }
+  { command = forward_search, keys = ["F6", "F7"], context = editor, when = "lang == latex|bibtex" }
 ]
 "#
         );
@@ -648,14 +692,14 @@ colors {
         let darl = kdl_to_darl(approvals, Shape::Approvals).expect("converts");
         assert_eq!(
             darl,
-            "approval.notes {\n  hash: \"9f2c\"\n  asked { read: [\"~/Notes\"] }\n  granted { read: [\"~/Notes\", \"~/Papers\"], write: [\"~/Notes\"] }\n}\n"
+            "approval.notes {\n  hash = \"9f2c\"\n  asked { read = [\"~/Notes\"] }\n  granted { read = [\"~/Notes\", \"~/Papers\"], write = [\"~/Notes\"] }\n}\n"
         );
         assert!(darl_syntax_reads(&darl));
         let tasks = "task \"check\" \"cargo check\" on-save=#true {\n    env LEVEL=3\n}\n";
         let darl = kdl_to_darl(tasks, Shape::Tasks).expect("converts");
         assert_eq!(
             darl,
-            "tasks: [\n  { name: \"check\", command: \"cargo check\", on-save: true, env: { LEVEL: \"3\" } }\n]\n"
+            "tasks = [\n  { name = \"check\", command = \"cargo check\", on-save = true, env = { LEVEL = \"3\" } }\n]\n"
         );
         assert!(darl_syntax_reads(&darl));
     }

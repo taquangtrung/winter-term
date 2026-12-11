@@ -85,7 +85,7 @@ Closing a terminal's tab while a program runs in it (a build, a server, an edito
 
 The status bar runs along the bottom of the window: where commands run and the mode at its left, messages and running tasks in the middle, and the focused tab's details, agents, extensions, and the notification bell at its right. Point at a segment to read what it means. Click a running task, or run `Tasks: Show Running`, to see every task as a card.
 
-`status-bar { show: false }` hides it, `status-bar { show-mode: false }` hides the mode, and `status-bar { progress-details: false }` leaves out what a running program last said; rest the pointer on the progress to read it. The right side shows every segment that has something to say; when the bar is short of room, the leftmost go first, and `status-bar { priority: [tool, agents] }` names the ones to keep longest.
+`status-bar { show = false }` hides it, `status-bar { show-mode = false }` hides the mode, and `status-bar { progress-details = false }` leaves out what a running program last said; rest the pointer on the progress to read it. The right side shows every segment that has something to say; when the bar is short of room, the leftmost go first, and `status-bar { priority = [tool, agents] }` names the ones to keep longest.
 
 The AI quotas come from extensions Winter ships: Claude Code, Antigravity, and Z.ai usage, each read the way its own tools read it. Click one to refresh it. Z.ai needs a key: `Z.ai: Set API Key` stores it in the system's secret store. A provider that cannot be reached is hidden.
 
@@ -96,7 +96,7 @@ The `agents` segment counts the agents in your terminals while one runs; click i
 - A confirmation shows in the status bar for three seconds.
 - An answer you asked for, such as what `Help: Describe Key` says a key runs, stays until your next key or click.
 - A warning or error shows as a card at the window's top right, under the tabs: six seconds for a warning, eight for an error. Hover to keep it; click it to open the history.
-- `notifications { toasts: false }` shows warnings and errors in the status bar instead.
+- `notifications { toasts = false }` shows warnings and errors in the status bar instead.
 
 Unread warnings and errors light the bell. Click it, or run `Notifications: Open`, to open the Notifications tab:
 

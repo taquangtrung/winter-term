@@ -10,35 +10,35 @@
 //! A `settings.kdl` or `keybindings.kdl` an older Winter wrote is converted
 //! once (see `convert`), its comments kept.
 //!
-//! User themes live in `themes/<name>.darl`; set `theme: "<name>"` to select
+//! User themes live in `themes/<name>.darl`; set `theme = "<name>"` to select
 //! one (the reserved words `dark`/`light`/`auto` stay built-in). A theme
-//! file is an optional `base: dark` or `base: light` plus a `colors` block
+//! file is an optional `base = dark` or `base = light` plus a `colors` block
 //! layered over it:
 //! ```text
-//! base: dark
+//! base = dark
 //! colors {
-//!   background: "#282a36"
-//!   foreground: "#f8f8f2"
+//!   background = "#282a36"
+//!   foreground = "#f8f8f2"
 //! }
 //! ```
 //!
 //! `settings.darl`:
 //! ```text
-//! theme: "auto"
-//! font: "FiraCode Nerd Font"
-//! font-size: 15
-//! menu-style: "modern"
+//! theme = "auto"
+//! font = "FiraCode Nerd Font"
+//! font-size = 15
+//! menu-style = "modern"
 //! cursor {
-//!   insert: "bar"
-//!   normal: "block"
+//!   insert = "bar"
+//!   normal = "block"
 //! }
 //! colors {
-//!   background: "#2a2f31"
+//!   background = "#2a2f31"
 //!   ansi {
-//!     red: "#c22727"
+//!     red = "#c22727"
 //!   }
 //!   indexed {
-//!     "136": "#af8700"
+//!     "136" = "#af8700"
 //!   }
 //! }
 //! ```
@@ -46,11 +46,11 @@
 //! `keybindings.darl` (Vim's Normal, Insert, and Visual mode motions are
 //! built in and not configurable):
 //! ```text
-//! bindings: [
-//!   { command: split_right, keys: "M-S-\\" }
-//!   { command: focus_pane_1, keys: "M-q" }
-//!   { command: prompt_undo, keys: "C-/" }
-//!   { command: open_remote, keys: "M-g r", context: git }
+//! bindings = [
+//!   { command = split_right, keys = "M-S-\\" }
+//!   { command = focus_pane_1, keys = "M-q" }
+//!   { command = prompt_undo, keys = "C-/" }
+//!   { command = open_remote, keys = "M-g r", context = git }
 //! ]
 //! ```
 
@@ -66,6 +66,7 @@ mod servers;
 pub(crate) mod state;
 pub(crate) mod theme;
 pub(crate) mod title;
+pub(crate) mod upgrade;
 pub(crate) mod watch;
 mod write;
 

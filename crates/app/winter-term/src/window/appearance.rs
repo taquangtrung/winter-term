@@ -399,7 +399,7 @@ mod tests {
         assert!(
             app.config
                 .to_darl()
-                .contains(&format!("font-size: {configured}\n")),
+                .contains(&format!("font-size = {configured}\n")),
             "and a save writes the setting, not the zoom"
         );
 

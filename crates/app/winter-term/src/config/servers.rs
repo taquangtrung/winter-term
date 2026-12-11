@@ -1,5 +1,5 @@
 //! The `server` entries of `settings.darl`'s `lsp` block, one block each
-//! (`server.pyright { command: [...] }`): read entry by entry, so one that
+//! (`server.pyright { command = [...] }`): read entry by entry, so one that
 //! cannot be read is left out and said of rather than refusing the file;
 //! merged over the built-in servers by name, those named first; and
 //! written back as given.
@@ -245,7 +245,7 @@ pub(super) fn write_servers(written: &[ServerSetting]) -> String {
         let mut fields = String::new();
         let mut field = |name: &str, values: &[String]| {
             let values: Vec<String> = values.iter().map(|value| darl_string(value)).collect();
-            fields.push_str(&format!("    {name}: [{}]\n", values.join(", ")));
+            fields.push_str(&format!("    {name} = [{}]\n", values.join(", ")));
         };
         if let Some(command) = &setting.command {
             field("command", command);
@@ -260,7 +260,7 @@ pub(super) fn write_servers(written: &[ServerSetting]) -> String {
             field("roots", roots);
         }
         if let Some(install) = &setting.install {
-            fields.push_str("    install: [\n");
+            fields.push_str("    install = [\n");
             for command in install {
                 let words: Vec<String> = command.iter().map(|word| darl_string(word)).collect();
                 fields.push_str(&format!("      [{}]\n", words.join(", ")));
@@ -268,7 +268,7 @@ pub(super) fn write_servers(written: &[ServerSetting]) -> String {
             fields.push_str("    ]\n");
         }
         if let Some(outermost) = setting.outermost {
-            fields.push_str(&format!("    outermost: {}\n", darl_bool(outermost)));
+            fields.push_str(&format!("    outermost = {}\n", darl_bool(outermost)));
         }
         let name = darl_key(&setting.name);
         match fields.is_empty() {
@@ -363,7 +363,7 @@ mod tests {
 
     #[test]
     fn test_a_named_server_comes_first_with_only_what_it_sets_changed() {
-        let text = "lsp {\n  server.basedpyright {}\n  server.rust-analyzer {\n    command: \"/opt/ra\"\n  }\n}\n";
+        let text = "lsp {\n  server.basedpyright {}\n  server.rust-analyzer {\n    command = \"/opt/ra\"\n  }\n}\n";
         let (written, slips) = read(text);
         assert!(slips.is_empty(), "{slips:?}");
         let servers = merge_servers(&base(), &written);
@@ -380,7 +380,7 @@ mod tests {
 
     #[test]
     fn test_a_new_server_runs_its_name_and_its_extensions_map_to_its_first_language() {
-        let text = "lsp {\n  server.elixir-ls {\n    languages: [\"elixir\", \"eex\"]\n    extensions: [\"ex\", \"EXS\"]\n    install: [\n      [\"mix\", \"archive.install\"]\n      [\"brew\", \"install\", \"elixir-ls\"]\n    ]\n  }\n}\n";
+        let text = "lsp {\n  server.elixir-ls {\n    languages = [\"elixir\", \"eex\"]\n    extensions = [\"ex\", \"EXS\"]\n    install = [\n      [\"mix\", \"archive.install\"]\n      [\"brew\", \"install\", \"elixir-ls\"]\n    ]\n  }\n}\n";
         let (written, _) = read(text);
         let servers = merge_servers(&base(), &written);
         assert_eq!(servers[0].command, ["elixir-ls"]);
@@ -392,7 +392,7 @@ mod tests {
 
     #[test]
     fn test_a_server_that_cannot_be_read_is_left_out_and_said() {
-        let text = "lsp {\n  server.a {\n    colour: \"red\"\n  }\n  server.b {\n    outermost: \"yes\"\n  }\n  server.c {\n    command: []\n  }\n  server.d {}\n}\n";
+        let text = "lsp {\n  server.a {\n    colour = \"red\"\n  }\n  server.b {\n    outermost = \"yes\"\n  }\n  server.c {\n    command = []\n  }\n  server.d {}\n}\n";
         let (written, slips) = read(text);
         assert_eq!(written.len(), 1);
         assert_eq!(slips.len(), 3, "{slips:?}");
@@ -401,7 +401,7 @@ mod tests {
 
     #[test]
     fn test_preferring_a_server_puts_it_first_once_and_keeps_what_was_written() {
-        let text = "lsp {\n  server.rust-analyzer {\n    command: \"/opt/ra\"\n  }\n  server.basedpyright {\n    command: \"bp\"\n  }\n}\n";
+        let text = "lsp {\n  server.rust-analyzer {\n    command = \"/opt/ra\"\n  }\n  server.basedpyright {\n    command = \"bp\"\n  }\n}\n";
         let (written, _) = read(text);
         let mut lsp = LspConfig {
             servers: merge_servers(&base(), &written),
@@ -455,7 +455,7 @@ mod tests {
 
     #[test]
     fn test_written_servers_read_back_as_the_same() {
-        let text = "lsp {\n  server.basedpyright {}\n  server.x {\n    command: [\"x-ls\", \"--stdio\"]\n    languages: \"x\"\n    extensions: \"x\"\n    roots: \"x.toml\"\n    install: [\n      [\"cargo\", \"install\", \"x-ls\"]\n      [\"brew\", \"install\", \"x-ls\"]\n    ]\n    outermost: true\n  }\n}\n";
+        let text = "lsp {\n  server.basedpyright {}\n  server.x {\n    command = [\"x-ls\", \"--stdio\"]\n    languages = \"x\"\n    extensions = \"x\"\n    roots = \"x.toml\"\n    install = [\n      [\"cargo\", \"install\", \"x-ls\"]\n      [\"brew\", \"install\", \"x-ls\"]\n    ]\n    outermost = true\n  }\n}\n";
         let (written, _) = read(text);
         let again = format!("lsp {{\n{}}}\n", write_servers(&written));
         assert_eq!(read(&again).0, written);

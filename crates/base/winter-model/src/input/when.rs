@@ -506,12 +506,12 @@ mod tests {
     #[test]
     fn test_a_file_s_lines_with_a_condition_are_read_and_the_rest_left_to_the_blocks() {
         let records = read_records(
-            r#"bindings: [
-  { command: new_terminal, keys: "C-t" }
-  { command: rename_symbol, keys: "F2", context: editor, when: "lsp" }
-  { command: split, keys: "C-x", when: "terminal", platform: macos }
-  { command: long, keys: "M-g x", when: "terminal" }
-  { command: broken, keys: "F3", when: "mode == sleeping" }
+            r#"bindings = [
+  { command = new_terminal, keys = "C-t" }
+  { command = rename_symbol, keys = "F2", context = editor, when = "lsp" }
+  { command = split, keys = "C-x", when = "terminal", platform = macos }
+  { command = long, keys = "M-g x", when = "terminal" }
+  { command = broken, keys = "F3", when = "mode == sleeping" }
 ]"#,
         )
         .expect("reads");

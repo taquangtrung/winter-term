@@ -381,7 +381,7 @@ mod tests {
         let package = include_str!("../package.darl");
         for command in registry.commands() {
             assert!(command.title.starts_with("Agenda: "), "{}", command.id);
-            let listed = format!("\"{}\": {{ title: \"{}\" }}", command.id, command.title);
+            let listed = format!("\"{}\" = {{ title = \"{}\" }}", command.id, command.title);
             assert!(
                 package.contains(&listed),
                 "package.darl lists {}",

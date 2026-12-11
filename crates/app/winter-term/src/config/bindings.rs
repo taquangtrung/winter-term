@@ -101,8 +101,8 @@ fn record_text(block: &str, command: &str, chords: &[String], platform: Option<&
         ),
     };
     let mut fields = vec![
-        format!("command: {}", darl_key(command)),
-        format!("keys: {keys}"),
+        format!("command = {}", darl_key(command)),
+        format!("keys = {keys}"),
     ];
     let own = BindingRecord {
         command: command.to_string(),
@@ -112,10 +112,10 @@ fn record_text(block: &str, command: &str, chords: &[String], platform: Option<&
         when: None,
     };
     if own.block() != block {
-        fields.push(format!("{CONTEXT_FIELD}: {}", darl_key(block)));
+        fields.push(format!("{CONTEXT_FIELD} = {}", darl_key(block)));
     }
     if let Some(platform) = platform {
-        fields.push(format!("{PLATFORM_FIELD}: {}", darl_key(platform)));
+        fields.push(format!("{PLATFORM_FIELD} = {}", darl_key(platform)));
     }
     format!("{{ {} }}", fields.join(", "))
 }
@@ -135,11 +135,11 @@ mod tests {
     use crate::config::schema::{WINDOW_BLOCK, parse_keys};
 
     const FILE: &str = r#"# My keys.
-bindings: [
-  { command: split_down, keys: "M-S--" } # the one I use most
-  { command: "example.word_count", keys: ["C-S-t", "F10"] }
-  { command: "example.flag_todos", keys: "C-S-c" }
-  { command: new_terminal, keys: "s-t", platform: macos }
+bindings = [
+  { command = split_down, keys = "M-S--" } # the one I use most
+  { command = "example.word_count", keys = ["C-S-t", "F10"] }
+  { command = "example.flag_todos", keys = "C-S-c" }
+  { command = new_terminal, keys = "s-t", platform = macos }
 ]
 "#;
 
@@ -162,7 +162,7 @@ bindings: [
         )
         .unwrap();
         assert!(
-            written.contains("keys: \"s-n\", platform: macos"),
+            written.contains("keys = \"s-n\", platform = macos"),
             "{written}"
         );
         assert!(
@@ -178,7 +178,7 @@ bindings: [
         )
         .unwrap();
         assert!(
-            everywhere.contains("platform: macos"),
+            everywhere.contains("platform = macos"),
             "kept by an every-platform binding"
         );
     }
@@ -201,7 +201,7 @@ bindings: [
             assert!(written.contains(kept), "{kept:?} kept in:\n{written}");
         }
         assert!(
-            written.contains("  { command: new_terminal, keys: \"C-S-n\" }\n"),
+            written.contains("  { command = new_terminal, keys = \"C-S-n\" }\n"),
             "written and indented as the list's records are:\n{written}"
         );
     }
@@ -250,7 +250,7 @@ bindings: [
         )
         .unwrap();
         assert!(
-            written.contains("{ command: new_terminal, keys: \"s-t\", platform: macos }"),
+            written.contains("{ command = new_terminal, keys = \"s-t\", platform = macos }"),
             "{written}"
         );
     }
@@ -267,7 +267,7 @@ bindings: [
             None,
             "not the window's"
         );
-        assert!(written.contains("context: git"), "{written}");
+        assert!(written.contains("context = git"), "{written}");
         // Rebinding it takes that line away.
         let rebound =
             bind_command(&written, "git", "open_remote", &chords(&["M-o"]), None).unwrap();
@@ -287,7 +287,7 @@ bindings: [
     #[test]
     fn test_a_file_that_does_not_parse_is_left_alone() {
         let error = bind_command(
-            "bindings: [",
+            "bindings = [",
             WINDOW_BLOCK,
             "new_terminal",
             &chords(&["C-S-n"]),

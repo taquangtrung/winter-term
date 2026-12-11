@@ -5,16 +5,16 @@
 //! keys, one chord sequence or a list of them:
 //!
 //! ```text
-//! bindings: [
-//!   { command: new_terminal, keys: "C-S-t" }
-//!   { command: new_terminal, keys: "s-t", platform: macos }
-//!   { command: open_remote, keys: "M-g r", context: git }
+//! bindings = [
+//!   { command = new_terminal, keys = "C-S-t" }
+//!   { command = new_terminal, keys = "s-t", platform = macos }
+//!   { command = open_remote, keys = "M-g r", context = git }
 //! ]
 //! ```
 //!
 //! A record binds in the window's block, or the line edits' for a line
 //! edit's name, unless `context` names an editor's block. One with
-//! `platform: macos` (or `linux`, `windows`) binds only on that platform, and
+//! `platform = macos` (or `linux`, `windows`) binds only on that platform, and
 //! there after every record that names none, so its chords win where both
 //! bind one.
 
@@ -167,14 +167,14 @@ mod tests {
     use super::*;
 
     const FILE: &str = r#"
-bindings: [
-  { command: close_pane, keys: "C-S-q", platform: macos }
-  { command: new_terminal, keys: "C-S-n" }
-  { command: new_terminal, keys: "s-t", platform: macos }
-  { command: close_tab, keys: ["C-S-q", "C-S-w"] }
-  { command: reload, keys: "F5", platform: windows }
-  { command: open_remote, keys: "M-g r", context: git }
-  { command: prompt_undo, keys: "C-/" }
+bindings = [
+  { command = close_pane, keys = "C-S-q", platform = macos }
+  { command = new_terminal, keys = "C-S-n" }
+  { command = new_terminal, keys = "s-t", platform = macos }
+  { command = close_tab, keys = ["C-S-q", "C-S-w"] }
+  { command = reload, keys = "F5", platform = windows }
+  { command = open_remote, keys = "M-g r", context = git }
+  { command = prompt_undo, keys = "C-/" }
 ]
 "#;
 
@@ -225,12 +225,12 @@ bindings: [
 
     #[test]
     fn test_a_misspelt_field_rejects_the_file_and_names_its_line() {
-        let text = "bindings: [\n  { command: new_terminal, keys: \"C-S-n\" }\n  { command: x, keys: \"F2\", platfrom: macos }\n]\n";
+        let text = "bindings = [\n  { command = new_terminal, keys = \"C-S-n\" }\n  { command = x, keys = \"F2\", platfrom = macos }\n]\n";
         let error = read_records(text).expect_err("rejected");
         assert!(
             error.starts_with("line 3:") && error.contains("platfrom"),
             "{error}"
         );
-        assert!(read_records("window {\n  \"C-S-n\": new_terminal\n}\n").is_err());
+        assert!(read_records("window {\n  \"C-S-n\" = new_terminal\n}\n").is_err());
     }
 }

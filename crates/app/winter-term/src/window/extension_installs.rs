@@ -154,8 +154,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).expect("scratch");
         let file = root.join("notes.wasm");
-        let package = "package {\n  id: \"notes\"\n  description: \"Keeps notes\"\n  \
-                       permissions { read: [\"~/Notes\"] }\n}";
+        let package = "package {\n  id = \"notes\"\n  description = \"Keeps notes\"\n  \
+                       permissions { read = [\"~/Notes\"] }\n}";
         std::fs::write(&file, module_with(package)).expect("built");
         let places = Places {
             approvals: root.join("approvals.darl"),

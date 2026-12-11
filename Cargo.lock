@@ -1386,9 +1386,18 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "darl"
-version = "0.0.1"
+version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6847c15c9e608b7f4ac6411859608c53c42960306533555898cb20ff27f695c5"
+checksum = "8c572299a86cb790c719c72feb44f5f3c387c36ea10d0909efaab17844f15fd4"
+dependencies = [
+ "darl-core",
+]
+
+[[package]]
+name = "darl-core"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ed4bfa7f51ec1ba54314ece5f1594d822f53a0158d724d58ad7e10b53d832ba4"
 dependencies = [
  "indexmap",
  "num-bigint",

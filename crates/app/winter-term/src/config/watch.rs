@@ -69,7 +69,7 @@ mod tests {
         // observing the directory before the write below.
         std::thread::sleep(Duration::from_millis(100));
 
-        std::fs::write(dir.join("settings.darl"), "theme: dark").unwrap();
+        std::fs::write(dir.join("settings.darl"), "theme = dark").unwrap();
 
         assert!(
             rx.recv_timeout(Duration::from_secs(2)).is_ok(),
@@ -91,7 +91,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("settings.darl");
-        std::fs::write(&file, "theme: dark").unwrap();
+        std::fs::write(&file, "theme = dark").unwrap();
 
         let (_watcher, rx) = spawn_watcher_for(&dir).expect("watcher should start");
         std::thread::sleep(Duration::from_millis(100));

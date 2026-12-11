@@ -7,7 +7,7 @@ Compile (`C-S-b`, or `Compile: Run a Task`) runs a build and turns every place i
 - `l` or `RET` on a build in Output reads the whole of it there, following its end until you move up; `G` follows again. `t` shows it in a tab among the panes, with the keys below.
 - A build stays in Output when its tab closes, with its problems; `d` on it there removes it. Output keeps the 20 newest finished builds.
 - Open files are saved before a build starts.
-- When a build fails, a card says how many errors and warnings it had, and its first error opens. `compile { jump-to-error: false }` stops the jump.
+- When a build fails, a card says how many errors and warnings it had, and its first error opens. `compile { jump-to-error = false }` stops the jump.
 - `Compile: Recompile the Last Build` reruns the newest build from anywhere.
 
 ## Keys
@@ -32,14 +32,14 @@ Compile (`C-S-b`, or `Compile: Run a Task`) runs a build and turns every place i
 The tasks offered are the `.tex` document you are in, then `.winter/tasks.darl` in the project's root, then what the project's files suggest (`cargo`, `make`, `go`, `package.json` scripts, `latexmk`).
 
 ```text
-tasks: [
-  { name: "build", command: "cargo build --workspace", default: true }
-  { name: "check", command: "cargo check", on-save: true }
-  { name: "docs", command: "make html", cwd: "docs", env: { SPHINXOPTS: "-W" } }
+tasks = [
+  { name = "build", command = "cargo build --workspace", default = true }
+  { name = "check", command = "cargo check", on-save = true }
+  { name = "docs", command = "make html", cwd = "docs", env = { SPHINXOPTS = "-W" } }
 ]
 ```
 
-`default: true` is the task the project builds with; `on-save: true` runs on every save.
+`default = true` is the task the project builds with; `on-save = true` runs on every save.
 
 ## LaTeX
 

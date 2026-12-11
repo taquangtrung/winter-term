@@ -1,5 +1,5 @@
 //! The `agent` entries of `settings.darl`'s `agents` block, one block each
-//! (`agent.aider { command: "aider" }`): read entry by entry, so one that
+//! (`agent.aider { command = "aider" }`): read entry by entry, so one that
 //! cannot be read is left out and said of rather than refusing the file;
 //! merged over the built-in agents by name, those named first; and written
 //! back as given.
@@ -96,10 +96,10 @@ pub(super) fn write_agents(
     }
     let mut out = format!("{AGENTS_BLOCK} {{\n");
     if stop_on_quit {
-        out.push_str("  stop-on-quit: true\n");
+        out.push_str("  stop-on-quit = true\n");
     }
     if let Some(worktrees) = worktrees {
-        out.push_str(&format!("  worktrees: {}\n", darl_string(worktrees)));
+        out.push_str(&format!("  worktrees = {}\n", darl_string(worktrees)));
     }
     for setting in written {
         let mut fields = String::new();
@@ -108,7 +108,7 @@ pub(super) fn write_agents(
             (RESUME_FIELD, &setting.resume),
         ] {
             if let Some(value) = value {
-                fields.push_str(&format!("    {field}: {}\n", darl_string(value)));
+                fields.push_str(&format!("    {field} = {}\n", darl_string(value)));
             }
         }
         let name = darl_key(&setting.name);
@@ -169,10 +169,10 @@ mod tests {
     #[test]
     fn test_entries_change_built_in_agents_add_new_ones_and_come_first() {
         let text = r#"agents {
-  agent.aider { command: "aider --no-auto-commits" }
-  agent.claude { resume: "claude -c" }
-  agent.broken { colour: "red" }
-  agent.blank { command: " " }
+  agent.aider { command = "aider --no-auto-commits" }
+  agent.claude { resume = "claude -c" }
+  agent.broken { colour = "red" }
+  agent.blank { command = " " }
 }"#;
         let (written, slips) = read(text);
         assert_eq!(slips.len(), 2, "{slips:?}");
@@ -206,8 +206,8 @@ mod tests {
             },
         ];
         let text = write_agents(true, Some("../wt/{repo}"), &written);
-        assert!(text.contains("stop-on-quit: true"), "{text}");
+        assert!(text.contains("stop-on-quit = true"), "{text}");
         assert_eq!(read(&text), (written, Vec::new()), "{text}");
-        assert!(text.contains("worktrees: \"../wt/{repo}\""), "{text}");
+        assert!(text.contains("worktrees = \"../wt/{repo}\""), "{text}");
     }
 }
