@@ -1233,8 +1233,9 @@ impl Terminal {
 
     /// Indices of live blocks patched since the last drain.
     pub fn drain_live_patches(&mut self) -> Vec<usize> {
-        let blocks = self.combined.scrollback().blocks().to_vec();
-        self.block_queue.drain_patched_live(&blocks)
+        // Lent, not copied: each block holds its command's whole output.
+        self.block_queue
+            .drain_patched_live(self.combined.scrollback().blocks())
     }
 
     /// `(block_index, segment_index)` pairs of blocks elided by the
