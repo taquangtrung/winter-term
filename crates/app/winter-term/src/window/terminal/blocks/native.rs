@@ -18,6 +18,7 @@ use winter_proto::{EmitBlock, TEXT_PLAIN};
 use winter_model::picture::{Content, PictureClip, PictureFrame};
 use winter_terminal::chart::{self, ChartStyle};
 
+use super::html_markdown::to_markdown;
 use super::text::{csv_to_table, json_to_text};
 use crate::render::Decoding;
 use crate::window::TerminalState;
@@ -62,10 +63,6 @@ const RICHNESS: [&str; 11] = [
     JSON_MIME,
     TEXT_PLAIN,
 ];
-
-/// HTML elements an HTML block's text leaves out: what would run, and how it
-/// would be styled, neither of which a text rendering has any use for.
-const HTML_SKIPPED: [&str; 3] = ["script", "style", "noscript"];
 
 /// Blank space left above a block's image inside its reserved band, as a
 /// fraction of the cell height, so a block reads as its own object instead of
@@ -301,16 +298,6 @@ pub(in crate::window) fn band_fit_rows(content_h: f32, cell_height: f32) -> usiz
     ((content_h / cell_height).ceil() as usize).clamp(1, MAX_IMAGE_ROWS)
 }
 
-/// An HTML fragment as Markdown: its headings, lists, tables, links, and
-/// emphasis, with scripts and styles left out. Fragments that do not parse
-/// as anything come back as their text.
-fn html_text(html: &str) -> String {
-    let converter = htmd::HtmlToMarkdown::builder()
-        .skip_tags(HTML_SKIPPED.to_vec())
-        .build();
-    converter.convert(html).unwrap_or_else(|_| html.to_string())
-}
-
 /// What the canvas draws for a block: its richest representation that can
 /// be drawn, a chart in `style`, falling back past one that cannot (a chart
 /// Winter does not draw) to the next. `None` for a bundle carrying nothing to
@@ -330,7 +317,7 @@ fn content_of(mime: &str, value: &Value, style: &ChartStyle) -> Option<Content> 
             let svg = chart::render(value, style)?;
             Some(Content::Vector(Arc::from(svg.as_bytes())))
         }
-        HTML_MIME => Some(Content::Markdown(html_text(value.as_str()?).into())),
+        HTML_MIME => Some(Content::Markdown(to_markdown(value.as_str()?).into())),
         SVG_MIME => Some(Content::Vector(Arc::from(value.as_str()?.as_bytes()))),
         MARKDOWN_MIME => Some(Content::Markdown(value.as_str()?.into())),
         CSV_MIME => Some(Content::Text(csv_to_table(value.as_str()?).into())),
@@ -695,18 +682,6 @@ mod tests {
         assert_eq!(band_fit_rows(1.0, 10.0), 1);
         assert_eq!(band_fit_rows(0.0, 10.0), 1);
         assert_eq!(band_fit_rows(100.0, 0.0), 1);
-    }
-
-    #[test]
-    fn test_an_html_block_keeps_its_text_and_structure_and_drops_its_scripts() {
-        let markdown = html_text(
-            "<h2>Report</h2><script>steal()</script><style>p{}</style>\
-             <table><tr><th>Name</th></tr><tr><td>Alice</td></tr></table>",
-        );
-        assert!(markdown.contains("## Report"));
-        assert!(markdown.contains("| Alice |"), "{markdown}");
-        assert!(!markdown.contains("steal"), "nothing that would run");
-        assert!(!markdown.contains("p{}"));
     }
 
     #[test]

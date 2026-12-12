@@ -24,9 +24,10 @@ anyhow.workspace = true
 flate2 = "1"
 base64.workspace = true
 image = { workspace = true, features = ["bmp", "gif", "ico", "jpeg", "png", "webp"] }
-# HTML blocks drawn as rich text: parsed the way a browser parses (html5ever)
-# and turned into Markdown, with nothing ever run.
-htmd = "0.5"
+# HTML blocks drawn as rich text: tokenized the way a browser reads them, with
+# the html5ever blitz-html already builds, and written as Markdown, with
+# nothing ever run.
+html5ever = "0.40"
 kdl.workspace = true
 darl.workspace = true
 notify = "8"

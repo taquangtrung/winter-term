@@ -2,6 +2,7 @@
 //! Drawing them natively lives in [`native`], and the plain text a structured
 //! block is shown as in [`text`].
 
+mod html_markdown;
 pub(crate) mod native;
 pub(crate) mod text;
 
