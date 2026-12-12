@@ -1452,7 +1452,7 @@ mod tests {
     #[test]
     fn test_the_window_tells_extensions_of_files_shown_edited_and_closed() {
         let mut app = App::new();
-        let (first, file) = editing(&mut app, "watched");
+        let (first, file) = editing(&mut app, "told");
         let other = file.with_file_name("other.txt");
         std::fs::write(&other, "more\n").expect("file");
         heard();
