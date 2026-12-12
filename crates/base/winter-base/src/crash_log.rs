@@ -74,7 +74,7 @@ pub fn append_entry(heading: &str, body: &str) {
     };
     let entry = format!(
         "--- {} {heading}\n{body}\n",
-        chrono::Local::now().to_rfc3339(),
+        winter_date::DateTime::now_local(),
     );
     let _ = file.write_all(entry.as_bytes());
 }

@@ -12,8 +12,8 @@ mod spec;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime};
 use serde_json::{Map, Value};
+use winter_date::{Date, DateTime};
 
 use scale::{Band, Linear};
 use spec::{Aggregate, Channel, Chart, Kind, Mark};
@@ -784,19 +784,13 @@ fn timestamp(value: &Value) -> Option<f64> {
         Value::String(text) => text.trim(),
         _ => return None,
     };
-    if let Ok(at) = DateTime::parse_from_rfc3339(text) {
-        return Some(at.timestamp_millis() as f64);
+    if let Some(at) = DateTime::parse(text) {
+        return Some(at.unix_millis() as f64);
     }
-    for format in ["%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M"] {
-        if let Ok(at) = NaiveDateTime::parse_from_str(text, format) {
-            return Some(at.and_utc().timestamp_millis() as f64);
-        }
-    }
-    let date = NaiveDate::parse_from_str(text, "%Y-%m-%d")
-        .or_else(|_| NaiveDate::parse_from_str(&format!("{text}-01"), "%Y-%m-%d"))
-        .or_else(|_| NaiveDate::parse_from_str(&format!("{text}-01-01"), "%Y-%m-%d"))
-        .ok()?;
-    Some(date.and_hms_opt(0, 0, 0)?.and_utc().timestamp_millis() as f64)
+    let date = Date::parse(text)
+        .or_else(|| Date::parse(&format!("{text}-01")))
+        .or_else(|| Date::parse(&format!("{text}-01-01")))?;
+    Some(date_millis(date))
 }
 
 /// A value as a category's label.
@@ -835,20 +829,20 @@ fn number_labels(ticks: &[f64], step: f64) -> Vec<String> {
 fn time_ticks(low: f64, high: f64) -> Vec<f64> {
     let span = high - low;
     let (Some(start), Some(end)) = (
-        DateTime::from_timestamp_millis(low as i64),
-        DateTime::from_timestamp_millis(high as i64),
+        DateTime::from_unix_millis(low as i64, 0),
+        DateTime::from_unix_millis(high as i64, 0),
     ) else {
         return Vec::new();
     };
-    let millis = |at: NaiveDateTime| at.and_utc().timestamp_millis() as f64;
+    let (start, end) = (start.date(), end.date());
     let within = |at: f64| at >= low && at <= high;
     if span > 730.0 * DAY_MS {
         let years = (end.year() - start.year()).max(1);
         let step = calendar_step(years, &[1, 2, 5, 10, 20, 50, 100]);
         return (start.year()..=end.year())
             .filter(|year| year % step == 0)
-            .filter_map(|year| NaiveDate::from_ymd_opt(year, 1, 1)?.and_hms_opt(0, 0, 0))
-            .map(millis)
+            .filter_map(|year| Date::new(year, 1, 1))
+            .map(date_millis)
             .filter(|at| within(*at))
             .collect();
     }
@@ -859,10 +853,9 @@ fn time_ticks(low: f64, high: f64) -> Vec<f64> {
         let (mut year, mut month) = (start.year(), start.month());
         while (year, month) <= (end.year(), end.month()) {
             if (month as i32 - 1) % step == 0
-                && let Some(at) =
-                    NaiveDate::from_ymd_opt(year, month, 1).and_then(|day| day.and_hms_opt(0, 0, 0))
+                && let Some(first) = Date::new(year, month, 1)
             {
-                ticks.push(millis(at));
+                ticks.push(date_millis(first));
             }
             (year, month) = match month {
                 12 => (year + 1, 1),
@@ -882,6 +875,11 @@ fn time_ticks(low: f64, high: f64) -> Vec<f64> {
         .map(|at| first + step * at as f64)
         .take_while(|at| *at <= high)
         .collect()
+}
+
+/// Midnight UTC opening `date`, in milliseconds since 1970.
+fn date_millis(date: Date) -> f64 {
+    date.days() as f64 * DAY_MS
 }
 
 /// The smallest of `steps` that puts no more than about five ticks across
@@ -906,8 +904,8 @@ fn time_labels(ticks: &[f64], span: f64) -> Vec<String> {
     ticks
         .iter()
         .map(|tick| {
-            DateTime::from_timestamp_millis(*tick as i64)
-                .map(|at| at.format(format).to_string())
+            DateTime::from_unix_millis(*tick as i64, 0)
+                .map(|at| at.format(format))
                 .unwrap_or_default()
         })
         .collect()

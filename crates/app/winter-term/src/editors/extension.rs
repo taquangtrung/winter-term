@@ -18,7 +18,6 @@ use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use chrono::{Local, TimeZone};
 use winter_ext_api::{
     Diagnostic, Document, HeaderItem, Host, Icon, InlineAnswer, InlineOffer, Line, PickerEvents,
     PickerId, PickerRow, PickerSpec, Repaint, Reply, Request, Status, Tone, View, ViewHeader,
@@ -544,10 +543,7 @@ impl Host for Deferred {
     }
 
     fn utc_offset(&self, at: i64) -> i32 {
-        Local
-            .timestamp_opt(at, 0)
-            .single()
-            .map_or(0, |local| local.offset().local_minus_utc())
+        winter_date::local_offset(at)
     }
 
     fn spawn_work(&mut self, work: Work) {

@@ -13,7 +13,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::Duration;
 
-use chrono::{Local, TimeZone};
 use wasmtime::component::{ResourceAny, ResourceTable};
 use wasmtime::{Store, StoreLimits};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
@@ -886,10 +885,7 @@ impl host::Host for State {
     }
 
     fn utc_offset(&mut self, at: i64) -> i32 {
-        Local
-            .timestamp_opt(at, 0)
-            .single()
-            .map_or(0, |local| local.offset().local_minus_utc())
+        winter_date::local_offset(at)
     }
 
     fn spawn(&mut self, work: u32) {

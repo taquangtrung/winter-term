@@ -1,0 +1,15 @@
+[package]
+name = "winter-date"
+description = "Winter's dates and times: a calendar date, a moment at an offset from UTC, strftime's common codes, ISO 8601, and the local offset."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_Time"] }

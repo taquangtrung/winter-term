@@ -16,8 +16,8 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use chrono::{DateTime, FixedOffset, Utc};
 use serde_json::Value;
+use winter_date::DateTime;
 use winter_ext_api::{Event, Extension, Fetched, Host, Icon, Registry, Request, Status};
 
 // ========================================================================
@@ -101,7 +101,8 @@ struct State {
 /// One usage window: how much of it is used, and when it starts over.
 #[derive(Clone, Debug, PartialEq)]
 struct Window {
-    resets_at: Option<DateTime<Utc>>,
+    /// When it starts over, in seconds since 1970.
+    resets_at: Option<i64>,
     /// From 0 to 100.
     used_percent: f64,
     /// Whether the reset is days away, so its day is shown with the time.
@@ -231,7 +232,6 @@ fn describe(windows: &[Window], offset: &impl Fn(i64) -> i32) -> Option<String> 
                 false => SHORT_RESET_FORMAT,
             };
             let reset = window.resets_at.map_or(UNKNOWN_RESET.to_string(), |at| {
-                let at = at.timestamp();
                 clock(at, offset(at), format)
             });
             format!("{:.0}%{THIN_SPACE}{reset}", window.used_percent)
@@ -255,9 +255,9 @@ fn describe_compact(windows: &[Window]) -> Option<String> {
 /// `at`, seconds since 1970, as a clock `offset` seconds ahead of UTC reads
 /// it, in `format`.
 fn clock(at: i64, offset: i32, format: &str) -> String {
-    let zone = FixedOffset::east_opt(offset).unwrap_or(FixedOffset::east_opt(0).expect("UTC"));
-    DateTime::from_timestamp(at, 0)
-        .map(|at| at.with_timezone(&zone).format(format).to_string())
+    DateTime::from_unix(at, offset)
+        .or_else(|| DateTime::from_unix(at, 0))
+        .map(|at| at.format(format))
         .unwrap_or_else(|| UNKNOWN_RESET.to_string())
 }
 
@@ -272,8 +272,8 @@ fn parse(body: &str) -> Option<Vec<Window>> {
             Some(Window {
                 resets_at: window["resets_at"]
                     .as_str()
-                    .and_then(|at| DateTime::parse_from_rfc3339(at).ok())
-                    .map(|at| at.with_timezone(&Utc)),
+                    .and_then(DateTime::parse)
+                    .map(|at| at.unix()),
                 used_percent: window["utilization"].as_f64()?,
                 weekly,
             })
@@ -348,11 +348,7 @@ mod tests {
 
     #[test]
     fn test_a_weekly_reset_names_its_day_in_local_time_and_a_short_one_does_not() {
-        let at = |text| {
-            DateTime::parse_from_rfc3339(text)
-                .ok()
-                .map(|at| at.with_timezone(&Utc))
-        };
+        let at = |text| DateTime::parse(text).map(|at| at.unix());
         let windows = [
             Window {
                 resets_at: at("2026-10-22T14:05:00Z"),

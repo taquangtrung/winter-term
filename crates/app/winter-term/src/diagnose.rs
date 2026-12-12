@@ -233,7 +233,7 @@ pub fn stacks_text(diagnosis: &Diagnosis) -> String {
 pub fn stamped_name(prefix: &str) -> String {
     format!(
         "{prefix}-{}.txt",
-        chrono::Local::now().format("%Y%m%d-%H%M%S")
+        winter_date::DateTime::now_local().format("%Y%m%d-%H%M%S")
     )
 }
 
@@ -243,7 +243,7 @@ pub fn stamped_name(prefix: &str) -> String {
 pub fn report(diagnosis: Result<Diagnosis, String>, files: &ReportFiles) -> String {
     let mut out = format!(
         "Winter report, {}\n",
-        chrono::Local::now().format("%Y-%m-%d %H:%M:%S %z")
+        winter_date::DateTime::now_local().format("%Y-%m-%d %H:%M:%S %z")
     );
     let _ = writeln!(
         out,

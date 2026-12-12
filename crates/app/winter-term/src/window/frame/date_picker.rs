@@ -5,7 +5,6 @@
 //! put away, its link goes with it, so the extension hears it closed as a
 //! picker's is.
 
-use chrono::{Datelike, Local};
 use misty::widgets::{CalendarDate, DatePicker, DatePickerResponse};
 use misty::{EventCx, Frame, Input, Widget};
 use winter_ext_api::PickerId;
@@ -107,7 +106,7 @@ impl App {
 
 /// Today, by the local clock.
 fn today() -> CalendarDate {
-    let now = Local::now().date_naive();
+    let now = winter_date::DateTime::now_local().date();
     let (month, day) = (now.month() as u8, now.day() as u8);
     CalendarDate::new(now.year(), month, day).unwrap_or(CalendarDate {
         day: 1,

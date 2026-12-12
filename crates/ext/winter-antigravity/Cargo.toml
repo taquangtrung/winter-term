@@ -14,7 +14,7 @@ publish = false
 # `cargo rustc -p winter-antigravity --features wasm --release
 # --target wasm32-wasip2 --crate-type cdylib`.
 [dependencies]
-chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+winter-date.workspace = true
 serde_json.workspace = true
 winter-ext-api.workspace = true
 winter-ext-guest = { workspace = true, optional = true }

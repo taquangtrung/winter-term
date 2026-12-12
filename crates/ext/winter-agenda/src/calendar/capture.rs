@@ -2,7 +2,7 @@
 //! reads what is typed as a day, a time, and a title (`tomorrow 14:00-15:00
 //! Dentist`), shows how it read it, and `Enter` adds it under that day.
 
-use chrono::{Datelike, Duration, NaiveDate, Weekday};
+use winter_date::{Date, Weekday};
 use winter_ext_api::{Host, PickerEvent, PickerRow, PickerSpec, open_picker};
 
 use super::store::CalendarStore;
@@ -30,7 +30,7 @@ const WEEK_DAYS: i64 = 7;
 /// An event as typed: its day, its time if any, and its title.
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Draft {
-    date: NaiveDate,
+    date: Date,
     /// `HH:MM`, or `HH:MM-HH:MM`; `None` for all day.
     time: Option<String>,
     title: String,
@@ -45,7 +45,7 @@ impl Draft {
     /// each optional (`today`, `tomorrow`, a weekday's name or its first
     /// three letters for the next one, or `YYYY-MM-DD`; `9:30` or
     /// `14:00-15:00`), then the title. `None` with no title left.
-    fn read(text: &str, today: NaiveDate) -> Option<Self> {
+    fn read(text: &str, today: Date) -> Option<Self> {
         let mut words = text.split_whitespace().peekable();
         let mut date = None;
         let mut time = None;
@@ -83,7 +83,7 @@ impl Draft {
     /// Dentist`.
     fn preview(&self) -> String {
         [
-            self.date.format("%a, %b %-d").to_string(),
+            self.date.format("%a, %b %-d"),
             self.time.clone().unwrap_or_else(|| ALL_DAY.to_string()),
             self.title.clone(),
         ]
@@ -97,7 +97,7 @@ impl Draft {
 
 /// Ask for an event in Winter's picker, read from `today`, then add it to
 /// `store`'s calendar under its day.
-pub fn new_event(host: &mut dyn Host, store: CalendarStore, today: NaiveDate) {
+pub fn new_event(host: &mut dyn Host, store: CalendarStore, today: Date) {
     let spec = PickerSpec::new(PICKER_TITLE).hearing_query();
     let mut draft: Option<Draft> = None;
     open_picker(
@@ -132,33 +132,33 @@ fn rows_for(draft: Option<&Draft>) -> Vec<PickerRow> {
 
 /// The day `word` names, from `today`: `today`, `tomorrow`, the next of a
 /// weekday (today on that weekday), or an ISO date.
-fn day_of(word: &str, today: NaiveDate) -> Option<NaiveDate> {
+fn day_of(word: &str, today: Date) -> Option<Date> {
     let word = word.to_lowercase();
     match word.as_str() {
         "today" => return Some(today),
-        "tomorrow" => return today.succ_opt(),
+        "tomorrow" => return today.add_days(1),
         _ => {}
     }
-    if let Ok(date) = NaiveDate::parse_from_str(&word, "%Y-%m-%d") {
+    if let Some(date) = Date::parse(&word) {
         return Some(date);
     }
     let weekday = weekday_of(&word)?;
-    let ahead = (i64::from(weekday.num_days_from_monday())
-        - i64::from(today.weekday().num_days_from_monday()))
+    let ahead = (i64::from(weekday.days_from_monday())
+        - i64::from(today.weekday().days_from_monday()))
     .rem_euclid(WEEK_DAYS);
-    today.checked_add_signed(Duration::days(ahead))
+    today.add_days(ahead)
 }
 
 /// The weekday `word` names, in full or by its first three letters.
 fn weekday_of(word: &str) -> Option<Weekday> {
     let days = [
-        ("monday", Weekday::Mon),
-        ("tuesday", Weekday::Tue),
-        ("wednesday", Weekday::Wed),
-        ("thursday", Weekday::Thu),
-        ("friday", Weekday::Fri),
-        ("saturday", Weekday::Sat),
-        ("sunday", Weekday::Sun),
+        ("monday", Weekday::Monday),
+        ("tuesday", Weekday::Tuesday),
+        ("wednesday", Weekday::Wednesday),
+        ("thursday", Weekday::Thursday),
+        ("friday", Weekday::Friday),
+        ("saturday", Weekday::Saturday),
+        ("sunday", Weekday::Sunday),
     ];
     let short = |name: &str| name.get(..3) == Some(word);
     days.iter()
@@ -192,8 +192,8 @@ mod tests {
     use super::*;
 
     /// A Tuesday.
-    fn today() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 12, 1).expect("a date")
+    fn today() -> Date {
+        Date::new(2026, 12, 1).expect("a date")
     }
 
     fn read(text: &str) -> Option<Draft> {
@@ -203,17 +203,14 @@ mod tests {
     #[test]
     fn test_a_day_and_a_time_before_the_title_are_read_in_either_order() {
         let draft = read("tomorrow 14:00-15:00 Dentist").expect("an event");
-        assert_eq!(draft.date, today().succ_opt().expect("a date"));
+        assert_eq!(draft.date, today().add_days(1).expect("a date"));
         assert_eq!(draft.line(), "14:00-15:00 Dentist");
         assert_eq!(
             draft.preview(),
             "Wed, Dec 2 \u{00b7} 14:00-15:00 \u{00b7} Dentist"
         );
         let draft = read("9:30 fri Standup").expect("an event");
-        assert_eq!(
-            draft.date,
-            NaiveDate::from_ymd_opt(2026, 12, 4).expect("a date")
-        );
+        assert_eq!(draft.date, Date::new(2026, 12, 4).expect("a date"));
         assert_eq!(draft.line(), "09:30 Standup", "padded as the file keeps it");
     }
 
@@ -230,7 +227,7 @@ mod tests {
         );
         assert_eq!(
             read("2026-12-24 Christmas Eve").map(|draft| draft.date),
-            NaiveDate::from_ymd_opt(2026, 12, 24)
+            Date::new(2026, 12, 24)
         );
     }
 

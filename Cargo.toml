@@ -30,6 +30,7 @@ members = [
     "crates/ext/winter-zai",
     "crates/sdk/winter-ext-guest",
     "crates/libs/winter-wasm",
+    "crates/sdk/winter-date",
     "clients/client-rs",
 ]
 # Vendored third-party crates are patch targets, not workspace members, so
@@ -57,9 +58,6 @@ rust-version = "1.100"
 # to standard error by the app's logger.
 log = "0.4"
 anyhow = "1"
-# Dates for the agenda extension's calendar; the clock is the host's, since a
-# component cannot read the local time zone.
-chrono = { version = "0.4", default-features = false, features = ["std"] }
 base64 = "0.22"
 # Each crate turns on the formats it decodes.
 image = { version = "0.25", default-features = false }
@@ -105,6 +103,7 @@ winter-ext-api = { version = "0.1.0", path = "crates/sdk/winter-ext-api" }
 winter-simple-ext = { version = "0.1.0", path = "crates/ext/winter-simple-ext" }
 winter-ext-guest = { version = "0.1.0", path = "crates/sdk/winter-ext-guest" }
 winter-wasm = { version = "0.1.0", path = "crates/libs/winter-wasm" }
+winter-date = { version = "0.1.0", path = "crates/sdk/winter-date" }
 # WebAssembly extensions: the runtime Winter runs them in, compiling with
 # Cranelift and caching what it compiled, and the WASI they are sandboxed by.
 wasmtime = { version = "50", default-features = false, features = ["cache", "component-model", "cranelift", "parallel-compilation", "runtime", "std"] }

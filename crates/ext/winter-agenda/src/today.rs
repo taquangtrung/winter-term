@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use chrono::{Datelike, NaiveDate};
+use winter_date::Date;
 use winter_ext_api::{Host, Line, Styled, Tone, View, ViewHeader, ViewKey};
 
 use crate::calendar::CalendarStore;
@@ -61,7 +61,7 @@ pub struct TodayView {
     loaded: bool,
     selection: SelectionState,
     tasks: GtdStore,
-    today: NaiveDate,
+    today: Date,
 }
 
 // ========================================================================
@@ -78,7 +78,7 @@ impl TodayView {
 
     /// Today's list for `today`, of the events `calendar` keeps and the
     /// tasks `tasks` keeps, read once it is first drawn.
-    pub fn new(calendar: CalendarStore, tasks: GtdStore, today: NaiveDate) -> Self {
+    pub fn new(calendar: CalendarStore, tasks: GtdStore, today: Date) -> Self {
         Self {
             calendar,
             items: Vec::new(),
@@ -119,9 +119,9 @@ impl TodayView {
 fn items_of(
     events: &[crate::calendar::CalendarEvent],
     tasks: &[GtdTask],
-    today: NaiveDate,
+    today: Date,
 ) -> Vec<TodayItem> {
-    let day = today.format("%Y-%m-%d").to_string();
+    let day = today.format("%Y-%m-%d");
     let open = || {
         tasks
             .iter()
@@ -204,7 +204,7 @@ impl View for TodayView {
         self.load();
         let mut lines = vec![vec![Styled::new(
             Tone::Heading,
-            self.today.format(" Today, %A, %B %-d").to_string(),
+            self.today.format(" Today, %A, %B %-d"),
         )]];
         self.selection.fit(rows.saturating_sub(HEADER_ROWS).max(1));
         if self.items.is_empty() {
@@ -241,7 +241,7 @@ impl View for TodayView {
     }
 
     fn header(&mut self) -> Option<ViewHeader> {
-        let date = self.today.format("%A, %B %-d, %Y").to_string();
+        let date = self.today.format("%A, %B %-d, %Y");
         let path = crate::places::path(crate::places::TODAY_VIEW);
         // A view read at a glance: the day it lists is its title.
         Some(ViewHeader::new(path, Vec::new(), Vec::new()).with_title(date))
@@ -292,7 +292,7 @@ mod tests {
             Path::new("Inbox.md"),
             None,
         );
-        let today = NaiveDate::from_ymd_opt(2026, 11, 29).expect("a date");
+        let today = Date::new(2026, 11, 29).expect("a date");
         let titles: Vec<String> = items_of(&events, &tasks, today)
             .into_iter()
             .map(|item| item.title)

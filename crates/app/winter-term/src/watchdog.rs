@@ -25,8 +25,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use chrono::{DateTime, Local};
 use misty::{HangReport, HangWatch};
+use winter_date::DateTime;
 
 // ========================================================================
 // Constants
@@ -117,7 +117,7 @@ struct Turn {
 /// A turn that ran past [`SLOW_TURN`].
 struct SlowTurn {
     /// When it ended.
-    at: DateTime<Local>,
+    at: DateTime,
     /// What the window showed as it ended: the focused tab.
     detail: String,
     /// What it handled.
@@ -187,7 +187,7 @@ impl Watch {
             return;
         }
         let slow = SlowTurn {
-            at: Local::now(),
+            at: DateTime::now_local(),
             detail: detail(),
             kinds: turn.kinds,
             took,

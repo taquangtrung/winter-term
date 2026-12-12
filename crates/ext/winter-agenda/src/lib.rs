@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use chrono::{DateTime, NaiveDate};
+use winter_date::{Date, DateTime};
 use winter_ext_api::{Event, Extension, Host, Icon, Registry, SettingValue};
 
 use self::calendar::{CalendarStore, CalendarView};
@@ -283,15 +283,15 @@ fn learn_offset(host: &dyn Host) {
 }
 
 /// Today, by the local clock.
-fn today() -> NaiveDate {
+fn today() -> Date {
     local_date(now(), UTC_OFFSET.load(Ordering::Relaxed))
 }
 
 /// The date `offset` seconds ahead of UTC at `at`, seconds since 1970.
-fn local_date(at: i64, offset: i32) -> NaiveDate {
-    DateTime::from_timestamp(at + i64::from(offset), 0)
+fn local_date(at: i64, offset: i32) -> Date {
+    DateTime::from_unix(at, offset)
+        .map(|at| at.date())
         .unwrap_or_default()
-        .date_naive()
 }
 
 /// Seconds since 1970, in UTC.
@@ -370,7 +370,7 @@ mod tests {
     fn test_today_is_the_local_date_not_the_utc_one() {
         // 2026-11-28 20:00 UTC is already the 29th seven hours east.
         let at = 1_795_896_000;
-        let date = |day| NaiveDate::from_ymd_opt(2026, 11, day).expect("a date");
+        let date = |day| Date::new(2026, 11, day).expect("a date");
         assert_eq!(local_date(at, 0), date(28));
         assert_eq!(local_date(at, 7 * 3600), date(29));
     }

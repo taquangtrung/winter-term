@@ -79,7 +79,7 @@ impl Log for StderrLogger {
         if let Ok(mut file) = FILE.lock()
             && let Some(file) = file.as_mut()
         {
-            file.write_line(&format!("{} {line}", chrono::Local::now().to_rfc3339()));
+            file.write_line(&format!("{} {line}", winter_date::DateTime::now_local()));
         }
     }
 

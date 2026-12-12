@@ -2,7 +2,7 @@
 //! tasks due within the next few days (the `due-days` setting, today's
 //! among them), and those already overdue.
 
-use chrono::{Duration, NaiveDate};
+use winter_date::Date;
 use winter_ext_api::Status;
 
 use super::model::GtdTask;
@@ -18,9 +18,6 @@ pub const DEFAULT_DUE_DAYS: i64 = 3;
 pub const MIN_DUE_DAYS: i64 = 1;
 pub const MAX_DUE_DAYS: i64 = 31;
 
-/// How a task's due date is written.
-const DUE_FORMAT: &str = "%Y-%m-%d";
-
 /// How the tooltip writes a day.
 const DAY_FORMAT: &str = "%a %-d %b";
 
@@ -34,15 +31,15 @@ const DAY_FORMAT: &str = "%a %-d %b";
 pub fn due_soon<'a>(
     tasks: &'a [GtdTask],
     store: &GtdStore,
-    today: NaiveDate,
+    today: Date,
     days: i64,
-) -> Vec<(&'a GtdTask, NaiveDate)> {
-    let last = today + Duration::days(days - 1);
-    let mut soon: Vec<(&GtdTask, NaiveDate)> = tasks
+) -> Vec<(&'a GtdTask, Date)> {
+    let last = today.add_days(days - 1).unwrap_or(today);
+    let mut soon: Vec<(&GtdTask, Date)> = tasks
         .iter()
         .filter(|task| !task.keyword.is_closed() && !store.is_archived(task))
         .filter_map(|task| {
-            let due = NaiveDate::parse_from_str(task.due.as_deref()?, DUE_FORMAT).ok()?;
+            let due = Date::parse(task.due.as_deref()?)?;
             (due <= last).then_some((task, due))
         })
         .collect();
@@ -53,7 +50,7 @@ pub fn due_soon<'a>(
 /// What the segment says of `soon`, the tasks due in the `days` days from
 /// `today`: their count, and in its tooltip each with its day, the overdue
 /// marked; `None` for none, so the segment hides.
-pub fn due_status(soon: &[(&GtdTask, NaiveDate)], today: NaiveDate, days: i64) -> Option<Status> {
+pub fn due_status(soon: &[(&GtdTask, Date)], today: Date, days: i64) -> Option<Status> {
     if soon.is_empty() {
         return None;
     }
@@ -73,7 +70,7 @@ pub fn due_status(soon: &[(&GtdTask, NaiveDate)], today: NaiveDate, days: i64) -
     for (task, due) in soon {
         let when = match *due < today {
             true => format!("overdue since {}", due.format(DAY_FORMAT)),
-            false => due.format(DAY_FORMAT).to_string(),
+            false => due.format(DAY_FORMAT),
         };
         tooltip.push_str(&format!("\n{}: {when}", task.title));
     }
@@ -114,7 +111,7 @@ mod tests {
     #[test]
     fn test_only_open_tasks_due_within_three_days_or_overdue_count() {
         let store = GtdStore::new(PathBuf::from("/gtd"));
-        let today = NaiveDate::from_ymd_opt(2026, 12, 4).expect("a day");
+        let today = Date::new(2026, 12, 4).expect("a day");
         let tasks = [
             task(
                 "Today",

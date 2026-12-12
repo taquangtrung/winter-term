@@ -25,7 +25,6 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use chrono::{Local, TimeZone};
 use winter_ext_api::{
     Command, Diagnostic, Document, Event, Fetched, Host, InlineAnswer, InlineOffer, MIN_TIMER,
     PickerChoice, PickerEvent, PickerEvents, PickerId, PickerRow, PickerSpec, ProgramOutput, Ran,
@@ -819,10 +818,7 @@ impl Host for ExtensionHost<'_> {
     }
 
     fn utc_offset(&self, at: i64) -> i32 {
-        Local
-            .timestamp_opt(at, 0)
-            .single()
-            .map_or(0, |local| local.offset().local_minus_utc())
+        winter_date::local_offset(at)
     }
 
     fn run(&mut self, tag: u64, program: &str, args: &[String]) {

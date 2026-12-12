@@ -14,7 +14,7 @@ publish = false
 # `cargo rustc -p winter-agenda --features wasm --release
 # --target wasm32-wasip2 --crate-type cdylib`.
 [dependencies]
-chrono.workspace = true
+winter-date.workspace = true
 winter-ext-api.workspace = true
 winter-ext-guest = { workspace = true, optional = true }
 

@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::gtd::GtdStore;
-use chrono::{Datelike, NaiveDate};
+use winter_date::Date;
 
 use super::model::{AgendaItem, CalendarEvent};
 
@@ -75,10 +75,7 @@ impl CalendarStore {
     }
 
     /// Ensures `today`'s heading exists in `<year>.md` and returns `(file_path, line_number)`.
-    pub fn ensure_today_heading(
-        &self,
-        today: NaiveDate,
-    ) -> Result<(PathBuf, usize), std::io::Error> {
+    pub fn ensure_today_heading(&self, today: Date) -> Result<(PathBuf, usize), std::io::Error> {
         let year = today.year();
         let file_path = self.base_dir.join(format!("{year}.md"));
 
@@ -86,8 +83,8 @@ impl CalendarStore {
             fs::create_dir_all(&self.base_dir)?;
         }
 
-        let full_heading = today.format("%A, %B %d, %Y").to_string();
-        let iso_heading = today.format("%Y-%m-%d").to_string();
+        let full_heading = today.format("%A, %B %d, %Y");
+        let iso_heading = today.format("%Y-%m-%d");
 
         let content = if file_path.exists() {
             fs::read_to_string(&file_path)?
@@ -125,11 +122,7 @@ impl CalendarStore {
     /// empty `- ` a day's heading is made with, else after the day's last
     /// line, its heading made at the file's end where it has none. Returns
     /// the file and the line it went on, from one.
-    pub fn add_event(
-        &self,
-        date: NaiveDate,
-        event: &str,
-    ) -> Result<(PathBuf, usize), std::io::Error> {
+    pub fn add_event(&self, date: Date, event: &str) -> Result<(PathBuf, usize), std::io::Error> {
         let file_path = self.base_dir.join(format!("{}.md", date.year()));
         fs::create_dir_all(&self.base_dir)?;
         let content = match file_path.exists() {
@@ -137,8 +130,8 @@ impl CalendarStore {
             false => format!("# {}\n\n", date.year()),
         };
         let mut lines: Vec<String> = content.lines().map(str::to_string).collect();
-        let full_heading = date.format("%A, %B %d, %Y").to_string();
-        let iso_heading = date.format("%Y-%m-%d").to_string();
+        let full_heading = date.format("%A, %B %d, %Y");
+        let iso_heading = date.format("%Y-%m-%d");
         let heading = lines.iter().position(|line| {
             line.trim()
                 .strip_prefix("## ")
@@ -227,8 +220,8 @@ fn parse_date_heading(heading: &str) -> Option<String> {
     let comma_parts: Vec<&str> = heading.split(',').collect();
     if comma_parts.len() >= 2 {
         let date_part = comma_parts[1..].join(",").trim().to_string();
-        if let Ok(parsed) = chrono::NaiveDate::parse_from_str(&date_part, "%B %d, %Y") {
-            return Some(parsed.format("%Y-%m-%d").to_string());
+        if let Some(parsed) = long_date(&date_part) {
+            return Some(parsed.to_string());
         }
     }
 
@@ -289,6 +282,15 @@ fn parse_event_line(
     })
 }
 
+/// The day `text` writes as `December 13, 2026`, the month in full or by
+/// its first three letters.
+fn long_date(text: &str) -> Option<Date> {
+    let (month_and_day, year) = text.split_once(',')?;
+    let (month, day) = month_and_day.trim().split_once(' ')?;
+    let month = winter_date::month_named(month)?;
+    Date::new(year.trim().parse().ok()?, month, day.trim().parse().ok()?)
+}
+
 // ========================================================================
 // Tests
 // ========================================================================
@@ -309,7 +311,7 @@ mod tests {
         )
         .expect("write");
         let store = CalendarStore::new(dir.clone(), None);
-        let day = |d| NaiveDate::from_ymd_opt(2026, 12, d).expect("a date");
+        let day = |d| Date::new(2026, 12, d).expect("a date");
 
         assert_eq!(
             store.add_event(day(1), "14:00 Review").expect("add"),
@@ -345,7 +347,7 @@ mod tests {
         let _ = fs::remove_dir_all(&temp_dir);
         let store = CalendarStore::new(temp_dir.clone(), None);
 
-        let today = NaiveDate::from_ymd_opt(2026, 11, 2).expect("a date");
+        let today = Date::new(2026, 11, 2).expect("a date");
         let (path, line) = store.ensure_today_heading(today).expect("ensure heading");
         assert!(path.exists());
         assert!(line >= 1);

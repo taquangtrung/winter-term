@@ -50,6 +50,7 @@ crates/ext       extensions shipped with Winter, on the sdk alone
 | `base` | `winter-model` | Modes, layout, key resolution, the `Page` and `Editor` traits, the Vim vocabulary. |
 | `base` | `winter-proto` | TBP v1: wire types, codec, trust tiers. |
 | `base` | `winter-theme` | The theme, theme files, and the syntax scopes they color. |
+| `sdk` | `winter-date` | Dates and times: a calendar day, a moment at an offset, ISO 8601, the local offset. |
 | `sdk` | `winter-ext-api` | The API extensions are written against. |
 | `sdk` | `winter-ext-guest` | Builds an extension as a WebAssembly component. |
 | `ext` | `winter-agenda` | The Calendar and GTD views. |

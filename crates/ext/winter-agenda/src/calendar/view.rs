@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use chrono::{Datelike, Duration, Months, NaiveDate};
+use winter_date::Date;
 use winter_ext_api::{HeaderItem, Host, Line, Styled, Tone, View, ViewHeader, ViewKey};
 
 use super::model::{AgendaItem, CalendarEvent};
@@ -106,7 +106,7 @@ const SPANS: [Span; 6] = [
 // ========================================================================
 
 pub struct CalendarView {
-    selected_date: NaiveDate,
+    selected_date: Date,
     span: Span,
     store: CalendarStore,
 }
@@ -252,7 +252,7 @@ impl CalendarView {
     }
 
     /// A calendar of what `store` keeps, `today` selected.
-    pub fn new(store: CalendarStore, today: NaiveDate) -> Self {
+    pub fn new(store: CalendarStore, today: Date) -> Self {
         Self {
             selected_date: today,
             span: Span::Month,
@@ -285,8 +285,8 @@ impl CalendarView {
         let (first, last) = self.shown_range();
         match self.span {
             Span::Week | Span::Weeks2 => days_title(first, last),
-            Span::Month => first.format("%B %Y").to_string(),
-            Span::Year => first.format("%Y").to_string(),
+            Span::Month => first.format("%B %Y"),
+            Span::Year => first.format("%Y"),
             Span::Months3 | Span::Months6 => {
                 format!("{} to {}", first.format("%B"), last.format("%B %Y"))
             }
@@ -296,29 +296,30 @@ impl CalendarView {
     /// The first and last day of the span shown: the selected day's week
     /// from Monday and the weeks after it, or the months it falls in, a
     /// quarter, a half, or a year counted from January.
-    fn shown_range(&self) -> (NaiveDate, NaiveDate) {
+    fn shown_range(&self) -> (Date, Date) {
         let date = self.selected_date;
         match self.span.reach() {
             Reach::Weeks(weeks) => {
                 let monday = grid_start(date);
-                (monday, monday + Duration::days(weeks * WEEK_DAYS - 1))
+                (
+                    monday,
+                    monday.add_days(weeks * WEEK_DAYS - 1).unwrap_or(monday),
+                )
             }
             Reach::Months(months) => {
-                let start_month = (date.month0() / months) * months + 1;
-                let first = NaiveDate::from_ymd_opt(date.year(), start_month, 1)
-                    .expect("a month has a first day");
-                let next = first + Months::new(months);
-                (first, next.pred_opt().unwrap_or(first))
+                let start_month = ((date.month() - 1) / months) * months + 1;
+                let first = Date::new(date.year(), start_month, 1).unwrap_or(date);
+                let last = first
+                    .add_months(months as i32)
+                    .and_then(|next| next.add_days(-1))
+                    .unwrap_or(first);
+                (first, last)
             }
         }
     }
 
     /// The events from `first` to `last`, by their day.
-    fn events_between(
-        &self,
-        first: NaiveDate,
-        last: NaiveDate,
-    ) -> BTreeMap<String, Vec<CalendarEvent>> {
+    fn events_between(&self, first: Date, last: Date) -> BTreeMap<String, Vec<CalendarEvent>> {
         let mut events: BTreeMap<String, Vec<CalendarEvent>> = BTreeMap::new();
         let (from, to) = (iso(first), iso(last));
         for year in first.year()..=last.year() {
@@ -338,7 +339,7 @@ impl CalendarView {
         &self,
         html: &mut String,
         events: &BTreeMap<String, Vec<CalendarEvent>>,
-        start: NaiveDate,
+        start: Date,
         weeks: i64,
         month: Option<u32>,
     ) {
@@ -350,7 +351,7 @@ impl CalendarView {
             let _ = write!(html, "<div class=\"wd\">{name}</div>");
         }
         for offset in 0..weeks * WEEK_DAYS {
-            let date = start + Duration::days(offset);
+            let date = start.add_days(offset).unwrap_or(start);
             let other = month.is_some_and(|month| date.month() != month);
             self.day_cell(html, date, events, other);
         }
@@ -363,7 +364,7 @@ impl CalendarView {
     fn day_cell(
         &self,
         html: &mut String,
-        date: NaiveDate,
+        date: Date,
         events: &BTreeMap<String, Vec<CalendarEvent>>,
         other: bool,
     ) {
@@ -401,7 +402,7 @@ impl CalendarView {
              grid-template-rows: repeat({down}, minmax(0, 1fr))\">"
         );
         for index in 0..across * down {
-            let month = first + Months::new(index as u32);
+            let month = first.add_months(index as i32).unwrap_or(first);
             let _ = write!(
                 html,
                 "<div class=\"mini\"><div class=\"name\">{}</div>\
@@ -413,7 +414,7 @@ impl CalendarView {
             }
             let start = grid_start(month);
             for offset in 0..MONTH_WEEKS * WEEK_DAYS {
-                let date = start + Duration::days(offset);
+                let date = start.add_days(offset).unwrap_or(start);
                 let other = date.month() != month.month();
                 let (mut class, current) = self.day_class("d", date, other);
                 if !other && events.contains_key(&iso(date)) {
@@ -429,7 +430,7 @@ impl CalendarView {
     /// The classes of a day drawn as `base`, and the marker of the selected
     /// one; a day of another month is never marked selected, so only one
     /// day is.
-    fn day_class(&self, base: &str, date: NaiveDate, other: bool) -> (String, &'static str) {
+    fn day_class(&self, base: &str, date: Date, other: bool) -> (String, &'static str) {
         let mut class = String::from(base);
         if other {
             class.push_str(" other");
@@ -481,10 +482,10 @@ impl CalendarView {
     fn step(&mut self, forward: bool) {
         let date = self.selected_date;
         let stepped = match (self.span.reach(), forward) {
-            (Reach::Weeks(weeks), true) => date.checked_add_signed(Duration::weeks(weeks)),
-            (Reach::Weeks(weeks), false) => date.checked_sub_signed(Duration::weeks(weeks)),
-            (Reach::Months(months), true) => date.checked_add_months(Months::new(months)),
-            (Reach::Months(months), false) => date.checked_sub_months(Months::new(months)),
+            (Reach::Weeks(weeks), true) => date.add_days(weeks * WEEK_DAYS),
+            (Reach::Weeks(weeks), false) => date.add_days(-weeks * WEEK_DAYS),
+            (Reach::Months(months), true) => date.add_months(months as i32),
+            (Reach::Months(months), false) => date.add_months(-(months as i32)),
         };
         if let Some(stepped) = stepped {
             self.selected_date = stepped;
@@ -493,7 +494,7 @@ impl CalendarView {
 
     /// Move the selected day by `days`, back where negative.
     fn move_days(&mut self, days: i64) {
-        if let Some(moved) = self.selected_date.checked_add_signed(Duration::days(days)) {
+        if let Some(moved) = self.selected_date.add_days(days) {
             self.selected_date = moved;
         }
     }
@@ -504,18 +505,19 @@ impl CalendarView {
 // ========================================================================
 
 /// The Monday on or before `date`, where a week starts.
-fn grid_start(date: NaiveDate) -> NaiveDate {
-    date - Duration::days(i64::from(date.weekday().num_days_from_monday()))
+fn grid_start(date: Date) -> Date {
+    date.add_days(-i64::from(date.weekday().days_from_monday()))
+        .unwrap_or(date)
 }
 
 /// `date` as the event files write it: `2026-03-18`.
-fn iso(date: NaiveDate) -> String {
-    date.format("%Y-%m-%d").to_string()
+fn iso(date: Date) -> String {
+    date.format("%Y-%m-%d")
 }
 
 /// The days from `first` to `last` as a title, each month and year said
 /// once: `March 16 to 29, 2026`, `March 30 to April 12, 2026`.
-fn days_title(first: NaiveDate, last: NaiveDate) -> String {
+fn days_title(first: Date, last: Date) -> String {
     if first.year() != last.year() {
         return format!(
             "{} to {}",
@@ -605,21 +607,17 @@ impl View for CalendarView {
     /// The selected day's month as lines, for a Winter without its web
     /// engine, and the day's agenda under it.
     fn render(&mut self, _rows: usize, _columns: usize) -> Vec<Line> {
-        let first =
-            NaiveDate::from_ymd_opt(self.selected_date.year(), self.selected_date.month(), 1)
-                .expect("a month has a first day");
+        let first = Date::new(self.selected_date.year(), self.selected_date.month(), 1)
+            .expect("a month has a first day");
         let mut lines = vec![
-            vec![Styled::new(
-                Tone::Heading,
-                first.format(" %B %Y").to_string(),
-            )],
+            vec![Styled::new(Tone::Heading, first.format(" %B %Y"))],
             vec![Styled::new(Tone::Dim, "  Mo  Tu  We  Th  Fr  Sa  Su")],
         ];
         let start = grid_start(first);
         for week in 0..MONTH_WEEKS {
             let mut line = Vec::new();
             for day in 0..WEEK_DAYS {
-                let date = start + Duration::days(week * WEEK_DAYS + day);
+                let date = start.add_days(week * WEEK_DAYS + day).unwrap_or(start);
                 let tone = match date {
                     _ if date.month() != first.month() => Tone::Dim,
                     _ if date == self.selected_date => Tone::Accent,
@@ -633,7 +631,7 @@ impl View for CalendarView {
         lines.push(Vec::new());
         lines.push(vec![Styled::new(
             Tone::Heading,
-            self.selected_date.format(" %A, %B %-d, %Y").to_string(),
+            self.selected_date.format(" %A, %B %-d, %Y"),
         )]);
         let agenda = self
             .store
@@ -737,8 +735,8 @@ mod tests {
         spanning_in(scratch("span"), span)
     }
 
-    fn date(month: u32, day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, month, day).expect("a date")
+    fn date(month: u32, day: u32) -> Date {
+        Date::new(2026, month, day).expect("a date")
     }
 
     #[test]
@@ -771,10 +769,7 @@ mod tests {
     #[test]
     fn test_a_span_within_one_month_names_it_once() {
         assert_eq!(spanning(Span::Week).title(), "March 16 to 22, 2026");
-        let turn = days_title(
-            date(12, 28),
-            NaiveDate::from_ymd_opt(2027, 1, 10).expect("a date"),
-        );
+        let turn = days_title(date(12, 28), Date::new(2027, 1, 10).expect("a date"));
         assert_eq!(turn, "December 28, 2026 to January 10, 2027");
     }
 

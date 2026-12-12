@@ -502,7 +502,7 @@ impl Page for NotificationsEditor {
 
 /// How far ahead of UTC the local clock is now, in seconds.
 fn local_utc_offset() -> i64 {
-    i64::from(chrono::Local::now().offset().local_minus_utc())
+    i64::from(winter_date::DateTime::now_local().offset())
 }
 
 /// `text` broken into pieces of at most `width` columns, at a space where
