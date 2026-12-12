@@ -365,7 +365,7 @@ impl App {
             }
             EditorOutcome::Ignored => false,
             EditorOutcome::OpenExternal(path) => {
-                match ::open::that_detached(&path) {
+                match winter_base::process::open_externally(&path) {
                     Ok(()) => self.notify(TerminalNotice::Opened(path.clone())),
                     Err(e) => self.notify(HostNotice::CouldNotOpen(FileFailure {
                         error: e.to_string(),

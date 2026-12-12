@@ -2,8 +2,11 @@
 //! without a console window flashing up for each one on Windows, and
 //! stopping one of them, or a group at once.
 
-use std::io::Write;
+use std::ffi::OsStr;
+use std::io::{self, Write};
 use std::process::Command;
+#[cfg(unix)]
+use std::process::Stdio;
 use std::sync::mpsc;
 use std::thread;
 
@@ -15,6 +18,21 @@ use std::thread;
 /// own (`CREATE_NO_WINDOW`).
 #[cfg(windows)]
 const NO_WINDOW: u32 = 0x0800_0000;
+
+/// The programs that open a file or a URL in the desktop's choice of
+/// program, each with the arguments before the target, tried in turn until
+/// one is there.
+#[cfg(all(unix, not(target_os = "macos")))]
+const OPENERS: [&[&str]; 2] = [&["xdg-open"], &["gio", "open"]];
+
+/// The program that opens a file or a URL in the desktop's choice of
+/// program.
+#[cfg(target_os = "macos")]
+const OPENERS: [&[&str]; 1] = [&["/usr/bin/open"]];
+
+/// The highest value `ShellExecuteW` answers a failure with.
+#[cfg(windows)]
+const SHELL_EXECUTE_FAILED_MAX: isize = 32;
 
 /// The most parents [`ancestors`] climbs: more than any real chain, so a
 /// loop in what the system says cannot hang it.
@@ -35,6 +53,71 @@ pub fn command(program: &str) -> Command {
         command.creation_flags(NO_WINDOW);
     }
     command
+}
+
+/// Opens `target`, a file, a folder, or a URL, in the program the desktop
+/// picks for it, without waiting for that program: `xdg-open` (or `gio
+/// open`) on Linux and the BSDs, `open` on macOS, the shell on Windows.
+pub fn open_externally(target: impl AsRef<OsStr>) -> io::Result<()> {
+    open_with_desktop(target.as_ref())
+}
+
+/// Starts the first of [`OPENERS`] there is on `target`, in a process
+/// group of its own, so what it opens outlives a signal to Winter's.
+#[cfg(unix)]
+fn open_with_desktop(target: &OsStr) -> io::Result<()> {
+    use std::os::unix::process::CommandExt;
+
+    let mut missing = io::Error::from(io::ErrorKind::NotFound);
+    for opener in OPENERS {
+        let started = command(opener[0])
+            .args(&opener[1..])
+            .arg(target)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn();
+        match started {
+            Ok(mut child) => {
+                // Waited on, so it leaves no zombie behind.
+                thread::spawn(move || child.wait());
+                return Ok(());
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => missing = error,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(missing)
+}
+
+/// Asks the shell to open `target`, as a double click in Explorer does.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn open_with_desktop(target: &OsStr) -> io::Result<()> {
+    // TODO(windows): compile-checked only; untested on Windows.
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    let wide = |text: &OsStr| -> Vec<u16> { text.encode_wide().chain([0]).collect() };
+    let (verb, target) = (wide(OsStr::new("open")), wide(target));
+    // SAFETY: both strings are NUL-terminated and outlive the call, and the
+    // null window, parameters, and folder are allowed.
+    let answer = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    match answer as isize > SHELL_EXECUTE_FAILED_MAX {
+        true => Ok(()),
+        false => Err(io::Error::last_os_error()),
+    }
 }
 
 /// Send `signal` to every process in the group `group` leads: a job's

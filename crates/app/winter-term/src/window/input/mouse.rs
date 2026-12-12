@@ -192,7 +192,7 @@ impl App {
             if let Some(url) = &self.input.pointer.hovered_url
                 && winter_terminal::session::is_os_openable(url)
             {
-                let _ = open::that_detached(url);
+                let _ = winter_base::process::open_externally(url);
                 return;
             }
         }

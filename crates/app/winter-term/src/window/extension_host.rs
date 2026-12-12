@@ -687,7 +687,7 @@ impl Host for ExtensionHost<'_> {
                 }));
             return;
         }
-        match ::open::that_detached(url) {
+        match winter_base::process::open_externally(url) {
             Ok(()) => self.app.notify(WindowNotice::ExtensionOpened(ExtensionUrl {
                 extension: extension.to_string(),
                 url: url.to_string(),

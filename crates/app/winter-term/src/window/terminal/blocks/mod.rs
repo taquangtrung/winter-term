@@ -81,7 +81,7 @@ impl App {
             self.notify(TerminalNotice::SvgWriteFailed(e.to_string()));
             return;
         }
-        match ::open::that_detached(&path) {
+        match winter_base::process::open_externally(&path) {
             Ok(()) => self.notify(TerminalNotice::Opened(path)),
             Err(e) => self.notify(TerminalNotice::OpenFailed(e.to_string())),
         }

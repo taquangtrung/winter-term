@@ -480,7 +480,7 @@ impl App {
             OpenTarget::Url(url) if !is_os_openable(&url) => {
                 self.notify(TerminalNotice::NotWebLink(url.to_string()));
             }
-            OpenTarget::Url(url) => match ::open::that_detached(&url) {
+            OpenTarget::Url(url) => match winter_base::process::open_externally(&url) {
                 Ok(()) => self.notify(TerminalNotice::OpenedUrl(url.to_string())),
                 Err(e) => self.notify(TerminalNotice::UrlFailed(Failure {
                     error: e.to_string(),
