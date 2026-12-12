@@ -73,7 +73,10 @@ mod tests {
             std::fs::write(dir.join("settings.darl"), "theme = dark").unwrap();
             told = rx.recv_timeout(Duration::from_millis(100)).is_ok();
         }
-        assert!(told, "expected a filesystem event after writing into the watched directory");
+        assert!(
+            told,
+            "expected a filesystem event after writing into the watched directory"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
