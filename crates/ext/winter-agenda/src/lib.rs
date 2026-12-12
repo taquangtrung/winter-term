@@ -5,7 +5,7 @@
 //!
 //! - [`calendar`]: the events, and the calendar view.
 //! - [`gtd`]: the tasks, and their lists' view.
-//! - [`today`]: what the day holds, overdue tasks to what is due.
+//! - [`today`](mod@today): what the day holds, overdue tasks to what is due.
 //! - [`places`]: the path each view's header starts with, to go to another.
 //!
 //! Both are kept in one folder the user chooses, which Winter asks for the

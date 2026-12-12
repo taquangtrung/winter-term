@@ -156,7 +156,7 @@ pub enum EditorOutcome {
     /// is chosen: the host opens it in the editor's tab, in its directory.
     Launch(Launch),
     /// The editor asks the host to have the user confirm an action it is
-    /// about to take; the answer comes back to [`Editor::on_confirm`], and
+    /// about to take; the answer comes back to [`Page::on_confirm`], and
     /// the editor keeps what it asked to act on it.
     Confirm(Confirmation),
     /// The editor asks the host to read an answer from the user.
