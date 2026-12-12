@@ -8,6 +8,7 @@ pub(in crate::window) mod broadcast;
 pub(in crate::window) mod command_marks;
 pub(crate) mod errors;
 pub(in crate::window) mod floating;
+mod floating_strip;
 pub(in crate::window) mod header;
 pub(crate) mod modes;
 pub(crate) mod navigation;
