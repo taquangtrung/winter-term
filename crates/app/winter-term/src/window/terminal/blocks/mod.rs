@@ -31,11 +31,8 @@ impl App {
         let Some(text) = text else {
             return;
         };
-        if let Some(clipboard) = self.input.clipboard() {
-            let copied = clipboard.set_text(&text).is_ok();
-            if copied {
-                self.notify(TerminalNotice::Copied);
-            }
+        if self.input.copy_to_system(&text) {
+            self.notify(TerminalNotice::Copied);
         }
     }
 
@@ -56,12 +53,9 @@ impl App {
             self.notify(TerminalNotice::NoBlockContent);
             return;
         };
-        if let Some(clipboard) = self.input.clipboard() {
-            if clipboard.set_text(&text).is_ok() {
-                self.notify(TerminalNotice::BlockCopied);
-            } else {
-                self.notify(TerminalNotice::ClipboardFailed);
-            }
+        match self.input.copy_to_system(&text) {
+            true => self.notify(TerminalNotice::BlockCopied),
+            false => self.notify(TerminalNotice::ClipboardFailed),
         }
     }
 

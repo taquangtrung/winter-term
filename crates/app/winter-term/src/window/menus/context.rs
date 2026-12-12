@@ -368,11 +368,7 @@ impl App {
 
     /// Put `text` on the clipboard, and say so.
     fn copy_text(&mut self, text: &str) {
-        let copied = self
-            .input
-            .clipboard()
-            .and_then(|clipboard| clipboard.set_text(text).ok())
-            .is_some();
+        let copied = self.input.copy_to_system(text);
         match copied {
             true => self.notify(TerminalNotice::CopiedReference(text.to_string())),
             false => self.notify(TerminalNotice::ClipboardFailed),

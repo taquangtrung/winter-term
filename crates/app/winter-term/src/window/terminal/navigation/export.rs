@@ -264,11 +264,7 @@ impl App {
             return;
         };
         let text = export_scrollback_plain(terminal.grid());
-        let copied = self
-            .input
-            .clipboard()
-            .and_then(|cb| cb.set_text(text).ok())
-            .is_some();
+        let copied = self.input.copy_to_system(&text);
         if copied {
             self.notify(TerminalNotice::ScrollbackCopied);
         } else {

@@ -614,19 +614,13 @@ impl App {
         if !patched_tiles.is_empty() {
             self.update_live_tiles(&patched_tiles);
         }
-        if let Some(text) = clipboard_write
-            && let Some(cb) = self.input.clipboard()
-        {
-            let _ = cb.set_text(&text);
+        if let Some(text) = clipboard_write {
+            self.input.copy_to_system(&text);
         }
         // OSC 52 reads answer only when `clipboard-read` opted in: the query
         // is silent on the editor's side, so the default must stay a refusal.
         if !clipboard_reads.is_empty() && self.config.clipboard_read {
-            let text = self
-                .input
-                .clipboard()
-                .and_then(|cb| cb.get_text().ok())
-                .unwrap_or_default();
+            let text = self.clipboard_text().unwrap_or_default();
             let response = winter_terminal::session::osc52_read_response(&text);
             for id in clipboard_reads {
                 if let Some(terminal) = self.open_tabs.terminal_of_mut(id) {

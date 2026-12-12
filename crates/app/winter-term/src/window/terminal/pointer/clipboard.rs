@@ -1,5 +1,6 @@
 //! Text selection, word selection, and clipboard copy/paste.
 
+use misty::{ClipboardKind, SystemClipboard};
 use winter_model::editor::PromptMode;
 use winter_model::input::VisualKind;
 use winter_model::layout::TabId;
@@ -41,7 +42,7 @@ pub(in crate::window) struct Clipboards {
     /// the process must keep the clipboard owner alive to serve the contents
     /// to other apps; a fresh handle dropped right after writing loses them,
     /// so every copy and paste reuses this one.
-    system: Option<arboard::Clipboard>,
+    system: Option<SystemClipboard>,
 }
 
 // ========================================================================
@@ -275,11 +276,7 @@ impl App {
         let Some(text) = self.selected_text() else {
             return;
         };
-        let Some(clipboard) = self.input.clipboard() else {
-            return;
-        };
-        let copied = clipboard.set_text(&text).is_ok();
-        if copied {
+        if self.input.copy_to_system(&text) {
             self.input.remember_copy(&text);
             self.notify(TerminalNotice::CopiedText(TextSize {
                 chars: text.chars().count(),
@@ -309,9 +306,7 @@ impl App {
         let Some(text) = self.input.clipboards.ring.get(at).cloned() else {
             return;
         };
-        if let Some(clipboard) = self.input.clipboard() {
-            let _ = clipboard.set_text(&text);
-        }
+        self.input.copy_to_system(&text);
         self.input.remember_copy(&text);
         self.paste_into_focus(&text);
     }
@@ -325,10 +320,10 @@ impl App {
         };
         #[cfg(target_os = "linux")]
         {
-            use arboard::{LinuxClipboardKind, SetExtLinux};
-            if let Some(cb) = self.input.clipboard() {
-                let _ = cb.set().clipboard(LinuxClipboardKind::Primary).text(text);
-            }
+            let _ = self
+                .input
+                .clipboard()
+                .write_text(ClipboardKind::Primary, &text);
         }
     }
 
@@ -341,20 +336,15 @@ impl App {
     }
 
     fn get_primary_text(&mut self) -> Option<String> {
-        let cb = self.input.clipboard()?;
-        #[cfg(target_os = "linux")]
-        {
-            use arboard::{GetExtLinux, LinuxClipboardKind};
-            cb.get().clipboard(LinuxClipboardKind::Primary).text().ok()
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            cb.get_text().ok()
-        }
+        let kind = match cfg!(target_os = "linux") {
+            true => ClipboardKind::Primary,
+            false => ClipboardKind::Clipboard,
+        };
+        self.input.clipboard().read_text(kind)
     }
 
     pub(in crate::window) fn clipboard_text(&mut self) -> Option<String> {
-        self.input.clipboard().and_then(|cb| cb.get_text().ok())
+        self.input.clipboard().read_text(ClipboardKind::Clipboard)
     }
 
     pub(in crate::window) fn paste_text(&mut self, text: &str) {
@@ -496,16 +486,22 @@ impl App {
 // ========================================================================
 
 impl InputState {
-    /// The shared, long-lived clipboard handle, created on first use. Returns
-    /// `None` if the platform clipboard is unavailable (e.g. a headless test).
-    /// Reusing one handle keeps the Linux clipboard owner alive so written
-    /// contents survive long enough for other apps and clipboard managers.
-    pub(in crate::window) fn clipboard(&mut self) -> Option<&mut arboard::Clipboard> {
-        let system = &mut self.clipboards.system;
-        if system.is_none() {
-            *system = arboard::Clipboard::new().ok();
-        }
-        system.as_mut()
+    /// The shared, long-lived clipboard handle, created on first use; where
+    /// the platform has none (a headless test), it keeps what is copied in
+    /// the process. Reusing one handle keeps the Linux clipboard owner alive
+    /// so written contents survive long enough for other apps and clipboard
+    /// managers.
+    pub(in crate::window) fn clipboard(&mut self) -> &mut SystemClipboard {
+        self.clipboards
+            .system
+            .get_or_insert_with(SystemClipboard::new)
+    }
+
+    /// Puts `text` on the system clipboard; whether the system took it.
+    pub(in crate::window) fn copy_to_system(&mut self, text: &str) -> bool {
+        self.clipboard()
+            .write_text(ClipboardKind::Clipboard, text)
+            .is_ok()
     }
 
     /// Keep `text` at the front of the clipboard ring, once.

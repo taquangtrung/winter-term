@@ -196,11 +196,7 @@ impl App {
     /// Put `text` on the clipboard for an editor and say `notice`, or say the
     /// clipboard could not be reached.
     fn copy_for_editor(&mut self, text: &str, notice: String) {
-        let copied = self
-            .input
-            .clipboard()
-            .and_then(|clipboard| clipboard.set_text(text).ok())
-            .is_some();
+        let copied = self.input.copy_to_system(text);
         // Kept either way: a paste falls back on the ring where the system has
         // no clipboard to give.
         self.input.remember_copy(text);
@@ -263,9 +259,7 @@ impl App {
     /// saying nothing: a clipboard the system cannot give still leaves the
     /// ring, which a paste falls back on.
     pub(in crate::window) fn copy_quietly(&mut self, text: &str) {
-        if let Some(clipboard) = self.input.clipboard() {
-            let _ = clipboard.set_text(text);
-        }
+        self.input.copy_to_system(text);
         self.input.remember_copy(text);
     }
 
@@ -280,11 +274,7 @@ impl App {
             .unwrap_or_default();
         let html = crate::window::frame::frame_grid::styled_html(rows, &theme);
         let lines = rows.len();
-        let copied = self
-            .input
-            .clipboard()
-            .and_then(|clipboard| clipboard.set().html(html, Some(text)).ok())
-            .is_some();
+        let copied = self.input.clipboard().write_html(&html, &text).is_ok();
         match copied {
             true => self.notify(HostNotice::CopiedRich(lines)),
             false => self.notify(HostNotice::ClipboardFailed),

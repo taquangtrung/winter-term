@@ -612,11 +612,7 @@ impl App {
                 winter_model::path::abbreviate_home(&start_dir)
             });
 
-        let copied = self
-            .input
-            .clipboard()
-            .and_then(|cb| cb.set_text(&reference).ok())
-            .is_some();
+        let copied = self.input.copy_to_system(&reference);
         if copied {
             let display = reference.replace('\n', ", ");
             self.notify(TerminalNotice::CopiedReference(display));

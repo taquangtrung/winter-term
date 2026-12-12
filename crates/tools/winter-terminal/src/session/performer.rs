@@ -870,8 +870,8 @@ impl Perform for CombinedPerformer {
             return;
         }
 
-        // OSC 52: clipboard read/write. Handled here because it needs arboard
-        // access (the core Performer crate does not depend on arboard).
+        // OSC 52: clipboard read/write, kept as pending for the window, which
+        // holds the system clipboard.
         if params.first() == Some(&b"52".as_slice()) {
             self.handle_osc52(params);
             return;

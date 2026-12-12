@@ -189,11 +189,7 @@ impl App {
         match choice {
             ErrorChoice::Dismiss => {}
             ErrorChoice::Copy => {
-                let copied = self
-                    .input
-                    .clipboard()
-                    .and_then(|clipboard| clipboard.set_text(dialog.message()).ok())
-                    .is_some();
+                let copied = self.input.copy_to_system(&dialog.message());
                 match copied {
                     true => self.notify(WindowNotice::DetailsCopied),
                     false => self.notify(TerminalNotice::ClipboardFailed),
