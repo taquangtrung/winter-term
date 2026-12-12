@@ -208,13 +208,10 @@ fn draw_card(frame: &mut Frame, rows: &[CardRow], anchor: Rect, theme: &Theme) -
     let room = SCOPE_LINES.saturating_sub(scopes) as f32 * line;
     let height = heights.iter().sum::<f32>() + room + 2.0 * (padding + inset);
     let popup = Popup::new(anchor, width, height, PopupSide::Below, frame.bounds());
-    let style = theme
-        .shape
-        .floating_box(theme.raised, theme.border, frame.scale_factor());
     let content = popup.content(&theme.shape, frame.scale_factor());
     let (left, mut top) = (content.x + padding, content.y + padding);
+    let open = popup.open(frame, theme);
     frame.overlay(|frame| {
-        frame.draw_box(popup.rect(), &style);
         for (row, height) in rows.iter().zip(&heights) {
             match row {
                 CardRow::Field {
@@ -257,6 +254,7 @@ fn draw_card(frame: &mut Frame, rows: &[CardRow], anchor: Rect, theme: &Theme) -
             top += height;
         }
     });
+    frame.close_box(open);
     popup.rect()
 }
 
