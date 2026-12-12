@@ -21,23 +21,25 @@
 
 use std::mem;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
-use misty::widgets::{FrameHeader, PopupFrame, draw_frame_header, frame_header_height};
+use misty::widgets::{
+    FrameHeader, PopupFrame, TabClose, TabId as MistyTab, TabStrip, TabStripHit, TabStripResponse,
+    TabStyle, TabWidth, draw_frame_header, frame_header_height,
+};
 use misty::{
-    CellMetrics, EventCx, Frame, Input, MeasureCx, Paragraph, Point, PointerButton, Rect, Svg,
-    ThemeToken,
+    CellMetrics, EventCx, FocusId, Frame, Input, MeasureCx, Paragraph, Point, PointerButton, Rect,
+    Widget,
 };
 
 use winter_model::input::Action;
 use winter_model::layout::TabId;
-use winter_model::paint::IconKind;
 use winter_terminal::session::Terminal;
 
-use super::floating_strip::{FloatingBadge, FloatingStrip, FloatingStripResponse, FloatingTabItem};
 use crate::icons;
 use crate::render::PanePaint;
 use crate::window::App;
-use crate::window::panels::views::sessions::Standing;
+use crate::window::strip::view::TabMarks;
 use crate::window::tabbar::with_keys;
 
 // ========================================================================
@@ -64,6 +66,9 @@ const WINDOW_NOTE: &str = "for tabs in no project";
 const HIDE_LABEL: &str = "Hide Floating Terminal";
 const TOGGLE_COMMAND: &str = "toggle_floating_terminal";
 
+/// What screen readers know the header's strip of projects by.
+const STRIP_ACCESS_ID: &str = "winter.floating.strip";
+
 // ========================================================================
 // Data Structures
 // ========================================================================
@@ -78,8 +83,10 @@ pub(in crate::window) struct FloatingTerminal {
     pub(in crate::window) project: Option<PathBuf>,
     /// Whether it is over the window now.
     pub(in crate::window) shown: bool,
-    /// Those projects as flat separated tabs with an accent underline on the active one.
-    strip: FloatingStrip,
+    /// Those projects as underlined tabs, the shown one marked.
+    strip: TabStrip,
+    /// The strip's tab of each project in `switcher`, in the same order.
+    strip_ids: Vec<MistyTab>,
     /// While it shows, the projects its header lists to switch between, in
     /// order, as worked out when it was shown.
     pub(in crate::window) switcher: Vec<Option<PathBuf>>,
@@ -99,9 +106,32 @@ impl FloatingTerminal {
             close_hovered: false,
             project,
             shown,
-            strip: FloatingStrip::new(),
+            strip: project_strip(),
+            strip_ids: Vec::new(),
             switcher: Vec::new(),
             tab,
+        }
+    }
+
+    /// The project whose tab on the header's strip is `id`.
+    fn project_of(&self, id: MistyTab) -> Option<&Option<PathBuf>> {
+        let at = self.strip_ids.iter().position(|&listed| listed == id)?;
+        self.switcher.get(at)
+    }
+
+    /// Put the projects in the order a drag left their tabs in, so the keys
+    /// that step through them step as the strip shows.
+    fn follow_strip_order(&mut self) {
+        let order: Vec<MistyTab> = self.strip.ids().collect();
+        let mut projects = Vec::with_capacity(order.len());
+        for id in &order {
+            if let Some(project) = self.project_of(*id) {
+                projects.push(project.clone());
+            }
+        }
+        if projects.len() == order.len() {
+            self.switcher = projects;
+            self.strip_ids = order;
         }
     }
 }
@@ -231,27 +261,24 @@ impl App {
             }
         }
         if let Some(floating) = self.shown_floating_mut() {
-            let mut strip = FloatingStrip::new();
-            if let Some(bytes) = icons::named_svg(TERMINAL_SYMBOL)
-                && let Ok(svg) = Svg::parse(&bytes)
-            {
-                strip.insert_icon(TERMINAL_SYMBOL, svg);
-            }
-            let items: Vec<FloatingTabItem> = projects
+            let mut strip = project_strip();
+            icons::add_to(strip.icons_mut(), &[TERMINAL_SYMBOL.to_string()]);
+            let ids: Vec<MistyTab> = projects
                 .iter()
-                .map(|project| FloatingTabItem {
-                    attention: false,
-                    badge: None,
-                    busy: false,
-                    icon: Some(TERMINAL_SYMBOL.to_string()),
-                    label: name_of(project),
+                .map(|project| {
+                    let id = strip.push(name_of(project));
+                    strip.set_icon(id, Some(TERMINAL_SYMBOL.to_string()));
+                    id
                 })
                 .collect();
             let shown = projects
                 .iter()
                 .position(|project| *project == floating.project);
-            strip.set_items(items, shown);
+            if let Some(&id) = shown.and_then(|at| ids.get(at)) {
+                strip.activate(id);
+            }
             floating.strip = strip;
+            floating.strip_ids = ids;
             floating.switcher = projects;
         }
     }
@@ -560,24 +587,32 @@ impl App {
         if !pressed_close && !continuing_gesture {
             let response = match self.shown_floating_mut() {
                 Some(floating) => floating.strip.handle(input, cx),
-                None => FloatingStripResponse::Ignored,
+                None => TabStripResponse::Ignored,
             };
             match response {
-                FloatingStripResponse::Activated(at) => {
+                TabStripResponse::Ignored => {}
+                TabStripResponse::Activated(id) => {
                     let project = self
                         .shown_floating()
-                        .and_then(|floating| floating.switcher.get(at).cloned());
+                        .and_then(|floating| floating.project_of(id).cloned());
                     if let Some(project) = project {
                         self.switch_floating_terminal(project);
                     }
                     self.dirty = true;
                     return true;
                 }
-                FloatingStripResponse::Handled => {
+                TabStripResponse::Moved(_) => {
+                    if let Some(floating) = self.shown_floating_mut() {
+                        floating.follow_strip_order();
+                    }
                     self.dirty = true;
                     return true;
                 }
-                FloatingStripResponse::Ignored => {}
+                // Whatever else the strip did with the input, it took it.
+                _ => {
+                    self.dirty = true;
+                    return true;
+                }
             }
         }
         match input {
@@ -640,76 +675,43 @@ impl App {
         true
     }
 
-    /// Sync each project tab's standing badge, spinner, and attention mark on
-    /// the shown Floating Terminal's header strip.
+    /// Show on the shown Floating Terminal's project tabs what every strip
+    /// shows of a tab's standing ([`App::tab_marks`]), and dim its accent
+    /// while the window has lost the focus.
     fn sync_floating_strip(&mut self) {
         let Some(shown) = self.shown_floating() else {
             return;
         };
-        let mut badge_icons: Vec<(String, Svg)> = Vec::new();
-        let entries: Vec<_> = shown
+        let marks: Vec<TabMarks> = shown
             .switcher
             .iter()
             .map(|project| {
-                let tab = self
-                    .parts
+                self.parts
                     .floating
                     .iter()
-                    .find(|f| f.project == *project)
-                    .map(|f| f.tab);
-                match tab {
-                    Some(tab) => {
-                        let standing = self.tab_standing(tab);
-                        let asking = standing
-                            .and_then(Standing::asking_symbol)
-                            .and_then(|name| icons::name_for(&IconKind::Symbol { name }))
-                            .and_then(|name| {
-                                let svg = icons::named_svg(&name)
-                                    .and_then(|bytes| Svg::parse(&bytes).ok())?;
-                                badge_icons.push((name.clone(), svg));
-                                Some(FloatingBadge::Asking(name))
-                            });
-                        let attention = asking.is_none()
-                            && (self.tab_shows_unseen(tab) || self.tab_waiting_for_password(tab));
-                        let badge = match standing {
-                            Some(Standing::Asking(_)) => asking,
-                            Some(Standing::Background) => self.floating_background_badge(tab),
-                            _ => None,
-                        };
-                        let busy = self.busy.spinning.contains(&tab)
-                            || standing == Some(Standing::Working);
-                        (busy, attention, badge)
-                    }
-                    None => (false, false, None),
-                }
+                    .find(|floating| floating.project == *project)
+                    .map(|floating| self.tab_marks(floating.tab))
+                    .unwrap_or_default()
             })
             .collect();
         let window_focused = self.input.focus.window;
         if let Some(floating) = self.shown_floating_mut() {
-            for (name, svg) in badge_icons {
-                floating.strip.insert_icon(name, svg);
+            for (&id, marks) in floating.strip_ids.iter().zip(marks) {
+                floating.strip.set_attention(id, marks.attention);
+                floating.strip.set_badge(id, marks.badge);
+                floating.strip.set_busy(id, marks.busy);
             }
-            floating.strip.sync_states(entries, window_focused);
+            floating.strip.set_window_active(window_focused);
         }
     }
 
-    /// Spinner color for background work left running by an agent in `tab`.
-    fn floating_background_badge(&self, tab: TabId) -> Option<FloatingBadge> {
-        let terminal = self.open_tabs.buffer_of(&tab)?;
-        let shells = self
-            .busy
-            .background
-            .get(&terminal)
-            .map_or(&[][..], Vec::as_slice);
-        let helpers = self.subagents.of(terminal);
-        if shells.is_empty() && helpers.is_empty() {
-            return None;
-        }
-        let color = match helpers.is_empty() {
-            true => ThemeToken::Muted,
-            false => ThemeToken::Subtasks,
-        };
-        Some(FloatingBadge::Background(color))
+    /// When the shown Floating Terminal's project tabs next need drawing
+    /// for a spinner's turn.
+    pub(in crate::window) fn floating_strip_deadline(
+        &mut self,
+        cx: &mut EventCx<'_>,
+    ) -> Option<Instant> {
+        self.shown_floating_mut()?.strip.about_to_wait(cx)
     }
 
     /// Draw the shown Floating Terminal the last frame resolved over `frame`:
@@ -744,7 +746,7 @@ impl App {
         frame: &mut Frame,
         header_height: f32,
         close_lit: bool,
-        strip: Option<&mut FloatingStrip>,
+        strip: Option<&mut TabStrip>,
     ) -> Option<Rect> {
         let (Some(floating), Some(renderer)) = (&self.parts.drawn_floating, &self.renderer) else {
             return None;
@@ -782,7 +784,11 @@ impl App {
                 header.line = false;
                 draw_frame_header(frame, theme, &parts, &header);
                 if let Some(strip) = strip {
+                    // The tabs as tall as the header, their line its own.
+                    let cell = frame.cell_metrics().height;
+                    strip.set_height_ratio((cell > 0.0).then(|| room.height / cell));
                     strip.draw(frame, room, theme);
+                    strip.access(frame, FocusId::new(STRIP_ACCESS_ID));
                 }
                 let stroke = scale_factor.round().max(1.0) as f32;
                 let after_x = room.x + room.width;
@@ -811,9 +817,11 @@ impl App {
             let tip = with_keys(HIDE_LABEL, &self.keymap.chord_hint(TOGGLE_COMMAND));
             return Some((tip, close));
         }
-        let at = shown.strip.hit_test(point)?;
-        let project = shown.switcher.get(at)?;
-        let rect = shown.strip.tab_rect(at)?;
+        let Some(TabStripHit::Tab(id)) = shown.strip.hit_test(point) else {
+            return None;
+        };
+        let project = shown.project_of(id)?;
+        let rect = shown.strip.tab_rect(id)?;
         let cwd = self
             .parts
             .floating
@@ -840,6 +848,17 @@ impl App {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// The Floating Terminal header's strip of projects: underlined tabs, each
+/// as wide as its name, with no close or new-tab button, as a switcher over
+/// the terminal rather than joined to it.
+fn project_strip() -> TabStrip {
+    TabStrip::new()
+        .with_tab_style(TabStyle::Underlined)
+        .with_tab_width(TabWidth::Fit)
+        .with_close_buttons(TabClose::Never)
+        .with_new_tab_button(false)
+}
 
 /// What a Floating Terminal's header calls the project at `root`: its
 /// repository's name, and for another worktree of it, as an agent's, its own
@@ -1002,11 +1021,11 @@ mod tests {
         app.show_floating_for(Some(b.clone()), idle_terminal());
         let listed = app.shown_floating().expect("shown").switcher.clone();
         assert_eq!(listed, [first.clone(), Some(a.clone()), Some(b.clone())]);
-        let shown = app.shown_floating().expect("shown");
-        assert_eq!(shown.strip.len(), listed.len());
-        assert_eq!(shown.strip.active(), Some(listed.len() - 1));
+        let shown = app.shown_floating_mut().expect("shown");
+        assert_eq!(shown.strip.ids().count(), listed.len());
+        assert_eq!(shown.strip.active(), shown.strip_ids.last().copied());
         assert!(
-            shown.strip.has_icon(TERMINAL_SYMBOL),
+            shown.strip.icons_mut().get(TERMINAL_SYMBOL).is_some(),
             "dedicated terminal symbol is loaded on the strip"
         );
         let ctrl = |ch| Key {

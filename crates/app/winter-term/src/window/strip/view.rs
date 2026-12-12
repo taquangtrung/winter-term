@@ -99,6 +99,19 @@ pub(super) struct StripTab {
     pub(super) title: String,
 }
 
+/// What a tab strip shows of a tab's standing after its title, every strip
+/// alike: a pane's, a panel's, and the Floating Terminal's projects.
+#[derive(Clone, Debug, Default)]
+pub(in crate::window) struct TabMarks {
+    /// Whether an agent in it waits for the user, unseen since it started.
+    pub(in crate::window) attention: bool,
+    /// The badge of what an agent in it asks, of what it left running in
+    /// the background, or of its file gone from disk.
+    pub(in crate::window) badge: Option<TabBadge>,
+    /// Whether it is busy long enough to show a spinner.
+    pub(in crate::window) busy: bool,
+}
+
 /// A tab dragged off its strip, and where the pointer is.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::window) struct TabDragging {
@@ -606,22 +619,15 @@ impl App {
     /// title, led in the main area by its place, the number that switches to
     /// it. A panel's views go unnumbered, the numbers being the panes'.
     fn strip_tab(&self, tab: TabId, index: usize, region: Region) -> StripTab {
-        // An agent at work spins; one waiting for you out of sight carries
-        // the accent dot until you see it, and one waiting with shells left
-        // running in the background their badge.
-        let standing = self.tab_standing(tab);
-        let asking = standing.and_then(asking_badge);
+        let TabMarks {
+            attention,
+            badge,
+            busy,
+        } = self.tab_marks(tab);
         StripTab {
-            // What an agent asks shows as its symbol, seen or not, in place
-            // of the dot, which would hide it.
-            attention: asking.is_none()
-                && (self.tab_shows_unseen(tab) || self.tab_waiting_for_password(tab)),
-            badge: match standing {
-                Some(Standing::Asking(_)) => asking,
-                Some(Standing::Background) => self.background_badge(tab),
-                _ => self.missing_badge(tab),
-            },
-            busy: self.busy.spinning.contains(&tab) || standing == Some(Standing::Working),
+            attention,
+            badge,
+            busy,
             icon: crate::icons::name_for(&self.tab_icon_kind(tab)),
             modified: self.open_tabs.page(&tab).is_some_and(|slot| {
                 slot.page
@@ -633,6 +639,27 @@ impl App {
                 Region::Main => format!("{}: {}", index + 1, self.strip_title(tab)),
                 Region::Panel(_) => self.strip_title(tab),
             },
+        }
+    }
+
+    /// What every strip shows of `tab`'s standing after its title. An agent
+    /// at work spins; one waiting for you out of sight carries the accent
+    /// dot until you see it, and one waiting with shells left running in
+    /// the background their badge.
+    pub(in crate::window) fn tab_marks(&self, tab: TabId) -> TabMarks {
+        let standing = self.tab_standing(tab);
+        let asking = standing.and_then(asking_badge);
+        TabMarks {
+            // What an agent asks shows as its symbol, seen or not, in place
+            // of the dot, which would hide it.
+            attention: asking.is_none()
+                && (self.tab_shows_unseen(tab) || self.tab_waiting_for_password(tab)),
+            badge: match standing {
+                Some(Standing::Asking(_)) => asking,
+                Some(Standing::Background) => self.background_badge(tab),
+                _ => self.missing_badge(tab),
+            },
+            busy: self.busy.spinning.contains(&tab) || standing == Some(Standing::Working),
         }
     }
 

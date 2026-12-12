@@ -159,13 +159,14 @@ impl Application for App {
             let cards = self.cards_deadline(&mut cx.event_cx(window));
             let tooltip = self.parts.tooltip.about_to_wait(&mut cx.event_cx(window));
             let strips = self.strips_deadline(&mut cx.event_cx(window));
+            let floating = self.floating_strip_deadline(&mut cx.event_cx(window));
             let pages = self.page_views_deadline(&mut cx.event_cx(window));
             let texts = self.text_editors_deadline(&mut cx.event_cx(window));
             let scrollbars = self.scrollbars_deadline(&mut cx.event_cx(window));
             // A busy tile's spinner in the open gallery.
             let gallery = self.gallery_about_to_wait(&mut cx.event_cx(window));
             wakeup = [
-                wakeup, cards, tooltip, strips, pages, texts, scrollbars, gallery,
+                wakeup, cards, tooltip, strips, floating, pages, texts, scrollbars, gallery,
             ]
             .into_iter()
             .flatten()
