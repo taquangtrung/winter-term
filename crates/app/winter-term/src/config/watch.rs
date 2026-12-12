@@ -65,16 +65,15 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&dir);
         let (_watcher, rx) = spawn_watcher_for(&dir).expect("watcher should start");
-        // Give the platform watch backend a moment to actually start
-        // observing the directory before the write below.
-        std::thread::sleep(Duration::from_millis(100));
-
-        std::fs::write(dir.join("settings.darl"), "theme = dark").unwrap();
-
-        assert!(
-            rx.recv_timeout(Duration::from_secs(2)).is_ok(),
-            "expected a filesystem event after writing into the watched directory"
-        );
+        // A platform backend may start observing a moment after it returns,
+        // so write again until an event comes, rather than guess how long.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let mut told = false;
+        while !told && std::time::Instant::now() < deadline {
+            std::fs::write(dir.join("settings.darl"), "theme = dark").unwrap();
+            told = rx.recv_timeout(Duration::from_millis(100)).is_ok();
+        }
+        assert!(told, "expected a filesystem event after writing into the watched directory");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
