@@ -14,4 +14,10 @@ ignore = [
     # Use-after-free in LruCache::pop if the value's Drop panics. Reached
     # through the graphics stack; none of our own types are cached in it.
     "RUSTSEC-2026-0253", # lru
+
+    # Unmaintained, reached through accesskit's AT-SPI bridge (screen readers
+    # on Linux) via misty. Moves when accesskit moves off zbus 5.
+    "RUSTSEC-2026-0370", # zvariant
+    "RUSTSEC-2026-0371", # zbus_names
+    "RUSTSEC-2026-0372", # zvariant_derive
 ]
