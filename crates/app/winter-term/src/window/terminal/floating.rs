@@ -19,6 +19,7 @@
 //! switches to that project's, starting it when it has none. None is made
 //! by hand; each project has its one.
 
+use std::mem;
 use std::path::{Path, PathBuf};
 
 use misty::widgets::{FrameHeader, PopupFrame, draw_frame_header, frame_header_height};
@@ -717,72 +718,84 @@ impl App {
     pub(in crate::window) fn draw_floating_terminal(&mut self, frame: &mut Frame) {
         self.sync_floating_strip();
         let header_height = self.floating_header_height();
-        let hovered = self
-            .shown_floating()
-            .is_some_and(|floating| floating.close_hovered);
+        // Out of the shown Floating Terminal while it draws, beside the
+        // borrowed paint and renderer.
+        let (close_lit, mut strip) = match self.shown_floating_mut() {
+            Some(shown) => (shown.close_hovered, Some(mem::take(&mut shown.strip))),
+            None => (false, None),
+        };
+        let close = self.draw_floating_box(frame, header_height, close_lit, strip.as_mut());
+        if let Some(shown) = self.shown_floating_mut() {
+            if let Some(strip) = strip {
+                shown.strip = strip;
+            }
+            if close.is_some() {
+                shown.close = close;
+            }
+        }
+    }
+
+    /// Draw the Floating Terminal the last frame resolved, its cells and its
+    /// header with `strip`'s tabs inside one box, so nothing inside covers
+    /// the box's border or shows past its rounded corners; returns where the
+    /// close button went, or `None` when nothing was drawn.
+    fn draw_floating_box(
+        &self,
+        frame: &mut Frame,
+        header_height: f32,
+        close_lit: bool,
+        strip: Option<&mut FloatingStrip>,
+    ) -> Option<Rect> {
         let (Some(floating), Some(renderer)) = (&self.parts.drawn_floating, &self.renderer) else {
-            return;
+            return None;
         };
         let theme = renderer.misty_theme();
         let background = renderer.theme().background;
+        let scale_factor = renderer.scale_factor();
         let style = theme.shape.floating_box(
             misty::Rgb::new(background.r, background.g, background.b),
             theme.border,
-            renderer.scale_factor(),
+            scale_factor,
         );
-        frame.draw_box(floating.frame, &style);
-        let paint = &floating.paint;
-        let origin = Point::new(paint.origin.0, paint.origin.1);
-        frame.clipped(floating.frame, |frame| {
-            frame.draw_cells_in(paint, origin, &renderer.grid_font(), theme);
-            for fill in &paint.fills {
-                frame.fill_rect(fill.rect, fill.color);
-            }
-            if let Some(bar) = paint.scrollbar {
-                bar.draw(frame, theme, std::time::Instant::now());
-            }
-        });
-        let scale_factor = renderer.scale_factor();
         let parts =
             PopupFrame::default().parts(floating.frame, &theme.shape, scale_factor, header_height);
-        let strip = parts.strip;
-        let untitled = Paragraph::new();
-        let mut header = FrameHeader::new(frame, theme, &untitled);
-        header.close_lit = hovered;
-        header.fill = Some(theme.surface);
-        // The strip and close-button extension draw the header's bottom line
-        // in one continuous stroke across the overlay.
-        header.line = false;
-        frame.overlay(|frame| draw_frame_header(frame, theme, &parts, &header));
+        let bar = parts.strip;
         let close = parts.close.unwrap_or_default();
-        // The tabs start clear of the box's rounded top left corner, so neither
-        // a tab's hover light nor its underline paints over the border's curve.
-        let corner = ((f32::from(theme.shape.corner_radius) * scale_factor as f32).round()
-            - theme.shape.border(scale_factor))
-        .max(0.0);
-        let left = strip.x + corner;
-        let room = Rect::new(left, strip.y, (close.x - left).max(0.0), strip.height);
-        let theme = theme.clone();
-        if let Some(floating) = self.shown_floating_mut() {
-            floating.close = Some(close);
-            frame.overlay(|frame| {
-                floating.strip.draw(frame, room, &theme);
-                // The strip's line goes on left of the tabs and under the close
-                // button.
+        let room = Rect::new(bar.x, bar.y, (close.x - bar.x).max(0.0), bar.height);
+        let paint = &floating.paint;
+        let origin = Point::new(paint.origin.0, paint.origin.1);
+        frame.overlay(|frame| {
+            frame.boxed(floating.frame, &style, |frame| {
+                frame.draw_cells_in(paint, origin, &renderer.grid_font(), theme);
+                for fill in &paint.fills {
+                    frame.fill_rect(fill.rect, fill.color);
+                }
+                if let Some(scrollbar) = paint.scrollbar {
+                    scrollbar.draw(frame, theme, std::time::Instant::now());
+                }
+                let untitled = Paragraph::new();
+                let mut header = FrameHeader::new(frame, theme, &untitled);
+                header.close_lit = close_lit;
+                header.fill = Some(theme.surface);
+                // The strip and the stretch under the close button draw the
+                // header's bottom line, the active tab's underline over it.
+                header.line = false;
+                draw_frame_header(frame, theme, &parts, &header);
+                if let Some(strip) = strip {
+                    strip.draw(frame, room, theme);
+                }
                 let stroke = scale_factor.round().max(1.0) as f32;
-                let line_y = strip.y + strip.height - stroke;
-                let before = Rect::new(strip.x, line_y, room.x - strip.x, stroke);
-                frame.fill_rect_over_text(before, theme.border);
                 let after_x = room.x + room.width;
                 let after = Rect::new(
                     after_x,
-                    line_y,
-                    (strip.x + strip.width - after_x).max(0.0),
+                    bar.y + bar.height - stroke,
+                    (bar.x + bar.width - after_x).max(0.0),
                     stroke,
                 );
                 frame.fill_rect_over_text(after, theme.border);
             });
-        }
+        });
+        Some(close)
     }
 
     /// What the pointer over the shown Floating Terminal's header says, and
