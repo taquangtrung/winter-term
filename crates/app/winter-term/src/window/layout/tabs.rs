@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use winter_model::layout::{FocusDir, Layout, Region, TabId};
 
+use winter_pty::CommandBuilder;
 use winter_terminal::session::Terminal;
 
 use crate::window::editor::buffers::{BufferId, Owner};
@@ -208,6 +209,34 @@ impl App {
             return;
         };
         self.push_new_tab(id, terminal);
+    }
+
+    /// Open a terminal tab beside the focused one running `argv`, the
+    /// program first, started in `cwd`, and show it. The tab's program ends
+    /// with it, as a terminal's does; no shell runs it, so nothing in `argv`
+    /// needs quoting. An error when the program could not be started.
+    pub(in crate::window) fn open_program_tab(
+        &mut self,
+        argv: &[String],
+        cwd: Option<String>,
+    ) -> anyhow::Result<()> {
+        let Some((program, args)) = argv.split_first() else {
+            anyhow::bail!("no program to run");
+        };
+        let id = self.alloc_tab_id();
+        let (cols, rows) = self.focused_grid_size();
+        let scrollback = self
+            .config
+            .scrollback_lines
+            .unwrap_or(winter_emulator::MAX_SCROLLBACK);
+        let mut command = CommandBuilder::new(program);
+        command.args(args);
+        if let Some(cwd) = cwd {
+            command.cwd(cwd);
+        }
+        let terminal = Terminal::with_command(cols.max(1), rows.max(1), command, scrollback)?;
+        self.push_new_tab(id, terminal);
+        Ok(())
     }
 
     /// Open a new window running the binary in a new process.

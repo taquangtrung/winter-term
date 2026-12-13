@@ -572,16 +572,52 @@ fn test_an_external_app_is_handed_the_file_in_front_and_nothing_else() {
     let folder = app.file_for_external_app(listing);
     std::fs::remove_dir_all(&dir).expect("cleaned up");
     assert_eq!(handed, Ok(note), "the file the editor shows");
-    assert!(
-        crate::icons::name_for(&IconKind::Symbol {
-            name: crate::window::editor::open_with::EXTERNAL_APP_ICON
-        })
-        .is_some(),
-        "the app list's icon is bundled"
-    );
+    for icon in [
+        crate::window::editor::open_with::EXTERNAL_APP_ICON,
+        crate::window::editor::open_with::TERMINAL_APP_ICON,
+    ] {
+        assert!(
+            crate::icons::name_for(&IconKind::Symbol { name: icon }).is_some(),
+            "the app list's {icon} icon is bundled"
+        );
+    }
     assert_eq!(
         folder,
         Err(HostNotice::NoFileForExternalApp),
         "a listing shows a folder, no file"
     );
+}
+
+#[test]
+fn test_an_app_run_in_a_terminal_opens_the_file_in_a_new_terminal_tab() {
+    use winter_base::desktop_apps::{DesktopDirs, apps_for_in};
+
+    let dir = std::env::temp_dir().join(format!("winter-terminal-app-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let applications = dir.join("data/applications");
+    std::fs::create_dir_all(&applications).expect("a folder");
+    std::fs::write(
+        applications.join("pager.desktop"),
+        "[Desktop Entry]\nType=Application\nName=Pager\nExec=cat %f\nTerminal=true\n\
+         MimeType=text/plain;\n",
+    )
+    .expect("an app");
+    let note = dir.join("note.txt");
+    std::fs::write(&note, "words\n").expect("a file");
+    let dirs = DesktopDirs {
+        config: vec![dir.join("config")],
+        data: vec![dir.join("data")],
+    };
+    let pager = apps_for_in(&note, &dirs)
+        .pop()
+        .expect("the pager is offered");
+    let mut app = App::new();
+    app.open_text_editor(OpenTarget::file(note.clone()));
+    let editing = app.layout().focused();
+    app.open_focused_in_app(&pager, editing);
+    let opened = app.layout().focused();
+    std::fs::remove_dir_all(&dir).expect("cleaned up");
+    assert!(pager.in_terminal);
+    assert_ne!(opened, editing, "a new tab is in front");
+    assert!(app.open_tabs.is_terminal(&opened), "and it is a terminal");
 }

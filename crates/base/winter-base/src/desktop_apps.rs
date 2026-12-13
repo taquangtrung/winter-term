@@ -36,6 +36,16 @@ const SNIFF_BYTES: usize = 4096;
 /// The weight a glob has when its line gives none.
 const DEFAULT_GLOB_WEIGHT: u32 = 50;
 
+/// Where an icon theme keeps its apps' scalable icons, under a data folder:
+/// the fallback theme's, which every app installs into.
+const SCALABLE_APP_ICONS: &str = "icons/hicolor/scalable/apps";
+
+/// Where icons outside any theme are kept, under a data folder.
+const PIXMAPS: &str = "pixmaps";
+
+/// The extension of the icons this reads: drawn at any size, as Winter's own.
+const SVG_EXTENSION: &str = "svg";
+
 // ========================================================================
 // Data Structures
 // ========================================================================
@@ -45,8 +55,13 @@ const DEFAULT_GLOB_WEIGHT: u32 = 50;
 pub struct DesktopApp {
     /// Its command line, its field codes (`%f`, `%U`) not yet filled in.
     exec: Vec<String>,
+    /// Its icon, an SVG file, where it has one.
+    pub icon: Option<PathBuf>,
     /// Its desktop file id, such as `org.gnome.TextEditor.desktop`.
     pub id: String,
+    /// Whether it runs in a terminal, as Vim does, rather than in a window
+    /// of its own: [`DesktopApp::command_line`] is then run in one.
+    pub in_terminal: bool,
     /// Whether the user, or the system, chose it for files of this type.
     pub is_default: bool,
     /// What it is called.
@@ -66,10 +81,12 @@ pub struct DesktopDirs {
 #[derive(Debug)]
 struct Entry {
     exec: Vec<String>,
+    /// Its `Icon` value: a name to look up, or a file's path.
+    icon: Option<String>,
+    in_terminal: bool,
     mime_types: Vec<String>,
     name: String,
-    /// Whether it is listed: not hidden, shown, an app, and run outside a
-    /// terminal.
+    /// Whether it is listed: an app, neither hidden nor kept off menus.
     listed: bool,
 }
 
@@ -89,9 +106,16 @@ struct Choices {
 // ========================================================================
 
 impl DesktopApp {
-    /// Starts the app on the file at `path`, without waiting for it.
+    /// The program and arguments that open the file at `path` in the app.
+    pub fn command_line(&self, path: &Path) -> Vec<String> {
+        command_line(&self.exec, &self.name, path)
+    }
+
+    /// Starts the app on the file at `path` in a window of its own, without
+    /// waiting for it. An app [`in_terminal`](Self::in_terminal) needs a
+    /// terminal to run [`command_line`](Self::command_line) in instead.
     pub fn open(&self, path: &Path) -> io::Result<()> {
-        let argv = command_line(&self.exec, &self.name, path);
+        let argv = self.command_line(path);
         #[cfg(unix)]
         {
             crate::process::start_detached(&argv)
@@ -183,7 +207,9 @@ pub fn apps_for_in(path: &Path, dirs: &DesktopDirs) -> Vec<DesktopApp> {
         }
         apps.push(DesktopApp {
             exec: entry.exec.clone(),
+            icon: entry.icon.as_deref().and_then(|icon| icon_file(icon, dirs)),
             id: id.to_string(),
+            in_terminal: entry.in_terminal,
             is_default,
             name: entry.name.clone(),
         });
@@ -498,7 +524,9 @@ fn parse_entry(text: &str) -> Option<Entry> {
     let is_app = values.get("Type").is_none_or(|kind| *kind == "Application");
     Some(Entry {
         exec,
-        listed: is_app && !yes("Hidden") && !yes("NoDisplay") && !yes("Terminal"),
+        icon: values.get("Icon").map(|icon| icon.to_string()),
+        in_terminal: yes("Terminal"),
+        listed: is_app && !yes("Hidden") && !yes("NoDisplay"),
         mime_types: list(values.get("MimeType").copied().unwrap_or_default()),
         name,
     })
@@ -541,6 +569,25 @@ fn read_choices(dirs: &DesktopDirs, canonical: &impl Fn(&str) -> String) -> Choi
         }
     }
     choices
+}
+
+/// The SVG file an entry's `Icon` value names: the file itself when it is
+/// a path, else the icon of that name the fallback theme or the pixmaps
+/// keep. `None` for an icon drawn only as a bitmap.
+fn icon_file(icon: &str, dirs: &DesktopDirs) -> Option<PathBuf> {
+    let path = Path::new(icon);
+    if path.is_absolute() {
+        let is_svg = path
+            .extension()
+            .is_some_and(|extension| extension == SVG_EXTENSION);
+        return (is_svg && path.is_file()).then(|| path.to_path_buf());
+    }
+    let file = format!("{icon}.{SVG_EXTENSION}");
+    dirs.data
+        .iter()
+        .flat_map(|dir| [dir.join(SCALABLE_APP_ICONS), dir.join(PIXMAPS)])
+        .map(|folder| folder.join(&file))
+        .find(|path| path.is_file())
 }
 
 /// The items of a `;`-separated list.
@@ -608,7 +655,14 @@ mod tests {
     #[test]
     fn test_the_apps_for_a_file_s_type_are_listed_the_chosen_one_first() {
         let (root, dirs) = desktop("listed");
-        app(&dirs, "zed.desktop", "Zed", "zed %F", "text/x-rust;", "");
+        app(
+            &dirs,
+            "zed.desktop",
+            "Zed",
+            "zed %F",
+            "text/x-rust;",
+            "Icon=zed",
+        );
         app(
             &dirs,
             "kde-kate.desktop",
@@ -618,6 +672,9 @@ mod tests {
             "",
         );
         app(&dirs, "gimp.desktop", "GIMP", "gimp %U", "image/png;", "");
+        let icons = dirs.data[0].join(SCALABLE_APP_ICONS);
+        std::fs::create_dir_all(&icons).unwrap();
+        std::fs::write(icons.join("zed.svg"), "<svg/>").unwrap();
         app(
             &dirs,
             "vim.desktop",
@@ -645,11 +702,23 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(
             names(&apps),
-            ["Kate", "Zed"],
+            ["Kate", "Vim", "Zed"],
             "the chosen one, then the rest by name; plain text's apps offered for Rust, \
-             a terminal app and a hidden one left out, the image editor not offered"
+             a hidden one left out, the image editor not offered"
         );
         assert!(apps[0].is_default && !apps[1].is_default);
+        assert_eq!(
+            apps.iter().map(|app| app.in_terminal).collect::<Vec<_>>(),
+            [false, true, false],
+            "Vim runs in a terminal"
+        );
+        assert_eq!(
+            apps.iter()
+                .map(|app| app.icon.is_some())
+                .collect::<Vec<_>>(),
+            [false, false, true],
+            "Zed's icon is found in the theme, the others name none"
+        );
         assert_eq!(apps[0].id, "kde-kate.desktop", "named by its folder too");
     }
 

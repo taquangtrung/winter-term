@@ -28,8 +28,11 @@ use crate::window::terminal::notice::TerminalNotice;
 // Constants
 // ========================================================================
 
-/// The icon on each app the external app list offers.
+/// The icon on each app the external app list offers that opens a window.
 pub(in crate::window) const EXTERNAL_APP_ICON: &str = "link-external";
+
+/// The icon on each app the list offers that runs in a terminal tab.
+pub(in crate::window) const TERMINAL_APP_ICON: &str = "terminal";
 
 /// What marks the app the desktop opens the file with by itself.
 const DEFAULT_HINT: &str = "Default";
@@ -120,9 +123,14 @@ impl App {
             .placeholder("App name")
             .resume(Resume::Never);
         for app in apps {
-            let mut row = Row::new(RowKey(0), app.name.clone()).with_icon_kind(IconKind::Symbol {
-                name: EXTERNAL_APP_ICON,
-            });
+            let fallback = IconKind::Symbol {
+                name: match app.in_terminal {
+                    true => TERMINAL_APP_ICON,
+                    false => EXTERNAL_APP_ICON,
+                },
+            };
+            let icon = crate::icons::desktop_app_icon(app.icon.as_deref(), fallback);
+            let mut row = Row::new(RowKey(0), app.name.clone()).with_icon_kind(icon);
             if app.is_default {
                 row = row.with_hint(DEFAULT_HINT);
             }
@@ -131,7 +139,8 @@ impl App {
         self.open_picker(Box::new(listing));
     }
 
-    /// Open the file in tab `focused` in `app`, saying so, or why not.
+    /// Open the file in tab `focused` in `app`, saying so, or why not: one
+    /// that runs in a terminal in a new terminal tab, in the file's folder.
     pub(in crate::window) fn open_focused_in_app(&mut self, app: &DesktopApp, focused: TabId) {
         let path = match self.file_for_external_app(focused) {
             Ok(path) => path,
@@ -140,7 +149,18 @@ impl App {
                 return;
             }
         };
-        match app.open(&path) {
+        let opened = match app.in_terminal {
+            true => {
+                let folder = path
+                    .parent()
+                    .map(|folder| folder.to_string_lossy().into_owned());
+                self.open_program_tab(&app.command_line(&path), folder)
+            }
+            false => app.open(&path).map_err(anyhow::Error::from),
+        };
+        match opened {
+            // A new tab shows it opened; a window of its own may take a while.
+            Ok(()) if app.in_terminal => {}
             Ok(()) => self.notify(TerminalNotice::Opened(path)),
             Err(error) => self.notify(HostNotice::CouldNotOpen(FileFailure {
                 error: error.to_string(),

@@ -13,6 +13,7 @@ mod map;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Read;
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use flate2::read::DeflateDecoder;
@@ -50,6 +51,10 @@ const TAB_SET: &str = "tabs";
 
 /// Where the SVGs extensions bring are kept, in the shared cache only.
 const EXTENSION_SET: &str = "extension";
+
+/// Where the desktop's app icons are kept once read, in the shared cache
+/// only.
+const DESKTOP_APP_SET: &str = "desktop-app";
 
 /// The bundled sets an extension may name its icons from: their names are
 /// kept, so an extension naming one finds it in every Winter after.
@@ -245,24 +250,37 @@ pub(crate) fn extension_icon(icon: &Icon) -> IconKind {
                 },
             }
         }
-        Icon::Svg(svg) => {
-            let mut hasher = DefaultHasher::new();
-            svg.hash(&mut hasher);
-            let name = qualified(EXTENSION_SET, &format!("{:016x}", hasher.finish()));
-            let mut cache = SHARED_SVGS
-                .get_or_init(Mutex::default)
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            cache
-                .entry(name.clone())
-                .or_insert_with(|| Some(Arc::from(svg.as_bytes())));
-            IconKind::Named { name }
-        }
+        Icon::Svg(svg) => loaded_svg(EXTENSION_SET, svg.as_bytes()),
         // A kind of icon added to the API after this Winter was built.
         _ => IconKind::Named {
             name: FALLBACK_EDITOR_ICON.to_string(),
         },
     }
+}
+
+/// What a desktop app's icon is drawn as: the SVG file at `path`, or
+/// `fallback` when it cannot be read.
+pub(crate) fn desktop_app_icon(path: Option<&Path>, fallback: IconKind) -> IconKind {
+    match path.and_then(|path| std::fs::read(path).ok()) {
+        Some(svg) => loaded_svg(DESKTOP_APP_SET, &svg),
+        None => fallback,
+    }
+}
+
+/// `svg`, read from outside the bundle, kept in the shared cache of the
+/// set `set` under a name of its content's, so one read twice is held once.
+fn loaded_svg(set: &str, svg: &[u8]) -> IconKind {
+    let mut hasher = DefaultHasher::new();
+    svg.hash(&mut hasher);
+    let name = qualified(set, &format!("{:016x}", hasher.finish()));
+    let mut cache = SHARED_SVGS
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    cache
+        .entry(name.clone())
+        .or_insert_with(|| Some(Arc::from(svg)));
+    IconKind::Named { name }
 }
 
 /// The SVG `kind` is drawn with, if any.
@@ -303,7 +321,11 @@ pub(crate) fn name_for(kind: &IconKind) -> Option<String> {
         // Drawn from the font as a busy tab's is, never as artwork.
         IconKind::Spinner => return None,
         IconKind::Editor { kind } => editor_icon(kind),
-        IconKind::Named { name } if in_set(name, EXTENSION_SET) => return Some(name.clone()),
+        IconKind::Named { name }
+            if in_set(name, EXTENSION_SET) || in_set(name, DESKTOP_APP_SET) =>
+        {
+            return Some(name.clone());
+        }
         IconKind::Named { name } => name.clone(),
     };
     contains(&name).then_some(name)
@@ -366,6 +388,19 @@ mod tests {
         for name in winter_pdf::HEADER_ICONS {
             assert!(name_for(&IconKind::Symbol { name }).is_some(), "{name}");
         }
+    }
+
+    #[test]
+    fn test_a_desktop_app_s_svg_is_drawn_and_one_unread_falls_back() {
+        let file = std::env::temp_dir().join(format!("winter-app-icon-{}.svg", std::process::id()));
+        let svg = b"<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>";
+        std::fs::write(&file, svg).expect("an icon");
+        let read = desktop_app_icon(Some(&file), IconKind::Terminal);
+        std::fs::remove_file(&file).expect("cleaned up");
+        let name = name_for(&read).expect("drawn by a name");
+        assert_eq!(named_svg(&name).as_deref(), Some(&svg[..]), "its own SVG");
+        let gone = desktop_app_icon(Some(&file), IconKind::Terminal);
+        assert_eq!(gone, IconKind::Terminal, "an icon gone falls back");
     }
 
     #[test]
