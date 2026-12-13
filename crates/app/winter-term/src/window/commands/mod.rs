@@ -622,6 +622,11 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("open_with", "File: Open With", |app, focused| {
         app.open_with_list(focused)
     }),
+    window(
+        "open_in_default_app",
+        "File: Open in Default App",
+        |app, focused| app.open_in_default_app(focused),
+    ),
     window("open_settings", "Preferences: Open Settings", |app, _| {
         app.open_settings()
     }),

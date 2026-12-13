@@ -43,3 +43,5 @@ Nothing is fetched from the network, so remote images are left out.
 ## Open With
 
 `File: Open With` opens the focused tab's file in another viewer or editor that can show it, such as an SVG as an image or as markup.
+
+`File: Open in Default App` opens the focused tab's file outside Winter, in the app your desktop opens that kind of file with. It works for files on this machine only.

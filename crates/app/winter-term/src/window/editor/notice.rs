@@ -69,6 +69,9 @@ pub(in crate::window) enum HostNotice {
     LspStoppedAll,
     /// No containers are running to browse.
     NoContainers,
+    /// The tab in front shows no file on this machine to hand to the app
+    /// the desktop opens it with.
+    NoFileForDefaultApp,
     /// The tab in front shows no file to open with another editor.
     NoFileToOpenWith,
     /// No SSH hosts are configured to browse.
@@ -262,6 +265,9 @@ impl From<HostNotice> for Notice {
             LspStoppedAll => Notice::info("LSP: stopped every language server"),
             NoContainers => {
                 Notice::refusal("no running containers (is docker installed and reachable?)")
+            }
+            NoFileForDefaultApp => {
+                Notice::refusal("open in default app: this tab shows no file on this machine")
             }
             NoFileToOpenWith => Notice::refusal("open with: this tab shows no file"),
             NoHosts => Notice::refusal("no hosts in ~/.ssh/config"),

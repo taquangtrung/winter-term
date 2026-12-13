@@ -1,6 +1,7 @@
 //! "Open With": the focused tab's file, opened again in another editor that
 //! can show it, beside the tab it was showing in: an SVG read as markup in
-//! the editor, then drawn as a picture by the image viewer.
+//! the editor, then drawn as a picture by the image viewer. Or handed to
+//! the app the desktop opens it with, outside Winter.
 
 use std::path::{Path, PathBuf};
 
@@ -8,7 +9,7 @@ use crate::editors::image::ImageEditor;
 use crate::window::picker::sources::IconRow;
 use misty::picker::{Resume, Row, RowKey};
 use winter_base::remote;
-use winter_model::editor::{Editor, OpenTarget};
+use winter_model::editor::{Editor, EditorOutcome, OpenTarget};
 use winter_model::layout::TabId;
 use winter_model::paint::IconKind;
 use winter_pdf::PdfEditor;
@@ -73,6 +74,31 @@ impl App {
             self.open_text_editor(target);
         } else if let Some(opens) = kind.info().and_then(|info| info.opens) {
             self.show_editor(kind, opens(target.path));
+        }
+    }
+
+    /// Hand the file in tab `focused` to the app the desktop opens it with,
+    /// as a double click in the file manager would, saying so; or say why
+    /// there is none to hand over.
+    pub(in crate::window) fn open_in_default_app(&mut self, focused: TabId) {
+        match self.file_for_default_app(focused) {
+            Ok(path) => {
+                self.act_on_editor_outcome(focused, EditorOutcome::OpenExternal(path));
+            }
+            Err(refusal) => self.notify(refusal),
+        }
+    }
+
+    /// The file in tab `focused` an app on this machine can open: none for a
+    /// tab showing no file, or one on another machine, which the desktop's
+    /// apps cannot reach.
+    pub(in crate::window) fn file_for_default_app(
+        &self,
+        focused: TabId,
+    ) -> Result<PathBuf, HostNotice> {
+        match self.shown_file(focused) {
+            Some((path, _)) if remote::parse(&path).is_none() => Ok(path),
+            _ => Err(HostNotice::NoFileForDefaultApp),
         }
     }
 
