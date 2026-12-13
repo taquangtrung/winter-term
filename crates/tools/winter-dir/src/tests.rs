@@ -3034,7 +3034,8 @@ fn test_sorting_by_size_orders_folders_by_the_totals_they_show() {
         "the larger total first, the folder not walked yet after both"
     );
     assert_eq!(
-        editor.rows[editor.list.cursor()].entry.path, small,
+        editor.rows[editor.list.cursor()].entry.path,
+        small,
         "the cursor stays on its folder as it moves"
     );
 }
