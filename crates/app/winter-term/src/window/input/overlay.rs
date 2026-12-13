@@ -30,8 +30,12 @@ const DISMISS_LABEL: &str = "OK";
 const DISMISS_LETTER: char = 'o';
 
 /// The error dialog's button that copies what went wrong, and the letter on it.
-const COPY_LABEL: &str = "Copy Details";
+const COPY_LABEL: &str = "Copy";
 const COPY_LETTER: char = 'c';
+
+/// The most lines of an error's details the dialog shows; Copy copies
+/// them all.
+const DETAIL_LINES: usize = 12;
 
 /// The letter every dialog takes for its no, which the error dialog's `OK`
 /// answers to, so `Esc` puts it away rather than pressing another button.
@@ -279,12 +283,10 @@ impl ErrorDialog {
                 None => button,
             });
         }
-        if notice.detail.is_some() {
-            buttons.push(
-                Button::new(COPY_LABEL, ErrorChoice::Copy)
-                    .with_shortcut(COPY_LETTER, COPY_LETTER.to_string()),
-            );
-        }
+        buttons.push(
+            Button::new(COPY_LABEL, ErrorChoice::Copy)
+                .with_shortcut(COPY_LETTER, COPY_LETTER.to_string()),
+        );
         Self {
             buttons: ButtonGroup::new(buttons),
             detail: notice.detail.clone(),
@@ -295,19 +297,35 @@ impl ErrorDialog {
         }
     }
 
-    /// What the dialog says: the summary, then the details under it.
+    /// What went wrong, whole, as Copy puts it on the clipboard: the
+    /// title, the summary, then every line of the details.
     pub(in crate::window) fn message(&self) -> String {
-        match &self.detail {
-            Some(detail) => format!("{}\n\n{detail}", self.summary),
-            None => self.summary.clone(),
+        let mut said = format!("{}\n{}", self.title, self.summary);
+        if let Some(detail) = &self.detail {
+            said.push_str("\n\n");
+            said.push_str(detail);
         }
+        said
     }
 
-    /// The title as drawn, counting the times it came.
-    pub(in crate::window) fn shown_title(&self) -> String {
+    /// The details as shown, their first [`DETAIL_LINES`] lines and how
+    /// many more there are; `None` without details.
+    pub(in crate::window) fn shown_detail(&self) -> Option<String> {
+        let detail = self.detail.as_deref()?.trim_end();
+        let lines: Vec<&str> = detail.lines().collect();
+        if lines.len() <= DETAIL_LINES {
+            return Some(detail.to_string());
+        }
+        let more = lines.len() - DETAIL_LINES;
+        let kept = lines[..DETAIL_LINES].join("\n");
+        Some(format!("{kept}\n… {more} more lines: Copy copies them all"))
+    }
+
+    /// How many times it came, said once it came more than once.
+    pub(in crate::window) fn note(&self) -> Option<String> {
         match self.repeats {
-            1 => self.title.clone(),
-            repeats => format!("{} ({repeats}x)", self.title),
+            1 => None,
+            repeats => Some(format!("This happened {repeats} times")),
         }
     }
 

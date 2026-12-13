@@ -363,6 +363,13 @@ pub struct InputView {
     /// The confirmation asked, drawn as misty's standard confirmation
     /// dialog; `None` for any other question.
     pub confirmation: Option<misty::Confirmation>,
+    /// Why it happened, drawn muted under the message: an error's cause,
+    /// its message saying what happened. `None` for none.
+    pub cause: Option<String>,
+    /// What a report says under its message, as the details of an error
+    /// (a command's output, a parser's error), drawn muted and in the
+    /// monospace font, its line breaks kept. `None` for none.
+    pub detail: Option<String>,
     /// What has been typed, drawn in a field with a caret after it.
     /// `None` for a question answered by one key, which has no line to type
     /// on.
@@ -372,6 +379,9 @@ pub struct InputView {
     pub keys: Vec<(String, String)>,
     /// What is being asked, drawn as the dialog's heading.
     pub label: String,
+    /// A last line in small print under the rest, such as how many times
+    /// an error came. `None` for none.
+    pub note: Option<String>,
     /// Optional title shown centered above the message for confirmations.
     pub title: Option<String>,
     /// Optional notice kind (e.g. Warning, Error) showing an icon in the title bar.
@@ -385,6 +395,9 @@ pub struct InputView {
     /// as the editor's menus and lists. `None` for the window's own
     /// questions, centred on the window.
     pub pane: Option<(f32, f32, f32, f32)>,
+    /// Whether it is drawn wide, as a report with details reads; a
+    /// question stays a short column.
+    pub wide: bool,
 }
 
 /// The key hint overlay state shown when the user pauses mid-prefix.

@@ -117,7 +117,8 @@ impl Config {
                 });
             }
             Err(problem) => {
-                config.keybindings_error = Some(format!("keybindings.darl ignored: {problem}"));
+                config.keybindings_error =
+                    Some(format!("keybindings.darl was not applied: {problem}"));
             }
         }
         (config, error)
@@ -149,7 +150,7 @@ impl Config {
                     problem.line, problem.message
                 );
                 let summary = format!(
-                    "settings.darl ignored; line {}: {}",
+                    "settings.darl was not applied; line {}: {}",
                     problem.line, problem.message
                 );
                 return (Self::default(), Some(summary));

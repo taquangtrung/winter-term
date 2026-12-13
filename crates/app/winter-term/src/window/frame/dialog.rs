@@ -8,8 +8,8 @@
 
 use misty::widgets::{Dialog, DialogButton, DialogResponse};
 use misty::{
-    BoxStyle, EventCx, Frame, Input, Paragraph, Point, Rect, Rgba, Severity, StyledText, TextColor,
-    Theme, ThemeToken, Widget,
+    BoxStyle, EventCx, FontFamily, Frame, Input, Paragraph, Point, Rect, Rgba, Severity, Span,
+    StyledText, TextColor, TextSize, Theme, ThemeToken, Widget,
 };
 use winter_model::input::{Key, KeyCode};
 
@@ -52,6 +52,9 @@ const EDITOR_CARD_MAX_W: f32 = 720.0;
 const EDITOR_CARD_HEIGHT_SHARE: f32 = 0.4;
 const EDITOR_CARD_MIN_H: f32 = 240.0;
 const EDITOR_CARD_MAX_H: f32 = 340.0;
+
+/// How big a report's details and note are set, against its message.
+const SMALL_PRINT: TextSize = TextSize::Scale(0.9);
 
 /// How wide the caret is, in pixels.
 const CARET_WIDTH: f32 = 1.0;
@@ -198,12 +201,31 @@ fn open_dialog(view: &InputView, shape: InputView) -> OpenDialog {
         None if view.input.is_some() => (view.label.clone(), String::new()),
         None => (default_title(view.kind).to_string(), view.label.clone()),
     };
+    let muted = |text: &str| Span::new(text, ThemeToken::Muted.into()).size(SMALL_PRINT);
     let body = message
         .split("\n\n")
         .filter(|paragraph| !paragraph.trim().is_empty())
         .map(|paragraph| Paragraph::plain(paragraph, ThemeToken::Foreground.into()))
+        .chain(
+            view.cause
+                .iter()
+                .map(|cause| Paragraph::plain(cause, ThemeToken::Muted.into())),
+        )
+        .chain(
+            view.detail
+                .iter()
+                .map(|detail| Paragraph::new().with(muted(detail).family(FontFamily::Monospace))),
+        )
+        .chain(
+            view.note
+                .iter()
+                .map(|note| Paragraph::new().with(muted(note))),
+        )
         .collect();
     let mut dialog = Dialog::new(title, body);
+    if view.wide {
+        dialog = dialog.wide();
+    }
     if let Some(severity) = view.kind.and_then(severity_of) {
         dialog = dialog.with_severity(severity);
     }

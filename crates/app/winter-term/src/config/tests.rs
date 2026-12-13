@@ -1314,7 +1314,7 @@ fn test_a_keybindings_file_that_does_not_parse_says_so_without_rejecting_the_set
         config
             .keybindings_error
             .as_deref()
-            .is_some_and(|e| e.starts_with("keybindings.darl ignored")),
+            .is_some_and(|e| e.starts_with("keybindings.darl was not applied")),
         "{:?}",
         config.keybindings_error
     );

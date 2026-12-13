@@ -89,13 +89,44 @@ fn attributed(source: Option<&str>, text: &str) -> String {
 }
 
 /// `text` with its first letter a capital, which sets a notice apart from what
-/// the status bar always shows.
-fn capitalized(text: &str) -> String {
+/// the status bar always shows. Only a plain word is capitalized: a first
+/// word that is a file (`settings.darl`), a command (`git`'s flags), or a
+/// name with capitals or digits is left as written.
+pub(in crate::window) fn capitalized(text: &str) -> String {
+    let first_word = text.split(' ').next().unwrap_or_default();
+    if !first_word.chars().all(|c| c.is_ascii_lowercase()) {
+        return text.to_string();
+    }
     let mut chars = text.chars();
     chars
         .next()
         .map(|first| first.to_uppercase().chain(chars).collect())
         .unwrap_or_default()
+}
+
+/// `text` as a headline and its cause, split where Winter's messages say
+/// what happened and then why (`could not open a.rs: permission denied`,
+/// `settings.darl was not applied; line 3: …`): at the first `: ` or `; ` outside
+/// quotes and backticks, once the headline is a phrase of two words or
+/// more. A message of another shape is all headline.
+pub(in crate::window) fn headline_and_cause(text: &str) -> (&str, Option<&str>) {
+    let mut quoted: Option<char> = None;
+    for (at, c) in text.char_indices() {
+        match (quoted, c) {
+            (Some(open), c) if c == open => quoted = None,
+            (Some(_), _) => {}
+            (None, '`' | '"') => quoted = Some(c),
+            (None, ':' | ';') if text[at + 1..].starts_with(' ') => {
+                let (head, rest) = (&text[..at], text[at + 2..].trim_start());
+                if !head.trim().contains(' ') || rest.is_empty() {
+                    return (text, None);
+                }
+                return (head, Some(rest));
+            }
+            (None, _) => {}
+        }
+    }
+    (text, None)
 }
 
 /// `text`, counted when it came more than once.
@@ -144,7 +175,7 @@ impl App {
     /// waits its turn behind any dialog already up.
     fn report_error(&mut self, tab: Option<TabId>, notice: &Notice) {
         let title = match notice.source.as_deref() {
-            Some(source) => format!("{source} {ERROR_TITLE}"),
+            Some(source) => format!("{ERROR_TITLE} in {source}"),
             None => ERROR_TITLE.to_string(),
         };
         self.open_overlay(Overlay::Error(ErrorDialog::new(tab, notice, title)));
@@ -444,8 +475,8 @@ mod tests {
         let mut app = App::new();
         app.notify(Notice::error("failed: cannot rebase").from_source("Git"));
         let dialog = app.parts.error_dialog().expect("a dialog, not a toast");
-        assert_eq!(dialog.title, "Git Error");
-        assert_eq!(dialog.message(), "failed: cannot rebase");
+        assert_eq!(dialog.title, "Error in Git");
+        assert_eq!(dialog.message(), "Error in Git\nfailed: cannot rebase");
         assert!(app.parts.notifier.toasts().newest().is_none());
         assert_eq!(
             app.parts.notifier.log().iter().count(),
@@ -463,8 +494,8 @@ mod tests {
         let problem = crate::extensions::LoadProblem::of("agenda", "did not load: no package");
         app.notify(WindowNotice::ExtensionNotLoaded(problem));
         let dialog = app.parts.error_dialog().expect("a dialog");
-        assert_eq!(dialog.title, "Extension agenda Error");
-        assert_eq!(dialog.message(), "did not load: no package");
+        assert_eq!(dialog.title, "Error in Extension agenda");
+        assert_eq!(dialog.summary, "did not load: no package");
         let logged = app.parts.notifier.log().iter().next().expect("logged");
         assert_eq!(logged.source(), Some("Extension agenda"));
     }
@@ -500,7 +531,7 @@ mod tests {
         let dialog = app.parts.error_dialog().expect("a dialog");
         assert_eq!(
             dialog.message(),
-            "git rebase main failed\n\nCONFLICT (content): Merge conflict in a.rs"
+            "Error in Git\ngit rebase main failed\n\nCONFLICT (content): Merge conflict in a.rs"
         );
         let labels: Vec<&str> = dialog
             .buttons
@@ -508,7 +539,7 @@ mod tests {
             .iter()
             .map(|b| b.label.as_str())
             .collect();
-        assert_eq!(labels, ["OK", "Abort Rebase", "Copy Details"]);
+        assert_eq!(labels, ["OK", "Abort Rebase", "Copy"]);
         assert_eq!(
             app.parts
                 .notifier
@@ -535,7 +566,65 @@ mod tests {
         app.open_held_dialog();
         let next = app.parts.error_dialog().expect("the next one, not lost");
         assert_eq!((next.summary.as_str(), next.repeats), ("second", 2));
-        assert_eq!(next.shown_title(), "Error (2x)");
+        assert_eq!(next.note().as_deref(), Some("This happened 2 times"));
+    }
+
+    #[test]
+    fn test_a_message_splits_into_what_happened_and_why() {
+        assert_eq!(
+            headline_and_cause("settings.darl was not applied; line 3: unexpected `=`"),
+            (
+                "settings.darl was not applied",
+                Some("line 3: unexpected `=`")
+            )
+        );
+        assert_eq!(
+            headline_and_cause("could not open a.rs: permission denied"),
+            ("could not open a.rs", Some("permission denied"))
+        );
+        assert_eq!(
+            headline_and_cause("rust-analyzer: cannot draw this"),
+            ("rust-analyzer: cannot draw this", None),
+            "a name is not a headline"
+        );
+        assert_eq!(
+            headline_and_cause("expected `a: b` here"),
+            ("expected `a: b` here", None),
+            "quoted text is not split"
+        );
+    }
+
+    #[test]
+    fn test_only_a_plain_word_is_capitalized() {
+        assert_eq!(capitalized("did not load"), "Did not load");
+        assert_eq!(
+            capitalized("settings.darl was not applied"),
+            "settings.darl was not applied"
+        );
+        assert_eq!(capitalized("iOS build failed"), "iOS build failed");
+    }
+
+    #[test]
+    fn test_an_error_s_long_details_are_cut_in_the_dialog_and_copied_whole() {
+        let mut app = App::new();
+        let detail: Vec<String> = (1..=40).map(|line| format!("line {line}")).collect();
+        app.notify(Notice::error("build failed").with_detail(detail.join("\n")));
+        let dialog = app.parts.error_dialog().expect("a dialog");
+        let shown = dialog.shown_detail().expect("details");
+        assert_eq!(shown.lines().count(), 13, "twelve lines and how many more");
+        assert!(shown.ends_with("… 28 more lines: Copy copies them all"));
+        assert!(
+            dialog.message().ends_with("line 40"),
+            "Copy takes every line"
+        );
+        let view = app.input_view().expect("drawn");
+        assert_eq!(view.label, "Build failed", "a sentence, as drawn");
+        app.handle_error_dialog_key(&Key::plain(winter_model::input::KeyCode::Escape));
+        app.notify(Notice::error("could not open a.rs: permission denied"));
+        let view = app.input_view().expect("drawn");
+        assert_eq!(view.label, "Could not open a.rs");
+        assert_eq!(view.cause.as_deref(), Some("Permission denied"));
+        assert!(view.wide, "a report reads wide");
     }
 
     #[test]

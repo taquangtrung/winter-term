@@ -15,6 +15,7 @@ use winter_model::recall::{Answers, Recall};
 
 use crate::window::EditorHost;
 use crate::window::input::overlay::Overlay;
+use crate::window::notices::{capitalized, headline_and_cause};
 use crate::window::{App, SEARCH_DEBOUNCE_MILLIS};
 
 // ========================================================================
@@ -421,6 +422,7 @@ impl App {
             return Some(view);
         }
         if let Some(dialog) = self.parts.error_dialog() {
+            let (headline, cause) = headline_and_cause(&dialog.summary);
             return Some(InputView {
                 buttons: dialog.buttons.to_view(),
                 caret_visible: true,
@@ -428,9 +430,13 @@ impl App {
                     .iter()
                     .map(|(key, does)| (key.to_string(), does.to_string()))
                     .collect(),
+                cause: cause.map(capitalized),
+                detail: dialog.shown_detail(),
                 kind: Some(crate::render::NoticeKind::Error),
-                label: dialog.message(),
-                title: Some(dialog.shown_title()),
+                label: capitalized(headline),
+                note: dialog.note(),
+                title: Some(dialog.title.clone()),
+                wide: true,
                 ..InputView::default()
             });
         }

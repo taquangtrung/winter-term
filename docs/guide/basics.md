@@ -95,6 +95,8 @@ The `agents` segment counts the agents in your terminals while one runs; click i
 
 Each notice names where it came from: the tool, the part of Winter, or the extension, as `Extension agenda` or `LSP`. The status bar and cards put it before the message, the Notifications tab in brackets, and an error's dialog in its title.
 
+An error that stops what you were doing opens a dialog titled `Error in` its source: what happened, why under it, then any details. `c` copies all of it, every line of the details included; `o` or `Esc` puts it away.
+
 - A confirmation shows in the status bar for three seconds.
 - An answer you asked for, such as what `Help: Describe Key` says a key runs, stays until your next key or click.
 - A warning or error shows as a card at the window's top right, under the tabs: six seconds for a warning, eight for an error. Hover to keep it; click it to open the history.
