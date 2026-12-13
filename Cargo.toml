@@ -68,10 +68,10 @@ winter-emulator = { version = "0.1.0", path = "crates/base/winter-emulator" }
 winter-keys = { version = "0.1.0", path = "crates/base/winter-keys" }
 winter-model = { version = "0.1.0", path = "crates/base/winter-model" }
 # The GUI toolkit Winter is moving onto.
-misty = "0.0.2"
+misty = "0.0.3"
 # The editor Winter's text editing runs on: the engine at `cherry::`, and
 # with the `misty` feature the editor widget at `cherry::misty`.
-cherry = { version = "0.0.2", default-features = false }
+cherry = { version = "0.0.3", default-features = false }
 # Syntax coloring: VS Code's TextMate grammars, tokenized as VS Code does,
 # with `grammars` bundling them.
 syntactic = { version = "0.2.1", features = ["grammars"] }
