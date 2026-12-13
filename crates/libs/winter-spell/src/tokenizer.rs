@@ -61,10 +61,13 @@ pub struct WordToken {
 }
 
 /// What a tokenizer knows about the language: prefixes that only appear
-/// joined by a hyphen, and which hyphenated compounds are whole words.
+/// joined by a hyphen, and which hyphenated compounds are whole words. And
+/// whether the text starts a sentence, as a whole document does and a line
+/// after one ending mid-sentence does not.
 pub(crate) struct TokenizeContext<'a, F> {
     pub hyphen_prefixes: &'a HashSet<String>,
     pub is_known_word: F,
+    pub starts_sentence: bool,
 }
 
 // ========================================================================
@@ -80,8 +83,19 @@ pub fn tokenize(text: &str) -> Vec<WordToken> {
         &TokenizeContext {
             hyphen_prefixes: &no_prefixes,
             is_known_word: |_: &str| false,
+            starts_sentence: true,
         },
     )
+}
+
+/// Whether a sentence starts after `text`, where one started before it
+/// when `starts_sentence`: `text` ends a sentence, or holds nothing but
+/// whitespace and leaves things as they were.
+pub(crate) fn sentence_starts_after(text: &str, starts_sentence: bool) -> bool {
+    text.chars()
+        .rev()
+        .find(|c| !c.is_whitespace())
+        .map_or(starts_sentence, |c| SENTENCE_TERMINATORS.contains(&c))
 }
 
 /// Whether a word is worth looking up at all: long enough, not a short
@@ -142,7 +156,9 @@ where
                 }
             }
             let start = chunk_start + run_start;
-            if is_title_case_word(run) && !is_sentence_initial_position(text, start) {
+            if is_title_case_word(run)
+                && !sentence_starts_after(&text[..start], context.starts_sentence)
+            {
                 continue;
             }
             tokens.push(WordToken {
@@ -255,14 +271,6 @@ fn is_mixed_case_compound(word: &str) -> bool {
 /// Whether only whitespace lies between `start` and either the text's
 /// beginning or a sentence terminator. Closing quotes after the terminator
 /// are not looked past.
-fn is_sentence_initial_position(text: &str, start: usize) -> bool {
-    text[..start]
-        .chars()
-        .rev()
-        .find(|c| !c.is_whitespace())
-        .is_none_or(|c| SENTENCE_TERMINATORS.contains(&c))
-}
-
 fn normalize_apostrophes(word: &str) -> String {
     word.replace(CURLY_APOSTROPHE, &STRAIGHT_APOSTROPHE.to_string())
 }
@@ -291,6 +299,7 @@ mod tests {
         let context = TokenizeContext {
             hyphen_prefixes: &prefixes,
             is_known_word: |_: &str| false,
+            starts_sentence: true,
         };
         tokenize_with(text, &context)
             .into_iter()
@@ -303,6 +312,7 @@ mod tests {
         let context = TokenizeContext {
             hyphen_prefixes: &prefixes,
             is_known_word: |word: &str| word.eq_ignore_ascii_case(known),
+            starts_sentence: true,
         };
         tokenize_with(text, &context)
     }

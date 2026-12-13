@@ -193,7 +193,7 @@ Markup markers (`**`, `\textbf{`, a heading's `#`s) are hidden and their text dr
 
 ## Spelling
 
-Prose is checked against an American English dictionary: LaTeX, BibTeX, and Markdown text as they open, a program's comments with `M-S-i`.
+Prose is checked against an American English dictionary: LaTeX, BibTeX, and Markdown text as they open, a program's comments with `M-S-i`. A word you are typing is marked only once you finish it: type a space or punctuation, move off it, or leave Insert mode.
 
 - `]s` / `[s` go to the next, previous misspelling.
 - `z=` suggests spellings; `zg` adds the word to `spelling/words.txt`.

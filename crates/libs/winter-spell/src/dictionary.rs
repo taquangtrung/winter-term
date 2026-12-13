@@ -139,19 +139,32 @@ impl Dictionary {
     /// The words of `text`, with this dictionary's hyphen prefixes dropped
     /// and its known hyphenated compounds kept whole.
     pub fn tokenize(&self, text: &str) -> Vec<WordToken> {
-        let context = TokenizeContext {
-            hyphen_prefixes: &self.hyphen_prefixes,
-            is_known_word: |word: &str| self.check(word),
-        };
-        tokenize_with(text, &context)
+        self.tokenize_from(text, true)
     }
 
     /// The words of `text` worth checking that this dictionary rejects.
     pub fn misspellings(&self, text: &str) -> Vec<WordToken> {
-        self.tokenize(text)
+        self.misspellings_from(text, true)
+    }
+
+    /// [`Dictionary::misspellings`] of `text`, which starts a sentence
+    /// only when `starts_sentence`.
+    pub(crate) fn misspellings_from(&self, text: &str, starts_sentence: bool) -> Vec<WordToken> {
+        self.tokenize_from(text, starts_sentence)
             .into_iter()
             .filter(|token| should_check_token(&token.word) && !self.check(&token.word))
             .collect()
+    }
+
+    /// [`Dictionary::tokenize`] of `text`, which starts a sentence only
+    /// when `starts_sentence`.
+    fn tokenize_from(&self, text: &str, starts_sentence: bool) -> Vec<WordToken> {
+        let context = TokenizeContext {
+            hyphen_prefixes: &self.hyphen_prefixes,
+            is_known_word: |word: &str| self.check(word),
+            starts_sentence,
+        };
+        tokenize_with(text, &context)
     }
 
     /// The words of `text`, read as `prose`, that this dictionary rejects:

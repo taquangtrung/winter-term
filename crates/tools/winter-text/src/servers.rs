@@ -227,7 +227,62 @@ impl Session {
             return false;
         }
         file.problems = found;
-        let problems = file.problems.clone();
+        self.lay_problems(document)
+    }
+
+    /// Leaves the word spelled wrong that the cursor at char `typing` is
+    /// in or just past off `document`'s text, while one is being typed
+    /// (`None` once Insert mode ends), so a word is not marked before it
+    /// is finished. Whether what is laid changed.
+    pub(crate) fn hide_typed_word(&mut self, document: DocumentId, typing: Option<usize>) -> bool {
+        let Some(file) = self.files.get(&document) else {
+            return false;
+        };
+        let typed = typing.and_then(|cursor| {
+            let at = self
+                .editor
+                .document(document)?
+                .char_to_utf16_position(cursor)?;
+            file.problems
+                .iter()
+                .filter(|problem| problem.source.as_deref() == Some(spelling::SOURCE))
+                .map(|problem| problem.range)
+                .find(|range| {
+                    range.start.line as usize == at.line
+                        && range.end.line == range.start.line
+                        && (range.start.character as usize..=range.end.character as usize)
+                            .contains(&at.column)
+                })
+        });
+        if self
+            .files
+            .get(&document)
+            .is_some_and(|file| file.typed_word == typed)
+        {
+            return false;
+        }
+        if let Some(file) = self.files.get_mut(&document) {
+            file.typed_word = typed;
+        }
+        self.lay_problems(document)
+    }
+
+    /// Lays `document`'s problems on its text, but the word being typed:
+    /// each undercurled in its severity's color, its line marked in the
+    /// sign column. Whether there was a file to lay them on.
+    fn lay_problems(&mut self, document: DocumentId) -> bool {
+        let Some(file) = self.files.get(&document) else {
+            return false;
+        };
+        let typed = file.typed_word;
+        let problems: Vec<Diagnostic> = file
+            .problems
+            .iter()
+            .filter(|problem| {
+                Some(problem.range) != typed || problem.source.as_deref() != Some(spelling::SOURCE)
+            })
+            .cloned()
+            .collect();
         let Some(text) = self.editor.document(document) else {
             return false;
         };
@@ -429,5 +484,51 @@ mod tests {
             );
         });
         diagnostics::forget(Backend::Extension("probe"));
+    }
+
+    #[test]
+    fn test_the_misspelling_being_typed_is_not_marked_until_the_cursor_leaves_it() {
+        let path = file("typed", "wrold here\n");
+        let at = |character| protocol::Position { character, line: 0 };
+        let misspelled = Diagnostic {
+            code: None,
+            message: "\"wrold\" is not in the dictionary".to_owned(),
+            range: Range {
+                end: at(5),
+                start: at(0),
+            },
+            severity: Severity::Information,
+            source: Some(spelling::SOURCE.to_owned()),
+        };
+        diagnostics::publish(Backend::Extension("typed"), &path, vec![misspelled]);
+        session::with(|session| {
+            let (document, _) = session.open_view(&path).expect("opens");
+            session.refresh_problems(document);
+            let marked = |session: &Session| {
+                session
+                    .editor
+                    .decorations(document, PROBLEMS)
+                    .contains(&Decoration::new(0..5, DecorationKind::Info))
+            };
+            assert!(marked(session), "laid while nothing is typed");
+            assert!(
+                session.hide_typed_word(document, Some(5)),
+                "typed just past it"
+            );
+            assert!(!marked(session));
+            assert!(
+                !session.hide_typed_word(document, Some(3)),
+                "still in it: nothing new"
+            );
+            assert!(
+                session.hide_typed_word(document, Some(8)),
+                "the cursor moved on"
+            );
+            assert!(marked(session));
+            session.hide_typed_word(document, Some(2));
+            assert!(session.hide_typed_word(document, None), "Insert mode ended");
+            assert!(marked(session));
+        });
+        diagnostics::forget(Backend::Extension("typed"));
     }
 }

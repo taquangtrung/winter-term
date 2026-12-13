@@ -512,6 +512,16 @@ impl TextEditor {
             self.problems_seen = Some(generation);
             session::with(|session| session.refresh_problems(self.document));
         }
+        let view = self.view_id();
+        session::with(|session| {
+            // The word under the cursor is not marked while it is typed.
+            let typing = session
+                .editor
+                .view(view)
+                .filter(|view| edit_mode_of(view.mode()) == EditMode::Insert)
+                .map(|view| view.cursor());
+            session.hide_typed_word(self.document, typing);
+        });
         self.with_view(|view| {
             view.set_font(Some(font.clone()));
             view.set_highlight_styles(styles);

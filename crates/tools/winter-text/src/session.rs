@@ -16,7 +16,7 @@ use cherry::{CompletionTicket, DocumentId, Editor, EditorOptions, Position, View
 use misty::SystemClipboard;
 use winter_base::watch::PresenceWatch;
 use winter_lsp::ServerId;
-use winter_lsp::protocol::Diagnostic;
+use winter_lsp::protocol::{Diagnostic, Range};
 use winter_model::text_file::{self, FileShape, FileStamp};
 
 use super::completing::Asks;
@@ -112,6 +112,9 @@ pub(crate) struct OpenFile {
     noted: Option<Option<FileStamp>>,
     /// What its checkers last found wrong in it, as laid on its text.
     pub(crate) problems: Vec<Diagnostic>,
+    /// The word spelled wrong that is being typed, left off its text until
+    /// the cursor leaves it or Insert mode ends.
+    pub(crate) typed_word: Option<Range>,
     /// The name of the server completing it and what typed asks it at
     /// once, once one does.
     pub(crate) server: Option<(String, Vec<char>)>,
@@ -418,6 +421,7 @@ impl Session {
                 noted: None,
                 path: path.to_path_buf(),
                 problems: Vec::new(),
+                typed_word: None,
                 server: None,
                 shape,
                 sources: None,

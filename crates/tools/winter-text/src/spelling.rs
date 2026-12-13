@@ -3,8 +3,11 @@
 //! [`winter_lsp::diagnostics`], which lays them on the text with every other
 //! checker's problems. Only the prose is checked: a LaTeX file's text but
 //! not its commands, a Markdown file's but not its code. LaTeX, BibTeX, and
-//! Markdown files are checked from the moment they open. A long file is
-//! checked once typing pauses, off the window's thread.
+//! Markdown files are checked from the moment they open, always off the
+//! window's thread: a short file's answer is waited on briefly, so it lands
+//! with the key typed, and a long file is checked once typing pauses. Each
+//! line's findings are kept, so a check reads again only the lines that
+//! changed. While a word is being typed, its own finding is not drawn.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -14,7 +17,7 @@ use winter_base::project;
 use winter_lsp::diagnostics::{self, Backend};
 use winter_lsp::protocol::{self, Diagnostic, Range, Severity};
 use winter_model::background::Background;
-use winter_spell::{Prose, prose_for_extension, shared};
+use winter_spell::{LineCache, Prose, prose_for_extension, shared};
 
 use super::session::Session;
 
@@ -36,16 +39,21 @@ const LONG_PAST_BYTES: usize = 64 * 1024;
 /// How long typing pauses before a long file is checked again.
 const SETTLE: Duration = Duration::from_millis(400);
 
-/// The thread a long file is checked on.
+/// The thread a file is checked on.
 const CHECK_THREAD: &str = "winter spelling";
+
+/// How long a short file's check is waited on, so its answer lands with
+/// the key typed; one that takes longer lands on a later frame.
+const SHORT_WAIT: Duration = Duration::from_millis(4);
 
 // ========================================================================
 // Data Structures
 // ========================================================================
 
 /// What one check found: the document's version and the dictionary's
-/// generation it checked, and the words spelled wrong.
-type Checked = ((u64, u64), Vec<Diagnostic>);
+/// generation it checked, the words spelled wrong, and each line's
+/// findings for the next check.
+type Checked = ((u64, u64), Vec<Diagnostic>, LineCache);
 
 /// Where checking one document stands.
 #[derive(Debug)]
@@ -56,13 +64,14 @@ pub(crate) struct Spelling {
     /// When it was last checked, for a long one to wait for typing to
     /// pause.
     checked_at: Option<Instant>,
+    /// Each line's findings at the last check; out with the check running.
+    lines: Option<LineCache>,
     /// The root of the project the file is in, whose own words count as
     /// spelled right in it.
     project: Option<PathBuf>,
     /// What kind of prose the file is.
     prose: Prose,
-    /// A long document's check on its thread, with the version and
-    /// generation it checks.
+    /// The check on its thread, with the version and generation it checks.
     running: Option<Background<Checked>>,
 }
 
@@ -83,6 +92,7 @@ impl Session {
         let spelling = Spelling {
             checked: None,
             checked_at: None,
+            lines: Some(LineCache::new()),
             project: path.parent().and_then(project::marked_root),
             prose,
             running: None,
@@ -91,9 +101,9 @@ impl Session {
     }
 
     /// Checks `document` again where it changed or a word was taken as
-    /// spelled right since, publishing what was found: a short one at once,
-    /// a long one once typing pauses, on a thread of its own, its findings
-    /// taken once it is done.
+    /// spelled right since, on a thread of its own, publishing what was
+    /// found: a short one's answer waited on briefly, a long one checked
+    /// once typing pauses and taken once it is done.
     pub(crate) fn check_spelling(&mut self, document: DocumentId) {
         let version = self.editor.document_version(document).unwrap_or(0);
         let Some(path) = self.files.get(&document).map(|file| file.path.clone()) else {
@@ -103,10 +113,9 @@ impl Session {
             return;
         };
         if let Some(running) = spelling.running.take_if(|running| running.is_done())
-            && let Some((checked, found)) = running.poll()
+            && let Some(done) = running.poll()
         {
-            spelling.checked = Some(checked);
-            diagnostics::publish(Backend::Spelling, &path, found);
+            take(spelling, &path, done);
         }
         let now = (version, shared::generation());
         if spelling.checked == Some(now) || spelling.running.is_some() {
@@ -125,18 +134,18 @@ impl Session {
         }
         spelling.checked_at = Some(Instant::now());
         let (prose, project) = (spelling.prose, spelling.project.clone());
-        if long {
-            spelling.running = Some(Background::start(CHECK_THREAD, move |_| {
-                (now, find(&lines, prose, project.as_deref()))
-            }));
-            return;
+        let mut cache = spelling.lines.take().unwrap_or_default();
+        let running = Background::start(CHECK_THREAD, move |_| {
+            let found = find(&lines, prose, project.as_deref(), now.1, &mut cache);
+            (now, found, cache)
+        });
+        match long {
+            true => spelling.running = Some(running),
+            false => match running.wait(SHORT_WAIT) {
+                Some(done) => take(spelling, &path, done),
+                None => spelling.running = Some(running),
+            },
         }
-        spelling.checked = Some(now);
-        diagnostics::publish(
-            Backend::Spelling,
-            &path,
-            find(&lines, prose, project.as_deref()),
-        );
     }
 
     /// When `document`'s spelling next wants a look: a long one's check
@@ -170,6 +179,14 @@ impl Session {
 // Functions
 // ========================================================================
 
+/// Takes what a check of the file at `path` found: published, and its
+/// lines kept for the next.
+fn take(spelling: &mut Spelling, path: &Path, (checked, found, lines): Checked) {
+    spelling.checked = Some(checked);
+    spelling.lines = Some(lines);
+    diagnostics::publish(Backend::Spelling, path, found);
+}
+
 /// The kind of prose the file at `path` is, by its extension.
 fn prose_of(path: &Path) -> Option<Prose> {
     prose_for_extension(path.extension()?.to_str()?)
@@ -177,8 +194,15 @@ fn prose_of(path: &Path) -> Option<Prose> {
 
 /// The words of `lines`' prose the dictionary does not know, and the
 /// project at `project` does not take as spelled right, as the problems
-/// the store keeps.
-fn find(lines: &[String], prose: Prose, project: Option<&Path>) -> Vec<Diagnostic> {
+/// the store keeps. The lines `cache` holds from the last check under the
+/// dictionary's `generation` are not looked at again.
+fn find(
+    lines: &[String],
+    prose: Prose,
+    project: Option<&Path>,
+    generation: u64,
+    cache: &mut LineCache,
+) -> Vec<Diagnostic> {
     let text = lines.join("\n");
     let mut starts = Vec::with_capacity(lines.len());
     let mut at = 0;
@@ -187,7 +211,7 @@ fn find(lines: &[String], prose: Prose, project: Option<&Path>) -> Vec<Diagnosti
         at += line.len() + 1;
     }
     shared::dictionary()
-        .misspellings_in(&text, prose)
+        .misspellings_in_cached(&text, prose, generation, cache)
         .into_iter()
         .filter(|token| {
             !text
@@ -229,7 +253,7 @@ mod tests {
         let lines: Vec<String> = ["Hello wrold", "", "`wrold` in code"]
             .map(String::from)
             .to_vec();
-        let found = find(&lines, Prose::Markdown, None);
+        let found = find(&lines, Prose::Markdown, None, 0, &mut LineCache::new());
         assert_eq!(found.len(), 1, "{found:?}");
         let range = found[0].range;
         assert_eq!(
