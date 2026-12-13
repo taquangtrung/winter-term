@@ -311,6 +311,9 @@ pub struct ToolbarItem {
     pub text: String,
     /// How it is drawn.
     pub tone: ToolbarTone,
+    /// How wide what it says always is, in text units, or `None` to be as
+    /// wide as it says: see [`HeaderPart::width`](crate::editor::HeaderPart::width).
+    pub width: Option<f32>,
 }
 
 /// A bar over the top of a pane, drawn in the window's own font rather than

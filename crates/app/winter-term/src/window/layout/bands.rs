@@ -187,6 +187,7 @@ pub(in crate::window) fn header_bar(
                 shrinks: false,
                 text: PATH_SEPARATOR.to_string(),
                 tone: ToolbarTone::Dim,
+                width: None,
             });
         }
         let is_last = index == last;
@@ -204,6 +205,7 @@ pub(in crate::window) fn header_bar(
                 true => ToolbarTone::Normal,
                 false => ToolbarTone::Dim,
             },
+            width: None,
         });
     }
     let right = header
@@ -214,6 +216,7 @@ pub(in crate::window) fn header_bar(
             shrinks: false,
             text: part.text.clone(),
             tone: part.tone,
+            width: part.width,
         })
         .collect();
     ToolbarView {

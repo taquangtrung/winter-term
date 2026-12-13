@@ -90,6 +90,7 @@ struct BandMetrics {
     icon_gap: f32,
     icon_size: f32,
     icon_top: f32,
+    label_space: f32,
     min_left: f32,
     pill_h: f32,
     pill_h_pad: f32,
@@ -194,8 +195,14 @@ fn draw_toolbar(
         let is_hovered = item
             .button
             .is_some_and(|button| hovered == Some((bar.owner, button)));
+        let room = fixed_room(item, &metrics);
+        let text = match room {
+            Some(room) => fitted(frame, theme, item, text, room),
+            None => text.to_string(),
+        };
+        let text = text.as_str();
         let styled = item_styled(item, text, is_hovered, theme);
-        let text_w = styled_label_width(frame, theme, &styled);
+        let text_w = room.unwrap_or_else(|| styled_label_width(frame, theme, &styled));
         let icon_name = item_icon_name(item, icons);
         let icon_advance = icon_advance(icon_name.is_some(), text, &metrics);
         let h_pad = match item.button.is_some() {
@@ -426,6 +433,7 @@ fn band_metrics(frame: &Frame, theme: &Theme, y: f32, height: f32) -> BandMetric
         icon_gap: scale_px(ICON_GAP, scale),
         icon_size,
         icon_top: y + ((inner_h - icon_size) / 2.0).round(),
+        label_space: cx.label_space,
         min_left: scale_px(MIN_LEFT_WIDTH, scale),
         pill_h,
         pill_h_pad: cx.px(cx.spacing.compact.across),
@@ -508,14 +516,40 @@ fn slot_width(
     text: &str,
     metrics: &BandMetrics,
 ) -> f32 {
-    let styled = item_styled(item, text, false, theme);
-    let text_w = styled_label_width(frame, theme, &styled);
+    let text_w = fixed_room(item, metrics).unwrap_or_else(|| {
+        styled_label_width(frame, theme, &item_styled(item, text, false, theme))
+    });
     let icon_advance = icon_advance(item_icon_name(item, icons).is_some(), text, metrics);
     let h_pad = match item.button.is_some() {
         true => metrics.pill_h_pad,
         false => 0.0,
     };
     (icon_advance + text_w + 2.0 * h_pad).ceil()
+}
+
+/// The room an item of a fixed width holds its text in, in pixels; `None`
+/// for one as wide as what it says.
+fn fixed_room(item: &ToolbarItem, metrics: &BandMetrics) -> Option<f32> {
+    item.width.map(|units| (units * metrics.label_space).ceil())
+}
+
+/// `text` as an item of a fixed width shows it in `room` pixels: whole when
+/// it fits, else cut short and ended with an ellipsis.
+fn fitted(frame: &Frame, theme: &Theme, item: &ToolbarItem, text: &str, room: f32) -> String {
+    let width =
+        |text: &str| styled_label_width(frame, theme, &item_styled(item, text, false, theme));
+    if width(text) <= room {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    (0..chars.len())
+        .rev()
+        .map(|kept| {
+            let head: String = chars[..kept].iter().collect();
+            format!("{}{ELLIPSIS}", head.trim_end())
+        })
+        .find(|cut| width(cut) <= room)
+        .unwrap_or_else(|| ELLIPSIS.to_string())
 }
 
 /// The color an item of `tone` is drawn in.
@@ -576,6 +610,7 @@ mod tests {
             shrinks: true,
             text: "src".to_string(),
             tone: ToolbarTone::Dim,
+            width: None,
         };
         let separator = ToolbarItem {
             button: None,
@@ -583,6 +618,7 @@ mod tests {
             shrinks: false,
             text: "›".to_string(),
             tone: ToolbarTone::Dim,
+            width: None,
         };
 
         let at_rest = item_styled(&ancestor, "src", false, &theme);
@@ -613,6 +649,7 @@ mod tests {
             shrinks: true,
             text: text.to_string(),
             tone: ToolbarTone::Dim,
+            width: None,
         }
     }
 
@@ -623,6 +660,7 @@ mod tests {
             shrinks: false,
             text: "›".to_string(),
             tone: ToolbarTone::Dim,
+            width: None,
         }
     }
 

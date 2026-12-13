@@ -38,12 +38,10 @@ pub const ICONS: [&str; 6] = [
 const NO_SECTION: &str = "Outline";
 const NO_OUTLINE: &str = "No outline";
 
-/// The most characters of a section's title the header shows; the rest is
-/// cut, and the tooltip has it whole.
-const SECTION_CHARS: usize = 40;
-
-/// What stands for the cut end of a section's title.
-const CUT_MARK: char = '…';
+/// How wide the outline's part always is, in text units, whatever section
+/// it names: a longer title is cut short, and the tooltip has it whole. So
+/// the path beside it holds still while the reading spot moves.
+const OUTLINE_WIDTH: f32 = 18.0;
 
 // ========================================================================
 // Data Structures
@@ -169,7 +167,8 @@ pub fn header(state: &State, path: Vec<PathPart>, tooltip: impl Fn(Button) -> St
                 Button::Page,
                 ToolbarTone::Normal,
                 format!("{page} / {pages}"),
-            ),
+            )
+            .with_width(page_width(pages)),
             icon(Button::NextPage, ToolbarTone::Strong, NEXT_ICON),
         ]);
     }
@@ -201,14 +200,16 @@ fn outline_part(
     part: &impl Fn(Button, ToolbarTone, String) -> HeaderPart,
 ) -> HeaderPart {
     if !state.has_outline {
-        return HeaderPart::label(NO_OUTLINE, ToolbarTone::Dim);
+        return HeaderPart::label(NO_OUTLINE, ToolbarTone::Dim).with_width(OUTLINE_WIDTH);
     }
-    let title = cut(state.section.unwrap_or(NO_SECTION));
+    let title = state.section.unwrap_or(NO_SECTION).to_string();
     let tone = match state.outline_open {
         true => ToolbarTone::Accent,
         false => ToolbarTone::Strong,
     };
-    part(Button::Outline, tone, title).with_icon(symbol(OUTLINE_ICON))
+    part(Button::Outline, tone, title)
+        .with_icon(symbol(OUTLINE_ICON))
+        .with_width(OUTLINE_WIDTH)
 }
 
 /// The bundled codicon `name`.
@@ -216,15 +217,11 @@ fn symbol(name: &'static str) -> IconKind {
     IconKind::Symbol { name }
 }
 
-/// `title` cut to [`SECTION_CHARS`], its cut end marked.
-fn cut(title: &str) -> String {
-    match title.chars().count() > SECTION_CHARS {
-        true => {
-            let kept: String = title.chars().take(SECTION_CHARS - 1).collect();
-            format!("{}{CUT_MARK}", kept.trim_end())
-        }
-        false => title.to_string(),
-    }
+/// How wide the page's part always is, in text units, for a document of
+/// `pages`: room for its widest, the last page of them, so the part keeps
+/// its size from page 1 to the last.
+fn page_width(pages: usize) -> f32 {
+    format!("{pages} / {pages}").chars().count() as f32
 }
 
 // ========================================================================
@@ -310,11 +307,31 @@ mod tests {
     }
 
     #[test]
-    fn test_a_long_section_is_cut_and_marked() {
-        let long = "A".repeat(SECTION_CHARS + 5);
-        let shown = cut(&long);
-        assert_eq!(shown.chars().count(), SECTION_CHARS);
-        assert!(shown.ends_with(CUT_MARK));
-        assert_eq!(cut("Short"), "Short");
+    fn test_the_outline_and_the_page_keep_their_width_whatever_they_say() {
+        let width_of = |state: &State, text: &str| {
+            let header = header(state, Vec::new(), |_| String::new());
+            header
+                .trailing()
+                .find(|part| part.text.contains(text))
+                .and_then(|part| part.width)
+        };
+        let short = State {
+            section: Some("Intro"),
+            page: Some((1, 120)),
+            ..state()
+        };
+        let long = State {
+            section: Some("A Much Longer Section Title Than The Header Shows"),
+            page: Some((120, 120)),
+            ..state()
+        };
+        assert_eq!(width_of(&short, "Intro"), Some(OUTLINE_WIDTH));
+        assert_eq!(width_of(&long, "Longer"), Some(OUTLINE_WIDTH));
+        assert_eq!(width_of(&short, "1 / 120"), width_of(&long, "120 / 120"));
+        let no_outline = State {
+            has_outline: false,
+            ..short
+        };
+        assert_eq!(width_of(&no_outline, NO_OUTLINE), Some(OUTLINE_WIDTH));
     }
 }

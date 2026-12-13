@@ -125,6 +125,11 @@ pub struct HeaderPart {
     pub tone: ToolbarTone,
     /// What it means, and the key that does what a press does.
     pub tooltip: Option<String>,
+    /// How wide what it says always is, in text units (about a character
+    /// each), or `None` to be as wide as it says: what it says is cut short
+    /// to fit, or has room left after it, so the parts beside it hold still
+    /// when it changes, as a section title does while scrolling.
+    pub width: Option<f32>,
 }
 
 // ========================================================================
@@ -256,6 +261,7 @@ impl HeaderPart {
             text: text.into(),
             tone,
             tooltip: None,
+            width: None,
         }
     }
 
@@ -281,6 +287,15 @@ impl HeaderPart {
         }
     }
 
+    /// This part always `width` text units wide, whatever it says: see
+    /// [`HeaderPart::width`].
+    pub fn with_width(self, width: f32) -> Self {
+        Self {
+            width: Some(width),
+            ..self
+        }
+    }
+
     /// A part saying `text` in `tone` that a press tells back as `action`,
     /// its tooltip `tooltip`.
     pub fn button(
@@ -296,6 +311,7 @@ impl HeaderPart {
             text: text.into(),
             tone,
             tooltip: Some(tooltip.into()),
+            width: None,
         }
     }
 
@@ -319,6 +335,7 @@ impl HeaderPart {
             text: text.into(),
             tone,
             tooltip: Some(tooltip.into()),
+            width: None,
         }
     }
 }

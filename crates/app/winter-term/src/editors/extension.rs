@@ -607,6 +607,7 @@ fn header_part(item: &HeaderItem, action: Option<u16>) -> HeaderPart {
             text: item.text.clone(),
             tone: toolbar_tone_of(item.tone),
             tooltip: item.tooltip.clone(),
+            width: None,
         },
     }
 }
