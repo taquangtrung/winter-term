@@ -16,6 +16,7 @@
 //! encoding.
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::str::FromStr;
 
 use base64::Engine;
@@ -23,7 +24,6 @@ use base64::prelude::BASE64_STANDARD;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use thiserror::Error;
 
 use crate::bundle::MimeBundle;
 use crate::message::{EmitBlock, Message, OpenBlock, PatchBlock};
@@ -71,39 +71,48 @@ const HEX_RADIX: u32 = 16;
 // ============================================================================
 
 /// Failure decoding a TBP escape.
-#[derive(Clone, Debug, Eq, Error, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ProtoError {
     /// A parameter was present but its value is not one this version accepts,
     /// e.g. `trust=admin`. Carries the parameter name.
-    #[error("invalid value for parameter `{0}`")]
     BadParam(String),
     /// The payload segment is not decodable base64.
-    #[error("payload is not valid base64")]
     Base64,
     /// The payload decoded from base64 but is not the JSON the verb expects.
-    #[error("payload is not valid JSON")]
     Json,
     /// The frame's structure is wrong: a missing separator, a truncated
     /// escape, or a side-channel file that could not be read.
-    #[error("malformed TBP frame")]
     MalformedFrame,
     /// A parameter the verb requires is absent. Carries the parameter name.
-    #[error("missing required parameter `{0}`")]
     MissingParam(String),
     /// The verb is well-formed but not one this version implements.
-    #[error("unknown TBP verb `{0}`")]
     UnknownVerb(String),
     /// The message declares a protocol version newer than this crate
     /// implements, so its meaning cannot be trusted to be the one this
     /// version would read into it. Carries the declared version.
-    #[error("unsupported TBP version {0}")]
     UnsupportedVersion(u16),
     /// The escape parsed but its OSC number is not TBP's, so it belongs to
     /// some other terminal protocol and should be passed through untouched.
-    #[error("escape is not a TBP message")]
     WrongOsc,
 }
+
+impl fmt::Display for ProtoError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::BadParam(name) => write!(f, "invalid value for parameter `{name}`"),
+            Self::Base64 => f.write_str("payload is not valid base64"),
+            Self::Json => f.write_str("payload is not valid JSON"),
+            Self::MalformedFrame => f.write_str("malformed TBP frame"),
+            Self::MissingParam(name) => write!(f, "missing required parameter `{name}`"),
+            Self::UnknownVerb(verb) => write!(f, "unknown TBP verb `{verb}`"),
+            Self::UnsupportedVersion(version) => write!(f, "unsupported TBP version {version}"),
+            Self::WrongOsc => f.write_str("escape is not a TBP message"),
+        }
+    }
+}
+
+impl std::error::Error for ProtoError {}
 
 // ============================================================================
 // Encoding

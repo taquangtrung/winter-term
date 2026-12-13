@@ -120,7 +120,6 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 # Hashes the extension components the user approved, to run only those.
 sha2 = "0.10"
-thiserror = "2"
 regex = "1"
 unicode-normalization = "0.1"
 unicode-width = "0.1"
