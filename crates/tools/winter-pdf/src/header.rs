@@ -62,7 +62,7 @@ pub enum Button {
     Page,
     /// The page before the one being read.
     PreviousPage,
-    /// Ask for a zoom.
+    /// Open the zoom level's menu.
     Zoom,
     /// Zoom in a step.
     ZoomIn,
@@ -119,7 +119,7 @@ impl Button {
     }
 
     /// What the viewer's keys do in its place, for its tooltip to name the
-    /// key; `None` for the zoom level, which only shows.
+    /// key; `None` for the zoom level, which opens its menu.
     pub(crate) fn act(self) -> Option<Act> {
         Some(match self {
             Self::Invert => Act::Invert,

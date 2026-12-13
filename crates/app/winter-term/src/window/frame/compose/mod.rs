@@ -1198,6 +1198,12 @@ impl App {
                 .find(|paint| paint.tab == pick.tab)
                 .and_then(|paint| paint.caret_cell);
         }
+        // A dropdown hangs under the header part pressed to open it.
+        if let (Some(view), Some(pick)) = (palette_view.as_mut(), self.parts.editor_pick())
+            && pick.placement == PickPlacement::HeaderPart
+        {
+            view.anchor = pick.header_part;
+        }
         // A list an action menu's choice asked for is drawn where the action menu
         // was, at its size.
         let origin = self.parts.editor_pick().and_then(|pick| pick.origin);

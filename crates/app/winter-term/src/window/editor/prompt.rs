@@ -81,6 +81,9 @@ pub(in crate::window) struct ActivePrompt {
 /// The editor question the palette is standing in for while it shows a list of
 /// that editor's own choices.
 pub(in crate::window) struct ActivePick {
+    /// The header part pressed, as its left, top, and bottom edges, which a
+    /// list placed under it hangs from; `None` for one asked otherwise.
+    pub(in crate::window) header_part: Option<(f32, f32, f32)>,
     /// The card of the action menu whose choice asked for the list, which the
     /// list is drawn on in place of `placement`; `None` for one asked otherwise.
     pub(in crate::window) origin: Option<(f32, f32, f32, f32)>,

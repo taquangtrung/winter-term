@@ -773,6 +773,33 @@ fn test_another_editors_action_menu_card_is_not_taken() {
     assert_eq!(app.parts.editor_pick().and_then(|pick| pick.origin), None);
 }
 
+#[test]
+fn test_a_dropdown_hangs_under_the_header_part_pressed_and_only_a_dropdown() {
+    let (mut app, pane, _heard) = app_asking();
+    app.parts.overlay = None;
+    let part = (600.0, 30.0, 52.0);
+    app.input.pointer.pressed_header_part = Some(part);
+    let dropdown = winter_model::editor::PickRequest {
+        placement: winter_model::editor::PickPlacement::HeaderPart,
+        ..checkout_pick()
+    };
+    app.act_on_editor_outcome(pane, EditorOutcome::Pick(dropdown));
+    assert_eq!(
+        app.parts.editor_pick().and_then(|pick| pick.header_part),
+        Some(part)
+    );
+    assert!(app.input.pointer.pressed_header_part.is_none(), "spent");
+
+    app.answer_editor_pick(None);
+    app.input.pointer.pressed_header_part = Some(part);
+    app.act_on_editor_outcome(pane, EditorOutcome::Pick(checkout_pick()));
+    assert_eq!(
+        app.parts.editor_pick().and_then(|pick| pick.header_part),
+        None,
+        "a centred list hangs from nothing"
+    );
+}
+
 /// A list of branches to check out, as the git editor asks for one.
 fn checkout_pick() -> winter_model::editor::PickRequest {
     winter_model::editor::PickRequest {

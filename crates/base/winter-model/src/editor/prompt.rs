@@ -46,6 +46,10 @@ pub enum PickPlacement {
     Cursor,
     /// Anchored at the bottom of the editor pane so the editor content above is visible.
     EditorBottom,
+    /// Hung under the header part that was pressed, as a dropdown menu with
+    /// no title bar: a choice among a few, as a zoom level. Asked other than
+    /// by a press on the header, it is centred.
+    HeaderPart,
 }
 
 /// A folder an editor asks the user to choose in the file browser: where the

@@ -286,6 +286,9 @@ impl App {
                         .toolbar_button_at(x, y)
                         .filter(|(owner, _)| *owner == tab_id.0);
                     if let Some((_, button)) = button {
+                        let part = self
+                            .toolbar_button_rect(tab_id.0, button)
+                            .map(|rect| (rect.x, rect.y, rect.y + rect.height));
                         if let Some(slot) = self.open_tabs.page_mut(&tab_id) {
                             let outcome = match header_button(button) {
                                 Some(HeaderButton::Path(at)) => slot.page.on_path_part(at),
@@ -294,7 +297,9 @@ impl App {
                                 }
                                 None => EditorOutcome::Ignored,
                             };
+                            self.input.pointer.pressed_header_part = part;
                             self.act_on_editor_outcome(tab_id, outcome);
+                            self.input.pointer.pressed_header_part = None;
                             self.end_header_press();
                             self.dirty = true;
                             return;

@@ -1,13 +1,16 @@
 //! The PDF viewer's tests, over documents made of text alone: the keys'
 //! grammar, and what each command does to the view and the cursor.
 
-use winter_model::editor::{CommandOutput, Editor, JobReply, JobRequest, Page, PromptReply};
+use winter_model::editor::{
+    CommandOutput, Editor, JobReply, JobRequest, Page, PickPlacement, PromptReply,
+};
 use winter_model::input::table;
 use winter_model::input::{KeyCode, format_key};
 use winter_model::modal::EditMode;
 use winter_model::paint::{Frame, Point};
 
 use super::caret::Pos;
+use super::controls::CHOOSE_ZOOM;
 use super::keys::{COMMON_KEYS, CURSOR_KEYS, NORMAL_KEYS, SENTENCE_TOGGLE, WINDOW_KEYS};
 use super::links::LinkTo;
 use super::notice::{CaretRefusal, CountOf, PdfNotice, Position, Suggestions, WordCount};
@@ -875,11 +878,39 @@ fn test_the_page_buttons_step_and_the_zoom_buttons_zoom() {
 }
 
 #[test]
+fn test_the_zoom_level_opens_a_menu_of_fits_and_percentages_under_it() {
+    let mut pdf = long_reader();
+    painted(&mut pdf);
+    let EditorOutcome::Pick(menu) = click_bar(&mut pdf, "%") else {
+        panic!("the zoom level opens its menu");
+    };
+    assert_eq!(menu.placement, PickPlacement::HeaderPart, "hung under it");
+    assert_eq!(menu.tag, CHOOSE_ZOOM);
+    for choice in [
+        "Fit Width",
+        "Fit Height",
+        "Fit Page",
+        "100%",
+        "200%",
+        "Other…",
+    ] {
+        assert!(menu.items.iter().any(|item| item == choice), "{choice}");
+    }
+    answer(&mut pdf, CHOOSE_ZOOM, Some("200%"));
+    assert_eq!(pdf.zoom, Zoom::Scale(2.0));
+    answer(&mut pdf, CHOOSE_ZOOM, Some("Fit Page"));
+    assert_eq!(pdf.zoom, Zoom::FitPage);
+    answer(&mut pdf, CHOOSE_ZOOM, None);
+    assert_eq!(pdf.zoom, Zoom::FitPage, "closed without a choice");
+}
+
+#[test]
 fn test_the_zoom_asks_for_a_percentage_or_a_fit() {
     let mut pdf = long_reader();
     painted(&mut pdf);
-    let EditorOutcome::Prompt(ask) = click_bar(&mut pdf, "%") else {
-        panic!("the zoom asks");
+    click_bar(&mut pdf, "%");
+    let EditorOutcome::Prompt(ask) = answer(&mut pdf, CHOOSE_ZOOM, Some("Other…")) else {
+        panic!("the menu's last choice asks");
     };
     assert_eq!(ask.tag, ASK_ZOOM);
     answer(&mut pdf, ASK_ZOOM, Some("150%"));

@@ -20,6 +20,7 @@ use winter_model::picture::{Content, Tile};
 use winter_model::search::Search;
 
 use super::caret::{Effect, Operator};
+use super::controls::CHOOSE_ZOOM;
 use super::header::Button;
 use super::keys::{COMMON_KEYS, CURSOR_KEYS, WINDOW_KEYS};
 use super::notice::PdfNotice;
@@ -440,6 +441,7 @@ impl Page for PdfEditor {
                 Some(zoom) => self.act(Command::SetZoom(zoom)),
                 None => EditorOutcome::Consumed,
             },
+            (CHOOSE_ZOOM, answer) => self.on_zoom_choice(answer.as_deref()),
             (ASK_SEARCH, Some(pattern)) => self.start_search(pattern, true),
             (ASK_SEARCH_BACK, Some(pattern)) => self.start_search(pattern, false),
             _ => {

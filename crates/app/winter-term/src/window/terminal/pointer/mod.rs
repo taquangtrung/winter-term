@@ -38,6 +38,10 @@ pub(in crate::window) struct PointerState {
     pub(in crate::window) hovered_pane: Option<TabId>,
     /// The editor toolbar button currently under the pointer, as `(owner_pane_id, button_id)`.
     pub(in crate::window) hovered_toolbar_button: Option<(u64, u16)>,
+    /// The header part being pressed, as its left, top, and bottom edges,
+    /// while its editor answers the press: a list it asks for hangs under
+    /// it ([`PickPlacement::HeaderPart`](winter_model::editor::PickPlacement::HeaderPart)).
+    pub(in crate::window) pressed_header_part: Option<(f32, f32, f32)>,
     /// The URL of the hyperlinked cell currently under the pointer, if any.
     /// Drives the pointer-cursor icon and Ctrl+click to open.
     pub(in crate::window) hovered_url: Option<String>,
@@ -118,6 +122,7 @@ impl Default for PointerState {
             hovered_pane: None,
             hovered_toolbar_button: None,
             hovered_url: None,
+            pressed_header_part: None,
             last_click: None,
             forwarded_button: None,
             last_motion_cell: None,

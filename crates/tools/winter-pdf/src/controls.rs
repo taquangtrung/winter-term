@@ -2,7 +2,8 @@
 //! the outline, and what a click on them does.
 
 use winter_model::editor::{
-    DropList, EditorOutcome, JumpStep, JumpTarget, PromptMode, PromptRequest,
+    DropList, EditorOutcome, JumpStep, JumpTarget, PickPlacement, PickRequest, PromptMode,
+    PromptRequest,
 };
 use winter_model::input::table;
 use winter_model::input::{Key, KeyCode, Mods, format_key};
@@ -27,6 +28,22 @@ use super::{
 
 /// What sets an outline entry in a picker's row in by one level of depth.
 const SECTION_INDENT: &str = "  ";
+
+/// The question the zoom level's menu answers.
+pub(super) const CHOOSE_ZOOM: &str = "zoom level";
+
+/// The fits the zoom level's menu offers first, by what it says.
+const FIT_CHOICES: [(&str, Zoom); 3] = [
+    ("Fit Width", Zoom::FitWidth),
+    ("Fit Height", Zoom::FitHeight),
+    ("Fit Page", Zoom::FitPage),
+];
+
+/// The zooms the zoom level's menu offers after its fits, in percent.
+const PERCENT_CHOICES: [u32; 8] = [50, 75, 100, 125, 150, 200, 300, 400];
+
+/// The zoom level's menu's last choice, which asks for any zoom typed in.
+const OTHER_ZOOM: &str = "Other…";
 
 // ========================================================================
 // PdfEditor
@@ -226,6 +243,44 @@ impl PdfEditor {
         })
     }
 
+    /// The zoom level's menu, hung under the header's zoom: the fits, the
+    /// usual percentages, and a last choice asking for any zoom.
+    pub(super) fn choose_zoom(&mut self) -> EditorOutcome {
+        self.pending = Pending::default();
+        let fits = FIT_CHOICES.iter().map(|(said, _)| said.to_string());
+        let percents = PERCENT_CHOICES.iter().map(|percent| format!("{percent}%"));
+        EditorOutcome::Pick(PickRequest {
+            icons: Vec::new(),
+            items: fits
+                .chain(percents)
+                .chain([OTHER_ZOOM.to_string()])
+                .collect(),
+            label: "Zoom".to_string(),
+            placeholder: String::new(),
+            placement: PickPlacement::HeaderPart,
+            tag: CHOOSE_ZOOM,
+        })
+    }
+
+    /// Zoom as `choice` on the zoom level's menu says, or ask for any zoom
+    /// for its last choice; nothing for none.
+    pub(super) fn on_zoom_choice(&mut self, choice: Option<&str>) -> EditorOutcome {
+        let Some(choice) = choice else {
+            return EditorOutcome::Consumed;
+        };
+        if choice == OTHER_ZOOM {
+            return self.ask_zoom();
+        }
+        let fit = FIT_CHOICES.iter().find(|(said, _)| *said == choice);
+        match fit
+            .map(|(_, zoom)| *zoom)
+            .or_else(|| Self::parse_zoom(choice))
+        {
+            Some(zoom) => self.act(Command::SetZoom(zoom)),
+            None => EditorOutcome::Consumed,
+        }
+    }
+
     /// Ask what to zoom to, the zoom in force filled in.
     pub(super) fn ask_zoom(&mut self) -> EditorOutcome {
         self.pending = Pending::default();
@@ -263,7 +318,7 @@ impl PdfEditor {
             Button::Outline => self.act(Command::ToggleOutline),
             Button::Page => self.ask_page(),
             Button::PreviousPage => self.act(Command::GoToPageBy(-1)),
-            Button::Zoom => self.ask_zoom(),
+            Button::Zoom => self.choose_zoom(),
             Button::ZoomIn => self.act(Command::Zoom(1)),
             Button::ZoomOut => self.act(Command::Zoom(-1)),
         }

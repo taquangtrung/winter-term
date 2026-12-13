@@ -506,7 +506,12 @@ impl App {
                     }
                     listing.push(Entry::new(row, WindowOutcome::AnswerEditor(item)));
                 }
+                let header_part = match request.placement {
+                    PickPlacement::HeaderPart => self.input.pointer.pressed_header_part.take(),
+                    _ => None,
+                };
                 let pick = ActivePick {
+                    header_part,
                     origin: self.take_action_menu_card(tab_id),
                     placement: request.placement,
                     tab: tab_id,
@@ -526,6 +531,7 @@ impl App {
                     title: request.title,
                 };
                 let pick = ActivePick {
+                    header_part: None,
                     origin: self.take_action_menu_card(tab_id),
                     placement: PickPlacement::Centered,
                     tab: tab_id,

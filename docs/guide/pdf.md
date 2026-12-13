@@ -23,7 +23,7 @@ A `.pdf` file opens in Winter's PDF viewer wherever you open it: Dir, Git, the f
 | `M-S-i` | Mark misspelled words |
 | `C-g` | Show the page and how far through |
 
-The header along the top shows the file's path, the section you are reading (click for the outline), the page number, the zoom, and a button to invert the colors.
+The header along the top shows the file's path, the section you are reading (click for the outline), the page number, the zoom, and a button to invert the colors. Click the zoom to choose a fit or a percentage from a menu; its last choice, Other…, asks for any zoom.
 
 ## Selecting text
 
