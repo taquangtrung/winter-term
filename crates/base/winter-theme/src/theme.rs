@@ -236,6 +236,8 @@ pub struct Theme {
     pub tabbar_bg: Rgb,
     /// The colors of the git views.
     pub git: GitColors,
+    /// The colors drawn over PDF pages.
+    pub pdf: PdfColors,
     /// The colors source is read in.
     pub syntax: SyntaxColors,
     /// Color of the 1px outline drawn around the window's outer edge when it
@@ -338,6 +340,21 @@ color_set! {
     unpulled = "unpulled",
     /// A commit the upstream has not seen.
     unpushed = "unpushed",
+    }
+}
+
+color_set! {
+    /// The colors drawn over PDF pages: separate pairs for light (normal) and
+    /// dark (inverted) pages so matches remain legible on either surface.
+    PdfColors {
+    /// Active search match on a dark (inverted) PDF page.
+    search_current_dark = "search-current-dark",
+    /// Active search match on a light (non-inverted) PDF page.
+    search_current_light = "search-current-light",
+    /// Other search matches on a dark (inverted) PDF page.
+    search_match_dark = "search-match-dark",
+    /// Other search matches on a light (non-inverted) PDF page.
+    search_match_light = "search-match-light",
     }
 }
 
@@ -526,6 +543,7 @@ impl Theme {
             tab_strip: None,
             tabbar_bg: none,
             git: GitColors::default(),
+            pdf: PdfColors::default(),
             syntax: SyntaxColors::default(),
             window_border: none,
         }
@@ -834,6 +852,16 @@ mod tests {
         assert_eq!(colors.get("nonsense"), None);
         assert!(Theme::dark().git.file_band.is_some());
         assert_eq!(Theme::light().git, GitColors::default());
+    }
+
+    #[test]
+    fn test_pdf_search_colors_are_configured_for_light_and_dark_pages() {
+        for theme in [Theme::dark(), Theme::light()] {
+            assert!(theme.pdf.search_current_light.is_some());
+            assert!(theme.pdf.search_match_light.is_some());
+            assert!(theme.pdf.search_current_dark.is_some());
+            assert!(theme.pdf.search_match_dark.is_some());
+        }
     }
 
     #[test]

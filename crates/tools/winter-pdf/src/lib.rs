@@ -154,15 +154,16 @@ const SAME_PLACE: f32 = 10.0;
 
 /// The colors drawn over the pages: white for a page not drawn yet (black
 /// while the pages are inverted), and over a drawn one the cursor's bar,
-/// what is selected, every search match (the theme's `search_match_bg`), and
-/// the active search match (the theme's `search_current_bg`), light enough
-/// to read the page's own text through.
+/// what is selected, and separate search highlight pairs for light (normal)
+/// and dark (inverted) pages, light enough to read the page's own text through.
 const BLANK_COLOR: [u8; 4] = [255, 255, 255, 255];
 const BLANK_INVERTED_COLOR: [u8; 4] = [0, 0, 0, 255];
 const CARET_COLOR: [u8; 4] = [29, 78, 216, 255];
 const SELECTION_COLOR: [u8; 4] = [51, 136, 255, 90];
-const FOUND_COLOR: [u8; 4] = [39, 91, 173, 110];
-const SEARCH_MATCH_COLOR: [u8; 4] = [230, 180, 34, 90];
+const FOUND_LIGHT_COLOR: [u8; 4] = [39, 91, 173, 112];
+const FOUND_DARK_COLOR: [u8; 4] = [81, 175, 239, 140];
+const SEARCH_MATCH_LIGHT_COLOR: [u8; 4] = [230, 180, 34, 102];
+const SEARCH_MATCH_DARK_COLOR: [u8; 4] = [230, 180, 34, 89];
 
 /// How many rows of breathing room the view keeps above and below a revealed
 /// cursor or off-viewport search match by default, matching the window's
@@ -640,10 +641,25 @@ struct Stamp {
     modified: Option<SystemTime>,
 }
 
+/// Highlight colors for search matches on light (normal) and dark (inverted)
+/// PDF pages, as RGBA bytes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SearchColors {
+    /// Active search match on a dark (inverted) PDF page.
+    pub current_dark: [u8; 4],
+    /// Active search match on a light (non-inverted) PDF page.
+    pub current_light: [u8; 4],
+    /// Non-active search matches on a dark (inverted) PDF page.
+    pub match_dark: [u8; 4],
+    /// Non-active search matches on a light (non-inverted) PDF page.
+    pub match_light: [u8; 4],
+}
+
 /// Where the cursor and search stood when the search prompt opened,
 /// restored if the prompt is cancelled.
 struct SearchOrigin {
     highlighted: bool,
+    pointed: bool,
     pos: Option<Pos>,
     search: Option<Search>,
 }
@@ -653,9 +669,11 @@ struct Overlays {
     blank: Overlay,
     blank_inverted: Overlay,
     caret: Overlay,
-    found: Overlay,
+    found_dark: Overlay,
+    found_light: Overlay,
     link: Overlay,
-    search_match: Overlay,
+    search_match_dark: Overlay,
+    search_match_light: Overlay,
     selection: Overlay,
     sentences: [Overlay; SENTENCE_COLORS.len()],
     spelling: Overlay,
@@ -871,6 +889,21 @@ impl Overlay {
         }
     }
 
+    /// Replace the overlay's color, falling back to `default_alpha` when `rgba`
+    /// is opaque so PDF text stays legible underneath; issues a new key only
+    /// when the resolved RGBA changes.
+    fn set_rgba(&mut self, rgba: [u8; 4], default_alpha: u8) {
+        let alpha = match rgba[3] == u8::MAX {
+            true => default_alpha,
+            false => rgba[3],
+        };
+        let next = [rgba[0], rgba[1], rgba[2], alpha];
+        if self.pixels.rgba == next {
+            return;
+        }
+        *self = Self::new(next);
+    }
+
     /// The color drawn over `rect`, `(left, top, width, height)` in the pane.
     fn tile(&self, rect: (f32, f32, f32, f32)) -> Tile {
         Tile {
@@ -880,6 +913,28 @@ impl Overlay {
             width: rect.2,
             x: rect.0,
             y: rect.1,
+        }
+    }
+}
+
+// ========================================================================
+// Overlays
+// ========================================================================
+
+impl Overlays {
+    /// Active search match overlay for the page's current surface polarity.
+    fn found(&self, inverted: bool) -> &Overlay {
+        match inverted {
+            true => &self.found_dark,
+            false => &self.found_light,
+        }
+    }
+
+    /// Non-active search match overlay for the page's current surface polarity.
+    fn search_match(&self, inverted: bool) -> &Overlay {
+        match inverted {
+            true => &self.search_match_dark,
+            false => &self.search_match_light,
         }
     }
 }
@@ -942,9 +997,11 @@ impl PdfEditor {
                 blank: Overlay::new(BLANK_COLOR),
                 blank_inverted: Overlay::new(BLANK_INVERTED_COLOR),
                 caret: Overlay::new(CARET_COLOR),
-                found: Overlay::new(FOUND_COLOR),
+                found_dark: Overlay::new(FOUND_DARK_COLOR),
+                found_light: Overlay::new(FOUND_LIGHT_COLOR),
                 link: Overlay::new(LINK_COLOR),
-                search_match: Overlay::new(SEARCH_MATCH_COLOR),
+                search_match_dark: Overlay::new(SEARCH_MATCH_DARK_COLOR),
+                search_match_light: Overlay::new(SEARCH_MATCH_LIGHT_COLOR),
                 selection: Overlay::new(SELECTION_COLOR),
                 sentences: SENTENCE_COLORS.map(Overlay::new),
                 spelling: Overlay::new(SPELLING_COLOR),

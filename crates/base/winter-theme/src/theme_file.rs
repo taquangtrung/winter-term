@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 
 use crate::syntax::SyntaxColors;
-use crate::theme::{GitColors, Rgb, Theme};
+use crate::theme::{GitColors, PdfColors, Rgb, Theme};
 
 // ========================================================================
 // Constants
@@ -37,6 +37,7 @@ const BACKGROUND: &str = "background";
 /// [`ColorOverrides::color_keys`] names them: `ansi.red`, `syntax.comment`.
 const ANSI_GROUP: &str = "ansi.";
 const BRIGHT_GROUP: &str = "bright.";
+const PDF_GROUP: &str = "pdf.";
 const SYNTAX_GROUP: &str = "syntax.";
 
 /// The built-in dark theme: the One Color theme, from its editor and
@@ -78,6 +79,8 @@ pub struct ColorOverrides {
     pub git: GitColors,
     /// Overrides for individual ANSI palette slots, by index.
     pub indexed: Vec<(u8, Rgb)>,
+    /// Colors drawn over PDF pages; any left unset keeps the preset's.
+    pub pdf: PdfColors,
     /// The scalar colors, in [`SCALAR_COLORS`] order.
     pub scalars: [Option<Rgb>; SCALAR_COUNT],
     /// Colors source is read in; any left unset keeps the preset's.
@@ -130,6 +133,8 @@ macro_rules! scalar_colors {
             git: Option<HashMap<String, String>>,
             /// `indexed { "136" "#af8700" }`.
             indexed: Option<HashMap<String, String>>,
+            /// `pdf { search-current-light "#275bad70" }`.
+            pdf: Option<HashMap<String, String>>,
             /// `syntax { entity.name.function "#bf73df" }`, by TextMate scope.
             syntax: Option<HashMap<String, String>>,
         }
@@ -223,6 +228,10 @@ impl ColorOverrides {
         for (name, value) in colors.git.unwrap_or_default() {
             git.set(&name, Rgb::parse_hex(&value));
         }
+        let mut pdf = PdfColors::default();
+        for (name, value) in colors.pdf.unwrap_or_default() {
+            pdf.set(&name, Rgb::parse_hex(&value));
+        }
         let mut syntax = SyntaxColors::default();
         let mut unknown_syntax = Vec::new();
         for (name, value) in colors.syntax.unwrap_or_default() {
@@ -245,6 +254,7 @@ impl ColorOverrides {
                     Some((index.parse::<u8>().ok()?, Rgb::parse_hex(&value)?))
                 })
                 .collect(),
+            pdf,
             scalars,
             syntax,
             unknown_syntax,
@@ -279,6 +289,7 @@ impl ColorOverrides {
             .chain(SCALAR_COLORS.iter().map(|color| color.name.to_string()))
             .chain(palette(ANSI_GROUP))
             .chain(palette(BRIGHT_GROUP))
+            .chain(PdfColors::NAMES.iter().map(|name| format!("{PDF_GROUP}{name}")))
             .chain(SyntaxColors::names().map(|name| format!("{SYNTAX_GROUP}{name}")))
             .collect()
     }
@@ -287,6 +298,9 @@ impl ColorOverrides {
     pub fn color(&self, key: &str) -> Option<Rgb> {
         if key == BACKGROUND {
             return self.background;
+        }
+        if let Some(name) = key.strip_prefix(PDF_GROUP) {
+            return self.pdf.get(name);
         }
         if let Some(name) = key.strip_prefix(SYNTAX_GROUP) {
             return self.syntax.get(name);
@@ -310,6 +324,11 @@ impl ColorOverrides {
         if key == BACKGROUND {
             self.background = value;
             return true;
+        }
+        if let Some(name) = key.strip_prefix(PDF_GROUP) {
+            let known = PdfColors::NAMES.contains(&name);
+            self.pdf.set(name, value);
+            return known;
         }
         if let Some(name) = key.strip_prefix(SYNTAX_GROUP) {
             let known = SyntaxColors::knows(name);
@@ -361,6 +380,11 @@ impl ColorOverrides {
                 theme.git.set(name, Some(c));
             }
         }
+        for name in PdfColors::NAMES {
+            if let Some(c) = self.pdf.get(name) {
+                theme.pdf.set(name, Some(c));
+            }
+        }
         for name in SyntaxColors::names() {
             if let Some(c) = self.syntax.get(name) {
                 theme.syntax.set(name, Some(c));
@@ -400,6 +424,10 @@ impl ColorOverrides {
             .iter()
             .filter_map(|&name| Some((name, self.git.get(name)?)))
             .collect();
+        let pdf: Vec<(&str, Rgb)> = PdfColors::NAMES
+            .iter()
+            .filter_map(|&name| Some((name, self.pdf.get(name)?)))
+            .collect();
         let syntax: Vec<(&str, Rgb)> = SyntaxColors::names()
             .filter_map(|name| Some((name, self.syntax.get(name)?)))
             .collect();
@@ -408,6 +436,7 @@ impl ColorOverrides {
             || self.ansi.iter().any(Option::is_some)
             || self.brights.iter().any(Option::is_some)
             || !git.is_empty()
+            || !pdf.is_empty()
             || !syntax.is_empty()
             || !self.indexed.is_empty();
         if !any {
@@ -415,7 +444,7 @@ impl ColorOverrides {
         }
         let mut out = String::from("colors {\n");
         out.push_str(&scalars_darl(self.background, &self.scalars));
-        for (block, entries) in [("git", git), ("syntax", syntax)] {
+        for (block, entries) in [("git", git), ("pdf", pdf), ("syntax", syntax)] {
             if entries.is_empty() {
                 continue;
             }

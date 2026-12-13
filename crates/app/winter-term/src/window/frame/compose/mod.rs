@@ -19,7 +19,7 @@ use winter_model::layout::TabId;
 use winter_model::list::{ViewportSettings, configure_viewports};
 use winter_model::mode::Mode;
 use winter_model::paint::{Frame, Gutter, Icon};
-use winter_pdf::PdfEditor;
+use winter_pdf::{PdfEditor, SearchColors};
 use winter_text::TextEditor;
 use winter_text::settings::EditorSettings;
 
@@ -73,10 +73,35 @@ fn paint_editors(
         // The settings reach the kinds they bear on, before each paint.
         slot.page
             .with_kind_mut(|text: &mut TextEditor| text.configure(settings));
-        // One sentence highlight and scroll margin for every pane, the window's.
+        // One sentence highlight, scroll margin, and theme search palette for
+        // every pane, the window's.
+        let theme = renderer.theme();
+        let rgba = |color: winter_theme::Rgb| [color.r, color.g, color.b, color.a];
+        let search_colors = SearchColors {
+            current_dark: rgba(
+                theme
+                    .pdf
+                    .search_current_dark
+                    .unwrap_or(theme.search_current_bg),
+            ),
+            current_light: rgba(
+                theme
+                    .pdf
+                    .search_current_light
+                    .unwrap_or(theme.search_current_bg),
+            ),
+            match_dark: rgba(theme.pdf.search_match_dark.unwrap_or(theme.search_match_bg)),
+            match_light: rgba(
+                theme
+                    .pdf
+                    .search_match_light
+                    .unwrap_or(theme.search_match_bg),
+            ),
+        };
         slot.page.with_kind_mut(|pdf: &mut PdfEditor| {
             pdf.set_sentence_wash(sentences);
             pdf.set_scroll_margin(config.scroll_margin);
+            pdf.set_search_colors(search_colors);
         });
         let viewport_settings = ViewportSettings {
             margin: config.scroll_margin,

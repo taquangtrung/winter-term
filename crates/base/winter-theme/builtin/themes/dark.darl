@@ -33,6 +33,12 @@ colors {
     line-number-active = "#787e88"
     visual-bell = "#e08020"
     window-border = "#414248"
+    pdf {
+        search-current-dark = "#51afef8c"
+        search-current-light = "#275bad70"
+        search-match-dark = "#e6b42259"
+        search-match-light = "#e6b42266"
+    }
     git {
         added = "#91af22"
         deleted = "#da5f59"

@@ -163,9 +163,10 @@ impl Caret {
     /// Put the cursor at `at`, or at the start of the text when `at` is
     /// `None`.
     pub fn enter(&mut self, doc: &mut Document, at: Option<Pos>) -> Effect {
-        // Where the pointer left it is where the cursor starts.
+        // Where the pointer or a search left it is where the cursor starts.
         if self.pointed {
             self.pointed = false;
+            self.found = None;
             return Effect::Moved;
         }
         if self.pos.is_some() {
@@ -371,6 +372,9 @@ impl Caret {
         if operator == Operator::Yank {
             // Vim's own `/` under an operator: up to the match, not over it.
             return self.yank_range(doc, start, at.at, false, false);
+        }
+        if self.pos.is_none() {
+            self.pointed = true;
         }
         self.found = Some(at);
         self.pos = Some(at.at);

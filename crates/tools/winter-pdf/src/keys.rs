@@ -702,6 +702,7 @@ impl PdfEditor {
     pub(super) fn ask_search(&mut self, forward: bool) -> EditorOutcome {
         self.search_origin = Some(SearchOrigin {
             highlighted: self.search_highlighted,
+            pointed: self.caret.pointed,
             pos: self.caret.pos,
             search: self.search.clone(),
         });
@@ -723,6 +724,7 @@ impl PdfEditor {
     pub(super) fn back_to_search_origin(&mut self) {
         if let Some(origin) = &self.search_origin {
             self.caret.pos = origin.pos;
+            self.caret.pointed = origin.pointed;
         }
         self.caret.found = None;
     }
@@ -820,6 +822,7 @@ impl PdfEditor {
             Act::Abandon => {
                 self.pending = Pending::default();
                 self.search_highlighted = false;
+                self.caret.found = None;
                 EditorOutcome::Consumed
             }
             Act::AskPage => self.ask_page(),

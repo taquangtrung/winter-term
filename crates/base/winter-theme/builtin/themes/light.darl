@@ -34,6 +34,12 @@ colors {
     line-number-active = "#7d7d7d"
     visual-bell = "#c85010"
     window-border = "#414248"
+    pdf {
+        search-current-dark = "#51afef8c"
+        search-current-light = "#275bad70"
+        search-match-dark = "#e6b42259"
+        search-match-light = "#e6b42266"
+    }
     syntax {
         comment = "#5a6f7f"
         "comment.block.documentation" = "#6d6d65"

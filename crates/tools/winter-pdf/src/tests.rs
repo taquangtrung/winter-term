@@ -1708,33 +1708,52 @@ fn test_search_highlights_all_matches_and_distinguishes_the_active_one() {
     };
 
     pdf.on_key(&press(KeyCode::Char('/')));
+    assert_eq!(
+        count_key(&pdf, pdf.overlays.caret.key),
+        0,
+        "no caret bar while the search prompt is open"
+    );
     answer(&mut pdf, ASK_SEARCH, Some("alpha"));
     assert_eq!(
-        count_key(&pdf, pdf.overlays.found.key),
+        count_key(&pdf, pdf.overlays.found_light.key),
         1,
         "one active match in the active highlight color"
     );
     assert_eq!(
-        count_key(&pdf, pdf.overlays.search_match.key),
+        count_key(&pdf, pdf.overlays.search_match_light.key),
         2,
         "the other two matches in the non-active highlight color"
+    );
+    assert_eq!(
+        count_key(&pdf, pdf.overlays.caret.key),
+        0,
+        "no caret bar over an active search match"
     );
 
     // Stepping to the next match keeps all other matches highlighted and
     // moves the active highlight without double-drawing it.
     typed(&mut pdf, "n");
-    assert_eq!(count_key(&pdf, pdf.overlays.found.key), 1);
-    assert_eq!(count_key(&pdf, pdf.overlays.search_match.key), 2);
+    assert_eq!(count_key(&pdf, pdf.overlays.found_light.key), 1);
+    assert_eq!(count_key(&pdf, pdf.overlays.search_match_light.key), 2);
+    assert_eq!(count_key(&pdf, pdf.overlays.caret.key), 0);
+    assert_eq!(
+        pdf.caret.shown(),
+        None,
+        "searching without a cursor does not enter cursor mode"
+    );
+    assert_eq!(pdf.status().mode, None);
 
-    // Escape leaves cursor mode and clears search highlights.
+    // Escape clears search highlights.
     pdf.on_key(&press(KeyCode::Escape));
-    assert_eq!(count_key(&pdf, pdf.overlays.found.key), 0);
-    assert_eq!(count_key(&pdf, pdf.overlays.search_match.key), 0);
+    assert_eq!(count_key(&pdf, pdf.overlays.found_light.key), 0);
+    assert_eq!(count_key(&pdf, pdf.overlays.search_match_light.key), 0);
+    assert_eq!(count_key(&pdf, pdf.overlays.caret.key), 0);
 
-    // `n` revives the search and both highlight kinds.
+    // `n` revives the search and both highlight kinds without showing a cursor.
     typed(&mut pdf, "n");
-    assert_eq!(count_key(&pdf, pdf.overlays.found.key), 1);
-    assert_eq!(count_key(&pdf, pdf.overlays.search_match.key), 2);
+    assert_eq!(count_key(&pdf, pdf.overlays.found_light.key), 1);
+    assert_eq!(count_key(&pdf, pdf.overlays.search_match_light.key), 2);
+    assert_eq!(count_key(&pdf, pdf.overlays.caret.key), 0);
 }
 
 #[test]
@@ -1828,4 +1847,70 @@ fn test_cursor_motions_apply_scroll_margin() {
         (bottom_gap - margin).abs() < 1.0,
         "cursor should stay scroll_margin above the bottom edge: gap={bottom_gap}, margin={margin}"
     );
+}
+
+#[test]
+fn test_search_colors_follow_the_theme_and_switch_with_invert() {
+    let mut pdf = reader(&[&["alpha one alpha"]]);
+    painted(&mut pdf);
+    let old_found_light = pdf.overlays.found_light.key;
+    let old_found_dark = pdf.overlays.found_dark.key;
+    let old_match_light = pdf.overlays.search_match_light.key;
+    let old_match_dark = pdf.overlays.search_match_dark.key;
+
+    let colors = SearchColors {
+        current_dark: [10, 20, 30, 150],
+        current_light: [12, 34, 56, 255],
+        match_dark: [40, 50, 60, 120],
+        match_light: [78, 90, 123, 255],
+    };
+    pdf.set_search_colors(colors);
+    assert_ne!(pdf.overlays.found_light.key, old_found_light);
+    assert_ne!(pdf.overlays.found_dark.key, old_found_dark);
+    assert_ne!(pdf.overlays.search_match_light.key, old_match_light);
+    assert_ne!(pdf.overlays.search_match_dark.key, old_match_dark);
+    // Opaque inputs keep the translucent default alpha; explicit alphas stay.
+    assert_eq!(
+        pdf.overlays.found_light.pixels.rgba,
+        [12, 34, 56, FOUND_LIGHT_COLOR[3]]
+    );
+    assert_eq!(pdf.overlays.found_dark.pixels.rgba, [10, 20, 30, 150]);
+    assert_eq!(
+        pdf.overlays.search_match_light.pixels.rgba,
+        [78, 90, 123, SEARCH_MATCH_LIGHT_COLOR[3]]
+    );
+    assert_eq!(
+        pdf.overlays.search_match_dark.pixels.rgba,
+        [40, 50, 60, 120]
+    );
+
+    // Repeating the same colors keeps the texture keys stable.
+    let (fl, fd, ml, md) = (
+        pdf.overlays.found_light.key,
+        pdf.overlays.found_dark.key,
+        pdf.overlays.search_match_light.key,
+        pdf.overlays.search_match_dark.key,
+    );
+    pdf.set_search_colors(colors);
+    assert_eq!(pdf.overlays.found_light.key, fl);
+    assert_eq!(pdf.overlays.found_dark.key, fd);
+    assert_eq!(pdf.overlays.search_match_light.key, ml);
+    assert_eq!(pdf.overlays.search_match_dark.key, md);
+
+    // Searching uses light colors on normal pages and dark colors when inverted.
+    pdf.on_key(&press(KeyCode::Char('/')));
+    answer(&mut pdf, ASK_SEARCH, Some("alpha"));
+    let count_key = |pdf: &PdfEditor, key: u64| {
+        pdf.tiles().into_iter().filter(|tile| tile.key == key).count()
+    };
+    assert_eq!(count_key(&pdf, fl), 1);
+    assert_eq!(count_key(&pdf, ml), 1);
+    assert_eq!(count_key(&pdf, fd), 0);
+    assert_eq!(count_key(&pdf, md), 0);
+
+    typed(&mut pdf, "I");
+    assert_eq!(count_key(&pdf, fd), 1);
+    assert_eq!(count_key(&pdf, md), 1);
+    assert_eq!(count_key(&pdf, fl), 0);
+    assert_eq!(count_key(&pdf, ml), 0);
 }

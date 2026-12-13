@@ -243,7 +243,7 @@ impl PdfEditor {
             );
             tiles.push(
                 self.overlays
-                    .found
+                    .found(self.inverted)
                     .tile(self.on_screen(column, mark.page, rect)),
             );
         }
@@ -261,7 +261,7 @@ impl PdfEditor {
                     let at = found.at;
                     let end = at.char + found.length.saturating_sub(1);
                     if let Some(rect) = line_span(at.page, at.line, at.char, end) {
-                        tiles.push(self.overlays.search_match.tile(rect));
+                        tiles.push(self.overlays.search_match(self.inverted).tile(rect));
                     }
                 }
             }
@@ -274,7 +274,7 @@ impl PdfEditor {
             let at = found.at;
             let end = at.char + found.length.saturating_sub(1);
             if let Some(rect) = line_span(at.page, at.line, at.char, end) {
-                tiles.push(self.overlays.found.tile(rect));
+                tiles.push(self.overlays.found(self.inverted).tile(rect));
             }
         }
         if let Some((start, end, linewise)) = self.caret.selection() {
@@ -302,7 +302,9 @@ impl PdfEditor {
                 }
             }
         }
-        if let Some(pos) = self.caret.shown().filter(|pos| shown.contains(&pos.page))
+        let searching = self.caret.found.is_some() || self.search_origin.is_some();
+        if (!searching || self.caret.selection().is_some())
+            && let Some(pos) = self.caret.shown().filter(|pos| shown.contains(&pos.page))
             && let Some((x, y, _, height)) = line_span(pos.page, pos.line, pos.char, pos.char)
         {
             // On whole pixels: a two-pixel bar at a fractional offset is
