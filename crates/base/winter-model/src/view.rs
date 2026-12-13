@@ -28,15 +28,6 @@ pub enum NoticeKind {
 }
 
 impl NoticeKind {
-    /// The codicon glyph associated with this notice kind.
-    pub fn icon(&self) -> &'static str {
-        match self {
-            Self::Error => "\u{ea87}",
-            Self::Info | Self::Progress => "\u{ea74}",
-            Self::Warning => "\u{ea6c}",
-        }
-    }
-
     /// The theme accent color for this notice kind.
     pub fn color(&self, theme: &Theme) -> Rgb {
         match self {
