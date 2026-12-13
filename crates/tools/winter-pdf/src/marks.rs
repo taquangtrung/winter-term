@@ -2,6 +2,7 @@
 //! tints, link boxes, and the caret, selection, and matches.
 
 use std::collections::hash_map::Entry;
+use std::ops::Range;
 
 use winter_spell::DEFAULT_SUGGESTION_LIMIT;
 
@@ -9,6 +10,7 @@ use winter_model::editor::{EditorOutcome, PdfMark};
 use winter_model::picture::Tile;
 use winter_spell::shared;
 
+use super::document::Document;
 use super::layout::Column;
 use super::links::{Link, LinkTo};
 use super::notice::{PdfNotice, Suggestions, WordFailure};
@@ -227,11 +229,8 @@ impl PdfEditor {
         };
         let shown = column.visible(self.scroll.1, self.pane.1);
         let line_span = |page: usize, line: usize, from: usize, to: usize| {
-            let line = doc.read(page)?.lines.get(line)?;
-            let last = line.boxes.len().checked_sub(1)?;
-            let first = line.boxes[from.min(last)].bounds();
-            let end = line.boxes[to.min(last)].bounds();
-            Some(self.on_screen(column, page, union(first, end)))
+            let rect = line_bounds(doc, page, line, from, to)?;
+            Some(self.on_screen(column, page, rect))
         };
         let mut tiles = Vec::new();
         if let Some(mark) = self.mark.filter(|mark| shown.contains(&mark.page)) {
@@ -277,30 +276,12 @@ impl PdfEditor {
                 tiles.push(self.overlays.found(self.inverted).tile(rect));
             }
         }
-        if let Some((start, end, linewise)) = self.caret.selection() {
-            for page in start.page.max(shown.start)..=end.page.min(shown.end.saturating_sub(1)) {
-                let Some(text) = doc.read(page) else {
-                    continue;
-                };
-                let first = if page == start.page { start.line } else { 0 };
-                let last = match page == end.page {
-                    true => end.line,
-                    false => text.lines.len().saturating_sub(1),
-                };
-                for line in first..=last.min(text.lines.len().saturating_sub(1)) {
-                    let opens = page == start.page && line == start.line;
-                    let closes = page == end.page && line == end.line;
-                    let from = if linewise || !opens { 0 } else { start.char };
-                    let to = if linewise || !closes {
-                        usize::MAX
-                    } else {
-                        end.char
-                    };
-                    if let Some(rect) = line_span(page, line, from, to) {
-                        tiles.push(self.overlays.selection.tile(rect));
-                    }
-                }
-            }
+        for (page, rect) in self.selection_spans(shown.clone()) {
+            tiles.push(
+                self.overlays
+                    .selection
+                    .tile(self.on_screen(column, page, rect)),
+            );
         }
         let searching = self.caret.found.is_some() || self.search_origin.is_some();
         if (!searching || self.caret.selection().is_some())
@@ -320,7 +301,64 @@ impl PdfEditor {
         tiles
     }
 
+    /// The selection's lines on `pages`, each as `(page, (left, top,
+    /// width, height))` on its page as drawn at scale one: what is drawn
+    /// selected, and what an annotation of it covers.
+    pub(super) fn selection_spans(&self, pages: Range<usize>) -> Vec<(usize, Bounds)> {
+        let (Some(doc), Some((start, end, linewise))) =
+            (self.document.as_ref(), self.caret.selection())
+        else {
+            return Vec::new();
+        };
+        let mut spans = Vec::new();
+        for page in start.page.max(pages.start)..=end.page.min(pages.end.saturating_sub(1)) {
+            let Some(text) = doc.read(page) else {
+                continue;
+            };
+            let first = if page == start.page { start.line } else { 0 };
+            let last = match page == end.page {
+                true => end.line,
+                false => text.lines.len().saturating_sub(1),
+            };
+            for line in first..=last.min(text.lines.len().saturating_sub(1)) {
+                let opens = page == start.page && line == start.line;
+                let closes = page == end.page && line == end.line;
+                let from = if linewise || !opens { 0 } else { start.char };
+                let to = if linewise || !closes {
+                    usize::MAX
+                } else {
+                    end.char
+                };
+                if let Some(rect) = line_bounds(doc, page, line, from, to) {
+                    spans.push((page, rect));
+                }
+            }
+        }
+        spans
+    }
+
     // --------------------------------------------------------------------
     // Saying where it is
     // --------------------------------------------------------------------
+}
+
+// ========================================================================
+// Free functions
+// ========================================================================
+
+/// Characters `from` through `to` of line `line` of page `page`, as
+/// `(left, top, width, height)` on the page as drawn at scale one; ends past
+/// the line's last character stop there.
+pub(super) fn line_bounds(
+    doc: &Document,
+    page: usize,
+    line: usize,
+    from: usize,
+    to: usize,
+) -> Option<Bounds> {
+    let line = doc.read(page)?.lines.get(line)?;
+    let last = line.boxes.len().checked_sub(1)?;
+    let first = line.boxes[from.min(last)].bounds();
+    let end = line.boxes[to.min(last)].bounds();
+    Some(union(first, end))
 }

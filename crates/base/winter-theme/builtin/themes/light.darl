@@ -35,6 +35,10 @@ colors {
     visual-bell = "#c85010"
     window-border = "#414248"
     pdf {
+        annotation-highlight = "#ffd54f"
+        annotation-note = "#ffc107"
+        annotation-strike-out = "#e53935"
+        annotation-underline = "#1e88e5"
         caret = "#1d4ed8"
         link = "#0069da96"
         selection = "#3388ff59"

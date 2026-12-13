@@ -29,6 +29,19 @@ The header along the top shows the file's path, the section you are reading (cli
 
 Drag to select and copy text. `i` puts a cursor in the text, so Vim motions move it, `v` and `V` select, and `y` copies (`yw`, `y$`, `y/text`). `Esc` takes the cursor out.
 
+## Annotating
+
+With the cursor in the text, select what to mark (or leave the cursor on a word) and press `a` for the Annotate menu:
+
+| Key | Action |
+|---|---|
+| `a` | Highlight |
+| `u` | Underline |
+| `s` | Strike out |
+| `n` | Pin a note, asking for its text |
+
+New annotations show over the page and mark the tab unsaved. `u` takes back the last one, and `C-S-s` saves them into the PDF, so Okular, Acrobat, and browsers show them too. Saving adds to the end of the file and leaves what was there untouched, so a signed PDF stays signed. An encrypted PDF cannot be annotated. A LaTeX rebuild replaces the file, annotations included.
+
 ## LaTeX and SyncTeX
 
 For a document built with `-synctex=1`, which latexmk does:

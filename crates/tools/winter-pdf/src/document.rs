@@ -12,7 +12,7 @@ use hayro::hayro_interpret::{
     InterpreterCache, SoftMask, interpret_page,
 };
 use hayro::hayro_syntax::Pdf;
-use hayro::kurbo::{BezPath, Point, Rect};
+use hayro::kurbo::{Affine, BezPath, Point, Rect};
 
 use super::links::{Found, Link, LinkTo, page_links};
 use super::outline::{Entry, Target};
@@ -192,6 +192,24 @@ impl Document {
     /// How many pages it has.
     pub fn page_count(&self) -> usize {
         self.sizes.len()
+    }
+
+    /// What takes a point on page `page` as drawn (top-left origin, crop box
+    /// and rotation applied, scale one) to the page's user space, where an
+    /// annotation is placed: hayro's own placing of the page, turned back.
+    /// A document of text alone has pages from the origin, unturned.
+    pub fn to_user_space(&self, page: usize) -> Option<Affine> {
+        match &self.pdf {
+            Some(pdf) => {
+                let pages = pdf.pages();
+                let page = pages.get(page)?;
+                Some(page.initial_transform(true).to_kurbo().inverse())
+            }
+            None => {
+                let (_, height) = *self.sizes.get(page)?;
+                Some(Affine::new([1.0, 0.0, 0.0, -1.0, 0.0, f64::from(height)]))
+            }
+        }
     }
 
     /// Each page's size in points.

@@ -352,6 +352,14 @@ color_set! {
     /// spelling, sentence tints, and the search matches, which come in pairs
     /// for light (normal) and dark (inverted) pages so they read on either.
     PdfColors {
+    /// A highlight, as drawn before it is saved and as saved in the file.
+    annotation_highlight = "annotation-highlight",
+    /// A note's square, and the note as saved.
+    annotation_note = "annotation-note",
+    /// A line through struck-out text.
+    annotation_strike_out = "annotation-strike-out",
+    /// A line under underlined text.
+    annotation_underline = "annotation-underline",
     /// The cursor's bar in the text.
     caret = "caret",
     /// The frame around a link to a spot in the document.

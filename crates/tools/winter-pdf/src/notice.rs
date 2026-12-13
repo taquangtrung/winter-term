@@ -28,6 +28,12 @@ pub(crate) enum PdfNotice {
     Counted(WordCount),
     /// Link hints were asked for with no link in view.
     NoLinksInView,
+    /// An annotation was asked for with the cursor on no text.
+    NothingToAnnotate,
+    /// A save was asked for with no annotation unsaved.
+    NothingToSave,
+    /// `u` was pressed with no annotation unsaved.
+    NothingToTakeBack,
     /// Stepping to a misspelling found none.
     NoMisspellings,
     /// Line hints were asked for with no text in view.
@@ -46,6 +52,10 @@ pub(crate) enum PdfNotice {
     Refused(CaretRefusal),
     /// The file could not be read again after it changed.
     ReloadFailed(FileFailure),
+    /// The annotations could not be written into the file.
+    SaveFailed(FileFailure),
+    /// This many annotations were written into the file.
+    Saved(usize),
     /// A word was asked to be taken as right before any was stepped to.
     StepToMisspelling,
     /// A word spelled wrong, and how it might be spelled.
@@ -154,6 +164,9 @@ impl PdfNotice {
             }
             Self::Counted(count) => Notice::info(count.to_string()).until_input(),
             Self::NoLinksInView => Notice::info("no links in view"),
+            Self::NothingToAnnotate => Notice::refusal("no text here to annotate"),
+            Self::NothingToSave => Notice::info("no annotations to save"),
+            Self::NothingToTakeBack => Notice::info("no unsaved annotation to take back"),
             Self::NoMisspellings => Notice::info("no words spelled wrong"),
             Self::NoTextInView => Notice::info("no text in view"),
             Self::NoTextToCrop => Notice::info("no text to crop to"),
@@ -172,6 +185,13 @@ impl PdfNotice {
             Self::ReloadFailed(FileFailure { file, why }) => {
                 Notice::error(format!("{file}: could not read it again: {why}"))
             }
+            Self::SaveFailed(FileFailure { file, why }) => {
+                Notice::error(format!("{file}: annotations not saved: {why}"))
+            }
+            Self::Saved(count) => Notice::info(match count {
+                1 => "saved 1 annotation".to_string(),
+                _ => format!("saved {count} annotations"),
+            }),
             Self::StepToMisspelling => {
                 Notice::info("step to a word spelled wrong first, with C-M-n")
             }

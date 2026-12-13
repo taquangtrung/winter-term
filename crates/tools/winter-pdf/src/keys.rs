@@ -9,6 +9,7 @@ use winter_model::search::Search;
 
 use super::caret::{Caret, Effect, FindKind, Motion, Operator, Pos, Visual};
 use super::document::Document;
+use super::markup::ANNOTATE_KEYS;
 use super::notice::{CaretRefusal, PdfNotice};
 use super::outline_list::OutlineList;
 use super::{
@@ -33,6 +34,12 @@ pub(super) const SENTENCE_TOGGLE: &str = "toggle_sentence_highlight";
 pub(super) const COMMON_KEYS: KeyTable<Act> = KeyTable {
     block: "pdf.search",
     bindings: &[
+        Binding {
+            action: Act::Save,
+            id: "save",
+            keys: &["C-S-s"],
+            label: "Save the annotations into the file",
+        },
         Binding {
             action: Act::Jump(true),
             id: "back_where_last_jump_left",
@@ -550,6 +557,18 @@ pub(super) const CURSOR_KEYS: KeyTable<Act> = KeyTable {
             label: "Select lines",
         },
         Binding {
+            action: Act::Annotate,
+            id: "annotate",
+            keys: &["a"],
+            label: "Annotate the selection, or the word under the cursor",
+        },
+        Binding {
+            action: Act::TakeBackAnnotation,
+            id: "take_back_annotation",
+            keys: &["u"],
+            label: "Take back the last annotation not saved yet",
+        },
+        Binding {
             action: Act::SwapEnds,
             id: "swap_ends",
             keys: &["o"],
@@ -581,7 +600,13 @@ pub(super) const CURSOR_KEYS: KeyTable<Act> = KeyTable {
 };
 
 /// Every key table of this surface, for the Keys editor to list.
-pub const KEY_TABLES: &[&dyn Listed] = &[&COMMON_KEYS, &NORMAL_KEYS, &WINDOW_KEYS, &CURSOR_KEYS];
+pub const KEY_TABLES: &[&dyn Listed] = &[
+    &COMMON_KEYS,
+    &NORMAL_KEYS,
+    &WINDOW_KEYS,
+    &CURSOR_KEYS,
+    &ANNOTATE_KEYS,
+];
 
 // ========================================================================
 // PdfEditor
@@ -897,6 +922,9 @@ impl PdfEditor {
                 None => EditorOutcome::Consumed,
             },
             Act::SyncBack => self.sync_back(None),
+            Act::Annotate => self.open_annotate_menu(),
+            Act::Save => self.save_annotations(),
+            Act::TakeBackAnnotation => self.take_back_annotation(),
             Act::Visual(kind) => self.set_visual(kind),
             Act::Yank => self.on_yank_key(),
             Act::YankLineTail => {

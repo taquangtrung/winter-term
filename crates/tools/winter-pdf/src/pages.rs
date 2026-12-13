@@ -442,6 +442,7 @@ impl PdfEditor {
         self.failed.clear();
         self.generation += 1;
         self.caret.forget_places();
+        self.markup.forget_saved();
         self.drag_origin = None;
         self.hints = None;
         self.menu_spot = None;

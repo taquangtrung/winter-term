@@ -10,10 +10,12 @@ use winter_model::input::{KeyCode, format_key};
 use winter_model::modal::EditMode;
 use winter_model::paint::{Frame, Point};
 
+use super::annotate::MarkKind;
 use super::caret::Pos;
 use super::controls::CHOOSE_ZOOM;
 use super::keys::{COMMON_KEYS, CURSOR_KEYS, NORMAL_KEYS, SENTENCE_TOGGLE, WINDOW_KEYS};
 use super::links::LinkTo;
+use super::markup::ASK_NOTE;
 use super::notice::{CaretRefusal, CountOf, PdfNotice, Position, Suggestions, WordCount};
 use super::text::PageText;
 use super::text::tests::words;
@@ -1958,4 +1960,196 @@ fn test_search_colors_follow_the_theme_and_switch_with_invert() {
     assert_eq!(count_key(&pdf, md), 1);
     assert_eq!(count_key(&pdf, fl), 0);
     assert_eq!(count_key(&pdf, ml), 0);
+}
+
+// ========================================================================
+// Annotations
+// ========================================================================
+
+/// `C-S-s`.
+fn save_key() -> Key {
+    Key {
+        ctrl: true,
+        shift: true,
+        ..press(KeyCode::Char('s'))
+    }
+}
+
+/// A reader with the cursor in its text and `selection` typed after `i`.
+fn selecting(selection: &str) -> PdfEditor {
+    let mut pdf = reader(&[&["first line here", "second line"], &["next page"]]);
+    painted(&mut pdf);
+    typed(&mut pdf, "i");
+    typed(&mut pdf, selection);
+    pdf
+}
+
+#[test]
+fn test_a_a_highlights_the_selection_unsaved_and_u_takes_it_back() {
+    let mut pdf = selecting("vj");
+    assert!(!pdf.is_dirty());
+    typed(&mut pdf, "a");
+    assert!(pdf.action_menu().is_some(), "a opens the Annotate menu");
+    typed(&mut pdf, "a");
+    assert!(pdf.action_menu().is_none());
+    assert!(pdf.is_dirty(), "an unsaved annotation marks the tab");
+    let marks = &pdf.markup.unsaved();
+    assert_eq!(marks.len(), 1);
+    let highlight = &marks[0].annotation;
+    assert_eq!(highlight.kind, MarkKind::Highlight);
+    assert_eq!(
+        (highlight.page, highlight.quads.len()),
+        (0, 2),
+        "one quad a line"
+    );
+    assert_eq!(pdf.caret.selection(), None, "the selection is done with");
+    typed(&mut pdf, "u");
+    assert!(!pdf.is_dirty(), "u takes it back");
+    typed(&mut pdf, "u");
+    assert_eq!(pdf.notice, Some(PdfNotice::NothingToTakeBack));
+}
+
+#[test]
+fn test_the_menu_s_letters_underline_and_strike_out_and_escape_makes_nothing() {
+    let mut pdf = selecting("ve");
+    typed(&mut pdf, "a");
+    pdf.on_key(&press(KeyCode::Escape));
+    assert!(pdf.action_menu().is_none() && !pdf.is_dirty());
+    typed(&mut pdf, "au");
+    typed(&mut pdf, "as");
+    let kinds: Vec<MarkKind> = pdf
+        .markup
+        .unsaved()
+        .iter()
+        .map(|mark| mark.annotation.kind)
+        .collect();
+    assert_eq!(kinds, [MarkKind::Underline, MarkKind::StrikeOut]);
+}
+
+#[test]
+fn test_with_nothing_selected_the_word_under_the_cursor_is_annotated() {
+    let mut pdf = selecting("w");
+    typed(&mut pdf, "aa");
+    let marks = pdf.markup.unsaved();
+    assert_eq!(marks[0].annotation.contents, "line");
+    assert_eq!(marks[0].spans.len(), 1);
+}
+
+#[test]
+fn test_a_selection_over_two_pages_is_one_annotation_on_each() {
+    let mut pdf = selecting("vjjj");
+    typed(&mut pdf, "aa");
+    let pages: Vec<usize> = pdf
+        .markup
+        .unsaved()
+        .iter()
+        .map(|mark| mark.annotation.page)
+        .collect();
+    assert_eq!(pages, [0, 1]);
+}
+
+#[test]
+fn test_a_note_asks_for_its_text_and_none_given_makes_none() {
+    let mut pdf = selecting("ve");
+    typed(&mut pdf, "a");
+    let asked = typed(&mut pdf, "n");
+    assert!(matches!(asked, EditorOutcome::Prompt(ref prompt) if prompt.tag == ASK_NOTE));
+    answer(&mut pdf, ASK_NOTE, Some("  "));
+    assert!(!pdf.is_dirty(), "a blank note is no note");
+
+    typed(&mut pdf, "ve");
+    typed(&mut pdf, "an");
+    answer(&mut pdf, ASK_NOTE, Some("check this"));
+    let note = &pdf.markup.unsaved()[0].annotation;
+    assert_eq!(
+        (note.kind, note.contents.as_str()),
+        (MarkKind::Note, "check this")
+    );
+}
+
+#[test]
+fn test_an_annotation_s_quads_are_in_user_space_from_the_page_s_bottom() {
+    let mut pdf = selecting("ve");
+    typed(&mut pdf, "aa");
+    let mark = &pdf.markup.unsaved()[0];
+    let (left, top, width, height) = mark.spans[0];
+    let quad = mark.annotation.quads[0];
+    let page_height = f64::from(LETTER.1);
+    assert_eq!(
+        quad.top_left,
+        (f64::from(left), page_height - f64::from(top))
+    );
+    assert_eq!(
+        quad.bottom_right,
+        (
+            f64::from(left + width),
+            page_height - f64::from(top + height)
+        )
+    );
+}
+
+#[test]
+fn test_unsaved_annotations_are_drawn_over_the_page() {
+    // The same cursor, with no selection and no annotation.
+    let before = selecting("e").tiles().len();
+    let mut pdf = selecting("ve");
+    typed(&mut pdf, "aa");
+    assert!(pdf.tiles().len() > before, "the highlight is drawn");
+}
+
+#[test]
+fn test_a_key_with_no_text_under_the_cursor_makes_no_annotation() {
+    let mut pdf = reader(&[&[]]);
+    painted(&mut pdf);
+    typed(&mut pdf, "i");
+    typed(&mut pdf, "a");
+    assert!(pdf.action_menu().is_none());
+}
+
+#[test]
+fn test_saving_appends_the_annotations_to_the_file_and_reads_it_again() {
+    let path = std::env::temp_dir().join(format!("winter-annotate-{}.pdf", std::process::id()));
+    let original = crate::test_support::pdf_with_text(&[&["the needle in the hay"]]);
+    fs::write(&path, &original).expect("a scratch PDF");
+    let mut pdf = PdfEditor::new(path.clone());
+    pdf.set_pane_size(PANE);
+    pdf.set_shown(true);
+    tick_until(&mut pdf, "opened", |pdf| pdf.document.is_some());
+    painted(&mut pdf);
+    pdf.on_key(&save_key());
+    assert_eq!(pdf.notice, Some(PdfNotice::NothingToSave));
+
+    typed(&mut pdf, "i");
+    typed(&mut pdf, "ve");
+    typed(&mut pdf, "aa");
+    assert_eq!(pdf.on_key(&save_key()), EditorOutcome::Consumed);
+    assert!(pdf.is_dirty(), "dirty until written");
+    tick_until(&mut pdf, "saved", |pdf| {
+        pdf.notice == Some(PdfNotice::Saved(1))
+    });
+    assert!(!pdf.is_dirty());
+    let saved = fs::read(&path).expect("the file");
+    assert!(
+        saved.starts_with(&original),
+        "the bytes there stay as they were"
+    );
+    tick_until(&mut pdf, "read again", |pdf| {
+        pdf.markup.drawn().count() == 0
+    });
+    let _ = fs::remove_file(&path);
+}
+
+#[test]
+fn test_a_save_that_fails_keeps_the_annotations_unsaved() {
+    let path =
+        std::env::temp_dir().join(format!("winter-annotate-gone-{}.pdf", std::process::id()));
+    let mut pdf = selecting("ve");
+    pdf.path = path;
+    typed(&mut pdf, "aa");
+    pdf.on_key(&save_key());
+    tick_until(&mut pdf, "failed", |pdf| {
+        matches!(pdf.notice, Some(PdfNotice::SaveFailed(_)))
+    });
+    assert!(pdf.is_dirty());
+    assert_eq!(pdf.markup.unsaved().len(), 1);
 }

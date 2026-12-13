@@ -248,6 +248,10 @@ fn paint_editors(
 fn pdf_mark_colors(pdf: &PdfColors) -> MarkColors {
     let rgba = |color: Option<Rgb>| color.map_or([0; 4], |c| [c.r, c.g, c.b, c.a]);
     MarkColors {
+        annotation_highlight: rgba(pdf.annotation_highlight),
+        annotation_note: rgba(pdf.annotation_note),
+        annotation_strike_out: rgba(pdf.annotation_strike_out),
+        annotation_underline: rgba(pdf.annotation_underline),
         caret: rgba(pdf.caret),
         link: rgba(pdf.link),
         search_current_dark: rgba(pdf.search_current_dark),

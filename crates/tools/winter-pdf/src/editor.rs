@@ -18,11 +18,13 @@ use winter_model::paint::{Frame, IconKind, Point};
 use winter_model::path::{abbreviate_home, path_part_label, path_parts};
 use winter_model::picture::{Content, Tile};
 use winter_model::search::Search;
+use winter_model::view::ActionMenuView;
 
 use super::caret::{Effect, Operator};
 use super::controls::CHOOSE_ZOOM;
 use super::header::Button;
 use super::keys::{COMMON_KEYS, CURSOR_KEYS, WINDOW_KEYS};
+use super::markup::ASK_NOTE;
 use super::notice::PdfNotice;
 use super::worker::Worker;
 use super::{
@@ -55,6 +57,12 @@ impl PdfEditor {
     pub fn set_mark_colors(&mut self, colors: MarkColors) {
         let overlays = &mut self.overlays;
         overlays.caret.set_rgba(colors.caret);
+        overlays
+            .highlight
+            .set_over_text(colors.annotation_highlight);
+        overlays.note.set_rgba(colors.annotation_note);
+        overlays.strike_out.set_rgba(colors.annotation_strike_out);
+        overlays.underline.set_rgba(colors.annotation_underline);
         overlays.link.set_rgba(colors.link);
         overlays.spelling.set_rgba(colors.spelling);
         overlays.url.set_rgba(colors.url);
@@ -303,6 +311,9 @@ impl Page for PdfEditor {
         // the menu sends, and no longer.
         let menu_spot = self.menu_spot.take();
         self.mark = None;
+        if self.markup.is_menu_up() {
+            return self.on_annotate_menu_key(key);
+        }
         if self.hints.is_some() {
             return self.on_hint_key(key);
         }
@@ -357,6 +368,14 @@ impl Page for PdfEditor {
             rows.extend(table::help(keys));
         }
         rows
+    }
+
+    fn action_menu(&self) -> Option<ActionMenuView> {
+        self.annotate_menu()
+    }
+
+    fn select_action_menu_row(&mut self, row: usize) {
+        self.select_annotate_row(row);
     }
 
     fn hint(&self) -> Option<EditorHint> {
@@ -508,6 +527,7 @@ impl Page for PdfEditor {
             (CHOOSE_ZOOM, answer) => self.on_zoom_choice(answer.as_deref()),
             (ASK_SEARCH, Some(pattern)) => self.start_search(pattern, true),
             (ASK_SEARCH_BACK, Some(pattern)) => self.start_search(pattern, false),
+            (ASK_NOTE, answer) => self.on_note(answer),
             _ => {
                 // A prompt escaped out of leaves the cursor and the last
                 // search as they were, and takes the half-typed command
@@ -566,6 +586,7 @@ impl Page for PdfEditor {
             .into_iter()
             .flatten()
             .any(Worker::has_news);
+        let news = news || self.markup.has_news();
         let work = match (self.glide.is_some(), news) {
             (true, _) => Some(now + GLIDE_FRAME),
             (false, true) => Some(now),
@@ -589,6 +610,7 @@ impl Page for PdfEditor {
         self.take_replies();
         self.fill_preview();
         self.take_reload();
+        self.take_saved();
         let watched = self
             .disk_watch
             .as_mut()
@@ -644,6 +666,7 @@ impl Page for PdfEditor {
             .collect();
         tiles.extend(self.sentence_tiles(&column));
         tiles.extend(self.spelling_tiles(&column));
+        tiles.extend(self.markup_tiles(&column));
         tiles.extend(self.link_box_tiles(&column));
         tiles.extend(self.overlay_tiles(&column));
         tiles.extend(self.link_tiles(&column));
@@ -694,6 +717,11 @@ impl Page for PdfEditor {
 }
 
 impl Editor for PdfEditor {
+    /// Annotations made and not in the file yet.
+    fn is_dirty(&self) -> bool {
+        self.markup.is_dirty()
+    }
+
     /// The file was not there when last looked at.
     fn is_missing_on_disk(&self) -> bool {
         self.missing

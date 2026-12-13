@@ -12,6 +12,7 @@
 #![deny(unsafe_code)]
 #![deny(missing_docs)]
 
+mod annotate;
 mod caret;
 mod controls;
 mod document;
@@ -21,6 +22,7 @@ mod keys;
 mod layout;
 mod links;
 mod marks;
+mod markup;
 mod navigate;
 mod notice;
 mod outline;
@@ -51,6 +53,7 @@ use caret::{Caret, FindKind, Motion, Operator, Pos, Visual};
 use document::Document;
 use layout::Crop;
 use links::Link;
+use markup::Markup;
 use outline::Target;
 use outline_list::OutlineList;
 use sentences::Run;
@@ -261,6 +264,9 @@ enum Act {
     Abandon,
     /// Take the word spelled wrong last stepped to as right.
     AddWord,
+    /// Open the Annotate menu over the selection or the word under the
+    /// cursor.
+    Annotate,
     /// Ask which page to go to.
     AskPage,
     /// A cursor motion.
@@ -318,6 +324,8 @@ enum Act {
     Position,
     /// Repeat the last find, the other way when set.
     RepeatFind(bool),
+    /// Write the annotations not saved yet into the file.
+    Save,
     /// Scroll by this fraction of a screen.
     Screens(f32),
     /// Ask what to look for, down the document when set.
@@ -335,6 +343,8 @@ enum Act {
     SwapEnds,
     /// Go back to the LaTeX source of the cursor's spot.
     SyncBack,
+    /// Take back the last annotation not saved yet.
+    TakeBackAnnotation,
     /// Show the pages small down the left, or hide them.
     Thumbnails,
     /// Start, switch, or drop a selection.
@@ -400,6 +410,8 @@ pub struct PdfEditor {
     /// Where a SyncTeX forward search landed, marked until the next key or
     /// click.
     mark: Option<PdfMark>,
+    /// The annotations made, saved or not, and the menu that makes them.
+    markup: Markup,
     /// The character a right-click opened the menu over, for the one key
     /// the menu then sends.
     menu_spot: Option<Pos>,
@@ -635,6 +647,14 @@ struct Stamp {
 /// theme's: the window hands them over before each paint.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct MarkColors {
+    /// A highlight, drawn over its text until saved and saved in this color.
+    pub annotation_highlight: [u8; 4],
+    /// A note's square.
+    pub annotation_note: [u8; 4],
+    /// A line through text struck out.
+    pub annotation_strike_out: [u8; 4],
+    /// A line under text underlined.
+    pub annotation_underline: [u8; 4],
     /// The cursor's bar in the text.
     pub caret: [u8; 4],
     /// The frame around a link to a spot in the document.
@@ -673,12 +693,20 @@ struct Overlays {
     caret: Overlay,
     found_dark: Overlay,
     found_light: Overlay,
+    /// An unsaved highlight, and the color one is saved in.
+    highlight: Overlay,
     link: Overlay,
+    /// An unsaved note's square, and the color one is saved in.
+    note: Overlay,
     search_match_dark: Overlay,
     search_match_light: Overlay,
     selection: Overlay,
     sentences: [Overlay; SENTENCE_TINTS],
     spelling: Overlay,
+    /// An unsaved strike-out, and the color one is saved in.
+    strike_out: Overlay,
+    /// An unsaved underline, and the color one is saved in.
+    underline: Overlay,
     url: Overlay,
 }
 
@@ -898,6 +926,15 @@ impl Overlay {
         }
     }
 
+    /// The color it draws.
+    fn rgba(&self) -> [u8; 4] {
+        let mut rgba = [0; 4];
+        for (to, from) in rgba.iter_mut().zip(&self.pixels.rgba) {
+            *to = *from;
+        }
+        rgba
+    }
+
     /// Draw in `rgba` over the page's text, which a solid color would hide:
     /// one given solid takes [`OVER_TEXT_ALPHA`].
     fn set_over_text(&mut self, rgba: [u8; 4]) {
@@ -991,6 +1028,7 @@ impl PdfEditor {
             jumps_back: Vec::new(),
             links_shown: false,
             mark: None,
+            markup: Markup::default(),
             menu_spot: None,
             missing: false,
             notice: None,
@@ -1003,12 +1041,16 @@ impl PdfEditor {
                 caret: Overlay::new(UNSET_COLOR),
                 found_dark: Overlay::new(UNSET_COLOR),
                 found_light: Overlay::new(UNSET_COLOR),
+                highlight: Overlay::new(UNSET_COLOR),
                 link: Overlay::new(UNSET_COLOR),
+                note: Overlay::new(UNSET_COLOR),
                 search_match_dark: Overlay::new(UNSET_COLOR),
                 search_match_light: Overlay::new(UNSET_COLOR),
                 selection: Overlay::new(UNSET_COLOR),
                 sentences: [UNSET_COLOR; SENTENCE_TINTS].map(Overlay::new),
                 spelling: Overlay::new(UNSET_COLOR),
+                strike_out: Overlay::new(UNSET_COLOR),
+                underline: Overlay::new(UNSET_COLOR),
                 url: Overlay::new(UNSET_COLOR),
             },
             hidden: true,
