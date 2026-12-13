@@ -6,6 +6,7 @@
 //! hands back the button clicked; the window answers it as the button's key
 //! would, so a click and a key take the same path.
 
+use misty::view::Extent;
 use misty::widgets::{Dialog, DialogButton, DialogResponse};
 use misty::{
     BoxStyle, EventCx, FontFamily, Frame, Input, Paragraph, Point, Rect, Rgba, Severity, Span,
@@ -52,6 +53,10 @@ const EDITOR_CARD_MAX_W: f32 = 720.0;
 const EDITOR_CARD_HEIGHT_SHARE: f32 = 0.4;
 const EDITOR_CARD_MIN_H: f32 = 240.0;
 const EDITOR_CARD_MAX_H: f32 = 340.0;
+
+/// The widest a report grows, an error with its details: room for a
+/// command's output, past the short column a question takes.
+const REPORT_MAX_WIDTH: Extent = Extent::Text(72.0);
 
 /// How big a report's details and note are set, against its message.
 const SMALL_PRINT: TextSize = TextSize::Scale(0.9);
@@ -224,7 +229,7 @@ fn open_dialog(view: &InputView, shape: InputView) -> OpenDialog {
         .collect();
     let mut dialog = Dialog::new(title, body);
     if view.wide {
-        dialog = dialog.wide();
+        dialog = dialog.with_max_width(REPORT_MAX_WIDTH);
     }
     if let Some(severity) = view.kind.and_then(severity_of) {
         dialog = dialog.with_severity(severity);
