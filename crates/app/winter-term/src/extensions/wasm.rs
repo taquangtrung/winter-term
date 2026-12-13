@@ -17,10 +17,10 @@ use winter_ext_api::{Extension, Registry};
 use winter_model::path::expand_home;
 use winter_wasm::{FILE_EXTENSION, Loaded, Runtime, Sandbox};
 
-use super::UserFolder;
 use super::approvals::Approvals;
 use super::manage::{self, Places};
 use super::package::{Grants, Package};
+use super::{LoadProblem, UserFolder};
 
 // ========================================================================
 // Constants
@@ -53,7 +53,7 @@ pub(super) struct Installed {
     /// The folder of the user's each keeping one keeps its files in, by its
     /// id.
     pub(super) folders: Vec<(&'static str, UserFolder)>,
-    pub(super) problems: Vec<String>,
+    pub(super) problems: Vec<LoadProblem>,
     /// The commands the packages of extensions that did not load name: a
     /// binding to one is known, its extension's failure said already, or
     /// its extension disabled.
@@ -138,9 +138,9 @@ pub(super) fn with_installed(
         .filter_map(|path| match bundled(&path) {
             Ok(to_load) => Some(to_load),
             Err(why) => {
-                problems.push(format!(
-                    "the extension in {} did not load: {why}",
-                    path.display()
+                problems.push(LoadProblem::of(
+                    path.display().to_string(),
+                    format!("did not load: {why}"),
                 ));
                 None
             }
@@ -153,10 +153,13 @@ pub(super) fn with_installed(
             .iter()
             .find(|ship| ship.id == own.id || ship.package.namespace == own.package.namespace);
         if let Some(ship) = shipped {
-            problems.push(format!(
-                "the extension {} was not loaded: Winter ships {}, and two extensions cannot \
-                 share an id or a namespace",
-                own.id, ship.id
+            problems.push(LoadProblem::of(
+                own.id.clone(),
+                format!(
+                    "was not loaded: Winter ships {}, and two extensions cannot share an id \
+                     or a namespace",
+                    ship.id
+                ),
             ));
             unavailable.extend(own.package.titles.keys().cloned());
         }
@@ -187,9 +190,9 @@ pub(super) fn with_installed(
     let runtime = match Runtime::new(crate::config::state_file(CACHE_DIR).as_deref()) {
         Ok(runtime) => runtime,
         Err(error) => {
-            problems.push(format!(
+            problems.push(LoadProblem::general(format!(
                 "extensions installed as files cannot run: {error:#}"
-            ));
+            )));
             unavailable.extend(
                 components
                     .iter()
@@ -209,16 +212,17 @@ pub(super) fn with_installed(
         let commands: Vec<String> = component.package.titles.keys().cloned().collect();
         match load(&runtime, component) {
             Ok((extension, _)) if extensions.iter().any(|other| other.id() == extension.id()) => {
-                problems.push(format!(
-                    "the extension {id} was not loaded: one named {id} already is"
+                problems.push(LoadProblem::of(
+                    id.clone(),
+                    format!("was not loaded: one named {id} already is"),
                 ))
             }
             Ok((extension, folder)) => match namespace_owner(&extensions, extension.namespace()) {
                 Some(owner) => {
                     let namespace = extension.namespace();
-                    problems.push(format!(
-                        "the extension {id} was not loaded: its namespace {namespace} is \
-                         {owner}'s"
+                    problems.push(LoadProblem::of(
+                        id.clone(),
+                        format!("was not loaded: its namespace {namespace} is {owner}'s"),
                     ));
                     unavailable.extend(commands);
                 }
@@ -228,7 +232,7 @@ pub(super) fn with_installed(
                 }
             },
             Err(why) => {
-                problems.push(format!("the extension {id} did not load: {why}"));
+                problems.push(LoadProblem::of(id.clone(), format!("did not load: {why}")));
                 unavailable.extend(commands);
             }
         }
@@ -245,13 +249,16 @@ pub(super) fn with_installed(
 /// The extensions the user installed that are approved to run, and why
 /// each other did not; none for tests, which run with what is compiled in
 /// alone, whatever the user has installed.
-fn user_installed() -> (Vec<ToLoad>, Vec<String>) {
+fn user_installed() -> (Vec<ToLoad>, Vec<LoadProblem>) {
     let Some(places) = Places::user().filter(|_| !cfg!(test)) else {
         return (Vec::new(), Vec::new());
     };
     let approvals = match Approvals::load(&places.approvals) {
         Ok(approvals) => approvals,
-        Err(why) => return (Vec::new(), vec![format!("no extension was loaded: {why}")]),
+        Err(why) => {
+            let problem = LoadProblem::general(format!("no extension was loaded: {why}"));
+            return (Vec::new(), vec![problem]);
+        }
     };
     let mut problems = Vec::new();
     let to_load = installed_components(&places.extensions)
@@ -266,7 +273,7 @@ fn user_installed() -> (Vec<ToLoad>, Vec<String>) {
                     package: approved.package,
                 }),
                 Err(why) => {
-                    problems.push(format!("the extension {id} did not load: {why}"));
+                    problems.push(LoadProblem::of(id, format!("did not load: {why}")));
                     None
                 }
             }

@@ -18,6 +18,7 @@ use super::appearance::toggle_word;
 use super::layout::tabs::NOTHING_CLOSED;
 use super::picker::replace::{files_count, lines_count};
 use crate::editors::extension::failure;
+use crate::extensions::LoadProblem;
 
 // ========================================================================
 // Constants
@@ -94,8 +95,10 @@ pub(in crate::window) enum WindowNotice {
     ExtensionOpenFailed(ExtensionOpenFailure),
     /// An extension opened a page.
     ExtensionOpened(ExtensionUrl),
+    /// An extension did not load, or was not loaded, and why.
+    ExtensionNotLoaded(LoadProblem),
     /// An extension said something, in its words.
-    ExtensionSaid(String),
+    ExtensionSaid(ExtensionMessage),
     /// An extension panicked and was stopped, by the extension.
     ExtensionStopped(String),
     /// The folder chosen for an extension's files could not be made.
@@ -359,6 +362,15 @@ pub(in crate::window) struct ExtensionOpenFailure {
     pub(in crate::window) page: ExtensionUrl,
 }
 
+/// What an extension said, by the extension.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(in crate::window) struct ExtensionMessage {
+    /// The extension.
+    pub(in crate::window) extension: String,
+    /// What it said.
+    pub(in crate::window) text: String,
+}
+
 /// A program an extension asked to run.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::window) struct ExtensionProgram {
@@ -426,13 +438,14 @@ impl From<WindowNotice> for Notice {
     /// severity are decided.
     fn from(notice: WindowNotice) -> Self {
         use WindowNotice::*;
-        match notice {
+        let source = notice.source();
+        let built = match notice {
             AlreadyGathering => Notice::info("already reading the window's threads"),
             AttachFailed(Failure { error, what }) => Notice::error(format!(
                 "could not attach to '{what}' ({error}); start the server with 'winter mux serve'"
             )),
-            AgentDone(what) => Notice::info(format!("agent: {what}")),
-            AgentFailed(why) => Notice::error(format!("agent: {why}")),
+            AgentDone(what) => Notice::info(what),
+            AgentFailed(why) => Notice::error(why),
             AgentMoved(branch) => Notice::info(format!(
                 "moved the agent to {branch}, where it starts again with its resume line; \
                  uncommitted edits stay where they were"
@@ -469,29 +482,21 @@ impl From<WindowNotice> for Notice {
             }
             DetailsCopied => Notice::info("copied the details").unlogged(),
             Detached(name) => Notice::info(format!("detached from mux session '{name}'")),
-            ExtensionCopied(extension) => {
-                Notice::info(format!("{extension}: copied to the clipboard"))
+            ExtensionCopied(_) => Notice::info("copied to the clipboard"),
+            ExtensionNoRequest(_) => Notice::info("could not make its request"),
+            ExtensionNoRun(ExtensionProgram { program, .. }) => {
+                Notice::info(format!("could not run {program}"))
             }
-            ExtensionNoRequest(extension) => Notice::info(format!(
-                "the {extension} extension could not make its request"
-            )),
-            ExtensionNoRun(ExtensionProgram { extension, program }) => {
-                Notice::info(format!("the {extension} extension could not run {program}"))
+            ExtensionNoWork(_) => Notice::info("could not start its work"),
+            ExtensionNotHttps(ExtensionUrl { url, .. }) => {
+                Notice::error(format!("asked to open {url}, which is not an https page"))
             }
-            ExtensionNoWork(extension) => Notice::info(format!(
-                "the {extension} extension could not start its work"
-            )),
-            ExtensionNotHttps(ExtensionUrl { extension, url }) => Notice::error(format!(
-                "the {extension} extension asked to open {url}, which is not an https page"
-            )),
-            ExtensionOpenFailed(ExtensionOpenFailure { error, page }) => Notice::error(format!(
-                "{}: could not open {}: {error}",
-                page.extension, page.url
-            )),
-            ExtensionOpened(ExtensionUrl { extension, url }) => {
-                Notice::info(format!("{extension}: opened {url}"))
+            ExtensionOpenFailed(ExtensionOpenFailure { error, page }) => {
+                Notice::error(format!("could not open {}: {error}", page.url))
             }
-            ExtensionSaid(message) => Notice::info(message),
+            ExtensionOpened(ExtensionUrl { url, .. }) => Notice::info(format!("opened {url}")),
+            ExtensionNotLoaded(problem) => Notice::error(problem.why),
+            ExtensionSaid(message) => Notice::info(message.text),
             ExtensionStopped(extension) => Notice::info(failure(&extension)),
             FolderFailed(FileFailure { error, path }) => Notice::error(format!(
                 "could not make {} for the extension's files: {error}",
@@ -540,7 +545,7 @@ impl From<WindowNotice> for Notice {
                     self::MarkupMarkers::AlwaysHidden => "always hidden",
                 }
             )),
-            MuxFailed(message) => Notice::error(format!("mux: {message}")),
+            MuxFailed(message) => Notice::error(message),
             MuxKilled(name) => Notice::info(format!("killed mux session '{name}'")),
             MuxStarted(self::MuxStarted {
                 cols,
@@ -552,7 +557,7 @@ impl From<WindowNotice> for Notice {
                 None => format!("started '{name}' ({cols}x{rows})"),
             }),
             MuxTerminalLocal(why) => Notice::warning(format!(
-                "mux: {why}; this terminal runs in the window and ends with it"
+                "{why}; this terminal runs in the window and ends with it"
             )),
             MuxUnreachable => Notice::error("could not connect to mux daemon"),
             NewWindowFailed(error) => Notice::error(format!("failed to spawn new window: {error}")),
@@ -641,12 +646,8 @@ impl From<WindowNotice> for Notice {
             )),
             RingCleared => Notice::info("clipboard ring cleared"),
             SecretFailed(reason) => Notice::error(reason),
-            SecretForgotten(SecretKey { extension, key }) => {
-                Notice::info(format!("{extension}: {key} forgotten"))
-            }
-            SecretSaved(SecretKey { extension, key }) => {
-                Notice::info(format!("{extension}: {key} saved"))
-            }
+            SecretForgotten(SecretKey { key, .. }) => Notice::info(format!("{key} forgotten")),
+            SecretSaved(SecretKey { key, .. }) => Notice::info(format!("{key} saved")),
             SentenceHighlight(on) => {
                 Notice::info(format!("sentence highlight {}", toggle_word(on)))
             }
@@ -687,6 +688,117 @@ impl From<WindowNotice> for Notice {
                 Notice::error(format!("could not save workspace {what}: {error}"))
             }
             WriteFailed(why) => Notice::error(format!("could not write it: {why}")),
+        };
+        sourced(built, source)
+    }
+}
+
+impl WindowNotice {
+    /// What the notice is about, named for the user: the area of Winter,
+    /// or the extension, it comes from. Every notice names one, so the user
+    /// can tell where it came from; a new variant picks its own, as this
+    /// match has no catch-all.
+    fn source(&self) -> Option<String> {
+        use WindowNotice::*;
+        let area = |name: &str| Some(name.to_string());
+        let extension = |id: &str| Some(extension_source(id));
+        match self {
+            AgentDone(_) | AgentFailed(_) | AgentMoved(_) | AgentStarted(_) | NoAgents
+            | HooksInstalled(_) | HooksNotInstalled(_) => area("Agent"),
+            AttachFailed(_)
+            | AttachedMux(_)
+            | AttachedRemote(_)
+            | Detached(_)
+            | MuxFailed(_)
+            | MuxKilled(_)
+            | MuxStarted(_)
+            | MuxTerminalLocal(_)
+            | MuxUnreachable
+            | NotMux
+            | ReattachFailed(_)
+            | ReattachRemoteFailed(_)
+            | NoRemoteHost(_)
+            | SshFailed(_) => area("Mux"),
+            Buried(_) | BuriedTools(_) | NoHiddenTools | NothingClosed | OnlyTab
+            | KeepFailed(_) => area("Tabs"),
+            ConfigProblem(_)
+            | ConfigSlip(_)
+            | SettingOverridden
+            | SettingsNotSaved
+            | SettingsSaveFailed(_) => area("Settings"),
+            ExtensionCopied(id)
+            | ExtensionNoRequest(id)
+            | ExtensionNoWork(id)
+            | ExtensionStopped(id)
+            | Installed(id)
+            | NotInstalled(id) => extension(id),
+            ExtensionNoRun(ExtensionProgram { extension: id, .. })
+            | ExtensionNotHttps(ExtensionUrl { extension: id, .. })
+            | ExtensionOpened(ExtensionUrl { extension: id, .. })
+            | ExtensionOpenFailed(ExtensionOpenFailure {
+                page: ExtensionUrl { extension: id, .. },
+                ..
+            })
+            | ExtensionSaid(ExtensionMessage { extension: id, .. })
+            | SecretForgotten(SecretKey { extension: id, .. })
+            | SecretSaved(SecretKey { extension: id, .. }) => extension(id),
+            ExtensionNotLoaded(problem) => match &problem.extension {
+                Some(id) => extension(id),
+                None => area(EXTENSIONS_SOURCE),
+            },
+            FolderFailed(_) | FolderInConfig(_) | FolderNotGranted(_) | InstallFailed(_)
+            | NoApprovalStore | SecretFailed(_) => area(EXTENSIONS_SOURCE),
+            DefiningMacro | MacroDefined | MacroRecorded(_) | MacroRecursion | NoMacro
+            | RecordingMacro(_) => area("Macro"),
+            DescribeAsk | DescribePending(_) | Described(_) | Undefined(_) | NoSuchCommand(_)
+            | NoPreviousCommand => area("Keys"),
+            AlreadyGathering | Gathering | GatherFailed(_) | NoReportDir | WriteFailed(_)
+            | Profiling(_) | InternalError(_) => area("Diagnostics"),
+            CannotDraw(_) | NewWindowFailed(_) | NewWindowNoBinary | ReloadNoBinary
+            | ReloadSaveFailed(_) | ReloadStartFailed(_) | ReloadWontRun(_) | RestoreFailed(_)
+            | LastShellExited | NotInASidebar | NoViewLeft => area("Window"),
+            NoOtherWorkspace
+            | NoWorkspaceStore
+            | NoWorkspaces
+            | WorkspaceDone(_)
+            | WorkspaceProblem(_)
+            | WorkspaceSaveFailed(_) => area("Workspace"),
+            NoProblems(_) | NoMoreProblems(_) | ProblemStep(_) => area("Problems"),
+            NothingToResume | NothingToSave => area("Picker"),
+            NothingToOutline => area("Outline"),
+            NothingToReplace | Replaced(_) | ReplaceBadPattern(_) => area("Replace"),
+            NoPlace => area("Search"),
+            ThemeBadName | ThemeCreateFailed(_) | ThemeCreated(_) | ThemeProblem(_) => {
+                area("Theme")
+            }
+            NotificationsCleared | DetailsCopied => area("Notifications"),
+            NoShell(_) | ShellFailed(_) | TerminalGutter(_) | OutputReset(_) => area("Terminal"),
+            MarkupMarkers(_) | RainbowParens(_) | SentenceHighlight(_) => area("Text Editor"),
+            RingCleared => area("Clipboard"),
+            StageFailed(_) => area("Git"),
+            CreateFailed(_) => area("File"),
+            NothingRunning | Stopping(_) => area("Tasks"),
+            // The task's own title says what it was.
+            TaskEnded(_) => None,
         }
+    }
+}
+
+/// What notices about one extension name as their source, before its id.
+const EXTENSION_SOURCE: &str = "Extension";
+
+/// What notices about extensions, but no one of them, name as their source.
+const EXTENSIONS_SOURCE: &str = "Extensions";
+
+/// The source of a notice about the extension `id`.
+pub(in crate::window) fn extension_source(id: &str) -> String {
+    format!("{EXTENSION_SOURCE} {id}")
+}
+
+/// `notice`, from `source` where it names one.
+pub(in crate::window) fn sourced(notice: Notice, source: Option<String>) -> Notice {
+    match source {
+        Some(source) => notice.from_source(source),
+        None => notice,
     }
 }

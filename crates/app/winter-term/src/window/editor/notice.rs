@@ -13,6 +13,7 @@ use winter_model::editor::Notice;
 use super::compile::TRUST_TASKS_TITLE;
 use super::extension_servers::undeclared;
 use crate::editors::compile::task::PROJECT_TASKS;
+use crate::window::notice::{extension_source, sourced};
 
 // ========================================================================
 // Data Structures
@@ -214,7 +215,8 @@ impl From<HostNotice> for Notice {
     /// severity are decided.
     fn from(notice: HostNotice) -> Self {
         use HostNotice::*;
-        match notice {
+        let source = notice.source();
+        let built = match notice {
             BackOnBuiltIn(command) => {
                 Notice::info(format!("{command} is back on its built-in keys"))
             }
@@ -228,65 +230,61 @@ impl From<HostNotice> for Notice {
                 Notice::error(format!("could not open {}: {error}", path.display()))
             }
             Installed(self::Installed { languages, name }) => Notice::info(format!(
-                "LSP: {name} is installed and serves {languages}; LSP: Start runs it"
+                "{name} is installed and serves {languages}; LSP: Start runs it"
             )),
             Installing(self::Installing { command, name }) => Notice::info(format!(
-                "LSP: installing {name} ({command}); LSP: Start runs it once done"
+                "installing {name} ({command}); LSP: Start runs it once done"
             )),
             LspAlreadyServes(Serving { root, server }) => {
-                Notice::info(format!("LSP: {server} already serves {}", root.display()))
+                Notice::info(format!("{server} already serves {}", root.display()))
             }
-            LspExited(Exited { name, why }) => Notice::error(format!("LSP: {name} stopped: {why}")),
+            LspExited(Exited { name, why }) => Notice::error(format!("{name} stopped: {why}")),
             LspExitedEarly(Exited { name, why }) => Notice::error(format!(
-                "LSP: {name} stopped before it was ready: {why}; if it is not installed, \
+                "{name} stopped before it was ready: {why}; if it is not installed, \
                  {INSTALL_COMMAND_TITLE} installs it"
             )),
             LspNoInstall(name) => Notice::error(format!(
-                "LSP: Winter knows no way to install {name}; install it yourself"
+                "Winter knows no way to install {name}; install it yourself"
             )),
             LspNoInstaller(NoInstaller { name, tried }) => Notice::error(format!(
-                "LSP: {name} installs with {}, none of which is installed here",
+                "{name} installs with {}, none of which is installed here",
                 tried.join(", ")
             )),
             LspNoneKnown(language) => Notice::refusal(format!(
-                "LSP: no language server is known for {language}: add one to settings.darl's \
+                "no language server is known for {language}: add one to settings.darl's \
                  lsp block"
             )),
-            LspNoneRunning => Notice::info("LSP: no language server is running"),
+            LspNoneRunning => Notice::info("no language server is running"),
             LspNoneRunningStatus => Notice::info(
-                "LSP: no language server is running; LSP: Start runs one for the file in front",
+                "no language server is running; LSP: Start runs one for the file in front",
             ),
-            LspReady(name) => Notice::info(format!("LSP: {name} is ready")).unlogged(),
+            LspReady(name) => Notice::info(format!("{name} is ready")).unlogged(),
             LspSaid(text) => Notice::warning(text),
-            LspStartFailed(why) => Notice::error(format!("LSP: {why}")),
+            LspStartFailed(why) => Notice::error(format!("{why}")),
             LspStarting(Serving { root, server }) => {
-                Notice::info(format!("LSP: starting {server} for {}", root.display()))
+                Notice::info(format!("starting {server} for {}", root.display()))
             }
-            LspStatus(lines) => Notice::info(format!("LSP: {}", lines.join("\n"))),
-            LspStopped(name) => Notice::info(format!("LSP: stopped {name}")),
-            LspStoppedAll => Notice::info("LSP: stopped every language server"),
+            LspStatus(lines) => Notice::info(format!("{}", lines.join("\n"))),
+            LspStopped(name) => Notice::info(format!("stopped {name}")),
+            LspStoppedAll => Notice::info("stopped every language server"),
             NoContainers => {
                 Notice::refusal("no running containers (is docker installed and reachable?)")
             }
-            NoFileForExternalApp => {
-                Notice::refusal("open in external app: this tab shows no file on this machine")
+            NoFileForExternalApp => Notice::refusal("this tab shows no file on this machine"),
+            NoFileToOpenWith => Notice::refusal("this tab shows no file"),
+            NoExternalApp(name) => {
+                Notice::refusal(format!("no app on this desktop is listed for {name}"))
             }
-            NoFileToOpenWith => Notice::refusal("open with: this tab shows no file"),
-            NoExternalApp(name) => Notice::refusal(format!(
-                "open with external app: no app on this desktop is listed for {name}"
-            )),
             NoHosts => Notice::refusal("no hosts in ~/.ssh/config"),
             NoMarkdown => {
                 Notice::refusal("Markdown: Preview needs a Markdown file on this machine in front")
             }
-            NoOtherEditor(name) => {
-                Notice::refusal(format!("open with: no other editor shows {name}"))
-            }
+            NoOtherEditor(name) => Notice::refusal(format!("no other editor shows {name}")),
             NoTasksFile(root) => {
                 Notice::refusal(format!("no {PROJECT_TASKS} in {}", root.display()))
             }
-            NotLatex => Notice::refusal("LaTeX: not a LaTeX file on this machine"),
-            NotLocalFile => Notice::refusal("LSP: the tab in front is not a file on this machine"),
+            NotLatex => Notice::refusal("not a LaTeX file on this machine"),
+            NotLocalFile => Notice::refusal("the tab in front is not a file on this machine"),
             OpenFailed(error) => Notice::error(error),
             ReadFailed(FileFailure { error, path }) => {
                 Notice::error(format!("{}: {error}", path.display()))
@@ -295,19 +293,18 @@ impl From<HostNotice> for Notice {
             Rebound(self::Rebound { chord, command }) => {
                 Notice::info(format!("{chord} now runs {command}"))
             }
-            ScratchFailed(error) => Notice::error(format!("scratch: {error}")),
-            ServerNotFetched(NotFetched { server, why }) => Notice::error(format!(
-                "{}: {} not fetched: {why}",
-                server.extension, server.server
-            )),
-            ServerUndeclared(ExtensionServer { extension, server }) => {
-                Notice::error(format!("{extension}: {}", undeclared(&server)))
+            ScratchFailed(error) => {
+                Notice::error(format!("could not make a scratch file: {error}"))
             }
-            ServerUnfetchable(ExtensionServer { extension, server }) => Notice::error(format!(
-                "{extension}: {server} cannot be fetched for this machine"
-            )),
+            ServerNotFetched(NotFetched { server, why }) => {
+                Notice::error(format!("{} not fetched: {why}", server.server))
+            }
+            ServerUndeclared(ExtensionServer { server, .. }) => Notice::error(undeclared(&server)),
+            ServerUnfetchable(ExtensionServer { server, .. }) => {
+                Notice::error(format!("{server} cannot be fetched for this machine"))
+            }
             ShownAsBytes(why) => Notice::info(format!("{why}: shown as its bytes")),
-            StillRunning => Notice::refusal("Output: stop the run first (C-g in its tab)"),
+            StillRunning => Notice::refusal("stop the run first (C-g in its tab)"),
             SudoFailed(reason) => Notice::error(reason),
             SudoRefused => Notice::error("sudo did not take the password"),
             SudoUnavailable => Notice::error(SUDO_UNAVAILABLE),
@@ -317,6 +314,43 @@ impl From<HostNotice> for Notice {
                  \"{TRUST_TASKS_TITLE}\""
             )),
             Trusted(path) => Notice::info(format!("trusted {}", path.display())),
+        };
+        sourced(built, Some(source))
+    }
+}
+
+impl HostNotice {
+    /// What the notice is about, named for the user: the area of Winter,
+    /// or the extension, it comes from. A new variant picks its own, as
+    /// this match has no catch-all.
+    fn source(&self) -> String {
+        use HostNotice::*;
+        let area = |name: &str| name.to_string();
+        match self {
+            BackOnBuiltIn(_) | RebindFailed(_) | Rebound(_) => area("Keys"),
+            Building(_) => area("Compile"),
+            ClipboardFailed | Copied(_) | CopiedRich(_) => area("Clipboard"),
+            CouldNotOpen(_) | OpenFailed(_) | ReadFailed(_) | ScratchFailed(_)
+            | ShownAsBytes(_) => area("File"),
+            Installed(_) | Installing(_) | LspAlreadyServes(_) | LspExited(_)
+            | LspExitedEarly(_) | LspNoInstall(_) | LspNoInstaller(_) | LspNoneKnown(_)
+            | LspNoneRunning | LspNoneRunningStatus | LspReady(_) | LspSaid(_)
+            | LspStartFailed(_) | LspStarting(_) | LspStatus(_) | LspStopped(_) | LspStoppedAll
+            | NotLocalFile => area("LSP"),
+            NoContainers => area("Containers"),
+            NoExternalApp(_) | NoFileForExternalApp | NoFileToOpenWith | NoOtherEditor(_) => {
+                area("Open With")
+            }
+            NoHosts => area("SSH"),
+            NoMarkdown => area("Markdown"),
+            NoTasksFile(_) | TasksProblem(_) | TasksUntrusted | Trusted(_) => area("Tasks"),
+            NotLatex => area("LaTeX"),
+            ServerNotFetched(NotFetched { server, .. }) => extension_source(&server.extension),
+            ServerUndeclared(server) | ServerUnfetchable(server) => {
+                extension_source(&server.extension)
+            }
+            StillRunning => area("Output"),
+            SudoFailed(_) | SudoRefused | SudoUnavailable => area("Sudo"),
         }
     }
 }

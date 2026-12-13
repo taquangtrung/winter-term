@@ -46,7 +46,7 @@ static REGISTRY: OnceLock<Registry> = OnceLock::new();
 
 /// What went wrong loading the extensions installed as files, said once a
 /// window is up to show it.
-static LOAD_PROBLEMS: OnceLock<Vec<String>> = OnceLock::new();
+static LOAD_PROBLEMS: OnceLock<Vec<LoadProblem>> = OnceLock::new();
 
 /// The commands of the extensions that did not load, set as they are
 /// tried.
@@ -74,6 +74,35 @@ static USER_FOLDERS: OnceLock<HashMap<&'static str, UserFolder>> = OnceLock::new
 // ========================================================================
 // Data Structures
 // ========================================================================
+
+/// What went wrong loading the extensions: the extension it is about,
+/// where there is one, and why.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct LoadProblem {
+    /// The extension's id, or the file it is in where it names none;
+    /// `None` for a problem with them all.
+    pub(crate) extension: Option<String>,
+    /// What went wrong, worded to follow its extension's name.
+    pub(crate) why: String,
+}
+
+impl LoadProblem {
+    /// `why`, about the extension `extension`.
+    pub(crate) fn of(extension: impl Into<String>, why: impl Into<String>) -> Self {
+        Self {
+            extension: Some(extension.into()),
+            why: why.into(),
+        }
+    }
+
+    /// `why`, about no one extension.
+    pub(crate) fn general(why: impl Into<String>) -> Self {
+        Self {
+            extension: None,
+            why: why.into(),
+        }
+    }
+}
 
 /// What lets an extension reach a folder, or says why it cannot.
 type Grant = dyn Fn(&Path) -> Result<(), String> + Send + Sync;
@@ -185,7 +214,7 @@ fn installed(off: &HashSet<String>) -> wasm::Installed {
 
 /// Every extension but those `off` names, all compiled in.
 #[cfg(not(feature = "wasm-extensions"))]
-fn installed(off: &HashSet<String>) -> (Vec<Box<dyn Extension>>, Vec<String>, Vec<String>) {
+fn installed(off: &HashSet<String>) -> (Vec<Box<dyn Extension>>, Vec<LoadProblem>, Vec<String>) {
     (enabled_of(compiled_in(), off), Vec::new(), Vec::new())
 }
 
@@ -274,7 +303,7 @@ pub(crate) fn is_unavailable_command(id: &str) -> bool {
 
 /// What went wrong loading the extensions installed as files, then the
 /// keys their views were refused.
-pub(crate) fn load_problems() -> impl Iterator<Item = &'static String> {
+pub(crate) fn load_problems() -> impl Iterator<Item = &'static LoadProblem> {
     registry();
     let loading = LOAD_PROBLEMS.get().map_or(&[][..], Vec::as_slice);
     loading.iter().chain(keys::problems())

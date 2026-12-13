@@ -12,6 +12,9 @@ use winter_model::editor::Notice;
 // Constants
 // ========================================================================
 
+/// What every terminal notice names as its source.
+const TERMINAL_SOURCE: &str = "Terminal";
+
 /// Said when the system clipboard would not take the text.
 const CLIPBOARD_FAILED: &str = "could not copy to clipboard";
 
@@ -147,7 +150,7 @@ impl From<TerminalNotice> for Notice {
     /// severity are decided.
     fn from(notice: TerminalNotice) -> Self {
         use TerminalNotice::*;
-        match notice {
+        let built = match notice {
             AnsiOpened => Notice::info("opened ANSI scrollback in editor"),
             AnsiWriteFailed(error) => {
                 Notice::error(format!("could not write ANSI scrollback file: {error}"))
@@ -211,7 +214,8 @@ impl From<TerminalNotice> for Notice {
             Yanked(register) => {
                 Notice::info(format!("yanked into register \"{register}")).unlogged()
             }
-        }
+        };
+        built.from_source(TERMINAL_SOURCE)
     }
 }
 

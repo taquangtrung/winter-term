@@ -20,7 +20,7 @@ use std::sync::OnceLock;
 use winter_ext_api::ViewKind;
 use winter_model::input::table::{self, Binding, KeyTable, Listed};
 
-use super::registry;
+use super::{LoadProblem, registry};
 
 // ========================================================================
 // Constants
@@ -46,14 +46,14 @@ struct Tables {
     /// Each table as the Keys editor lists it, in the views' order.
     listed: Vec<&'static dyn Listed>,
     /// What was refused, said once a window is up.
-    problems: Vec<String>,
+    problems: Vec<LoadProblem>,
     /// Each view's table, by the view's full id.
     views: Vec<(&'static str, &'static KeyTable<&'static str>)>,
 }
 
 /// A table built for one view, and what was refused building it.
 struct ViewTable {
-    problems: Vec<String>,
+    problems: Vec<LoadProblem>,
     table: KeyTable<&'static str>,
 }
 
@@ -78,7 +78,7 @@ pub(crate) fn listed() -> &'static [&'static dyn Listed] {
 
 /// What was refused building the tables: a key that does not parse, one
 /// held with a modifier that is Winter's, an action declared twice.
-pub(crate) fn problems() -> &'static [String] {
+pub(crate) fn problems() -> &'static [LoadProblem] {
     &tables().problems
 }
 
@@ -111,18 +111,19 @@ fn table_of(kind: &ViewKind) -> ViewTable {
     let mut bindings = Vec::new();
     for key in &kind.keys {
         if key.id.is_empty() || !seen.insert(key.id.as_str()) {
-            problems.push(format!(
-                "{}: the action \"{}\" is declared twice, or has no name",
+            problems.push(LoadProblem::general(format!(
+                "the view {}: the action \"{}\" is declared twice, or has no name",
                 kind.id, key.id
-            ));
+            )));
             continue;
         }
         let mut specs: Vec<&'static str> = Vec::new();
         for spec in &key.keys {
             match refusal(spec) {
-                Some(why) => {
-                    problems.push(format!("{}: \"{spec}\" for {} {why}", kind.id, key.label))
-                }
+                Some(why) => problems.push(LoadProblem::general(format!(
+                    "the view {}: \"{spec}\" for {} {why}",
+                    kind.id, key.label
+                ))),
                 None => specs.push(leak(spec)),
             }
         }

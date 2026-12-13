@@ -4,7 +4,9 @@
 use std::path::{Path, PathBuf};
 
 use misty::picker::{Resume, Row, RowKey};
-use winter_model::editor::{EditorOutcome, EditorRequest, FileEdit, PickPlacement, PromptMode};
+use winter_model::editor::{
+    EditorOutcome, EditorRequest, FileEdit, Notice, PickPlacement, PromptMode,
+};
 use winter_model::input::{Key, KeyCode, Mods};
 use winter_model::layout::TabId;
 use winter_model::modal::EditMode;
@@ -297,7 +299,7 @@ impl App {
         let notice = slot
             .page
             .take_notice()
-            .map(|notice| notice.from_source(source));
+            .map(|notice| from_tab(notice, source));
         let requests = slot.page.take_requests();
         if let Some(notice) = notice {
             self.notify_from(None, notice);
@@ -326,7 +328,7 @@ impl App {
             let source = slot.kind().title();
             slot.page
                 .take_notice()
-                .map(|notice| notice.from_source(source))
+                .map(|notice| from_tab(notice, source))
         });
         if let Some(notice) = notice {
             self.notify_from(Some(tab_id), notice);
@@ -562,6 +564,15 @@ impl App {
 // ========================================================================
 // Free functions
 // ========================================================================
+
+/// `notice` from a page, named after its tab's kind `kind` unless the page
+/// named a source of its own, which says more.
+fn from_tab(notice: Notice, kind: &str) -> Notice {
+    match notice.source {
+        Some(_) => notice,
+        None => notice.from_source(kind),
+    }
+}
 
 /// Whether `key` is a vertical motion, stepping from row to row.
 fn is_row_step_key(key: &Key) -> bool {

@@ -54,7 +54,7 @@ use super::frame::date_picker::DateOverlay;
 use super::input::overlay::{Overlay, SecretInput};
 use super::picker::sources::{ExtensionChoice, ExtensionSource, PickerLink};
 use crate::window::notice::{
-    ExtensionOpenFailure, ExtensionProgram, ExtensionUrl, SecretKey, WindowNotice,
+    ExtensionMessage, ExtensionOpenFailure, ExtensionProgram, ExtensionUrl, SecretKey, WindowNotice,
 };
 
 // ========================================================================
@@ -637,7 +637,10 @@ impl Default for Replies {
 impl Host for ExtensionHost<'_> {
     fn notify(&mut self, message: &str) {
         self.app
-            .notify(WindowNotice::ExtensionSaid(message.to_string()));
+            .notify(WindowNotice::ExtensionSaid(ExtensionMessage {
+                extension: self.extension.to_string(),
+                text: message.to_string(),
+            }));
     }
 
     fn open_file(&mut self, path: &Path, line: Option<usize>) {

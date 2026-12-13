@@ -458,6 +458,38 @@ mod tests {
     }
 
     #[test]
+    fn test_an_extension_that_did_not_load_is_named_where_the_error_shows() {
+        let mut app = App::new();
+        let problem = crate::extensions::LoadProblem::of("agenda", "did not load: no package");
+        app.notify(WindowNotice::ExtensionNotLoaded(problem));
+        let dialog = app.parts.error_dialog().expect("a dialog");
+        assert_eq!(dialog.title, "Extension agenda Error");
+        assert_eq!(dialog.message(), "did not load: no package");
+        let logged = app.parts.notifier.log().iter().next().expect("logged");
+        assert_eq!(logged.source(), Some("Extension agenda"));
+    }
+
+    #[test]
+    fn test_a_notice_names_where_it_came_from_once() {
+        let mut app = App::new();
+        app.notify(crate::window::editor::notice::HostNotice::LspStopped(
+            "rust-analyzer".to_string(),
+        ));
+        app.sync_notice_routing();
+        assert_eq!(
+            app.status_notice().map(|notice| notice.text),
+            Some("LSP: Stopped rust-analyzer".into()),
+            "LSP said once, as its source"
+        );
+        app.notify(TerminalNotice::NoPromptMatch);
+        app.sync_notice_routing();
+        assert_eq!(
+            app.status_notice().map(|notice| notice.text),
+            Some("Terminal: No search match on the prompt line".into())
+        );
+    }
+
+    #[test]
     fn test_an_error_s_dialog_shows_its_details_under_it_and_offers_its_actions() {
         let mut app = App::new();
         let notice = Notice::error("git rebase main failed")

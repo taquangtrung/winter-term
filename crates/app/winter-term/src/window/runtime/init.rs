@@ -290,7 +290,7 @@ impl App {
             self.notify(WindowNotice::ConfigSlip(message));
         }
         for problem in crate::extensions::load_problems() {
-            self.notify(WindowNotice::ConfigProblem(problem.clone()));
+            self.notify(WindowNotice::ExtensionNotLoaded(problem.clone()));
         }
         // Winter never sizes its own window once it is up: the size belongs to
         // whoever set it (the window manager, a tiling editor, a drag), and a
