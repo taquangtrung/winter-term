@@ -29,19 +29,34 @@ use winter_model::mode::Mode;
 use winter_terminal::session::Host;
 
 use crate::window::App;
+use crate::window::notices::{BELL_ICON, BELL_UNREAD_ICON};
 use crate::window::panels::views::sessions::Standing;
 
 // ========================================================================
 // Constants
 // ========================================================================
 
-/// The status bar's glyph for a host reached over ssh: codicon `remote`, the
-/// one VS Code marks a remote window with.
-const SSH_HOST_ICON: char = '\u{eb3a}';
+/// The icon before a host reached over ssh: codicon `remote`, the one VS
+/// Code marks a remote window with.
+const SSH_HOST_ICON: &str = "symbols/remote";
 
-/// The status bar's glyph for a container: the Docker whale, in its lighter
-/// Material Design cut so it sits with the outline glyphs beside it.
-const CONTAINER_HOST_ICON: char = '\u{f0868}';
+/// The icon before a container: a shipping container, never a brand's
+/// logo.
+const CONTAINER_HOST_ICON: &str = "symbols/container";
+
+/// The icon before the branch.
+const BRANCH_ICON: &str = "symbols/git-branch";
+
+/// Every icon the status bar names, drawn from the bundled SVGs rather than
+/// a font, since the bar's proportional font has no codicons and another
+/// font's glyph at the same private-use codepoint would show in its place.
+const STATUS_ICONS: [&str; 5] = [
+    BELL_ICON,
+    BELL_UNREAD_ICON,
+    BRANCH_ICON,
+    CONTAINER_HOST_ICON,
+    SSH_HOST_ICON,
+];
 
 /// The icon drawn before the project's name: the project symbol icon.
 const PROJECT_ICON: &str = "symbols/project";
@@ -58,7 +73,8 @@ const WAITING: &str = "waiting";
 const AGENTS_CLICK_NOTE: &str = "Click to show them in Sidebar: Sessions";
 const COUNTS_SEPARATOR: &str = " \u{00b7} ";
 
-/// What stands before the branch: the codicon `git-branch`.
+/// What stands before the branch in a terminal's header, whose parts are
+/// text: the codicon `git-branch`.
 pub(in crate::window) const BRANCH_GLYPH: char = '\u{ea68}';
 
 /// The id of the bell segment.
@@ -272,7 +288,7 @@ impl App {
             mode,
             editor_mode,
             theme,
-            &host_label(&host),
+            host_segment(&host),
             &marks,
             None,
             search,
@@ -284,8 +300,10 @@ impl App {
             line = line.with_left(with_icon(segment, icon));
         }
         if let Some(branch) = branch.filter(|branch| !branch.is_empty()) {
-            let text = segment_text(&format!("{BRANCH_GLYPH}  {branch}"));
-            line = line.with_left(StatusSegment::new(text).with_name(BRANCH_ID));
+            let segment = StatusSegment::new(segment_text(&branch))
+                .with_icon(BRANCH_ICON)
+                .with_name(BRANCH_ID);
+            line = line.with_left(segment);
         }
         // The running tasks' progress follows the message.
         let progress =
@@ -559,7 +577,7 @@ fn status_bar(
     mode: Option<Mode>,
     editor_mode: Option<EditMode>,
     theme: &Theme,
-    host: &str,
+    host: Option<StatusSegment>,
     marks: &str,
     prompt: Option<(&str, &str, usize)>,
     search: Option<StatusSearch>,
@@ -581,8 +599,8 @@ fn status_bar(
     if let Some((label, text, caret)) = prompt {
         line = line.with_prompt(label, text, caret);
     }
-    if !host.is_empty() {
-        line = line.with_left(StatusSegment::new(segment_text(host)).with_name(HOST_ID));
+    if let Some(host) = host {
+        line = line.with_left(host);
     }
     if !mode_label.is_empty() {
         let text = StyledText::from(Span::new(mode_label.trim(), color(accent)));
@@ -608,15 +626,32 @@ fn search_text(search: Option<StatusSearch>) -> StyledText {
     )
 }
 
-/// How the status bar names where commands run: empty for this local machine
-/// (so the mode indicator sits directly at the left edge), or the glyph then
-/// the name for a remote host or a container.
-fn host_label(host: &Host) -> String {
-    match host {
-        Host::Container(name) => format!("{CONTAINER_HOST_ICON} {name}"),
-        Host::Local => String::new(),
-        Host::Ssh(name) => format!("{SSH_HOST_ICON} {name}"),
+/// How the status bar names where commands run: nothing for this local
+/// machine (so the mode indicator sits directly at the left edge), or the
+/// name of a remote host or a container after its icon.
+fn host_segment(host: &Host) -> Option<StatusSegment> {
+    let (icon, name) = match host {
+        Host::Container(name) => (CONTAINER_HOST_ICON, name),
+        Host::Local => return None,
+        Host::Ssh(name) => (SSH_HOST_ICON, name),
+    };
+    Some(
+        StatusSegment::new(segment_text(name))
+            .with_icon(icon)
+            .with_name(HOST_ID),
+    )
+}
+
+/// The icons the status bar names, tinted in the bar's text color.
+pub(in crate::window) fn status_bar_icons() -> misty::IconSet {
+    let mut icons = misty::IconSet::new();
+    for name in STATUS_ICONS {
+        let svg = crate::icons::named_svg(name).and_then(|bytes| misty::Svg::parse(&bytes).ok());
+        if let Some(svg) = svg {
+            icons.insert(name, svg);
+        }
     }
+    icons
 }
 
 /// The right side's segments for `kinds`, in their order, each beside the
@@ -947,7 +982,7 @@ mod tests {
     }
 
     fn bar(mode: Option<Mode>, editor_mode: Option<EditMode>, cfg: &StatusBarConfig) -> StatusLine {
-        status_bar(mode, editor_mode, &Theme::dark(), "", "", None, None, cfg)
+        status_bar(mode, editor_mode, &Theme::dark(), None, "", None, None, cfg)
     }
 
     /// The mode segment's label, if `line` has one.
@@ -1015,14 +1050,14 @@ mod tests {
             Some(Mode::Normal),
             None,
             &theme,
-            "",
+            None,
             " [REC]",
             None,
             None,
             &cfg,
         );
         assert_eq!(mode(&marked).as_deref(), Some("[REC] ●"));
-        let unmoded = status_bar(None, None, &theme, "", " [REC]", None, None, &cfg);
+        let unmoded = status_bar(None, None, &theme, None, " [REC]", None, None, &cfg);
         assert_eq!(mode(&unmoded).as_deref(), Some("[REC]"));
     }
 
@@ -1045,7 +1080,16 @@ mod tests {
         let theme = Theme::dark();
         let cfg = shown_mode();
         let prompt = Some(("/", "foo", 3));
-        let bar = status_bar(Some(Mode::Normal), None, &theme, "", "", prompt, None, &cfg);
+        let bar = status_bar(
+            Some(Mode::Normal),
+            None,
+            &theme,
+            None,
+            "",
+            prompt,
+            None,
+            &cfg,
+        );
         assert_eq!(mode(&bar), None, "prompt suppresses mode label");
         let prompt = bar.prompt().expect("the prompt is in the bar");
         assert_eq!(
@@ -1068,14 +1112,14 @@ mod tests {
             Some(Mode::Normal),
             None,
             &theme,
-            "",
+            None,
             "",
             None,
             Some(search),
             &cfg,
         );
         assert_eq!(plain_text(bar.primary()), "/foo  1/3");
-        let unsearched = status_bar(Some(Mode::Normal), None, &theme, "", "", None, None, &cfg);
+        let unsearched = status_bar(Some(Mode::Normal), None, &theme, None, "", None, None, &cfg);
         assert_eq!(plain_text(unsearched.primary()), "");
     }
 
@@ -1177,16 +1221,34 @@ mod tests {
     }
 
     #[test]
-    fn test_host_label_empty_for_local_host_and_shows_icons_for_container_and_ssh() {
-        assert_eq!(host_label(&Host::Local), "");
+    fn test_the_host_segment_is_none_here_and_an_icon_then_the_name_elsewhere() {
+        assert_eq!(host_segment(&Host::Local), None);
+        let shown = |host: Host| {
+            let segment = host_segment(&host).expect("a segment");
+            (
+                segment.icon().map(str::to_string),
+                plain_text(segment.text()),
+            )
+        };
         assert_eq!(
-            host_label(&Host::Container("my-docker".to_string())),
-            format!("{CONTAINER_HOST_ICON} my-docker")
+            shown(Host::Container("my-docker".to_string())),
+            (
+                Some(CONTAINER_HOST_ICON.to_string()),
+                "my-docker".to_string()
+            )
         );
         assert_eq!(
-            host_label(&Host::Ssh("my-remote".to_string())),
-            format!("{SSH_HOST_ICON} my-remote")
+            shown(Host::Ssh("my-remote".to_string())),
+            (Some(SSH_HOST_ICON.to_string()), "my-remote".to_string())
         );
+    }
+
+    #[test]
+    fn test_every_icon_the_status_bar_names_is_bundled_and_parses() {
+        let icons = status_bar_icons();
+        for name in STATUS_ICONS {
+            assert!(icons.get(name).is_some(), "{name}");
+        }
     }
 
     #[test]

@@ -29,10 +29,10 @@ use crate::window::terminal::notice::TerminalNotice;
 /// drawn from the bundled SVG rather than a font, since the bar's
 /// proportional font has no codicons and another font's glyph at the same
 /// private-use codepoint would show in its place.
-const BELL_ICON: &str = "symbols/bell";
+pub(in crate::window) const BELL_ICON: &str = "symbols/bell";
 
 /// The bell with a dot, while an error or a warning is unread.
-const BELL_UNREAD_ICON: &str = "symbols/bell-dot";
+pub(in crate::window) const BELL_UNREAD_ICON: &str = "symbols/bell-dot";
 
 /// What the dialog reporting an error is titled, after who reports it.
 const ERROR_TITLE: &str = "Error";
@@ -54,19 +54,6 @@ pub(in crate::window) fn now_seconds() -> i64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs() as i64)
-}
-
-/// The icons the status bar names: the two bells, tinted in the bar's text
-/// color as its glyph was.
-pub(in crate::window) fn status_bar_icons() -> misty::IconSet {
-    let mut icons = misty::IconSet::new();
-    for name in [BELL_ICON, BELL_UNREAD_ICON] {
-        let svg = crate::icons::named_svg(name).and_then(|bytes| misty::Svg::parse(&bytes).ok());
-        if let Some(svg) = svg {
-            icons.insert(name, svg);
-        }
-    }
-    icons
 }
 
 /// The toast cards widget for the main area's top-right corner, with
