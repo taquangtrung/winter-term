@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use misty::{AppContext, CursorIcon, Mods, PointerButton, WheelDelta};
 
+use winter_model::editor::EditorOutcome;
 use winter_model::input::{Key, KeyCode};
 use winter_model::layout::{Edge, Panel, TabId};
 use winter_model::paint::Point;
@@ -278,21 +279,20 @@ impl App {
                     if !self.is_floating_terminal(tab_id) {
                         self.set_focus(tab_id);
                     }
-                    // An editor's toolbar is drawn in the window's font,
-                    // off the pane's cells, so a press on it is told
-                    // which button by where the button was drawn.
+                    // A tab's header is drawn in the window's font, off
+                    // the pane's cells, so a press on it is told which
+                    // part by where the part was drawn.
                     let button = self
                         .toolbar_button_at(x, y)
                         .filter(|(owner, _)| *owner == tab_id.0);
                     if let Some((_, button)) = button {
                         if let Some(slot) = self.open_tabs.page_mut(&tab_id) {
-                            // The header is drawn as a toolbar too.
                             let outcome = match header_button(button) {
                                 Some(HeaderButton::Path(at)) => slot.page.on_path_part(at),
                                 Some(HeaderButton::Part(action)) => {
                                     slot.page.on_header_part(action)
                                 }
-                                None => slot.page.on_toolbar(button),
+                                None => EditorOutcome::Ignored,
                             };
                             self.act_on_editor_outcome(tab_id, outcome);
                             self.end_header_press();

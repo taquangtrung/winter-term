@@ -197,47 +197,27 @@ fn paint_editors(
                 selected: list.selected,
             }
         });
-        // Over the gutter as well as the content: the bar is the pane's.
-        let whole = App::layout_rect_to_pane(bands.bounds);
-        // The header is drawn as a toolbar along the top of the pane, for an
-        // editor without a toolbar of its own.
-        let toolbar = slot
-            .page
-            .toolbar()
-            .map(|bar| ToolbarView {
-                columns: Vec::new(),
-                left: bar.left,
-                owner: id.0,
-                rect: (whole.x, whole.y, whole.width, bar.rows as f32 * cell_h),
-                right: bar.right,
-                title: None,
-            })
-            .or_else(|| {
-                let line = App::layout_rect_to_pane(bands.header?);
-                let header = slot.page.header();
-                // Each column's name over its content columns, where the
-                // renderer draws them.
-                let content = App::layout_rect_to_pane(*rect);
-                let col_x = |col: usize| content.x + renderer.pane_pad() + col as f32 * cell_w;
-                let columns = header
-                    .columns()
-                    .iter()
-                    .map(|name| ToolbarColumn {
-                        align: name.align,
-                        button: name.action.and_then(part_button),
-                        left: col_x(name.cols.start),
-                        right: col_x(name.cols.end),
-                        text: name.text.clone(),
-                    })
-                    .collect();
-                Some(header_bar(
-                    *id,
-                    &header,
-                    Some(slot.tab_icon()),
-                    columns,
-                    line,
-                ))
-            });
+        // The header is drawn as a toolbar along the top of the pane.
+        let toolbar = bands.header.map(|line| {
+            let line = App::layout_rect_to_pane(line);
+            let header = slot.page.header();
+            // Each column's name over its content columns, where the
+            // renderer draws them.
+            let content = App::layout_rect_to_pane(*rect);
+            let col_x = |col: usize| content.x + renderer.pane_pad() + col as f32 * cell_w;
+            let columns = header
+                .columns()
+                .iter()
+                .map(|name| ToolbarColumn {
+                    align: name.align,
+                    button: name.action.and_then(part_button),
+                    left: col_x(name.cols.start),
+                    right: col_x(name.cols.end),
+                    text: name.text.clone(),
+                })
+                .collect();
+            header_bar(*id, &header, Some(slot.tab_icon()), columns, line)
+        });
         paints.push(EditorPaint {
             caret_cell,
             completion: popup,

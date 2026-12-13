@@ -528,7 +528,7 @@ impl App {
             Some(HeaderButton::Part(action)) => {
                 editor.page.header().tooltip(action).map(str::to_string)
             }
-            None => editor.page.toolbar_tooltip(button),
+            None => None,
         }
     }
 

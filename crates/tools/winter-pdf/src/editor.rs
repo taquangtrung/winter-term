@@ -8,26 +8,25 @@ use std::time::Instant;
 
 use winter_base::watch::FileWatch;
 use winter_model::editor::{
-    Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorStatus, JobReply, JumpStep,
-    JumpTarget, Notice, OpenTarget, Page, PdfMark, Popups, PromptReply, ScrollPosition,
-    SearchReport, Toolbar, menu_groups,
+    Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorStatus, Header, JobReply, JumpStep,
+    JumpTarget, Notice, OpenTarget, Page, PathPart, PdfMark, Popups, PromptReply, ScrollPosition,
+    SearchReport, menu_groups,
 };
 use winter_model::input::table::{KeyHelp, TableMatch};
 use winter_model::input::{Key, KeyCode, Mods, table};
-use winter_model::paint::{Frame, IconKind, Point, Row};
-use winter_model::path::abbreviate_home;
+use winter_model::paint::{Frame, IconKind, Point};
+use winter_model::path::{abbreviate_home, path_part_label, path_parts};
 use winter_model::picture::{Content, Tile};
 use winter_model::search::Search;
 
 use super::caret::{Effect, Operator};
+use super::header::Button;
 use super::keys::{COMMON_KEYS, CURSOR_KEYS, WINDOW_KEYS};
 use super::notice::PdfNotice;
-use super::toolbar::Button;
 use super::worker::Worker;
 use super::{
     ASK_PAGE, ASK_SEARCH, ASK_SEARCH_BACK, ASK_ZOOM, Act, BackSync, Command, GLIDE_FRAME, MENU,
-    MENU_COPY, Mode, PdfEditor, PdfView, Pending, Prefix, SETTLE, TOOLBAR_ROWS, caret, open_source,
-    toolbar,
+    MENU_COPY, Mode, PdfEditor, PdfView, Pending, Prefix, SETTLE, caret, header, open_source,
 };
 use winter_synctex::Source;
 
@@ -145,16 +144,11 @@ impl Page for PdfEditor {
     }
 
     fn content(&mut self, rows: usize, cols: usize, _wrap: bool) -> Frame {
-        // A blank row for the toolbar the window draws over it (see
-        // `toolbar`); the pages the host draws cover every row below, and the
+        // No rows: the pages the host draws cover the pane, and the
         // outline, while it is open, drops down over them (see `drop_list`).
         self.grid = (rows, cols);
         self.outline_drop = self.outline_list(rows, cols);
-        Frame::new(vec![Row::new()])
-    }
-
-    fn header_rows(&self) -> usize {
-        TOOLBAR_ROWS
+        Frame::new(Vec::new())
     }
 
     fn popups(&self) -> Popups {
@@ -164,19 +158,28 @@ impl Page for PdfEditor {
         }
     }
 
-    fn toolbar(&self) -> Option<Toolbar> {
-        Some(toolbar::bar(&self.bar_state(), TOOLBAR_ROWS))
+    fn header_path(&self) -> Option<PathBuf> {
+        Some(self.path.clone())
     }
 
-    fn on_toolbar(&mut self, button: u16) -> EditorOutcome {
-        match Button::from_id(button) {
+    /// The path to the file, the section and the page, and the zoom.
+    fn header(&self) -> Header {
+        let path = path_parts(&self.path)
+            .iter()
+            .map(|part| PathPart::new(path_part_label(part)))
+            .collect();
+        header::header(&self.bar_state(), path, |button| {
+            self.button_tooltip(button)
+        })
+    }
+
+    fn on_header_part(&mut self, action: u16) -> EditorOutcome {
+        match Button::from_id(action) {
             Some(button) => self.press(button),
             None => EditorOutcome::Ignored,
         }
     }
 
-    /// What button `button` does, and the key that does it too; the
-    /// outline's says the section being read, too.
     /// The outline's sections, for `File: Go to Symbol`.
     fn outline_targets(&mut self) -> Option<Vec<JumpTarget>> {
         self.section_targets()
@@ -189,24 +192,6 @@ impl Page for PdfEditor {
 
     fn on_jump(&mut self, step: JumpStep) {
         self.step_through_sections(step);
-    }
-
-    fn toolbar_tooltip(&self, button: u16) -> Option<String> {
-        let button = Button::from_id(button)?;
-        let key = button
-            .act()
-            .and_then(|act| table::menu_entry(&WINDOW_KEYS, act))
-            .map(|(key, _)| winter_model::input::format_key(&key));
-        let said = match key {
-            Some(key) => format!("{} ({key})", button.tooltip()),
-            None => button.tooltip().to_string(),
-        };
-        // The bar cuts the section's title short; its tooltip has it whole.
-        let state = self.bar_state();
-        Some(match (button, state.section) {
-            (Button::Outline, Some(section)) => format!("{section} · {said}"),
-            _ => said,
-        })
     }
 
     fn take_notice(&mut self) -> Option<Notice> {
@@ -438,8 +423,7 @@ impl Page for PdfEditor {
     }
 
     fn on_hover(&mut self, at: Option<Point>) -> EditorOutcome {
-        // Over the toolbar or the open outline, no link is under it.
-        let link = at.filter(|at| at.row >= self.header_rows()).and_then(|at| {
+        let link = at.and_then(|at| {
             let (x, y) = self.page_point(at);
             self.link_at(x, y)
         });
@@ -593,32 +577,25 @@ impl Page for PdfEditor {
         tiles.extend(self.link_box_tiles(&column));
         tiles.extend(self.overlay_tiles(&column));
         tiles.extend(self.link_tiles(&column));
-        // Laid out in the pane below the toolbar and right of the
-        // thumbnails, and placed in the whole.
+        // Laid out in the pane right of the thumbnails, and placed in the
+        // whole.
         let left = self.thumbs_width();
         for tile in &mut tiles {
             tile.x += left;
         }
         tiles.extend(self.thumb_tiles());
-        let top = self.toolbar_height();
-        for tile in &mut tiles {
-            tile.y += top;
-        }
         tiles
     }
 
     fn set_pane_size(&mut self, pane: (f32, f32)) {
-        // The pages are laid out below the toolbar, measured in the cells the
-        // last paint counted, and right of the thumbnails.
+        // The pages are laid out measured in the cells the last paint
+        // counted, right of the thumbnails.
         self.outer = pane;
         let (rows, cols) = self.grid;
         if rows > 0 && cols > 0 {
             self.cell = (pane.0 / cols as f32, pane.1 / rows as f32);
         }
-        let pane = (
-            (pane.0 - self.thumbs_width()).max(0.0),
-            (pane.1 - self.toolbar_height()).max(0.0),
-        );
+        let pane = ((pane.0 - self.thumbs_width()).max(0.0), pane.1);
         if pane != self.pane {
             // A resize keeps the reader on the same spot of the same page, as
             // a zoom does: fitted to the width, it is one.

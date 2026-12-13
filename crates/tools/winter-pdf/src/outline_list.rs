@@ -1,4 +1,4 @@
-//! The outline, open under the toolbar as a drop-down list: the sections,
+//! The outline, open under the header as a drop-down list: the sections,
 //! folded to the top level but for the way down to the one being read, with
 //! a cursor to pick one with.
 

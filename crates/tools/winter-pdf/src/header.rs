@@ -1,13 +1,12 @@
-//! The bar over the pages: the section being read, which opens the outline,
-//! then the zoom, the page, and the color inversion, each a button.
+//! The viewer's header: the path to the file, then the section being read,
+//! which opens the outline, and the page, and at the right end the zoom and
+//! the color inversion, each part a press away.
 //!
-//! Drawn by the window in its own font over the pane's top row, which the
-//! viewer leaves blank for it, as the status bar is drawn; a press on it
-//! comes back as the button it landed on.
+//! The window draws it over the pane, as every tab's header, and tells a
+//! press on a part back as the [`Button`] it is.
 
-use winter_model::view::{ToolbarItem, ToolbarTone};
-
-use winter_model::editor::Toolbar;
+use winter_model::editor::{Header, HeaderPart, HeaderSegment, PathPart};
+use winter_model::view::ToolbarTone;
 
 use super::Act;
 
@@ -29,14 +28,18 @@ const INVERT_MARK: &str = "◐";
 const NO_SECTION: &str = "Outline";
 const NO_OUTLINE: &str = "No outline";
 
-/// Between two groups of buttons.
-const SEPARATOR: &str = "│";
+/// The most characters of a section's title the header shows; the rest is
+/// cut, and the tooltip has it whole.
+const SECTION_CHARS: usize = 40;
+
+/// What stands for the cut end of a section's title.
+const CUT_MARK: char = '…';
 
 // ========================================================================
 // Data Structures
 // ========================================================================
 
-/// A button on the bar.
+/// A part of the header a press acts on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Button {
     /// Invert the pages' colors, or put them back.
@@ -57,14 +60,14 @@ pub enum Button {
     ZoomOut,
 }
 
-/// What the bar shows.
+/// What the header shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct State<'a> {
     /// Whether the document lists any sections.
     pub has_outline: bool,
     /// Whether the pages are drawn inverted.
     pub inverted: bool,
-    /// Whether the outline is open under the bar.
+    /// Whether the outline is open under the header.
     pub outline_open: bool,
     /// The page being read, from one, and how many there are: none while
     /// the document is still opening.
@@ -80,7 +83,7 @@ pub struct State<'a> {
 // ========================================================================
 
 impl Button {
-    /// Every button, in the order of the ids a press comes back as.
+    /// Every button, in the order of the actions a press comes back as.
     const ALL: [Button; 8] = [
         Button::Invert,
         Button::NextPage,
@@ -139,93 +142,87 @@ impl Button {
 // Free functions
 // ========================================================================
 
-/// The bar for `state`, `rows` of the pane tall: the section on the left,
-/// cut short by the window to what room the buttons on the right leave.
-pub fn bar(state: &State, rows: usize) -> Toolbar {
-    Toolbar {
-        left: vec![outline_item(state)],
-        right: right_items(state),
-        rows,
-    }
-}
-
-/// The outline button: the section being read.
-fn outline_item(state: &State) -> ToolbarItem {
-    let title = match (state.has_outline, state.section) {
-        (false, _) => NO_OUTLINE,
-        (true, Some(section)) => section,
-        (true, None) => NO_SECTION,
+/// The header for `state` under `path`, each button's tooltip what
+/// `tooltip` says of it.
+pub fn header(state: &State, path: Vec<PathPart>, tooltip: impl Fn(Button) -> String) -> Header {
+    let part = |button: Button, tone: ToolbarTone, text: String| {
+        HeaderPart::button(text, tone, button.id(), tooltip(button))
     };
-    let tone = match (state.has_outline, state.outline_open) {
-        (false, _) => ToolbarTone::Dim,
-        (true, true) => ToolbarTone::Accent,
-        (true, false) => ToolbarTone::Strong,
-    };
-    ToolbarItem {
-        button: state.has_outline.then(|| Button::Outline.id()),
-        icon: None,
-        shrinks: true,
-        text: format!("{OUTLINE_MARK} {title} {OPEN_MARK}"),
-        tone,
-    }
-}
-
-/// The zoom, the page, and the inversion, each group set off by a line.
-fn right_items(state: &State) -> Vec<ToolbarItem> {
-    let button = |button: Button, tone: ToolbarTone, text: String| ToolbarItem {
-        button: Some(button.id()),
-        icon: None,
-        shrinks: false,
-        text,
-        tone,
-    };
-    let separator = || ToolbarItem {
-        button: None,
-        icon: None,
-        shrinks: false,
-        text: SEPARATOR.to_string(),
-        tone: ToolbarTone::Dim,
-    };
-    let mut items = vec![
-        button(
-            Button::ZoomOut,
-            ToolbarTone::Strong,
-            ZOOM_OUT_MARK.to_string(),
-        ),
-        button(
-            Button::Zoom,
-            ToolbarTone::Normal,
-            format!("{}%", state.zoom),
-        ),
-        button(
-            Button::ZoomIn,
-            ToolbarTone::Strong,
-            ZOOM_IN_MARK.to_string(),
-        ),
-        separator(),
-    ];
+    let mut summary = vec![outline_part(state, &part)];
     if let Some((page, pages)) = state.page {
-        items.extend([
-            button(
+        summary.extend([
+            part(
                 Button::PreviousPage,
                 ToolbarTone::Strong,
                 PREVIOUS_MARK.to_string(),
             ),
-            button(
+            part(
                 Button::Page,
                 ToolbarTone::Normal,
                 format!("{page} / {pages}"),
             ),
-            button(Button::NextPage, ToolbarTone::Strong, NEXT_MARK.to_string()),
-            separator(),
+            part(Button::NextPage, ToolbarTone::Strong, NEXT_MARK.to_string()),
         ]);
     }
     let invert_tone = match state.inverted {
         true => ToolbarTone::Accent,
         false => ToolbarTone::Strong,
     };
-    items.push(button(Button::Invert, invert_tone, INVERT_MARK.to_string()));
-    items
+    let controls = vec![
+        part(
+            Button::ZoomOut,
+            ToolbarTone::Strong,
+            ZOOM_OUT_MARK.to_string(),
+        ),
+        part(
+            Button::Zoom,
+            ToolbarTone::Normal,
+            format!("{}%", state.zoom),
+        ),
+        part(
+            Button::ZoomIn,
+            ToolbarTone::Strong,
+            ZOOM_IN_MARK.to_string(),
+        ),
+        part(Button::Invert, invert_tone, INVERT_MARK.to_string()),
+    ];
+    Header::new(vec![
+        HeaderSegment::Path(path),
+        HeaderSegment::Summary(summary),
+        HeaderSegment::Controls(controls),
+    ])
+}
+
+/// The outline's part: the section being read, a press away, or a word
+/// saying the document lists none.
+fn outline_part(
+    state: &State,
+    part: &impl Fn(Button, ToolbarTone, String) -> HeaderPart,
+) -> HeaderPart {
+    if !state.has_outline {
+        return HeaderPart::label(NO_OUTLINE, ToolbarTone::Dim);
+    }
+    let title = cut(state.section.unwrap_or(NO_SECTION));
+    let tone = match state.outline_open {
+        true => ToolbarTone::Accent,
+        false => ToolbarTone::Strong,
+    };
+    part(
+        Button::Outline,
+        tone,
+        format!("{OUTLINE_MARK} {title} {OPEN_MARK}"),
+    )
+}
+
+/// `title` cut to [`SECTION_CHARS`], its cut end marked.
+fn cut(title: &str) -> String {
+    match title.chars().count() > SECTION_CHARS {
+        true => {
+            let kept: String = title.chars().take(SECTION_CHARS - 1).collect();
+            format!("{}{CUT_MARK}", kept.trim_end())
+        }
+        false => title.to_string(),
+    }
 }
 
 // ========================================================================
@@ -247,45 +244,58 @@ mod tests {
         }
     }
 
-    /// The button the item saying `text` is.
-    fn button_of(bar: &Toolbar, text: &str) -> Option<Button> {
-        bar.left
-            .iter()
-            .chain(&bar.right)
-            .find(|item| item.text.contains(text))
-            .and_then(|item| item.button)
+    /// The button the part saying `text` is.
+    fn button_of(header: &Header, text: &str) -> Option<Button> {
+        header
+            .trailing()
+            .find(|part| part.text.contains(text))
+            .and_then(|part| part.action)
             .and_then(Button::from_id)
     }
 
     #[test]
     fn test_each_button_comes_back_as_itself() {
-        let bar = bar(&state(), 1);
-        assert_eq!(button_of(&bar, "−"), Some(Button::ZoomOut));
-        assert_eq!(button_of(&bar, "125%"), Some(Button::Zoom));
-        assert_eq!(button_of(&bar, "+"), Some(Button::ZoomIn));
-        assert_eq!(button_of(&bar, "‹"), Some(Button::PreviousPage));
-        assert_eq!(button_of(&bar, "3 / 12"), Some(Button::Page));
-        assert_eq!(button_of(&bar, "›"), Some(Button::NextPage));
-        assert_eq!(button_of(&bar, "◐"), Some(Button::Invert));
-        assert_eq!(button_of(&bar, "Ethereum"), Some(Button::Outline));
-        assert_eq!(button_of(&bar, "│"), None, "a separator is no button");
-        assert!(bar.left[0].shrinks, "the section gives way to the buttons");
+        let header = header(&state(), Vec::new(), |button| button.tooltip().to_string());
+        assert_eq!(button_of(&header, "−"), Some(Button::ZoomOut));
+        assert_eq!(button_of(&header, "125%"), Some(Button::Zoom));
+        assert_eq!(button_of(&header, "+"), Some(Button::ZoomIn));
+        assert_eq!(button_of(&header, "‹"), Some(Button::PreviousPage));
+        assert_eq!(button_of(&header, "3 / 12"), Some(Button::Page));
+        assert_eq!(button_of(&header, "›"), Some(Button::NextPage));
+        assert_eq!(button_of(&header, "◐"), Some(Button::Invert));
+        assert_eq!(button_of(&header, "Ethereum"), Some(Button::Outline));
         for button in Button::ALL {
             assert_eq!(Button::from_id(button.id()), Some(button));
+            assert!(button.id() <= HeaderPart::MAX_ACTION);
         }
     }
 
     #[test]
+    fn test_the_zoom_and_the_colors_are_controls_at_the_end() {
+        let header = header(&state(), Vec::new(), |button| button.tooltip().to_string());
+        let controls: Vec<&str> = header.controls().map(|part| part.text.as_str()).collect();
+        assert_eq!(controls, ["−", "125%", "+", "◐"]);
+    }
+
+    #[test]
     fn test_a_document_with_no_outline_has_no_outline_button() {
-        let bar = bar(
-            &State {
-                has_outline: false,
-                section: None,
-                ..state()
-            },
-            1,
-        );
-        assert!(bar.left[0].text.contains(NO_OUTLINE));
-        assert_eq!(bar.left[0].button, None);
+        let state = State {
+            has_outline: false,
+            section: None,
+            ..state()
+        };
+        let header = header(&state, Vec::new(), |button| button.tooltip().to_string());
+        let first = header.summary().next().expect("the outline's part");
+        assert!(first.text.contains(NO_OUTLINE));
+        assert_eq!(first.action, None);
+    }
+
+    #[test]
+    fn test_a_long_section_is_cut_and_marked() {
+        let long = "A".repeat(SECTION_CHARS + 5);
+        let shown = cut(&long);
+        assert_eq!(shown.chars().count(), SECTION_CHARS);
+        assert!(shown.ends_with(CUT_MARK));
+        assert_eq!(cut("Short"), "Short");
     }
 }

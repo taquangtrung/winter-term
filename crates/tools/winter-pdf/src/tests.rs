@@ -653,7 +653,7 @@ fn test_v_shows_the_pages_small_down_the_left_and_a_click_on_one_goes_there() {
     assert_eq!(pdf.thumb_tiles().len(), shown + 4);
     // The cell over the middle of page two's thumbnail.
     let rect = column.pages[1];
-    let row = (rect.y + rect.height / 2.0 - scroll + pdf.toolbar_height()) / pdf.cell.1;
+    let row = (rect.y + rect.height / 2.0 - scroll) / pdf.cell.1;
     let at = Point {
         col: 1,
         drag: false,
@@ -755,19 +755,19 @@ fn test_a_restart_brings_the_document_back_at_the_page_it_was_on() {
 fn test_a_click_puts_no_cursor_down_but_a_drag_selects() {
     let mut pdf = long_reader();
     painted(&mut pdf);
-    // Cells are 10.6 pixels across and 20 down in this pane, and the pages
-    // start under the toolbar's row. The page stands a gap in from its
+    // Cells are 10.6 pixels across and 20 down in this pane, the pages at
+    // its top. The page stands a gap in from its
     // edges, its first line's letters 5 points each from 40 points in, on a
     // baseline 60 points down.
     let cell = |col: usize, row: usize, drag: bool| Point { col, drag, row };
-    pdf.on_mouse(cell(5, 4, false));
+    pdf.on_mouse(cell(5, 3, false));
     assert_eq!(
         pdf.caret.shown(),
         None,
         "the cursor is only asked for with i"
     );
     assert_eq!(pdf.mode(), Mode::Normal);
-    let EditorOutcome::Copy { notice, text } = pdf.on_mouse(cell(7, 4, true)) else {
+    let EditorOutcome::Copy { notice, text } = pdf.on_mouse(cell(7, 3, true)) else {
         panic!("a drag copies what it selects");
     };
     assert_eq!(
@@ -783,7 +783,7 @@ fn test_a_click_puts_no_cursor_down_but_a_drag_selects() {
         dragged_to,
         "i starts it where the drag ended"
     );
-    pdf.on_mouse(cell(5, 4, false));
+    pdf.on_mouse(cell(5, 3, false));
     assert_eq!(
         pdf.caret.shown(),
         Some(Pos::new(0, 0, 1)),
@@ -802,29 +802,23 @@ fn test_the_cursor_and_what_is_selected_are_drawn_over_the_page() {
     assert_eq!(bar.width, CARET_WIDTH);
 }
 
-/// The toolbar's items as the window draws them, each set off by a space.
+/// The header's summary and controls as the window draws them, each set
+/// off by a space.
 fn bar_text(pdf: &PdfEditor) -> String {
-    let bar = pdf.toolbar().expect("a toolbar");
-    let texts: Vec<String> = bar
-        .left
-        .iter()
-        .chain(&bar.right)
-        .map(|item| item.text.clone())
-        .collect();
+    let header = pdf.header();
+    let texts: Vec<&str> = header.trailing().map(|part| part.text.as_str()).collect();
     texts.join(" ")
 }
 
-/// A press on the toolbar button saying `label`, as the window reports one.
+/// A press on the header part saying `label`, as the window reports one.
 fn click_bar(pdf: &mut PdfEditor, label: &str) -> EditorOutcome {
-    let bar = pdf.toolbar().expect("a toolbar");
-    let button = bar
-        .left
-        .iter()
-        .chain(&bar.right)
-        .find(|item| item.text.contains(label))
-        .and_then(|item| item.button)
+    let action = pdf
+        .header()
+        .trailing()
+        .find(|part| part.text.contains(label))
+        .and_then(|part| part.action)
         .unwrap_or_else(|| panic!("a button saying {label}"));
-    pdf.on_toolbar(button)
+    pdf.on_header_part(action)
 }
 
 /// [`long_reader`] with an outline of three sections, the second with two
@@ -845,16 +839,21 @@ fn outlined_reader() -> PdfEditor {
 }
 
 #[test]
-fn test_the_toolbar_takes_the_top_row_and_the_pages_start_under_it() {
+fn test_the_header_names_the_file_and_the_pages_take_the_whole_pane() {
     let mut pdf = long_reader();
     let frame = painted(&mut pdf);
-    assert_eq!(frame.rows.len(), 1);
+    assert!(frame.rows.is_empty(), "no row is left blank for a bar");
+    assert_eq!(pdf.header_rows(), 0);
+    let header = pdf.header();
+    let file = header.path().last().expect("the file's part");
+    assert_eq!(
+        Some(file.name.as_str()),
+        pdf.path.file_name().and_then(|name| name.to_str())
+    );
     assert!(bar_text(&pdf).contains("1 / 10"), "{}", bar_text(&pdf));
     assert!(bar_text(&pdf).contains("No outline"));
-    assert_eq!(pdf.header_rows(), 1);
-    let cell_height = PANE.1 / GRID.0 as f32;
     let first = &pdf.tiles()[0];
-    assert_eq!(first.y, cell_height + layout::GAP, "a gap under the bar");
+    assert_eq!(first.y, layout::GAP, "a gap over the first page");
 }
 
 #[test]
@@ -871,28 +870,6 @@ fn test_the_page_buttons_step_and_the_zoom_buttons_zoom() {
     painted(&mut pdf);
     click_bar(&mut pdf, "+");
     assert!((pdf.scale() - before).abs() < 1e-4);
-}
-
-#[test]
-fn test_the_toolbar_row_answers_no_click_of_its_own() {
-    // The window tells a press on a button by where it drew it, and hands
-    // the viewer the button; a click or a drag on the row itself does nothing.
-    let mut pdf = long_reader();
-    painted(&mut pdf);
-    for drag in [false, true] {
-        let at = Point {
-            col: 70,
-            drag,
-            row: 0,
-        };
-        assert_eq!(pdf.on_mouse(at), EditorOutcome::Consumed);
-    }
-    assert_eq!(page_of(&pdf), "page 1 / 10");
-    let frame = painted(&mut pdf);
-    assert!(
-        frame.rows[0].is_empty(),
-        "the row is left blank for the bar"
-    );
 }
 
 #[test]
@@ -936,7 +913,7 @@ fn test_colon_asks_for_a_page_and_goes_there() {
 }
 
 #[test]
-fn test_the_toolbar_names_the_section_being_read() {
+fn test_the_header_names_the_section_being_read() {
     let mut pdf = outlined_reader();
     assert!(bar_text(&pdf).contains("One"), "{}", bar_text(&pdf));
     typed(&mut pdf, "5gg");
@@ -945,36 +922,37 @@ fn test_the_toolbar_names_the_section_being_read() {
 }
 
 #[test]
-fn test_a_toolbar_button_s_tooltip_names_its_key_and_the_outline_its_section() {
+fn test_a_header_button_s_tooltip_names_its_key_and_the_outline_its_section() {
     let pdf = outlined_reader();
-    let tip = |button: toolbar::Button| pdf.toolbar_tooltip(button.id()).expect("a tooltip");
-    assert_eq!(tip(toolbar::Button::NextPage), "Next Page (])");
+    let header = pdf.header();
+    let tip = |button: header::Button| header.tooltip(button.id()).expect("a tooltip");
+    assert_eq!(tip(header::Button::NextPage), "Next Page (])");
     assert_eq!(
-        tip(toolbar::Button::Zoom),
+        tip(header::Button::Zoom),
         "Zoom Level",
         "no key shows the level"
     );
     assert_eq!(
-        tip(toolbar::Button::Outline),
+        tip(header::Button::Outline),
         "One · Table of Contents (S-o)"
     );
 }
 
 #[test]
-fn test_the_outline_opens_under_the_toolbar_and_jumps_to_a_section() {
+fn test_the_outline_opens_under_the_header_and_jumps_to_a_section() {
     let mut pdf = outlined_reader();
     typed(&mut pdf, "O");
     painted(&mut pdf);
     let list = pdf
         .popups()
         .drop_list
-        .expect("a drop-down under the toolbar");
+        .expect("a drop-down under the header");
     assert_eq!(list.rows.len(), 3, "folded to the top level");
-    assert_eq!(list.cell.0, 1, "under the toolbar");
+    assert_eq!(list.cell.0, 0, "at the top of the pages");
     assert_eq!(
-        pdf.header_rows(),
-        1,
-        "it drops down over the pages, which stay"
+        list.cell.1 + list.cols + OUTLINE_COL,
+        GRID.1,
+        "at the right, under its button"
     );
     assert_eq!(list.selected, Some(0), "on the section being read");
     // Down to Two, unfolded, into Two A, and there.
@@ -982,8 +960,6 @@ fn test_the_outline_opens_under_the_toolbar_and_jumps_to_a_section() {
     pdf.on_key(&press(KeyCode::Enter));
     assert!(pdf.outline.is_none(), "a jump closes it");
     assert_eq!(page_of(&pdf), "page 5 / 10");
-    painted(&mut pdf);
-    assert_eq!(pdf.header_rows(), 1);
 }
 
 #[test]
@@ -1027,12 +1003,12 @@ fn test_a_click_on_the_section_toggles_the_outline_and_one_on_a_row_jumps() {
     let mut pdf = outlined_reader();
     click_bar(&mut pdf, "One");
     painted(&mut pdf);
-    assert!(pdf.outline.is_some());
+    let list = pdf.popups().drop_list.expect("open");
     // The third row of the list is Three.
     pdf.on_mouse(Point {
-        col: 10,
+        col: list.cell.1 + 2,
         drag: false,
-        row: 3,
+        row: list.cell.0 + 2,
     });
     assert_eq!(page_of(&pdf), "page 9 / 10");
     assert!(pdf.outline.is_none());
@@ -1045,11 +1021,11 @@ fn test_a_click_on_the_pages_beside_the_outline_closes_it_and_goes_nowhere() {
     painted(&mut pdf);
     let list = pdf.popups().drop_list.expect("open");
     let before = page_of(&pdf);
-    // The row of Three, but right of the card.
+    // The row of Three, but left of the card.
     pdf.on_mouse(Point {
-        col: list.cell.1 + list.cols + 2,
+        col: list.cell.1 - 2,
         drag: false,
-        row: 3,
+        row: list.cell.0 + 2,
     });
     assert!(pdf.outline.is_none());
     assert_eq!(page_of(&pdf), before);
@@ -1390,7 +1366,7 @@ fn test_a_click_on_a_link_follows_it_and_c_o_comes_back() {
     let at = Point {
         col: 5,
         drag: false,
-        row: 4,
+        row: 3,
     };
     assert_eq!(pdf.on_mouse(at), EditorOutcome::Consumed);
     assert_eq!(page_of(&pdf), "page 4 / 10", "followed to page four");
@@ -1438,9 +1414,9 @@ fn hover(pdf: &mut PdfEditor, row: usize, col: usize) -> EditorOutcome {
 fn test_resting_on_a_link_previews_it_and_leaving_the_link_closes_it() {
     let mut pdf = linked_reader();
     // The cell over the first line's link, as a click lands on it.
-    assert_eq!(hover(&mut pdf, 4, 5), EditorOutcome::Consumed);
+    assert_eq!(hover(&mut pdf, 3, 5), EditorOutcome::Consumed);
     assert_eq!(
-        hover(&mut pdf, 4, 6),
+        hover(&mut pdf, 3, 6),
         EditorOutcome::Ignored,
         "still the same link"
     );
@@ -1452,7 +1428,7 @@ fn test_resting_on_a_link_previews_it_and_leaving_the_link_closes_it() {
     assert_eq!(page_of(&pdf), "page 1 / 10", "previewing moves nothing");
     hover(&mut pdf, 20, 5);
     assert!(pdf.preview.is_none(), "off the link, it closes");
-    hover(&mut pdf, 4, 5);
+    hover(&mut pdf, 3, 5);
     pdf.on_hover(None);
     pdf.on_tick(Instant::now() + HOVER_DELAY);
     assert!(pdf.preview.is_none(), "nor shows once the pointer has gone");
@@ -1502,7 +1478,7 @@ fn test_m_s_o_outlines_every_link_in_view_and_again_only_the_hovered_one() {
     assert_eq!(pdf.link_box_tiles(&column).len(), 4 + 1);
     pdf.on_key(&show_links_key());
     assert!(pdf.link_box_tiles(&column).is_empty());
-    hover(&mut pdf, 4, 5);
+    hover(&mut pdf, 3, 5);
     assert_eq!(
         pdf.link_box_tiles(&column).len(),
         4,
@@ -1514,7 +1490,7 @@ fn test_m_s_o_outlines_every_link_in_view_and_again_only_the_hovered_one() {
 fn test_a_preview_asked_for_with_a_key_outlasts_the_pointer() {
     let mut pdf = linked_reader();
     typed(&mut pdf, "Fa");
-    hover(&mut pdf, 4, 5);
+    hover(&mut pdf, 3, 5);
     hover(&mut pdf, 20, 5);
     assert!(
         pdf.preview.is_some(),

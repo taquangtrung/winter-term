@@ -565,19 +565,19 @@ impl PdfEditor {
     }
 
     /// The pane point at the middle of the cell `at`, from the pages' top
-    /// edge: above it is the toolbar.
+    /// edge.
     pub(super) fn page_point(&self, at: Point) -> (f32, f32) {
         (
             (at.col as f32 + 0.5) * self.cell.0 - self.thumbs_width(),
-            (at.row as f32 + 0.5) * self.cell.1 - self.toolbar_height(),
+            (at.row as f32 + 0.5) * self.cell.1,
         )
     }
 
     /// The character under the cell `at`, where `at` is over the pages
-    /// rather than the toolbar or the open outline.
+    /// rather than the open outline.
     pub(super) fn char_under(&mut self, at: Point) -> Option<Pos> {
         let (x, y) = self.page_point(at);
-        if self.outline.is_some() || y < 0.0 {
+        if self.outline.is_some() {
             return None;
         }
         self.char_at(x, y)

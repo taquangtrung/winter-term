@@ -61,21 +61,8 @@ pub struct InfoCard {
     pub text: String,
 }
 
-/// A bar an editor has drawn over its top rows in the window's own font, as
-/// the status bar is, rather than painted into the rows themselves: the rows
-/// it takes, which the editor leaves blank under it, and its items.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Toolbar {
-    /// The items from the left edge.
-    pub left: Vec<crate::view::ToolbarItem>,
-    /// The items against the right edge.
-    pub right: Vec<crate::view::ToolbarItem>,
-    /// How many of the pane's top rows it covers.
-    pub rows: usize,
-}
-
 /// A drop-down list an editor has open over its pane, lying on its cells:
-/// the PDF viewer's outline under its toolbar. A click on it comes to the
+/// the PDF viewer's outline under its header. A click on it comes to the
 /// editor as one on the cell under it, as every click does.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DropList {

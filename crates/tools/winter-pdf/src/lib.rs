@@ -16,6 +16,7 @@ mod caret;
 mod controls;
 mod document;
 mod editor;
+mod header;
 mod keys;
 mod layout;
 mod links;
@@ -29,7 +30,6 @@ mod references;
 mod sentences;
 mod spelling;
 mod text;
-mod toolbar;
 mod view;
 mod worker;
 
@@ -196,7 +196,7 @@ static NEXT_KEY: AtomicU64 = AtomicU64::new(1);
 const ASK_SEARCH: &str = "search";
 const ASK_SEARCH_BACK: &str = "search-back";
 
-/// The toolbar's questions: which page to go to, and what to zoom to.
+/// The header's questions: which page to go to, and what to zoom to.
 const ASK_PAGE: &str = "page";
 const ASK_ZOOM: &str = "zoom";
 
@@ -222,13 +222,11 @@ const MENU: [&[(Act, &str)]; 4] = [
     &[(Act::SyncBack, "SyncTeX Backward")],
 ];
 
-/// The rows the toolbar takes at the pane's top.
-const TOOLBAR_ROWS: usize = 1;
-
-/// The most of the pane's rows the open outline takes under the toolbar.
+/// The most of the pane's rows the open outline takes over the pages.
 const OUTLINE_SHARE: f32 = 0.6;
 
-/// The cell column the outline's card starts at, under the outline button.
+/// The cells the outline's card stands in from the pane's right edge,
+/// under the outline button at the header's right.
 const OUTLINE_COL: usize = 1;
 
 /// How a zoom typed at the prompt is told apart from a percentage: the
@@ -410,12 +408,12 @@ pub struct PdfEditor {
     /// Whether the file was not on disk when last looked at.
     missing: bool,
     notice: Option<PdfNotice>,
-    /// The outline, while it is open under the toolbar.
+    /// The outline, while it is open over the pages.
     outline: Option<OutlineList>,
     /// The open outline as last painted: a drop-down list over the pages.
     outline_drop: Option<DropList>,
-    /// The pane's whole size, as the host last told it, the toolbar and
-    /// the thumbnails' strip in it.
+    /// The pane's whole size, as the host last told it, the thumbnails'
+    /// strip in it.
     outer: (f32, f32),
     /// The pixels drawn over the pages.
     overlays: Overlays,
@@ -426,7 +424,7 @@ pub struct PdfEditor {
     pages: HashMap<usize, DrawnPage>,
     /// When each page was last wanted by a view, which keeps it drawn.
     wanted_at: HashMap<usize, Instant>,
-    /// The size in pixels of the pane below the toolbar, as last drawn,
+    /// The size in pixels of the pane right of the thumbnails, as last drawn,
     /// which is what the pages are laid out in.
     pane: (f32, f32),
     path: PathBuf,

@@ -1,22 +1,24 @@
-//! What the PDF viewer shows around its pages: the status, the toolbar, and
+//! What the PDF viewer shows around its pages: the status, the header, and
 //! the outline, and what a click on them does.
 
 use winter_model::editor::{
     DropList, EditorOutcome, JumpStep, JumpTarget, PromptMode, PromptRequest,
 };
-use winter_model::input::{Key, KeyCode, Mods};
+use winter_model::input::table;
+use winter_model::input::{Key, KeyCode, Mods, format_key};
 use winter_model::paint::Point;
 
 use super::document::Document;
+use super::header::Button;
+use super::keys::WINDOW_KEYS;
 use super::links::{Link, LinkTo};
 use super::notice::{CountOf, Position, WordCount};
 use super::outline::Target;
 use super::outline_list::RowHit;
-use super::toolbar::Button;
 use super::{
     ASK_PAGE, ASK_ZOOM, Command, FIT_HEIGHT_WORDS, FIT_PAGE_WORDS, FIT_WIDTH_WORDS, MAX_SCALE,
-    MIN_SCALE, OUTLINE_COL, OUTLINE_SHARE, PERCENT, PdfEditor, Pending, READING_LINE, TOOLBAR_ROWS,
-    Zoom, outline_list, toolbar,
+    MIN_SCALE, OUTLINE_COL, OUTLINE_SHARE, PERCENT, PdfEditor, Pending, READING_LINE, Zoom, header,
+    outline_list,
 };
 
 // ========================================================================
@@ -71,18 +73,13 @@ impl PdfEditor {
     }
 
     // --------------------------------------------------------------------
-    // The toolbar and the outline
+    // The header and the outline
     // --------------------------------------------------------------------
 
-    /// How tall the toolbar is in pixels.
-    pub(super) fn toolbar_height(&self) -> f32 {
-        TOOLBAR_ROWS as f32 * self.cell.1
-    }
-
-    /// What the toolbar shows.
-    pub(super) fn bar_state(&self) -> toolbar::State<'_> {
+    /// What the header shows.
+    pub(super) fn bar_state(&self) -> header::State<'_> {
         let entries = self.document.as_ref().map_or(&[][..], Document::outline);
-        toolbar::State {
+        header::State {
             has_outline: !entries.is_empty(),
             inverted: self.inverted,
             outline_open: self.outline.is_some(),
@@ -240,7 +237,25 @@ impl PdfEditor {
         })
     }
 
-    /// Do what toolbar button `button` does.
+    /// What header button `button` does, and the key that does it too;
+    /// the outline's says the section being read, which the header cuts
+    /// short, whole.
+    pub(super) fn button_tooltip(&self, button: Button) -> String {
+        let key = button
+            .act()
+            .and_then(|act| table::menu_entry(&WINDOW_KEYS, act))
+            .map(|(key, _)| format_key(&key));
+        let said = match key {
+            Some(key) => format!("{} ({key})", button.tooltip()),
+            None => button.tooltip().to_string(),
+        };
+        match (button, self.bar_state().section) {
+            (Button::Outline, Some(section)) => format!("{section} · {said}"),
+            _ => said,
+        }
+    }
+
+    /// Do what header button `button` does.
     pub(super) fn press(&mut self, button: Button) -> EditorOutcome {
         match button {
             Button::Invert => self.act(Command::Invert),
@@ -286,15 +301,9 @@ impl PdfEditor {
         EditorOutcome::Consumed
     }
 
-    /// A click on the toolbar or the open outline under it, at `at`:
-    /// `None` for one on the pages.
+    /// A click while the outline is open, at `at`: on it, or on the pages,
+    /// which closes it. `None` while it is closed.
     pub(super) fn on_controls_mouse(&mut self, at: Point) -> Option<EditorOutcome> {
-        // The window answers a press on a button of the toolbar itself (see
-        // `on_toolbar`); anything else that lands on its row, a drag across
-        // it included, does nothing.
-        if at.row < TOOLBAR_ROWS {
-            return Some(EditorOutcome::Consumed);
-        }
         self.outline.as_ref()?;
         let drop = self.outline_drop.as_ref()?;
         let (top, left) = drop.cell;
@@ -326,17 +335,18 @@ impl PdfEditor {
         })
     }
 
-    /// The open outline as a drop-down list under the toolbar, as many of
-    /// its rows as fit in a share of the pane's `rows`, `cols` wide.
+    /// The open outline as a drop-down list at the top of the pages, under
+    /// its button at the header's right, as many of its rows as fit in a
+    /// share of the pane's `rows`, `cols` wide.
     pub(super) fn outline_list(&mut self, rows: usize, cols: usize) -> Option<DropList> {
         let entries = self.document.as_ref()?.outline().to_vec();
         let list = self.outline.as_mut()?;
-        let room = ((rows.saturating_sub(TOOLBAR_ROWS) as f32 * OUTLINE_SHARE) as usize).max(1);
+        let room = ((rows as f32 * OUTLINE_SHARE) as usize).max(1);
         let height = list.shown(&entries).len().min(room);
         let width = list.width(&entries, cols.saturating_sub(OUTLINE_COL));
         let (rows, cursor) = list.rows(&entries, height);
         Some(DropList {
-            cell: (TOOLBAR_ROWS, OUTLINE_COL),
+            cell: (0, cols.saturating_sub(width + OUTLINE_COL)),
             cols: width,
             rows,
             selected: Some(cursor),

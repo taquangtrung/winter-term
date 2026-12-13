@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use super::editor::{
     Appearance, Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus,
     Header, JobReply, JumpStep, JumpTarget, Notice, OpenTarget, Page, PaletteCommand, Popups,
-    PromptReply, ScrollPosition, SearchReport, TargetStyles, TokenInspectData, Toolbar,
+    PromptReply, ScrollPosition, SearchReport, TargetStyles, TokenInspectData,
 };
 use super::input::table::KeyHelp;
 use super::input::{Key, KeyContext};
@@ -582,18 +582,6 @@ impl<H: Held> Page for Guarded<H> {
 
     fn on_header_part(&mut self, action: u16) -> EditorOutcome {
         self.write(|editor| editor.on_header_part(action))
-    }
-
-    fn toolbar(&self) -> Option<Toolbar> {
-        self.read(|editor| editor.toolbar())
-    }
-
-    fn on_toolbar(&mut self, button: u16) -> EditorOutcome {
-        self.write(|editor| editor.on_toolbar(button))
-    }
-
-    fn toolbar_tooltip(&self, button: u16) -> Option<String> {
-        self.read(|editor| editor.toolbar_tooltip(button))
     }
 
     fn status_tooltip(&self, segment: &str) -> Option<String> {

@@ -57,9 +57,7 @@ pub use jobs::{
     SpawnRequest,
 };
 pub use menu::{EditorMenuItem, MenuRun, menu_groups, menu_of, present};
-pub use popup::{
-    CompletionItem, CompletionPopup, DropList, InfoCard, Popups, TokenInspectData, Toolbar,
-};
+pub use popup::{CompletionItem, CompletionPopup, DropList, InfoCard, Popups, TokenInspectData};
 pub use prompt::{
     FolderRequest, PickPlacement, PickQuestion, PickRequest, PromptMode, PromptReply, PromptRequest,
 };
@@ -888,8 +886,7 @@ pub trait Page: AsAny {
     /// The header the window draws across the top of the tab, under its
     /// strip and off its grid: by default the path to
     /// [`Page::header_path`], each folder a press away (see
-    /// [`Page::on_path_part`]). Empty for a tab with no header. A tab with a
-    /// [`Page::toolbar`] draws that instead.
+    /// [`Page::on_path_part`]). Empty for a tab with no header.
     fn header(&self) -> Header {
         let parts = self
             .header_path()
@@ -928,22 +925,6 @@ pub trait Page: AsAny {
     /// told back as `action`.
     fn on_header_part(&mut self, _action: u16) -> EditorOutcome {
         EditorOutcome::Ignored
-    }
-
-    /// The bar the editor wants drawn over its top rows in the window's own
-    /// font. `None` for an editor without one.
-    fn toolbar(&self) -> Option<Toolbar> {
-        None
-    }
-
-    /// A press on button `button` of the editor's toolbar.
-    fn on_toolbar(&mut self, _button: u16) -> EditorOutcome {
-        EditorOutcome::Ignored
-    }
-
-    /// Tooltip text for button `button` of the editor's toolbar.
-    fn toolbar_tooltip(&self, _button: u16) -> Option<String> {
-        None
     }
 
     /// What the status bar's `segment`, one of [`Page::status`]'s, means

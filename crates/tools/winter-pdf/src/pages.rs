@@ -147,8 +147,7 @@ impl PdfEditor {
         }
     }
 
-    /// The thumbnails in the strip, the page being read framed, in the
-    /// pane below the toolbar.
+    /// The thumbnails in the strip, the page being read framed.
     pub(super) fn thumb_tiles(&self) -> Vec<Tile> {
         let (Some((column, scroll)), Some(thumbs)) = (self.thumbs_column(), &self.thumbnails)
         else {
@@ -193,8 +192,8 @@ impl PdfEditor {
     pub(super) fn thumb_at(&self, at: Point) -> Option<usize> {
         let (column, scroll) = self.thumbs_column()?;
         let x = (at.col as f32 + 0.5) * self.cell.0;
-        let y = (at.row as f32 + 0.5) * self.cell.1 - self.toolbar_height();
-        if x >= self.thumbs_width() || y < 0.0 {
+        let y = (at.row as f32 + 0.5) * self.cell.1;
+        if x >= self.thumbs_width() {
             return None;
         }
         let page = column.page_at(y + scroll);
