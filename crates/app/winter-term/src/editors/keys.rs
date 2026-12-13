@@ -31,14 +31,13 @@ use misty::view::{
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect};
 use misty::{Confirmation, Paragraph, Svg, TextColor, Theme, ThemeToken};
 use winter_model::editor::{
-    EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, Notice, Page, PageView,
+    EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, Nav, Notice, Page, PageView,
     header_view, menu_groups, present,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, TableMatch};
 use winter_model::input::{Key, KeyCode, Keymap, MAX_SEQUENCE_LEN, Mods, format_sequence};
 use winter_model::modal::EditMode;
 use winter_model::paint::{Frame, Row};
-use winter_model::vim::nav::ends_as_home_end;
 
 // ========================================================================
 // Constants
@@ -145,25 +144,25 @@ const KEYS: KeyTable<Command> = KeyTable {
         Binding {
             action: Command::First,
             id: "first_command",
-            keys: &["g g", "<home>", "M-<"],
+            keys: &["g g", "<home>"],
             label: "First Command",
         },
         Binding {
             action: Command::Last,
             id: "last_command",
-            keys: &["G", "<end>", "M->"],
+            keys: &["G", "<end>"],
             label: "Last Command",
         },
         Binding {
             action: Command::PageDown,
             id: "page_down",
-            keys: &["C-d", "<next>"],
+            keys: &["C-d"],
             label: "Down Half a Page",
         },
         Binding {
             action: Command::PageUp,
             id: "page_up",
-            keys: &["C-u", "<prior>"],
+            keys: &["C-u"],
             label: "Up Half a Page",
         },
         Binding {
@@ -661,6 +660,17 @@ impl Keys {
         (self.rows / ROWS_PER_COMMAND / 2).max(1) as isize
     }
 
+    /// Carry out `nav` over the commands shown, a page being as many as
+    /// the pane holds; a capture keeps the key.
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        if self.capture.is_some() {
+            return EditorOutcome::Ignored;
+        }
+        let page = self.rows / ROWS_PER_COMMAND;
+        self.selected = nav.index(self.selected, self.shown.len(), page);
+        EditorOutcome::Consumed
+    }
+
     /// Start capturing keys of `kind` for the selected command.
     fn start_capture(&mut self, kind: CaptureKind) {
         let Some(command) = self.selected_command() else {
@@ -932,7 +942,7 @@ impl Keys {
     /// A key in Normal mode over the list, a sequence of the editor's own
     /// (`g g`) waited out.
     fn list_key(&mut self, key: &Key) -> EditorOutcome {
-        self.typed.push(ends_as_home_end(key));
+        self.typed.push(*key);
         match table::lookup(&KEYS, &self.typed) {
             TableMatch::Exact(command) => {
                 self.typed.clear();
@@ -1272,6 +1282,10 @@ impl HostedView for Keys {
 }
 
 impl Page for KeysEditor {
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        self.view.state_mut().navigate(nav)
+    }
+
     /// Everything the selected command offers: to run it, to change, add,
     /// or set its keys on this platform alone, and to take them away or
     /// back to the built-in ones.

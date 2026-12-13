@@ -16,6 +16,8 @@ mod pending;
 mod visual;
 mod when;
 
+use crate::editor::Nav;
+
 pub use crate::vim::grammar::MacroStep;
 pub use actions::window_action_by_name;
 pub use actions::{EditAction, EditBinding, WindowAction};
@@ -359,6 +361,25 @@ pub enum Action {
 // ========================================================================
 // Window keymap
 // ========================================================================
+
+// ========================================================================
+// Action
+// ========================================================================
+
+impl Action {
+    /// The standard navigation it is in a page: the scroll actions a
+    /// terminal answers through its scrollback, a page through
+    /// [`Page::navigate`](crate::editor::Page::navigate).
+    pub fn nav(&self) -> Option<Nav> {
+        match self {
+            Action::ScrollPageDown => Some(Nav::PageDown),
+            Action::ScrollPageUp => Some(Nav::PageUp),
+            Action::ScrollToBottom => Some(Nav::Bottom),
+            Action::ScrollToTop => Some(Nav::Top),
+            _ => None,
+        }
+    }
+}
 
 // ========================================================================
 // Action menus

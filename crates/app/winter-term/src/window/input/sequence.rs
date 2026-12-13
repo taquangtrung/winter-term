@@ -364,6 +364,7 @@ mod tests {
 
     use super::*;
     use crate::window::editor::EditorKind;
+    use winter_model::editor::Nav;
 
     #[test]
     fn test_a_due_hint_asks_for_one_frame_and_no_more() {
@@ -389,10 +390,16 @@ mod tests {
     /// What a [`RecordingEditor`] was handed: keys, then commands, as text.
     type Log = Rc<RefCell<Vec<String>>>;
 
-    /// An editor that writes down every key and command it is given.
+    /// An editor that writes down every key, command, and navigation it is
+    /// given.
     struct RecordingEditor(Log);
 
     impl Page for RecordingEditor {
+        fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+            self.0.borrow_mut().push(format!("nav {nav:?}"));
+            EditorOutcome::Consumed
+        }
+
         fn title(&self) -> String {
             "Recording".to_string()
         }
@@ -438,6 +445,10 @@ mod tests {
     }
 
     impl Page for MenuEditor {
+        fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+
         fn title(&self) -> String {
             "Menu".to_string()
         }
@@ -495,6 +506,81 @@ mod tests {
             ],
             "the built-in completion binding, then the editor's own key"
         );
+    }
+
+    #[test]
+    fn test_the_navigation_keys_reach_the_page_however_the_layout_spells_them() {
+        let mut app = App::new();
+        let log = Log::default();
+        app.show_editor(EditorKind::Hex, Box::new(RecordingEditor(log.clone())));
+        let alt_shift = |c: char| Key {
+            shift: true,
+            ..alt(c)
+        };
+        for key in [
+            Key::with_ctrl(KeyCode::Home),
+            Key::plain(KeyCode::PageDown),
+            Key::with_ctrl(KeyCode::End),
+            Key::plain(KeyCode::PageUp),
+            alt_shift(','),
+            alt_shift('.'),
+            alt('<'),
+            alt('>'),
+            alt_shift('<'),
+        ] {
+            app.route_key(true, key);
+        }
+        assert_eq!(
+            *log.borrow(),
+            [
+                "nav Top",
+                "nav PageDown",
+                "nav Bottom",
+                "nav PageUp",
+                "nav Top",
+                "nav Bottom",
+                "nav Top",
+                "nav Bottom",
+                "nav Top",
+            ]
+        );
+    }
+
+    /// An editor holding the keys in a field of its own: it declines every
+    /// navigation, which goes on to its keys.
+    struct FieldEditor(Log);
+
+    impl Page for FieldEditor {
+        fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+
+        fn title(&self) -> String {
+            "Field".to_string()
+        }
+
+        fn content(&mut self, _rows: usize, _cols: usize, _wrap: bool) -> Frame {
+            Frame::new(Vec::new())
+        }
+
+        fn on_key(&mut self, key: &Key) -> EditorOutcome {
+            self.0
+                .borrow_mut()
+                .push(format!("key {}", input::format_key(key)));
+            EditorOutcome::Consumed
+        }
+    }
+
+    impl Editor for FieldEditor {}
+
+    #[test]
+    fn test_a_navigation_the_page_declines_goes_on_to_its_keys() {
+        let mut app = App::new();
+        let log = Log::default();
+        app.show_editor(EditorKind::Hex, Box::new(FieldEditor(log.clone())));
+        app.route_key(true, Key::with_ctrl(KeyCode::Home));
+        app.route_key(true, Key::plain(KeyCode::PageDown));
+        assert_eq!(*log.borrow(), ["key C-<home>", "key <next>"]);
     }
 
     #[test]
@@ -620,6 +706,10 @@ mod tests {
     struct ModalEditor(Rc<std::cell::Cell<EditMode>>);
 
     impl Page for ModalEditor {
+        fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+
         fn title(&self) -> String {
             "Modal".to_string()
         }

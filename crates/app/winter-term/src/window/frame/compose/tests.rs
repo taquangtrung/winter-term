@@ -4,6 +4,7 @@ use super::*;
 use crate::render::{PANE_H_PAD, Theme};
 use crate::window::editor;
 use crate::window::input::overlay::Overlay;
+use winter_model::editor::{EditorOutcome, Nav};
 
 #[test]
 fn test_a_lit_search_marks_an_editors_matches_and_the_one_its_cursor_is_on() {
@@ -440,6 +441,10 @@ struct HintingEditor {
 }
 
 impl winter_model::editor::Page for HintingEditor {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     fn title(&self) -> String {
         "Hinting".to_string()
     }

@@ -5,6 +5,7 @@ use winter_model::layout::{BottomPanelKind, Edge, Panel, PanelState, Region, Sid
 use super::*;
 use crate::window::panels::views::outline::OutlineView;
 use crate::window::panels::views::{PanelPage, PanelView};
+use winter_model::editor::Nav;
 
 /// How many finished runs Output keeps, as the window caps them.
 const MAX_KEPT: usize = 20;
@@ -345,6 +346,10 @@ fn test_the_new_tab_key_in_a_panel_opens_a_terminal_in_the_main_area() {
 struct Outlined(std::rc::Rc<std::cell::Cell<Option<usize>>>);
 
 impl Page for Outlined {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     fn title(&self) -> String {
         "notes.md".to_string()
     }

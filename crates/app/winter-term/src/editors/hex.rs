@@ -25,7 +25,7 @@ use misty::{
 
 use super::notice::HexNotice;
 use winter_model::editor::{
-    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Notice, OwnView, Page, PromptMode,
+    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice, OwnView, Page, PromptMode,
     PromptReply, PromptRequest, ViewSlot, menu_groups, present,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, TableMatch};
@@ -33,6 +33,7 @@ use winter_model::input::{Key, KeyCode, Mods};
 use winter_model::list::{ListView, Viewport};
 use winter_model::paint::{Frame, IconKind, Row};
 use winter_model::text_file;
+use winter_model::vim::motion::CursorMove;
 use winter_model::vim::nav::{VimKey, VimNav};
 
 // ========================================================================
@@ -222,6 +223,15 @@ struct HexView {
 // ========================================================================
 
 impl HexEditor {
+    /// Move the cursor by `motion` over the rows, keeping its column.
+    fn apply_motion(&mut self, motion: CursorMove) {
+        self.list.apply_motion(motion);
+        let row = self.list.cursor();
+        let at = row * PER_ROW + self.cursor % PER_ROW;
+        self.cursor = at.min(self.bytes.len().saturating_sub(1));
+        self.low = false;
+    }
+
     /// The bytes of the file at `path`.
     pub fn new(path: PathBuf) -> Self {
         let mut editor = Self {
@@ -498,6 +508,11 @@ impl OwnView for HexEditor {
 }
 
 impl Page for HexEditor {
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        self.apply_motion(nav.motion());
+        EditorOutcome::Consumed
+    }
+
     /// Shown again after its bytes were let go, the viewer reads the file
     /// afresh.
     fn set_shown(&mut self, shown: bool) -> EditorOutcome {
@@ -599,13 +614,7 @@ impl Page for HexEditor {
             TableMatch::Miss => self.pending.clear(),
         }
         match self.nav.row_key(key) {
-            VimKey::Motion(motion) => {
-                self.list.apply_motion(motion);
-                let row = self.list.cursor();
-                let at = row * PER_ROW + self.cursor % PER_ROW;
-                self.cursor = at.min(self.bytes.len().saturating_sub(1));
-                self.low = false;
-            }
+            VimKey::Motion(motion) => self.apply_motion(motion),
             VimKey::Pending => {}
             VimKey::Unhandled => return EditorOutcome::Ignored,
         }
@@ -818,6 +827,7 @@ mod tests {
 
     use super::*;
     use crate::editors::view_tests::{drawn, text_of};
+    use winter_model::editor::test_support::assert_navigates;
 
     fn press(editor: &mut HexEditor, code: KeyCode, ctrl: bool) {
         editor.on_key(&Key {
@@ -833,6 +843,18 @@ mod tests {
             shift: true,
             ..Key::plain(KeyCode::Char('S'))
         });
+    }
+
+    #[test]
+    fn test_the_bytes_navigate_by_rows_and_keep_the_cursor_s_column() {
+        let dir = std::env::temp_dir().join(format!("winter-hex-nav-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a scratch directory");
+        let path = dir.join("data.bin");
+        std::fs::write(&path, vec![0u8; 4096]).expect("written");
+        let mut hex = HexEditor::new(path);
+        hex.set_shown(true);
+        assert_navigates(&mut hex, |hex| hex.cursor);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

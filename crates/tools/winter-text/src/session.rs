@@ -23,6 +23,7 @@ use super::completing::Asks;
 use super::conflict::{self, Conflicts};
 use super::git_changes::GitBase;
 use super::git_files;
+use super::keys;
 use super::servers::{Servers, Synced};
 use super::sources::Sources;
 use super::spelling::Spelling;
@@ -169,6 +170,7 @@ impl Session {
             .and_then(|()| cherry::markup::register_bibtex_commands(&mut editor))
             .and_then(|()| cherry::markup::register_style_commands(&mut editor));
         debug_assert!(markup.is_ok(), "{markup:?}");
+        keys::yield_nav_keys(&mut editor);
         Self {
             editor,
             files: HashMap::new(),

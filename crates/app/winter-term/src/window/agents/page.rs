@@ -20,7 +20,7 @@ use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Inp
 use misty::{Theme, ThemeToken};
 
 use winter_base::watch::FileWatch;
-use winter_model::editor::{EditorOutcome, EditorStatus, Page, PageView};
+use winter_model::editor::{EditorOutcome, EditorStatus, Nav, Page, PageView};
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::list::{ListView, Viewport};
@@ -243,6 +243,11 @@ impl AgentsPage {
 }
 
 impl Page for AgentsPage {
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        self.view.state_mut().list.apply_motion(nav.motion());
+        EditorOutcome::Consumed
+    }
+
     fn title(&self) -> String {
         TITLE.to_string()
     }

@@ -32,6 +32,8 @@ use misty::{
     ViewHost,
 };
 
+use super::{EditorOutcome, Nav};
+
 // ========================================================================
 // Constants
 // ========================================================================
@@ -164,6 +166,13 @@ impl<S: HostedView> PageView<S> {
     /// the page's own motions; whether it moved.
     pub fn scroll(&mut self, name: &str, step: ScrollStep) -> bool {
         self.host.scroll(name, step)
+    }
+
+    /// Carry out `nav` over the scrolling container named `name`, for a
+    /// page whose view only scrolls.
+    pub fn navigate(&mut self, name: &str, nav: Nav) -> EditorOutcome {
+        self.host.scroll(name, nav.scroll_step());
+        EditorOutcome::Consumed
     }
 
     /// How far down the scrolling container named `name` is scrolled.

@@ -139,6 +139,7 @@ mod tests {
     use winter_model::paint::Frame;
 
     use super::*;
+    use winter_model::editor::Nav;
 
     /// The limit the tests set.
     const LIMIT: Duration = Duration::from_secs(15 * 60);
@@ -149,6 +150,10 @@ mod tests {
     }
 
     impl Page for Tool {
+        fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+
         fn title(&self) -> String {
             "tool".to_string()
         }

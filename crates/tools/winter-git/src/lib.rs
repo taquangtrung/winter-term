@@ -58,6 +58,7 @@ use std::time::{Duration, Instant};
 
 use winter_base::bytes_text;
 use winter_model::background::Background;
+use winter_model::editor::Nav;
 use winter_model::editor::{
     CommandRequest, CompareRequest, Editor, EditorCommand, EditorHint, EditorMenuItem,
     EditorOutcome, GitViewRequest, HIDE_SCOPES, JobReply, JobRequest, JumpStep, JumpTarget, Notice,
@@ -1334,6 +1335,21 @@ impl GitEditor {
 }
 
 impl Page for GitEditor {
+    /// Over the output while it fills the view, else the status view's
+    /// rows; an open menu keeps the key.
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        if self.menus.current_state().is_some() {
+            return EditorOutcome::Ignored;
+        }
+        match self.output.as_mut() {
+            Some(output) => {
+                output.list.apply_motion(nav.motion());
+            }
+            None => self.apply_motion(nav.motion()),
+        }
+        EditorOutcome::Consumed
+    }
+
     /// A view not shown lets go of its watch, which stops the platform's
     /// notifications and the reads they would wake the window for; shown
     /// again, it watches anew, and the resume reads what changed meanwhile.

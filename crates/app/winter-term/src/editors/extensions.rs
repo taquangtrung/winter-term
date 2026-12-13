@@ -23,7 +23,8 @@ use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Inp
 use misty::{Theme, ThemeToken};
 
 use winter_model::editor::{
-    EditorOutcome, EditorStatus, Notice, Page, PageView, PromptMode, PromptReply, PromptRequest,
+    EditorOutcome, EditorStatus, Nav, Notice, Page, PageView, PromptMode, PromptReply,
+    PromptRequest,
 };
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
@@ -39,6 +40,9 @@ use crate::extensions::package::GrantKind;
 
 /// What the page and its tab are called.
 const TITLE: &str = "Extensions";
+
+/// The id of the page's scrolling content, for the navigation keys.
+const SCROLL: &str = "extensions.scroll";
 
 /// The palette command that installs an extension from its component.
 const INSTALL_COMMAND: &str = "install_extension";
@@ -247,6 +251,10 @@ impl ExtensionsPage {
 }
 
 impl Page for ExtensionsPage {
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        self.view.navigate(SCROLL, nav)
+    }
+
     fn title(&self) -> String {
         TITLE.to_string()
     }
@@ -555,7 +563,10 @@ impl HostedView for Shown {
             });
             sections.push(section(BUILT_IN_SECTION).items(rows).into());
         }
-        page(TITLE).scrolling(column(sections)).into()
+        page(TITLE)
+            .scrolling(column(sections))
+            .scroll_id(SCROLL)
+            .into()
     }
 }
 

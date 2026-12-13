@@ -33,11 +33,10 @@ use misty::view::{
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, IconSet, Input};
 use misty::{Rect, Svg, Theme, ThemeToken};
 
-use winter_model::editor::{EditorOutcome, EditorStatus, JobReply, Notice, Page, PageView};
+use winter_model::editor::{EditorOutcome, EditorStatus, JobReply, Nav, Notice, Page, PageView};
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, TableMatch};
 use winter_model::paint::{Frame, IconKind, Row};
-use winter_model::vim::nav::ends_as_home_end;
 
 use crate::icons;
 
@@ -214,6 +213,9 @@ pub(in crate::window) struct PanelList {
     columns: Columns,
     /// The artwork of the rows' icons, by name.
     icons: IconSet,
+    /// How many rows showed in the last frame: a page of the navigation
+    /// keys.
+    page: usize,
     rows: Vec<ListRow>,
     /// The row the cursor is on, never a heading while any row is not one.
     selected: usize,
@@ -379,6 +381,15 @@ pub(in crate::window) trait PanelView: HostedView + 'static {
 // ========================================================================
 
 impl PanelList {
+    /// Carry out `nav` over the rows, landing off a heading.
+    fn navigate(&mut self, nav: Nav) {
+        self.selected = nav.index(self.selected, self.rows.len(), self.page);
+        self.settle(match nav {
+            Nav::PageDown | Nav::Top => 1,
+            Nav::Bottom | Nav::PageUp => -1,
+        });
+    }
+
     /// The rows, for a test to read.
     #[cfg(test)]
     pub(in crate::window) fn rows(&self) -> &[ListRow] {
@@ -478,7 +489,7 @@ impl PanelList {
     /// A panel key, a sequence (`g g`) waited out: the act it names, which
     /// the list carries out itself where it only moves the cursor.
     fn on_key(&mut self, key: &Key) -> KeyResult {
-        self.typed.push(ends_as_home_end(key));
+        self.typed.push(*key);
         match table::lookup(&KEYS, &self.typed) {
             TableMatch::Exact(act) => {
                 self.typed.clear();
@@ -633,6 +644,11 @@ impl<S: PanelView> PanelPage<S> {
 }
 
 impl<S: PanelView> Page for PanelPage<S> {
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        self.view.state_mut().list_mut().navigate(nav);
+        EditorOutcome::Consumed
+    }
+
     fn title(&self) -> String {
         self.view.state().title()
     }
@@ -832,7 +848,9 @@ pub(in crate::window) fn list_view<'a, S: PanelView>(
         return Element::from(text(empty).muted())
             .padding_px(ROW_PADDING_PX.0, ROW_PADDING_PX.1 * 2.0);
     }
-    lazy_column(list, list.selected).into()
+    lazy_column(list, list.selected)
+        .on_shown(|state: &mut S, rows| state.list_mut().page = rows.len())
+        .into()
 }
 
 impl<S: PanelView> LazySource<S> for PanelList {

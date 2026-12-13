@@ -9,8 +9,8 @@ use std::time::Instant;
 use winter_base::watch::FileWatch;
 use winter_model::editor::{
     Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorStatus, Header, JobReply, JumpStep,
-    JumpTarget, Notice, OpenTarget, Page, PathPart, PdfMark, Popups, PromptReply, ScrollPosition,
-    SearchReport, menu_groups,
+    JumpTarget, Nav, Notice, OpenTarget, Page, PathPart, PdfMark, Popups, PromptReply,
+    ScrollPosition, SearchReport, menu_groups,
 };
 use winter_model::input::table::{KeyHelp, TableMatch};
 use winter_model::input::{Key, KeyCode, Mods, table};
@@ -18,8 +18,6 @@ use winter_model::paint::{Frame, IconKind, Point};
 use winter_model::path::{abbreviate_home, path_part_label, path_parts};
 use winter_model::picture::{Content, Tile};
 use winter_model::search::Search;
-use winter_model::vim::motion::CursorMove;
-use winter_model::vim::nav::buffer_end;
 
 use super::caret::{Effect, Operator};
 use super::controls::CHOOSE_ZOOM;
@@ -28,9 +26,9 @@ use super::keys::{COMMON_KEYS, CURSOR_KEYS, WINDOW_KEYS};
 use super::notice::PdfNotice;
 use super::worker::Worker;
 use super::{
-    ASK_PAGE, ASK_SEARCH, ASK_SEARCH_BACK, ASK_ZOOM, Act, BackSync, Command, GLIDE_FRAME, MENU,
-    MENU_COPY, MarkColors, Mode, PdfEditor, PdfView, Pending, Prefix, SETTLE, caret, header,
-    open_source,
+    ASK_PAGE, ASK_SEARCH, ASK_SEARCH_BACK, ASK_ZOOM, Act, BackSync, Command, FULL_SCREEN,
+    GLIDE_FRAME, MENU, MENU_COPY, MarkColors, Mode, PdfEditor, PdfView, Pending, Prefix, SETTLE,
+    caret, header, open_source,
 };
 use winter_synctex::Source;
 
@@ -91,6 +89,21 @@ impl PdfEditor {
 }
 
 impl Page for PdfEditor {
+    /// To the first page and the last, a screen up and down; link hints and
+    /// the outline list keep the key while they are up.
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        if self.hints.is_some() || self.outline.is_some() {
+            return EditorOutcome::Ignored;
+        }
+        let act = match nav {
+            Nav::Bottom => Act::Last,
+            Nav::PageDown => Act::Screens(FULL_SCREEN),
+            Nav::PageUp => Act::Screens(-FULL_SCREEN),
+            Nav::Top => Act::Home,
+        };
+        self.on_key_act(act, None)
+    }
+
     /// Shown, the viewer watches its file and looks at it at once: it may
     /// have been rebuilt meanwhile. Not shown, it stops drawing and lets the
     /// watch go.
@@ -317,16 +330,6 @@ impl Page for PdfEditor {
             && self.take_count_digit(digit)
         {
             return EditorOutcome::Consumed;
-        }
-        // `C-<home>` and `C-<end>`, and Emacs' `M-<` and `M->` however the
-        // layout spells them, reach the first and the last page, as they
-        // reach the ends in every editor.
-        if let Some(end) = buffer_end(key) {
-            let act = match end {
-                CursorMove::Top => Act::Home,
-                _ => Act::Last,
-            };
-            return self.on_key_act(act, menu_spot);
         }
         match table::lookup(&COMMON_KEYS, std::slice::from_ref(key)) {
             TableMatch::Exact(act) => return self.on_key_act(act, menu_spot),

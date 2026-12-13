@@ -33,14 +33,12 @@ use winter_lsp::{Event, Incoming, Port};
 use winter_model::editor::EditPoint;
 use winter_model::editor::{
     Editor, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, FILE_REVERT, FileEdit,
-    JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Notice, OpenTarget, Page, PaletteCommand,
-    PromptReply, SAVE_ALL, SharedText, TargetStyles, TokenInspectData, menu_groups,
+    JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Nav, Notice, OpenTarget, Page,
+    PaletteCommand, PromptReply, SAVE_ALL, SharedText, TargetStyles, TokenInspectData, menu_groups,
 };
-use winter_model::input::{Key, KeyCode, KeyContext};
+use winter_model::input::{Key, KeyContext};
 use winter_model::modal::EditMode;
 use winter_model::paint::{Frame as PaintFrame, IconKind, MarkLook, Row, WrapIndent};
-use winter_model::vim::motion::CursorMove;
-use winter_model::vim::nav::buffer_end;
 
 use session::DiskChange;
 
@@ -821,6 +819,18 @@ impl Drop for KeptView {
 }
 
 impl Page for TextEditor {
+    /// Cherry's own commands, so the ends and the paging work as its keys
+    /// do in every mode, a Visual selection stretching to where it lands.
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        let command = match nav {
+            Nav::Bottom => "go_to_last_line",
+            Nav::PageDown => "page_down",
+            Nav::PageUp => "page_up",
+            Nav::Top => "go_to_first_line",
+        };
+        self.run_command(command).unwrap_or(EditorOutcome::Ignored)
+    }
+
     /// Shown, the editor watches its file, and looks at it at once: it may
     /// have changed while out of sight. Not shown, it lets the watch go.
     fn set_shown(&mut self, shown: bool) -> EditorOutcome {
@@ -892,15 +902,6 @@ impl Page for TextEditor {
         if let Some(outcome) = self.inline_key(key) {
             return outcome;
         }
-        // Emacs' `M-<` and `M->` reach Cherry as it spells them, however the
-        // layout reported them: a shifted comma is `<`, not `M-,`.
-        let key = &match (buffer_end(key), key.chord()) {
-            (Some(end), (_, KeyCode::Char(_))) => Key::with_alt(KeyCode::Char(match end {
-                CursorMove::Top => '<',
-                _ => '>',
-            })),
-            _ => *key,
-        };
         let Some(cherry_key) = to_cherry(misty_key(key)) else {
             return EditorOutcome::Ignored;
         };
@@ -1608,6 +1609,7 @@ mod tests {
     use std::collections::HashMap;
 
     use winter_model::editor::JumpPreview;
+    use winter_model::editor::test_support::assert_navigates;
     use winter_model::input::KeyCode;
 
     use super::*;
@@ -1900,27 +1902,17 @@ mod tests {
     }
 
     #[test]
-    fn test_ctrl_home_end_and_the_emacs_ends_reach_the_first_and_last_line() {
+    fn test_the_editor_navigates_by_cherry_s_commands_in_normal_and_insert_mode() {
         let path =
             std::env::temp_dir().join(format!("winter-text-ends-{}.txt", std::process::id()));
-        std::fs::write(&path, "one\ntwo\nthree\n").expect("written");
+        std::fs::write(&path, "line\n".repeat(200)).expect("written");
         let mut editor = TextEditor::new(path.clone(), None).expect("opens");
-        let line = |editor: &TextEditor| editor.cursor_line_column().0;
-        // The layout may report the shifted comma, or the comma with Shift.
-        let alt_shift = |c: char| Key {
-            shift: true,
-            ..Key::with_alt(KeyCode::Char(c))
-        };
-        editor.on_key(&Key::with_ctrl(KeyCode::End));
-        assert_eq!(line(&editor), 2);
-        editor.on_key(&Key::with_ctrl(KeyCode::Home));
-        assert_eq!(line(&editor), 0);
-        editor.on_key(&alt_shift('.'));
-        assert_eq!(line(&editor), 2);
-        editor.on_key(&alt_shift(','));
-        assert_eq!(line(&editor), 0);
-        editor.on_key(&alt_shift('>'));
-        assert_eq!(line(&editor), 2);
+        editor.content(20, 80, false);
+        let line = |editor: &mut TextEditor| editor.cursor_line_column().0;
+        assert_navigates(&mut editor, line);
+        editor.on_key(&Key::plain(KeyCode::Char('i')));
+        assert_eq!(editor.mode(), Some(EditMode::Insert));
+        assert_navigates(&mut editor, line);
         let _ = std::fs::remove_file(&path);
     }
 

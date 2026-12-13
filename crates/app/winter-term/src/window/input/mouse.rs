@@ -958,6 +958,7 @@ mod tests {
     use winter_terminal::session::git_editor_command;
 
     use super::*;
+    use winter_model::editor::Nav;
 
     #[test]
     fn test_a_mouse_tracking_program_takes_plain_clicks_and_shift_keeps_them_for_winter() {
@@ -1390,6 +1391,10 @@ mod tests {
     struct Scrolls(std::rc::Rc<std::cell::RefCell<Vec<isize>>>);
 
     impl winter_model::editor::Page for Scrolls {
+        fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+
         fn title(&self) -> String {
             "Scrolls".to_string()
         }
@@ -1506,6 +1511,10 @@ mod tests {
     }
 
     impl winter_model::editor::Page for MockScrollableEditor {
+        fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+
         fn title(&self) -> String {
             "MockScrollable".to_string()
         }
@@ -1549,6 +1558,10 @@ mod tests {
     }
 
     impl winter_model::editor::Page for MockWideEditor {
+        fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+
         fn title(&self) -> String {
             "MockWide".to_string()
         }

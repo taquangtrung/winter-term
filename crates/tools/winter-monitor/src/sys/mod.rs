@@ -22,6 +22,7 @@ use misty::Theme;
 use misty::view::{Space, text};
 use misty::{Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect, ScrollStep};
 
+use winter_model::editor::Nav;
 use winter_model::editor::refresh::RefreshTimer;
 use winter_model::editor::{
     EditorMenuItem, EditorOutcome, JobReply, JobRequest, Page, PageView, menu_of,
@@ -415,6 +416,11 @@ impl Default for SysEditor {
 // ========================================================================
 
 impl Page for SysEditor {
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        self.apply_motion(nav.motion());
+        EditorOutcome::Consumed
+    }
+
     /// Not shown, the list stops refreshing; shown again, it refreshes at
     /// once.
     fn set_shown(&mut self, shown: bool) -> EditorOutcome {

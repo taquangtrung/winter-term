@@ -17,13 +17,12 @@ use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Inp
 use misty::{Theme, ThemeToken};
 
 use winter_model::editor::{
-    EditorOutcome, EditorStatus, JobReply, JobRequest, Notice, OpenTarget, Page, PageView,
+    EditorOutcome, EditorStatus, JobReply, JobRequest, Nav, Notice, OpenTarget, Page, PageView,
     SearchHit, SearchRequest, SearchResult,
 };
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, TableMatch};
 use winter_model::paint::{Frame, Row};
-use winter_model::vim::nav::ends_as_home_end;
 
 mod comment;
 
@@ -181,6 +180,9 @@ struct Todos {
     /// The rows of the list: the comments the tab chosen keeps, each file's
     /// name above its first.
     rows: Vec<Line>,
+    /// How many rows showed in the last frame: a page of the navigation
+    /// keys.
+    page: usize,
     /// The heading's tab chosen: `0` for every keyword, else one past the
     /// keyword's place in `keywords`.
     scope: usize,
@@ -231,6 +233,7 @@ impl TodoPage {
                 notice: None,
                 outcome: None,
                 root,
+                page: 0,
                 rows: Vec::new(),
                 scope: 0,
                 searching: false,
@@ -242,6 +245,11 @@ impl TodoPage {
 }
 
 impl Page for TodoPage {
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        self.view.state_mut().navigate(nav);
+        EditorOutcome::Consumed
+    }
+
     fn title(&self) -> String {
         TITLE.to_string()
     }
@@ -377,6 +385,15 @@ impl Todos {
         self.settle(1);
     }
 
+    /// Carry out `nav` over the rows, landing on a comment.
+    fn navigate(&mut self, nav: Nav) {
+        self.selected = nav.index(self.selected, self.rows.len(), self.page);
+        self.settle(match nav {
+            Nav::PageDown | Nav::Top => 1,
+            Nav::Bottom | Nav::PageUp => -1,
+        });
+    }
+
     /// Put the cursor on a comment, stepping off a file's name the way
     /// `step` goes (`1` down, `-1` up), and back the other way at an end.
     fn settle(&mut self, step: isize) {
@@ -397,7 +414,7 @@ impl Todos {
 
     /// A key, a sequence of the page's own (`g g`) waited out.
     fn on_key(&mut self, key: &Key) -> EditorOutcome {
-        self.typed.push(ends_as_home_end(key));
+        self.typed.push(*key);
         match table::lookup(&KEYS, &self.typed) {
             TableMatch::Exact(act) => {
                 self.typed.clear();
@@ -599,7 +616,9 @@ impl HostedView for Todos {
                 text(NOTHING_FOUND_DETAIL).muted().into(),
             ]),
             // A project can hold thousands of comments.
-            (false, _) => lazy_column(self, self.selected).into(),
+            (false, _) => lazy_column(self, self.selected)
+                .on_shown(|todos: &mut Self, rows| todos.page = rows.len())
+                .into(),
         };
         let mut shown = page(TITLE)
             .scopes(self.scopes(), self.scope, |todos: &mut Self, scope| {
@@ -709,6 +728,7 @@ mod tests {
 
     use super::*;
     use crate::editors::view_tests::{drawn, text_of};
+    use winter_model::editor::test_support::assert_navigates;
 
     fn keywords() -> Vec<String> {
         ["TODO", "FIXME"].map(String::from).to_vec()
@@ -744,6 +764,22 @@ mod tests {
             hit("src/a.rs", 9, "    /* FIXME - off by one */"),
             hit("src/b.py", 1, "# TODO"),
         ])
+    }
+
+    #[test]
+    fn test_the_comments_navigate_landing_off_the_file_names() {
+        let mut page = found(
+            (1..=60)
+                .map(|line| hit("src/a.rs", line, "// TODO: step"))
+                .collect(),
+        );
+        assert_navigates(&mut page, |page| page.view.state().selected);
+        page.navigate(Nav::Top);
+        assert_eq!(
+            page.view.state().selected,
+            1,
+            "the first comment, under its file"
+        );
     }
 
     #[test]

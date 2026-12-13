@@ -5,6 +5,7 @@ use misty::Confirmation;
 
 use crate::window::editor::prompt::ActionMenuCard;
 use crate::window::input::overlay::Asker;
+use winter_model::editor::Nav;
 
 #[test]
 fn test_closing_a_pane_buries_its_editors_and_asks_nothing_about_them() {
@@ -970,6 +971,10 @@ struct QueryingEditor {
 }
 
 impl Page for QueryingEditor {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     fn title(&self) -> String {
         "Querying".to_string()
     }

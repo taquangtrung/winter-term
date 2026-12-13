@@ -535,6 +535,7 @@ mod tests {
     use super::*;
     use crate::window::editor::{ActivePrompt, EditorKind};
     use crate::window::input::overlay::{PasswordInput, RenameInput, SecretInput};
+    use winter_model::editor::Nav;
 
     /// What every paste test pastes: a line, then one a one-line input drops.
     const CLIPBOARD: &str = "sk-123\nsecond line";
@@ -543,6 +544,10 @@ mod tests {
     struct PastedEditor(Rc<RefCell<String>>);
 
     impl Page for PastedEditor {
+        fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+
         fn title(&self) -> String {
             "Pasted".to_string()
         }

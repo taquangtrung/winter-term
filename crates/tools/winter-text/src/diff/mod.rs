@@ -21,15 +21,14 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use winter_model::editor::{
-    CompareRequest, DiffRequest, Editor, EditorMenuItem, EditorOutcome, EditorStatus, Notice, Page,
-    PromptMode, PromptReply, PromptRequest, ScrollPosition, menu_groups, present,
+    CompareRequest, DiffRequest, Editor, EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice,
+    Page, PromptMode, PromptReply, PromptRequest, ScrollPosition, menu_groups, present,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, TableMatch};
 use winter_model::input::{Key, format_sequence};
 use winter_model::list::Viewport;
 use winter_model::paint::{Caret, Frame, IconKind, Point, Row, Span, Style};
 use winter_model::text_file::{self, FileShape};
-use winter_model::vim::nav::ends_as_home_end;
 
 use cherry::misty::clock;
 use cherry::misty::keys::to_cherry;
@@ -99,13 +98,13 @@ const KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::PageDown,
             id: "page_down",
-            keys: &["SPC", "v", "<next>", "C-v", "C-f"],
+            keys: &["SPC", "v", "C-v", "C-f"],
             label: "Scroll down a page",
         },
         Binding {
             action: Act::PageUp,
             id: "page_up",
-            keys: &["S-SPC", "V", "<prior>", "C-b", "M-v"],
+            keys: &["S-SPC", "V", "C-b", "M-v"],
             label: "Scroll up a page",
         },
         Binding {
@@ -672,7 +671,7 @@ impl DiffEditor {
     /// One key in control mode: the session's kind's keys first, then those
     /// of every session, a sequence waiting for its rest.
     fn control_key(&mut self, key: &Key) -> EditorOutcome {
-        self.pending.push(ends_as_home_end(key));
+        self.pending.push(*key);
         let found = match table::lookup(self.own_keys(), &self.pending) {
             TableMatch::Miss => table::lookup(&KEYS, &self.pending),
             found => found,
@@ -1324,6 +1323,19 @@ impl DiffEditor {
 }
 
 impl Page for DiffEditor {
+    /// Over the aligned rows; a side being edited keeps the key for Cherry.
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        if self.editing.is_some() {
+            return EditorOutcome::Ignored;
+        }
+        self.run(match nav {
+            Nav::Bottom => Act::Bottom,
+            Nav::PageDown => Act::PageDown,
+            Nav::PageUp => Act::PageUp,
+            Nav::Top => Act::Top,
+        })
+    }
+
     /// What the session can do with the region under the pointer, as its
     /// kind allows, then moving between regions, the view, and writing the
     /// texts back. A text being edited in place takes its own keys, so its

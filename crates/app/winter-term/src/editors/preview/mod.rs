@@ -20,7 +20,7 @@ use std::time::{Duration, Instant, SystemTime};
 use super::notice::PreviewNotice;
 use winter_base::watch::FileWatch;
 use winter_model::editor::{
-    Appearance, Editor, EditorMenuItem, EditorOutcome, EditorStatus, Notice, OpenTarget, Page,
+    Appearance, Editor, EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice, OpenTarget, Page,
     PromptReply, PromptRequest, ScrollPosition, SharedText, find_match, menu_groups, present,
 };
 use winter_model::input::Key;
@@ -522,6 +522,10 @@ impl PreviewEditor {
 }
 
 impl Page for PreviewEditor {
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        self.apply_motion(nav.motion())
+    }
+
     /// Shown, the preview watches its file and reads it at once: it may
     /// have changed while out of sight. Not shown, it lets the watch go.
     fn set_shown(&mut self, shown: bool) -> EditorOutcome {

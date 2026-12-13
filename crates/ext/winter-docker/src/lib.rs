@@ -20,8 +20,8 @@ mod parse;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use winter_ext_api::{
-    Event, Extension, Host, Icon, Line, MIN_TIMER, PickItem, ProgramOutput, Ran, Registry,
-    RunError, Styled, Tone, View, ViewKey, pick,
+    Event, Extension, Host, Icon, Line, MIN_TIMER, NAV_BOTTOM, NAV_PAGE_DOWN, NAV_PAGE_UP, NAV_TOP,
+    PickItem, ProgramOutput, Ran, Registry, RunError, Styled, Tone, View, ViewKey, pick,
 };
 
 use self::parse::{Item, Section};
@@ -77,21 +77,15 @@ const ELLIPSIS: char = '\u{2026}';
 
 /// Every action of the view: what it does, its id, the keys it starts on,
 /// and what the help list says of it.
-const ACTS: [(Act, &str, &[&str], &str); 27] = [
+const ACTS: [(Act, &str, &[&str], &str); 29] = [
     (Act::Down, "down", &["j", "<down>"], "Next row"),
     (Act::Up, "up", &["k", "<up>"], "Previous row"),
-    (
-        Act::First,
-        "first",
-        &["g g", "<home>", "C-<home>", "M-S-,"],
-        "First row",
-    ),
-    (
-        Act::Last,
-        "last",
-        &["G", "<end>", "C-<end>", "M-S-."],
-        "Last row",
-    ),
+    // Winter's navigation keys (C-Home, M-S-,, PageDown) run these four by
+    // their ids; the view binds only its own keys to them.
+    (Act::First, NAV_TOP, &["g g", "<home>"], "First row"),
+    (Act::Last, NAV_BOTTOM, &["G", "<end>"], "Last row"),
+    (Act::PageDown, NAV_PAGE_DOWN, &[], "A page down"),
+    (Act::PageUp, NAV_PAGE_UP, &[], "A page up"),
     (
         Act::NextSection,
         "next_section",
@@ -203,6 +197,8 @@ enum Act {
     Last,
     Logs,
     NextSection,
+    PageDown,
+    PageUp,
     Pause,
     PreviousSection,
     Processes,
@@ -238,6 +234,8 @@ struct State {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct Cursor {
     at: usize,
+    /// How many rows showed when last drawn: a page of the paging actions.
+    rows: usize,
     top: usize,
 }
 
@@ -312,6 +310,7 @@ impl Cursor {
     /// The first row to show, `rows` of `len` in sight, so the cursor is in
     /// sight: kept where it was while the cursor stays inside.
     fn place(&mut self, rows: usize, len: usize) -> usize {
+        self.rows = rows;
         self.at = self.at.min(len.saturating_sub(1));
         if self.at < self.top {
             self.top = self.at;
@@ -357,7 +356,11 @@ impl State {
     const fn new() -> Self {
         Self {
             acting: None,
-            cursor: Cursor { at: 0, top: 0 },
+            cursor: Cursor {
+                at: 0,
+                rows: 0,
+                top: 0,
+            },
             error: None,
             items: Vec::new(),
             loaded: false,
@@ -638,12 +641,15 @@ fn take_ran(host: &mut dyn Host, ran: &Ran) {
 fn run_act(host: &mut dyn Host, act: Act) {
     let mut state = state();
     match act {
-        Act::Down | Act::Up | Act::First | Act::Last => {
+        Act::Down | Act::Up | Act::First | Act::Last | Act::PageDown | Act::PageUp => {
             let (cursor, len) = state.moving();
+            let page = cursor.rows.max(1) as isize;
             match act {
                 Act::Down => cursor.step(1, len),
                 Act::Up => cursor.step(-1, len),
                 Act::First => cursor.at = 0,
+                Act::PageDown => cursor.step(page, len),
+                Act::PageUp => cursor.step(-page, len),
                 _ => cursor.at = len.saturating_sub(1),
             }
         }
@@ -957,7 +963,10 @@ mod tests {
 
     #[test]
     fn test_the_cursor_stays_in_sight_and_its_line_counts_the_headings() {
-        let mut cursor = Cursor { at: 9, top: 0 };
+        let mut cursor = Cursor {
+            at: 9,
+            ..Cursor::default()
+        };
         assert_eq!(
             cursor.place(4, 20),
             6,

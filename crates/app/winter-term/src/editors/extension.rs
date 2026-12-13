@@ -19,13 +19,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use winter_ext_api::{
-    Diagnostic, Document, HeaderItem, Host, Icon, InlineAnswer, InlineOffer, Line, PickerEvents,
-    PickerId, PickerRow, PickerSpec, Repaint, Reply, Request, Status, Tone, View, ViewHeader,
-    ViewKind, Work,
+    Diagnostic, Document, HeaderItem, Host, Icon, InlineAnswer, InlineOffer, Line, NAV_BOTTOM,
+    NAV_PAGE_DOWN, NAV_PAGE_UP, NAV_TOP, PickerEvents, PickerId, PickerRow, PickerSpec, Repaint,
+    Reply, Request, Status, Tone, View, ViewHeader, ViewKind, Work,
 };
 
 use winter_model::editor::{
-    Appearance, EditorOutcome, Header, HeaderPart, HeaderPlace, HeaderSegment, Notice, Page,
+    Appearance, EditorOutcome, Header, HeaderPart, HeaderPlace, HeaderSegment, Nav, Notice, Page,
     PathPart, PickPlacement, PickRequest, PromptReply, ScrollPosition,
 };
 use winter_model::input::Key;
@@ -181,7 +181,38 @@ impl ExtensionEditor {
     }
 }
 
+/// The id of the action a view's kind declares to answer `nav` over its
+/// lines.
+fn nav_action(nav: Nav) -> &'static str {
+    match nav {
+        Nav::Bottom => NAV_BOTTOM,
+        Nav::PageDown => NAV_PAGE_DOWN,
+        Nav::PageUp => NAV_PAGE_UP,
+        Nav::Top => NAV_TOP,
+    }
+}
+
 impl Page for ExtensionEditor {
+    /// Over the page while one shows; over lines, the view's own action of
+    /// the navigation's name, where its kind declared one.
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        if self.failed {
+            return EditorOutcome::Ignored;
+        }
+        if self.page.is_shown() {
+            self.page.apply_motion(nav.motion());
+            return EditorOutcome::Consumed;
+        }
+        let id = nav_action(nav);
+        let Some(action) = self.keys.bindings.iter().find(|b| b.id == id) else {
+            return EditorOutcome::Ignored;
+        };
+        let mut deferred = Deferred::default();
+        self.guarded(|view| view.on_action(&mut deferred, action.action));
+        self.calls.append(&mut deferred.calls);
+        EditorOutcome::Consumed
+    }
+
     fn title(&self) -> String {
         self.title.to_string()
     }

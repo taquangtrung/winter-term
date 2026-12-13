@@ -14,6 +14,7 @@ use misty::ThemeToken;
 use misty::view::{LazySource, Space, column, divider, lazy_column, row, text};
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect, Theme};
 
+use winter_model::editor::Nav;
 use winter_model::editor::refresh::RefreshTimer;
 use winter_model::editor::{
     EditorMenuItem, EditorOutcome, JobReply, JobRequest, Notice, OwnView, Page, ViewSlot, menu_of,
@@ -721,6 +722,11 @@ impl Default for PortsEditor {
 // ========================================================================
 
 impl Page for PortsEditor {
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        self.list.apply_motion(nav.motion());
+        EditorOutcome::Consumed
+    }
+
     /// Not shown, the list stops refreshing; shown again, it refreshes at
     /// once.
     fn set_shown(&mut self, shown: bool) -> EditorOutcome {

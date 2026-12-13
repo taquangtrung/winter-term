@@ -13,8 +13,8 @@ use std::time::{Instant, SystemTime};
 use super::notice::{FileFailure, ImageNotice};
 use winter_base::watch::FileWatch;
 use winter_model::editor::{
-    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Notice, OpenTarget, Page, ScrollPosition,
-    menu_groups, present,
+    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice, OpenTarget, Page,
+    ScrollPosition, menu_groups, navigate_by_scroll, present,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::input::{Key, KeyCode};
@@ -84,13 +84,13 @@ const KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::Screens(FULL_SCREEN),
             id: "scroll_down_screen",
-            keys: &["SPC", "<next>", "C-f"],
+            keys: &["SPC", "C-f"],
             label: "Scroll down a screen",
         },
         Binding {
             action: Act::Screens(-FULL_SCREEN),
             id: "scroll_up_screen",
-            keys: &["b", "S-SPC", "<prior>", "C-b"],
+            keys: &["b", "S-SPC", "C-b"],
             label: "Scroll up a screen",
         },
         Binding {
@@ -404,6 +404,10 @@ impl ImageEditor {
 }
 
 impl Page for ImageEditor {
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        navigate_by_scroll(self, nav)
+    }
+
     fn context_items(&self) -> Vec<EditorMenuItem> {
         menu_groups(MENU.iter().map(|group| {
             present(

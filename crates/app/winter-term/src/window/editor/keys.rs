@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use misty::picker::{Resume, Row, RowKey};
 use winter_model::editor::{
-    EditorOutcome, EditorRequest, FileEdit, Notice, PickPlacement, PromptMode,
+    EditorOutcome, EditorRequest, FileEdit, Nav, Notice, PickPlacement, PromptMode,
 };
 use winter_model::input::{Key, KeyCode, Mods};
 use winter_model::layout::TabId;
@@ -33,6 +33,19 @@ use winter_text::diff::DiffEditor;
 // ========================================================================
 
 impl App {
+    /// Carry out the standard navigation `nav` in tab `tab_id`'s page;
+    /// whether it took it. A terminal has none, and a page declines one
+    /// while something of its own (a field, a menu) holds the keys.
+    pub(in crate::window) fn navigate_page(&mut self, tab_id: TabId, nav: Nav) -> bool {
+        let Some(slot) = self.open_tabs.page_mut(&tab_id) else {
+            return false;
+        };
+        match slot.page.navigate(nav) {
+            EditorOutcome::Ignored => false,
+            outcome => self.act_on_editor_outcome(tab_id, outcome),
+        }
+    }
+
     /// Offer `key` to the editor covering `tab_id`. Returns whether the key was
     /// spent, so a key the editor declines still reaches the ordinary keymap.
     pub(in crate::window) fn offer_key_to_editor(&mut self, tab_id: TabId, key: &Key) -> bool {

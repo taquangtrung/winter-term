@@ -590,6 +590,7 @@ impl App {
 mod tests {
     use super::*;
     use crate::editors::keys::KeysEditor;
+    use winter_model::editor::Nav;
     use winter_model::editor::{Editor, EditorOutcome, Page};
     use winter_model::input::{Key, Keymap};
     use winter_model::layout::SidebarKind;
@@ -752,6 +753,10 @@ mod tests {
         // title is not prefixed with it.
         struct Titled(&'static str);
         impl Page for Titled {
+            fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+                EditorOutcome::Ignored
+            }
+
             fn title(&self) -> String {
                 self.0.to_string()
             }
@@ -916,6 +921,10 @@ mod tests {
         let mut app = App::new();
         struct NormalEditor;
         impl Page for NormalEditor {
+            fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+                EditorOutcome::Ignored
+            }
+
             fn title(&self) -> String {
                 "mock".to_string()
             }

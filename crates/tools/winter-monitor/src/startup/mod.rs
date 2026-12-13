@@ -18,6 +18,7 @@ use misty::ThemeToken;
 use misty::view::{LazySource, Space, badge, column, divider, lazy_column, row, text};
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect, Theme};
 
+use winter_model::editor::Nav;
 use winter_model::editor::{
     CommandRequest, EditorMenuItem, EditorOutcome, JobReply, JobRequest, Notice, OpenTarget,
     OwnView, Page, ViewSlot, menu_of,
@@ -481,6 +482,11 @@ impl Default for StartupEditor {
 // ========================================================================
 
 impl Page for StartupEditor {
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        self.list.apply_motion(nav.motion());
+        EditorOutcome::Consumed
+    }
+
     /// Read the first time it is shown, and not again until asked.
     fn set_shown(&mut self, shown: bool) -> EditorOutcome {
         match shown && !self.loaded {

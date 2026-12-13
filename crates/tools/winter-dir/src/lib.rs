@@ -42,6 +42,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use winter_field::Rows;
 use winter_model::background::Background;
+use winter_model::editor::Nav;
 use winter_model::editor::{
     ARCHIVE_COMPRESS, ARCHIVE_EXTRACT, DiffRequest, DiffText, Editor, EditorCommand,
     EditorMenuItem, EditorOutcome, EditorStatus, HIDE_SCOPES, Header, HeaderSegment, JobReply,
@@ -921,6 +922,16 @@ impl DirEditor {
 }
 
 impl Page for DirEditor {
+    /// Over the listing's rows; a rename or a new name being typed keeps
+    /// the key for its field.
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        if self.edit.is_some() {
+            return EditorOutcome::Ignored;
+        }
+        self.apply_motion(nav.motion());
+        EditorOutcome::Consumed
+    }
+
     fn set_shown(&mut self, shown: bool) -> EditorOutcome {
         if !shown {
             self.watch = None;

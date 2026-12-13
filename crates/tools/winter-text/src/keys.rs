@@ -11,6 +11,7 @@ use cherry::keys::{Key, parse_sequence};
 use cherry::misty::keys::{from_cherry, to_cherry};
 use cherry::{CommandError, CommandInfo, Mode};
 use winter_field::{misty_key, winter_key};
+use winter_model::editor::is_nav_key;
 use winter_model::input::format_sequence;
 use winter_model::input::table::{self, Binding, KeyTable, Listed, ListedBinding};
 
@@ -194,6 +195,35 @@ pub fn set_user_keys(keys: &HashMap<String, HashMap<String, Vec<String>>>) -> Ve
         }
     });
     problems
+}
+
+/// Take from `editor`'s commands, in every mode, the window's navigation
+/// keys (`C-<home>`, `M-<`, PageDown): the window hands those to
+/// `navigate`, which runs Cherry's own commands, so binding them here too
+/// would only list them twice.
+pub(crate) fn yield_nav_keys(editor: &mut cherry::Editor) {
+    let is_nav = |keys: &Vec<Key>| {
+        keys.first()
+            .and_then(|key| winter_key(from_cherry(*key)))
+            .is_some_and(|key| is_nav_key(&key))
+    };
+    let ids: Vec<&'static str> = editor.commands().iter().map(|info| info.id).collect();
+    for (_, mode) in CHERRY_BLOCKS {
+        for id in &ids {
+            let keys = editor.keys_for(*mode, id);
+            if !keys.iter().any(is_nav) {
+                continue;
+            }
+            let kept: Vec<String> = keys
+                .iter()
+                .filter(|keys| !is_nav(keys))
+                .map(|keys| sequence_spec(keys))
+                .collect();
+            let kept: Vec<&str> = kept.iter().map(String::as_str).collect();
+            let yielded = editor.override_keys(*mode, id, &kept);
+            debug_assert!(yielded.is_ok(), "{id}: {yielded:?}");
+        }
+    }
 }
 
 /// `keys`, a sequence of Cherry's keys, in Winter's notation; `None` for a

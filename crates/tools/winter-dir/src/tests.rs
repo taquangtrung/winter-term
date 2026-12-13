@@ -5,7 +5,8 @@ use keys::{Act, EDIT_KEYS, KEYS};
 use notice::DirNotice;
 use sizes::{MAX_KEPT_SIZES, SharedSizes, SizeEntry};
 use std::fs;
-use winter_model::editor::{DirTotal, FileOps, JumpPreview};
+use winter_model::editor::test_support::assert_navigates;
+use winter_model::editor::{DirTotal, FileOps, JumpPreview, Nav};
 use winter_model::input::KeyCode;
 use winter_model::input::table;
 use winter_model::modal::EditMode;
@@ -173,22 +174,17 @@ fn test_the_menu_offers_a_directory_only_what_a_directory_can_do() {
 }
 
 #[test]
-fn test_the_emacs_buffer_ends_reach_the_first_and_last_entry() {
-    let tree = TempTree::new("buffer_ends");
-    tree.touch("a.txt");
-    tree.touch("b.txt");
-    tree.touch("c.txt");
+fn test_the_listing_navigates_to_its_ends_and_by_pages() {
+    let tree = TempTree::new("navigates");
+    for at in 0..60 {
+        tree.touch(&format!("{at:02}.txt"));
+    }
     let mut editor = DirEditor::new(tree.0.clone());
-
-    editor.on_key(&Key {
-        shift: true,
-        ..alt(KeyCode::Char('>'))
-    });
-    assert_eq!(selected_name(&editor), "c.txt");
-    editor.on_key(&Key {
-        shift: true,
-        ..alt(KeyCode::Char('<'))
-    });
+    editor.content(20, 80, false);
+    assert_navigates(&mut editor, |editor| editor.list.cursor());
+    editor.navigate(Nav::Bottom);
+    assert_eq!(selected_name(&editor), "59.txt");
+    editor.navigate(Nav::Top);
     assert_eq!(cursor_name(&editor), ".", "the top is `.`");
 }
 

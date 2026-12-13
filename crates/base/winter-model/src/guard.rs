@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use super::editor::{
     Appearance, Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus,
-    Header, JobReply, JumpStep, JumpTarget, Notice, OpenTarget, Page, PaletteCommand, Popups,
+    Header, JobReply, JumpStep, JumpTarget, Nav, Notice, OpenTarget, Page, PaletteCommand, Popups,
     PromptReply, ScrollPosition, SearchReport, TargetStyles, TokenInspectData,
 };
 use super::input::table::KeyHelp;
@@ -391,6 +391,10 @@ impl<H: Held> Page for Guarded<H> {
 
     fn scroll_to(&mut self, offset: usize) -> EditorOutcome {
         self.write(|editor| editor.scroll_to(offset))
+    }
+
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        self.write(|editor| editor.navigate(nav))
     }
 
     fn scroll_position_across(&self) -> Option<ScrollPosition> {
@@ -767,6 +771,11 @@ impl Page for Stopped {
         self.icon.clone()
     }
 
+    /// A few lines saying what stopped: nothing to move through.
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     fn content(&mut self, _rows: usize, _cols: usize, _wrap: bool) -> Frame {
         let error = Style::Diagnostic(DiagnosticLevel::Error);
         let mut rows = vec![
@@ -906,6 +915,10 @@ mod tests {
     }
 
     impl Page for Faulty {
+        fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+
         fn title(&self) -> String {
             self.calls.set(self.calls.get() + 1);
             assert!(!self.panics_in_title, "title gone wrong");

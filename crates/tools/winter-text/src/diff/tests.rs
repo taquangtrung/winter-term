@@ -1,7 +1,8 @@
 //! A diff session driven by its keys.
 
 use super::*;
-use winter_model::editor::{DiffMerge, DiffText};
+use winter_model::editor::test_support::assert_navigates;
+use winter_model::editor::{DiffMerge, DiffText, Nav};
 use winter_model::input::KeyCode;
 use winter_model::paint::row_text;
 
@@ -37,6 +38,19 @@ fn compare(a: &str, b: &str) -> DiffEditor {
         merge: None,
         texts: vec![text("a", a, None), text("b", b, None)],
     })
+}
+
+#[test]
+fn test_the_diff_navigates_through_its_aligned_rows() {
+    let a: String = (0..200).map(|at| format!("{at}\n")).collect();
+    let b = a.replace("100\n", "a hundred\n");
+    let mut editor = compare(&a, &b);
+    editor.content(20, 80, false);
+    assert_navigates(&mut editor, |editor| {
+        editor.scroll_position().map_or(0, |at| at.offset)
+    });
+    editor.navigate(Nav::Bottom);
+    assert!(editor.scroll_position().is_some_and(|at| at.offset > 150));
 }
 
 #[test]

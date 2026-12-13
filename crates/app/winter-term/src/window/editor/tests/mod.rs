@@ -24,6 +24,7 @@ use crate::window::picker::WindowOutcome;
 use crate::window::picker::sources::Listing;
 use crate::window::picker::sources::listing::CHOOSE;
 use misty::picker::Source;
+use winter_model::editor::Nav;
 
 mod buffer_views;
 mod builds;
@@ -46,6 +47,10 @@ struct CountingEditor {
 }
 
 impl Page for CountingEditor {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     /// The count is in the title so a test can tell one instance from
     /// another: an editor that comes back holding what it held is not the
     /// same thing as a fresh editor of its kind.
@@ -91,6 +96,10 @@ struct PollingEditor {
 }
 
 impl Page for PollingEditor {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     fn title(&self) -> String {
         "Polling".to_string()
     }
@@ -123,6 +132,10 @@ impl Editor for PollingEditor {
 struct ReportingEditor(Option<Notice>);
 
 impl Page for ReportingEditor {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     fn title(&self) -> String {
         "Reporting".to_string()
     }
@@ -147,6 +160,10 @@ impl Editor for ReportingEditor {}
 struct UnsavedEditor(&'static str);
 
 impl Page for UnsavedEditor {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     fn title(&self) -> String {
         self.0.to_string()
     }
@@ -170,6 +187,10 @@ impl Editor for UnsavedEditor {
 struct LocatedEditor(PathBuf);
 
 impl Page for LocatedEditor {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     fn title(&self) -> String {
         "Located".to_string()
     }
@@ -228,6 +249,10 @@ fn showing(app: &App) -> Option<String> {
 struct WaitedEditor;
 
 impl Page for WaitedEditor {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     fn title(&self) -> String {
         "COMMIT_EDITMSG".to_string()
     }
@@ -307,6 +332,10 @@ fn owner(app: &App, tab: TabId) -> Owner {
 struct ShownEditor(Rc<RefCell<Vec<&'static str>>>);
 
 impl Page for ShownEditor {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     fn set_shown(&mut self, shown: bool) -> EditorOutcome {
         self.0
             .borrow_mut()
@@ -340,6 +369,10 @@ struct ViewedEditor {
 }
 
 impl Page for ViewedEditor {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     fn title(&self) -> String {
         format!("Viewed {}", self.row)
     }
@@ -472,6 +505,10 @@ struct AskingEditor {
 }
 
 impl Page for AskingEditor {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     fn title(&self) -> String {
         "Asking".to_string()
     }
@@ -600,6 +637,10 @@ fn choose_palette_entry(app: &mut App, at: usize) {
 struct SelectingEditor(Rc<RefCell<Vec<RangeInclusive<usize>>>>);
 
 impl Page for SelectingEditor {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     fn title(&self) -> String {
         "Selecting".to_string()
     }
@@ -679,6 +720,10 @@ struct Deadline {
 struct DeferringEditor(Rc<RefCell<Deadline>>);
 
 impl Page for DeferringEditor {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     fn title(&self) -> String {
         "Deferring".to_string()
     }

@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 
 use winter_model::background::Background;
 use winter_model::editor::{
-    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Notice, OpenTarget, Page, PromptMode,
+    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice, OpenTarget, Page, PromptMode,
     PromptReply, PromptRequest, ScrollPosition, SearchReport, menu_groups, present,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, TableMatch};
@@ -1240,6 +1240,11 @@ impl CompileEditor {
 }
 
 impl Page for CompileEditor {
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        self.apply_motion(nav.motion());
+        EditorOutcome::Consumed
+    }
+
     fn title(&self) -> String {
         let name: String = self.task.name.chars().take(TITLE_ROOM).collect();
         match name.len() < self.task.name.len() {

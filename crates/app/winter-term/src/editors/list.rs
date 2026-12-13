@@ -6,8 +6,8 @@
 use std::path::Path;
 
 use winter_model::editor::{
-    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Notice, OpenTarget, Page, PromptReply,
-    PromptRequest, ScrollPosition, SearchReport, menu_groups, present,
+    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice, OpenTarget, Page,
+    PromptReply, PromptRequest, ScrollPosition, SearchReport, menu_groups, present,
 };
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
@@ -188,6 +188,11 @@ impl ListEditor {
 }
 
 impl Page for ListEditor {
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        self.list.apply_motion(nav.motion());
+        EditorOutcome::Consumed
+    }
+
     fn title(&self) -> String {
         self.title.clone()
     }

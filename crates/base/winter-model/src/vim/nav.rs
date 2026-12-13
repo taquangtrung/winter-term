@@ -138,6 +138,8 @@ const MOTIONS: KeyTable<CursorMove> = KeyTable {
             keys: &["G"],
             label: "Bottom",
         },
+        // A terminal's Normal mode pages by these; everywhere else the
+        // window takes them first, for `Page::navigate`.
         Binding {
             action: CursorMove::PageDown,
             id: "page_down",
@@ -217,30 +219,8 @@ const SPACE_BAR: KeyTable<CursorMove> = KeyTable {
     title: "Vim Motions: Space Bar",
 };
 
-/// Emacs' `M-<` and `M->`, as their unshifted keys with Shift held, and
-/// the `C-<home>` and `C-<end>` of editors at large: see [`buffer_end`].
-const BUFFER_ENDS: KeyTable<CursorMove> = KeyTable {
-    block: "vim.ends",
-    bindings: &[
-        Binding {
-            action: CursorMove::Top,
-            id: "top",
-            keys: &["M-S-,", "C-<home>"],
-            label: "Top",
-        },
-        Binding {
-            action: CursorMove::Bottom,
-            id: "bottom",
-            keys: &["M-S-.", "C-<end>"],
-            label: "Bottom",
-        },
-    ],
-    configurable: false,
-    title: "Vim Motions: Buffer Ends",
-};
-
 /// Every key table of this surface, for the Keys editor to list.
-pub const KEY_TABLES: &[&dyn Listed] = &[&MOTIONS, &CHORDS, &SPACE_BAR, &BUFFER_ENDS];
+pub const KEY_TABLES: &[&dyn Listed] = &[&MOTIONS, &CHORDS, &SPACE_BAR];
 
 // ========================================================================
 // Data Structures
@@ -283,17 +263,11 @@ impl VimNav {
 
     /// Offer one key to the shared layer. Window chords (Alt, and the Ctrl
     /// keys the layer does not bind) fall through unhandled so the host keeps
-    /// them, save for the two Alt chords [`buffer_end`] claims.
+    /// them.
     pub fn key(&mut self, key: &Key) -> VimKey {
-        if let Some(motion) = buffer_end(key) {
-            return VimKey::Motion(motion);
-        }
         let alt_held = key.alt; // key-exact: every Alt chord is the window's, mid-sequence too
         if alt_held {
-            return match buffer_end(key) {
-                Some(motion) => VimKey::Motion(motion),
-                None => VimKey::Unhandled,
-            };
+            return VimKey::Unhandled;
         }
         if let Some(first) = self.pending.take() {
             return match table::lookup(&CHORDS, &[first, *key]) {
@@ -338,7 +312,6 @@ impl VimNav {
         let mut rows = table::help(&MOTIONS);
         rows.extend(table::help(&CHORDS));
         rows.extend(table::help(&SPACE_BAR));
-        rows.extend(table::help(&BUFFER_ENDS));
         rows
     }
 }
@@ -346,48 +319,6 @@ impl VimNav {
 // ========================================================================
 // Functions
 // ========================================================================
-
-/// Emacs' `M-<` and `M->`, beginning and end of the buffer, and the
-/// `C-<home>` and `C-<end>` of editors at large, as the chords every surface
-/// answers to beside its Vim motions, since the editors are read with every
-/// set of habits and `gg`/`G` are the only way there otherwise.
-///
-/// Every spelling of each lands here: a layout that reports the shifted
-/// punctuation (`<`, `>`), one that reports the unshifted key with a shift
-/// flag (`,`, `.`), and one with `<` on a key of its own are the same chord.
-pub fn buffer_end(key: &Key) -> Option<CursorMove> {
-    let code = match key.chord() {
-        (Mods::CTRL, code @ (KeyCode::Home | KeyCode::End)) => {
-            return table::find(&BUFFER_ENDS, &Key::with_ctrl(code));
-        }
-        // `M-<` is Alt with Shift held: `M-,` and `C-M-<` are different chords.
-        (Mods::ALT_SHIFT, code) => code,
-        _ => return None,
-    };
-    let code = match code {
-        KeyCode::Char('<') => KeyCode::Char(','),
-        KeyCode::Char('>') => KeyCode::Char('.'),
-        code => code,
-    };
-    table::find(
-        &BUFFER_ENDS,
-        &Key {
-            shift: true,
-            ..Key::with_alt(code)
-        },
-    )
-}
-
-/// `key` as the plain `<home>` or `<end>` it means when it is one of the
-/// [`buffer_end`] chords, for a surface whose own table binds those two to
-/// its first and its last row; any other key as it is.
-pub fn ends_as_home_end(key: &Key) -> Key {
-    match buffer_end(key) {
-        Some(CursorMove::Top) => Key::plain(KeyCode::Home),
-        Some(_) => Key::plain(KeyCode::End),
-        None => *key,
-    }
-}
 
 /// The default key-to-motion mapping every surface shares, factored out of
 /// the terminal's Normal mode so a motion key resolves identically over the
@@ -602,95 +533,12 @@ mod tests {
             assert_eq!(nav.key(&shifted), VimKey::Unhandled, "ctrl-shift-{code}");
             assert_eq!(nav.key(&alted), VimKey::Unhandled, "ctrl-alt-{code}");
         }
-        let ctrl_alt_end = Key {
-            ctrl: true,
-            ..alt('>')
-        };
-        assert_eq!(buffer_end(&ctrl_alt_end), None);
     }
 
     #[test]
     fn test_every_motion_key_is_spelled_right() {
-        for keys in [&MOTIONS, &CHORDS, &BUFFER_ENDS] {
+        for keys in [&MOTIONS, &CHORDS, &SPACE_BAR] {
             assert_eq!(table::invalid_specs(keys), Vec::<&str>::new());
         }
-    }
-
-    #[test]
-    fn test_the_emacs_buffer_ends_resolve_however_the_layout_spells_them() {
-        // `M-<` and `M->` reach the top and the bottom whether the layout
-        // reports the shifted punctuation or the unshifted key with a shift
-        // flag, and the two chords are claimed from the Alt keys the layer
-        // otherwise leaves to the window.
-        let shifted = |c: char| Key {
-            alt: true,
-            code: KeyCode::Char(c),
-            ctrl: false,
-            shift: true,
-            sup: false,
-        };
-        assert_eq!(
-            buffer_end(&Key {
-                shift: true,
-                ..alt('<')
-            }),
-            Some(CursorMove::Top)
-        );
-        assert_eq!(
-            buffer_end(&Key {
-                shift: true,
-                ..alt('>')
-            }),
-            Some(CursorMove::Bottom)
-        );
-        assert_eq!(buffer_end(&shifted(',')), Some(CursorMove::Top));
-        assert_eq!(buffer_end(&shifted('.')), Some(CursorMove::Bottom));
-
-        // A layout with `<` on a key of its own types it without Shift, and
-        // that is still `M-<`.
-        assert_eq!(buffer_end(&alt('<')), Some(CursorMove::Top));
-
-        // `C-<home>` and `C-<end>` are the same two ends; with more held they
-        // are chords of their own.
-        assert_eq!(
-            buffer_end(&Key::with_ctrl(KeyCode::Home)),
-            Some(CursorMove::Top)
-        );
-        assert_eq!(
-            buffer_end(&Key::with_ctrl(KeyCode::End)),
-            Some(CursorMove::Bottom)
-        );
-        let ctrl_shift_end = Key {
-            shift: true,
-            ..Key::with_ctrl(KeyCode::End)
-        };
-        assert_eq!(buffer_end(&ctrl_shift_end), None);
-        assert_eq!(
-            VimNav::new().key(&Key::with_ctrl(KeyCode::Home)),
-            VimKey::Motion(CursorMove::Top)
-        );
-
-        // A surface whose own table binds `<home>` and `<end>` reads them all
-        // as those two, and any other key as it is.
-        assert_eq!(
-            ends_as_home_end(&Key::with_ctrl(KeyCode::End)),
-            Key::plain(KeyCode::End)
-        );
-        assert_eq!(ends_as_home_end(&shifted(',')), Key::plain(KeyCode::Home));
-        assert_eq!(ends_as_home_end(&alt(',')), alt(','));
-
-        // Without Alt they are ordinary text, and an unshifted comma is a key
-        // of its own.
-        assert_eq!(buffer_end(&plain(KeyCode::Char('<'))), None);
-        assert_eq!(buffer_end(&alt(',')), None);
-
-        let mut nav = VimNav::new();
-        assert_eq!(
-            nav.key(&Key {
-                shift: true,
-                ..alt('>')
-            }),
-            VimKey::Motion(CursorMove::Bottom)
-        );
     }
 }

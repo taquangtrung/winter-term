@@ -1,6 +1,7 @@
 //! The window's editor tests: buffers: burying, views, and the buffer list.
 
 use super::*;
+use winter_model::editor::Nav;
 
 #[test]
 fn test_closing_an_editor_tab_buries_its_buffer_as_it_was() {
@@ -827,6 +828,10 @@ fn test_a_floating_terminal_put_away_is_never_buried() {
 struct AnsweredEditor(Rc<RefCell<usize>>);
 
 impl Page for AnsweredEditor {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     fn title(&self) -> String {
         "answered".to_string()
     }

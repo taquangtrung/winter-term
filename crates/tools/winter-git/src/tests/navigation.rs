@@ -1,7 +1,7 @@
 //! The git view's tests: moving about the view, searching, and opening what a row names.
 
 use super::*;
-use winter_model::editor::JumpPreview;
+use winter_model::editor::{JumpPreview, Nav};
 
 #[test]
 fn test_a_chord_with_an_extra_modifier_is_left_to_the_window() {
@@ -239,34 +239,20 @@ fn test_wrapping_puts_the_cursor_on_its_wrapped_screen_row() {
 }
 
 #[test]
-fn test_the_emacs_buffer_ends_reach_both_ends_of_either_view() {
-    // `M->` and `M-<` land on the last and first row, in the status view
-    // and in an output view alike: both are read top to bottom, and the
-    // Vim `G`/`gg` pair is otherwise the only way there.
+fn test_the_navigations_reach_both_ends_of_either_view() {
+    // The status view and an output view alike are read top to bottom.
     let mut editor = loaded_editor();
     editor.list.set_cursor(0);
-    editor.on_key(&Key {
-        shift: true,
-        ..alt_char('>')
-    });
+    editor.navigate(Nav::Bottom);
     assert_eq!(editor.list.cursor(), editor.rows.len() - 1, "the last row");
-    editor.on_key(&Key {
-        shift: true,
-        ..alt_char('<')
-    });
+    editor.navigate(Nav::Top);
     assert_eq!(editor.list.cursor(), 0, "and back to the first");
 
     editor.on_job(reply(exec::TAG_SHOW, SHOWN_TWO_FILES));
-    editor.on_key(&Key {
-        shift: true,
-        ..alt_char('>')
-    });
+    editor.navigate(Nav::Bottom);
     let output = editor.output.as_ref().expect("the commit view");
     assert_eq!(output.list.cursor(), output.lines.len() - 1);
-    editor.on_key(&Key {
-        shift: true,
-        ..alt_char('<')
-    });
+    editor.navigate(Nav::Top);
     assert_eq!(editor.output.as_ref().unwrap().list.cursor(), 0);
 }
 

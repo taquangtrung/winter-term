@@ -11,7 +11,7 @@ use misty::{
     AccessAction, Element, EventCx, HostedView, IconSet, Input, Rect, Svg, Theme, ThemeToken,
 };
 
-use winter_model::editor::{Editor, EditorOutcome, Launch, OpenTarget, Page, PageView};
+use winter_model::editor::{Editor, EditorOutcome, Launch, Nav, OpenTarget, Page, PageView};
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::paint::{Frame, IconKind, Row};
@@ -281,6 +281,14 @@ impl LauncherEditor {
 }
 
 impl Page for LauncherEditor {
+    /// The choices are few: a page is all of them.
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        let count = launch_choices().count();
+        let state = self.view.state_mut();
+        state.selected = nav.index(state.selected, count, count);
+        EditorOutcome::Consumed
+    }
+
     fn title(&self) -> String {
         TITLE.to_string()
     }
@@ -483,10 +491,17 @@ mod tests {
 
     use super::*;
     use crate::editors::view_tests::{click, drawn, middle_of, text_of, unlit};
+    use winter_model::editor::test_support::assert_navigates;
 
     #[test]
     fn test_every_key_spec_parses() {
         assert!(table::invalid_specs(&KEYS).is_empty());
+    }
+
+    #[test]
+    fn test_the_choices_navigate_a_page_being_all_of_them() {
+        let mut editor = LauncherEditor::new(PathBuf::from("/test"));
+        assert_navigates(&mut editor, |editor| editor.view.state().selected);
     }
 
     #[test]

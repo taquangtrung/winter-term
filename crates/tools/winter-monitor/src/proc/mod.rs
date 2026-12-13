@@ -36,6 +36,7 @@ use misty::{
     Theme, ThemeToken,
 };
 
+use winter_model::editor::Nav;
 use winter_model::editor::refresh::RefreshTimer;
 use winter_model::editor::{
     CommandOutput, EditorMenuItem, EditorOutcome, JobReply, JobRequest, Notice, OwnView, Page,
@@ -1274,6 +1275,21 @@ impl Default for ProcEditor {
 // ========================================================================
 
 impl Page for ProcEditor {
+    /// Over the details while a process is looked into, else the list.
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        if self.details.is_none() {
+            self.apply_motion(nav.motion());
+            return EditorOutcome::Consumed;
+        }
+        self.scroll_details(match nav {
+            Nav::Bottom => ScrollStep::End,
+            Nav::PageDown => ScrollStep::Pages(1.0),
+            Nav::PageUp => ScrollStep::Pages(-1.0),
+            Nav::Top => ScrollStep::Start,
+        });
+        EditorOutcome::Consumed
+    }
+
     /// Not shown, the list stops refreshing; shown again, it refreshes at
     /// once.
     fn set_shown(&mut self, shown: bool) -> EditorOutcome {

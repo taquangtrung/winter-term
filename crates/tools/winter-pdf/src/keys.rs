@@ -259,25 +259,25 @@ pub(super) const WINDOW_KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::Screens(FULL_SCREEN),
             id: "screen_down",
-            keys: &["SPC", "<next>"],
+            keys: &["SPC"],
             label: "A screen down",
         },
         Binding {
             action: Act::Screens(-FULL_SCREEN),
             id: "screen_up",
-            keys: &["b", "S-SPC", "<prior>"],
+            keys: &["b", "S-SPC"],
             label: "A screen up",
         },
         Binding {
             action: Act::Last,
             id: "last",
-            keys: &["G", "<end>", "C-<end>"],
+            keys: &["G", "<end>"],
             label: "Last page, or the page counted to",
         },
         Binding {
             action: Act::Home,
             id: "home",
-            keys: &["<home>", "C-<home>"],
+            keys: &["<home>"],
             label: "First page",
         },
         Binding {

@@ -20,6 +20,7 @@ mod compare;
 mod header;
 mod jobs;
 mod menu;
+mod navigate;
 mod popup;
 mod prompt;
 pub mod refresh;
@@ -57,6 +58,7 @@ pub use jobs::{
     SpawnRequest,
 };
 pub use menu::{EditorMenuItem, MenuRun, menu_groups, menu_of, present};
+pub use navigate::{NAV_KEYS, Nav, is_nav_key, navigate_by_scroll};
 pub use popup::{CompletionItem, CompletionPopup, DropList, InfoCard, Popups, TokenInspectData};
 pub use prompt::{
     FolderRequest, PickPlacement, PickQuestion, PickRequest, PromptMode, PromptReply, PromptRequest,
@@ -561,6 +563,15 @@ pub trait Page: AsAny {
     /// settings (`scroll-margin`, `display-line-motions`) before each paint.
     /// An editor drawing no rows of its own through one has none to hand.
     fn visit_viewports(&mut self, _visit: &mut dyn FnMut(&mut Viewport)) {}
+
+    /// Carry out one of the standard navigations, which the window's keys
+    /// ask for (`C-<home>`, `C-<end>`, `M-S-,`, `M-S-.`, PageUp, PageDown):
+    /// over the page's rows, its scroll ([`navigate_by_scroll`]), or
+    /// whatever it is read by. Every page says how it answers them, so a key
+    /// that reaches the ends in one tab reaches them in all; one with
+    /// nothing to move through answers `Ignored`. A page never binds those
+    /// keys itself.
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome;
 
     /// Offer a turn of the wheel to the editor, in rows, positive upwards.
     /// Editors that do not scroll themselves never implement it.
@@ -1377,6 +1388,10 @@ mod tests {
     impl Page for Shown {
         fn title(&self) -> String {
             "Shown".to_string()
+        }
+
+        fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+            EditorOutcome::Ignored
         }
 
         fn content(&mut self, _rows: usize, _cols: usize, _wrap: bool) -> Frame {

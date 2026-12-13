@@ -152,7 +152,7 @@ These work in every mode.
 | `C-M-1` to `C-M-9` | Close pane N |
 | `S-PageUp` / `S-PageDown`, `M-S-h/l` | Scroll a page up, down |
 | `M-S-k/j` | Scroll a line up, down |
-| `M-S-a` or `M-S-,` / `M-S-e` or `M-S-.` | Scroll to the top, bottom |
+| `M-S-a` or `M-S-,` / `M-S-e` or `M-S-.` | Scroll to the top, bottom; in a page or an editor, its first and last line |
 | `C-S-n` / `C-S-w` | New terminal, close tab |
 | `C-j` | Show or put away the [Floating Terminal](terminal.md#floating-terminal) |
 | `C-S-t` | Reopen the last closed tab |

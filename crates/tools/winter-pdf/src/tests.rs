@@ -1,8 +1,9 @@
 //! The PDF viewer's tests, over documents made of text alone: the keys'
 //! grammar, and what each command does to the view and the cursor.
 
+use winter_model::editor::test_support::assert_navigates;
 use winter_model::editor::{
-    CommandOutput, Editor, JobReply, JobRequest, Page, PickPlacement, PromptReply,
+    CommandOutput, Editor, JobReply, JobRequest, Nav, Page, PickPlacement, PromptReply,
 };
 use winter_model::input::table;
 use winter_model::input::{KeyCode, format_key};
@@ -121,26 +122,18 @@ fn test_a_tab_s_view_comes_back_where_it_was_after_another_tab_moved_on() {
 }
 
 #[test]
-fn test_ctrl_home_end_and_the_emacs_ends_go_to_the_first_and_last_page() {
+fn test_the_reader_navigates_to_the_first_and_last_page_and_by_screens() {
     let mut pdf = long_reader();
     painted(&mut pdf);
     let start = landed(&mut pdf);
     typed(&mut pdf, "G");
     let end = landed(&mut pdf);
     typed(&mut pdf, "gg");
-    pdf.on_key(&Key::with_ctrl(KeyCode::End));
-    assert_eq!(landed(&mut pdf), end);
-    pdf.on_key(&Key::with_ctrl(KeyCode::Home));
-    assert_eq!(landed(&mut pdf), start);
-    // And Emacs' `M->` and `M-<`, however the layout spells them.
-    let alt_shift = |c: char| Key {
-        shift: true,
-        ..Key::with_alt(KeyCode::Char(c))
-    };
-    pdf.on_key(&alt_shift('.'));
-    assert_eq!(landed(&mut pdf), end);
-    pdf.on_key(&alt_shift('<'));
-    assert_eq!(landed(&mut pdf), start);
+    pdf.navigate(Nav::Bottom);
+    assert_eq!(landed(&mut pdf), end, "where `G` goes");
+    pdf.navigate(Nav::Top);
+    assert_eq!(landed(&mut pdf), start, "where `gg` goes");
+    assert_navigates(&mut pdf, |pdf| landed(pdf) as usize);
 }
 
 #[test]
@@ -244,8 +237,6 @@ fn test_shift_space_scrolls_a_screen_back_up() {
 fn test_every_reading_key_moves_the_document() {
     for code in [
         KeyCode::Space,
-        KeyCode::PageDown,
-        KeyCode::PageUp,
         KeyCode::Home,
         KeyCode::End,
         KeyCode::Down,

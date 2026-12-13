@@ -80,13 +80,21 @@ bindings = [
 
   # Scroll the terminal screen: Shift+PageUp and Shift+PageDown as in
   # xterm, GNOME Terminal, and Konsole; to the top and the bottom Emacs
-  # style.
+  # style, M-< spelled both ways a layout may report it. In a page or an
+  # editor they reach its ends and page it.
   { command = scroll_page_up, keys = ["S-<prior>", "M-S-h"] }
   { command = scroll_page_down, keys = ["S-<next>", "M-S-l"] }
   { command = scroll_line_up, keys = "M-S-k" }
   { command = scroll_line_down, keys = "M-S-j" }
-  { command = scroll_to_top, keys = ["M-S-a", "M-S-,"] }
-  { command = scroll_to_bottom, keys = ["M-S-e", "M-S-."] }
+  { command = scroll_to_top, keys = ["M-S-a", "M-S-,", "M-<"] }
+  { command = scroll_to_bottom, keys = ["M-S-e", "M-S-.", "M->"] }
+  # In every page and editor, ahead of its own keys, the ends and the
+  # paging: none binds these itself. A terminal's program reads C-Home,
+  # C-End, PageUp, and PageDown.
+  { command = scroll_to_top, keys = ["C-<home>", "M-S-,", "M-<"], when = "!terminal" }
+  { command = scroll_to_bottom, keys = ["C-<end>", "M-S-.", "M->"], when = "!terminal" }
+  { command = scroll_page_up, keys = "<prior>", when = "!terminal" }
+  { command = scroll_page_down, keys = "<next>", when = "!terminal" }
 
   # Tabs: C-[ and C-] take the chords a terminal sends as Esc and GS;
   # C-PageUp and C-PageDown as browsers and terminals have them.

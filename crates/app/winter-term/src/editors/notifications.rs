@@ -10,7 +10,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use misty::Strings;
 use winter_model::editor::{
-    EditorMenuItem, EditorOutcome, EditorStatus, Notice, Page, PromptReply, PromptRequest,
+    EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice, Page, PromptReply, PromptRequest,
     ScrollPosition, SearchReport, menu_groups, present,
 };
 use winter_model::input::Key;
@@ -355,6 +355,11 @@ impl NotificationsEditor {
 }
 
 impl Page for NotificationsEditor {
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        self.list.apply_motion(nav.motion());
+        EditorOutcome::Consumed
+    }
+
     fn title(&self) -> String {
         TITLE.to_string()
     }

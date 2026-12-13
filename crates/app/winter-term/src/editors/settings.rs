@@ -30,7 +30,7 @@ use misty::{
 };
 
 use winter_model::editor::{
-    EditorOutcome, EditorRequest, EditorStatus, HeaderPart, Page, PageView, SettingEdit,
+    EditorOutcome, EditorRequest, EditorStatus, HeaderPart, Nav, Page, PageView, SettingEdit,
     header_view,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
@@ -331,6 +331,11 @@ impl SettingsEditor {
 }
 
 impl Page for SettingsEditor {
+    fn navigate(&mut self, nav: Nav) -> EditorOutcome {
+        self.view
+            .navigate(MistyPage::<SettingsState>::SCROLL_ID, nav)
+    }
+
     fn title(&self) -> String {
         TITLE.to_string()
     }

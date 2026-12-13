@@ -94,6 +94,21 @@ static NEXT_PICKER: AtomicU64 = AtomicU64::new(1);
 /// bar segment, or completion back-end in its full id: `hello.board`.
 pub const ID_SEPARATOR: char = '.';
 
+/// The [`ViewKey`] ids a view's kind declares, with no keys, for Winter's
+/// navigation keys to run in its lines (`C-Home`, `M-S-,`), to the first
+/// row; the window owns those keys, so a view never binds them itself.
+pub const NAV_TOP: &str = "top";
+
+/// The [`ViewKey`] id Winter's navigation keys run to the last row
+/// (`C-End`, `M-S-.`); see [`NAV_TOP`].
+pub const NAV_BOTTOM: &str = "bottom";
+
+/// The [`ViewKey`] id PageDown runs; see [`NAV_TOP`].
+pub const NAV_PAGE_DOWN: &str = "page_down";
+
+/// The [`ViewKey`] id PageUp runs; see [`NAV_TOP`].
+pub const NAV_PAGE_UP: &str = "page_up";
+
 /// The shortest wait a [`Host::set_timer`] gets: a timer is for figures
 /// that change far away, not for looking again and again.
 pub const MIN_TIMER: Duration = Duration::from_secs(30);

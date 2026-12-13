@@ -23,6 +23,12 @@ impl App {
         let Some(focused) = self.floating_terminal_yields(&action, focused) else {
             return;
         };
+        // The scroll actions are the standard navigations in a page.
+        if let Some(nav) = action.nav()
+            && self.navigate_page(focused, nav)
+        {
+            return;
+        }
         // `.`-repeat and `g;`/`g,` bookkeeping: records the change this
         // dispatch makes (or the session it opens/closes) before it runs.
         self.track_change(&action, focused);

@@ -845,6 +845,7 @@ mod tests {
 
     use super::*;
     use crate::control::{AgentState, AskKind};
+    use winter_model::editor::{EditorOutcome, Nav};
 
     /// The Winter tabs on the first strip, in order, and the one shown.
     fn first_strip(app: &App) -> (Vec<TabId>, Option<TabId>) {
@@ -915,6 +916,10 @@ mod tests {
     }
 
     impl winter_model::editor::Page for OnDisk {
+        fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+
         fn title(&self) -> String {
             "file".to_string()
         }

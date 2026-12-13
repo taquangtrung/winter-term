@@ -5,7 +5,7 @@
 use misty::testing::TestWindow;
 use misty::{Frame, Theme};
 
-use super::Page;
+use super::{EditorOutcome, Nav, Page};
 
 // ========================================================================
 // Constants
@@ -56,6 +56,38 @@ pub fn assert_builds_only_what_shows<P: Page>(listing: impl Fn(usize) -> P) {
         "{FEW_ROWS} rows laid out {few} elements, {} rows {many}: every row is built",
         MORE * FEW_ROWS
     );
+}
+
+/// Assert that `page` answers every standard navigation (see [`Nav`]):
+/// `place(page)` reads where it is (a cursor's row, a scroll offset, a
+/// page number), painting it first where the page learns its size so. The
+/// page holds more than a screen: from the top, a page down moves on, the
+/// bottom is further still, a page up comes back from it, and the top is
+/// where it started.
+pub fn assert_navigates<P: Page + ?Sized>(page: &mut P, place: impl Fn(&mut P) -> usize) {
+    let go = |page: &mut P, nav: Nav| {
+        assert_ne!(
+            page.navigate(nav),
+            EditorOutcome::Ignored,
+            "{nav:?} ignored"
+        );
+        place(page)
+    };
+    let top = go(page, Nav::Top);
+    let down = go(page, Nav::PageDown);
+    assert!(down > top, "a page down from {top} stayed at {down}");
+    let bottom = go(page, Nav::Bottom);
+    assert!(
+        bottom >= down,
+        "the bottom, {bottom}, is above a page down, {down}"
+    );
+    assert!(bottom > top, "the bottom is the top, {top}");
+    let up = go(page, Nav::PageUp);
+    assert!(
+        up < bottom,
+        "a page up from the bottom, {bottom}, stayed at {up}"
+    );
+    assert_eq!(go(page, Nav::Top), top, "back to the top");
 }
 
 /// `page` drawn over the whole of `window`, told first how many text rows

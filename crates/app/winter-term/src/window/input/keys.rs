@@ -5,7 +5,7 @@
 
 use std::time::Instant;
 
-use winter_model::input::{self, Action, Key, KeyCode, KeyContext, Mods};
+use winter_model::input::{self, Action, Key, KeyCode, KeyContext, Mods, window_action_by_name};
 use winter_model::layout::TabId;
 use winter_model::modal::{EditMode, EditOutcome};
 use winter_model::mode::{Mode, ModeEvent};
@@ -518,6 +518,15 @@ impl App {
         let Some(binding) = self.when_keys.lookup(&press.key, &context).cloned() else {
             return KeyRoute::Pass;
         };
+        // A navigation a page declines (a field, a menu holding the keys)
+        // goes on to whatever else takes the key.
+        let nav = window_action_by_name(&binding.command).and_then(|action| action.nav());
+        if binding.block == WINDOW_BLOCK
+            && let Some(nav) = nav
+            && press.editor_focused
+        {
+            return KeyRoute::taken(self.navigate_page(press.focused, nav));
+        }
         match binding.block.as_str() {
             WINDOW_BLOCK => self.run_command(&binding.command, press.focused),
             block if block == context.focus => {

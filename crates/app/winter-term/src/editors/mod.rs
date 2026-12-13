@@ -308,6 +308,7 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
+    use winter_model::editor::is_nav_key;
     use winter_model::input::table;
 
     #[test]
@@ -332,6 +333,35 @@ mod tests {
             }
         }
         assert!(repeated.is_empty(), "ids named twice: {repeated:?}");
+    }
+
+    #[test]
+    fn test_no_view_binds_a_navigation_key() {
+        // The window owns them and hands each to the page's `navigate`; a
+        // picker, over the window while open, keeps its own paging, and the
+        // shared Vim layer's paging is a terminal's Normal mode's, the
+        // window taking the keys first everywhere else.
+        let exempt: Vec<&str> = crate::window::PICKER_FRAMEWORK_KEY_TABLES
+            .iter()
+            .chain(crate::window::PICKER_KEY_TABLES)
+            .chain(winter_model::vim::nav::KEY_TABLES)
+            .map(|table| table.block())
+            .collect();
+        let mut bound = Vec::new();
+        for table in key_tables().filter(|table| !exempt.contains(&table.block())) {
+            for entry in table.listed() {
+                for spec in &entry.defaults {
+                    let keys = table::keys(spec).unwrap_or_default();
+                    if keys.first().is_some_and(is_nav_key) {
+                        bound.push(format!("{}.{}: {spec}", table.block(), entry.id));
+                    }
+                }
+            }
+        }
+        assert!(
+            bound.is_empty(),
+            "navigation keys bound by a view: {bound:?}"
+        );
     }
 
     #[test]

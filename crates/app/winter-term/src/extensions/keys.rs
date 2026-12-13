@@ -18,6 +18,7 @@ use std::collections::HashSet;
 use std::sync::OnceLock;
 
 use winter_ext_api::ViewKind;
+use winter_model::editor::is_nav_key;
 use winter_model::input::table::{self, Binding, KeyTable, Listed};
 
 use super::{LoadProblem, registry};
@@ -36,6 +37,10 @@ const PAGE_KEYS: [&str; 6] = ["C-f", "C-b", "C-d", "C-u", "C-e", "C-y"];
 /// Why a view may not start on a chord held with Ctrl, Alt, or Super.
 const RESERVED: &str =
     "is held with Ctrl, Alt, or Super, which are Winter's; bind it in keybindings.darl instead";
+
+/// Why a view may not start on one of the window's navigation keys.
+const NAVIGATION: &str = "is one of Winter's navigation keys, which run the view's \
+     top, bottom, page_down, and page_up actions";
 
 // ========================================================================
 // Data Structures
@@ -150,6 +155,9 @@ fn refusal(spec: &str) -> Option<&'static str> {
     let Some(chords) = table::keys(spec) else {
         return Some("is not a key Winter knows");
     };
+    if chords.first().is_some_and(is_nav_key) {
+        return Some(NAVIGATION);
+    }
     if PAGE_KEYS.contains(&spec) {
         return None;
     }
@@ -219,6 +227,13 @@ mod tests {
         let view = built(vec![ViewKey::new("today", "Today", &["t", "C-t", "M-t"])]);
         assert_eq!(view.problems.len(), 2, "{:?}", view.problems);
         assert_eq!(view.table.bindings[0].keys, ["t"], "the plain key is kept");
+    }
+
+    #[test]
+    fn test_a_view_may_not_start_on_a_navigation_key() {
+        let view = built(vec![ViewKey::new("down", "A page down", &["J", "<next>"])]);
+        assert_eq!(view.table.bindings[0].keys, ["J"]);
+        assert_eq!(view.problems.len(), 1, "{:?}", view.problems);
     }
 
     #[test]
