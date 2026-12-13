@@ -154,14 +154,20 @@ const SAME_PLACE: f32 = 10.0;
 
 /// The colors drawn over the pages: white for a page not drawn yet (black
 /// while the pages are inverted), and over a drawn one the cursor's bar,
-/// what is selected, and what a search found, in the blue every view marks
-/// its current match with (the theme's `search_current_bg`), light enough
+/// what is selected, every search match (the theme's `search_match_bg`), and
+/// the active search match (the theme's `search_current_bg`), light enough
 /// to read the page's own text through.
 const BLANK_COLOR: [u8; 4] = [255, 255, 255, 255];
 const BLANK_INVERTED_COLOR: [u8; 4] = [0, 0, 0, 255];
 const CARET_COLOR: [u8; 4] = [29, 78, 216, 255];
 const SELECTION_COLOR: [u8; 4] = [51, 136, 255, 90];
 const FOUND_COLOR: [u8; 4] = [39, 91, 173, 110];
+const SEARCH_MATCH_COLOR: [u8; 4] = [230, 180, 34, 90];
+
+/// How many rows of breathing room the view keeps above and below a revealed
+/// cursor or off-viewport search match by default, matching the window's
+/// `scroll-margin`.
+const DEFAULT_SCROLL_MARGIN: usize = 5;
 
 /// The links' outlines: a frame around a link to a spot in the document, a
 /// line under a URL, and how thick either is drawn, in pane pixels.
@@ -446,12 +452,17 @@ pub struct PdfEditor {
     resume_page: Option<usize>,
     /// How far the view is scrolled, in pixels from the column's top-left.
     scroll: (f32, f32),
+    /// How many rows of breathing room the view keeps above and below a
+    /// revealed cursor or off-viewport search match.
+    scroll_margin: usize,
     /// What `/` or `?` last looked for, for the host to show.
     search: Option<Search>,
-    /// Where the cursor was when the search prompt opened, and what had
-    /// been searched for before: each letter typed searches from there
-    /// again, and a prompt escaped out of puts both back.
-    search_origin: Option<(Option<Pos>, Option<Search>)>,
+    /// Whether every match of `search` on visible pages is highlighted.
+    search_highlighted: bool,
+    /// Where the cursor and search stood when the search prompt opened: each
+    /// letter typed searches from there again, and a prompt escaped out of
+    /// puts them back.
+    search_origin: Option<SearchOrigin>,
     /// Whether a search ran since the host last asked.
     searched: bool,
     /// A SyncTeX backward search on its way.
@@ -629,6 +640,14 @@ struct Stamp {
     modified: Option<SystemTime>,
 }
 
+/// Where the cursor and search stood when the search prompt opened,
+/// restored if the prompt is cancelled.
+struct SearchOrigin {
+    highlighted: bool,
+    pos: Option<Pos>,
+    search: Option<Search>,
+}
+
 /// The single-color pixels stretched over the pages.
 struct Overlays {
     blank: Overlay,
@@ -636,6 +655,7 @@ struct Overlays {
     caret: Overlay,
     found: Overlay,
     link: Overlay,
+    search_match: Overlay,
     selection: Overlay,
     sentences: [Overlay; SENTENCE_COLORS.len()],
     spelling: Overlay,
@@ -924,6 +944,7 @@ impl PdfEditor {
                 caret: Overlay::new(CARET_COLOR),
                 found: Overlay::new(FOUND_COLOR),
                 link: Overlay::new(LINK_COLOR),
+                search_match: Overlay::new(SEARCH_MATCH_COLOR),
                 selection: Overlay::new(SELECTION_COLOR),
                 sentences: SENTENCE_COLORS.map(Overlay::new),
                 spelling: Overlay::new(SPELLING_COLOR),
@@ -941,7 +962,9 @@ impl PdfEditor {
             requested: HashSet::new(),
             resume_page: None,
             scroll: (0.0, 0.0),
+            scroll_margin: DEFAULT_SCROLL_MARGIN,
             search: None,
+            search_highlighted: false,
             search_origin: None,
             searched: false,
             sentences: None,

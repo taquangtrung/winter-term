@@ -475,7 +475,10 @@ impl PdfEditor {
     /// match to draw over them, which is drawn from the text, and their
     /// links while every link is outlined.
     pub(super) fn read_visible(&mut self) {
-        let (text, links) = (self.caret.pos.is_some(), self.links_shown);
+        let (text, links) = (
+            self.caret.pos.is_some() || self.search_highlighted,
+            self.links_shown,
+        );
         self.split_visible();
         self.check_visible();
         if !text && !links {

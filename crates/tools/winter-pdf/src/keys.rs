@@ -14,8 +14,8 @@ use super::outline_list::OutlineList;
 use super::{
     ASK_SEARCH, ASK_SEARCH_BACK, Act, COLUMN_PX, CaretFind, CaretMotion, CaretRepeat, CaretSearch,
     CaretSearchStep, Command, FULL_SCREEN, HALF_SCREEN, HintUse, LINE_PX, MAX_COUNT, MAX_SCALE,
-    MIN_SCALE, Mode, PagePlace, PdfEditor, Pending, Prefix, Spelling, Thumbnails, ZOOM_STEP, Zoom,
-    find_key, layout, place_offset,
+    MIN_SCALE, Mode, PagePlace, PdfEditor, Pending, Prefix, SearchOrigin, Spelling, Thumbnails,
+    ZOOM_STEP, Zoom, find_key, layout, place_offset,
 };
 
 // ========================================================================
@@ -700,7 +700,11 @@ impl PdfEditor {
     /// `/` and `?`: ask the host for what to look for, keeping the count and
     /// operator typed until the answer comes back.
     pub(super) fn ask_search(&mut self, forward: bool) -> EditorOutcome {
-        self.search_origin = Some((self.caret.pos, self.search.clone()));
+        self.search_origin = Some(SearchOrigin {
+            highlighted: self.search_highlighted,
+            pos: self.caret.pos,
+            search: self.search.clone(),
+        });
         EditorOutcome::Prompt(PromptRequest {
             initial: String::new(),
             label: match forward {
@@ -717,8 +721,8 @@ impl PdfEditor {
 
     /// Put the cursor back where it was when the search prompt opened.
     pub(super) fn back_to_search_origin(&mut self) {
-        if let Some((pos, _)) = &self.search_origin {
-            self.caret.pos = *pos;
+        if let Some(origin) = &self.search_origin {
+            self.caret.pos = origin.pos;
         }
         self.caret.found = None;
     }
@@ -726,12 +730,14 @@ impl PdfEditor {
     /// Look for what the prompt came back with, from where it was opened.
     pub(super) fn start_search(&mut self, pattern: String, forward: bool) -> EditorOutcome {
         self.back_to_search_origin();
+        self.search_origin = None;
         if pattern.is_empty() {
             self.pending = Pending::default();
             return EditorOutcome::Consumed;
         }
         let pending = self.pending;
         self.search = Some(Search::new(pattern.clone(), forward));
+        self.search_highlighted = pending.operator == Operator::Move;
         self.searched = true;
         self.act(Command::CaretSearch(CaretSearch {
             count: pending.count.unwrap_or(1).min(MAX_COUNT),
@@ -749,8 +755,9 @@ impl PdfEditor {
             self.notice = Some(PdfNotice::Refused(CaretRefusal::NothingSearched));
             return EditorOutcome::Consumed;
         }
-        self.searched = true;
         let pending = self.pending;
+        self.search_highlighted = pending.operator == Operator::Move;
+        self.searched = true;
         self.act(Command::CaretSearchStep(CaretSearchStep {
             count: pending.count.unwrap_or(1).min(MAX_COUNT),
             operator: pending.operator,
@@ -812,6 +819,7 @@ impl PdfEditor {
         match act {
             Act::Abandon => {
                 self.pending = Pending::default();
+                self.search_highlighted = false;
                 EditorOutcome::Consumed
             }
             Act::AskPage => self.ask_page(),
@@ -921,6 +929,7 @@ impl PdfEditor {
             }),
             Command::CaretLeave => {
                 self.caret.leave();
+                self.search_highlighted = false;
                 EditorOutcome::Consumed
             }
             Command::CaretMotion(motion) => {
@@ -1119,7 +1128,10 @@ impl PdfEditor {
         };
         match act(&mut self.caret, doc) {
             Effect::Moved => {
-                self.scroll_caret_into_view();
+                match self.caret.found.is_some() {
+                    true => self.scroll_search_into_view(),
+                    false => self.scroll_caret_into_view(),
+                }
                 EditorOutcome::Consumed
             }
             Effect::Nothing => EditorOutcome::Consumed,

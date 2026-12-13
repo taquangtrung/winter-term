@@ -43,6 +43,13 @@ impl PdfEditor {
         self.reveal_waiting_mark();
     }
 
+    /// How many rows of breathing room the view keeps above and below a
+    /// revealed cursor or off-viewport search match, from the window's
+    /// `scroll-margin`.
+    pub fn set_scroll_margin(&mut self, rows: usize) {
+        self.scroll_margin = rows;
+    }
+
     /// Tint the sentences, or stop, as the window's sentence highlight says,
     /// before each paint: one toggle for every pane, a terminal's and a
     /// file's alike.
@@ -449,8 +456,9 @@ impl Page for PdfEditor {
                 // search as they were, and takes the half-typed command
                 // with it.
                 self.back_to_search_origin();
-                if let Some((_, search)) = self.search_origin.take() {
-                    self.search = search;
+                if let Some(origin) = self.search_origin.take() {
+                    self.search = origin.search;
+                    self.search_highlighted = origin.highlighted;
                 }
                 self.pending = Pending::default();
                 EditorOutcome::Consumed
@@ -468,6 +476,8 @@ impl Page for PdfEditor {
         }
         self.back_to_search_origin();
         if query.is_empty() {
+            self.search = None;
+            self.search_highlighted = false;
             return EditorOutcome::Consumed;
         }
         let from = self.screen_line(0.0);
@@ -476,11 +486,12 @@ impl Page for PdfEditor {
                 .caret
                 .search(doc, query, forward, 1, Operator::Move, from);
             if found == Effect::Moved {
-                self.scroll_caret_into_view();
+                self.scroll_search_into_view();
             }
         }
         // Shown in the bar as it is typed, with how many there are.
         self.search = Some(Search::new(query.to_string(), forward));
+        self.search_highlighted = true;
         self.searched = true;
         EditorOutcome::Consumed
     }

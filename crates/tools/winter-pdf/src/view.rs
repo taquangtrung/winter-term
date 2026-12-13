@@ -6,7 +6,10 @@ use std::time::Instant;
 use super::caret::Pos;
 use super::document::Document;
 use super::layout::Column;
-use super::{GLIDE, Glide, PdfEditor, READING_LINE, Zoom, layout, outside};
+use super::text::union;
+use super::{
+    Bounds, GLIDE, Glide, MIN_CARET_HEIGHT, PdfEditor, READING_LINE, Zoom, layout, outside,
+};
 
 // ========================================================================
 // PdfEditor
@@ -227,32 +230,78 @@ impl PdfEditor {
         Some(self.on_screen(&column, pos.page, bounds))
     }
 
-    /// Scroll as little as brings the cursor's character into view: not at
-    /// all while it already is.
+    /// Pixels of vertical breathing room for `scroll_margin` rows, capped so
+    /// top and bottom margins never overlap over a target `height` tall.
+    fn scroll_margin_px(&self, height: f32) -> f32 {
+        let row = match self.cell.1 > 0.0 {
+            true => self.cell.1,
+            false => height.max(MIN_CARET_HEIGHT),
+        };
+        let max = (self.pane.1 - height).max(0.0) / 2.0;
+        (self.scroll_margin as f32 * row).min(max)
+    }
+
+    /// The page and box to bring into view: the full active search match when
+    /// one is active, otherwise the cursor's character.
+    fn caret_target_bounds(&mut self) -> Option<(usize, Bounds)> {
+        let doc = self.document.as_mut()?;
+        if let Some(found) = self.caret.found {
+            let line = doc.text(found.at.page)?.lines.get(found.at.line)?;
+            let last = line.boxes.len().checked_sub(1)?;
+            let start = found.at.char.min(last);
+            let end = (found.at.char + found.length.saturating_sub(1)).min(last);
+            return Some((
+                found.at.page,
+                union(line.boxes[start].bounds(), line.boxes[end].bounds()),
+            ));
+        }
+        let pos = self.caret.pos?;
+        let line = doc.text(pos.page)?.lines.get(pos.line)?;
+        let index = pos.char.min(line.boxes.len().checked_sub(1)?);
+        Some((pos.page, line.boxes[index].bounds()))
+    }
+
+    /// Scroll as little as brings the cursor into view with the scroll margin.
     pub(super) fn scroll_caret_into_view(&mut self) {
-        let (Some(pos), Some(column)) = (self.caret.pos, self.column()) else {
+        self.reveal_caret(false);
+    }
+
+    /// Bring an active search match into view with the scroll margin, leaving
+    /// the scroll untouched while the match already sits inside the viewport.
+    pub(super) fn scroll_search_into_view(&mut self) {
+        self.reveal_caret(true);
+    }
+
+    /// Reveal the cursor or active search match. When `keep_if_visible` is
+    /// set, a target already inside the viewport does not scroll the page;
+    /// once outside, it is brought in with the scroll margin.
+    fn reveal_caret(&mut self, keep_if_visible: bool) {
+        let Some(column) = self.column() else {
             return;
         };
-        let Some(bounds) = self.document.as_mut().and_then(|doc| {
-            let line = doc.text(pos.page)?.lines.get(pos.line)?;
-            let index = pos.char.min(line.boxes.len().checked_sub(1)?);
-            Some(line.boxes[index].bounds())
-        }) else {
+        let Some((page, bounds)) = self.caret_target_bounds() else {
             return;
         };
-        let (x, y, width, height) = self.on_screen(&column, pos.page, bounds);
+        let (x, y, width, height) = self.on_screen(&column, page, bounds);
+        let margin = self.scroll_margin_px(height);
+        let trigger = match keep_if_visible {
+            true => 0.0,
+            false => margin,
+        };
         let (mut left, mut top) = self.scroll;
-        if y < 0.0 {
-            top += y;
-        } else if y + height > self.pane.1 {
-            top += y + height - self.pane.1;
+        if y < trigger {
+            top += y - margin;
+        } else if y + height > self.pane.1 - trigger {
+            top += y + height - (self.pane.1 - margin);
         }
         if x < 0.0 {
             left += x;
         } else if x + width > self.pane.0 {
             left += x + width - self.pane.0;
         }
-        self.scroll_to((left, top));
+        if (left, top) != self.scroll {
+            self.scroll_to((left, top));
+        }
     }
 
     /// The start of the line in view nearest `want` pixels down the pane:

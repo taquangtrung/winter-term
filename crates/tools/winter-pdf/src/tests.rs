@@ -1684,3 +1684,134 @@ fn test_a_pdf_not_on_disk_is_missing_once_shown() {
     editor.on_tick(std::time::Instant::now());
     assert!(editor.is_missing_on_disk());
 }
+
+#[test]
+fn test_search_highlights_all_matches_and_distinguishes_the_active_one() {
+    let mut pdf = reader(&[&["alpha one alpha", "second alpha"]]);
+    painted(&mut pdf);
+    let count_key = |pdf: &PdfEditor, key: u64| {
+        pdf.tiles().into_iter().filter(|tile| tile.key == key).count()
+    };
+
+    pdf.on_key(&press(KeyCode::Char('/')));
+    answer(&mut pdf, ASK_SEARCH, Some("alpha"));
+    assert_eq!(
+        count_key(&pdf, pdf.overlays.found.key),
+        1,
+        "one active match in the active highlight color"
+    );
+    assert_eq!(
+        count_key(&pdf, pdf.overlays.search_match.key),
+        2,
+        "the other two matches in the non-active highlight color"
+    );
+
+    // Stepping to the next match keeps all other matches highlighted and
+    // moves the active highlight without double-drawing it.
+    typed(&mut pdf, "n");
+    assert_eq!(count_key(&pdf, pdf.overlays.found.key), 1);
+    assert_eq!(count_key(&pdf, pdf.overlays.search_match.key), 2);
+
+    // Escape leaves cursor mode and clears search highlights.
+    pdf.on_key(&press(KeyCode::Escape));
+    assert_eq!(count_key(&pdf, pdf.overlays.found.key), 0);
+    assert_eq!(count_key(&pdf, pdf.overlays.search_match.key), 0);
+
+    // `n` revives the search and both highlight kinds.
+    typed(&mut pdf, "n");
+    assert_eq!(count_key(&pdf, pdf.overlays.found.key), 1);
+    assert_eq!(count_key(&pdf, pdf.overlays.search_match.key), 2);
+}
+
+#[test]
+fn test_search_does_not_scroll_while_the_match_is_still_in_the_viewport() {
+    // Build a dense page whose lines span from y=60 past the 600px viewport.
+    let lines: Vec<String> = (0..45)
+        .map(|row| match row {
+            1 | 15 | 35 => format!("match at row {row}"),
+            _ => format!("plain line {row}"),
+        })
+        .collect();
+    let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let mut pdf = reader(&[&refs]);
+    painted(&mut pdf);
+    pdf.set_scroll_margin(5);
+
+    // Row 35 sits at y = 12 (gap) + 60 + 35 * 14 = 562..572: inside the 600px
+    // viewport, even though it lies inside the 5-row (100px) bottom margin.
+    pdf.on_key(&press(KeyCode::Char('/')));
+    answer(&mut pdf, ASK_SEARCH, Some("match"));
+    assert_eq!(pdf.caret.pos, Some(Pos::new(0, 1, 0)));
+    assert_eq!(pdf.scroll.1, 0.0, "first match is already in view");
+
+    typed(&mut pdf, "n");
+    assert_eq!(pdf.caret.pos, Some(Pos::new(0, 15, 0)));
+    assert_eq!(pdf.scroll.1, 0.0, "middle match is still in view");
+
+    typed(&mut pdf, "n");
+    assert_eq!(pdf.caret.pos, Some(Pos::new(0, 35, 0)));
+    assert_eq!(
+        pdf.scroll.1, 0.0,
+        "match near the bottom edge is still in the viewport so do not scroll"
+    );
+}
+
+#[test]
+fn test_search_applies_scroll_margin_when_revealing_an_off_viewport_match() {
+    // Two pages with a match near the top of page 0 and another on page 1.
+    let mut pdf = long_reader();
+    painted(&mut pdf);
+    pdf.set_scroll_margin(5);
+    let margin = 5.0 * pdf.cell.1;
+
+    // Start on page 0's match, then step to page 1's match (off-screen below).
+    pdf.on_key(&press(KeyCode::Char('/')));
+    answer(&mut pdf, ASK_SEARCH, Some("third"));
+    assert_eq!(pdf.caret.pos, Some(Pos::new(0, 2, 0)));
+    assert_eq!(pdf.scroll.1, 0.0);
+
+    typed(&mut pdf, "n");
+    assert_eq!(pdf.caret.pos, Some(Pos::new(1, 2, 0)));
+    let rect = pdf.caret_line_rect().expect("match rect on screen");
+    let bottom_gap = pdf.pane.1 - (rect.1 + rect.3);
+    assert!(
+        (bottom_gap - margin).abs() < 1.0,
+        "off-viewport match below should land scroll_margin above the bottom: gap={bottom_gap}, margin={margin}"
+    );
+
+    // Step back up to page 0's match (now off-screen above): it should land
+    // scroll_margin below the top (clamped to 0 if closer to the document top).
+    typed(&mut pdf, "2n");
+    assert_eq!(pdf.caret.pos, Some(Pos::new(3, 2, 0)));
+    typed(&mut pdf, "N");
+    assert_eq!(pdf.caret.pos, Some(Pos::new(2, 2, 0)));
+    let rect = pdf.caret_line_rect().expect("match rect on screen");
+    assert!(
+        (rect.1 - margin).abs() < 1.0,
+        "off-viewport match above should land scroll_margin below the top: y={}, margin={margin}",
+        rect.1
+    );
+}
+
+#[test]
+fn test_cursor_motions_apply_scroll_margin() {
+    let lines: Vec<String> = (0..50).map(|row| format!("line number {row}")).collect();
+    let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let mut pdf = reader(&[&refs]);
+    painted(&mut pdf);
+    pdf.set_scroll_margin(5);
+    let margin = 5.0 * pdf.cell.1;
+
+    // Move the cursor down into the bottom margin zone (row 35 is at y~562 > 500).
+    typed(&mut pdf, "i35j");
+    assert!(
+        pdf.scroll.1 > 0.0,
+        "cursor motion should scroll once inside the scroll margin"
+    );
+    let rect = pdf.caret_line_rect().expect("caret rect");
+    let bottom_gap = pdf.pane.1 - (rect.1 + rect.3);
+    assert!(
+        (bottom_gap - margin).abs() < 1.0,
+        "cursor should stay scroll_margin above the bottom edge: gap={bottom_gap}, margin={margin}"
+    );
+}

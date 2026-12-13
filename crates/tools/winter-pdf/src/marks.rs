@@ -15,7 +15,7 @@ use super::notice::{PdfNotice, Suggestions, WordFailure};
 use super::text::union;
 use super::{
     Bounds, CARET_WIDTH, LINK_LINE, MIN_CARET_HEIGHT, MIN_MARK_WIDTH, PdfEditor, SENTENCE_COLORS,
-    SPELLING_LINE, Spelling, frame, spelling,
+    SPELLING_LINE, Spelling, caret, frame, spelling,
 };
 
 // ========================================================================
@@ -246,6 +246,25 @@ impl PdfEditor {
                     .found
                     .tile(self.on_screen(column, mark.page, rect)),
             );
+        }
+        if self.search_highlighted
+            && let Some(search) = self.search.as_ref()
+        {
+            for page in shown.clone() {
+                let Some(text) = doc.read(page) else {
+                    continue;
+                };
+                for found in caret::page_matches(page, text, &search.pattern) {
+                    if self.caret.found == Some(found) {
+                        continue;
+                    }
+                    let at = found.at;
+                    let end = at.char + found.length.saturating_sub(1);
+                    if let Some(rect) = line_span(at.page, at.line, at.char, end) {
+                        tiles.push(self.overlays.search_match.tile(rect));
+                    }
+                }
+            }
         }
         if let Some(found) = self
             .caret

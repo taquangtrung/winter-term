@@ -73,9 +73,11 @@ fn paint_editors(
         // The settings reach the kinds they bear on, before each paint.
         slot.page
             .with_kind_mut(|text: &mut TextEditor| text.configure(settings));
-        // One sentence highlight for every pane, the window's.
-        slot.page
-            .with_kind_mut(|pdf: &mut PdfEditor| pdf.set_sentence_wash(sentences));
+        // One sentence highlight and scroll margin for every pane, the window's.
+        slot.page.with_kind_mut(|pdf: &mut PdfEditor| {
+            pdf.set_sentence_wash(sentences);
+            pdf.set_scroll_margin(config.scroll_margin);
+        });
         let viewport_settings = ViewportSettings {
             margin: config.scroll_margin,
             display_line_motions: config.display_line_motions,

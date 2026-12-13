@@ -7,6 +7,7 @@
 
 use super::document::Document;
 use super::notice::CaretRefusal;
+use super::text::PageText;
 
 // ========================================================================
 // Constants
@@ -891,6 +892,24 @@ fn next_match(doc: &mut Document, from: Pos, forward: bool, pattern: &str) -> Op
     }
 }
 
+/// Every match of `pattern` on `page`'s `text`, in reading order.
+pub fn page_matches(page: usize, text: &PageText, pattern: &str) -> Vec<Found> {
+    let Some(needle) = Needle::new(pattern) else {
+        return Vec::new();
+    };
+    let length = needle.chars.len();
+    let mut matches = Vec::new();
+    for (line, entry) in text.lines.iter().enumerate() {
+        for char in needle.starts(&entry.text) {
+            matches.push(Found {
+                at: Pos::new(page, line, char),
+                length,
+            });
+        }
+    }
+    matches
+}
+
 /// How many matches of `pattern` the whole document holds, and which of
 /// them, counting from one, starts at `at`: zero when none does.
 pub fn count_matches(doc: &mut Document, pattern: &str, at: Option<Pos>) -> (usize, usize) {
@@ -1066,6 +1085,39 @@ mod tests {
             "a capital is exact"
         );
         assert_eq!(count_matches(&mut doc, "absent", None), (0, 0));
+    }
+
+    #[test]
+    fn test_page_matches_finds_every_match_on_the_page_with_smart_case() {
+        let mut doc = doc(&[&["a figure, a Figure", "another figure"]]);
+        let text = doc.text(0).expect("page text");
+        let folded = page_matches(0, text, "figure");
+        assert_eq!(
+            folded,
+            vec![
+                Found {
+                    at: Pos::new(0, 0, 2),
+                    length: 6,
+                },
+                Found {
+                    at: Pos::new(0, 0, 12),
+                    length: 6,
+                },
+                Found {
+                    at: Pos::new(0, 1, 8),
+                    length: 6,
+                },
+            ]
+        );
+        let exact = page_matches(0, text, "Figure");
+        assert_eq!(
+            exact,
+            vec![Found {
+                at: Pos::new(0, 0, 12),
+                length: 6,
+            }]
+        );
+        assert!(page_matches(0, text, "").is_empty());
     }
 
     #[test]
