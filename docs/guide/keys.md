@@ -173,6 +173,7 @@ These work in every mode.
 | `C-M-S-q` | Kill the tab's buffer |
 | `C-M-S-b` | Switch to a buffer |
 | `M-.` / `C-M-S-e` | Open the path under the cursor, open it with another program |
+| `C-M-S-o` / `C-M-S-a` | Open the focused tab's file in an external app: the desktop's own, or one you pick |
 | `M-'` | Copy the tab's directory |
 | `M-x` | Command picker |
 | `C-S-r` | Recent workspaces |
