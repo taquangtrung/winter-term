@@ -3,6 +3,7 @@
 use std::cmp::Ordering;
 
 use super::entry::Entry;
+use super::tree::Row;
 
 // ========================================================================
 // Data Structures
@@ -62,6 +63,51 @@ pub fn sort_entries(entries: &mut [Entry], key: SortKey) {
     entries.sort_by(|a, b| compare_entries(a, b, key));
 }
 
+/// `rows`, a flattened tree, ordered by the sizes they show: each level's
+/// rows by size, every directory's open rows kept under it. A directory
+/// counts the total `dir_size` gives it, walked after the listing was read;
+/// one not walked yet goes after those that were. Directories still lead.
+pub fn sorted_by_size(rows: Vec<Row>, dir_size: &dyn Fn(&Row) -> Option<u64>) -> Vec<Row> {
+    let Some(top) = rows.iter().map(|row| row.depth).min() else {
+        return rows;
+    };
+    // Each row at the top level with the rows open under it.
+    let mut blocks: Vec<Vec<Row>> = Vec::new();
+    for row in rows {
+        match blocks.last_mut() {
+            Some(block) if row.depth > top => block.push(row),
+            _ => blocks.push(vec![row]),
+        }
+    }
+    blocks.sort_by(|a, b| compare_shown_sizes(&a[0], &b[0], dir_size));
+    blocks
+        .into_iter()
+        .flat_map(|mut block| {
+            let head = block.remove(0);
+            std::iter::once(head).chain(sorted_by_size(block, dir_size))
+        })
+        .collect()
+}
+
+/// Order two rows by the size each shows: a directory's walked total, a
+/// file's length, largest first; directories first, then by name.
+fn compare_shown_sizes(a: &Row, b: &Row, dir_size: &dyn Fn(&Row) -> Option<u64>) -> Ordering {
+    let size = |row: &Row| match row.entry.is_dir() {
+        true => dir_size(row),
+        false => Some(row.entry.meta.len),
+    };
+    b.entry
+        .is_dir()
+        .cmp(&a.entry.is_dir())
+        .then_with(|| match (size(a), size(b)) {
+            (Some(x), Some(y)) => y.cmp(&x),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => Ordering::Equal,
+        })
+        .then_with(|| compare_by_name(&a.entry, &b.entry))
+}
+
 /// Whether `name` is a dotfile. The unix convention is applied on every
 /// platform, since it is what the listing's own toggle means.
 pub fn is_hidden(name: &str) -> bool {
@@ -119,6 +165,26 @@ mod tests {
     fn names(mut entries: Vec<Entry>, key: SortKey) -> Vec<String> {
         sort_entries(&mut entries, key);
         entries.into_iter().map(|e| e.name).collect()
+    }
+
+    #[test]
+    fn test_an_open_folder_moves_by_its_total_with_its_rows_under_it() {
+        let row = |depth, name: &str, kind| Row::new(depth, entry(name, kind, 1, None), false);
+        let rows = vec![
+            row(0, "small", EntryKind::Dir),
+            row(1, "inside", EntryKind::File),
+            row(0, "big", EntryKind::Dir),
+            row(0, "file", EntryKind::File),
+        ];
+        let total = |row: &Row| match row.entry.name.as_str() {
+            "big" => Some(90),
+            _ => Some(5),
+        };
+        let order: Vec<String> = sorted_by_size(rows, &total)
+            .into_iter()
+            .map(|row| row.entry.name)
+            .collect();
+        assert_eq!(order, ["big", "small", "inside", "file"]);
     }
 
     #[test]

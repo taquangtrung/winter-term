@@ -2991,3 +2991,50 @@ fn test_a_folder_not_on_disk_is_missing_and_one_there_is_not() {
     gone.set_shown(true);
     assert!(gone.is_missing_on_disk(), "the folder is not there");
 }
+
+#[test]
+fn test_sorting_by_size_orders_folders_by_the_totals_they_show() {
+    // The listing was ordered by each folder's own entry, the same few
+    // bytes for every folder, so their walked totals never moved them.
+    let tree = TempTree::new("sort-size");
+    let small = tree.dir("aaa");
+    let big = tree.dir("bbb");
+    tree.dir("ccc");
+    fs::write(tree.path("short.txt"), "x").expect("a file");
+    fs::write(tree.path("long.txt"), "x".repeat(100)).expect("a file");
+    let mut editor = DirEditor::new(tree.0.clone());
+    editor.show_sizes = true;
+    editor.sort = SortKey::Size;
+    editor.reload();
+    let names = |editor: &DirEditor| -> Vec<String> {
+        listed(editor)
+            .iter()
+            .map(|row| row.entry.name.clone())
+            .collect()
+    };
+    assert_eq!(
+        names(&editor),
+        ["aaa", "bbb", "ccc", "long.txt", "short.txt"],
+        "folders by name until walked, files by length"
+    );
+    editor.list.select(&small);
+    editor.on_job(JobReply::DirSize {
+        bytes: 10,
+        inner: Vec::new(),
+        path: small.clone(),
+    });
+    editor.on_job(JobReply::DirSize {
+        bytes: 500,
+        inner: Vec::new(),
+        path: big,
+    });
+    assert_eq!(
+        names(&editor),
+        ["bbb", "aaa", "ccc", "long.txt", "short.txt"],
+        "the larger total first, the folder not walked yet after both"
+    );
+    assert_eq!(
+        editor.rows[editor.list.cursor()].entry.path, small,
+        "the cursor stays on its folder as it moves"
+    );
+}

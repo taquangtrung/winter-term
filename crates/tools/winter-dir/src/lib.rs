@@ -349,6 +349,7 @@ impl DirEditor {
         let listed = listing.rows.len();
         self.rows = nav_rows(&self.root);
         self.rows.extend(listing.rows);
+        self.sort_by_shown_sizes();
         if let Some(watch) = self.watch.as_mut() {
             watch.sync_folds(&self.folds);
         }
@@ -366,6 +367,22 @@ impl DirEditor {
         if listing.truncated {
             self.notice = Some(DirNotice::ListedFirst(listed));
         }
+    }
+
+    /// Order the rows by the sizes they show, when sorted by size: the
+    /// listing was read before its directories' totals were walked, and each
+    /// total that lands may move its row. Not while names are edited, which
+    /// are matched to the rows they were typed on. Whether any row moved.
+    fn sort_by_shown_sizes(&mut self) -> bool {
+        if self.sort != SortKey::Size || self.edit.is_some() {
+            return false;
+        }
+        let listed = self.rows.split_off(self.nav_count().min(self.rows.len()));
+        let before: Vec<PathBuf> = listed.iter().map(|row| row.entry.path.clone()).collect();
+        let sorted = listing::sorted_by_size(listed, &|row| self.dir_size(row));
+        let moved = sorted.iter().map(|row| &row.entry.path).ne(before.iter());
+        self.rows.extend(sorted);
+        moved
     }
 
     /// Whether a read is still running.
@@ -1066,6 +1083,10 @@ impl Page for DirEditor {
             JobReply::DirSize { bytes, inner, path } => {
                 self.sizing = None;
                 self.record_sizes(path, bytes, inner);
+                if self.sort_by_shown_sizes() {
+                    self.list
+                        .set_keys(self.rows.iter().map(|row| row.entry.path.clone()).collect());
+                }
             }
             JobReply::FileOps(result) => {
                 self.notice = Some(match result {
