@@ -210,7 +210,7 @@ pub(in crate::window) fn header_bar(
         .trailing()
         .map(|part| ToolbarItem {
             button: part.action.and_then(part_button),
-            icon: None,
+            icon: part.icon.clone(),
             shrinks: false,
             text: part.text.clone(),
             tone: part.tone,

@@ -44,7 +44,9 @@ const SSH_HOST_ICON: &str = "symbols/remote";
 /// logo.
 const CONTAINER_HOST_ICON: &str = "symbols/container";
 
-/// The icon before the branch.
+/// The codicon-style icon before the branch, by its stem, as a header part
+/// names it, and by its full name, as the status bar does.
+pub(in crate::window) const BRANCH_SYMBOL: &str = "git-branch";
 const BRANCH_ICON: &str = "symbols/git-branch";
 
 /// Every icon the status bar names, drawn from the bundled SVGs rather than
@@ -72,10 +74,6 @@ const SHELLS: &str = "in the background";
 const WAITING: &str = "waiting";
 const AGENTS_CLICK_NOTE: &str = "Click to show them in Sidebar: Sessions";
 const COUNTS_SEPARATOR: &str = " \u{00b7} ";
-
-/// What stands before the branch in a terminal's header, whose parts are
-/// text: the codicon `git-branch`.
-pub(in crate::window) const BRANCH_GLYPH: char = '\u{ea68}';
 
 /// The id of the bell segment.
 const BELL_ID: &str = "winter.status.bell";
@@ -1249,6 +1247,11 @@ mod tests {
         for name in STATUS_ICONS {
             assert!(icons.get(name).is_some(), "{name}");
         }
+        assert_eq!(
+            BRANCH_ICON,
+            format!("symbols/{BRANCH_SYMBOL}"),
+            "a terminal's header draws the same branch"
+        );
     }
 
     #[test]

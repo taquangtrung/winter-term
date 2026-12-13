@@ -10,6 +10,7 @@ use std::time::Instant;
 
 use winter_model::editor::{Header, HeaderPart, HeaderSegment, PathPart};
 use winter_model::layout::TabId;
+use winter_model::paint::IconKind;
 use winter_model::path::{path_part_label, path_parts};
 use winter_model::view::ToolbarTone;
 use winter_terminal::session::Host;
@@ -17,7 +18,7 @@ use winter_terminal::session::Host;
 use crate::config::TerminalHeader;
 use crate::control::AgentState;
 use crate::window::App;
-use crate::window::status::{BRANCH_GLYPH, PLACE_FOR, discover_project_and_branch};
+use crate::window::status::{BRANCH_SYMBOL, PLACE_FOR, discover_project_and_branch};
 
 // ========================================================================
 // Data Structures
@@ -116,9 +117,10 @@ impl App {
             .then(|| self.parts.header_branches.branch(tab, &cwd, Instant::now()))
             .flatten();
         if let Some(branch) = branch {
-            summary.push(HeaderPart::label(
-                format!("{BRANCH_GLYPH}  {branch}"),
-                ToolbarTone::Normal,
+            summary.push(HeaderPart::label(branch, ToolbarTone::Normal).with_icon(
+                IconKind::Symbol {
+                    name: BRANCH_SYMBOL,
+                },
             ));
         }
         Some(Header::new(vec![

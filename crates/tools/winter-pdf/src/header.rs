@@ -1,11 +1,12 @@
 //! The viewer's header: the path to the file, then the section being read,
 //! which opens the outline, and the page, and at the right end the zoom and
-//! the color inversion, each part a press away.
+//! the color inversion, each part a press away, the buttons bundled icons.
 //!
 //! The window draws it over the pane, as every tab's header, and tells a
 //! press on a part back as the [`Button`] it is.
 
 use winter_model::editor::{Header, HeaderPart, HeaderSegment, PathPart};
+use winter_model::paint::IconKind;
 use winter_model::view::ToolbarTone;
 
 use super::Act;
@@ -14,14 +15,23 @@ use super::Act;
 // Constants
 // ========================================================================
 
-/// The marks the buttons are drawn with: plain text, so any font has them.
-const OUTLINE_MARK: &str = "≡";
-const OPEN_MARK: &str = "▾";
-const ZOOM_OUT_MARK: &str = "−";
-const ZOOM_IN_MARK: &str = "+";
-const PREVIOUS_MARK: &str = "‹";
-const NEXT_MARK: &str = "›";
-const INVERT_MARK: &str = "◐";
+/// The codicons the buttons are drawn with, by their stems.
+const OUTLINE_ICON: &str = "list-tree";
+const ZOOM_OUT_ICON: &str = "zoom-out";
+const ZOOM_IN_ICON: &str = "zoom-in";
+const PREVIOUS_ICON: &str = "chevron-left";
+const NEXT_ICON: &str = "chevron-right";
+const INVERT_ICON: &str = "color-mode";
+
+/// Every codicon the header names, for the window to check it bundles them.
+pub const ICONS: [&str; 6] = [
+    OUTLINE_ICON,
+    ZOOM_OUT_ICON,
+    ZOOM_IN_ICON,
+    PREVIOUS_ICON,
+    NEXT_ICON,
+    INVERT_ICON,
+];
 
 /// What the outline button says when the reading spot is ahead of every
 /// section, and when the document lists none.
@@ -148,20 +158,19 @@ pub fn header(state: &State, path: Vec<PathPart>, tooltip: impl Fn(Button) -> St
     let part = |button: Button, tone: ToolbarTone, text: String| {
         HeaderPart::button(text, tone, button.id(), tooltip(button))
     };
+    let icon = |button: Button, tone: ToolbarTone, name: &'static str| {
+        HeaderPart::icon_button(symbol(name), tone, button.id(), tooltip(button))
+    };
     let mut summary = vec![outline_part(state, &part)];
     if let Some((page, pages)) = state.page {
         summary.extend([
-            part(
-                Button::PreviousPage,
-                ToolbarTone::Strong,
-                PREVIOUS_MARK.to_string(),
-            ),
+            icon(Button::PreviousPage, ToolbarTone::Strong, PREVIOUS_ICON),
             part(
                 Button::Page,
                 ToolbarTone::Normal,
                 format!("{page} / {pages}"),
             ),
-            part(Button::NextPage, ToolbarTone::Strong, NEXT_MARK.to_string()),
+            icon(Button::NextPage, ToolbarTone::Strong, NEXT_ICON),
         ]);
     }
     let invert_tone = match state.inverted {
@@ -169,22 +178,14 @@ pub fn header(state: &State, path: Vec<PathPart>, tooltip: impl Fn(Button) -> St
         false => ToolbarTone::Strong,
     };
     let controls = vec![
-        part(
-            Button::ZoomOut,
-            ToolbarTone::Strong,
-            ZOOM_OUT_MARK.to_string(),
-        ),
+        icon(Button::ZoomOut, ToolbarTone::Strong, ZOOM_OUT_ICON),
         part(
             Button::Zoom,
             ToolbarTone::Normal,
             format!("{}%", state.zoom),
         ),
-        part(
-            Button::ZoomIn,
-            ToolbarTone::Strong,
-            ZOOM_IN_MARK.to_string(),
-        ),
-        part(Button::Invert, invert_tone, INVERT_MARK.to_string()),
+        icon(Button::ZoomIn, ToolbarTone::Strong, ZOOM_IN_ICON),
+        icon(Button::Invert, invert_tone, INVERT_ICON),
     ];
     Header::new(vec![
         HeaderSegment::Path(path),
@@ -207,11 +208,12 @@ fn outline_part(
         true => ToolbarTone::Accent,
         false => ToolbarTone::Strong,
     };
-    part(
-        Button::Outline,
-        tone,
-        format!("{OUTLINE_MARK} {title} {OPEN_MARK}"),
-    )
+    part(Button::Outline, tone, title).with_icon(symbol(OUTLINE_ICON))
+}
+
+/// The bundled codicon `name`.
+fn symbol(name: &'static str) -> IconKind {
+    IconKind::Symbol { name }
 }
 
 /// `title` cut to [`SECTION_CHARS`], its cut end marked.
@@ -244,11 +246,11 @@ mod tests {
         }
     }
 
-    /// The button the part saying `text` is.
-    fn button_of(header: &Header, text: &str) -> Option<Button> {
+    /// The button the part saying `text`, or showing the icon `text`, is.
+    fn button_of(header: &Header, text: &'static str) -> Option<Button> {
         header
             .trailing()
-            .find(|part| part.text.contains(text))
+            .find(|part| part.text.contains(text) || part.icon == Some(symbol(text)))
             .and_then(|part| part.action)
             .and_then(Button::from_id)
     }
@@ -256,13 +258,16 @@ mod tests {
     #[test]
     fn test_each_button_comes_back_as_itself() {
         let header = header(&state(), Vec::new(), |button| button.tooltip().to_string());
-        assert_eq!(button_of(&header, "−"), Some(Button::ZoomOut));
+        assert_eq!(button_of(&header, ZOOM_OUT_ICON), Some(Button::ZoomOut));
         assert_eq!(button_of(&header, "125%"), Some(Button::Zoom));
-        assert_eq!(button_of(&header, "+"), Some(Button::ZoomIn));
-        assert_eq!(button_of(&header, "‹"), Some(Button::PreviousPage));
+        assert_eq!(button_of(&header, ZOOM_IN_ICON), Some(Button::ZoomIn));
+        assert_eq!(
+            button_of(&header, PREVIOUS_ICON),
+            Some(Button::PreviousPage)
+        );
         assert_eq!(button_of(&header, "3 / 12"), Some(Button::Page));
-        assert_eq!(button_of(&header, "›"), Some(Button::NextPage));
-        assert_eq!(button_of(&header, "◐"), Some(Button::Invert));
+        assert_eq!(button_of(&header, NEXT_ICON), Some(Button::NextPage));
+        assert_eq!(button_of(&header, INVERT_ICON), Some(Button::Invert));
         assert_eq!(button_of(&header, "Ethereum"), Some(Button::Outline));
         for button in Button::ALL {
             assert_eq!(Button::from_id(button.id()), Some(button));
@@ -273,8 +278,22 @@ mod tests {
     #[test]
     fn test_the_zoom_and_the_colors_are_controls_at_the_end() {
         let header = header(&state(), Vec::new(), |button| button.tooltip().to_string());
-        let controls: Vec<&str> = header.controls().map(|part| part.text.as_str()).collect();
-        assert_eq!(controls, ["−", "125%", "+", "◐"]);
+        let controls: Vec<(Option<IconKind>, &str)> = header
+            .controls()
+            .map(|part| (part.icon.clone(), part.text.as_str()))
+            .collect();
+        assert_eq!(
+            controls,
+            [
+                (Some(symbol(ZOOM_OUT_ICON)), ""),
+                (None, "125%"),
+                (Some(symbol(ZOOM_IN_ICON)), ""),
+                (Some(symbol(INVERT_ICON)), ""),
+            ]
+        );
+        for part in header.trailing().filter(|part| part.text.is_empty()) {
+            assert!(part.tooltip.is_some(), "an icon alone is named");
+        }
     }
 
     #[test]

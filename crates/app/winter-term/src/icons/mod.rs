@@ -362,6 +362,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_every_codicon_the_pdf_header_names_is_bundled() {
+        for name in winter_pdf::HEADER_ICONS {
+            assert!(name_for(&IconKind::Symbol { name }).is_some(), "{name}");
+        }
+    }
+
+    #[test]
     fn test_exact_file_name_beats_the_extension() {
         // `Cargo.toml` and `Makefile` are the reason the name table is
         // consulted first: matching on the extension would draw the generic

@@ -810,12 +810,14 @@ fn bar_text(pdf: &PdfEditor) -> String {
     texts.join(" ")
 }
 
-/// A press on the header part saying `label`, as the window reports one.
-fn click_bar(pdf: &mut PdfEditor, label: &str) -> EditorOutcome {
+/// A press on the header part saying `label`, or showing the codicon
+/// `label`, as the window reports one.
+fn click_bar(pdf: &mut PdfEditor, label: &'static str) -> EditorOutcome {
+    let icon = winter_model::paint::IconKind::Symbol { name: label };
     let action = pdf
         .header()
         .trailing()
-        .find(|part| part.text.contains(label))
+        .find(|part| part.text.contains(label) || part.icon.as_ref() == Some(&icon))
         .and_then(|part| part.action)
         .unwrap_or_else(|| panic!("a button saying {label}"));
     pdf.on_header_part(action)
@@ -860,15 +862,15 @@ fn test_the_header_names_the_file_and_the_pages_take_the_whole_pane() {
 fn test_the_page_buttons_step_and_the_zoom_buttons_zoom() {
     let mut pdf = long_reader();
     painted(&mut pdf);
-    click_bar(&mut pdf, "›");
+    click_bar(&mut pdf, "chevron-right");
     assert_eq!(page_of(&pdf), "page 2 / 10");
-    click_bar(&mut pdf, "‹");
+    click_bar(&mut pdf, "chevron-left");
     assert_eq!(page_of(&pdf), "page 1 / 10");
     let before = pdf.scale();
-    click_bar(&mut pdf, "−");
+    click_bar(&mut pdf, "zoom-out");
     assert!((pdf.scale() - before / ZOOM_STEP).abs() < 1e-4);
     painted(&mut pdf);
-    click_bar(&mut pdf, "+");
+    click_bar(&mut pdf, "zoom-in");
     assert!((pdf.scale() - before).abs() < 1e-4);
 }
 
@@ -1049,7 +1051,7 @@ fn test_inverting_draws_the_pages_again_inverted() {
     let mut pdf = long_reader();
     painted(&mut pdf);
     let generation = pdf.generation;
-    click_bar(&mut pdf, "◐");
+    click_bar(&mut pdf, "color-mode");
     assert!(pdf.inverted);
     assert_eq!(pdf.generation, generation + 1, "drawn again");
     assert_eq!(

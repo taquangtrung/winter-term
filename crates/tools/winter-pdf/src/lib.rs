@@ -58,6 +58,7 @@ use winter_synctex::{Context, Source};
 use worker::Worker;
 
 pub use document::pages_lines;
+pub use header::ICONS as HEADER_ICONS;
 pub use keys::KEY_TABLES;
 
 // ========================================================================

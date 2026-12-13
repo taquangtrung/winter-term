@@ -197,10 +197,7 @@ fn draw_toolbar(
         let styled = item_styled(item, text, is_hovered, theme);
         let text_w = styled_label_width(frame, theme, &styled);
         let icon_name = item_icon_name(item, icons);
-        let icon_advance = match icon_name.is_some() {
-            true => metrics.icon_size + metrics.icon_gap,
-            false => 0.0,
-        };
+        let icon_advance = icon_advance(icon_name.is_some(), text, &metrics);
         let h_pad = match item.button.is_some() {
             true => metrics.pill_h_pad,
             false => 0.0,
@@ -220,7 +217,8 @@ fn draw_toolbar(
                 metrics.icon_size,
             );
             frame.clipped(clip, |frame| {
-                frame.draw_named_icon(icons, &name, icon_rect, theme.foreground);
+                let tint = item_color(item, is_hovered, theme).resolve(theme);
+                frame.draw_named_icon(icons, &name, icon_rect, tint);
             });
         }
         draw_styled_label(
@@ -468,17 +466,31 @@ fn item_icon_name(item: &ToolbarItem, icons: &IconSet) -> Option<String> {
     icons::name_for(kind).filter(|name| icons.get(name).is_some())
 }
 
-/// Styled label for `item` showing `text`, lifting dim buttons to foreground
-/// when `hovered` and softening non-button dim separators.
-fn item_styled(item: &ToolbarItem, text: &str, hovered: bool, theme: &Theme) -> StyledText {
-    let text_color = match (item.button.is_some(), item.tone, hovered) {
+/// The color `item` is drawn in, its icon and its words: dim buttons lifted
+/// to foreground when `hovered`, and non-button dim separators softened.
+fn item_color(item: &ToolbarItem, hovered: bool, theme: &Theme) -> TextColor {
+    match (item.button.is_some(), item.tone, hovered) {
         (false, ToolbarTone::Dim, _) => TextColor::Palette(CellColor::Rgb(
             theme.muted.mix(theme.background, SEPARATOR_FADE_SHARE),
         )),
         (true, ToolbarTone::Dim, true) => TextColor::Token(ThemeToken::Foreground),
         (_, tone, _) => color(tone),
-    };
-    let span = Span::new(text.to_owned(), text_color);
+    }
+}
+
+/// How far an item's words start after its start: past its icon, when it
+/// has one, and the gap after it, when words follow.
+fn icon_advance(has_icon: bool, text: &str, metrics: &BandMetrics) -> f32 {
+    match (has_icon, text.is_empty()) {
+        (false, _) => 0.0,
+        (true, true) => metrics.icon_size,
+        (true, false) => metrics.icon_size + metrics.icon_gap,
+    }
+}
+
+/// Styled label for `item` showing `text`, in [`item_color`].
+fn item_styled(item: &ToolbarItem, text: &str, hovered: bool, theme: &Theme) -> StyledText {
+    let span = Span::new(text.to_owned(), item_color(item, hovered, theme));
     let span = match item.tone == ToolbarTone::Strong {
         true => span.bold(),
         false => span,
@@ -498,10 +510,7 @@ fn slot_width(
 ) -> f32 {
     let styled = item_styled(item, text, false, theme);
     let text_w = styled_label_width(frame, theme, &styled);
-    let icon_advance = match item_icon_name(item, icons).is_some() {
-        true => metrics.icon_size + metrics.icon_gap,
-        false => 0.0,
-    };
+    let icon_advance = icon_advance(item_icon_name(item, icons).is_some(), text, metrics);
     let h_pad = match item.button.is_some() {
         true => metrics.pill_h_pad,
         false => 0.0,

@@ -10,7 +10,7 @@ use misty::view::{Space, Text, bar, button, menu, row, text};
 use misty::widgets::{ButtonVariant, MenuEntry, MenuItem};
 use misty::{Element, ThemeToken};
 
-use crate::paint::ColumnName;
+use crate::paint::{ColumnName, IconKind};
 use crate::view::ToolbarTone;
 
 // ========================================================================
@@ -114,7 +114,12 @@ pub struct HeaderPart {
     /// (`Flat` or `Tree`), whether it is the one chosen, drawn lit; `None`
     /// for a part that is no choice.
     pub chosen: Option<bool>,
-    /// What it says.
+    /// The bundled icon drawn before what it says, tinted in its tone, or
+    /// `None`. Only the window's header over a tab draws it; a page's
+    /// header ([`header_view`]) has no icons to draw it from.
+    pub icon: Option<IconKind>,
+    /// What it says: empty for a part that is only its icon, which its
+    /// tooltip then names.
     pub text: String,
     /// How it is drawn.
     pub tone: ToolbarTone,
@@ -247,9 +252,32 @@ impl HeaderPart {
         Self {
             action: None,
             chosen: None,
+            icon: None,
             text: text.into(),
             tone,
             tooltip: None,
+        }
+    }
+
+    /// A part showing only `icon` in `tone`, a press on it told back as
+    /// `action`, its tooltip `tooltip`, which names it too.
+    pub fn icon_button(
+        icon: IconKind,
+        tone: ToolbarTone,
+        action: u16,
+        tooltip: impl Into<String>,
+    ) -> Self {
+        Self {
+            icon: Some(icon),
+            ..Self::button(String::new(), tone, action, tooltip)
+        }
+    }
+
+    /// This part with `icon` drawn before what it says.
+    pub fn with_icon(self, icon: IconKind) -> Self {
+        Self {
+            icon: Some(icon),
+            ..self
         }
     }
 
@@ -264,6 +292,7 @@ impl HeaderPart {
         Self {
             action: Some(action),
             chosen: None,
+            icon: None,
             text: text.into(),
             tone,
             tooltip: Some(tooltip.into()),
@@ -286,6 +315,7 @@ impl HeaderPart {
         Self {
             action,
             chosen: Some(chosen),
+            icon: None,
             text: text.into(),
             tone,
             tooltip: Some(tooltip.into()),
@@ -495,6 +525,12 @@ fn choice_group<'a, A: 'static>(
 /// One non-choice summary item: a compact ghost button when pressable, or
 /// plain text.
 fn summary_part<'a, A: 'static>(part: &HeaderPart, on_part: PartCallback<A>) -> Element<'a, A> {
+    debug_assert!(
+        part.icon.is_none(),
+        "a page's header draws no icons: {:?} would show only {:?}",
+        part.icon,
+        part.text
+    );
     let mut shown = match part.action {
         Some(action) => {
             let mut btn = button(part.text.clone())
