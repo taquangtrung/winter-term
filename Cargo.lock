@@ -840,7 +840,7 @@ dependencies = [
 
 [[package]]
 name = "cherry"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "cherry-engine",
  "cherry-misty",
@@ -848,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "cherry-engine"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "regex",
  "ropey",
@@ -863,7 +863,7 @@ dependencies = [
 
 [[package]]
 name = "cherry-misty"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "cherry-engine",
  "misty",
@@ -2918,7 +2918,7 @@ dependencies = [
 
 [[package]]
 name = "misty"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "accesskit",
  "accesskit_winit",
