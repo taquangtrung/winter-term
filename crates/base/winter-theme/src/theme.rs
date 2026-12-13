@@ -11,6 +11,14 @@ use crate::theme_file::{DARK_THEME, LIGHT_THEME, builtin_theme};
 // Constants
 // ========================================================================
 
+/// How CSS's translucent color opens, which a theme file may write a color
+/// as: `rgba(255, 122, 0, 0.5)`.
+const RGBA_OPEN: &str = "rgba(";
+
+/// The most decimals an opacity is written with: three always read back to
+/// the byte it came from, and fewer are used when they do.
+const ALPHA_DECIMALS: usize = 3;
+
 /// How far the title bar band is pulled from the background toward black, on
 /// a dark background and on a light one: enough to read as a band of its own,
 /// little enough that it belongs with the terminal under it. The presets use
@@ -344,9 +352,28 @@ color_set! {
 }
 
 color_set! {
-    /// The colors drawn over PDF pages: separate pairs for light (normal) and
-    /// dark (inverted) pages so matches remain legible on either surface.
+    /// The colors drawn over PDF pages: the cursor, the selection, links,
+    /// spelling, sentence tints, and the search matches, which come in pairs
+    /// for light (normal) and dark (inverted) pages so they read on either.
     PdfColors {
+    /// The cursor's bar in the text.
+    caret = "caret",
+    /// The frame around a link to a spot in the document.
+    link = "link",
+    /// What is selected.
+    selection = "selection",
+    /// The first of the tints sentences are told apart by.
+    sentence_1 = "sentence-1",
+    /// The second sentence tint.
+    sentence_2 = "sentence-2",
+    /// The third sentence tint.
+    sentence_3 = "sentence-3",
+    /// The fourth sentence tint.
+    sentence_4 = "sentence-4",
+    /// The line under a word spelled wrong.
+    spelling = "spelling",
+    /// The line under a link to a web address.
+    url = "url",
     /// Active search match on a dark (inverted) PDF page.
     search_current_dark = "search-current-dark",
     /// Active search match on a light (non-inverted) PDF page.
@@ -472,6 +499,55 @@ impl Rgb {
             true => format!("#{:02x}{:02x}{:02x}", self.r, self.g, self.b),
             false => format!("#{:02x}{:02x}{:02x}{:02x}", self.r, self.g, self.b, self.a),
         }
+    }
+
+    /// Parse a color as a theme or settings file writes it: `#rrggbb`,
+    /// `#rrggbbaa`, or CSS's `rgba(r, g, b, a)` with the opacity from 0 to 1,
+    /// which reads more plainly for a translucent color. `None` for any other
+    /// shape.
+    pub fn parse(s: &str) -> Option<Self> {
+        let s = s.trim();
+        match s.starts_with('#') {
+            true => Self::parse_hex(s),
+            false => Self::parse_rgba(s),
+        }
+    }
+
+    /// Parse CSS's `rgba(r, g, b, a)`: three channels from 0 to 255 and an
+    /// opacity from 0 to 1.
+    fn parse_rgba(s: &str) -> Option<Self> {
+        let inner = s.strip_prefix(RGBA_OPEN)?.strip_suffix(')')?;
+        let mut parts = inner.split(',').map(str::trim);
+        let mut channel = || parts.next()?.parse::<u8>().ok();
+        let (r, g, b) = (channel()?, channel()?, channel()?);
+        let alpha: f32 = parts.next()?.parse().ok()?;
+        if parts.next().is_some() || !(0.0..=1.0).contains(&alpha) {
+            return None;
+        }
+        Some(Self::new(r, g, b).with_alpha((alpha * 255.0).round() as u8))
+    }
+
+    /// Format as a theme file writes it: `#rrggbb` when solid, CSS's
+    /// `rgba(r, g, b, a)` when translucent, its opacity in the fewest
+    /// decimals that read back to the same byte. The inverse of
+    /// [`Self::parse`].
+    pub fn to_css(self) -> String {
+        if self.is_opaque() {
+            return self.to_hex();
+        }
+        let alpha = self.a as f32 / 255.0;
+        let written = (1..=ALPHA_DECIMALS)
+            .map(|decimals| format!("{alpha:.decimals$}"))
+            .find(|text| {
+                text.parse::<f32>()
+                    .is_ok_and(|read| (read * 255.0).round() as u8 == self.a)
+            })
+            .unwrap_or_else(|| format!("{alpha:.ALPHA_DECIMALS$}"));
+        let written = match written.contains('.') {
+            true => written.trim_end_matches('0').trim_end_matches('.'),
+            false => written.as_str(),
+        };
+        format!("{RGBA_OPEN}{}, {}, {}, {written})", self.r, self.g, self.b)
     }
 }
 
@@ -855,12 +931,59 @@ mod tests {
     }
 
     #[test]
-    fn test_pdf_search_colors_are_configured_for_light_and_dark_pages() {
-        for theme in [Theme::dark(), Theme::light()] {
-            assert!(theme.pdf.search_current_light.is_some());
-            assert!(theme.pdf.search_match_light.is_some());
-            assert!(theme.pdf.search_current_dark.is_some());
-            assert!(theme.pdf.search_match_dark.is_some());
+    fn test_both_presets_define_every_pdf_color() {
+        // The viewer has no palette to derive a missing one from, so each
+        // preset, which every theme starts from, names them all.
+        for (preset, theme) in [("dark", Theme::dark()), ("light", Theme::light())] {
+            for name in PdfColors::NAMES {
+                assert!(theme.pdf.get(name).is_some(), "{preset} sets pdf.{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn test_a_color_reads_as_hex_or_as_css_rgba() {
+        let orange = Rgb::new(255, 122, 0);
+        assert_eq!(Rgb::parse("#ff7a00"), Some(orange));
+        assert_eq!(Rgb::parse("#ff7a0080"), Some(orange.with_alpha(128)));
+        assert_eq!(
+            Rgb::parse("rgba(255, 122, 0, 0.5)"),
+            Some(orange.with_alpha(128))
+        );
+        assert_eq!(Rgb::parse(" rgba(255,122,0,1) "), Some(orange));
+        assert_eq!(
+            Rgb::parse("rgba(255, 122, 0, 0)"),
+            Some(orange.with_alpha(0))
+        );
+        for wrong in [
+            "rgba(256, 0, 0, 0.5)",
+            "rgba(255, 122, 0, 1.5)",
+            "rgba(255, 122, 0, -0.1)",
+            "rgba(255, 122, 0)",
+            "rgba(255, 122, 0, 0.5, 1)",
+            "rgb(255, 122, 0)",
+            "orange",
+        ] {
+            assert_eq!(Rgb::parse(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn test_a_color_writes_hex_when_solid_and_rgba_when_translucent() {
+        let orange = Rgb::new(255, 122, 0);
+        assert_eq!(orange.to_css(), "#ff7a00");
+        assert_eq!(orange.with_alpha(128).to_css(), "rgba(255, 122, 0, 0.5)");
+        assert_eq!(orange.with_alpha(115).to_css(), "rgba(255, 122, 0, 0.45)");
+        assert_eq!(orange.with_alpha(0).to_css(), "rgba(255, 122, 0, 0)");
+        // Every opacity reads back to the byte it was written from.
+        for alpha in 0..=u8::MAX {
+            let color = orange.with_alpha(alpha);
+            assert_eq!(
+                Rgb::parse(&color.to_css()),
+                Some(color),
+                "{}",
+                color.to_css()
+            );
         }
     }
 

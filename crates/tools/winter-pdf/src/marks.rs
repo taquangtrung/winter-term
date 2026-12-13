@@ -14,7 +14,7 @@ use super::links::{Link, LinkTo};
 use super::notice::{PdfNotice, Suggestions, WordFailure};
 use super::text::union;
 use super::{
-    Bounds, CARET_WIDTH, LINK_LINE, MIN_CARET_HEIGHT, MIN_MARK_WIDTH, PdfEditor, SENTENCE_COLORS,
+    Bounds, CARET_WIDTH, LINK_LINE, MIN_CARET_HEIGHT, MIN_MARK_WIDTH, PdfEditor, SENTENCE_TINTS,
     SPELLING_LINE, Spelling, caret, frame, spelling,
 };
 
@@ -165,7 +165,7 @@ impl PdfEditor {
                 continue;
             };
             for (index, runs) in found.iter().enumerate() {
-                let tint = &self.overlays.sentences[index % SENTENCE_COLORS.len()];
+                let tint = &self.overlays.sentences[index % SENTENCE_TINTS];
                 for run in runs {
                     let Some(line) = text.lines.get(run.line) else {
                         continue;

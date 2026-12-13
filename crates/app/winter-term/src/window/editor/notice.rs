@@ -260,11 +260,11 @@ impl From<HostNotice> for Notice {
             ),
             LspReady(name) => Notice::info(format!("{name} is ready")).unlogged(),
             LspSaid(text) => Notice::warning(text),
-            LspStartFailed(why) => Notice::error(format!("{why}")),
+            LspStartFailed(why) => Notice::error(why.to_string()),
             LspStarting(Serving { root, server }) => {
                 Notice::info(format!("starting {server} for {}", root.display()))
             }
-            LspStatus(lines) => Notice::info(format!("{}", lines.join("\n"))),
+            LspStatus(lines) => Notice::info(lines.join("\n")),
             LspStopped(name) => Notice::info(format!("stopped {name}")),
             LspStoppedAll => Notice::info("stopped every language server"),
             NoContainers => {

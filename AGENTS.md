@@ -70,6 +70,16 @@ A state (asking, waiting, working, running, stopped, done, failed) shows as a sy
 - **Its words in the tooltip and to screen readers.** The symbol's name is a sentence (`Waiting, not seen`, `Exited with code 1`) that the tooltip opens with and screen readers say. `Tile::with_badge_icon` does both for a gallery tile.
 - **Test it.** A test asserts each state's badge is a symbol, and that every symbol it names is bundled, as the gallery's `test_every_state_badge_names_a_bundled_symbol` does.
 
+## Colors
+
+Every color a tool draws comes from the theme, so a theme file, `settings.darl`, and the Settings page can change all of them.
+
+- **Read it from `Theme`.** A tool never writes a color in its code: no `[u8; 4]` of one, no `Rgb::new` of numbers, no `"#rrggbb"`. A color it needs that the theme lacks is added to `winter-theme`, under its tool's group (`pdf`, `git`) or as a scalar.
+- **Name it in both built-in themes.** `dark.darl` and `light.darl` each set it, unless the tool derives it from the theme's own palette when unset, as the git views do from its ANSI colors.
+- **Solid in hex, see-through in `rgba`.** A built-in theme writes a solid color `#rrggbb` and a translucent one `rgba(r, g, b, a)`, its opacity from 0 to 1, so a reviewer reads the opacity at a glance.
+- **Allow only what no theme chooses.** A color fixed by a format (sixel's palette), by contrast (black or white text on a swatch), or by what a thing is (a blank page's white) is allowed in `winter-theme`'s `colors_come_from_the_theme` test, with why.
+- **Test it.** That test fails on any other color written in code, and `test_both_presets_define_every_pdf_color` on a PDF color one preset leaves out.
+
 ## Hover
 
 Every clickable part lights under the pointer, so the user can see what a click will hit. Only a link gets the hand cursor.

@@ -133,7 +133,7 @@ macro_rules! scalar_colors {
             git: Option<HashMap<String, String>>,
             /// `indexed { "136" "#af8700" }`.
             indexed: Option<HashMap<String, String>>,
-            /// `pdf { search-current-light "#275bad70" }`.
+            /// `pdf { search-current-light "rgba(255, 122, 0, 0.5)" }`.
             pdf: Option<HashMap<String, String>>,
             /// `syntax { entity.name.function "#bf73df" }`, by TextMate scope.
             syntax: Option<HashMap<String, String>>,
@@ -223,36 +223,34 @@ impl ColorOverrides {
     /// color, a name nothing has, or an index that is no palette slot is
     /// left unset.
     pub fn from_file(colors: FileColors) -> Self {
-        let scalars = colors.scalars().map(|value| value.and_then(Rgb::parse_hex));
+        let scalars = colors.scalars().map(|value| value.and_then(Rgb::parse));
         let mut git = GitColors::default();
         for (name, value) in colors.git.unwrap_or_default() {
-            git.set(&name, Rgb::parse_hex(&value));
+            git.set(&name, Rgb::parse(&value));
         }
         let mut pdf = PdfColors::default();
         for (name, value) in colors.pdf.unwrap_or_default() {
-            pdf.set(&name, Rgb::parse_hex(&value));
+            pdf.set(&name, Rgb::parse(&value));
         }
         let mut syntax = SyntaxColors::default();
         let mut unknown_syntax = Vec::new();
         for (name, value) in colors.syntax.unwrap_or_default() {
             match SyntaxColors::knows(&name) {
-                true => syntax.set(&name, Rgb::parse_hex(&value)),
+                true => syntax.set(&name, Rgb::parse(&value)),
                 false => unknown_syntax.push(name),
             }
         }
         unknown_syntax.sort();
         Self {
             ansi: named_slots(colors.ansi.as_ref()),
-            background: colors.background.as_deref().and_then(Rgb::parse_hex),
+            background: colors.background.as_deref().and_then(Rgb::parse),
             brights: named_slots(colors.brights.as_ref()),
             git,
             indexed: colors
                 .indexed
                 .unwrap_or_default()
                 .into_iter()
-                .filter_map(|(index, value)| {
-                    Some((index.parse::<u8>().ok()?, Rgb::parse_hex(&value)?))
-                })
+                .filter_map(|(index, value)| Some((index.parse::<u8>().ok()?, Rgb::parse(&value)?)))
                 .collect(),
             pdf,
             scalars,
@@ -289,7 +287,11 @@ impl ColorOverrides {
             .chain(SCALAR_COLORS.iter().map(|color| color.name.to_string()))
             .chain(palette(ANSI_GROUP))
             .chain(palette(BRIGHT_GROUP))
-            .chain(PdfColors::NAMES.iter().map(|name| format!("{PDF_GROUP}{name}")))
+            .chain(
+                PdfColors::NAMES
+                    .iter()
+                    .map(|name| format!("{PDF_GROUP}{name}")),
+            )
             .chain(SyntaxColors::names().map(|name| format!("{SYNTAX_GROUP}{name}")))
             .collect()
     }
@@ -455,7 +457,7 @@ impl ColorOverrides {
                 out.push_str(&format!(
                     "    {} = {}\n",
                     darl_key(name),
-                    darl_string(&rgb.to_hex())
+                    darl_string(&rgb.to_css())
                 ));
             }
             out.push_str("  }\n");
@@ -481,7 +483,7 @@ fn scalars_darl(background: Option<Rgb>, scalars: &[Option<Rgb>; SCALAR_COUNT]) 
     background
         .into_iter()
         .chain(rest)
-        .map(|(name, rgb)| format!("  {name} = {}\n", darl_string(&rgb.to_hex())))
+        .map(|(name, rgb)| format!("  {name} = {}\n", darl_string(&rgb.to_css())))
         .collect()
 }
 
@@ -506,7 +508,7 @@ fn palette_darl(
             if let Some(rgb) = value {
                 out.push_str(&format!(
                     "    {color_name} = {}\n",
-                    darl_string(&rgb.to_hex())
+                    darl_string(&rgb.to_css())
                 ));
             }
         }
@@ -518,7 +520,7 @@ fn palette_darl(
             out.push_str(&format!(
                 "    {} = {}\n",
                 darl_string(&index.to_string()),
-                darl_string(&rgb.to_hex())
+                darl_string(&rgb.to_css())
             ));
         }
         out.push_str("  }\n");
@@ -533,7 +535,7 @@ fn named_slots(map: Option<&HashMap<String, String>>) -> [Option<Rgb>; ANSI_SLOT
     let mut out = [None; ANSI_SLOTS];
     if let Some(map) = map {
         for (slot, name) in out.iter_mut().zip(ANSI_COLOR_NAMES) {
-            *slot = map.get(name).and_then(|value| Rgb::parse_hex(value));
+            *slot = map.get(name).and_then(|value| Rgb::parse(value));
         }
     }
     out

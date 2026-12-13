@@ -91,7 +91,7 @@ Beside picks the pane already showing the same tool, else one showing a page or 
 
 ## Themes
 
-A theme is a Darl file under `themes/`, with an optional `base = dark` or `base = light` and a `colors` block over it. A `colors` block in `settings.darl` works too. `section-heading` colors the headings over a picker's sections, such as Quick Open's Tabs and Files. A `states` block sets how strongly the pointer lights what it is over, as the foreground's opacity out of 255: `states { hover = 12, press = 22 }`. Recolor syntax by TextMate scope, such as `syntax { "entity.name.function" = "#bf73df" }`; `Developer: Inspect Tokens and Scopes` shows the scopes under the cursor.
+A theme is a Darl file under `themes/`, with an optional `base = dark` or `base = light` and a `colors` block over it. A `colors` block in `settings.darl` works too. `section-heading` colors the headings over a picker's sections, such as Quick Open's Tabs and Files. A `states` block sets how strongly the pointer lights what it is over, as the foreground's opacity out of 255: `states { hover = 12, press = 22 }`. Recolor syntax by TextMate scope, such as `syntax { "entity.name.function" = "#bf73df" }`; `Developer: Inspect Tokens and Scopes` shows the scopes under the cursor. A `pdf` block colors what the [PDF viewer](pdf.md) draws over its pages: `caret`, `selection`, `link`, `url`, `spelling`, `sentence-1` to `sentence-4`, and the search matches, `search-match-light` and `search-current-light` on normal pages and their `-dark` pair on inverted ones. Write a color as `#rrggbb`, or as `rgba(255, 122, 0, 0.5)` to see through it, the last number its opacity from 0 to 1.
 
 ## Updating without losing your session
 

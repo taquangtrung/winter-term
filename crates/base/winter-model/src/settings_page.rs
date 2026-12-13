@@ -111,7 +111,7 @@ pub struct TextControl {
 /// What a text row holds.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub enum TextKind {
-    /// A color, `#rrggbb` or `#rrggbbaa`, drawn beside a swatch of it.
+    /// A color, `#rrggbb`, `#rrggbbaa`, or `rgba(r, g, b, a)`.
     Color,
     /// Names separated by spaces, drawn one by one, the names it may take
     /// that it does not yet hold offered to add.
@@ -190,7 +190,8 @@ impl SettingsField {
         Self::text_of(key, label, value, TextKind::Plain)
     }
 
-    /// A color field, `#rrggbb` or `#rrggbbaa`, empty for the theme's own.
+    /// A color field, `#rrggbb`, `#rrggbbaa`, or `rgba(r, g, b, a)`, empty for
+    /// the theme's own.
     pub fn color(key: &str, label: &str, value: String) -> Self {
         Self::text_of(key, label, value, TextKind::Color)
     }

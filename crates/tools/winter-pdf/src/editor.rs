@@ -26,9 +26,8 @@ use super::keys::{COMMON_KEYS, CURSOR_KEYS, WINDOW_KEYS};
 use super::notice::PdfNotice;
 use super::worker::Worker;
 use super::{
-    ASK_PAGE, ASK_SEARCH, ASK_SEARCH_BACK, ASK_ZOOM, Act, BackSync, Command, FOUND_DARK_COLOR,
-    FOUND_LIGHT_COLOR, GLIDE_FRAME, MENU, MENU_COPY, Mode, PdfEditor, PdfView, Pending, Prefix,
-    SEARCH_MATCH_DARK_COLOR, SEARCH_MATCH_LIGHT_COLOR, SETTLE, SearchColors, caret, header,
+    ASK_PAGE, ASK_SEARCH, ASK_SEARCH_BACK, ASK_ZOOM, Act, BackSync, Command, GLIDE_FRAME, MENU,
+    MENU_COPY, MarkColors, Mode, PdfEditor, PdfView, Pending, Prefix, SETTLE, caret, header,
     open_source,
 };
 use winter_synctex::Source;
@@ -52,20 +51,29 @@ impl PdfEditor {
         self.scroll_margin = rows;
     }
 
-    /// Match the light and dark PDF search highlights to the current theme.
-    pub fn set_search_colors(&mut self, colors: SearchColors) {
-        self.overlays
-            .found_light
-            .set_rgba(colors.current_light, FOUND_LIGHT_COLOR[3]);
-        self.overlays
+    /// Draw the marks over the pages in the theme's `colors`.
+    pub fn set_mark_colors(&mut self, colors: MarkColors) {
+        let overlays = &mut self.overlays;
+        overlays.caret.set_rgba(colors.caret);
+        overlays.link.set_rgba(colors.link);
+        overlays.spelling.set_rgba(colors.spelling);
+        overlays.url.set_rgba(colors.url);
+        overlays.selection.set_over_text(colors.selection);
+        overlays
             .found_dark
-            .set_rgba(colors.current_dark, FOUND_DARK_COLOR[3]);
-        self.overlays
-            .search_match_light
-            .set_rgba(colors.match_light, SEARCH_MATCH_LIGHT_COLOR[3]);
-        self.overlays
+            .set_over_text(colors.search_current_dark);
+        overlays
+            .found_light
+            .set_over_text(colors.search_current_light);
+        overlays
             .search_match_dark
-            .set_rgba(colors.match_dark, SEARCH_MATCH_DARK_COLOR[3]);
+            .set_over_text(colors.search_match_dark);
+        overlays
+            .search_match_light
+            .set_over_text(colors.search_match_light);
+        for (tint, color) in overlays.sentences.iter_mut().zip(colors.sentences) {
+            tint.set_over_text(color);
+        }
     }
 
     /// Tint the sentences, or stop, as the window's sentence highlight says,

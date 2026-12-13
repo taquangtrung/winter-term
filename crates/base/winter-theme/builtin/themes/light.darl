@@ -35,10 +35,19 @@ colors {
     visual-bell = "#c85010"
     window-border = "#414248"
     pdf {
-        search-current-dark = "#51afef8c"
-        search-current-light = "#275bad70"
-        search-match-dark = "#e6b42259"
-        search-match-light = "#e6b42266"
+        caret = "#1d4ed8"
+        link = "rgba(0, 105, 218, 0.59)"
+        selection = "rgba(51, 136, 255, 0.35)"
+        sentence-1 = "rgba(0, 150, 136, 0.28)"
+        sentence-2 = "rgba(63, 110, 200, 0.26)"
+        sentence-3 = "rgba(196, 84, 138, 0.26)"
+        sentence-4 = "rgba(122, 156, 58, 0.3)"
+        spelling = "rgba(214, 120, 0, 0.9)"
+        url = "rgba(40, 150, 255, 0.9)"
+        search-current-dark = "rgba(255, 150, 50, 0.5)"
+        search-current-light = "rgba(255, 122, 0, 0.5)"
+        search-match-dark = "rgba(255, 210, 0, 0.45)"
+        search-match-light = "rgba(255, 210, 0, 0.45)"
     }
     syntax {
         comment = "#5a6f7f"

@@ -1704,7 +1704,10 @@ fn test_search_highlights_all_matches_and_distinguishes_the_active_one() {
     let mut pdf = reader(&[&["alpha one alpha", "second alpha"]]);
     painted(&mut pdf);
     let count_key = |pdf: &PdfEditor, key: u64| {
-        pdf.tiles().into_iter().filter(|tile| tile.key == key).count()
+        pdf.tiles()
+            .into_iter()
+            .filter(|tile| tile.key == key)
+            .count()
     };
 
     pdf.on_key(&press(KeyCode::Char('/')));
@@ -1858,31 +1861,35 @@ fn test_search_colors_follow_the_theme_and_switch_with_invert() {
     let old_match_light = pdf.overlays.search_match_light.key;
     let old_match_dark = pdf.overlays.search_match_dark.key;
 
-    let colors = SearchColors {
-        current_dark: [10, 20, 30, 150],
-        current_light: [12, 34, 56, 255],
-        match_dark: [40, 50, 60, 120],
-        match_light: [78, 90, 123, 255],
+    let colors = MarkColors {
+        caret: [1, 2, 3, 255],
+        search_current_dark: [10, 20, 30, 150],
+        search_current_light: [12, 34, 56, 255],
+        search_match_dark: [40, 50, 60, 120],
+        search_match_light: [78, 90, 123, 255],
+        ..MarkColors::default()
     };
-    pdf.set_search_colors(colors);
+    pdf.set_mark_colors(colors);
     assert_ne!(pdf.overlays.found_light.key, old_found_light);
     assert_ne!(pdf.overlays.found_dark.key, old_found_dark);
     assert_ne!(pdf.overlays.search_match_light.key, old_match_light);
     assert_ne!(pdf.overlays.search_match_dark.key, old_match_dark);
-    // Opaque inputs keep the translucent default alpha; explicit alphas stay.
+    // A solid color over the text is made see-through; one with its own
+    // opacity keeps it, and the caret, over no text, stays solid.
     assert_eq!(
         pdf.overlays.found_light.pixels.rgba,
-        [12, 34, 56, FOUND_LIGHT_COLOR[3]]
+        [12, 34, 56, OVER_TEXT_ALPHA]
     );
     assert_eq!(pdf.overlays.found_dark.pixels.rgba, [10, 20, 30, 150]);
     assert_eq!(
         pdf.overlays.search_match_light.pixels.rgba,
-        [78, 90, 123, SEARCH_MATCH_LIGHT_COLOR[3]]
+        [78, 90, 123, OVER_TEXT_ALPHA]
     );
     assert_eq!(
         pdf.overlays.search_match_dark.pixels.rgba,
         [40, 50, 60, 120]
     );
+    assert_eq!(pdf.overlays.caret.pixels.rgba, [1, 2, 3, 255]);
 
     // Repeating the same colors keeps the texture keys stable.
     let (fl, fd, ml, md) = (
@@ -1891,7 +1898,7 @@ fn test_search_colors_follow_the_theme_and_switch_with_invert() {
         pdf.overlays.search_match_light.key,
         pdf.overlays.search_match_dark.key,
     );
-    pdf.set_search_colors(colors);
+    pdf.set_mark_colors(colors);
     assert_eq!(pdf.overlays.found_light.key, fl);
     assert_eq!(pdf.overlays.found_dark.key, fd);
     assert_eq!(pdf.overlays.search_match_light.key, ml);
@@ -1901,7 +1908,10 @@ fn test_search_colors_follow_the_theme_and_switch_with_invert() {
     pdf.on_key(&press(KeyCode::Char('/')));
     answer(&mut pdf, ASK_SEARCH, Some("alpha"));
     let count_key = |pdf: &PdfEditor, key: u64| {
-        pdf.tiles().into_iter().filter(|tile| tile.key == key).count()
+        pdf.tiles()
+            .into_iter()
+            .filter(|tile| tile.key == key)
+            .count()
     };
     assert_eq!(count_key(&pdf, fl), 1);
     assert_eq!(count_key(&pdf, ml), 1);

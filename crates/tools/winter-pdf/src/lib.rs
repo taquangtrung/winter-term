@@ -152,43 +152,33 @@ const READING_LINE: f32 = 1.0 / 3.0;
 /// kept for `C-o` and be taken for it rather than kept as another.
 const SAME_PLACE: f32 = 10.0;
 
-/// The colors drawn over the pages: white for a page not drawn yet (black
-/// while the pages are inverted), and over a drawn one the cursor's bar,
-/// what is selected, and separate search highlight pairs for light (normal)
-/// and dark (inverted) pages, light enough to read the page's own text through.
+/// A page not drawn yet: white paper, or black while the pages are
+/// inverted. Not a theme's to choose, being what the page itself is.
 const BLANK_COLOR: [u8; 4] = [255, 255, 255, 255];
 const BLANK_INVERTED_COLOR: [u8; 4] = [0, 0, 0, 255];
-const CARET_COLOR: [u8; 4] = [29, 78, 216, 255];
-const SELECTION_COLOR: [u8; 4] = [51, 136, 255, 90];
-const FOUND_LIGHT_COLOR: [u8; 4] = [39, 91, 173, 112];
-const FOUND_DARK_COLOR: [u8; 4] = [81, 175, 239, 140];
-const SEARCH_MATCH_LIGHT_COLOR: [u8; 4] = [230, 180, 34, 102];
-const SEARCH_MATCH_DARK_COLOR: [u8; 4] = [230, 180, 34, 89];
+
+/// What every other overlay starts as until the window hands the theme's
+/// colors over, before the first paint: nothing at all.
+const UNSET_COLOR: [u8; 4] = [0; 4];
+
+/// The opacity a color laid over the page's text takes when the theme gives
+/// it solid, so the text still reads through it.
+const OVER_TEXT_ALPHA: u8 = 115;
+
+/// How many tints sentences are told apart by, one after another.
+const SENTENCE_TINTS: usize = 4;
 
 /// How many rows of breathing room the view keeps above and below a revealed
 /// cursor or off-viewport search match by default, matching the window's
 /// `scroll-margin`.
 const DEFAULT_SCROLL_MARGIN: usize = 5;
 
-/// The links' outlines: a frame around a link to a spot in the document, a
-/// line under a URL, and how thick either is drawn, in pane pixels.
-const LINK_COLOR: [u8; 4] = [0, 105, 218, 150];
-const URL_COLOR: [u8; 4] = [40, 150, 255, 230];
+/// How thick the links' outlines are drawn, a frame around a link to a spot
+/// in the document or a line under a URL, in pane pixels.
 const LINK_LINE: f32 = 1.0;
 
-/// The line under a word spelled wrong: the orange a warning is, and how
-/// thick, in pane pixels.
-const SPELLING_COLOR: [u8; 4] = [214, 120, 0, 230];
+/// How thick the line under a word spelled wrong is drawn, in pane pixels.
 const SPELLING_LINE: f32 = 2.0;
-
-/// The tints the sentences are told apart by, one after another: four
-/// muted hues, no yellow, which a search's match is.
-const SENTENCE_COLORS: [[u8; 4]; 4] = [
-    [0, 150, 136, 71],
-    [63, 110, 200, 66],
-    [196, 84, 138, 66],
-    [122, 156, 58, 77],
-];
 
 /// How wide the cursor's bar is drawn, and the least it is drawn tall, in
 /// pane pixels: a bar on the left of its character, visible over a
@@ -641,18 +631,30 @@ struct Stamp {
     modified: Option<SystemTime>,
 }
 
-/// Highlight colors for search matches on light (normal) and dark (inverted)
-/// PDF pages, as RGBA bytes.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct SearchColors {
-    /// Active search match on a dark (inverted) PDF page.
-    pub current_dark: [u8; 4],
-    /// Active search match on a light (non-inverted) PDF page.
-    pub current_light: [u8; 4],
-    /// Non-active search matches on a dark (inverted) PDF page.
-    pub match_dark: [u8; 4],
-    /// Non-active search matches on a light (non-inverted) PDF page.
-    pub match_light: [u8; 4],
+/// The colors the viewer draws over its pages, as RGBA bytes, all the
+/// theme's: the window hands them over before each paint.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct MarkColors {
+    /// The cursor's bar in the text.
+    pub caret: [u8; 4],
+    /// The frame around a link to a spot in the document.
+    pub link: [u8; 4],
+    /// The search match the cursor is on, on a dark (inverted) page.
+    pub search_current_dark: [u8; 4],
+    /// The search match the cursor is on, on a light (normal) page.
+    pub search_current_light: [u8; 4],
+    /// The other search matches, on a dark (inverted) page.
+    pub search_match_dark: [u8; 4],
+    /// The other search matches, on a light (normal) page.
+    pub search_match_light: [u8; 4],
+    /// What is selected.
+    pub selection: [u8; 4],
+    /// The tints sentences are told apart by, one after another.
+    pub sentences: [[u8; 4]; SENTENCE_TINTS],
+    /// The line under a word spelled wrong.
+    pub spelling: [u8; 4],
+    /// The line under a link to a web address.
+    pub url: [u8; 4],
 }
 
 /// Where the cursor and search stood when the search prompt opened,
@@ -675,7 +677,7 @@ struct Overlays {
     search_match_dark: Overlay,
     search_match_light: Overlay,
     selection: Overlay,
-    sentences: [Overlay; SENTENCE_COLORS.len()],
+    sentences: [Overlay; SENTENCE_TINTS],
     spelling: Overlay,
     url: Overlay,
 }
@@ -889,19 +891,21 @@ impl Overlay {
         }
     }
 
-    /// Replace the overlay's color, falling back to `default_alpha` when `rgba`
-    /// is opaque so PDF text stays legible underneath; issues a new key only
-    /// when the resolved RGBA changes.
-    fn set_rgba(&mut self, rgba: [u8; 4], default_alpha: u8) {
+    /// Draw in `rgba` from now on, under a new key only when it changes.
+    fn set_rgba(&mut self, rgba: [u8; 4]) {
+        if self.pixels.rgba != rgba {
+            *self = Self::new(rgba);
+        }
+    }
+
+    /// Draw in `rgba` over the page's text, which a solid color would hide:
+    /// one given solid takes [`OVER_TEXT_ALPHA`].
+    fn set_over_text(&mut self, rgba: [u8; 4]) {
         let alpha = match rgba[3] == u8::MAX {
-            true => default_alpha,
+            true => OVER_TEXT_ALPHA,
             false => rgba[3],
         };
-        let next = [rgba[0], rgba[1], rgba[2], alpha];
-        if self.pixels.rgba == next {
-            return;
-        }
-        *self = Self::new(next);
+        self.set_rgba([rgba[0], rgba[1], rgba[2], alpha]);
     }
 
     /// The color drawn over `rect`, `(left, top, width, height)` in the pane.
@@ -996,16 +1000,16 @@ impl PdfEditor {
             overlays: Overlays {
                 blank: Overlay::new(BLANK_COLOR),
                 blank_inverted: Overlay::new(BLANK_INVERTED_COLOR),
-                caret: Overlay::new(CARET_COLOR),
-                found_dark: Overlay::new(FOUND_DARK_COLOR),
-                found_light: Overlay::new(FOUND_LIGHT_COLOR),
-                link: Overlay::new(LINK_COLOR),
-                search_match_dark: Overlay::new(SEARCH_MATCH_DARK_COLOR),
-                search_match_light: Overlay::new(SEARCH_MATCH_LIGHT_COLOR),
-                selection: Overlay::new(SELECTION_COLOR),
-                sentences: SENTENCE_COLORS.map(Overlay::new),
-                spelling: Overlay::new(SPELLING_COLOR),
-                url: Overlay::new(URL_COLOR),
+                caret: Overlay::new(UNSET_COLOR),
+                found_dark: Overlay::new(UNSET_COLOR),
+                found_light: Overlay::new(UNSET_COLOR),
+                link: Overlay::new(UNSET_COLOR),
+                search_match_dark: Overlay::new(UNSET_COLOR),
+                search_match_light: Overlay::new(UNSET_COLOR),
+                selection: Overlay::new(UNSET_COLOR),
+                sentences: [UNSET_COLOR; SENTENCE_TINTS].map(Overlay::new),
+                spelling: Overlay::new(UNSET_COLOR),
+                url: Overlay::new(UNSET_COLOR),
             },
             hidden: true,
             pages: HashMap::new(),

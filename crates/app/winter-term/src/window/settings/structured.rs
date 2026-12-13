@@ -139,7 +139,7 @@ impl App {
         if let Some(color) = key.strip_prefix(COLOR_KEY) {
             let rgb = match value.trim() {
                 "" => None,
-                hex => Some(ThemeRgb::parse_hex(hex)?),
+                written => Some(ThemeRgb::parse(written)?),
             };
             let known = self.config.colors.set_color(color, rgb);
             self.rebuild_theme();
@@ -377,13 +377,14 @@ impl App {
                     .config
                     .colors
                     .color(&color)
-                    .map(ThemeRgb::to_hex)
+                    .map(ThemeRgb::to_css)
                     .unwrap_or_default();
                 let field = SettingsField::color(&format!("{COLOR_KEY}{color}"), &color, value)
                     .in_section(COLORS_SECTION);
                 match at {
-                    0 => field
-                        .with_note("#rrggbb, or #rrggbbaa to see through; empty keeps the theme's"),
+                    0 => field.with_note(
+                        "#rrggbb, or rgba(r, g, b, a) to see through; empty keeps the theme's",
+                    ),
                     _ => field,
                 }
             })
