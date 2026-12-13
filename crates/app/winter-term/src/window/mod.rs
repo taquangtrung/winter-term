@@ -444,6 +444,10 @@ pub(in crate::window) struct WindowParts {
     /// (terminals and grid pages): misty's, holding its fade, its light and
     /// the pointer's hold on it between frames.
     pub(in crate::window) scrollbars: std::collections::HashMap<TabId, misty::widgets::Scrollbar>,
+    /// Each tab's scrollbar along the bottom, for the pages whose content
+    /// can be wider than their pane, kept as [`Self::scrollbars`] is.
+    pub(in crate::window) scrollbars_across:
+        std::collections::HashMap<TabId, misty::widgets::Scrollbar>,
     /// Each pane's strip of tabs, as misty draws it.
     pub(in crate::window) strips: Vec<strip::view::PaneStrip>,
     /// A tab dragged off its strip, while one is.

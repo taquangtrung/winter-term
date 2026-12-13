@@ -117,6 +117,7 @@ pub(super) fn floating_pane_view<'a>(
         scrollbar_cover: 0.0,
         scrollbar_hover: false,
         scrollbar: None,
+        scrollbar_across: None,
         search_current: marks.search_current,
         search_matches: marks.search_matches,
         selection: selection.map(|s| (s.start_row, s.start_col, s.end_row, s.end_col)),

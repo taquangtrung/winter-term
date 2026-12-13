@@ -122,6 +122,9 @@ pub struct PaneView<'a> {
     /// The pane's scrollbar as misty lays it out, its fade, its light and
     /// the pointer's hold on it included, while it has rows out of sight.
     pub scrollbar: Option<Scrollbar>,
+    /// The pane's scrollbar along the bottom, while its content is wider
+    /// than it, laid out as [`Self::scrollbar`] is.
+    pub scrollbar_across: Option<Scrollbar>,
     /// Whether this pane's scrollbar is lit, by the pointer or by the keys
     /// that last scrolled it.
     pub scrollbar_hover: bool,
@@ -208,6 +211,28 @@ pub struct StatusBell {
 /// the pane's rows of cells (`cell_height` tall), at `scale_factor`.
 pub fn pane_track(rect: Rect, cell_height: f32, scale_factor: f64) -> Rect {
     Scrollbar::track_at(grid_area(rect, cell_height), scale_factor)
+}
+
+/// The track of the scrollbar along the bottom of pane `rect`, as thick as
+/// the one down its right, stopping short of that one's corner while
+/// `beside_down` says it shows.
+pub fn pane_track_across(
+    rect: Rect,
+    cell_height: f32,
+    scale_factor: f64,
+    beside_down: bool,
+) -> Rect {
+    let area = grid_area(rect, cell_height);
+    let thick = Scrollbar::track_at(area, scale_factor)
+        .width
+        .min(area.height);
+    let corner = if beside_down { thick } else { 0.0 };
+    Rect {
+        height: thick,
+        width: (area.width - corner).max(0.0),
+        x: area.x,
+        y: area.y + area.height - thick,
+    }
 }
 
 /// The part of pane `rect` its rows of cells are drawn in: the whole rows

@@ -51,7 +51,8 @@ impl CellSource for PanePaint {
 
 impl App {
     /// Draw the panes the last frame worked out over `frame`, then the
-    /// renderer's pictures over them.
+    /// renderer's pictures over them, then the panes' scrollbars over
+    /// those, so a picture wider or taller than its pane never hides them.
     pub(in crate::window) fn draw_panes(&mut self, frame: &mut Frame) {
         let Some(renderer) = &self.renderer else {
             return;
@@ -68,13 +69,15 @@ impl App {
             for fill in &paint.fills {
                 frame.fill_rect(fill.rect, fill.color);
             }
-            if let Some(bar) = paint.scrollbar {
-                bar.draw(frame, theme, now);
-            }
         }
         let hits = renderer.hits();
         for placement in hits.pictures() {
             draw_placement(frame, placement, renderer.image_texture(placement.id));
+        }
+        for paint in &self.parts.drawn_panes {
+            for bar in paint.scrollbar.iter().chain(&paint.scrollbar_across) {
+                bar.draw(frame, theme, now);
+            }
         }
         self.draw_spinners(frame);
     }

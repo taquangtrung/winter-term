@@ -54,6 +54,9 @@ pub struct PanePaint {
     /// The scrollbar misty draws over the fills, while there is more to
     /// see than shows.
     pub scrollbar: Option<Scrollbar>,
+    /// The scrollbar along the bottom, while the content is wider than
+    /// shows.
+    pub scrollbar_across: Option<Scrollbar>,
 }
 
 // ========================================================================
@@ -90,6 +93,7 @@ impl GpuRenderer {
             origin: (rect.x + self.pane_pad(), rect.y),
             rows: extent.rows,
             scrollbar: pane.scrollbar.filter(|bar| bar.track().is_some()),
+            scrollbar_across: pane.scrollbar_across.filter(|bar| bar.track().is_some()),
         }
     }
 

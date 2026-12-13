@@ -13,8 +13,8 @@ use std::time::{Instant, SystemTime};
 use super::notice::{FileFailure, ImageNotice};
 use winter_base::watch::FileWatch;
 use winter_model::editor::{
-    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Notice, OpenTarget, Page, menu_groups,
-    present,
+    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Notice, OpenTarget, Page, ScrollPosition,
+    menu_groups, present,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::input::{Key, KeyCode};
@@ -321,6 +321,51 @@ impl ImageEditor {
         EditorOutcome::Consumed
     }
 
+    /// How far into the picture the pane shows, in pane pixels, `across`
+    /// or down: `None` along a side the picture fits.
+    fn picture_scroll(&self, across: bool) -> Option<ScrollPosition> {
+        let (start, extent, room) = self.picture_side(across)?;
+        (extent > room && room > 0.0).then(|| {
+            ScrollPosition::new(
+                (-start).max(0.0).round() as usize,
+                room.round() as usize,
+                extent.round() as usize,
+            )
+        })
+    }
+
+    /// Scrolls the picture `across` or down so the pane starts `offset`
+    /// pane pixels into it.
+    fn picture_scroll_to(&mut self, across: bool, offset: usize) -> EditorOutcome {
+        let Some((start, _, _)) = self.picture_side(across) else {
+            return EditorOutcome::Ignored;
+        };
+        let (Some(picture), Some(at)) = (self.picture.as_mut(), self.geometry) else {
+            return EditorOutcome::Ignored;
+        };
+        let by = offset as f32 + start;
+        let delta = match across {
+            true => (by, 0.0),
+            false => (0.0, by),
+        };
+        let vector = picture.content.is_vector();
+        picture.view.pan(delta, at.natural, at.pane, vector);
+        EditorOutcome::Consumed
+    }
+
+    /// Where the drawn picture starts in the pane `across` or down, how long
+    /// it is, and how long the pane is that way, in pane pixels.
+    fn picture_side(&self, across: bool) -> Option<(f32, f32, f32)> {
+        let (picture, at) = (self.picture.as_ref()?, self.geometry?);
+        let frame = picture
+            .view
+            .frame(at.natural, at.pane, picture.content.is_vector());
+        Some(match across {
+            true => (frame.x, frame.width, at.pane.0),
+            false => (frame.y, frame.height, at.pane.1),
+        })
+    }
+
     fn file_name(&self) -> String {
         self.path
             .file_name()
@@ -423,6 +468,22 @@ impl Page for ImageEditor {
 
     fn picture(&self) -> Option<Picture> {
         self.picture.clone()
+    }
+
+    fn scroll_position(&self) -> Option<ScrollPosition> {
+        self.picture_scroll(false)
+    }
+
+    fn scroll_to(&mut self, offset: usize) -> EditorOutcome {
+        self.picture_scroll_to(false, offset)
+    }
+
+    fn scroll_position_across(&self) -> Option<ScrollPosition> {
+        self.picture_scroll(true)
+    }
+
+    fn scroll_across_to(&mut self, offset: usize) -> EditorOutcome {
+        self.picture_scroll_to(true, offset)
     }
 
     fn set_picture_geometry(&mut self, natural: (f32, f32), pane: (f32, f32)) {
@@ -727,6 +788,22 @@ mod tests {
             editor.on_key(&press(KeyCode::Char('q'))),
             EditorOutcome::Ignored
         );
+    }
+
+    #[test]
+    fn test_a_zoomed_image_scrolls_both_ways_from_its_scrollbars() {
+        let mut editor = editor_with("a.png");
+        editor.set_picture_geometry((1600.0, 1200.0), (800.0, 600.0));
+        assert_eq!(editor.scroll_position(), None, "fitted, it fits");
+        assert_eq!(editor.scroll_position_across(), None);
+        editor.on_key(&press(KeyCode::Char('1')));
+        let centred = |offset, visible, total| Some(ScrollPosition::new(offset, visible, total));
+        assert_eq!(editor.scroll_position_across(), centred(400, 800, 1600));
+        assert_eq!(editor.scroll_position(), centred(300, 600, 1200));
+        assert_eq!(editor.scroll_across_to(0), EditorOutcome::Consumed);
+        assert_eq!(editor.scroll_to(600), EditorOutcome::Consumed);
+        assert_eq!(editor.scroll_position_across(), centred(0, 800, 1600));
+        assert_eq!(editor.scroll_position(), centred(600, 600, 1200));
     }
 
     #[test]

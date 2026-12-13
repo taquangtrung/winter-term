@@ -452,6 +452,22 @@ impl Page for PdfEditor {
         EditorOutcome::Consumed
     }
 
+    fn scroll_position_across(&self) -> Option<ScrollPosition> {
+        let column = self.column()?;
+        let (max_x, _) = column.max_scroll(self.pane);
+        let visible = self.pane.0;
+        (max_x > 0.0 && visible > 0.0).then_some(ScrollPosition::new(
+            self.scroll.0.round() as usize,
+            visible.round() as usize,
+            (max_x + visible).round() as usize,
+        ))
+    }
+
+    fn scroll_across_to(&mut self, offset: usize) -> EditorOutcome {
+        self.scroll_to((offset as f32, self.scroll.1));
+        EditorOutcome::Consumed
+    }
+
     fn on_side_button(&mut self, back: bool) -> EditorOutcome {
         self.jump(back)
     }

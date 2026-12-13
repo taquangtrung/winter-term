@@ -41,7 +41,7 @@ The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box,
 | `terminal-gutter` | A column of exit statuses beside terminals |
 | `terminal { show-header }` | When a terminal shows its folder and branch across its top (see [Terminal](terminal.md)) |
 | `pane-border-width` | The line between panes |
-| `scrollbar` | `"auto"` shows a tab's scrollbar while focused, hovered, or scrolling, then fades it out; `"always"` or `"never"` |
+| `scrollbar` | `"auto"` shows a tab's scrollbars while focused, hovered, or scrolling, then fades them out; `"always"` or `"never"`. A tab wider than its pane (a zoomed PDF or image, a diff's long lines) has one along its bottom too |
 | `dim-inactive` | Dim panes without focus |
 | `restore-session` | Reopen the last layout on launch |
 | `scroll-margin` | Rows kept above and below the cursor (5) |

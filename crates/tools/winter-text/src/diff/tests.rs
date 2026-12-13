@@ -95,6 +95,21 @@ fn test_whitespace_can_be_left_out_and_the_texts_swapped() {
 }
 
 #[test]
+fn test_a_line_wider_than_its_column_scrolls_across_from_the_bottom_bar() {
+    let long = format!("{}\n", "x".repeat(60));
+    let mut editor = compare("short\n", &long);
+    editor.content(6, 80, false);
+    // Two columns of 39, less a gutter of 5, leave 34 for the text.
+    let across = editor.scroll_position_across().expect("too wide");
+    assert_eq!((across.offset, across.visible, across.total), (0, 34, 60));
+    editor.scroll_across_to(100);
+    let end = editor.scroll_position_across().expect("still too wide");
+    assert_eq!(end.offset, 26, "stops where the widest line ends");
+    editor.content(6, 200, false);
+    assert_eq!(editor.scroll_position_across(), None, "wide enough now");
+}
+
+#[test]
 fn test_columns_show_each_text_with_filler_and_the_current_region_marked() {
     let mut editor = compare("x\nsame\n", "y\nnew\nsame\n");
     let frame = editor.content(6, 41, false);

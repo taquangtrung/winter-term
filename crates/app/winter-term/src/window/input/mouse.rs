@@ -1542,6 +1542,123 @@ mod tests {
 
     impl winter_model::editor::Editor for MockScrollableEditor {}
 
+    /// A page both taller and wider than its pane.
+    struct MockWideEditor {
+        across: usize,
+        down: usize,
+    }
+
+    impl winter_model::editor::Page for MockWideEditor {
+        fn title(&self) -> String {
+            "MockWide".to_string()
+        }
+
+        fn content(
+            &mut self,
+            _rows: usize,
+            _cols: usize,
+            _wrap: bool,
+        ) -> winter_model::paint::Frame {
+            winter_model::paint::Frame::new(Vec::new())
+        }
+
+        fn on_key(
+            &mut self,
+            _key: &winter_model::input::Key,
+        ) -> winter_model::editor::EditorOutcome {
+            winter_model::editor::EditorOutcome::Ignored
+        }
+
+        fn scroll_position(&self) -> Option<winter_model::editor::ScrollPosition> {
+            Some(winter_model::editor::ScrollPosition::new(
+                self.down, 20, 100,
+            ))
+        }
+
+        fn scroll_to(&mut self, offset: usize) -> winter_model::editor::EditorOutcome {
+            self.down = offset;
+            winter_model::editor::EditorOutcome::Consumed
+        }
+
+        fn scroll_position_across(&self) -> Option<winter_model::editor::ScrollPosition> {
+            Some(winter_model::editor::ScrollPosition::new(
+                self.across,
+                50,
+                200,
+            ))
+        }
+
+        fn scroll_across_to(&mut self, offset: usize) -> winter_model::editor::EditorOutcome {
+            self.across = offset;
+            winter_model::editor::EditorOutcome::Consumed
+        }
+    }
+
+    impl winter_model::editor::Editor for MockWideEditor {}
+
+    #[test]
+    fn test_a_page_wider_than_its_pane_scrolls_across_from_a_bar_along_its_bottom() {
+        let mut app = App::new();
+        let wide = Box::new(MockWideEditor { across: 0, down: 0 });
+        let tab = app.show_editor(crate::window::editor::EditorKind::Text, wide);
+        app.sync_scrollbars(std::time::Instant::now());
+        let across = app.parts.scrollbars_across[&tab];
+        let down = app.parts.scrollbars[&tab];
+        let (track, down_track) = (across.track().expect("shown"), down.track().expect("shown"));
+        assert!(track.width > track.height, "it runs along the bottom");
+        assert!(
+            down_track.y + down_track.height <= track.y + 0.5,
+            "the bar down the right stops above it"
+        );
+        assert!(
+            track.x + track.width <= down_track.x + 0.5,
+            "and it stops short of that one's corner"
+        );
+
+        // A press halfway along the track scrolls the page across, not down.
+        let at = Point::new(track.x + track.width / 2.0, track.y + track.height / 2.0);
+        app.on_cursor_moved(at);
+        app.handle_mouse_input(true, PointerButton::Left);
+        assert_eq!(app.dragged_scrollbar(), Some(tab));
+        let page = &app.open_tabs.page(&tab).unwrap().page;
+        let (across, down) = (
+            page.scroll_position_across().unwrap(),
+            page.scroll_position().unwrap(),
+        );
+        assert!(
+            (60..=90).contains(&across.offset),
+            "about halfway: {}",
+            across.offset
+        );
+        assert_eq!(down.offset, 0);
+        app.handle_mouse_input(false, PointerButton::Left);
+        assert_eq!(app.dragged_scrollbar(), None);
+    }
+
+    #[test]
+    fn test_a_page_as_narrow_as_its_pane_has_no_bar_along_its_bottom() {
+        let mut app = App::new();
+        let editor = Box::new(MockScrollableEditor {
+            scroll: 0,
+            visible: 20,
+            total: 100,
+        });
+        let tab = app.show_editor(crate::window::editor::EditorKind::Text, editor);
+        app.sync_scrollbars(std::time::Instant::now());
+        assert!(!app.parts.scrollbars_across.contains_key(&tab));
+        let down = app.parts.scrollbars[&tab].track().expect("shown");
+        let (_, rect) = app
+            .pane_rects()
+            .into_iter()
+            .find(|(id, _)| *id == tab)
+            .unwrap();
+        let pane = App::layout_rect_to_pane(rect);
+        assert!(
+            down.y + down.height > pane.y + pane.height - 20.0,
+            "the bar down the right keeps its whole length"
+        );
+    }
+
     /// The tab whose scrollbar is lit, if any.
     fn lit_bar(app: &App) -> Option<TabId> {
         app.parts

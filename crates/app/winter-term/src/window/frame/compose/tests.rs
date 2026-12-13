@@ -779,7 +779,15 @@ fn test_auto_scrollbar_shows_when_focused_or_hovered_and_fades_when_left() {
         // The active pane's bar, never dimmed: what is tested is its fade.
         view.scrollbar_active = true;
         let mut views = [view];
-        show_scrollbars(bars, &rects, &mut views, hovered, window_focused, now);
+        show_scrollbars(
+            bars,
+            &mut HashMap::new(),
+            &rects,
+            &mut views,
+            hovered,
+            window_focused,
+            now,
+        );
         views[0].scrollbar.expect("laid").opacity(auto, now)
     };
     let ticks = |bars: &std::collections::HashMap<TabId, Scrollbar>, now: Instant| {

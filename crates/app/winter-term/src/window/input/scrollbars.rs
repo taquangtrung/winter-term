@@ -1,5 +1,7 @@
 //! The scrollbars of the tabs Winter draws the grid of (terminals and grid
-//! pages). Each is misty's [`Scrollbar`], kept in `parts.scrollbars`,
+//! pages). Each is misty's [`Scrollbar`], kept in `parts.scrollbars`, and
+//! the one along the bottom of a page wider than its pane in
+//! `parts.scrollbars_across`,
 //! which says how it looks and what a press, a drag, or a hover does. This
 //! lays each one over its tab's rows ([`App::sync_scrollbars`], before a
 //! frame is drawn and before the pointer is offered to them), offers it the
@@ -7,14 +9,31 @@
 //! program), and scrolls the tab to the offset it answers with, in rows
 //! from the top.
 
+use std::collections::HashMap;
 use std::time::Instant;
 
 use misty::widgets::{ScrollMetrics, Scrollbar, ScrollbarResponse};
-use misty::{ButtonInput, Input, Point, PointerButton};
+use misty::{ButtonInput, Input, Point, PointerButton, Rect};
+use winter_model::editor::ScrollPosition;
 use winter_model::layout::TabId;
 
-use crate::render::pane_track;
+use crate::render::{pane_track, pane_track_across};
 use crate::window::{APPROX_CELL_HEIGHT, App};
+
+// ========================================================================
+// Data Structures
+// ========================================================================
+
+/// Which of a tab's two scrollbars: the one down its right or the one
+/// along its bottom.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Along {
+    Across,
+    Down,
+}
+
+/// Both of a tab's bars, down first.
+const BOTH: [Along; 2] = [Along::Down, Along::Across];
 
 // ========================================================================
 // App: the pointer on the scrollbars
@@ -27,22 +46,25 @@ impl App {
     pub(in crate::window) fn offer_to_scrollbars(&mut self, input: &Input) -> bool {
         let now = Instant::now();
         self.sync_scrollbars(now);
-        let tabs: Vec<TabId> = match self.dragged_scrollbar() {
-            Some(tab) => vec![tab],
+        let bars: Vec<(TabId, Along)> = match self.dragged_bar() {
+            Some(dragged) => vec![dragged],
             None => self
                 .pointer_rects()
                 .into_iter()
-                .map(|(tab, _)| tab)
+                .flat_map(|(tab, _)| BOTH.map(|along| (tab, along)))
                 .collect(),
         };
         let mut took = None;
-        for tab in tabs {
-            let Some(bar) = self.parts.scrollbars.get_mut(&tab) else {
+        for (tab, along) in bars {
+            let Some(bar) = self.bars_mut(along).get_mut(&tab) else {
                 continue;
             };
             match bar.handle(input, now) {
-                ScrollbarResponse::ScrollTo(top) => {
-                    self.scroll_tab_to(tab, top);
+                ScrollbarResponse::ScrollTo(offset) => {
+                    match along {
+                        Along::Down => self.scroll_tab_to(tab, offset),
+                        Along::Across => self.scroll_tab_across_to(tab, offset),
+                    }
                     took = Some(tab);
                 }
                 ScrollbarResponse::Took => took = Some(tab),
@@ -82,11 +104,33 @@ impl App {
 
     /// The tab whose scrollbar's thumb is being dragged, if any.
     pub(in crate::window) fn dragged_scrollbar(&self) -> Option<TabId> {
-        self.parts
-            .scrollbars
-            .iter()
-            .find(|(_, bar)| bar.is_dragging())
-            .map(|(tab, _)| *tab)
+        self.dragged_bar().map(|(tab, _)| tab)
+    }
+
+    /// The bar whose thumb is being dragged, and its tab, if any.
+    fn dragged_bar(&self) -> Option<(TabId, Along)> {
+        BOTH.into_iter().find_map(|along| {
+            self.bars(along)
+                .iter()
+                .find(|(_, bar)| bar.is_dragging())
+                .map(|(tab, _)| (*tab, along))
+        })
+    }
+
+    /// The tabs' bars running `along`.
+    fn bars(&self, along: Along) -> &HashMap<TabId, Scrollbar> {
+        match along {
+            Along::Down => &self.parts.scrollbars,
+            Along::Across => &self.parts.scrollbars_across,
+        }
+    }
+
+    /// The tabs' bars running `along`, to change.
+    fn bars_mut(&mut self, along: Along) -> &mut HashMap<TabId, Scrollbar> {
+        match along {
+            Along::Down => &mut self.parts.scrollbars,
+            Along::Across => &mut self.parts.scrollbars_across,
+        }
     }
 
     /// The tab whose scrollbar holds `(x, y)`, or is being dragged: where
@@ -95,8 +139,10 @@ impl App {
         let point = Point::new(x, y);
         self.dragged_scrollbar().or_else(|| {
             self.pointer_rects().into_iter().find_map(|(tab, _)| {
-                let bar = self.parts.scrollbars.get(&tab)?;
-                bar.is_over(point).then_some(tab)
+                BOTH.into_iter()
+                    .filter_map(|along| self.bars(along).get(&tab))
+                    .any(|bar| bar.is_over(point))
+                    .then_some(tab)
             })
         })
     }
@@ -111,8 +157,9 @@ impl App {
     }
 
     /// Lays each shown tab's scrollbar down the right of its pane, short of
-    /// the separator beside it, over the rows it holds as of `now`, and
-    /// drops the bars of tabs no longer shown.
+    /// the separator beside it, over the rows it holds as of `now`, and the
+    /// one along its bottom while its content is wider than it; drops the
+    /// bars of tabs no longer shown.
     pub(in crate::window) fn sync_scrollbars(&mut self, now: Instant) {
         let mut tabs = self.pane_rects();
         if let Some(tab) = self.floating_terminal_shown() {
@@ -123,25 +170,52 @@ impl App {
             .as_ref()
             .map_or(APPROX_CELL_HEIGHT as f32, |renderer| renderer.cell_size().1);
         let scale_factor = f64::from(self.layout().scale());
-        self.parts
-            .scrollbars
-            .retain(|tab, _| tabs.iter().any(|(id, _)| id == tab));
+        for along in BOTH {
+            self.bars_mut(along)
+                .retain(|tab, _| tabs.iter().any(|(id, _)| id == tab));
+        }
         for (tab, rect) in tabs {
             let room = self.scrollbar_room(tab, Self::layout_rect_to_pane(rect));
-            let metrics = self.scroll_metrics(tab);
+            let down = self.scroll_metrics(tab).filter(|m| m.content > m.view);
+            let across = self.scroll_metrics_across(tab);
+            let across_track = pane_track_across(room, cell_height, scale_factor, down.is_some());
+            let mut down_track = pane_track(room, cell_height, scale_factor);
+            if across.is_some() {
+                down_track.height = (down_track.height - across_track.height).max(0.0);
+            }
             let bar = self
                 .parts
                 .scrollbars
                 .entry(tab)
                 .or_insert_with(Scrollbar::vertical);
-            match metrics {
-                Some(metrics) => {
-                    let track = pane_track(room, cell_height, scale_factor);
-                    bar.set(track, metrics, scale_factor, now);
-                }
-                None => bar.clear(),
+            lay_bar(
+                bar,
+                down.map(|metrics| (down_track, metrics)),
+                scale_factor,
+                now,
+            );
+            if across.is_none() && !self.parts.scrollbars_across.contains_key(&tab) {
+                continue;
             }
+            let bar = self
+                .parts
+                .scrollbars_across
+                .entry(tab)
+                .or_insert_with(Scrollbar::horizontal);
+            lay_bar(
+                bar,
+                across.map(|metrics| (across_track, metrics)),
+                scale_factor,
+                now,
+            );
         }
+    }
+
+    /// How far `tab` is scrolled across, for a page whose content is wider
+    /// than its pane; `None` for any other tab.
+    fn scroll_metrics_across(&self, tab: TabId) -> Option<ScrollMetrics> {
+        let position = self.open_tabs.page(&tab)?.page.scroll_position_across()?;
+        Some(metrics_of(position)).filter(|m| m.content > m.view)
     }
 
     /// How far `tab` is scrolled, in rows: a terminal through its
@@ -159,11 +233,7 @@ impl App {
             ));
         }
         let position = self.open_tabs.page(&tab)?.page.scroll_position()?;
-        Some(ScrollMetrics::new(
-            position.total as f32,
-            position.visible as f32,
-            position.offset as f32,
-        ))
+        Some(metrics_of(position))
     }
 
     /// Scrolls `tab` so its top row is `top` rows down from the start of
@@ -180,4 +250,36 @@ impl App {
             self.act_on_editor_outcome(tab, outcome);
         }
     }
+
+    /// Scrolls page `tab` so its left edge is `left` units across what it
+    /// holds.
+    fn scroll_tab_across_to(&mut self, tab: TabId, left: f32) {
+        let left = left.round().max(0.0) as usize;
+        if let Some(slot) = self.open_tabs.page_mut(&tab) {
+            let outcome = slot.page.scroll_across_to(left);
+            self.act_on_editor_outcome(tab, outcome);
+        }
+    }
+}
+
+// ========================================================================
+// Free functions
+// ========================================================================
+
+/// Lays `bar` in its track for its metrics as of `now`, or takes it away
+/// when there is nothing to scroll.
+fn lay_bar(bar: &mut Scrollbar, laid: Option<(Rect, ScrollMetrics)>, scale: f64, now: Instant) {
+    match laid {
+        Some((track, metrics)) => bar.set(track, metrics, scale, now),
+        None => bar.clear(),
+    }
+}
+
+/// A page's scroll position as misty's scrollbar measures it.
+fn metrics_of(position: ScrollPosition) -> ScrollMetrics {
+    ScrollMetrics::new(
+        position.total as f32,
+        position.visible as f32,
+        position.offset as f32,
+    )
 }

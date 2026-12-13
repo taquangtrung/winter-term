@@ -288,6 +288,7 @@ fn strip_pane<'a>(pane: &PaneView<'a>, strip: GridStrip<'a>) -> PaneView<'a> {
         scrollbar_cover: 0.0,
         scrollbar_hover: false,
         scrollbar: None,
+        scrollbar_across: None,
         search_current: &[],
         search_matches: &[],
         selection: None,

@@ -520,6 +520,7 @@ impl LitScrollbars {
 /// one.
 fn show_scrollbars(
     bars: &mut HashMap<TabId, Scrollbar>,
+    bars_across: &mut HashMap<TabId, Scrollbar>,
     rects: &[(TabId, Rect)],
     views: &mut [PaneView<'_>],
     hovered_pane: Option<TabId>,
@@ -535,16 +536,25 @@ fn show_scrollbars(
         if let Some(bar) = bars.get_mut(tab) {
             show_scrollbar(bar, view, held, now);
         }
+        if let Some(bar) = bars_across.get_mut(tab) {
+            light_scrollbar(bar, view, held, now);
+            view.scrollbar_across = Some(*bar);
+        }
     }
 }
 
 /// Puts `bar`, laid out over its tab's rows, on `view` to draw, as of
 /// `now`: `held` in full while its tab is wanted.
 fn show_scrollbar(bar: &mut Scrollbar, view: &mut PaneView<'_>, held: bool, now: Instant) {
+    light_scrollbar(bar, view, held, now);
+    view.scrollbar = Some(*bar);
+}
+
+/// Holds, lights, and dims `bar` as its pane `view` says, as of `now`.
+fn light_scrollbar(bar: &mut Scrollbar, view: &PaneView<'_>, held: bool, now: Instant) {
     bar.set_held(held, now);
     bar.set_keyed(view.scrollbar_hover, now);
     bar.set_dimmed(!view.scrollbar_active || view.dim);
-    view.scrollbar = Some(*bar);
 }
 
 impl App {
@@ -559,6 +569,7 @@ impl App {
             .parts
             .scrollbars
             .values()
+            .chain(self.parts.scrollbars_across.values())
             .filter_map(|bar| bar.next_frame(self.config.scrollbar, now))
             .min()?;
         cx.request_redraw_at(next);
@@ -770,6 +781,7 @@ fn build_pane_views<'a>(input: PaneViewInput<'a>) -> Vec<PaneView<'a>> {
                 scrollbar_hover,
                 // The fade is laid on once every pane is built.
                 scrollbar: None,
+                scrollbar_across: None,
                 search_matches: &overlays.search_matches[i],
                 search_current: &overlays.search_current[i],
                 sentence_spans: &overlays.sentence_spans[i],
@@ -900,6 +912,7 @@ fn editor_pane_view<'a>(
         scrollbar_hover,
         // The fade is laid on once every pane is built.
         scrollbar: None,
+        scrollbar_across: None,
         search_matches,
         search_current,
         sentence_spans: &[],
@@ -1424,6 +1437,7 @@ impl App {
         }
         show_scrollbars(
             &mut self.parts.scrollbars,
+            &mut self.parts.scrollbars_across,
             &rects,
             &mut views,
             hovered_pane,

@@ -581,6 +581,20 @@ pub trait Page: AsAny {
         EditorOutcome::Ignored
     }
 
+    /// Where the editor's view sits across its content, for drawing the
+    /// pane's scrollbar along the bottom: in the units the editor chooses
+    /// (columns or pixels), from the left. `None` for an editor whose
+    /// content is never wider than its pane.
+    fn scroll_position_across(&self) -> Option<ScrollPosition> {
+        None
+    }
+
+    /// Scroll so the view's left edge is `offset` units from the content's,
+    /// as dragging the bottom scrollbar asks.
+    fn scroll_across_to(&mut self, _offset: usize) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
     /// Offer a press of the mouse's back (`back`) or forward side button,
     /// to step through the places the editor has been. Editors that keep no
     /// such places never implement it.

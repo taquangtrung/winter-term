@@ -504,6 +504,27 @@ fn test_zoom_in_and_fit_width_are_told_apart() {
 }
 
 #[test]
+fn test_a_page_wider_than_the_pane_scrolls_across_from_its_bottom_bar() {
+    let mut pdf = long_reader();
+    painted(&mut pdf);
+    assert_eq!(pdf.scroll_position_across(), None, "fitted to the width");
+    typed(&mut pdf, "+");
+    painted(&mut pdf);
+    let across = pdf.scroll_position_across().expect("wider than the pane");
+    assert_eq!(across.visible, PANE.0 as usize);
+    assert!(across.total > across.visible);
+    pdf.scroll_across_to(0);
+    assert_eq!(pdf.scroll_position_across().map(|at| at.offset), Some(0));
+    pdf.scroll_across_to(usize::MAX / 2);
+    let end = pdf.scroll_position_across().expect("still wider");
+    assert_eq!(
+        end.offset,
+        end.total - end.visible,
+        "stops at the right edge"
+    );
+}
+
+#[test]
 fn test_p_fits_the_page_and_t_fits_the_text_s_width_from_its_left() {
     let mut pdf = long_reader();
     typed(&mut pdf, "P");

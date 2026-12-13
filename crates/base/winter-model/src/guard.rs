@@ -393,6 +393,14 @@ impl<H: Held> Page for Guarded<H> {
         self.write(|editor| editor.scroll_to(offset))
     }
 
+    fn scroll_position_across(&self) -> Option<ScrollPosition> {
+        self.read(|editor| editor.scroll_position_across())
+    }
+
+    fn scroll_across_to(&mut self, offset: usize) -> EditorOutcome {
+        self.write(|editor| editor.scroll_across_to(offset))
+    }
+
     fn visit_viewports(&mut self, visit: &mut dyn FnMut(&mut Viewport)) {
         self.write(|editor| editor.visit_viewports(visit))
     }

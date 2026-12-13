@@ -496,6 +496,12 @@ pub struct DiffEditor {
     edit_pending: Vec<Key>,
     hscroll: usize,
     layout: Layout,
+    /// How many columns of each text a row last had room for, past its
+    /// gutter, for the scrollbar along the bottom.
+    text_cols: usize,
+    /// The widest line of the texts shown, in display columns, with the
+    /// sides and revisions it was measured at.
+    widest: Option<(Vec<(usize, usize)>, usize)>,
     /// The question asked before an action, until it is answered.
     asking: Option<DiffConfirmation>,
     notice: Option<DiffNotice>,
@@ -568,6 +574,8 @@ impl DiffEditor {
             edit_pending: Vec::new(),
             hscroll: 0,
             layout: Layout::Columns,
+            text_cols: 0,
+            widest: None,
             asking: None,
             notice: None,
             pending: Vec::new(),
@@ -1204,6 +1212,42 @@ impl DiffEditor {
         out
     }
 
+    /// Measure the widest line of the texts shown again, when one of them
+    /// changed or another shows since it was last measured.
+    fn measure_widest(&mut self) {
+        let shown = self.shown();
+        let key: Vec<(usize, usize)> = shown
+            .iter()
+            .filter_map(|&side| Some((side, self.revision(side)?)))
+            .collect();
+        if self.widest.as_ref().is_some_and(|(at, _)| *at == key) {
+            return;
+        }
+        let widest = shown
+            .iter()
+            .flat_map(|&side| self.session.lines(side))
+            .map(|line| unicode_width::UnicodeWidthStr::width(line.as_str()))
+            .max()
+            .unwrap_or(0);
+        self.widest = Some((key, widest));
+    }
+
+    /// The revision text `side` is at, if there is such a text.
+    fn revision(&self, side: usize) -> Option<usize> {
+        match side {
+            ANCESTOR => self
+                .session
+                .ancestor
+                .as_ref()
+                .map(|text| text.text.revision()),
+            side => self
+                .session
+                .sides
+                .get(side)
+                .map(|text| text.text.revision()),
+        }
+    }
+
     /// The widths a column `total` wide splits into.
     fn widths(&self, total: usize) -> Widths {
         let longest = [A, B, C, ANCESTOR]
@@ -1379,6 +1423,15 @@ impl Page for DiffEditor {
             Layout::Bands => self.paint_bands(rows, cols, &aligned),
         };
         self.place_caret(&aligned, cols);
+        let column = match self.layout {
+            Layout::Columns => {
+                let count = self.shown().len().max(1);
+                cols.saturating_sub(count - 1) / count
+            }
+            Layout::Bands => cols,
+        };
+        self.text_cols = column.saturating_sub(self.widths(column).gutter);
+        self.measure_widest();
         let frame = Frame::new(painted);
         match self.caret {
             Some((row, _)) => frame.with_cursor_line(row),
@@ -1421,6 +1474,18 @@ impl Page for DiffEditor {
 
     fn scroll_to(&mut self, offset: usize) -> EditorOutcome {
         self.view.scroll_to(offset, self.aligned().len());
+        EditorOutcome::Consumed
+    }
+
+    fn scroll_position_across(&self) -> Option<ScrollPosition> {
+        let (_, widest) = self.widest.as_ref()?;
+        (*widest > self.text_cols && self.text_cols > 0)
+            .then(|| ScrollPosition::new(self.hscroll, self.text_cols, *widest))
+    }
+
+    fn scroll_across_to(&mut self, offset: usize) -> EditorOutcome {
+        let widest = self.widest.as_ref().map_or(0, |(_, widest)| *widest);
+        self.hscroll = offset.min(widest.saturating_sub(self.text_cols));
         EditorOutcome::Consumed
     }
 
