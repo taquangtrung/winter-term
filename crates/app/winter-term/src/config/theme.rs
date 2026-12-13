@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use crate::render::{Theme, parse_theme_file, theme_darl};
 
 use super::config_dir;
-use super::convert::{TYDAL_EXTENSION, migrate};
+use super::convert::migrate;
 
 // ========================================================================
 // Constants
@@ -18,9 +18,8 @@ const THEME_EXTENSION: &str = "darl";
 // Themes
 // ========================================================================
 
-/// Names (filename without `.darl`) of the theme files in `themes/`, sorted,
-/// with those still in a `.tdl` file not yet renamed. An absent or
-/// unreadable directory yields an empty list.
+/// Names (filename without `.darl`) of the theme files in `themes/`, sorted.
+/// An absent or unreadable directory yields an empty list.
 pub fn available_themes() -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(themes_dir())
         .into_iter()
@@ -29,14 +28,13 @@ pub fn available_themes() -> Vec<String> {
         .filter_map(|entry| {
             let path = entry.path();
             let extension = path.extension()?.to_str()?;
-            if ![THEME_EXTENSION, TYDAL_EXTENSION].contains(&extension) {
+            if extension != THEME_EXTENSION {
                 return None;
             }
             path.file_stem()?.to_str().map(str::to_string)
         })
         .collect();
     names.sort();
-    names.dedup();
     names
 }
 /// Load and resolve `themes/<name>.darl` into a full [`Theme`] (its `base` preset
