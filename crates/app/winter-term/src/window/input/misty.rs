@@ -102,4 +102,14 @@ mod tests {
         let meta_x = winter_key(Key::new(KeyCode::Char('x'), Mods::ALT)).expect("a key");
         assert_eq!((meta_x.code, meta_x.alt), (input::KeyCode::Char('x'), true));
     }
+
+    #[test]
+    fn test_shift_space_keeps_its_shift_for_the_keys_bound_to_it() {
+        let shift_space = winter_key(Key::new(KeyCode::Char(' '), Mods::SHIFT)).expect("a key");
+        assert_eq!(
+            (shift_space.code, shift_space.shift),
+            (input::KeyCode::Space, true),
+            "S-SPC, a screen up in the PDF viewer"
+        );
+    }
 }

@@ -204,6 +204,20 @@ fn test_the_half_and_full_screen_scrolls_differ() {
 }
 
 #[test]
+fn test_shift_space_scrolls_a_screen_back_up() {
+    let mut pdf = long_reader();
+    pdf.on_key(&press(KeyCode::Space));
+    pdf.on_key(&press(KeyCode::Space));
+    let down = landed(&mut pdf);
+    let shift_space = Key {
+        shift: true,
+        ..press(KeyCode::Space)
+    };
+    pdf.on_key(&shift_space);
+    assert!(landed(&mut pdf) < down, "S-SPC scrolls up");
+}
+
+#[test]
 fn test_every_reading_key_moves_the_document() {
     for code in [
         KeyCode::Space,
