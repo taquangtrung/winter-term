@@ -1546,12 +1546,31 @@ fn test_skim_on_an_editor_previews_and_put_away_goes_back() {
     use crate::window::editor::EditorKind;
     use winter_dir::DirEditor;
 
+    // The listing reads on a thread, and outside winter-dir's own tests a
+    // key waits only a moment for it, so the test waits until it lands.
+    const LISTING_LANDS: std::time::Duration = std::time::Duration::from_secs(10);
+    const LISTING_ROWS: usize = 2;
+
     let mut app = App::new();
-    let dir = std::env::temp_dir().join("winter_skim_editor_test");
+    let dir = std::env::temp_dir().join(format!("winter-skim-editor-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(dir.join("a.txt"), "hello");
     let _ = std::fs::write(dir.join("b.txt"), "world");
     let id = app.show_editor(EditorKind::Dir, Box::new(DirEditor::new(dir.clone())));
+    let rows = |app: &App| {
+        let page = &app.open_tabs.page(&id).unwrap().page;
+        page.jump_targets().map_or(0, |targets| targets.len())
+    };
+    let end = std::time::Instant::now() + LISTING_LANDS;
+    while rows(&app) < LISTING_ROWS && std::time::Instant::now() < end {
+        app.tick_editors(std::time::Instant::now());
+        std::thread::yield_now();
+    }
+    assert_eq!(
+        rows(&app),
+        LISTING_ROWS,
+        "a.txt and b.txt, the jump targets under `.` and `..`"
+    );
 
     app.open_skim(id);
     app.settle_picker();
