@@ -11,14 +11,6 @@ use winter_theme::Theme;
 // Constants
 // ========================================================================
 
-/// Opacity of the `/` search highlights over the cell's own background, so
-/// highlighted text keeps its foreground color instead of being washed out by an
-/// opaque block of tint. The current match is painted more strongly than the
-/// others, which sit further back.
-pub(super) const SEARCH_CURRENT_ALPHA: f32 = 0.8;
-
-pub(super) const SEARCH_MATCH_ALPHA: f32 = 0.6;
-
 /// Opacities of the two alternating sentence-highlight tones, blended over the
 /// cell's own background like the search tints. Kept low and close together so
 /// the bands read as a subtle rhythm, not a zebra stripe; tone parity is the
@@ -103,21 +95,12 @@ pub(super) fn cell_bg_color(
     } else if overlays.is_selected {
         theme.selection_bg.as_linear()
     } else if overlays.is_search_match || overlays.is_current_match {
-        // Search highlights are translucent: the tint blends into
-        // whatever the cell's own background is, leaving the
-        // glyph's foreground color legible on top of it (the text
-        // pass draws matches in their normal color).
-        let under = if overlays.cursor_filled {
-            theme.cursor_bg.as_linear()
-        } else {
-            grid_color_to_rgb(&bg, theme)
-        };
-        let (tint, alpha) = if overlays.is_current_match {
-            (theme.search_current_bg, SEARCH_CURRENT_ALPHA)
-        } else {
-            (theme.search_match_bg, SEARCH_MATCH_ALPHA)
-        };
-        blend_over(tint.as_linear(), under, alpha)
+        // A match is drawn solid in its theme color, as the text editor
+        // draws it, the text pass picking a text color that reads on it.
+        match overlays.is_current_match {
+            true => theme.search_current_bg.as_linear(),
+            false => theme.search_match_bg.as_linear(),
+        }
     } else if overlays.cursor_filled {
         theme.cursor_bg.as_linear()
     } else if overlays.reversed {

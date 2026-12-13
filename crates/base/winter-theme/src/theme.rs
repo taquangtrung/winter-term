@@ -534,6 +534,16 @@ impl Default for Theme {
 }
 
 impl Theme {
+    /// Whichever of the foreground and the background reads better as text
+    /// on `fill`, for text on a color the theme chose without knowing which.
+    pub fn text_on(&self, fill: Rgb) -> Rgb {
+        let on_background = contrast_ratio(self.background, fill);
+        match on_background >= contrast_ratio(self.foreground, fill) {
+            true => self.background,
+            false => self.foreground,
+        }
+    }
+
     /// The built-in dark preset: the One Color theme, from its editor and
     /// terminal colors, with the window's bars and menus derived from the background
     /// as for any theme.

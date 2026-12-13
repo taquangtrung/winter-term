@@ -485,9 +485,7 @@ pub(crate) fn fill_color((r, g, b): (f32, f32, f32)) -> Rgba {
 #[cfg(test)]
 mod tests {
     use super::super::colors::grid_color_to_rgb;
-    use super::cell_color::{
-        QUICK_SELECT_BG, SEARCH_CURRENT_ALPHA, SEARCH_MATCH_ALPHA, blend_over,
-    };
+    use super::cell_color::QUICK_SELECT_BG;
     use super::*;
     use winter_emulator::RgbColor;
     use winter_emulator::{Style, UnderlineStyle};
@@ -766,28 +764,14 @@ mod tests {
 
         let bits = fill_color;
         let drawn: HashSet<Rgba> = fills.iter().map(|v| v.color).collect();
-        let bg = theme.background.as_linear();
 
         assert!(
-            drawn.contains(&bits(blend_over(
-                theme.search_match_bg.as_linear(),
-                bg,
-                SEARCH_MATCH_ALPHA
-            ))),
-            "the non-current match should be tinted with search_match_bg"
+            drawn.contains(&bits(theme.search_match_bg.as_linear())),
+            "the non-current match should be filled with search_match_bg"
         );
         assert!(
-            drawn.contains(&bits(blend_over(
-                theme.search_current_bg.as_linear(),
-                bg,
-                SEARCH_CURRENT_ALPHA
-            ))),
-            "the current match should be tinted with search_current_bg"
-        );
-        assert!(
-            !drawn.contains(&bits(theme.search_match_bg.as_linear()))
-                && !drawn.contains(&bits(theme.search_current_bg.as_linear())),
-            "neither highlight should be drawn at full opacity"
+            drawn.contains(&bits(theme.search_current_bg.as_linear())),
+            "the current match should be filled with search_current_bg"
         );
     }
 

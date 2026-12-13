@@ -9,7 +9,7 @@ use super::colors::{
     needs_dark_on_light_bold,
 };
 use super::display::shown_cell;
-use super::frame::{CURRENT_MATCH_FG, SEARCH_MATCH_FG, pane_cell_extent, strip_panes};
+use super::frame::{pane_cell_extent, strip_panes};
 use super::{GpuRenderer, PaneView, grid_area};
 use misty::SolidFill;
 use misty::grid::{Attributes, CellColor, CellHighlight, CellStyle};
@@ -180,9 +180,11 @@ impl GpuRenderer {
                         cell.is_some_and(|cell| cell.style.bold),
                     )
                 } else if pane.search_current.contains(&(row, col)) {
-                    (dim(CURRENT_MATCH_FG), true)
+                    let text = theme.text_on(theme.search_current_bg);
+                    (dim((text.r, text.g, text.b)), true)
                 } else if pane.search_matches.contains(&(row, col)) {
-                    (dim(SEARCH_MATCH_FG), true)
+                    let text = theme.text_on(theme.search_match_bg);
+                    (dim((text.r, text.g, text.b)), true)
                 } else if let Some(cell) = cell {
                     let bracket = pane
                         .bracket_colors

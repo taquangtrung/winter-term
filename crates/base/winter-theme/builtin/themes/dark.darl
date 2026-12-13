@@ -23,7 +23,7 @@ colors {
     scrollbar = "#135581"
     scrollbar-hover = "#0f619f"
     search-current-bg = "#4a90e8"
-    search-match-bg = "#e6b422"
+    search-match-bg = "#f5b82e"
     selection-bg = "#2257a0"
     selection-fg = "#000000"
     split = "#51554f"

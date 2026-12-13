@@ -16,12 +16,6 @@ use misty::{Rect, SolidFill};
 use winter_emulator::CursorShape;
 use winter_theme::Rgb;
 
-/// Glyph color over the current search match's tint.
-pub(super) const CURRENT_MATCH_FG: (u8, u8, u8) = (255, 255, 255);
-
-/// Glyph color over every other search match's tint.
-pub(super) const SEARCH_MATCH_FG: (u8, u8, u8) = (0, 0, 0);
-
 // ========================================================================
 // Data Structures
 // ========================================================================
