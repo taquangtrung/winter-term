@@ -167,11 +167,16 @@ struct GrantsEntry {
 impl Package {
     /// The package `text` writes, or why it does not read.
     pub(crate) fn parse(text: &str) -> Result<Self, String> {
-        let said = |problem: ConfigProblem| {
-            format!(
+        let said = |problem: ConfigProblem| match is_older_format(text) {
+            true => format!(
+                "its package is in the format of an older Winter, KDL or Darl 0.0: \
+                 rebuild the extension with its package in Darl (line {}: {})",
+                problem.line, problem.message
+            ),
+            false => format!(
                 "its package does not read: line {}: {}",
                 problem.line, problem.message
-            )
+            ),
         };
         let read = |text: &str| -> Result<PackageFile, ConfigProblem> {
             let root = document::read(text)?;
@@ -374,6 +379,23 @@ fn is_valid_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || ID_PUNCTUATION.contains(&c))
 }
 
+/// Whether `text`, a package that does not read, looks written for an older
+/// Winter: in KDL (`package id="a" {`) or Darl 0.0 (`id "a"`, with no `=`),
+/// which this Winter no longer converts.
+fn is_older_format(text: &str) -> bool {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with('#') && !line.starts_with("//"))
+        .any(|line| {
+            let after = |word: &str| line.strip_prefix(word).filter(|rest| rest.starts_with(' '));
+            let kdl_package = after("package")
+                .map(str::trim_start)
+                .is_some_and(|rest| !rest.starts_with('{') && !rest.starts_with('='));
+            let darl_0_id = after("id").is_some_and(|rest| rest.trim_start().starts_with('"'));
+            kdl_package || darl_0_id
+        })
+}
+
 // ========================================================================
 // Tests
 // ========================================================================
@@ -460,6 +482,19 @@ package {
         ] {
             assert!(Package::parse(text).is_err(), "{text}");
         }
+    }
+
+    #[test]
+    fn test_a_package_in_an_older_winter_s_format_says_to_rebuild_it() {
+        for older in [
+            "package id=\"a\" name=\"A\" {\n    description \"x\"\n}",
+            "package {\n  id \"a\"\n}",
+        ] {
+            let refused = Package::parse(older).expect_err("refused");
+            assert!(refused.contains("older Winter"), "{refused}");
+        }
+        let broken = Package::parse("package {\n  id = \"a\"\n  name = \n}").expect_err("refused");
+        assert!(broken.starts_with("its package does not read"), "{broken}");
     }
 
     #[test]

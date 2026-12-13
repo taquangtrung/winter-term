@@ -266,7 +266,7 @@ fn user_installed() -> (Vec<ToLoad>, Vec<String>) {
                     package: approved.package,
                 }),
                 Err(why) => {
-                    problems.push(why);
+                    problems.push(format!("the extension {id} did not load: {why}"));
                     None
                 }
             }
