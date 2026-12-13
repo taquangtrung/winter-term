@@ -21,7 +21,6 @@ use std::path::Path;
 use serde::Deserialize;
 
 use super::package::{GrantKind, Grants};
-use crate::config::convert::migrate;
 use crate::config::document::{deserialize, member, members, read};
 use crate::config::schema::{darl_key, darl_string};
 
@@ -70,12 +69,8 @@ struct ApprovalEntry {
 // ========================================================================
 
 impl Approvals {
-    /// The approvals kept at `path`: none where there is no file yet. Ones
-    /// in an older format are brought up to date first.
+    /// The approvals kept at `path`: none where there is no file yet.
     pub(crate) fn load(path: &Path) -> Result<Self, String> {
-        if let Some(said) = migrate(path) {
-            eprintln!("winter: extension approvals: {said}");
-        }
         match std::fs::read_to_string(path) {
             Ok(text) => {
                 Self::parse(&text).map_err(|why| format!("{} does not read: {why}", path.display()))

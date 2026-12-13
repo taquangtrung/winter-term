@@ -7,9 +7,6 @@
 //!   status bar).
 //! - `keybindings.darl`: keybindings, one `bindings` list of records.
 //!
-//! A file an older Winter wrote in Darl 0.0 is rewritten in 0.1 once (see
-//! `convert`), its comments kept.
-//!
 //! User themes live in `themes/<name>.darl`; set `theme = "<name>"` to select
 //! one (the reserved words `dark`/`light`/`auto` stay built-in). A theme
 //! file is an optional `base = dark` or `base = light` plus a `colors` block
@@ -56,7 +53,6 @@
 
 mod agents;
 mod bindings;
-pub(crate) mod convert;
 pub(crate) mod diagnostics;
 pub(crate) mod document;
 pub(crate) mod extensions;
@@ -66,7 +62,6 @@ mod servers;
 pub(crate) mod state;
 pub(crate) mod theme;
 pub(crate) mod title;
-pub(crate) mod upgrade;
 pub(crate) mod watch;
 mod write;
 

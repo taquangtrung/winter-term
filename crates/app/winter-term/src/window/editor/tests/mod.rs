@@ -534,7 +534,7 @@ fn latex_project(name: &str) -> PathBuf {
     std::fs::write(dir.join("main.tex"), "\\documentclass{article}\nx\n").expect("root");
     std::fs::write(
         dir.join(".winter/tasks.darl"),
-        "tasks: [{ name: \"check\", command: \"printf 'main.tex:2: error: x\\\\n'\" }]\n",
+        "tasks = [{ name = \"check\", command = \"printf 'main.tex:2: error: x\\\\n'\" }]\n",
     )
     .expect("task list");
     dir
@@ -576,11 +576,11 @@ fn task_project(name: &str, tasks: &[(&str, &str)]) -> PathBuf {
     std::fs::create_dir_all(dir.join(".winter")).expect("temp dir");
     let list: String = tasks
         .iter()
-        .map(|(name, command)| format!("  {{ name: \"{name}\", command: \"{command}\" }}\n"))
+        .map(|(name, command)| format!("  {{ name = \"{name}\", command = \"{command}\" }}\n"))
         .collect();
     std::fs::write(
         dir.join(".winter/tasks.darl"),
-        format!("tasks: [\n{list}]\n"),
+        format!("tasks = [\n{list}]\n"),
     )
     .expect("task list");
     dir

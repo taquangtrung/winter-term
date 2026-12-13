@@ -48,7 +48,6 @@ use std::str::FromStr;
 use crate::config::diagnostics::ConfigProblem;
 use crate::config::document;
 use crate::config::schema::present_list;
-use crate::config::upgrade::upgrade;
 
 // ========================================================================
 // Constants
@@ -178,14 +177,7 @@ impl Package {
             let root = document::read(text)?;
             document::deserialize(&root, text)
         };
-        let file = match document::read(text) {
-            Ok(_) => read(text).map_err(said)?,
-            // One built for Darl 0.0 writes `:` where 0.1 writes `=`; what
-            // is wrong is said of the Darl it should have been.
-            Err(problem) => upgrade(text)
-                .and_then(|darl| read(&darl).ok())
-                .ok_or_else(|| said(problem))?,
-        };
+        let file = read(text).map_err(said)?;
         let package = file.package;
         if let Some(api) = package.api.filter(|api| *api > PACKAGE_API) {
             return Err(format!(
@@ -389,17 +381,6 @@ fn is_valid_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_a_package_built_for_darl_0_0_still_reads() {
-        let text = "package {\n  id: \"old\"\n  commands {\n    \"old.go\": { title: \"Old: Go\" }\n  }\n}\n";
-        let package = Package::parse(text).expect("reads");
-        assert_eq!(package.id, "old");
-        assert_eq!(
-            package.titles.get("old.go").map(String::as_str),
-            Some("Old: Go")
-        );
-    }
 
     #[test]
     fn test_a_package_says_what_it_is_asks_and_calls_its_commands() {

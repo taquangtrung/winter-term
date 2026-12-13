@@ -5,7 +5,7 @@ Winter's settings live in two files in `~/.config/winter-term/` (`%APPDATA%\wint
 - `settings.darl` for appearance and behavior;
 - `keybindings.darl` for keys (see [Keys](keys.md#rebinding-keys)).
 
-Both are [Darl](https://github.com/taquangtrung/darl), written `name = value`, with `name { … }` blocks and `#` comments. Anything you leave out keeps its default. A file from before Darl 0.1, written `name: value`, is rewritten to `name = value` the first time Winter reads it. Changes apply when you save the file, with no restart.
+Both are [Darl](https://github.com/taquangtrung/darl), written `name = value`, with `name { … }` blocks and `#` comments. Anything you leave out keeps its default. Changes apply when you save the file, with no restart.
 
 ## The Settings page
 

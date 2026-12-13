@@ -12,7 +12,6 @@ use winter_model::paint::{GutterSide, MarkLook, MarkupMarkers, WrapIndent};
 use super::agents::{merge_agents, read_agents};
 use super::bindings::KEYBINDINGS_FILE;
 use super::config_dir;
-use super::convert;
 use super::document;
 use super::extensions;
 use super::schema::{
@@ -90,18 +89,9 @@ impl Config {
         let dir = config_dir();
         let settings_path = dir.join(SETTINGS_FILE);
         let keys_path = dir.join(KEYBINDINGS_FILE);
-        let converted: Vec<String> = [&settings_path, &keys_path]
-            .into_iter()
-            .filter_map(|path| convert::migrate(path))
-            .collect();
-
         let settings = std::fs::read_to_string(&settings_path).unwrap_or_default();
         let keys = std::fs::read_to_string(&keys_path).unwrap_or_default();
-        let (mut config, error) = Self::parse_with_keys_checked(&settings, &keys);
-        if !converted.is_empty() {
-            config.settings_warning = Some(converted.join("; "));
-        }
-        (config, error)
+        Self::parse_with_keys_checked(&settings, &keys)
     }
 
     /// Parse settings (`settings.darl`) and keybindings (`keybindings.darl`) from separate

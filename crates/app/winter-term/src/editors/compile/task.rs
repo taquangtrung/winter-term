@@ -24,7 +24,6 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
 
-use crate::config::convert::migrate;
 use crate::config::document;
 
 use super::tex::latex_command;
@@ -242,9 +241,6 @@ pub fn tasks_for(root: &Path, file: Option<&Path>, latex: &str) -> (Vec<Task>, O
 /// file, and why not where the file cannot be read.
 pub fn project_tasks(root: &Path) -> Result<Vec<Task>, String> {
     let path = root.join(PROJECT_TASKS);
-    if let Some(said) = migrate(&path) {
-        eprintln!("winter: {}: {said}", root.display());
-    }
     let Ok(text) = fs::read_to_string(&path) else {
         return Ok(Vec::new());
     };
@@ -356,7 +352,7 @@ mod tests {
         fs::create_dir_all(root.join(".winter")).expect("creates .winter");
         fs::write(
             root.join(PROJECT_TASKS),
-            "tasks: [\n  { name: \"all\", command: \"cargo build --workspace\" }\n  { name: \"docs\", command: \"make html\", cwd: \"docs\" }\n]\n",
+            "tasks = [\n  { name = \"all\", command = \"cargo build --workspace\" }\n  { name = \"docs\", command = \"make html\", cwd = \"docs\" }\n]\n",
         )
         .expect("writes the list");
         fs::write(root.join("Cargo.toml"), "").expect("writes Cargo.toml");
@@ -383,7 +379,7 @@ mod tests {
         fs::create_dir_all(root.join(".winter")).expect("creates .winter");
         fs::write(
             root.join(PROJECT_TASKS),
-            "tasks: [\n  { name: \"check\", command: \"cargo check\", default: true, on-save: true, env: { RUST_LOG: \"debug\", LEVEL: 3 } }\n  { name: \"plain\", command: \"true\" }\n]\n",
+            "tasks = [\n  { name = \"check\", command = \"cargo check\", default = true, on-save = true, env = { RUST_LOG = \"debug\", LEVEL = 3 } }\n  { name = \"plain\", command = \"true\" }\n]\n",
         )
         .expect("writes the list");
         let tasks = project_tasks(&root).expect("reads the list");
@@ -405,7 +401,7 @@ mod tests {
         fs::create_dir_all(root.join(".winter")).expect("creates .winter");
         fs::write(
             root.join(PROJECT_TASKS),
-            "tasks: [{ name: \"only a name\" }]\n",
+            "tasks = [{ name = \"only a name\" }]\n",
         )
         .expect("writes the list");
         fs::write(root.join("Makefile"), "").expect("writes Makefile");

@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use crate::render::{Theme, parse_theme_file, theme_darl};
 
 use super::config_dir;
-use super::convert::migrate;
 
 // ========================================================================
 // Constants
@@ -48,9 +47,6 @@ pub fn load_named_theme(name: &str) -> Result<Theme, String> {
         return Err(format!("theme \"{name}\" is not a theme name"));
     }
     let path = named_theme_path(name);
-    if let Some(said) = migrate(&path) {
-        eprintln!("winter: themes/{name}: {said}");
-    }
     let text = std::fs::read_to_string(&path)
         .map_err(|e| format!("theme \"{name}\": {}: {e}", path.display()))?;
     parse_theme_file(&text).map_err(|e| format!("theme \"{name}\" does not parse: {e}"))
