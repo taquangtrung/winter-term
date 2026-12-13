@@ -133,7 +133,7 @@ macro_rules! scalar_colors {
             git: Option<HashMap<String, String>>,
             /// `indexed { "136" "#af8700" }`.
             indexed: Option<HashMap<String, String>>,
-            /// `pdf { search-current-light "rgba(255, 122, 0, 0.5)" }`.
+            /// `pdf { search-current-light "#1e6eeb80" }`.
             pdf: Option<HashMap<String, String>>,
             /// `syntax { entity.name.function "#bf73df" }`, by TextMate scope.
             syntax: Option<HashMap<String, String>>,
@@ -457,7 +457,7 @@ impl ColorOverrides {
                 out.push_str(&format!(
                     "    {} = {}\n",
                     darl_key(name),
-                    darl_string(&rgb.to_css())
+                    darl_string(&rgb.to_hex())
                 ));
             }
             out.push_str("  }\n");
@@ -483,7 +483,7 @@ fn scalars_darl(background: Option<Rgb>, scalars: &[Option<Rgb>; SCALAR_COUNT]) 
     background
         .into_iter()
         .chain(rest)
-        .map(|(name, rgb)| format!("  {name} = {}\n", darl_string(&rgb.to_css())))
+        .map(|(name, rgb)| format!("  {name} = {}\n", darl_string(&rgb.to_hex())))
         .collect()
 }
 
@@ -508,7 +508,7 @@ fn palette_darl(
             if let Some(rgb) = value {
                 out.push_str(&format!(
                     "    {color_name} = {}\n",
-                    darl_string(&rgb.to_css())
+                    darl_string(&rgb.to_hex())
                 ));
             }
         }
@@ -520,7 +520,7 @@ fn palette_darl(
             out.push_str(&format!(
                 "    {} = {}\n",
                 darl_string(&index.to_string()),
-                darl_string(&rgb.to_css())
+                darl_string(&rgb.to_hex())
             ));
         }
         out.push_str("  }\n");

@@ -15,10 +15,6 @@ use crate::theme_file::{DARK_THEME, LIGHT_THEME, builtin_theme};
 /// as: `rgba(255, 122, 0, 0.5)`.
 const RGBA_OPEN: &str = "rgba(";
 
-/// The most decimals an opacity is written with: three always read back to
-/// the byte it came from, and fewer are used when they do.
-const ALPHA_DECIMALS: usize = 3;
-
 /// How far the title bar band is pulled from the background toward black, on
 /// a dark background and on a light one: enough to read as a band of its own,
 /// little enough that it belongs with the terminal under it. The presets use
@@ -503,8 +499,7 @@ impl Rgb {
 
     /// Parse a color as a theme or settings file writes it: `#rrggbb`,
     /// `#rrggbbaa`, or CSS's `rgba(r, g, b, a)` with the opacity from 0 to 1,
-    /// which reads more plainly for a translucent color. `None` for any other
-    /// shape.
+    /// for someone used to writing it so. `None` for any other shape.
     pub fn parse(s: &str) -> Option<Self> {
         let s = s.trim();
         match s.starts_with('#') {
@@ -525,29 +520,6 @@ impl Rgb {
             return None;
         }
         Some(Self::new(r, g, b).with_alpha((alpha * 255.0).round() as u8))
-    }
-
-    /// Format as a theme file writes it: `#rrggbb` when solid, CSS's
-    /// `rgba(r, g, b, a)` when translucent, its opacity in the fewest
-    /// decimals that read back to the same byte. The inverse of
-    /// [`Self::parse`].
-    pub fn to_css(self) -> String {
-        if self.is_opaque() {
-            return self.to_hex();
-        }
-        let alpha = self.a as f32 / 255.0;
-        let written = (1..=ALPHA_DECIMALS)
-            .map(|decimals| format!("{alpha:.decimals$}"))
-            .find(|text| {
-                text.parse::<f32>()
-                    .is_ok_and(|read| (read * 255.0).round() as u8 == self.a)
-            })
-            .unwrap_or_else(|| format!("{alpha:.ALPHA_DECIMALS$}"));
-        let written = match written.contains('.') {
-            true => written.trim_end_matches('0').trim_end_matches('.'),
-            false => written.as_str(),
-        };
-        format!("{RGBA_OPEN}{}, {}, {}, {written})", self.r, self.g, self.b)
     }
 }
 
@@ -965,25 +937,6 @@ mod tests {
             "orange",
         ] {
             assert_eq!(Rgb::parse(wrong), None, "{wrong}");
-        }
-    }
-
-    #[test]
-    fn test_a_color_writes_hex_when_solid_and_rgba_when_translucent() {
-        let orange = Rgb::new(255, 122, 0);
-        assert_eq!(orange.to_css(), "#ff7a00");
-        assert_eq!(orange.with_alpha(128).to_css(), "rgba(255, 122, 0, 0.5)");
-        assert_eq!(orange.with_alpha(115).to_css(), "rgba(255, 122, 0, 0.45)");
-        assert_eq!(orange.with_alpha(0).to_css(), "rgba(255, 122, 0, 0)");
-        // Every opacity reads back to the byte it was written from.
-        for alpha in 0..=u8::MAX {
-            let color = orange.with_alpha(alpha);
-            assert_eq!(
-                Rgb::parse(&color.to_css()),
-                Some(color),
-                "{}",
-                color.to_css()
-            );
         }
     }
 
