@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
 
-use crate::config::convert::{Shape, migrate};
+use crate::config::convert::migrate;
 use crate::config::document;
 
 use super::tex::latex_command;
@@ -36,10 +36,6 @@ use winter_model::editor::BuildStart;
 
 /// The project's own task list, under its root.
 pub const PROJECT_TASKS: &str = ".winter/tasks.darl";
-
-/// Where a project's task list was before Winter's files were Darl,
-/// converted to [`PROJECT_TASKS`] the first time the tasks are read.
-const OLD_PROJECT_TASKS: &str = ".winter/tasks.kdl";
 
 /// The makefiles GNU make reads, in its order.
 const MAKEFILES: [&str; 3] = ["GNUmakefile", "makefile", "Makefile"];
@@ -243,11 +239,10 @@ pub fn tasks_for(root: &Path, file: Option<&Path>, latex: &str) -> (Vec<Task>, O
 }
 
 /// The tasks `root`'s `.winter/tasks.darl` lists, none where it has no such
-/// file, and why not where the file cannot be read. A list still in the
-/// old `.winter/tasks.kdl` is converted first.
+/// file, and why not where the file cannot be read.
 pub fn project_tasks(root: &Path) -> Result<Vec<Task>, String> {
     let path = root.join(PROJECT_TASKS);
-    if let Some(said) = migrate(&root.join(OLD_PROJECT_TASKS), &path, Shape::Tasks) {
+    if let Some(said) = migrate(&path) {
         eprintln!("winter: {}: {said}", root.display());
     }
     let Ok(text) = fs::read_to_string(&path) else {

@@ -12,7 +12,7 @@ use winter_model::paint::{GutterSide, MarkLook, MarkupMarkers, WrapIndent};
 use super::agents::{merge_agents, read_agents};
 use super::bindings::KEYBINDINGS_FILE;
 use super::config_dir;
-use super::convert::{self, Shape};
+use super::convert;
 use super::document;
 use super::extensions;
 use super::schema::{
@@ -32,11 +32,6 @@ use super::{
 
 /// The file a user's settings are in, in the config folder.
 pub(crate) const SETTINGS_FILE: &str = "settings.darl";
-
-/// The files a user's settings and keybindings were in before Winter's were
-/// Darl, converted to [`SETTINGS_FILE`] and [`KEYBINDINGS_FILE`] once.
-const OLD_SETTINGS_FILE: &str = "settings.kdl";
-const OLD_KEYBINDINGS_FILE: &str = "keybindings.kdl";
 
 /// Winter's own settings: the defaults, which every settings file is read
 /// over. Also installed as the reference users copy from.
@@ -95,21 +90,10 @@ impl Config {
         let dir = config_dir();
         let settings_path = dir.join(SETTINGS_FILE);
         let keys_path = dir.join(KEYBINDINGS_FILE);
-        let converted: Vec<String> = [
-            convert::migrate(
-                &dir.join(OLD_SETTINGS_FILE),
-                &settings_path,
-                Shape::Settings,
-            ),
-            convert::migrate(
-                &dir.join(OLD_KEYBINDINGS_FILE),
-                &keys_path,
-                Shape::Keybindings,
-            ),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
+        let converted: Vec<String> = [&settings_path, &keys_path]
+            .into_iter()
+            .filter_map(|path| convert::migrate(path))
+            .collect();
 
         let settings = std::fs::read_to_string(&settings_path).unwrap_or_default();
         let keys = std::fs::read_to_string(&keys_path).unwrap_or_default();

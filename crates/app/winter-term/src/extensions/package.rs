@@ -24,9 +24,6 @@
 //! }
 //! ```
 //!
-//! A component built before packages were Darl carries a `package.kdl`
-//! instead, which is converted as it is read.
-//!
 //! `folder` says the extension keeps the user's files in one folder the
 //! user chooses: Winter asks `ask` the first time the extension is used,
 //! keeps the answer as its setting `setting`, and lets it read and write
@@ -48,7 +45,6 @@ use std::collections::HashMap;
 use std::fmt;
 use std::str::FromStr;
 
-use crate::config::convert::{Shape, kdl_to_darl};
 use crate::config::diagnostics::ConfigProblem;
 use crate::config::document;
 use crate::config::schema::present_list;
@@ -184,11 +180,9 @@ impl Package {
         };
         let file = match document::read(text) {
             Ok(_) => read(text).map_err(said)?,
-            // One built for Darl 0.0 writes `:` where 0.1 writes `=`, and
-            // one built before packages were Darl carries KDL; what is
-            // wrong is said of the Darl it should have been.
+            // One built for Darl 0.0 writes `:` where 0.1 writes `=`; what
+            // is wrong is said of the Darl it should have been.
             Err(problem) => upgrade(text)
-                .or_else(|| kdl_to_darl(text, Shape::Settings).ok())
                 .and_then(|darl| read(&darl).ok())
                 .ok_or_else(|| said(problem))?,
         };
@@ -216,7 +210,7 @@ impl Package {
         if let Some(stray) = titles.keys().find(|id| !id.starts_with(&prefix)) {
             return Err(format!(
                 "its command {stray:?} is not under its namespace: name it {prefix}…, or \
-                 give the package namespace=\"{}\"",
+                 give the package namespace = \"{}\"",
                 stray.split('.').next().unwrap_or_default()
             ));
         }
@@ -506,8 +500,8 @@ package {
 
     #[test]
     fn test_a_package_may_name_its_commands_under_a_namespace_of_its_own() {
-        let text = "package id=\"notes-suite\" namespace=\"notes\" { \
-                    commands { \"notes.inbox\" title=\"Notes: Open Inbox\" } }";
+        let text = "package {\n  id = \"notes-suite\"\n  namespace = \"notes\"\n  \
+                    commands { \"notes.inbox\" = { title = \"Notes: Open Inbox\" } }\n}";
         let package = Package::parse(text).expect("reads");
         assert_eq!(
             (package.id.as_str(), package.namespace.as_str()),
@@ -523,7 +517,7 @@ package {
         let stray = "package {\n  id = \"notes-suite\"\n  commands { \"notes.inbox\" = { title = \"G\" } }\n}";
         let refused = Package::parse(stray).expect_err("refused");
         assert!(
-            refused.contains("namespace=\"notes\""),
+            refused.contains("namespace = \"notes\""),
             "says how to fix it: {refused}"
         );
         for namespace in ["a.b", "", "a b", "../x"] {
@@ -539,16 +533,6 @@ package {
             assert!(Package::parse(&text).is_err(), "{id:?}");
         }
         assert!(Package::parse("package { id = \"my.ext-2_b\" }").is_ok());
-    }
-
-    #[test]
-    fn test_a_package_built_before_packages_were_darl_still_reads() {
-        let package = Package::parse(r#"package id="old" { permissions { read "~/Notes" } }"#)
-            .expect("converted as it is read");
-        assert_eq!(
-            (package.id.as_str(), package.asks.read.as_slice()),
-            ("old", ["~/Notes".to_string()].as_slice())
-        );
     }
 
     #[test]

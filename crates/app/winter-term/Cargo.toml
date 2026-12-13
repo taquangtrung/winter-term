@@ -28,7 +28,6 @@ image = { workspace = true, features = ["bmp", "gif", "ico", "jpeg", "png", "web
 # the html5ever blitz-html already builds, and written as Markdown, with
 # nothing ever run.
 html5ever = "0.40"
-kdl.workspace = true
 darl.workspace = true
 notify = "8"
 # The Markdown preview, read with the parser the renderer already carries

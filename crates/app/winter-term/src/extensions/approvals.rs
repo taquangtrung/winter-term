@@ -21,7 +21,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 use super::package::{GrantKind, Grants};
-use crate::config::convert::{Shape, migrate};
+use crate::config::convert::migrate;
 use crate::config::document::{deserialize, member, members, read};
 use crate::config::schema::{darl_key, darl_string};
 
@@ -31,10 +31,6 @@ use crate::config::schema::{darl_key, darl_string};
 
 /// The block of one approval, by extension id.
 const APPROVAL_BLOCK: &str = "approval";
-
-/// The extension the approvals were kept under before Winter's files were
-/// Darl, converted the first time they are read.
-const OLD_EXTENSION: &str = "kdl";
 
 // ========================================================================
 // Data Structures
@@ -75,9 +71,9 @@ struct ApprovalEntry {
 
 impl Approvals {
     /// The approvals kept at `path`: none where there is no file yet. Ones
-    /// kept beside it in the old format are converted first.
+    /// in an older format are brought up to date first.
     pub(crate) fn load(path: &Path) -> Result<Self, String> {
-        if let Some(said) = migrate(&path.with_extension(OLD_EXTENSION), path, Shape::Approvals) {
+        if let Some(said) = migrate(path) {
             eprintln!("winter: extension approvals: {said}");
         }
         match std::fs::read_to_string(path) {

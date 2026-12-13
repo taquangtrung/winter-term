@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use crate::render::{Theme, parse_theme_file, theme_darl};
 
 use super::config_dir;
-use super::convert::{Shape, TYDAL_EXTENSION, migrate};
+use super::convert::{TYDAL_EXTENSION, migrate};
 
 // ========================================================================
 // Constants
@@ -14,16 +14,12 @@ use super::convert::{Shape, TYDAL_EXTENSION, migrate};
 /// The extension of a theme file.
 const THEME_EXTENSION: &str = "darl";
 
-/// The extension theme files had before Winter's files were Darl; one is
-/// converted the first time its theme is named.
-const OLD_THEME_EXTENSION: &str = "kdl";
-
 // ========================================================================
 // Themes
 // ========================================================================
 
 /// Names (filename without `.darl`) of the theme files in `themes/`, sorted,
-/// with those still in a `.tdl` or `.kdl` file not yet converted. An absent or
+/// with those still in a `.tdl` file not yet renamed. An absent or
 /// unreadable directory yields an empty list.
 pub fn available_themes() -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(themes_dir())
@@ -33,7 +29,7 @@ pub fn available_themes() -> Vec<String> {
         .filter_map(|entry| {
             let path = entry.path();
             let extension = path.extension()?.to_str()?;
-            if ![THEME_EXTENSION, TYDAL_EXTENSION, OLD_THEME_EXTENSION].contains(&extension) {
+            if ![THEME_EXTENSION, TYDAL_EXTENSION].contains(&extension) {
                 return None;
             }
             path.file_stem()?.to_str().map(str::to_string)
@@ -54,8 +50,7 @@ pub fn load_named_theme(name: &str) -> Result<Theme, String> {
         return Err(format!("theme \"{name}\" is not a theme name"));
     }
     let path = named_theme_path(name);
-    let old = path.with_extension(OLD_THEME_EXTENSION);
-    if let Some(said) = migrate(&old, &path, Shape::Settings) {
+    if let Some(said) = migrate(&path) {
         eprintln!("winter: themes/{name}: {said}");
     }
     let text = std::fs::read_to_string(&path)

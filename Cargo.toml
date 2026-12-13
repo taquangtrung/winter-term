@@ -48,7 +48,7 @@ keywords = ["terminal", "pty", "multiplexer", "terminal-emulator", "vim"]
 categories = ["command-line-interface", "command-line-utilities"]
 # The verified floor, not an aspiration: `rust-toolchain.toml` pins 1.100.0 and
 # CI builds the MSRV job against exactly this value. The dependency graph
-# already forces most of it (kdl declares 1.95, cosmic-text 1.89), so a lower
+# already forces part of it (cosmic-text declares 1.89), so a lower
 # number here would be a claim that cannot build. Bump deliberately, and only
 # after the MSRV CI job passes at the new value.
 rust-version = "1.100"
@@ -61,9 +61,6 @@ anyhow = "1"
 base64 = "0.22"
 # Each crate turns on the formats it decodes.
 image = { version = "0.25", default-features = false }
-# Reads the KDL files Winter's settings were once kept in, to convert them
-# to Darl once.
-kdl = "6"
 # Each crate turns on what it renders to.
 pulldown-cmark = { version = "0.12", default-features = false }
 winter-base = { version = "0.1.0", path = "crates/base/winter-base" }

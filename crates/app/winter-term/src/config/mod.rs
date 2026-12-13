@@ -7,8 +7,8 @@
 //!   status bar).
 //! - `keybindings.darl`: keybindings, one `bindings` list of records.
 //!
-//! A `settings.kdl` or `keybindings.kdl` an older Winter wrote is converted
-//! once (see `convert`), its comments kept.
+//! A file an older Winter wrote in Darl 0.0 is rewritten in 0.1 once (see
+//! `convert`), its comments kept.
 //!
 //! User themes live in `themes/<name>.darl`; set `theme = "<name>"` to select
 //! one (the reserved words `dark`/`light`/`auto` stay built-in). A theme
