@@ -71,9 +71,11 @@ pub(in crate::window) enum HostNotice {
     NoContainers,
     /// The tab in front shows no file on this machine to hand to the app
     /// the desktop opens it with.
-    NoFileForDefaultApp,
+    NoFileForExternalApp,
     /// The tab in front shows no file to open with another editor.
     NoFileToOpenWith,
+    /// No app on this desktop is listed for the file, by its name.
+    NoExternalApp(String),
     /// No SSH hosts are configured to browse.
     NoHosts,
     /// Markdown preview wants a Markdown file in front.
@@ -266,10 +268,13 @@ impl From<HostNotice> for Notice {
             NoContainers => {
                 Notice::refusal("no running containers (is docker installed and reachable?)")
             }
-            NoFileForDefaultApp => {
-                Notice::refusal("open in default app: this tab shows no file on this machine")
+            NoFileForExternalApp => {
+                Notice::refusal("open in external app: this tab shows no file on this machine")
             }
             NoFileToOpenWith => Notice::refusal("open with: this tab shows no file"),
+            NoExternalApp(name) => Notice::refusal(format!(
+                "open with external app: no app on this desktop is listed for {name}"
+            )),
             NoHosts => Notice::refusal("no hosts in ~/.ssh/config"),
             NoMarkdown => {
                 Notice::refusal("Markdown: Preview needs a Markdown file on this machine in front")

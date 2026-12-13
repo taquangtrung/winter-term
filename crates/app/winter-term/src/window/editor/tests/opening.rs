@@ -552,29 +552,36 @@ fn test_an_image_closed_and_opened_again_draws_the_file_as_it_is_now() {
 }
 
 #[test]
-fn test_the_default_app_is_handed_the_file_in_front_and_nothing_else() {
-    let dir = std::env::temp_dir().join(format!("winter-default-app-{}", std::process::id()));
+fn test_an_external_app_is_handed_the_file_in_front_and_nothing_else() {
+    let dir = std::env::temp_dir().join(format!("winter-external-app-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a folder");
     let note = dir.join("note.txt");
     std::fs::write(&note, "words\n").expect("a file");
     let mut app = App::new();
     let terminal = app.layout().focused();
     assert_eq!(
-        app.file_for_default_app(terminal),
-        Err(HostNotice::NoFileForDefaultApp),
+        app.file_for_external_app(terminal),
+        Err(HostNotice::NoFileForExternalApp),
         "a terminal shows no file"
     );
     app.open_text_editor(OpenTarget::file(note.clone()));
     let editing = app.layout().focused();
-    let handed = app.file_for_default_app(editing);
+    let handed = app.file_for_external_app(editing);
     app.show_editor(EditorKind::Dir, Box::new(LocatedEditor(dir.clone())));
     let listing = app.layout().focused();
-    let folder = app.file_for_default_app(listing);
+    let folder = app.file_for_external_app(listing);
     std::fs::remove_dir_all(&dir).expect("cleaned up");
     assert_eq!(handed, Ok(note), "the file the editor shows");
+    assert!(
+        crate::icons::name_for(&IconKind::Symbol {
+            name: crate::window::editor::open_with::EXTERNAL_APP_ICON
+        })
+        .is_some(),
+        "the app list's icon is bundled"
+    );
     assert_eq!(
         folder,
-        Err(HostNotice::NoFileForDefaultApp),
+        Err(HostNotice::NoFileForExternalApp),
         "a listing shows a folder, no file"
     );
 }

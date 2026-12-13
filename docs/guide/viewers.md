@@ -44,4 +44,6 @@ Nothing is fetched from the network, so remote images are left out.
 
 `File: Open With` opens the focused tab's file in another viewer or editor that can show it, such as an SVG as an image or as markup.
 
-`File: Open in Default App` opens the focused tab's file outside Winter, in the app your desktop opens that kind of file with. It works for files on this machine only.
+`File: Open in External App` opens the focused tab's file outside Winter, in the app your desktop opens that kind of file with. It works for files on this machine only.
+
+`File: Open With External App` lists the apps your desktop offers for the file, the one it opens by itself marked Default, and opens the file in the one you pick. Apps that run in a terminal are left out. The list is filled on Linux only for now.

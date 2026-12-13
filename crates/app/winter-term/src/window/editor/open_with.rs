@@ -1,13 +1,15 @@
 //! "Open With": the focused tab's file, opened again in another editor that
 //! can show it, beside the tab it was showing in: an SVG read as markup in
-//! the editor, then drawn as a picture by the image viewer. Or handed to
-//! the app the desktop opens it with, outside Winter.
+//! the editor, then drawn as a picture by the image viewer. Or handed to an
+//! app outside Winter: the one the desktop opens it with, or one chosen
+//! from those the desktop offers for it.
 
 use std::path::{Path, PathBuf};
 
 use crate::editors::image::ImageEditor;
 use crate::window::picker::sources::IconRow;
 use misty::picker::{Resume, Row, RowKey};
+use winter_base::desktop_apps::{self, DesktopApp};
 use winter_base::remote;
 use winter_model::editor::{Editor, EditorOutcome, OpenTarget};
 use winter_model::layout::TabId;
@@ -17,11 +19,20 @@ use winter_pdf::PdfEditor;
 use crate::window::App;
 use crate::window::editor::EditorKind;
 use crate::window::editor::buffers::BufferId;
-use crate::window::editor::notice::HostNotice;
+use crate::window::editor::notice::{FileFailure, HostNotice};
+use crate::window::picker::WindowOutcome;
+use crate::window::picker::sources::{Entry, Listing};
+use crate::window::terminal::notice::TerminalNotice;
 
 // ========================================================================
 // Constants
 // ========================================================================
+
+/// The icon on each app the external app list offers.
+pub(in crate::window) const EXTERNAL_APP_ICON: &str = "link-external";
+
+/// What marks the app the desktop opens the file with by itself.
+const DEFAULT_HINT: &str = "Default";
 
 // ========================================================================
 // App: open with
@@ -80,8 +91,8 @@ impl App {
     /// Hand the file in tab `focused` to the app the desktop opens it with,
     /// as a double click in the file manager would, saying so; or say why
     /// there is none to hand over.
-    pub(in crate::window) fn open_in_default_app(&mut self, focused: TabId) {
-        match self.file_for_default_app(focused) {
+    pub(in crate::window) fn open_in_external_app(&mut self, focused: TabId) {
+        match self.file_for_external_app(focused) {
             Ok(path) => {
                 self.act_on_editor_outcome(focused, EditorOutcome::OpenExternal(path));
             }
@@ -89,16 +100,65 @@ impl App {
         }
     }
 
+    /// List the apps the desktop offers for the file in tab `focused`, the
+    /// one it opens the file with by itself first, to open it in one.
+    pub(in crate::window) fn open_with_external_app_list(&mut self, focused: TabId) {
+        let path = match self.file_for_external_app(focused) {
+            Ok(path) => path,
+            Err(refusal) => {
+                self.notify(refusal);
+                return;
+            }
+        };
+        let name = file_name(&path);
+        let apps = desktop_apps::apps_for(&path);
+        if apps.is_empty() {
+            self.notify(HostNotice::NoExternalApp(name));
+            return;
+        }
+        let mut listing = Listing::new("open_with_external_app", format!("Open {name} in"))
+            .placeholder("App name")
+            .resume(Resume::Never);
+        for app in apps {
+            let mut row = Row::new(RowKey(0), app.name.clone()).with_icon_kind(IconKind::Symbol {
+                name: EXTERNAL_APP_ICON,
+            });
+            if app.is_default {
+                row = row.with_hint(DEFAULT_HINT);
+            }
+            listing.push(Entry::new(row, WindowOutcome::OpenInApp(app)));
+        }
+        self.open_picker(Box::new(listing));
+    }
+
+    /// Open the file in tab `focused` in `app`, saying so, or why not.
+    pub(in crate::window) fn open_focused_in_app(&mut self, app: &DesktopApp, focused: TabId) {
+        let path = match self.file_for_external_app(focused) {
+            Ok(path) => path,
+            Err(refusal) => {
+                self.notify(refusal);
+                return;
+            }
+        };
+        match app.open(&path) {
+            Ok(()) => self.notify(TerminalNotice::Opened(path)),
+            Err(error) => self.notify(HostNotice::CouldNotOpen(FileFailure {
+                error: error.to_string(),
+                path,
+            })),
+        }
+    }
+
     /// The file in tab `focused` an app on this machine can open: none for a
     /// tab showing no file, or one on another machine, which the desktop's
     /// apps cannot reach.
-    pub(in crate::window) fn file_for_default_app(
+    pub(in crate::window) fn file_for_external_app(
         &self,
         focused: TabId,
     ) -> Result<PathBuf, HostNotice> {
         match self.shown_file(focused) {
             Some((path, _)) if remote::parse(&path).is_none() => Ok(path),
-            _ => Err(HostNotice::NoFileForDefaultApp),
+            _ => Err(HostNotice::NoFileForExternalApp),
         }
     }
 

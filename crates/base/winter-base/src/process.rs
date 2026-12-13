@@ -62,33 +62,42 @@ pub fn open_externally(target: impl AsRef<OsStr>) -> io::Result<()> {
     open_with_desktop(target.as_ref())
 }
 
-/// Starts the first of [`OPENERS`] there is on `target`, in a process
-/// group of its own, so what it opens outlives a signal to Winter's.
+/// Starts the first of [`OPENERS`] there is on `target`.
 #[cfg(unix)]
 fn open_with_desktop(target: &OsStr) -> io::Result<()> {
-    use std::os::unix::process::CommandExt;
-
     let mut missing = io::Error::from(io::ErrorKind::NotFound);
     for opener in OPENERS {
-        let started = command(opener[0])
-            .args(&opener[1..])
-            .arg(target)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .process_group(0)
-            .spawn();
-        match started {
-            Ok(mut child) => {
-                // Waited on, so it leaves no zombie behind.
-                thread::spawn(move || child.wait());
-                return Ok(());
-            }
+        let mut argv: Vec<&OsStr> = opener.iter().map(OsStr::new).collect();
+        argv.push(target);
+        match start_detached(&argv) {
+            Ok(()) => return Ok(()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => missing = error,
             Err(error) => return Err(error),
         }
     }
     Err(missing)
+}
+
+/// Starts the program `argv` names with the rest of `argv` as its
+/// arguments, without waiting for it: its output thrown away, in a process
+/// group of its own, so what it opens outlives a signal to Winter's.
+#[cfg(unix)]
+pub fn start_detached<S: AsRef<OsStr>>(argv: &[S]) -> io::Result<()> {
+    use std::os::unix::process::CommandExt;
+
+    let Some((program, args)) = argv.split_first() else {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    };
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()?;
+    // Waited on, so it leaves no zombie behind.
+    thread::spawn(move || child.wait());
+    Ok(())
 }
 
 /// Asks the shell to open `target`, as a double click in Explorer does.

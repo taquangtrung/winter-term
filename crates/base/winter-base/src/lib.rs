@@ -5,6 +5,7 @@
 //!
 //! - [`bytes_text`]: bytes a program wrote, held as text without losing any.
 //! - [`crash_log`]: every panic written with its backtrace to `crash.log`.
+//! - [`desktop_apps`]: the apps the desktop offers for a file, and starting one.
 //! - [`edit_wait`]: answering a `winter --edit-wait` once its editor ends.
 //! - [`paths`]: the private runtime, state, and config directories.
 //! - [`persist`]: writing the app's own files so a write is never half done.
@@ -19,6 +20,7 @@
 
 pub mod bytes_text;
 pub mod crash_log;
+pub mod desktop_apps;
 pub mod edit_wait;
 pub mod paths;
 pub mod persist;

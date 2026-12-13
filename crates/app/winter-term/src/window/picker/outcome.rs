@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use misty::picker::SavedLines;
+use winter_base::desktop_apps::DesktopApp;
 use winter_model::editor::{OpenTarget, SearchHit};
 use winter_model::layout::TabId;
 
@@ -86,6 +87,8 @@ pub(in crate::window) enum WindowOutcome {
     OpenFile(OpenTarget),
     /// Open a file in a pane beside the focused one.
     OpenFileBeside(OpenTarget),
+    /// Open the focused tab's file in an app outside Winter.
+    OpenInApp(DesktopApp),
     /// Open the focused tab's file with another editor, by its kind.
     OpenWith(String),
     /// Paste an entry of the clipboard ring, by its place.
@@ -188,6 +191,7 @@ impl App {
             WindowOutcome::OpenDir(dir) => self.open_dir_editor_at(dir),
             WindowOutcome::OpenFile(target) => self.open_path_editor(target),
             WindowOutcome::OpenFileBeside(target) => self.open_beside(focused, target),
+            WindowOutcome::OpenInApp(app) => self.open_focused_in_app(&app, focused),
             WindowOutcome::OpenWith(kind) => self.open_focused_with(&kind, focused),
             WindowOutcome::Paste(at) => self.paste_from_ring(at),
             WindowOutcome::RunCommand(id) => {

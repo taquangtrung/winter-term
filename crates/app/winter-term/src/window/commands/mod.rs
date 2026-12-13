@@ -623,9 +623,14 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         app.open_with_list(focused)
     }),
     window(
-        "open_in_default_app",
-        "File: Open in Default App",
-        |app, focused| app.open_in_default_app(focused),
+        "open_in_external_app",
+        "File: Open in External App",
+        |app, focused| app.open_in_external_app(focused),
+    ),
+    window(
+        "open_with_external_app",
+        "File: Open With External App",
+        |app, focused| app.open_with_external_app_list(focused),
     ),
     window("open_settings", "Preferences: Open Settings", |app, _| {
         app.open_settings()
