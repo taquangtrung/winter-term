@@ -23,6 +23,7 @@ use winter_model::editor::{
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, TableMatch};
 use winter_model::paint::{Frame, Row};
+use winter_model::vim::nav::ends_as_home_end;
 
 mod comment;
 
@@ -396,7 +397,7 @@ impl Todos {
 
     /// A key, a sequence of the page's own (`g g`) waited out.
     fn on_key(&mut self, key: &Key) -> EditorOutcome {
-        self.typed.push(*key);
+        self.typed.push(ends_as_home_end(key));
         match table::lookup(&KEYS, &self.typed) {
             TableMatch::Exact(act) => {
                 self.typed.clear();

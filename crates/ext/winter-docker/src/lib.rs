@@ -80,8 +80,18 @@ const ELLIPSIS: char = '\u{2026}';
 const ACTS: [(Act, &str, &[&str], &str); 27] = [
     (Act::Down, "down", &["j", "<down>"], "Next row"),
     (Act::Up, "up", &["k", "<up>"], "Previous row"),
-    (Act::First, "first", &["g g", "<home>"], "First row"),
-    (Act::Last, "last", &["G", "<end>"], "Last row"),
+    (
+        Act::First,
+        "first",
+        &["g g", "<home>", "C-<home>", "M-S-,"],
+        "First row",
+    ),
+    (
+        Act::Last,
+        "last",
+        &["G", "<end>", "C-<end>", "M-S-."],
+        "Last row",
+    ),
     (
         Act::NextSection,
         "next_section",

@@ -18,6 +18,8 @@ use winter_model::paint::{Frame, IconKind, Point};
 use winter_model::path::{abbreviate_home, path_part_label, path_parts};
 use winter_model::picture::{Content, Tile};
 use winter_model::search::Search;
+use winter_model::vim::motion::CursorMove;
+use winter_model::vim::nav::buffer_end;
 
 use super::caret::{Effect, Operator};
 use super::controls::CHOOSE_ZOOM;
@@ -315,6 +317,16 @@ impl Page for PdfEditor {
             && self.take_count_digit(digit)
         {
             return EditorOutcome::Consumed;
+        }
+        // `C-<home>` and `C-<end>`, and Emacs' `M-<` and `M->` however the
+        // layout spells them, reach the first and the last page, as they
+        // reach the ends in every editor.
+        if let Some(end) = buffer_end(key) {
+            let act = match end {
+                CursorMove::Top => Act::Home,
+                _ => Act::Last,
+            };
+            return self.on_key_act(act, menu_spot);
         }
         match table::lookup(&COMMON_KEYS, std::slice::from_ref(key)) {
             TableMatch::Exact(act) => return self.on_key_act(act, menu_spot),

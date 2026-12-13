@@ -38,6 +38,7 @@ use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, Table
 use winter_model::input::{Key, KeyCode, Keymap, MAX_SEQUENCE_LEN, Mods, format_sequence};
 use winter_model::modal::EditMode;
 use winter_model::paint::{Frame, Row};
+use winter_model::vim::nav::ends_as_home_end;
 
 // ========================================================================
 // Constants
@@ -931,7 +932,7 @@ impl Keys {
     /// A key in Normal mode over the list, a sequence of the editor's own
     /// (`g g`) waited out.
     fn list_key(&mut self, key: &Key) -> EditorOutcome {
-        self.typed.push(*key);
+        self.typed.push(ends_as_home_end(key));
         match table::lookup(&KEYS, &self.typed) {
             TableMatch::Exact(command) => {
                 self.typed.clear();

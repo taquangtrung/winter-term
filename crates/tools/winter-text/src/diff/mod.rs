@@ -29,6 +29,7 @@ use winter_model::input::{Key, format_sequence};
 use winter_model::list::Viewport;
 use winter_model::paint::{Caret, Frame, IconKind, Point, Row, Span, Style};
 use winter_model::text_file::{self, FileShape};
+use winter_model::vim::nav::ends_as_home_end;
 
 use cherry::misty::clock;
 use cherry::misty::keys::to_cherry;
@@ -671,7 +672,7 @@ impl DiffEditor {
     /// One key in control mode: the session's kind's keys first, then those
     /// of every session, a sequence waiting for its rest.
     fn control_key(&mut self, key: &Key) -> EditorOutcome {
-        self.pending.push(*key);
+        self.pending.push(ends_as_home_end(key));
         let found = match table::lookup(self.own_keys(), &self.pending) {
             TableMatch::Miss => table::lookup(&KEYS, &self.pending),
             found => found,

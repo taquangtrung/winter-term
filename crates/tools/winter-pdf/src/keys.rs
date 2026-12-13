@@ -271,13 +271,13 @@ pub(super) const WINDOW_KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::Last,
             id: "last",
-            keys: &["G", "<end>"],
+            keys: &["G", "<end>", "C-<end>"],
             label: "Last page, or the page counted to",
         },
         Binding {
             action: Act::Home,
             id: "home",
-            keys: &["<home>"],
+            keys: &["<home>", "C-<home>"],
             label: "First page",
         },
         Binding {

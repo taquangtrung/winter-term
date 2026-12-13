@@ -36,9 +36,11 @@ use winter_model::editor::{
     JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Notice, OpenTarget, Page, PaletteCommand,
     PromptReply, SAVE_ALL, SharedText, TargetStyles, TokenInspectData, menu_groups,
 };
-use winter_model::input::{Key, KeyContext};
+use winter_model::input::{Key, KeyCode, KeyContext};
 use winter_model::modal::EditMode;
 use winter_model::paint::{Frame as PaintFrame, IconKind, MarkLook, Row, WrapIndent};
+use winter_model::vim::motion::CursorMove;
+use winter_model::vim::nav::buffer_end;
 
 use session::DiskChange;
 
@@ -890,6 +892,15 @@ impl Page for TextEditor {
         if let Some(outcome) = self.inline_key(key) {
             return outcome;
         }
+        // Emacs' `M-<` and `M->` reach Cherry as it spells them, however the
+        // layout reported them: a shifted comma is `<`, not `M-,`.
+        let key = &match (buffer_end(key), key.chord()) {
+            (Some(end), (_, KeyCode::Char(_))) => Key::with_alt(KeyCode::Char(match end {
+                CursorMove::Top => '<',
+                _ => '>',
+            })),
+            _ => *key,
+        };
         let Some(cherry_key) = to_cherry(misty_key(key)) else {
             return EditorOutcome::Ignored;
         };
@@ -1886,6 +1897,31 @@ mod tests {
         }
         assert!(editor.is_missing_on_disk(), "never shown, yet told");
         assert!(!take_presence_news(), "told once");
+    }
+
+    #[test]
+    fn test_ctrl_home_end_and_the_emacs_ends_reach_the_first_and_last_line() {
+        let path =
+            std::env::temp_dir().join(format!("winter-text-ends-{}.txt", std::process::id()));
+        std::fs::write(&path, "one\ntwo\nthree\n").expect("written");
+        let mut editor = TextEditor::new(path.clone(), None).expect("opens");
+        let line = |editor: &TextEditor| editor.cursor_line_column().0;
+        // The layout may report the shifted comma, or the comma with Shift.
+        let alt_shift = |c: char| Key {
+            shift: true,
+            ..Key::with_alt(KeyCode::Char(c))
+        };
+        editor.on_key(&Key::with_ctrl(KeyCode::End));
+        assert_eq!(line(&editor), 2);
+        editor.on_key(&Key::with_ctrl(KeyCode::Home));
+        assert_eq!(line(&editor), 0);
+        editor.on_key(&alt_shift('.'));
+        assert_eq!(line(&editor), 2);
+        editor.on_key(&alt_shift(','));
+        assert_eq!(line(&editor), 0);
+        editor.on_key(&alt_shift('>'));
+        assert_eq!(line(&editor), 2);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

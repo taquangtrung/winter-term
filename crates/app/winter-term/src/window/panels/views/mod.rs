@@ -37,6 +37,7 @@ use winter_model::editor::{EditorOutcome, EditorStatus, JobReply, Notice, Page, 
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, TableMatch};
 use winter_model::paint::{Frame, IconKind, Row};
+use winter_model::vim::nav::ends_as_home_end;
 
 use crate::icons;
 
@@ -477,7 +478,7 @@ impl PanelList {
     /// A panel key, a sequence (`g g`) waited out: the act it names, which
     /// the list carries out itself where it only moves the cursor.
     fn on_key(&mut self, key: &Key) -> KeyResult {
-        self.typed.push(*key);
+        self.typed.push(ends_as_home_end(key));
         match table::lookup(&KEYS, &self.typed) {
             TableMatch::Exact(act) => {
                 self.typed.clear();

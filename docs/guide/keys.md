@@ -19,7 +19,7 @@ These work in Normal and Visual mode. Most take a count: `5j` moves down five li
 | `{` `}` | Previous, next paragraph |
 | `%` | Matching bracket |
 | `H` `M` `L` | Top, middle, bottom of the screen |
-| `gg` `G` | First line, last line |
+| `gg` `G`, `C-Home` `C-End`, or `M-S-,` `M-S-.` | First line, last line |
 | `PageUp` `PageDown` or `C-b` `C-f` | Page up, down |
 | `C-u` `C-d` | Half a page up, down |
 | `C-y` `C-e` | Scroll a line up, down |

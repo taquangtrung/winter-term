@@ -8,7 +8,7 @@ A `.pdf` file opens in Winter's PDF viewer wherever you open it: Dir, Git, the f
 |---|---|
 | `j` `k` / `h` `l` | Scroll down, up / sideways |
 | `C-d` `C-u` / `C-f` `C-b`, `Space` `b` | Half a screen, a screen |
-| `gg` / `G` | First, last page |
+| `gg` / `G`, `C-Home` / `C-End`, or `M-S-,` / `M-S-.` | First, last page |
 | `5G` or `:` | Go to page five, ask for a page |
 | `]` / `[` | Next, previous page |
 | `+` / `-` / `=` | Zoom in, out, fit the width |

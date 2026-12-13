@@ -121,6 +121,29 @@ fn test_a_tab_s_view_comes_back_where_it_was_after_another_tab_moved_on() {
 }
 
 #[test]
+fn test_ctrl_home_end_and_the_emacs_ends_go_to_the_first_and_last_page() {
+    let mut pdf = long_reader();
+    painted(&mut pdf);
+    let start = landed(&mut pdf);
+    typed(&mut pdf, "G");
+    let end = landed(&mut pdf);
+    typed(&mut pdf, "gg");
+    pdf.on_key(&Key::with_ctrl(KeyCode::End));
+    assert_eq!(landed(&mut pdf), end);
+    pdf.on_key(&Key::with_ctrl(KeyCode::Home));
+    assert_eq!(landed(&mut pdf), start);
+    // And Emacs' `M->` and `M-<`, however the layout spells them.
+    let alt_shift = |c: char| Key {
+        shift: true,
+        ..Key::with_alt(KeyCode::Char(c))
+    };
+    pdf.on_key(&alt_shift('.'));
+    assert_eq!(landed(&mut pdf), end);
+    pdf.on_key(&alt_shift('<'));
+    assert_eq!(landed(&mut pdf), start);
+}
+
+#[test]
 fn test_a_count_multiplies_the_motion_it_precedes_and_is_spent_by_it() {
     let mut pdf = long_reader();
     typed(&mut pdf, "3j");
