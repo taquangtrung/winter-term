@@ -117,7 +117,7 @@ pub(in crate::window) enum HostNotice {
     Reading(String),
     /// Saving as root failed, with the system's error.
     RootSaveFailed(String),
-    /// The file has edits to save before it reopens as root, by its name.
+    /// The file has edits to save before it reopens, by its name.
     SaveBeforeReopen(String),
     /// Sudo failed, with why.
     SudoFailed(String),
@@ -318,7 +318,7 @@ impl From<HostNotice> for Notice {
             Reading(name) => Notice::info(format!("reading {name}…")).unlogged(),
             RootSaveFailed(error) => Notice::error(format!("could not save as root: {error}")),
             SaveBeforeReopen(name) => {
-                Notice::refusal(format!("save {name} before reopening it as root"))
+                Notice::refusal(format!("save {name} before reopening it"))
             }
             SudoFailed(reason) => Notice::error(reason),
             SudoRefused => Notice::error("sudo did not take the password"),

@@ -7,8 +7,9 @@
 //! is read.
 
 use std::io;
+use std::path::PathBuf;
 
-use winter_base::remote::{self, Kind, Remote, RemoteError};
+use winter_base::remote::{self, Kind, Method, Remote, RemoteError};
 use winter_field::Field;
 use winter_model::background::Background;
 use winter_model::editor::{OpenTarget, Page};
@@ -61,11 +62,12 @@ impl App {
         self.open_as_root(RootTarget::Browse(start));
     }
 
-    /// The focused text editor's file again, as root, in place of its tab
-    /// and at the same line. A file with unsaved edits stays as it is until
-    /// they are saved, since the new tab reads the file from disk.
-    pub(in crate::window) fn reopen_as_root(&mut self) {
-        let Some(target) = self.focused_local_text() else {
+    /// The focused text editor's file again, in place of its tab and at the
+    /// same line: as root where it is the user's, as the user where it is
+    /// root's. A file with unsaved edits stays as it is until they are
+    /// saved, since the new tab reads the file from disk.
+    pub(in crate::window) fn toggle_open_as_root(&mut self) {
+        let Some(target) = self.focused_text() else {
             self.notify(HostNotice::NoLocalFileForRoot);
             return;
         };
@@ -79,13 +81,24 @@ impl App {
             self.notify(HostNotice::SaveBeforeReopen(slot.page.title()));
             return;
         }
-        let file = as_root(target);
-        self.open_as_root(RootTarget::Reopen(Reopen { file, replaces }));
+        match remote::remote_of(&target.path) {
+            None => {
+                let file = as_root(target);
+                self.open_as_root(RootTarget::Reopen(Reopen { file, replaces }));
+            }
+            Some(at) if at.method == Method::Sudo => {
+                let path = PathBuf::from(&at.path);
+                self.open_path_editor(OpenTarget { path, ..target });
+                self.close_editor(replaces);
+            }
+            // In a container or on a host, root is that side's to give.
+            Some(_) => self.notify(HostNotice::NoLocalFileForRoot),
+        }
     }
 
     /// The focused text editor's text written to its file through `sudo`,
     /// for a file this user may not write, then the file reopened as root
-    /// in place of its tab, as [`Self::reopen_as_root`] does.
+    /// in place of its tab, as [`Self::toggle_open_as_root`] does.
     pub(in crate::window) fn save_as_root(&mut self) {
         let Some(target) = self.focused_local_text() else {
             self.notify(HostNotice::NoLocalFileForRoot);
@@ -345,7 +358,7 @@ mod tests {
         let mut app = App::new();
         let tab = app.show_editor(EditorKind::Text, Box::new(EditedHosts));
 
-        app.reopen_as_root();
+        app.toggle_open_as_root();
 
         assert!(app.parts.password_input().is_none(), "no password asked");
         assert_eq!(app.layout().focused(), tab, "the edited tab stays");
@@ -353,9 +366,57 @@ mod tests {
         let said = app.status_notice().map(|notice| notice.text);
         assert!(
             said.as_deref()
-                .is_some_and(|text| text.contains("hosts before reopening it as root")),
+                .is_some_and(|text| text.contains("hosts before reopening it")),
             "{said:?}"
         );
+    }
+
+    /// A text editor with no unsaved edits on `path`, at line 2.
+    struct SavedAt(PathBuf);
+
+    impl Page for SavedAt {
+        fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+
+        fn title(&self) -> String {
+            "saved".to_string()
+        }
+
+        fn content(&mut self, _rows: usize, _cols: usize, _wrap: bool) -> Frame {
+            Frame::new(vec![vec![Span::plain("saved")]])
+        }
+
+        fn on_key(&mut self, _key: &Key) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+    }
+
+    impl Editor for SavedAt {
+        fn snapshot(&self) -> Option<OpenTarget> {
+            Some(OpenTarget {
+                column: None,
+                line: Some(2),
+                path: self.0.clone(),
+            })
+        }
+    }
+
+    #[test]
+    fn test_toggling_a_tab_opened_as_root_opens_the_file_as_the_user_in_its_place() {
+        let local = std::env::temp_dir().join(format!("winter-unroot-{}", std::process::id()));
+        std::fs::write(&local, "one\ntwo\n").expect("written");
+        let mut app = App::new();
+        let root = Remote::sudo(&local).to_path();
+        let tab = app.show_editor(EditorKind::Text, Box::new(SavedAt(root)));
+
+        app.toggle_open_as_root();
+
+        assert!(app.open_tabs.page(&tab).is_none(), "the root tab gave way");
+        let opened = app.focused_text().expect("a text editor in front");
+        assert_eq!(opened.path, local, "the file as the user");
+        assert_eq!(opened.line, Some(2), "at the same line");
+        let _ = std::fs::remove_file(&local);
     }
 
     /// `app` with what a read answered, as a finished read hands it over.

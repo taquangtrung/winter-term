@@ -527,12 +527,18 @@ impl App {
     /// The file the focused text editor has open and where its cursor is,
     /// where the file is on this machine.
     pub(in crate::window) fn focused_local_text(&self) -> Option<OpenTarget> {
+        self.focused_text()
+            .filter(|target| winter_base::remote::parse(&target.path).is_none())
+    }
+
+    /// The file the focused text editor has open, wherever it is, and where
+    /// its cursor is.
+    pub(in crate::window) fn focused_text(&self) -> Option<OpenTarget> {
         let focused = self.layout().focused();
         self.open_tabs
             .page(&focused)
             .filter(|slot| slot.kind() == EditorKind::Text)
             .and_then(|slot| slot.page.as_editor().and_then(|editor| editor.snapshot()))
-            .filter(|target| winter_base::remote::parse(&target.path).is_none())
     }
 
     /// What a project builds with when nothing says otherwise: the

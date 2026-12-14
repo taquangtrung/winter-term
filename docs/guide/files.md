@@ -29,7 +29,7 @@ A remote file is named by a URI, which works wherever a path does: the browser, 
 
 `File: Browse Files as Root`, `File: Browse Docker Containers`, and `File: Browse SSH Hosts` open the browser on them.
 
-`File: Reopen as Root` opens the file in front again as root, in place of its tab and at the same line. Save your changes first: a file with unsaved changes is not reopened.
+`File: Toggle Open as Root` opens the file in front again as root, in place of its tab and at the same line; in a tab opened as root, it opens the file again as you. Save your changes first: a file with unsaved changes is not reopened.
 
 - A tab opened as root wears a red shield after its title.
 - Saving a file you can read but not write asks whether to save it as root (`File: Save as Root`). The tab then reopens as root, at the same line. When `sudo` wants a password, a dialog asks; the password is not kept.

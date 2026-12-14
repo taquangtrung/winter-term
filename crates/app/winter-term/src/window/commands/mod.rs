@@ -395,8 +395,8 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "File: Browse Files as Root",
         |app, _| app.open_root_browser(),
     ),
-    window("reopen_as_root", "File: Reopen as Root", |app, _| {
-        app.reopen_as_root()
+    window("toggle_open_as_root", "File: Toggle Open as Root", |app, _| {
+        app.toggle_open_as_root()
     }),
     window(SAVE_AS_ROOT, "File: Save as Root", |app, _| {
         app.save_as_root()
