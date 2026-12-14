@@ -382,9 +382,8 @@ impl App {
                 let field = SettingsField::color(&format!("{COLOR_KEY}{color}"), &color, value)
                     .in_section(COLORS_SECTION);
                 match at {
-                    0 => field.with_note(
-                        "#rrggbb, or #rrggbbaa to see through; empty keeps the theme's",
-                    ),
+                    0 => field
+                        .with_note("#rrggbb, or #rrggbbaa to see through; empty keeps the theme's"),
                     _ => field,
                 }
             })
