@@ -30,7 +30,7 @@ use super::worker::Worker;
 use super::{
     ASK_PAGE, ASK_SEARCH, ASK_SEARCH_BACK, ASK_ZOOM, Act, BackSync, Command, FULL_SCREEN,
     GLIDE_FRAME, MENU, MENU_COPY, MarkColors, Mode, PdfEditor, PdfView, Pending, Prefix, SETTLE,
-    caret, header, open_source,
+    header, open_source,
 };
 use winter_synctex::Source;
 
@@ -256,23 +256,13 @@ impl Page for PdfEditor {
     }
 
     /// What was looked for, how many times the document holds it, and
-    /// which of those the cursor is on.
-    fn take_search(&mut self) -> Option<SearchReport> {
-        if !std::mem::take(&mut self.searched) {
-            return None;
-        }
-        let search = self.search.as_ref()?;
-        let at = self.caret.found.map(|found| found.at);
-        let (index, total) = match self.document.as_mut() {
-            Some(doc) => caret::count_matches(doc, &search.pattern, at),
-            None => (0, 0),
-        };
-        Some(SearchReport {
-            index,
-            query: search.pattern.clone(),
-            reverse: !search.forward,
-            total,
-        })
+    /// which of those the cursor is on, as counted when it last ran.
+    fn shown_search(&self) -> Option<SearchReport> {
+        self.counted.clone().filter(|_| self.search_highlighted)
+    }
+
+    fn end_search(&mut self) {
+        self.search_highlighted = false;
     }
 
     /// The page, the cursor's line once there is a cursor, and what has been
@@ -569,7 +559,7 @@ impl Page for PdfEditor {
         // Shown in the bar as it is typed, with how many there are.
         self.search = Some(Search::new(query.to_string(), forward));
         self.search_highlighted = true;
-        self.searched = true;
+        self.count_search();
         EditorOutcome::Consumed
     }
 

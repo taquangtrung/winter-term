@@ -406,8 +406,12 @@ impl Page for NotificationsEditor {
         self.notice.take().map(SearchMiss::into_notice)
     }
 
-    fn take_search(&mut self) -> Option<SearchReport> {
-        self.list.take_search()
+    fn shown_search(&self) -> Option<SearchReport> {
+        self.list.shown_search()
+    }
+
+    fn end_search(&mut self) {
+        self.list.end_search();
     }
 
     fn status(&self) -> EditorStatus {

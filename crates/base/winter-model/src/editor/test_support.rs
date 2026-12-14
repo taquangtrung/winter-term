@@ -90,6 +90,32 @@ pub fn assert_navigates<P: Page + ?Sized>(page: &mut P, place: impl Fn(&mut P) -
     assert_eq!(go(page, Nav::Top), top, "back to the top");
 }
 
+/// Assert that `page`, which the test has just searched for `query`, shows
+/// that search, counted, the same each time it is asked, as the window
+/// asks it each frame; that ending it, as `Esc` does, leaves none shown;
+/// and that `step` (the test pressing `n`) shows the same search again.
+pub fn assert_shows_search<P: Page + ?Sized>(page: &mut P, query: &str, step: impl Fn(&mut P)) {
+    let shown = page
+        .shown_search()
+        .unwrap_or_else(|| panic!("no search shown for {query:?}"));
+    assert_eq!(shown.query, query, "the search shown");
+    assert!(shown.total > 0, "{query:?} counted no matches");
+    assert_eq!(
+        page.shown_search(),
+        Some(shown),
+        "asking again changes nothing"
+    );
+    page.end_search();
+    assert_eq!(page.shown_search(), None, "an ended search is still shown");
+    step(page);
+    let again = page.shown_search().map(|shown| shown.query);
+    assert_eq!(
+        again.as_deref(),
+        Some(query),
+        "n shows the same search again"
+    );
+}
+
 /// `page` drawn over the whole of `window`, told first how many text rows
 /// and columns it holds, as the window tells a page before each frame.
 fn drawn(page: &mut dyn Page, window: &TestWindow) -> Frame {

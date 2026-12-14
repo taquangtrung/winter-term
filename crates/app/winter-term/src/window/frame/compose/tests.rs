@@ -4,7 +4,56 @@ use super::*;
 use crate::render::{PANE_H_PAD, Theme};
 use crate::window::editor;
 use crate::window::input::overlay::Overlay;
-use winter_model::editor::{EditorOutcome, Nav};
+use winter_model::editor::{Editor, EditorOutcome, Nav, Page, SearchReport};
+use winter_model::input::Key;
+
+/// A page showing `shown`, as one would once a search ran over it, and
+/// leaving `Esc` to the window, as most pages do.
+struct Searching {
+    shown: Option<SearchReport>,
+}
+
+impl Searching {
+    /// A page showing a search for `query`, on its `index`th of `total`
+    /// matches.
+    fn showing(query: &str, index: usize, total: usize) -> Box<Self> {
+        let shown = SearchReport {
+            index,
+            query: query.to_string(),
+            reverse: false,
+            total,
+        };
+        Box::new(Self { shown: Some(shown) })
+    }
+}
+
+impl Page for Searching {
+    fn title(&self) -> String {
+        "searching".to_string()
+    }
+
+    fn content(&mut self, _rows: usize, _cols: usize, _wrap: bool) -> Frame {
+        Frame::default()
+    }
+
+    fn on_key(&mut self, _key: &Key) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
+    fn shown_search(&self) -> Option<SearchReport> {
+        self.shown.clone()
+    }
+
+    fn end_search(&mut self) {
+        self.shown = None;
+    }
+}
+
+impl Editor for Searching {}
 
 #[test]
 fn test_a_lit_search_marks_an_editors_matches_and_the_one_its_cursor_is_on() {
@@ -13,7 +62,7 @@ fn test_a_lit_search_marks_an_editors_matches_and_the_one_its_cursor_is_on() {
     let mut app = App::new();
     let tab = app.show_editor(
         crate::window::editor::EditorKind::Dir,
-        Box::new(winter_dir::DirEditor::new(dir.clone())),
+        Searching::showing("mod", 1, 3),
     );
     let mut grid = Grid::new(10, 3);
     for (row, line) in ["a mod", "mod mod", "x"].iter().enumerate() {
@@ -23,8 +72,6 @@ fn test_a_lit_search_marks_an_editors_matches_and_the_one_its_cursor_is_on() {
     let slot = app.open_tabs.page_mut(&tab).expect("the editor");
     slot.view.painted = Some(grid);
     slot.view.cursor_line = Some(1);
-    app.term.search.query = Some("mod".to_string());
-    app.term.search.tab = Some(tab);
 
     let (matches, current) = app.search_highlight_cells(tab, tab);
     let row = |row, cols: std::ops::Range<usize>| cols.map(move |col| (row, col));
@@ -309,6 +356,80 @@ fn test_an_inactive_pane_shows_a_hollow_steady_cursor() {
             unfocused: false,
             visible: false,
         }
+    );
+}
+
+#[test]
+fn test_the_find_popup_counts_the_matches_as_the_search_is_typed() {
+    let mut app = App::new();
+    let tab = app.show_editor(
+        crate::window::editor::EditorKind::Dir,
+        Searching::showing("nee", 2, 5),
+    );
+    let typed = |query: &str| editor::ActivePrompt {
+        origin: None,
+        query_buttons: None,
+        field: winter_field::Field::line(query),
+        recall: winter_model::recall::Recall::default(),
+        tab,
+        request: winter_model::editor::PromptRequest {
+            initial: String::new(),
+            label: "/".to_string(),
+            mode: winter_model::editor::PromptMode::Search { reverse: false },
+            tag: "search",
+        },
+    };
+    let rects = [(tab, Rect::new(0.0, 0.0, 800.0, 600.0))];
+    let count = |app: &mut App, query: &str| {
+        app.parts.overlay = Some(Overlay::EditorPrompt(Box::new(typed(query))));
+        app.find_popup(&rects).expect("the search's card").count
+    };
+    assert_eq!(count(&mut app, ""), None, "nothing typed, nothing said");
+    assert_eq!(
+        count(&mut app, "nee").as_deref(),
+        Some("2/5"),
+        "the page's count"
+    );
+    assert_eq!(
+        count(&mut app, "need").as_deref(),
+        Some(NO_MATCHES),
+        "until the page's search catches up with what is typed, none of its count"
+    );
+}
+
+#[test]
+fn test_the_status_bar_says_the_focused_tab_s_search_until_it_ends() {
+    let mut app = App::new();
+    let searching = app.show_editor(
+        crate::window::editor::EditorKind::Dir,
+        Searching::showing("mod", 1, 3),
+    );
+    let shown = app.status_search().expect("the page's search");
+    assert_eq!(
+        (shown.query.as_str(), shown.match_index, shown.match_total),
+        ("mod", 1, 3)
+    );
+    assert!(app.status_bar_visible(), "forced on while a search shows");
+
+    let dir = std::env::temp_dir().join(format!("winter-status-search-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    app.show_editor(
+        crate::window::editor::EditorKind::Dir,
+        Box::new(winter_dir::DirEditor::new(dir.clone())),
+    );
+    assert!(
+        app.status_search().is_none(),
+        "another tab's search is not this one's"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+
+    app.handle_action(winter_model::input::Action::SearchCancel, searching);
+    assert!(
+        app.open_tabs
+            .page(&searching)
+            .and_then(|slot| slot.page.shown_search())
+            .is_none(),
+        "Esc over a page ends the page's own search"
     );
 }
 

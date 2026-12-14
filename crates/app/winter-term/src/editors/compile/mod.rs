@@ -1286,8 +1286,12 @@ impl Page for CompileEditor {
         self.notice.take().map(CompileNotice::into_notice)
     }
 
-    fn take_search(&mut self) -> Option<SearchReport> {
-        self.search.take_report()
+    fn shown_search(&self) -> Option<SearchReport> {
+        self.search.shown().cloned()
+    }
+
+    fn end_search(&mut self) {
+        self.search.end();
     }
 
     fn status(&self) -> EditorStatus {

@@ -762,12 +762,22 @@ pub trait Page: AsAny {
         None
     }
 
-    /// The search the editor has run or repeated since it was last asked,
-    /// taken like [`Page::take_notice`]. The host highlights its matches
-    /// over what the editor paints, so an editor never draws a match itself.
-    fn take_search(&mut self) -> Option<SearchReport> {
+    /// The search the tab shows now: what it looks for, its direction, and
+    /// which match of how many the cursor is on. `None` when it shows none,
+    /// before any search and once one ends. The window asks the focused tab
+    /// each frame, and its status bar and find card say only what this
+    /// says, so the tab is the one place a search lives; it works its count
+    /// out when the search runs, not here. The host lights the matches over
+    /// what the editor paints, so an editor never draws a match itself.
+    fn shown_search(&self) -> Option<SearchReport> {
         None
     }
+
+    /// Stops showing the search, keeping its text for `n` and `N` to
+    /// repeat, as Vim's `:nohlsearch` does: `Esc` in Normal mode, when the
+    /// editor has no use for the key itself. After it,
+    /// [`Page::shown_search`] is `None`.
+    fn end_search(&mut self) {}
 
     /// What the status bar shows for the editor while it is focused: its mode
     /// and where its cursor is. An editor with neither shows nothing there.

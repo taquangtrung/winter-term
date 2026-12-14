@@ -127,6 +127,15 @@ A motion means the same in every editor, because every cursor over rows moves th
 - **The ends and the paging are the window's.** `C-Home`, `C-End`, `M-S-,`, `M-S-.`, PageUp, and PageDown (`winter_model::editor::NAV_KEYS`) are bound once in `keybindings.darl`, outside terminals, and the window hands each to the focused tab's `Page::navigate` as a `Nav`. Every page implements it, the compiler holding it to that: over a `RowCursor` with `nav.motion()`, a misty scroll with `PageView::navigate`, its scroll with `navigate_by_scroll`, or its own commands, the text editor's being Cherry's. A page with a field or menu holding the keys answers `Ignored`, and the key goes on to it. No page, editor, or extension view binds a navigation key (`test_no_view_binds_a_navigation_key`); an extension view declares the `top`, `bottom`, `page_down`, and `page_up` actions (`NAV_TOP` and the rest) for them.
 - **Test it.** A page's tests call `winter_model::editor::test_support::assert_navigates` with the place it reads (its cursor's row, its scroll offset), over more than a screen.
 
+## Search
+
+A search lives in the tab it searches, and the window only reads it, so the status bar and the find card never say what the tab no longer shows.
+
+- **The tab owns it.** A page reports the search it shows through `Page::shown_search` (what it looks for, its direction, which match of how many), and `None` once it ends. The window keeps no copy: `App::shown_search` reads the focused tab each frame, and the status bar and the find card draw only that. A terminal's search is the window's own, since the window runs it.
+- **Count once.** A page counts when its search runs or steps, or when its text or cursor moves, never in `shown_search`, which is asked every frame. A list keeps its search in `RowSearch`; the PDF viewer and the text editor keep the count they last worked out.
+- **`Esc` ends it everywhere.** `Page::end_search` stops showing the search and keeps its text for `n` and `N`, as Vim's `:nohlsearch` does. The window calls it for an `Esc` the page leaves alone; a page that keeps `Esc` for itself ends its search there too.
+- **Test it.** A page that searches calls `winter_model::editor::test_support::assert_shows_search` after a search: it fails on a search not shown or not counted, one that changes when asked again, one still shown after it ends, and an `n` that does not bring it back.
+
 ## Passive and lazy
 
 Winter does no work nobody can see the result of. A quiet window costs nothing.

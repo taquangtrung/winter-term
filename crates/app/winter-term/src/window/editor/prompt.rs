@@ -301,9 +301,6 @@ impl App {
         let Some(answer) = answer else {
             return;
         };
-        self.term.search.match_index = 0;
-        self.term.search.match_total = 0;
-        self.term.search.current = None;
         self.host.prompts.debounce = None;
         let Some(Overlay::EditorPrompt(prompt)) = self
             .parts
@@ -343,9 +340,6 @@ impl App {
                     },
                     None => return,
                 };
-                self.term.search.match_index = 0;
-                self.term.search.match_total = 0;
-                self.term.search.current = None;
                 self.host.prompts.debounce = None;
                 let Some(Overlay::EditorPrompt(prompt)) = self
                     .parts
@@ -475,29 +469,40 @@ impl App {
         ))
     }
 
-    /// Take on the search an editor just ran as the window's own, the way a
-    /// terminal's `/` is: its matches stay highlighted and counted once the
-    /// question is answered, `Esc` puts them away, and the query is the one
-    /// `n` and `N` repeat in a terminal too.
-    pub(super) fn adopt_editor_search(&mut self, report: SearchReport) {
-        self.term.search.match_index = report.index;
-        self.term.search.match_total = report.total;
-        self.term.search.current = None;
-        self.term.search.origin = None;
-        self.dirty = true;
-        // While the question is open, what is typed into it is what is
-        // highlighted: a search only becomes the window's once answered.
-        if self.parts.editor_prompt().is_some() {
-            return;
+    /// The search the focused tab shows: what the status bar and the find
+    /// card say, and nothing else does. A page's is its own
+    /// ([`Page::shown_search`](winter_model::editor::Page::shown_search));
+    /// while its search question is open, it is what is typed there, with
+    /// the count the page has for it once its search has caught up; a
+    /// terminal's is the window's, which runs it. `None` when it shows none.
+    pub(in crate::window) fn shown_search(&self) -> Option<SearchReport> {
+        if let Some(prompt) = self.parts.editor_prompt()
+            && let Some((query, reverse)) = prompt.typed_search()
+        {
+            let counted = self
+                .open_tabs
+                .page(&prompt.tab)
+                .and_then(|slot| slot.page.shown_search())
+                .filter(|shown| shown.query == query)
+                .unwrap_or_default();
+            return Some(SearchReport {
+                index: counted.index,
+                query,
+                reverse,
+                total: counted.total,
+            });
         }
-        let was_hidden = self.term.search.query.is_none();
-        self.term.search.last = Some(report.query.clone());
-        self.term.search.query = Some(report.query);
-        self.term.search.reverse = report.reverse;
-        // Mirrors `start_search`: a live search forces a hidden status bar on.
-        if was_hidden && !self.config.status_bar.enabled {
-            self.resize_all_panes();
+        let focused = self.tabs.layout.focused();
+        if let Some(slot) = self.open_tabs.page(&focused) {
+            return slot.page.shown_search();
         }
+        let search = &self.term.search;
+        Some(SearchReport {
+            index: search.match_index,
+            query: search.query.clone()?,
+            reverse: search.reverse,
+            total: search.match_total,
+        })
     }
 }
 

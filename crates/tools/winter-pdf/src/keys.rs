@@ -5,9 +5,9 @@ use winter_model::editor::{EditorOutcome, Page, PromptMode, PromptRequest};
 use winter_model::input::table::{Binding, KeyTable, Listed, TableMatch};
 use winter_model::input::{Key, KeyCode, Mods, format_key, table};
 use winter_model::modal::EditMode;
-use winter_model::search::Search;
+use winter_model::search::{Search, SearchReport};
 
-use super::caret::{Caret, Effect, FindKind, Motion, Operator, Pos, Visual};
+use super::caret::{self, Caret, Effect, FindKind, Motion, Operator, Pos, Visual};
 use super::document::Document;
 use super::markup::ANNOTATE_KEYS;
 use super::notice::{CaretRefusal, PdfNotice};
@@ -765,13 +765,14 @@ impl PdfEditor {
         let pending = self.pending;
         self.search = Some(Search::new(pattern.clone(), forward));
         self.search_highlighted = pending.operator == Operator::Move;
-        self.searched = true;
-        self.act(Command::CaretSearch(CaretSearch {
+        let outcome = self.act(Command::CaretSearch(CaretSearch {
             count: pending.count.unwrap_or(1).min(MAX_COUNT),
             forward,
             operator: pending.operator,
             pattern,
-        }))
+        }));
+        self.count_search();
+        outcome
     }
 
     /// `n` and `N`, which need a search to repeat and say so when there has
@@ -784,12 +785,34 @@ impl PdfEditor {
         }
         let pending = self.pending;
         self.search_highlighted = pending.operator == Operator::Move;
-        self.searched = true;
-        self.act(Command::CaretSearchStep(CaretSearchStep {
+        let outcome = self.act(Command::CaretSearchStep(CaretSearchStep {
             count: pending.count.unwrap_or(1).min(MAX_COUNT),
             operator: pending.operator,
             reverse,
-        }))
+        }));
+        self.count_search();
+        outcome
+    }
+
+    /// Counts the search where the cursor now is, for
+    /// [`Page::shown_search`]: once each time it runs or steps, since it
+    /// reads every page.
+    pub(super) fn count_search(&mut self) {
+        let Some(search) = self.search.as_ref() else {
+            self.counted = None;
+            return;
+        };
+        let at = self.caret.found.map(|found| found.at);
+        let (index, total) = match self.document.as_mut() {
+            Some(doc) => caret::count_matches(doc, &search.pattern, at),
+            None => (0, 0),
+        };
+        self.counted = Some(SearchReport {
+            index,
+            query: search.pattern.clone(),
+            reverse: !search.forward,
+            total,
+        });
     }
 
     /// `;` and `,`, which repeat the last find.

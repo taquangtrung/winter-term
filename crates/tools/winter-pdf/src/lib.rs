@@ -47,7 +47,7 @@ use winter_base::watch::FileWatch;
 use winter_model::editor::{DropList, EditorOutcome, OpenTarget, PdfMark};
 use winter_model::input::Key;
 use winter_model::picture::{Content, Pixels, Tile};
-use winter_model::search::Search;
+use winter_model::search::{Search, SearchReport};
 
 use caret::{Caret, FindKind, Motion, Operator, Pos, Visual};
 use document::Document;
@@ -466,8 +466,10 @@ pub struct PdfEditor {
     /// letter typed searches from there again, and a prompt escaped out of
     /// puts them back.
     search_origin: Option<SearchOrigin>,
-    /// Whether a search ran since the host last asked.
-    searched: bool,
+    /// The search as it stood when it last ran or stepped: which match the
+    /// cursor is on of how many, counted then, since counting reads every
+    /// page. Shown while `search_highlighted`.
+    counted: Option<SearchReport>,
     /// A SyncTeX backward search on its way.
     /// Each page's sentences, while they are tinted: `None` while they
     /// are not, a page missing until it has been in view.
@@ -1069,7 +1071,7 @@ impl PdfEditor {
             search: None,
             search_highlighted: false,
             search_origin: None,
-            searched: false,
+            counted: None,
             sentences: None,
             spelling: None,
             sync: None,

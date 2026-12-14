@@ -92,7 +92,7 @@ In a terminal, `d` and `c` only reach the line the shell is editing. `y` reads t
 | `*` `#` | Search for the word under the cursor |
 | `Esc` | Close the search, the cursor staying on the match |
 
-`n` and `N` still work after the box closes.
+The find box counts the matches as you type (`3/17`, or `No results`), and the status bar keeps the count once the box closes. Each tab has its own search: the status bar shows the one in the tab in front, in a terminal, the text editor, a PDF, or a tool's list. `Esc` puts the search away in any of them; `n` and `N` bring it back.
 
 ## Marks, registers, and jumps
 

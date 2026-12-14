@@ -1065,26 +1065,18 @@ mod tests {
             app.parts.editor_prompt().is_none(),
             "Enter answered the question"
         );
-        assert_eq!(app.term.search.query.as_deref(), Some("alpha"), "still lit");
+        let shown = |app: &App| {
+            app.shown_search()
+                .map(|shown| (shown.query, shown.index, shown.total))
+        };
         // From `alpha.txt`, the search looks past the cursor first.
-        assert_eq!(
-            (app.term.search.match_index, app.term.search.match_total),
-            (2, 2)
-        );
+        assert_eq!(shown(&app), Some(("alpha".into(), 2, 2)), "still lit");
 
         press(&mut app, esc());
-        assert_eq!(app.term.search.query, None, "Esc put the highlight away");
+        assert_eq!(shown(&app), None, "Esc put the highlight away");
 
         press(&mut app, typed('n'));
-        assert_eq!(
-            app.term.search.query.as_deref(),
-            Some("alpha"),
-            "n lit it again"
-        );
-        assert_eq!(
-            (app.term.search.match_index, app.term.search.match_total),
-            (1, 2)
-        );
+        assert_eq!(shown(&app), Some(("alpha".into(), 1, 2)), "n lit it again");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

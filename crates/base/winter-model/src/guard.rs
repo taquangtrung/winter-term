@@ -501,8 +501,12 @@ impl<H: Held> Page for Guarded<H> {
         self.read(|editor| editor.word_at_cursor())
     }
 
-    fn take_search(&mut self) -> Option<SearchReport> {
-        self.write(|editor| editor.take_search())
+    fn shown_search(&self) -> Option<SearchReport> {
+        self.read(|editor| editor.shown_search())
+    }
+
+    fn end_search(&mut self) {
+        self.write(|editor| editor.end_search());
     }
 
     fn status(&self) -> EditorStatus {

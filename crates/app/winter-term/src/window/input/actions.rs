@@ -334,6 +334,14 @@ impl App {
             // Also the plain `Esc` in Normal mode (vim's `:nohlsearch`), which no
             // longer leaves Normal, so this does nothing at all when there is no
             // search to clear rather than forcing a status-bar resize.
+            // A page's search is the page's: it ends it, and the status bar,
+            // which reads it from there, follows.
+            Action::SearchCancel if self.open_tabs.page(&focused).is_some() => {
+                if let Some(slot) = self.open_tabs.page_mut(&focused) {
+                    slot.page.end_search();
+                }
+                self.dirty = true;
+            }
             Action::SearchCancel => {
                 self.term.search.debounce = None;
                 if let Some((origin_tab, origin_pos)) = self.term.search.origin

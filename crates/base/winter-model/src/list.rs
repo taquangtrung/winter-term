@@ -95,14 +95,13 @@ pub struct ViewportSettings {
     pub display_line_motions: bool,
 }
 
-/// What a list of rows was last searched for, and the search the host is
-/// still to take to highlight.
+/// What a list of rows was last searched for, and the search it shows.
 #[derive(Clone, Debug, Default)]
 pub struct RowSearch {
     /// The last text searched for, repeated by the next and previous keys.
     query: String,
-    /// The search last run or repeated, until the host takes it.
-    report: Option<SearchReport>,
+    /// The search last run or repeated, lit and counted until it ends.
+    shown: Option<SearchReport>,
 }
 
 /// Where a paint lays its rows out, and whether the cursor is among them
@@ -423,9 +422,8 @@ impl RowSearch {
     }
 
     /// The row of `labels` after `cursor` (before it, unless `forward`)
-    /// holding the last search, wrapping round, noting the search for the
-    /// host to highlight. What to tell the reader when there is none, or no
-    /// search to repeat.
+    /// holding the last search, wrapping round, showing the search again.
+    /// What to tell the reader when there is none, or no search to repeat.
     pub fn step(
         &mut self,
         labels: &[impl AsRef<str>],
@@ -436,7 +434,7 @@ impl RowSearch {
             return Err(SearchMiss::NoSearch);
         }
         let found = find_match(labels, &self.query, cursor, forward);
-        self.report = Some(row_search_report(
+        self.shown = Some(row_search_report(
             labels,
             &self.query,
             found.unwrap_or(cursor),
@@ -445,9 +443,15 @@ impl RowSearch {
         found.ok_or_else(|| SearchMiss::NotFound(self.query.clone()))
     }
 
-    /// The search run or repeated since the host last asked, taken.
-    pub fn take_report(&mut self) -> Option<SearchReport> {
-        self.report.take()
+    /// The search shown: the last one run or repeated, until it ends.
+    pub fn shown(&self) -> Option<&SearchReport> {
+        self.shown.as_ref()
+    }
+
+    /// Stops showing the search, keeping its text for the next key to
+    /// repeat, as Vim's `:nohlsearch` does.
+    pub fn end(&mut self) {
+        self.shown = None;
     }
 }
 
@@ -735,9 +739,14 @@ impl<K: Clone + PartialEq> ListView<K> {
         self.search.query()
     }
 
-    /// The search run or repeated since the host last asked, taken.
-    pub fn take_search(&mut self) -> Option<SearchReport> {
-        self.search.take_report()
+    /// The search shown, as [`Page::shown_search`] reports it.
+    pub fn shown_search(&self) -> Option<SearchReport> {
+        self.search.shown().cloned()
+    }
+
+    /// Stops showing the search, as [`Page::end_search`] does.
+    pub fn end_search(&mut self) {
+        self.search.end();
     }
 
     // --------------------------------------------------------------------
@@ -986,13 +995,31 @@ mod tests {
         assert_eq!(view.cursor(), 2, "the next match after the cursor");
         view.search_step(&labels, true);
         assert_eq!(view.cursor(), 0, "wrapping round");
-        let report = view.take_search().expect("a report");
+        let report = view.shown_search().expect("shown");
         assert_eq!((report.index, report.total), (1, 2));
+        assert_eq!(
+            view.shown_search(),
+            Some(report),
+            "asking again changes nothing"
+        );
         assert_eq!(
             view.search_for(&labels, "gamma"),
             Some(SearchMiss::NotFound("gamma".to_string()))
         );
         assert_eq!(view.cursor(), 0, "a miss leaves the cursor alone");
+        view.end_search();
+        assert_eq!(view.shown_search(), None, "ended");
+        view.set_search("beta");
+        assert_eq!(
+            view.shown_search(),
+            None,
+            "remembered, not shown, until a step"
+        );
+        assert_eq!(view.search_step(&labels, true), None);
+        assert_eq!(
+            view.shown_search().map(|shown| shown.query),
+            Some("beta".into())
+        );
     }
 
     #[test]

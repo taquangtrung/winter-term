@@ -35,7 +35,7 @@ use winter_model::editor::EditPoint;
 use winter_model::editor::{
     Editor, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, FILE_REVERT, FileEdit,
     JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Nav, Notice, OpenTarget, Page,
-    PaletteCommand, PromptReply, SAVE_ALL, SAVE_AS_ROOT, SharedText, TargetStyles,
+    PaletteCommand, PromptReply, SAVE_ALL, SAVE_AS_ROOT, SearchReport, SharedText, TargetStyles,
     TokenInspectData, menu_groups,
 };
 use winter_model::input::{Key, KeyContext};
@@ -65,6 +65,7 @@ mod notice;
 mod own;
 pub use own::commands;
 mod requests;
+mod searching;
 mod servers;
 mod session;
 pub mod settings;
@@ -121,6 +122,9 @@ pub struct TextEditor {
     citations: Vec<(String, String)>,
     /// What a comparison waits on before it can open.
     compare: compare::Waiting,
+    /// The search the tab last reported and what it was counted for, so
+    /// the window asking each frame counts it once.
+    counted: RefCell<Option<searching::Counted>>,
     /// Whether the tab is to look at its file on disk on its next tick: shown
     /// again, it may have changed meanwhile.
     disk_due: bool,
@@ -258,6 +262,7 @@ impl TextEditor {
             document,
             citations: Vec::new(),
             compare: compare::Waiting::default(),
+            counted: RefCell::default(),
             format_on_save: false,
             jump_origin: None,
             hints: hints::Hints::default(),
@@ -1299,6 +1304,14 @@ impl Page for TextEditor {
         self.notice.take().map(TextNotice::into_notice)
     }
 
+    fn shown_search(&self) -> Option<SearchReport> {
+        self.searched()
+    }
+
+    fn end_search(&mut self) {
+        session::with(|session| session.editor.hide_search());
+    }
+
     /// The mode; the source of the ghost text on screen, the file's errors
     /// and warnings (`E2 W1`), and the cursor's line and column (from 1)
     /// with the file's length, one segment so a single space parts them.
@@ -1643,7 +1656,7 @@ mod tests {
     use std::collections::HashMap;
 
     use winter_model::editor::JumpPreview;
-    use winter_model::editor::test_support::assert_navigates;
+    use winter_model::editor::test_support::{assert_navigates, assert_shows_search};
     use winter_model::input::KeyCode;
     use winter_model::text_file::{FileShape, FileStamp};
 
@@ -1948,6 +1961,45 @@ mod tests {
         editor.on_key(&Key::plain(KeyCode::Char('i')));
         assert_eq!(editor.mode(), Some(EditMode::Insert));
         assert_navigates(&mut editor, line);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn test_the_search_shown_is_cherry_s_counted_as_the_cursor_moves_until_hidden() {
+        let path =
+            std::env::temp_dir().join(format!("winter-text-search-{}.txt", std::process::id()));
+        std::fs::write(&path, "ab ab ab\n").expect("written");
+        let mut editor = TextEditor::new(path.clone(), None).expect("opens");
+        let shown = |editor: &TextEditor| {
+            editor
+                .shown_search()
+                .map(|shown| (shown.query, shown.reverse, shown.index, shown.total))
+        };
+        assert_eq!(shown(&editor), None, "nothing searched");
+        for key in ['/', 'a', 'b'] {
+            editor.on_key(&Key::plain(KeyCode::Char(key)));
+        }
+        assert_eq!(
+            shown(&editor).map(|shown| shown.0),
+            Some("ab".into()),
+            "as typed"
+        );
+        editor.on_key(&Key::plain(KeyCode::Enter));
+        assert_eq!(shown(&editor), Some(("ab".into(), false, 2, 3)));
+        editor.on_key(&Key::plain(KeyCode::Char('n')));
+        assert_eq!(
+            shown(&editor),
+            Some(("ab".into(), false, 3, 3)),
+            "counted again"
+        );
+        let esc = editor.on_key(&Key::plain(KeyCode::Escape));
+        assert!(
+            matches!(esc, EditorOutcome::Ignored),
+            "Esc in Normal is left to the window, which ends the search"
+        );
+        assert_shows_search(&mut editor, "ab", |editor| {
+            editor.on_key(&Key::plain(KeyCode::Char('n')));
+        });
         let _ = std::fs::remove_file(&path);
     }
 

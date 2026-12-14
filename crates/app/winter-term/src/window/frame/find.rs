@@ -1,7 +1,7 @@
 //! The find card: misty's [`FindCard`], the line a search is typed on, hung
 //! from the top-right corner of the pane being searched, the way an
-//! editor's find widget is. How far the search has got stays in the status
-//! bar.
+//! editor's find widget is, saying which match the search is on of how
+//! many as the query is typed, as the status bar does.
 
 use misty::widgets::FindCard;
 use misty::{FocusId, Frame, Point, Rect, Widget};
@@ -33,6 +33,7 @@ impl App {
         let pane = Rect::new(x, y, width, frame.bounds().height);
         let card = self.parts.find_card.get_or_insert_with(FindCard::default);
         card.set_query(&view.label, &view.query, view.caret, view.caret_visible);
+        card.set_count(view.count.as_deref());
         card.draw(frame, pane, theme);
         card.access(frame, FIND_ID);
     }

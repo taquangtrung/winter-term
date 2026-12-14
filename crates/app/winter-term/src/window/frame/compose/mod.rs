@@ -33,6 +33,7 @@ use crate::window::layout::bands::{PaneBands, header_bar, part_button};
 use crate::window::layout::open_tabs::OpenTabs;
 use crate::window::picker::picker_placement;
 use crate::window::picker::sources::color_live_rows;
+use crate::window::status::match_count;
 use crate::window::terminal::blocks::native::{image_placements, refresh_block_textures};
 use crate::window::terminal::command_marks::{self, sticky_block};
 use crate::window::terminal::floating::FloatingPaint;
@@ -47,6 +48,9 @@ use crate::window::{App, Selection};
 
 /// Skim's picker name: while it is open, its pane lights what it matches.
 const SKIM: &str = "skim";
+
+/// What the find card says when what is typed matches nothing.
+const NO_MATCHES: &str = "No results";
 
 // ========================================================================
 // Frame composition helpers
@@ -1073,13 +1077,17 @@ impl App {
             .editor_prompt()
             .and_then(|prompt| prompt.typed_search())
             .map(|(text, _)| text);
-        // The live search lights only the tab it belongs to.
-        let live = self
-            .term
-            .search
-            .query
-            .clone()
-            .filter(|_| self.term.search.tab == Some(id));
+        // A page's search is its own; a terminal's lights only the tab it
+        // belongs to.
+        let live = match self.open_tabs.page(&id) {
+            Some(slot) => slot.page.shown_search().map(|shown| shown.query),
+            None => self
+                .term
+                .search
+                .query
+                .clone()
+                .filter(|_| self.term.search.tab == Some(id)),
+        };
         let Some(query) = typed.or(live).filter(|query| !query.is_empty()) else {
             return Default::default();
         };
@@ -1147,6 +1155,13 @@ impl App {
         // views shown then show the window as it is now: the outline of the
         // tab worked in, the builds.
         self.sync_shown();
+        // A tab's search, read from the tab, may have shown or ended since:
+        // the status bar it forces on gives the panes a row back or takes one.
+        let status_bar_shown = self.status_bar_visible();
+        if status_bar_shown != self.parts.status_bar_shown {
+            self.parts.status_bar_shown = status_bar_shown;
+            self.resize_all_panes();
+        }
         self.mark_agents_seen();
         self.sync_panel_views();
         self.follow_terminal_programs();
@@ -1553,22 +1568,12 @@ impl App {
     /// What the status bar shows of a search: a search question being typed,
     /// which it shows over any search already lit, else the one lit.
     fn status_search(&self) -> Option<StatusSearch> {
-        let typed = self
-            .parts
-            .editor_prompt()
-            .and_then(|prompt| prompt.typed_search());
-        typed
-            .map(|(query, reverse)| (query.to_string(), reverse))
-            .or_else(|| {
-                let query = self.term.search.query.clone()?;
-                Some((query, self.term.search.reverse))
-            })
-            .map(|(query, reverse)| StatusSearch {
-                query,
-                match_index: self.term.search.match_index,
-                match_total: self.term.search.match_total,
-                reverse,
-            })
+        self.shown_search().map(|shown| StatusSearch {
+            query: shown.query,
+            match_index: shown.index,
+            match_total: shown.total,
+            reverse: shown.reverse,
+        })
     }
 
     /// The find bar over the pane its search runs in, when one is open.
@@ -1576,9 +1581,13 @@ impl App {
         let target = self.find_target()?;
         let (_, rect) = rects.iter().find(|(id, _)| *id == target.tab)?;
         let pane = App::layout_rect_to_pane(*rect);
+        let shown = self.shown_search().unwrap_or_default();
+        let count = match_count(shown.index, shown.total)
+            .or_else(|| (!target.query.is_empty()).then(|| NO_MATCHES.to_string()));
         Some(FindView {
             caret: target.caret,
             caret_visible: self.caret_lit(),
+            count,
             label: target.label,
             pane: (pane.x, pane.y, pane.width),
             query: target.query,

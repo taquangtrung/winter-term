@@ -1,7 +1,7 @@
 //! The PDF viewer's tests, over documents made of text alone: the keys'
 //! grammar, and what each command does to the view and the cursor.
 
-use winter_model::editor::test_support::assert_navigates;
+use winter_model::editor::test_support::{assert_navigates, assert_shows_search};
 use winter_model::editor::{
     CommandOutput, Editor, JobReply, JobRequest, Nav, Page, PickPlacement, PromptReply,
 };
@@ -372,13 +372,26 @@ fn test_a_search_asks_the_host_and_lands_on_the_match() {
         Some(Pos::new(0, 2, 0)),
         "a search leaves a cursor"
     );
-    let report = pdf.take_search().expect("the host shows the query");
+    let report = pdf.shown_search().expect("the host shows the query");
     assert_eq!((report.query.as_str(), report.reverse), ("third", false));
     assert_eq!(
         (report.index, report.total),
         (1, 10),
         "the first of the ten the document holds, one a page"
     );
+    // `Esc` gives up the cursor and the search with it: the status bar's
+    // count goes too (it once stayed, the window keeping a copy).
+    pdf.on_key(&press(KeyCode::Escape));
+    assert_eq!(pdf.shown_search(), None, "Esc ended the search");
+    typed(&mut pdf, "n");
+    let again = pdf.shown_search().expect("n shows it again");
+    assert_eq!(
+        (again.query.as_str(), again.index, again.total),
+        ("third", 2, 10)
+    );
+    assert_shows_search(&mut pdf, "third", |pdf| {
+        typed(pdf, "n");
+    });
 }
 
 #[test]

@@ -1627,12 +1627,19 @@ impl Page for GitEditor {
         self.notice.take().map(GitNotice::into_notice)
     }
 
-    fn take_search(&mut self) -> Option<SearchReport> {
-        let output = self
-            .output
-            .as_mut()
-            .and_then(|output| output.list.take_search());
-        output.or_else(|| self.list.take_search())
+    /// The output's search while its output is open, else the list's.
+    fn shown_search(&self) -> Option<SearchReport> {
+        match &self.output {
+            Some(output) => output.list.shown_search(),
+            None => self.list.shown_search(),
+        }
+    }
+
+    fn end_search(&mut self) {
+        if let Some(output) = self.output.as_mut() {
+            output.list.end_search();
+        }
+        self.list.end_search();
     }
 
     fn run_command(&mut self, name: &str) -> Option<EditorOutcome> {

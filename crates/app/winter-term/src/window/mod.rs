@@ -434,6 +434,9 @@ pub(in crate::window) struct WindowParts {
     pub(in crate::window) toolbar_icons: misty::IconSet,
     /// The find card the last frame worked out, for misty to draw.
     pub(in crate::window) drawn_find: Option<crate::render::FindView>,
+    /// Whether the last frame showed the status bar: a tab's search showing
+    /// or ending changes it, and the panes are sized again when it does.
+    pub(in crate::window) status_bar_shown: bool,
     /// The find card misty draws, and where it went, for the pointer;
     /// `None` while no search is typed.
     pub(in crate::window) find_card: Option<misty::widgets::FindCard>,

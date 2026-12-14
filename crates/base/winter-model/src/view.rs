@@ -169,6 +169,10 @@ pub struct FindView {
     /// Whether the caret is in its shown phase (see
     /// [`PickerView::caret_visible`]).
     pub caret_visible: bool,
+    /// Which match the search is on of how many, drawn at the card's right
+    /// as it is typed, or that it found none; `None` before anything is
+    /// typed.
+    pub count: Option<String>,
     /// The search's direction, drawn beside the field: `/` or `?`.
     pub label: String,
     /// The pane being searched, as its left edge, top edge, and width in

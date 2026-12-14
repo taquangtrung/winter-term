@@ -48,14 +48,15 @@ impl App {
         Some(direction)
     }
     /// Whether the status bar is actually shown this frame: either configured
-    /// on, or forced on for the duration of a live `/` search, which is the
-    /// only place search feedback (query text, match position) is displayed.
+    /// on, or forced on while the focused tab shows a search
+    /// ([`App::shown_search`]), since the bar is where it is counted once
+    /// its question is answered.
     /// Shared by `viewport_rect`/`resize_all_panes` (pane geometry and PTY
     /// size) and `render_frame` (what's drawn), so they always agree on how
     /// much space is reserved at the bottom of the window.
     pub(in crate::window) fn status_bar_visible(&self) -> bool {
         self.config.status_bar.enabled
-            || self.term.search.query.is_some()
+            || self.shown_search().is_some()
             || self.input.macro_state.is_recording()
     }
     /// The window's size in pixels: the surface every overlay is placed in.

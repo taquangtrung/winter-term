@@ -607,6 +607,12 @@ fn status_bar(
     line
 }
 
+/// Which match a search is on of how many it found, `3/17`, as the status
+/// bar and the find card both say it; `None` while it found none.
+pub(in crate::window) fn match_count(index: usize, total: usize) -> Option<String> {
+    (total > 0).then(|| format!("{index}/{total}"))
+}
+
 /// What the bar says of `search`: its query after `/` (or `?` backward),
 /// then which match of how many; nothing without one.
 fn search_text(search: Option<StatusSearch>) -> StyledText {
@@ -614,10 +620,8 @@ fn search_text(search: Option<StatusSearch>) -> StyledText {
         return StyledText::new();
     };
     let prefix = if search.reverse { '?' } else { '/' };
-    let count = match search.match_total {
-        0 => String::new(),
-        total => format!("  {}/{total}", search.match_index),
-    };
+    let count = match_count(search.match_index, search.match_total)
+        .map_or_else(String::new, |count| format!("  {count}"));
     StyledText::plain(
         format!("{prefix}{}{count}", search.query),
         TextColor::Token(ThemeToken::Foreground),

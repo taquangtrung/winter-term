@@ -4,9 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use misty::picker::{Resume, Row, RowKey};
-use winter_model::editor::{
-    EditorOutcome, EditorRequest, FileEdit, Nav, Notice, PickPlacement, PromptMode,
-};
+use winter_model::editor::{EditorOutcome, EditorRequest, FileEdit, Nav, Notice, PickPlacement};
 use winter_model::input::{Key, KeyCode, Mods};
 use winter_model::layout::TabId;
 use winter_model::modal::EditMode;
@@ -346,13 +344,6 @@ impl App {
         if let Some(notice) = notice {
             self.notify_from(Some(tab_id), notice);
         }
-        let search = self
-            .open_tabs
-            .page_mut(&tab_id)
-            .and_then(|slot| slot.page.take_search());
-        if let Some(search) = search {
-            self.adopt_editor_search(search);
-        }
         let requests = self
             .open_tabs
             .page_mut(&tab_id)
@@ -494,11 +485,6 @@ impl App {
                 true
             }
             EditorOutcome::Prompt(request) => {
-                // A new search counts its own matches, not the last one's.
-                if matches!(request.mode, PromptMode::Search { .. }) {
-                    self.term.search.match_index = 0;
-                    self.term.search.match_total = 0;
-                }
                 // A question an action menu's choice asked opens on its card.
                 let mut prompt = ActivePrompt::new(tab_id, request);
                 prompt.origin = self.take_action_menu_card(tab_id);

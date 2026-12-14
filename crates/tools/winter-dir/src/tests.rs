@@ -5,7 +5,7 @@ use keys::{Act, EDIT_KEYS, KEYS};
 use notice::DirNotice;
 use sizes::{MAX_KEPT_SIZES, SharedSizes, SizeEntry};
 use std::fs;
-use winter_model::editor::test_support::assert_navigates;
+use winter_model::editor::test_support::{assert_navigates, assert_shows_search};
 use winter_model::editor::{DirTotal, FileOps, JumpPreview, Nav};
 use winter_model::input::KeyCode;
 use winter_model::input::table;
@@ -1322,6 +1322,9 @@ fn test_a_search_moves_the_cursor_to_the_matching_entry() {
     let outcome = editor.on_key(&press(KeyCode::Char('/')));
     answer(&mut editor, outcome, "zet");
     assert_eq!(selected_name(&editor), "zeta.txt");
+    assert_shows_search(&mut editor, "zet", |editor| {
+        editor.on_key(&press(KeyCode::Char('n')));
+    });
 }
 
 #[test]

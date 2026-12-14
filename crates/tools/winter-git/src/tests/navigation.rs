@@ -1,6 +1,7 @@
 //! The git view's tests: moving about the view, searching, and opening what a row names.
 
 use super::*;
+use winter_model::editor::test_support::assert_shows_search;
 use winter_model::editor::{JumpPreview, Nav};
 
 #[test]
@@ -382,6 +383,9 @@ fn test_a_search_moves_the_cursor_to_the_row_holding_the_text() {
     let mut editor = loaded_editor();
     search(&mut editor, "working");
     assert!(row_under_cursor(&editor).contains("working.rs"));
+    assert_shows_search(&mut editor, "working", |editor| {
+        editor.on_key(&press_char('n'));
+    });
 }
 
 #[test]
@@ -424,6 +428,10 @@ fn test_a_search_walks_the_output_view_while_one_is_up() {
         expected
     );
     assert_eq!(editor.list.cursor(), before);
+    // The output's search is the one shown while it is up.
+    assert_shows_search(&mut editor, "ccc", |editor| {
+        editor.on_key(&press_char('n'));
+    });
 }
 
 #[test]
