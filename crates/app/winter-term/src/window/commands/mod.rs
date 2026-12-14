@@ -19,6 +19,7 @@ use winter_model::input::{self, KeyContext, Keymap, WhenMap, format_key, window_
 use winter_model::layout::{BottomPanelKind, Direction, Edge, FocusDir, Panel, SidebarKind, TabId};
 
 use winter_model::mode::Mode;
+use winter_model::paint::HideMarkup;
 
 use super::App;
 use super::editor::compile::TRUST_TASKS_TITLE;
@@ -311,14 +312,14 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         app.open_focused_with("hex", focused);
     }),
     window(
-        "toggle_markup_markers",
-        "Editor: Toggle Hide Markup Markers",
-        |app, _| app.toggle_markup_markers(false),
+        "toggle_hide_markup_except_at_cursor",
+        "View: Toggle Hide Markup Except at Cursor",
+        |app, _| app.toggle_hide_markup(HideMarkup::ExceptAtCursor),
     ),
     window(
-        "toggle_always_hide_markup_markers",
-        "Editor: Toggle Always Hide Markup Markers",
-        |app, _| app.toggle_markup_markers(true),
+        "toggle_always_hide_markup",
+        "View: Toggle Always Hide Markup",
+        |app, _| app.toggle_hide_markup(HideMarkup::Always),
     ),
     window("run_cargo_fix", "Rust: Run Cargo Fix", |app, _| {
         app.cargo_fix()

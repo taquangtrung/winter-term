@@ -254,19 +254,18 @@ pub enum MarkLook {
     Border,
 }
 
-/// When the text editor hides markup's markers: the `**` of `**bold**`,
-/// LaTeX's `\textbf{` and its `}`, and their kin (see
-/// `editors/text/conceal.rs`).
+/// When the text editor hides markup: the `**` of `**bold**`, LaTeX's
+/// `\textbf{` and its `}`, and their kin (see `winter-text`'s `markup.rs`).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum MarkupMarkers {
-    /// Never.
-    Visible,
+pub enum HideMarkup {
+    /// Everywhere, the cursor's own span and line too: for reading.
+    Always,
     /// Everywhere but in a span the cursor or the selection touches, and a
-    /// heading's on the cursor's line.
-    ShowOnCursor,
-    /// Always, the cursor's own span and line too.
+    /// heading's on the cursor's line: for editing.
     #[default]
-    AlwaysHidden,
+    ExceptAtCursor,
+    /// Nowhere: every marker shows.
+    Never,
 }
 
 /// The rows of an editor to paint in a pane, once wrapping is accounted for:
@@ -1202,23 +1201,25 @@ impl MarkLook {
     }
 }
 
-impl MarkupMarkers {
-    /// The setting `settings.darl` names: `"visible"`, `"show-on-cursor"`,
-    /// else always hidden.
+impl HideMarkup {
+    /// The setting `settings.darl` names: `"always"`, `"except-at-cursor"`,
+    /// or `"never"`, and the words of the retired `editor-markup-markers`
+    /// (`"always-hidden"`, `"show-on-cursor"`, `"visible"`); else the
+    /// default.
     pub fn from_value(value: &str) -> Self {
         match value.trim().to_ascii_lowercase().as_str() {
-            "visible" => Self::Visible,
-            "show-on-cursor" => Self::ShowOnCursor,
-            _ => Self::AlwaysHidden,
+            "always" | "always-hidden" => Self::Always,
+            "never" | "visible" => Self::Never,
+            _ => Self::ExceptAtCursor,
         }
     }
 
     /// What `settings.darl` calls this setting.
     pub fn as_value(self) -> &'static str {
         match self {
-            Self::Visible => "visible",
-            Self::ShowOnCursor => "show-on-cursor",
-            Self::AlwaysHidden => "always-hidden",
+            Self::Always => "always",
+            Self::ExceptAtCursor => "except-at-cursor",
+            Self::Never => "never",
         }
     }
 }

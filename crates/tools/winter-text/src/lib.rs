@@ -408,7 +408,7 @@ impl TextEditor {
                 auto_complete: settings.completion.auto,
                 auto_complete_delay: settings.completion.delay,
                 auto_complete_min_chars: settings.completion.min_chars,
-                conceal: markup::conceal_mode(settings.markup_markers),
+                conceal: markup::conceal_mode(settings.hide_markup),
                 editing_style: match settings.insert_mode_keys {
                     settings::InsertModeKeys::Emacs => cherry::EditingStyle::Cherry,
                     settings::InsertModeKeys::Vim => cherry::EditingStyle::Vim,

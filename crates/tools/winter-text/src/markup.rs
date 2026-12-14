@@ -1,4 +1,4 @@
-//! Markup's markers hidden, as the `editor-markup-markers` setting asks:
+//! Markup hidden, as the `editor-hide-markup` setting asks:
 //! Markdown's `**` and `_`, its backticks, a heading's `#`s, and a link's
 //! `[` and `](url)`, found by `cherry::markup` and concealed by Cherry. The
 //! hidden characters stay in the text: the cursor walks over them, and
@@ -6,7 +6,7 @@
 //! before its text, where its `#`s were, in its own color.
 
 use cherry::{ConcealMode, DocumentId, Inlay};
-use winter_model::paint::MarkupMarkers;
+use winter_model::paint::HideMarkup;
 
 use super::session::Session;
 
@@ -83,12 +83,12 @@ fn heading_numbers(lines: &[String], text: &str) -> Vec<Inlay> {
         .collect()
 }
 
-/// How Cherry conceals for the setting's `markers`.
-pub(crate) fn conceal_mode(markers: MarkupMarkers) -> ConcealMode {
-    match markers {
-        MarkupMarkers::AlwaysHidden => ConcealMode::Hide,
-        MarkupMarkers::ShowOnCursor => ConcealMode::RevealCursorLine,
-        MarkupMarkers::Visible => ConcealMode::Show,
+/// How Cherry conceals for the setting's `hide`.
+pub(crate) fn conceal_mode(hide: HideMarkup) -> ConcealMode {
+    match hide {
+        HideMarkup::Always => ConcealMode::Hide,
+        HideMarkup::ExceptAtCursor => ConcealMode::RevealCursorLine,
+        HideMarkup::Never => ConcealMode::Show,
     }
 }
 

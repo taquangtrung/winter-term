@@ -145,7 +145,7 @@ impl Config {
             darl_string(self.title_bar_style.as_value())
         ));
         out.push_str(&format!(
-            "gutter-side = {}\nterminal-gutter = {}\neditor-indent-guides = {}\neditor-insert-mode-keys = {}\neditor-literal-search = {}\neditor-wrap-indent = {}\neditor-wrap-words = {}\neditor-markup-markers = {}\n",
+            "gutter-side = {}\nterminal-gutter = {}\neditor-indent-guides = {}\neditor-insert-mode-keys = {}\neditor-literal-search = {}\neditor-wrap-indent = {}\neditor-wrap-words = {}\neditor-hide-markup = {}\n",
             darl_string(self.gutter_side.as_value()),
             darl_bool(self.terminal_gutter),
             darl_bool(self.editor_indent_guides),
@@ -153,7 +153,7 @@ impl Config {
             darl_bool(self.editor_literal_search),
             darl_string(self.editor_wrap_indent.as_value()),
             darl_bool(self.editor_wrap_words),
-            darl_string(self.editor_markup_markers.as_value())
+            darl_string(self.editor_hide_markup.as_value())
         ));
         out.push_str(&format!(
             "editor-bracket-look = {}\n",

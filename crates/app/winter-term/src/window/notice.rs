@@ -11,7 +11,7 @@
 use std::path::PathBuf;
 
 use winter_model::editor::Notice;
-use winter_model::paint::MarkupMarkers;
+use winter_model::paint::HideMarkup;
 use winter_model::path::abbreviate_home;
 
 use super::appearance::toggle_word;
@@ -132,8 +132,8 @@ pub(in crate::window) enum WindowNotice {
     MacroRecorded(char),
     /// Replaying a macro went too deep.
     MacroRecursion,
-    /// How Markdown's markers show now.
-    MarkupMarkers(MarkupMarkers),
+    /// When markup hides now.
+    HideMarkup(HideMarkup),
     /// A mux session failed, as the server said.
     MuxFailed(String),
     /// A mux session was killed, by its name.
@@ -537,14 +537,11 @@ impl From<WindowNotice> for Notice {
             MacroDefined => Notice::info("keyboard macro defined"),
             MacroRecorded(register) => Notice::info(format!("macro recorded to @{register}")),
             MacroRecursion => Notice::refusal("macro replay recursion limit reached"),
-            MarkupMarkers(markers) => Notice::info(format!(
-                "Markup markers: {}",
-                match markers {
-                    self::MarkupMarkers::Visible => "visible",
-                    self::MarkupMarkers::ShowOnCursor => "shown where the cursor is",
-                    self::MarkupMarkers::AlwaysHidden => "always hidden",
-                }
-            )),
+            HideMarkup(hide) => Notice::info(match hide {
+                self::HideMarkup::Always => "Markup always hidden",
+                self::HideMarkup::ExceptAtCursor => "Markup hidden except at the cursor",
+                self::HideMarkup::Never => "Markup shown",
+            }),
             MuxFailed(message) => Notice::error(message),
             MuxKilled(name) => Notice::info(format!("killed mux session '{name}'")),
             MuxStarted(self::MuxStarted {
@@ -773,7 +770,7 @@ impl WindowNotice {
             }
             NotificationsCleared | DetailsCopied => area("Notifications"),
             NoShell(_) | ShellFailed(_) | TerminalGutter(_) | OutputReset(_) => area("Terminal"),
-            MarkupMarkers(_) | RainbowParens(_) | SentenceHighlight(_) => area("Text Editor"),
+            HideMarkup(_) | RainbowParens(_) | SentenceHighlight(_) => area("Text Editor"),
             RingCleared => area("Clipboard"),
             StageFailed(_) => area("Git"),
             CreateFailed(_) => area("File"),

@@ -167,18 +167,20 @@ line-crossing-char-motions = true
 # display lines (default on).
 display-line-motions = true
 
-# When the text editor hides markup's markers: the
+# When the text editor hides markup: the
 # ** of **bold**, the _ of _italic_, the backticks of `code`, the $ of
 # $math$, a heading's #s, and a link's [ and ](url) in Markdown; \textbf{
 # and its } (and \emph, \textit, \texttt, {\bf ..}, ...) in LaTeX; and the
 # like in Org, reStructuredText, AsciiDoc, Typst, and the /// and /** */
 # doc comments of code. The text they mark is drawn bold, italic,
 # underlined (a link's text, <u>, \underline), or struck (~~, \sout).
-#   "visible": never.
-#   "show-on-cursor": except in a span the cursor or the selection
-#   touches, and a heading's on the cursor's line.
-#   "always-hidden": always (default).
-editor-markup-markers = "always-hidden"
+#   "except-at-cursor": except in a span the cursor or the selection
+#   touches, and a heading's on the cursor's line, for editing (default).
+#   "always": the cursor's span and line too, for reading.
+#   "never": every marker shows.
+# View: Toggle Hide Markup Except at Cursor and View: Toggle Always Hide
+# Markup switch to their mode, or back to "never" when already in it.
+editor-hide-markup = "except-at-cursor"
 
 # Menu presentation in the tab strip.
 #   "modern": a single ☰ hamburger button opens a command dropdown.

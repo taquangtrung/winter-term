@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::render::{ColorOverrides, MenuStyle};
 
-use winter_model::paint::{GutterSide, MarkLook, MarkupMarkers, WrapIndent};
+use winter_model::paint::{GutterSide, HideMarkup, MarkLook, WrapIndent};
 
 use super::agents::{merge_agents, read_agents};
 use super::bindings::KEYBINDINGS_FILE;
@@ -331,10 +331,11 @@ fn read_settings(
             .as_deref()
             .map_or(base.editor_wrap_indent, WrapIndent::from_value),
         editor_wrap_words: file.editor_wrap_words.unwrap_or(base.editor_wrap_words),
-        editor_markup_markers: file
-            .editor_markup_markers
+        editor_hide_markup: file
+            .editor_hide_markup
             .as_deref()
-            .map_or(base.editor_markup_markers, MarkupMarkers::from_value),
+            .or(file.retired_markup_markers.as_deref())
+            .map_or(base.editor_hide_markup, HideMarkup::from_value),
         terminal_gutter: file.terminal_gutter.unwrap_or(base.terminal_gutter),
         // A word it does not know keeps the base's choice.
         terminal_header: file

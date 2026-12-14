@@ -183,6 +183,36 @@ fn test_terminals_run_in_mux_sessions_only_when_asked_and_the_choice_is_kept() {
 }
 
 #[test]
+fn test_markup_hides_except_at_the_cursor_unless_set_and_the_old_name_still_reads() {
+    use winter_model::paint::HideMarkup;
+    let hide = |text: &str| Config::parse(text).editor_hide_markup;
+    assert_eq!(hide(""), HideMarkup::ExceptAtCursor, "the default");
+    assert_eq!(hide("editor-hide-markup = \"always\""), HideMarkup::Always);
+    assert_eq!(hide("editor-hide-markup = \"never\""), HideMarkup::Never);
+    // `editor-markup-markers`, as files written before the rename say it.
+    assert_eq!(
+        hide("editor-markup-markers = \"always-hidden\""),
+        HideMarkup::Always
+    );
+    assert_eq!(
+        hide("editor-markup-markers = \"show-on-cursor\""),
+        HideMarkup::ExceptAtCursor
+    );
+    assert_eq!(
+        hide("editor-markup-markers = \"visible\""),
+        HideMarkup::Never
+    );
+    let both = "editor-hide-markup = \"never\"\neditor-markup-markers = \"always-hidden\"";
+    assert_eq!(hide(both), HideMarkup::Never, "the new name wins");
+    let saved = Config::parse("editor-markup-markers = \"visible\"").to_darl();
+    assert!(
+        !saved.contains("editor-markup-markers"),
+        "a save drops the old name"
+    );
+    assert_eq!(hide(&saved), HideMarkup::Never, "and keeps the choice");
+}
+
+#[test]
 fn test_scrollback_lines_zero_is_ignored() {
     let config = Config::parse("scrollback-lines = 0");
     assert_eq!(config.scrollback_lines, None);

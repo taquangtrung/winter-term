@@ -12,7 +12,7 @@ use crate::config::{
     TerminalHeader, TitleBarStyle,
 };
 use crate::render::{ControlsSide, MenuStyle};
-use winter_model::paint::{GutterSide, MarkLook, MarkupMarkers, WrapIndent};
+use winter_model::paint::{GutterSide, HideMarkup, MarkLook, WrapIndent};
 use winter_model::settings_page::{ChoiceOption, SettingsField, SettingsPage};
 
 use super::{
@@ -160,18 +160,25 @@ impl App {
             SettingsField::toggle("editor_format_on_save", "Format on save", self.config.editor_format_on_save)
                 .with_note("The language server formats the file before each save"),
             {
-                let marker_options = vec![
-                    ChoiceOption { label: "Always hidden".into(), value: "always-hidden".into() },
-                    ChoiceOption { label: "Shown where the cursor is".into(), value: "show-on-cursor".into() },
-                    ChoiceOption { label: "Visible".into(), value: "visible".into() },
-                ];
-                let idx = match self.config.editor_markup_markers {
-                    MarkupMarkers::AlwaysHidden => 0,
-                    MarkupMarkers::ShowOnCursor => 1,
-                    MarkupMarkers::Visible => 2,
-                };
-                SettingsField::choice("editor_markup_markers", "Markup markers", marker_options, idx)
-                    .with_note("The ** of **bold**, LaTeX's \\textbf{ and }, and their kin, hidden")
+                let options = [HideMarkup::ExceptAtCursor, HideMarkup::Always, HideMarkup::Never];
+                let idx = options
+                    .iter()
+                    .position(|hide| *hide == self.config.editor_hide_markup)
+                    .unwrap_or_default();
+                let options = options
+                    .into_iter()
+                    .map(|hide| ChoiceOption {
+                        label: match hide {
+                            HideMarkup::Always => "Always",
+                            HideMarkup::ExceptAtCursor => "Except at the cursor",
+                            HideMarkup::Never => "Never",
+                        }
+                        .into(),
+                        value: hide.as_value().into(),
+                    })
+                    .collect();
+                SettingsField::choice("editor_hide_markup", "Hide markup", options, idx)
+                    .with_note("The ** of **bold**, LaTeX's \\textbf{ and }, and their kin")
             },
             SettingsField::number(
                 "scroll_margin",
@@ -588,17 +595,17 @@ impl App {
         self.notify(WindowNotice::TerminalGutter(shown));
     }
 
-    pub(in crate::window) fn toggle_markup_markers(&mut self, always: bool) {
-        let now = self.config.editor_markup_markers;
-        let next = match (always, now) {
-            (false, MarkupMarkers::Visible) | (true, MarkupMarkers::AlwaysHidden) => {
-                MarkupMarkers::ShowOnCursor
-            }
-            (false, _) => MarkupMarkers::Visible,
-            (true, _) => MarkupMarkers::AlwaysHidden,
+    /// Hides markup the way `hide` says, or shows it all where it already
+    /// hides that way: each command names the mode it goes to, whatever the
+    /// mode now.
+    pub(in crate::window) fn toggle_hide_markup(&mut self, hide: HideMarkup) {
+        let next = if self.config.editor_hide_markup == hide {
+            HideMarkup::Never
+        } else {
+            hide
         };
-        self.apply_settings_edit("editor_markup_markers", next.as_value());
-        self.notify(WindowNotice::MarkupMarkers(next));
+        self.apply_settings_edit("editor_hide_markup", next.as_value());
+        self.notify(WindowNotice::HideMarkup(next));
     }
 
     /// Apply one settings edit to the live config and persist it.
@@ -866,8 +873,8 @@ impl App {
                 self.resize_all_panes();
                 self.dirty = true;
             }
-            "editor_markup_markers" => {
-                self.config.editor_markup_markers = MarkupMarkers::from_value(value);
+            "editor_hide_markup" => {
+                self.config.editor_hide_markup = HideMarkup::from_value(value);
             }
             "editor_insert_mode_keys" => {
                 self.config.editor_insert_mode_keys = InsertModeKeys::from_value(value);
@@ -1233,5 +1240,33 @@ mod tests {
             Some(said.as_str()),
             "and said so, not saved"
         );
+    }
+
+    #[test]
+    fn test_each_hide_markup_command_goes_to_its_mode_or_shows_all_from_it() {
+        let mut app = App::new();
+        // Applied, never saved: no settings file is written over.
+        app.runtime.config_watch.settings_rejected = true;
+        let mut press = |hide| {
+            app.toggle_hide_markup(hide);
+            app.config.editor_hide_markup
+        };
+        assert_eq!(
+            press(HideMarkup::Always),
+            HideMarkup::Always,
+            "from the default"
+        );
+        assert_eq!(
+            press(HideMarkup::ExceptAtCursor),
+            HideMarkup::ExceptAtCursor,
+            "straight across"
+        );
+        assert_eq!(
+            press(HideMarkup::ExceptAtCursor),
+            HideMarkup::Never,
+            "again shows all"
+        );
+        assert_eq!(press(HideMarkup::Always), HideMarkup::Always, "from shown");
+        assert_eq!(press(HideMarkup::Always), HideMarkup::Never);
     }
 }

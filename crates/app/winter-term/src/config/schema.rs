@@ -37,7 +37,12 @@ pub(super) struct SettingsFile {
     pub(crate) editor_occurrence_look: Option<String>,
     pub(crate) editor_wrap_indent: Option<String>,
     pub(crate) editor_wrap_words: Option<bool>,
-    pub(crate) editor_markup_markers: Option<String>,
+    pub(crate) editor_hide_markup: Option<String>,
+    /// Renamed `editor-hide-markup`: read when that is unset, and gone
+    /// from the file the next time it is saved. Not `pub(crate)`, so the
+    /// tests that list the settings from this struct pass it over.
+    #[serde(rename = "editor-markup-markers")]
+    pub(super) retired_markup_markers: Option<String>,
     /// Read by hand (`extensions::switches_in`), its keys being extensions'
     /// ids; named here so the block is Winter's own, not an extension's.
     #[serde(default, rename = "extensions")]

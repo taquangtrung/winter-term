@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use winter_ext_api::InlineOffer;
 use winter_lsp::ServerId;
-use winter_model::paint::{MarkLook, MarkupMarkers, WrapIndent};
+use winter_model::paint::{HideMarkup, MarkLook, WrapIndent};
 
 // ========================================================================
 // Constants
@@ -59,8 +59,8 @@ pub struct EditorSettings {
     /// Whether `/` and `?` find the text as typed rather than a regular
     /// expression: the window's `editor-literal-search`.
     pub literal_search: bool,
-    /// When markup's markers hide.
-    pub markup_markers: MarkupMarkers,
+    /// When markup hides.
+    pub hide_markup: HideMarkup,
     /// The keywords colored as todos: in comments in code, and anywhere in
     /// Markdown's prose.
     pub todo_keywords: Vec<String>,

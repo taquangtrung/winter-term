@@ -468,8 +468,9 @@ pub struct Config {
     /// Whether the text editor breaks a wrapped line at the last word that
     /// fits, rather than after the last character. Default: on.
     pub editor_wrap_words: bool,
-    /// When the text editor hides markup's markers (`**`, `\textbf{`, ...).
-    pub editor_markup_markers: winter_model::paint::MarkupMarkers,
+    /// When the text editor hides markup (`**`, `\textbf{`, …). Default:
+    /// except at the cursor.
+    pub editor_hide_markup: winter_model::paint::HideMarkup,
     /// User keybindings, keyed by mode and then by chord.
     pub keybindings: HashMap<String, HashMap<String, String>>,
     /// The user's keybindings that apply only in a context (a `when` line).
@@ -815,7 +816,7 @@ impl Config {
             occurrence_look: self.editor_occurrence_look,
             line_crossing_char_motions: self.line_crossing_char_motions,
             literal_search: self.editor_literal_search,
-            markup_markers: self.editor_markup_markers,
+            hide_markup: self.editor_hide_markup,
             display_line_motions: self.display_line_motions,
             scroll_margin: self.scroll_margin,
             snippets_dir: Some(config_dir().join(SNIPPETS_DIR)),
@@ -903,7 +904,7 @@ impl Config {
             editor_literal_search: true,
             editor_wrap_indent: winter_model::paint::WrapIndent::default(),
             editor_wrap_words: true,
-            editor_markup_markers: winter_model::paint::MarkupMarkers::default(),
+            editor_hide_markup: winter_model::paint::HideMarkup::default(),
             keybindings: HashMap::new(),
             keybindings_when: Vec::new(),
             keybindings_warning: None,
