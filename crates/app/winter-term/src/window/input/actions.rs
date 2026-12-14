@@ -23,6 +23,13 @@ impl App {
         let Some(focused) = self.floating_terminal_yields(&action, focused) else {
             return;
         };
+        self.carry_out_action(action, focused);
+        // What the Floating Terminal made way for is done.
+        self.parts.floating_made_way = None;
+    }
+
+    /// Do what `action` asks of `focused`.
+    fn carry_out_action(&mut self, action: Action, focused: TabId) {
         // The scroll actions are the standard navigations in a page.
         if let Some(nav) = action.nav()
             && self.navigate_page(focused, nav)

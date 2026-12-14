@@ -554,6 +554,7 @@ impl App {
             }
             action if arranges_panes(action) => {
                 self.hide_floating_terminal();
+                self.parts.floating_made_way = Some(focused);
                 Some(self.layout().focused())
             }
             _ => Some(focused),
@@ -1426,17 +1427,53 @@ mod tests {
         let shown = app.floating_terminal_shown();
         pane_picker(&mut app, "test_panes");
         assert_eq!(app.floating_terminal_shown(), None, "away while picking");
-        app.pickers.chosen_over_floating = shown;
+        app.parts.floating_made_way = shown;
         assert_eq!(
             app.focused_start_dir(),
             floating,
             "the row chosen starts there"
         );
-        app.pickers.chosen_over_floating = None;
+        app.parts.floating_made_way = None;
         assert_eq!(
             app.focused_start_dir(),
             PathBuf::from("/work/main"),
             "put away"
+        );
+    }
+
+    #[test]
+    fn test_a_pane_split_while_it_shows_starts_in_its_folder() {
+        let mut app = App::new();
+        let main = app.layout().focused();
+        let mut terminal = idle_terminal();
+        terminal.feed_program_output(b"\x1b]7;file://localhost/work/main\x1b\\");
+        app.open_tabs.insert_terminal(main, terminal);
+        let mut floating = idle_terminal();
+        floating.feed_program_output(b"\x1b]7;file://localhost/work/floating\x1b\\");
+        app.show_floating_for(None, floating);
+        let shown = app.floating_terminal_shown().expect("shown");
+
+        app.handle_action(
+            Action::SplitPane(winter_model::layout::Direction::Horizontal),
+            shown,
+        );
+        assert_eq!(
+            app.floating_terminal_shown(),
+            None,
+            "it makes way for the split"
+        );
+        let launcher = app.layout().focused();
+        assert_ne!(launcher, main, "the new pane has the keyboard");
+        assert_eq!(
+            app.open_tabs
+                .page(&launcher)
+                .and_then(|slot| slot.page.cwd()),
+            Some(PathBuf::from("/work/floating")),
+            "where it was working, not the tab under it"
+        );
+        assert_eq!(
+            app.parts.floating_made_way, None,
+            "forgotten once the split is made"
         );
     }
 }

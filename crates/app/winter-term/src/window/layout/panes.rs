@@ -87,13 +87,13 @@ impl App {
         })
     }
     /// Where an action launched now starts: the Floating Terminal's folder
-    /// while one shows, since it is what is worked in then, or while a row
-    /// is carried out from a picker that put it away; else the focused tab's
+    /// while one shows, since it is what is worked in then, or while a
+    /// command it made way for is carried out; else the focused tab's
     /// ([`App::main_start_dir`]).
     pub(in crate::window) fn focused_start_dir(&self) -> PathBuf {
         let floating = self
             .floating_terminal_shown()
-            .or(self.pickers.chosen_over_floating)
+            .or(self.parts.floating_made_way)
             .and_then(|tab| self.open_tabs.terminal(&tab))
             .and_then(|terminal| terminal.cwd());
         match floating {
