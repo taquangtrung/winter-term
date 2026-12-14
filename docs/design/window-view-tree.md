@@ -68,6 +68,7 @@ The anchors of step 3 are scaffolding step 6 removes.
 - **Step 1** (misty `2aa2c3a`): `Overlay::over_element`.
 - **Step 2** (misty `0d4583f`): `Overlay::on_dismiss`, hearing a `Dismissal` (`Escape`, `PressOutside`), for a modal layer rather than a popover. A layer's root fills the window, so a press counts as outside when it lands on none of the layer's controls and none of its boxed containers (a background or a border, as a card has). The press goes no further; a popup that passes it on, as the Floating Terminal does, needs that added.
 - **Step 3** (misty `5490909`): `Overlay::over_rect`. An anchor is an empty element in a layer over the rectangle; it takes no press, so the panes under it still get theirs, and its own layers are placed over it with `over_element`.
+- **Step 4, dialogs without a field** (`38d7d427`; misty `3668d05` added `Dialog::width` and `Dialog::focus`): confirmations and error reports are a modal layer of the window's tree (`window/frame/view_tree.rs`), over the asking card with `over_rect`, else the window. Their buttons call `click_dialog_button` and Esc calls `dialog_key`, so each kind still answers as before; the overlay slot stays their state. The tree takes the input first while one is up.
 - **Baseline for step 6,** `bench_frame_terminal_panes` in a release build on 2026-12-14: one pane still, CPU 0.74 ms (max 0.99), with the GPU 4.20 ms; four panes still, CPU 0.99 ms (max 1.20), with the GPU 3.71 ms; four panes with a line turning, CPU 0.85 ms (max 1.28), with the GPU 3.59 ms.
 
 ## Testing
