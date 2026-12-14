@@ -317,9 +317,7 @@ impl From<HostNotice> for Notice {
             StillRunning => Notice::refusal("stop the run first (C-g in its tab)"),
             Reading(name) => Notice::info(format!("reading {name}…")).unlogged(),
             RootSaveFailed(error) => Notice::error(format!("could not save as root: {error}")),
-            SaveBeforeReopen(name) => {
-                Notice::refusal(format!("save {name} before reopening it"))
-            }
+            SaveBeforeReopen(name) => Notice::refusal(format!("save {name} before reopening it")),
             SudoFailed(reason) => Notice::error(reason),
             SudoRefused => Notice::error("sudo did not take the password"),
             SudoUnavailable => Notice::error(SUDO_UNAVAILABLE),
