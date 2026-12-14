@@ -15,6 +15,8 @@ pub(in crate::window) mod replace;
 pub(in crate::window) mod sources;
 mod view;
 
+pub(in crate::window) use view::picker_placement;
+
 pub(in crate::window) use outcome::{AgentRequest, WindowOutcome};
 
 pub(in crate::window) use preview::{FilePreview, PanelState, Preview};
@@ -31,11 +33,11 @@ use winter_model::input::table::find;
 use winter_model::layout::TabId;
 use winter_model::vim::objects::keyword_at;
 
-use crate::window::App;
 use crate::window::editor::ActivePick;
-use crate::window::input::overlay::{Overlay, PickerOverlay};
+use crate::window::input::overlay::{Overlay, Owner, PickerOverlay};
 use crate::window::notice::WindowNotice;
 use crate::window::terminal::navigation::vim::line_chars;
+use crate::window::{ActionMenuCard, App};
 use keys::KEYS;
 use sources::LiveLines;
 
@@ -142,17 +144,7 @@ impl App {
         pick: Option<ActivePick>,
     ) {
         let id = source.id();
-        // A picker about the panes puts the Floating Terminal away while it
-        // is open; one about the terminal in front opens over it.
-        let about_front =
-            source.preview_kind() == PreviewKind::Live || ABOUT_THE_TAB_IN_FRONT.contains(&id);
-        if pick.is_none()
-            && !about_front
-            && let Some(floating) = self.floating_terminal_shown()
-        {
-            self.hide_floating_terminal();
-            self.pickers.hid_floating = Some(floating);
-        }
+        let owner = self.seat_picker(id, source.preview_kind(), pick.as_ref());
         let history = self.pickers.history.of(id).to_vec();
         let panel = self
             .pickers
@@ -190,7 +182,11 @@ impl App {
                 .with_query_style(QueryStyle::Field)
                 .with_window_share(PICKER_WIDTH_SHARE, PICKER_HEIGHT_SHARE),
         );
-        self.open_overlay(Overlay::Picker(Box::new(PickerOverlay { pick, quick })));
+        self.open_overlay(Overlay::Picker(Box::new(PickerOverlay {
+            owner,
+            pick,
+            quick,
+        })));
     }
 
     /// The word under the cursor of tab `tab`: an editor's, or a terminal's
@@ -236,6 +232,7 @@ impl App {
             None => parked.resume(),
         });
         picker.settle(OPENING_PATIENCE);
+        let owner = self.seat_picker(picker.id(), picker.preview_kind(), None);
         self.pickers.panel.clear();
         let quick = Box::new(
             Picker::new(*picker)
@@ -244,9 +241,37 @@ impl App {
                 .with_window_share(PICKER_WIDTH_SHARE, PICKER_HEIGHT_SHARE),
         );
         self.open_overlay(Overlay::Picker(Box::new(PickerOverlay {
+            owner,
             pick: None,
             quick,
         })));
+    }
+
+    /// What a picker opening on `id`, previewing as `kind`, belongs to: the
+    /// action menu or editor that asked for it, the tab in front for one about
+    /// it, else the window. One about the panes puts the Floating Terminal
+    /// away while it is open.
+    fn seat_picker(&mut self, id: &str, kind: PreviewKind, pick: Option<&ActivePick>) -> Owner {
+        if let Some(pick) = pick {
+            return match pick.origin {
+                Some(rect) => Owner::Card(ActionMenuCard {
+                    rect,
+                    tab: pick.tab,
+                }),
+                None => Owner::Tab(pick.tab),
+            };
+        }
+        if kind == PreviewKind::Live {
+            return Owner::Tab(self.input_tab());
+        }
+        if let Some(floating) = self.floating_terminal_shown() {
+            if ABOUT_THE_TAB_IN_FRONT.contains(&id) {
+                return Owner::Tab(floating);
+            }
+            self.hide_floating_terminal();
+            self.pickers.hid_floating = Some(floating);
+        }
+        Owner::Window
     }
 
     // --------------------------------------------------------------------
@@ -379,7 +404,7 @@ impl App {
         self.remember_choice(&overlay);
         // A row chosen acts on the panes, which stay in sight.
         self.pickers.hid_floating = None;
-        let PickerOverlay { pick, quick } = overlay;
+        let PickerOverlay { pick, quick, .. } = overlay;
         self.keep_picker(quick.into_picker());
         match outcome {
             WindowOutcome::AnswerEditor(choice) => {

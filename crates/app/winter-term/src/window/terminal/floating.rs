@@ -39,6 +39,7 @@ use winter_terminal::session::Terminal;
 use crate::icons;
 use crate::render::PanePaint;
 use crate::window::App;
+use crate::window::input::overlay::Owner;
 use crate::window::strip::view::TabMarks;
 use crate::window::tabbar::with_keys;
 
@@ -400,6 +401,10 @@ impl App {
     /// Put the Floating Terminal out of sight, its program still running.
     pub(in crate::window) fn hide_floating_terminal(&mut self) {
         let hidden = self.floating_terminal_shown();
+        // A picker about it goes with it, put away while it still has the keys.
+        if hidden.is_some() && self.parts.picker_owner().and_then(Owner::tab) == hidden {
+            self.dismiss_overlay();
+        }
         for floating in &mut self.parts.floating {
             floating.shown = false;
         }
@@ -849,13 +854,14 @@ impl App {
 // Functions
 // ========================================================================
 
-/// The Floating Terminal header's strip of projects: underlined tabs, each
-/// as wide as its name, with no close or new-tab button, as a switcher over
-/// the terminal rather than joined to it.
+/// The Floating Terminal header's strip of projects: underlined tabs of one
+/// width, the widest name's, as a pane's are, so none stands out, with no
+/// close or new-tab button, as a switcher over the terminal rather than
+/// joined to it.
 fn project_strip() -> TabStrip {
     TabStrip::new()
         .with_tab_style(TabStyle::Underlined)
-        .with_tab_width(TabWidth::Fit)
+        .with_tab_width(TabWidth::Equal)
         .with_close_buttons(TabClose::Never)
         .with_new_tab_button(false)
 }
@@ -960,12 +966,39 @@ mod tests {
     }
 
     #[test]
+    fn test_a_picker_belongs_to_the_floating_terminal_it_is_about_and_goes_with_it() {
+        let mut app = App::new();
+        app.show_floating_for(None, idle_terminal());
+        let floating = app.floating_terminal_shown().expect("shown");
+        let mut live = crate::window::picker::sources::Listing::new("test_live", "Live")
+            .preview(misty::picker::PreviewKind::Live);
+        live.push(crate::window::picker::sources::Entry::new(
+            misty::picker::Row::new(misty::picker::RowKey(0), "a row"),
+            crate::window::picker::WindowOutcome::RunCommand(String::new()),
+        ));
+        app.open_picker(Box::new(live));
+        assert_eq!(app.parts.picker_owner(), Some(Owner::Tab(floating)));
+
+        app.hide_floating_terminal();
+        assert!(app.parts.picker().is_none(), "put away with it");
+    }
+
+    #[test]
+    fn test_a_picker_about_the_panes_belongs_to_the_window() {
+        let mut app = App::new();
+        app.show_floating_for(None, idle_terminal());
+        pane_picker(&mut app, "test_panes");
+        assert_eq!(app.parts.picker_owner(), Some(Owner::Window));
+    }
+
+    #[test]
     fn test_a_picker_about_the_terminal_in_front_opens_over_the_floating_terminal() {
         let mut app = App::new();
         app.show_floating_for(None, idle_terminal());
         let floating = app.floating_terminal_shown().expect("shown");
         pane_picker(&mut app, crate::window::picker::sources::CLIP_RING);
         assert_eq!(app.floating_terminal_shown(), Some(floating), "still shown");
+        assert_eq!(app.parts.picker_owner(), Some(Owner::Tab(floating)));
         app.press_in_picker("ESC");
         assert_eq!(app.floating_terminal_shown(), Some(floating));
     }

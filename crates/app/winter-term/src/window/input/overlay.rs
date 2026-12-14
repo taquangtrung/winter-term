@@ -15,6 +15,7 @@ use winter_model::layout::TabId;
 use winter_model::notify::Notice;
 
 use crate::extensions::manage::Review;
+use crate::window::ActionMenuCard;
 use crate::window::App;
 use crate::window::WindowParts;
 use crate::window::editor::{ActivePick, ActivePrompt, PendingClose};
@@ -135,8 +136,35 @@ pub(in crate::window) enum Asker {
 pub(in crate::window) struct PickerOverlay {
     /// The picker, as misty's quick pick draws and drives it.
     pub(in crate::window) quick: Box<Picker<WindowOutcome, Preview>>,
+    /// What it is drawn on and goes with, chosen when it opened.
+    pub(in crate::window) owner: Owner,
     /// The question a pick answers; `None` for the window's own pickers.
     pub(in crate::window) pick: Option<ActivePick>,
+}
+
+/// What a picker belongs to: chosen once, as it opens, so where it is drawn
+/// and what it goes with never hang on what has the focus by then.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::window) enum Owner {
+    /// The card of the action menu whose choice asked for it, drawn in the
+    /// card's place.
+    Card(ActionMenuCard),
+    /// A tab, in a pane or the Floating Terminal: drawn on it, and put away
+    /// when it goes or is put away.
+    Tab(TabId),
+    /// The window: centred on it.
+    Window,
+}
+
+impl Owner {
+    /// The tab it belongs to, if any.
+    pub(in crate::window) fn tab(self) -> Option<TabId> {
+        match self {
+            Self::Card(card) => Some(card.tab),
+            Self::Tab(tab) => Some(tab),
+            Self::Window => None,
+        }
+    }
 }
 
 /// The sudo password being typed, and what opens as root once sudo takes it.
@@ -228,7 +256,7 @@ impl Overlay {
                 Asker::Install(_) => false,
                 Asker::Window(pending) => pending.subject() == Some(tab),
             },
-            Self::Picker(overlay) => overlay.pick.as_ref().is_some_and(|pick| pick.tab == tab),
+            Self::Picker(overlay) => overlay.owner.tab() == Some(tab),
             Self::Rename(input) => input.tab == tab,
             Self::EditorPrompt(prompt) => prompt.tab == tab,
             Self::Error(_)
@@ -535,6 +563,14 @@ impl WindowParts {
             return None;
         };
         Some(&overlay.quick)
+    }
+
+    /// What the open picker belongs to.
+    pub(in crate::window) fn picker_owner(&self) -> Option<Owner> {
+        let Some(Overlay::Picker(overlay)) = &self.overlay else {
+            return None;
+        };
+        Some(overlay.owner)
     }
 
     /// The editor question the open picker is collecting an answer to.

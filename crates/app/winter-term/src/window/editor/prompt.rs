@@ -98,6 +98,7 @@ pub(in crate::window) struct ActivePick {
 
 /// Where an action menu was drawn when a key closed it, held until its editor
 /// next asks for a list or is handed another key.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::window) struct ActionMenuCard {
     /// The card, as `(x, y, w, h)` in surface pixels.
     pub(in crate::window) rect: (f32, f32, f32, f32),

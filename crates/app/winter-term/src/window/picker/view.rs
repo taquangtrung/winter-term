@@ -9,10 +9,12 @@ use misty::Rgb;
 use misty::picker::{PickerAct, RowKey};
 use misty::widgets::{self, Picker};
 use misty::{EventCx, Frame, Input, Rect, Widget};
+use winter_model::layout::TabId;
 
 use super::keys::KEYS;
 use crate::window::App;
 use crate::window::appearance::ui_theme;
+use crate::window::input::overlay::Owner;
 
 // ========================================================================
 // Constants
@@ -105,6 +107,25 @@ impl App {
 // Functions
 // ========================================================================
 
+/// Where a picker belonging to `owner` is drawn: in its action menu's card,
+/// on its tab where `rect_of` finds it, docked at the tab's foot `at_bottom`,
+/// else centred on the window.
+pub(in crate::window) fn picker_placement(
+    owner: Owner,
+    at_bottom: bool,
+    rect_of: impl Fn(TabId) -> Option<(f32, f32, f32, f32)>,
+) -> PickerPlacement {
+    match owner {
+        Owner::Card(card) => PickerPlacement::ActionMenu(card.rect),
+        Owner::Tab(tab) => match (rect_of(tab), at_bottom) {
+            (Some(rect), true) => PickerPlacement::EditorBottom(rect),
+            (Some(rect), false) => PickerPlacement::Pane(rect),
+            (None, _) => PickerPlacement::WindowCenter,
+        },
+        Owner::Window => PickerPlacement::WindowCenter,
+    }
+}
+
 /// Misty's placement for Winter's.
 fn placement(placement: PickerPlacement) -> widgets::PickerPlacement {
     let rect = |(x, y, width, height): (f32, f32, f32, f32)| Rect::new(x, y, width, height);
@@ -139,4 +160,46 @@ fn icon_names(quick: &Picker<super::WindowOutcome, super::Preview>) -> Vec<Strin
             shown.row.icon.clone().into_iter().chain(buttons)
         })
         .collect()
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::window::ActionMenuCard;
+
+    const RECT: (f32, f32, f32, f32) = (10.0, 20.0, 300.0, 200.0);
+
+    #[test]
+    fn test_a_picker_is_drawn_on_what_it_belongs_to() {
+        let tab = TabId(1);
+        let found = |_: TabId| Some(RECT);
+        let gone = |_: TabId| None;
+        let card = Owner::Card(ActionMenuCard { rect: RECT, tab });
+        assert_eq!(
+            picker_placement(card, true, found),
+            PickerPlacement::ActionMenu(RECT)
+        );
+        assert_eq!(
+            picker_placement(Owner::Tab(tab), true, found),
+            PickerPlacement::EditorBottom(RECT)
+        );
+        assert_eq!(
+            picker_placement(Owner::Tab(tab), false, found),
+            PickerPlacement::Pane(RECT)
+        );
+        assert_eq!(
+            picker_placement(Owner::Tab(tab), true, gone),
+            PickerPlacement::WindowCenter,
+            "a tab out of sight leaves it centred"
+        );
+        assert_eq!(
+            picker_placement(Owner::Window, true, found),
+            PickerPlacement::WindowCenter
+        );
+    }
 }

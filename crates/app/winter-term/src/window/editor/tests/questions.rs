@@ -5,6 +5,7 @@ use misty::Confirmation;
 
 use crate::window::editor::prompt::ActionMenuCard;
 use crate::window::input::overlay::Asker;
+use crate::window::input::overlay::Owner;
 use winter_model::editor::Nav;
 
 #[test]
@@ -727,8 +728,11 @@ fn test_a_list_an_action_menu_asked_for_is_drawn_on_its_card() {
     });
     app.act_on_editor_outcome(pane, EditorOutcome::Pick(checkout_pick()));
     assert_eq!(
-        app.parts.editor_pick().and_then(|pick| pick.origin),
-        Some(card)
+        app.parts.picker_owner(),
+        Some(Owner::Card(ActionMenuCard {
+            rect: card,
+            tab: pane
+        }))
     );
     assert!(
         app.parts.action_menu_card.is_none(),

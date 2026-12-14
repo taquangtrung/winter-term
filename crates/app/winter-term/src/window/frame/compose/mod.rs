@@ -7,8 +7,7 @@ use std::time::Instant;
 use crate::render::renderer::{GpuRenderer, GridStrip, PaneView};
 use crate::render::{
     CellOverlay, CompletionRow, CompletionView, DropListView, FindView, InfoView, InputView,
-    KeyHintView, PickerPlacement, PickerView, StatusSearch, ToolbarColumn, ToolbarView, cell_box,
-    grid_area,
+    KeyHintView, PickerView, StatusSearch, ToolbarColumn, ToolbarView, cell_box, grid_area,
 };
 use misty::Rect;
 use misty::widgets::Scrollbar;
@@ -32,6 +31,7 @@ use crate::window::frame::pane_popups::PanePopups;
 use crate::window::input::sequence::KEY_HINT_DELAY;
 use crate::window::layout::bands::{PaneBands, header_bar, part_button};
 use crate::window::layout::open_tabs::OpenTabs;
+use crate::window::picker::picker_placement;
 use crate::window::picker::sources::color_live_rows;
 use crate::window::terminal::blocks::native::{image_placements, refresh_block_textures};
 use crate::window::terminal::command_marks::{self, sticky_block};
@@ -1251,35 +1251,30 @@ impl App {
         {
             view.anchor = pick.header_part;
         }
-        // A list an action menu's choice asked for is drawn where the action menu
-        // was, at its size.
-        let origin = self.parts.editor_pick().and_then(|pick| pick.origin);
-        if let (Some(view), Some(rect)) = (palette_view.as_mut(), origin) {
-            view.placement = PickerPlacement::ActionMenu(rect);
-        } else if let (Some(view), Some(picker)) = (palette_view.as_mut(), self.parts.picker()) {
+        // A picker is drawn on what it belongs to: the card of the action menu
+        // that asked for it, the tab it is about, docked at its foot for a live
+        // one, or the window.
+        if let (Some(view), Some(picker), Some(owner)) = (
+            palette_view.as_mut(),
+            self.parts.picker(),
+            self.parts.picker_owner(),
+        ) {
             let at_bottom = picker.preview_kind() == misty::picker::PreviewKind::Live
                 || self.parts.editor_pick().is_some_and(|pick| {
                     pick.placement == winter_model::editor::PickPlacement::EditorBottom
                 });
-            let target_tab = self.parts.editor_pick().map(|p| p.tab).unwrap_or(focused);
-            // A picker about the Floating Terminal, the only kind left open
-            // over it, is drawn on it, as a pane's is on the pane.
-            let on_floating = self.floating_terminal_shown() == Some(target_tab);
-            let anchor = pane_rect_of(&bounds, target_tab).or_else(|| {
-                on_floating.then(|| {
-                    let text = self.floating_terminal_text();
-                    (text.x, text.y, text.width, text.height)
-                })
+            let floating = self.floating_terminal_shown().map(|tab| {
+                let text = self.floating_terminal_text();
+                (tab, (text.x, text.y, text.width, text.height))
             });
-            // An editor's list is drawn on the editor card in its pane, as
-            // its menus are; the window's own palette is centred on the
-            // window.
-            let editors = self.parts.editor_pick().is_some() || on_floating;
-            view.placement = match (at_bottom, editors, anchor) {
-                (true, _, Some(rect)) => PickerPlacement::EditorBottom(rect),
-                (false, true, Some(rect)) => PickerPlacement::Pane(rect),
-                (_, _, None) | (false, false, Some(_)) => PickerPlacement::WindowCenter,
+            let rect_of = |tab: TabId| {
+                pane_rect_of(&bounds, tab).or_else(|| {
+                    floating
+                        .filter(|(shown, _)| *shown == tab)
+                        .map(|(_, rect)| rect)
+                })
             };
+            view.placement = picker_placement(owner, at_bottom, rect_of);
         }
         // An editor's question opens on the editor card in its pane too,
         // where no action menu card was left for it.
