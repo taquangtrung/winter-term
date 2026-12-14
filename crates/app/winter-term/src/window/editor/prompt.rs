@@ -12,6 +12,7 @@ use winter_model::input::{Key, KeyCode, Mods};
 use winter_model::layout::TabId;
 use winter_model::modal::EditOutcome;
 use winter_model::recall::{Answers, Recall};
+use winter_model::view::FieldView;
 
 use crate::window::EditorHost;
 use crate::window::input::overlay::Overlay;
@@ -22,31 +23,12 @@ use crate::window::{App, SEARCH_DEBOUNCE_MILLIS};
 // Constants
 // ========================================================================
 
-/// The keys that answer an error's report.
-const ERROR_KEYS: [(&str, &str); 2] = [("Enter/Esc", "OK"), ("Tab", "next button")];
-
-/// Key hints for interactive query replace.
-const QUERY_REPLACE_KEYS: [(&str, &str); 5] = [
-    ("y/Spc", "Yes"),
-    ("n/Del", "No"),
-    ("!", "All"),
-    ("./Ret", "Replace & quit"),
-    ("q/Esc", "Quit"),
-];
-
 /// How a question taken by one key says so in its own words, which its
 /// buttons now say instead.
 const YES_NO_SUFFIX: &str = "(y/n)";
 
 /// What the question naming a theme being saved asks.
 const THEME_NAME_LABEL: &str = "New theme name";
-
-/// The keys that answer a question typed on a line, and what each does.
-const TEXT_KEYS: [(&str, &str); 2] = [("Enter", "accept"), ("Esc", "cancel")];
-
-/// What each character of a secret answer is drawn as, so the dialog shows
-/// how much has been typed and never what.
-const SECRET_MASK: char = '•';
 
 // ========================================================================
 // Data Structures
@@ -141,12 +123,14 @@ impl ActivePrompt {
 // Functions
 // ========================================================================
 
-/// The dialog for one question: what is asked, the line it is answered on for
-/// a question that takes one, and how to answer it. A question answered by a
-/// single key has no line to type on, so it is given none.
+/// Whether `key` answers a question typed on a line, as Enter does.
+pub(in crate::window) fn is_answer_key(key: &Key) -> bool {
+    key.chord() == (Mods::NONE, KeyCode::Enter)
+}
+
 /// Which way a key walks a prompt's earlier answers: `Some(true)` back to an
 /// older one (Up, `C-p`), `Some(false)` on to a newer (Down, `C-n`).
-fn recall_step(key: &Key) -> Option<bool> {
+pub(in crate::window) fn recall_step(key: &Key) -> Option<bool> {
     match key.chord() {
         (Mods::NONE, KeyCode::Up) | (Mods::CTRL, KeyCode::Char('p')) => Some(true),
         (Mods::NONE, KeyCode::Down) | (Mods::CTRL, KeyCode::Char('n')) => Some(false),
@@ -154,29 +138,28 @@ fn recall_step(key: &Key) -> Option<bool> {
     }
 }
 
+/// The dialog for one question: what is asked, the line it is answered on for
+/// a question that takes one, and how to answer it. A question answered by a
+/// single key has no line to type on, so it is given none.
 pub(in crate::window) fn input_dialog(
     label: &str,
     input: &str,
-    caret: usize,
     mode: PromptMode,
     buttons: Vec<ButtonView>,
 ) -> InputView {
     InputView {
         buttons,
-        caret,
-        caret_visible: true,
-        input: match mode {
+        field: match mode {
             PromptMode::QueryReplace => None,
-            PromptMode::Secret => Some(input.chars().map(|_| SECRET_MASK).collect()),
-            PromptMode::Search { .. } | PromptMode::Text => Some(input.to_string()),
+            PromptMode::Secret => Some(FieldView {
+                masked: true,
+                text: input.to_string(),
+            }),
+            PromptMode::Search { .. } | PromptMode::Text => Some(FieldView {
+                masked: false,
+                text: input.to_string(),
+            }),
         },
-        keys: match mode {
-            PromptMode::QueryReplace => &QUERY_REPLACE_KEYS[..],
-            PromptMode::Search { .. } | PromptMode::Secret | PromptMode::Text => &TEXT_KEYS[..],
-        }
-        .iter()
-        .map(|(key, does)| (key.to_string(), does.to_string()))
-        .collect(),
         // Labels are written to sit before an answer on one line, so they end
         // in a separator that reads as a dangling colon over one, or in a
         // `(y/n)` the buttons say instead.
@@ -215,92 +198,87 @@ impl App {
         None
     }
 
-    /// Route one key into the open prompt: `Enter` answers, `Esc` cancels, and
-    /// a confirm prompt resolves on the first key it sees.
+    /// Route one key into the open search or query replace: a search is
+    /// typed in the find card, where `Enter` answers and `Esc` cancels, and
+    /// a query replace resolves on the first key it sees. A question typed
+    /// into a dialog is the window's view tree's (see [`App::answer_prompt`]).
     pub(in crate::window) fn handle_prompt_key(&mut self, key: &Key) {
         let key = &key.typed();
-        let mut debounce_from = None;
-        let answer = {
-            // The field rather than the accessor, so the answers kept beside
-            // it can be read while the prompt is held.
-            let Some(Overlay::EditorPrompt(prompt)) = &mut self.parts.overlay else {
-                return;
-            };
-            match (prompt.request.mode, key.chord()) {
-                (PromptMode::QueryReplace, _) => match key.chord() {
-                    (Mods::NONE, KeyCode::Escape)
-                    | (Mods::CTRL, KeyCode::Char('g'))
-                    | (Mods::NONE, KeyCode::Char('q' | 'Q')) => Some(Some("q".to_string())),
-                    (Mods::NONE, KeyCode::Char('y' | 'Y' | ' ')) => Some(Some("y".to_string())),
-                    (
-                        Mods::NONE,
-                        KeyCode::Char('n' | 'N') | KeyCode::Backspace | KeyCode::Delete,
-                    ) => Some(Some("n".to_string())),
-                    (Mods::NONE, KeyCode::Char('!')) => Some(Some("!".to_string())),
-                    (Mods::NONE, KeyCode::Char('.')) | (Mods::NONE, KeyCode::Enter) => {
-                        Some(Some(".".to_string()))
-                    }
-                    _ => {
-                        if let Some(buttons) = &mut prompt.query_buttons {
-                            buttons.on_key(key).map(Some)
-                        } else {
-                            None
-                        }
-                    }
-                },
-                (_, (Mods::NONE, KeyCode::Escape)) => Some(None),
-                // A password is edited like any answer, but is neither
-                // recorded for recall nor handed to the editor while typed.
-                (PromptMode::Secret, _) => match prompt.field.on_key(key) {
-                    EditOutcome::Submit => Some(Some(prompt.field.text().to_string())),
-                    EditOutcome::Cancel => Some(None),
-                    _ => None,
-                },
-                // Up and Down walk back through what this question was
-                // answered with before, as a shell's history does.
-                (PromptMode::Search { .. } | PromptMode::Text, _) if recall_step(key).is_some() => {
-                    let answers = self.host.prompts.answers.of(prompt.request.tag);
-                    let typed = prompt.field.text().to_string();
-                    let recalled = match recall_step(key) {
-                        Some(true) => prompt.recall.older(answers, &typed),
-                        _ => prompt.recall.newer(answers),
-                    };
-                    if let Some(text) = recalled {
-                        prompt.field.set_text(&text);
-                        debounce_from = Some(prompt.tab);
-                    }
-                    None
-                }
-                // The answer is a line of text like any other, so it takes
-                // the same Emacs keys a file does while typing.
-                (PromptMode::Search { .. } | PromptMode::Text, _) => {
-                    match prompt.field.on_key(key) {
-                        EditOutcome::Submit => {
-                            let answer = prompt.field.text().to_string();
-                            self.host
-                                .prompts
-                                .answers
-                                .record(prompt.request.tag, &answer);
-                            Some(Some(answer))
-                        }
-                        EditOutcome::Cancel => Some(None),
-                        outcome => {
-                            if outcome != EditOutcome::Ignored {
-                                debounce_from = Some(prompt.tab);
-                            }
-                            None
-                        }
-                    }
-                }
-            }
-        };
-        self.dirty = true;
-        if let Some(tab) = debounce_from {
-            self.host.debounce_prompt_input(tab);
-        }
-        let Some(answer) = answer else {
+        let Some(Overlay::EditorPrompt(prompt)) = &mut self.parts.overlay else {
             return;
         };
+        self.dirty = true;
+        let answer = match (prompt.request.mode, key.chord()) {
+            (PromptMode::QueryReplace, chord) => match chord {
+                (Mods::NONE, KeyCode::Escape)
+                | (Mods::CTRL, KeyCode::Char('g'))
+                | (Mods::NONE, KeyCode::Char('q' | 'Q')) => Some(Some("q".to_string())),
+                (Mods::NONE, KeyCode::Char('y' | 'Y' | ' ')) => Some(Some("y".to_string())),
+                (Mods::NONE, KeyCode::Char('n' | 'N') | KeyCode::Backspace | KeyCode::Delete) => {
+                    Some(Some("n".to_string()))
+                }
+                (Mods::NONE, KeyCode::Char('!')) => Some(Some("!".to_string())),
+                (Mods::NONE, KeyCode::Char('.')) | (Mods::NONE, KeyCode::Enter) => {
+                    Some(Some(".".to_string()))
+                }
+                _ => prompt
+                    .query_buttons
+                    .as_mut()
+                    .and_then(|buttons| buttons.on_key(key))
+                    .map(Some),
+            },
+            // The dialog's own, edited in the window's view tree.
+            (PromptMode::Secret | PromptMode::Text, _) => None,
+            (PromptMode::Search { .. }, (Mods::NONE, KeyCode::Escape)) => Some(None),
+            (PromptMode::Search { .. }, _) if recall_step(key).is_some() => {
+                self.recall_prompt_answer(recall_step(key) == Some(true));
+                None
+            }
+            // The search is a line of text like any other, so it takes the
+            // same Emacs keys a file does while typing.
+            (PromptMode::Search { .. }, _) => match prompt.field.on_key(key) {
+                EditOutcome::Submit => Some(Some(prompt.field.text().to_string())),
+                EditOutcome::Cancel => Some(None),
+                EditOutcome::Ignored => None,
+                _ => {
+                    let tab = prompt.tab;
+                    self.host.debounce_prompt_input(tab);
+                    None
+                }
+            },
+        };
+        if let Some(answer) = answer {
+            self.answer_prompt(answer);
+        }
+    }
+
+    /// Put the open question's answer back to an earlier one: an older one
+    /// where `older` (Up, `C-p`), else a newer (Down, `C-n`), as a shell's
+    /// history does. Nothing for a password, which is never kept.
+    pub(in crate::window) fn recall_prompt_answer(&mut self, older: bool) {
+        let Some(Overlay::EditorPrompt(prompt)) = &mut self.parts.overlay else {
+            return;
+        };
+        if prompt.request.mode == PromptMode::Secret {
+            return;
+        }
+        let answers = self.host.prompts.answers.of(prompt.request.tag);
+        let typed = prompt.field.text();
+        let recalled = match older {
+            true => prompt.recall.older(answers, &typed),
+            false => prompt.recall.newer(answers),
+        };
+        if let Some(text) = recalled {
+            prompt.field.set_text(&text);
+            let tab = prompt.tab;
+            self.host.debounce_prompt_input(tab);
+        }
+        self.dirty = true;
+    }
+
+    /// Close the open question and hand its editor `answer`, `None` when it
+    /// was withdrawn; a typed answer is kept for Up to bring back.
+    pub(in crate::window) fn answer_prompt(&mut self, answer: Option<String>) {
         self.host.prompts.debounce = None;
         let Some(Overlay::EditorPrompt(prompt)) = self
             .parts
@@ -309,6 +287,14 @@ impl App {
         else {
             return;
         };
+        self.dirty = true;
+        let kept = matches!(
+            prompt.request.mode,
+            PromptMode::Search { .. } | PromptMode::Text
+        );
+        if let (true, Some(answer)) = (kept, &answer) {
+            self.host.prompts.answers.record(prompt.request.tag, answer);
+        }
         let tab_id = prompt.tab;
         let reply = PromptReply {
             answer,
@@ -412,7 +398,6 @@ impl App {
             let mut view = input_dialog(
                 &prompt.request.label,
                 &prompt.field.text(),
-                prompt.field.col(),
                 prompt.request.mode,
                 buttons,
             );
@@ -423,11 +408,6 @@ impl App {
             let (headline, cause) = headline_and_cause(&dialog.summary);
             return Some(InputView {
                 buttons: dialog.buttons.to_view(),
-                caret_visible: true,
-                keys: ERROR_KEYS
-                    .iter()
-                    .map(|(key, does)| (key.to_string(), does.to_string()))
-                    .collect(),
                 cause: cause.map(capitalized),
                 detail: dialog.shown_detail(),
                 kind: Some(crate::render::NoticeKind::Error),
@@ -444,8 +424,7 @@ impl App {
         if let Some(input) = self.parts.password_input() {
             return Some(input_dialog(
                 super::remote::PASSWORD_LABEL,
-                &input.field.text(),
-                input.field.col(),
+                &input.text,
                 PromptMode::Secret,
                 Vec::new(),
             ));
@@ -453,17 +432,15 @@ impl App {
         if let Some(input) = self.parts.secret_input() {
             return Some(input_dialog(
                 &input.label,
-                &input.field.text(),
-                input.field.col(),
+                &input.text,
                 PromptMode::Secret,
                 Vec::new(),
             ));
         }
-        let field = self.parts.theme_name_input()?;
+        let name = self.parts.theme_name_input()?;
         Some(input_dialog(
             THEME_NAME_LABEL,
-            &field.text(),
-            field.col(),
+            name,
             PromptMode::Text,
             Vec::new(),
         ))

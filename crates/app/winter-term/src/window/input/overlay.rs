@@ -55,8 +55,8 @@ pub(in crate::window) enum Overlay {
     Picker(Box<PickerOverlay>),
     /// A tab's new name being typed.
     Rename(RenameInput),
-    /// The name of the theme about to be saved.
-    ThemeName(Field),
+    /// The name of the theme about to be saved, as typed so far.
+    ThemeName(String),
     /// The sudo password, asked before browsing or editing as root.
     Password(PasswordInput),
     /// A question an editor asked, boxed as the largest of these.
@@ -169,7 +169,8 @@ impl Owner {
 
 /// The sudo password being typed, and what opens as root once sudo takes it.
 pub(in crate::window) struct PasswordInput {
-    pub(in crate::window) field: Field,
+    /// What is typed, shown as dots.
+    pub(in crate::window) text: String,
     pub(in crate::window) then: RootTarget,
 }
 
@@ -199,8 +200,8 @@ pub(in crate::window) struct Reopen {
 /// A secret being typed, for the extension that asked for it.
 pub(in crate::window) struct SecretInput {
     pub(in crate::window) extension: &'static str,
-    /// What is typed, shown hidden.
-    pub(in crate::window) field: Field,
+    /// What is typed, shown as dots.
+    pub(in crate::window) text: String,
     /// The name the extension knows it by.
     pub(in crate::window) key: String,
     /// What the dialog asks, as the extension put it.
@@ -652,11 +653,11 @@ impl WindowParts {
     }
 
     /// The new theme's name being typed.
-    pub(in crate::window) fn theme_name_input(&self) -> Option<&Field> {
-        let Some(Overlay::ThemeName(field)) = &self.overlay else {
+    pub(in crate::window) fn theme_name_input(&self) -> Option<&str> {
+        let Some(Overlay::ThemeName(name)) = &self.overlay else {
             return None;
         };
-        Some(field)
+        Some(name)
     }
 
     /// The tab rename being typed.

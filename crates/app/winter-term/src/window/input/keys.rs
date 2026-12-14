@@ -441,17 +441,9 @@ impl App {
             Some(Overlay::Confirm(_)) => self.handle_confirm_key(key),
             Some(Overlay::Error(_)) => self.handle_error_dialog_key(key),
             Some(Overlay::EditorPrompt(_)) => self.handle_prompt_key(key),
-            Some(Overlay::Password(_)) => self.handle_password_key(key),
-            Some(Overlay::Secret(_)) => self.handle_secret_key(key),
-            Some(Overlay::ThemeName(input)) => match input.on_key(&key.typed()) {
-                EditOutcome::Submit => {
-                    let name = input.text().to_string();
-                    self.parts.overlay = None;
-                    self.create_named_theme(&name);
-                }
-                EditOutcome::Cancel => self.parts.overlay = None,
-                _ => {}
-            },
+            // The window's view tree edits and answers these; a key it
+            // left stops here, so none reaches the window under them.
+            Some(Overlay::Password(_) | Overlay::Secret(_) | Overlay::ThemeName(_)) => {}
             Some(
                 Overlay::DatePicker(_)
                 | Overlay::Gallery(_)

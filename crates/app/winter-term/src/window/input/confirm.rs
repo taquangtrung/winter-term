@@ -20,13 +20,6 @@ use crate::window::input::overlay::{Asker, ConfirmPrompt, Overlay};
 // Constants
 // ========================================================================
 
-/// The keys a confirmation answers to, for its help line.
-const CONFIRM_KEYS: [(&str, &str); 3] = [
-    ("Enter", "answer"),
-    ("Tab", "next button"),
-    ("Esc", "cancel"),
-];
-
 // ========================================================================
 // App: confirmations
 // ========================================================================
@@ -109,10 +102,6 @@ impl App {
             buttons: prompt.buttons.to_view(),
             card,
             confirmation: Some(prompt.asked.clone()),
-            keys: CONFIRM_KEYS
-                .iter()
-                .map(|(key, does)| (key.to_string(), does.to_string()))
-                .collect(),
             kind: prompt
                 .asked
                 .is_destructive()

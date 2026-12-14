@@ -30,7 +30,6 @@ use winter_ext_api::{
     PickerChoice, PickerEvent, PickerEvents, PickerId, PickerRow, PickerSpec, ProgramOutput, Ran,
     Repaint, Reply, Request, RunError, Settings, Severity, Status, Work,
 };
-use winter_field::Field;
 
 use crate::editors::extension::ExtensionEditor;
 use crate::extensions::{http, secret};
@@ -43,9 +42,7 @@ use winter_lsp::diagnostics::{self, Backend};
 use winter_lsp::protocol::{self, Position, Range};
 use winter_model::editor::OpenTarget;
 use winter_model::editor::SpawnRequest;
-use winter_model::input::Key;
 use winter_model::layout::TabId;
-use winter_model::modal::EditOutcome;
 
 use super::App;
 use super::editor::EditorKind;
@@ -414,37 +411,26 @@ impl App {
         self.tell_extension(segment.extension, &Event::Clicked(name.to_string()));
     }
 
-    /// Route one key into the dialog asking for an extension's secret:
-    /// `Enter` keeps what was typed in the system's secret store, or forgets
-    /// the one kept when blank, and tells the extension.
-    pub(in crate::window) fn handle_secret_key(&mut self, key: &Key) {
-        let Some(Overlay::Secret(input)) = &mut self.parts.overlay else {
-            return;
+    /// Keep `input`'s secret, answered in its dialog, in the system's
+    /// secret store, or forget the one kept when it is blank, and tell the
+    /// extension.
+    pub(in crate::window) fn answer_secret(&mut self, input: SecretInput) {
+        let SecretInput {
+            extension,
+            key,
+            text,
+            ..
+        } = input;
+        let named = SecretKey {
+            extension: extension.to_string(),
+            key: key.clone(),
         };
-        self.dirty = true;
-        match input.field.on_key(&key.typed()) {
-            EditOutcome::Submit => {
-                let (extension, key) = (input.extension, input.key.clone());
-                let typed = input.field.text().to_string();
-                self.parts.overlay = None;
-                match secret::set(extension, &key, &typed) {
-                    Ok(()) if typed.trim().is_empty() => {
-                        self.notify(WindowNotice::SecretForgotten(SecretKey {
-                            extension: extension.to_string(),
-                            key: key.clone(),
-                        }))
-                    }
-                    Ok(()) => self.notify(WindowNotice::SecretSaved(SecretKey {
-                        extension: extension.to_string(),
-                        key: key.clone(),
-                    })),
-                    Err(reason) => return self.notify(WindowNotice::SecretFailed(reason)),
-                }
-                self.tell_extension(extension, &Event::SecretChanged(key));
-            }
-            EditOutcome::Cancel => self.parts.overlay = None,
-            _ => {}
+        match secret::set(extension, &key, &text) {
+            Ok(()) if text.trim().is_empty() => self.notify(WindowNotice::SecretForgotten(named)),
+            Ok(()) => self.notify(WindowNotice::SecretSaved(named)),
+            Err(reason) => return self.notify(WindowNotice::SecretFailed(reason)),
         }
+        self.tell_extension(extension, &Event::SecretChanged(key));
     }
 
     /// Run the replies extensions' slow work has handed back since last
@@ -814,7 +800,7 @@ impl Host for ExtensionHost<'_> {
     fn ask_secret(&mut self, key: &str, label: &str) {
         self.app.open_overlay(Overlay::Secret(SecretInput {
             extension: self.extension,
-            field: Field::line(""),
+            text: String::new(),
             key: key.to_string(),
             label: label.to_string(),
         }));

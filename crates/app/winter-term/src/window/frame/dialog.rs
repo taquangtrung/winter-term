@@ -54,7 +54,7 @@ const SMALL_PRINT: TextSize = TextSize::Scale(0.9);
 pub(in crate::window) fn title_of(view: &InputView) -> &str {
     match &view.title {
         Some(title) => title,
-        None if view.input.is_some() => &view.label,
+        None if view.field.is_some() => &view.label,
         None => default_title(view.kind),
     }
 }
@@ -64,7 +64,7 @@ pub(in crate::window) fn title_of(view: &InputView) -> &str {
 pub(in crate::window) fn body_of(view: &InputView) -> Vec<Paragraph> {
     let message = match &view.title {
         Some(_) => view.label.as_str(),
-        None if view.input.is_some() => "",
+        None if view.field.is_some() => "",
         None => view.label.as_str(),
     };
     let muted = |text: &str| Span::new(text, ThemeToken::Muted.into()).size(SMALL_PRINT);

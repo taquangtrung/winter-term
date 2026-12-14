@@ -10,12 +10,9 @@ use std::io;
 use std::path::PathBuf;
 
 use winter_base::remote::{self, Kind, Method, Remote, RemoteError};
-use winter_field::Field;
 use winter_model::background::Background;
 use winter_model::editor::{OpenTarget, Page};
-use winter_model::input::Key;
 use winter_model::layout::TabId;
-use winter_model::modal::EditOutcome;
 use winter_model::text_file::{self, LoadedFile};
 use winter_text::TextEditor;
 
@@ -124,7 +121,7 @@ impl App {
         match remote::sudo_ready() {
             true => self.open_root_target(target),
             false => self.open_overlay(Overlay::Password(PasswordInput {
-                field: Field::line(""),
+                text: String::new(),
                 then: target,
             })),
         }
@@ -226,26 +223,13 @@ impl App {
         self.open_browser_at(remote::targets_path(kind));
     }
 
-    /// Route one key into the password dialog: `Enter` hands the password
-    /// to sudo and, once taken, opens what waited on it as root.
-    pub(in crate::window) fn handle_password_key(&mut self, key: &Key) {
-        let Some(Overlay::Password(input)) = &mut self.parts.overlay else {
-            return;
-        };
-        self.dirty = true;
-        match input.field.on_key(&key.typed()) {
-            EditOutcome::Submit => {
-                let password = input.field.text().to_string();
-                let then = input.then.clone();
-                self.parts.overlay = None;
-                match remote::sudo_authenticate(&password) {
-                    Ok(()) => self.open_root_target(then),
-                    Err(RemoteError::Failed(reason)) => self.notify(HostNotice::SudoFailed(reason)),
-                    Err(RemoteError::NeedsPassword) => self.notify(HostNotice::SudoRefused),
-                }
-            }
-            EditOutcome::Cancel => self.parts.overlay = None,
-            _ => {}
+    /// Hand `input`'s password, answered in its dialog, to sudo and, once
+    /// taken, open what waited on it as root.
+    pub(in crate::window) fn answer_password(&mut self, input: PasswordInput) {
+        match remote::sudo_authenticate(&input.text) {
+            Ok(()) => self.open_root_target(input.then),
+            Err(RemoteError::Failed(reason)) => self.notify(HostNotice::SudoFailed(reason)),
+            Err(RemoteError::NeedsPassword) => self.notify(HostNotice::SudoRefused),
         }
     }
 }
@@ -279,7 +263,7 @@ mod tests {
     use super::*;
     use crate::window::editor::EditorKind;
     use winter_model::editor::{Editor, EditorOutcome, Nav, Page};
-    use winter_model::input::KeyCode;
+    use winter_model::input::Key;
     use winter_model::paint::{Frame, Span};
 
     /// A text editor on `/etc/hosts` holding edits not yet saved.
@@ -317,35 +301,23 @@ mod tests {
         }
     }
 
-    fn press(code: KeyCode) -> Key {
-        Key {
-            alt: false,
-            code,
-            ctrl: false,
-            shift: false,
-            sup: false,
-        }
-    }
-
     #[test]
-    fn test_the_password_dialog_shows_dots_and_escape_puts_it_away() {
+    fn test_the_password_dialog_masks_what_is_typed_and_escape_puts_it_away() {
+        use crate::window::frame::view_tree::test_support;
         let mut app = App::new();
+        let mut window = misty::testing::TestWindow::new(1000, 700);
         app.open_overlay(Overlay::Password(PasswordInput {
-            field: Field::line(""),
+            text: String::new(),
             then: RootTarget::Browse(PathBuf::from("sudo:///etc")),
         }));
-        for c in "pw".chars() {
-            app.handle_password_key(&press(KeyCode::Char(c)));
-        }
+        test_support::type_text(&mut app, &mut window, "pw");
         let view = app.input_view().expect("a dialog");
-        assert_eq!(
-            view.input.as_deref(),
-            Some("••"),
-            "how much is typed, never what"
-        );
+        let field = view.field.expect("a field");
+        assert!(field.masked, "how much is typed, never what");
+        assert_eq!(field.text, "pw");
         assert_eq!(view.label, PASSWORD_LABEL);
 
-        app.handle_password_key(&press(KeyCode::Escape));
+        test_support::press(&mut app, &mut window, &["<esc>"]);
         assert!(app.parts.password_input().is_none());
         assert!(
             app.parts.picker().is_none(),

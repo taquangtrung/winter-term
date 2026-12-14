@@ -20,6 +20,7 @@ use winter_model::paint::{Frame, IconKind, Span};
 
 use super::prompt::input_dialog;
 use super::*;
+use crate::window::frame::view_tree::test_support;
 use crate::window::picker::WindowOutcome;
 use crate::window::picker::sources::Listing;
 use crate::window::picker::sources::listing::CHOOSE;
@@ -556,11 +557,27 @@ fn app_asking() -> (App, TabId, Rc<RefCell<Vec<Option<String>>>>) {
 /// Type `text` into the open question and answer it with Enter, through
 /// the window's view tree as a user would.
 fn answer(app: &mut App, text: &str) {
-    use crate::window::frame::view_tree::test_support;
-    let mut window = misty::testing::TestWindow::new(1000, 700);
-    window.set_key_scheme(misty::KeyScheme::VIM_AND_EMACS);
+    let mut window = emacs_window();
     test_support::type_text(app, &mut window, text);
     test_support::press(app, &mut window, &["RET"]);
+}
+
+/// Press each of `specs` (`RET`, `C-a`, `x`) in the window's view tree, as
+/// a user would in the dialog up.
+fn keys(app: &mut App, specs: &[&str]) {
+    test_support::press(app, &mut emacs_window(), specs);
+}
+
+/// What is typed into the field of the dialog up, if it has one.
+fn typed(app: &App) -> Option<String> {
+    app.input_view()?.field.map(|field| field.text)
+}
+
+/// A test window taking the Emacs keys, as Winter's does.
+fn emacs_window() -> misty::testing::TestWindow {
+    let mut window = misty::testing::TestWindow::new(1000, 700);
+    window.set_key_scheme(misty::KeyScheme::VIM_AND_EMACS);
+    window
 }
 
 /// A scratch LaTeX project: a root declaring its class, and a task list

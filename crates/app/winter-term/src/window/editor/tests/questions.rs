@@ -388,7 +388,7 @@ fn test_the_hosts_question_waits_for_the_editor_question_it_finds_open() {
         "the editor's question stays"
     );
     assert!(heard.borrow().is_empty(), "and is not answered for it");
-    app.handle_prompt_key(&press(KeyCode::Escape));
+    keys(&mut app, &["<esc>"]);
     app.open_held_dialog();
     assert!(
         app.parts.confirm_prompt().is_some(),
@@ -453,21 +453,21 @@ fn test_turning_an_extension_off_offers_a_reload_once_and_never_reloads_alone() 
 fn test_a_prompt_starts_holding_its_initial_text() {
     let (app, _, _) = app_asking();
     let view = app.input_view().expect("a dialog");
-    assert_eq!(view.input.as_deref(), Some("seed"));
+    assert_eq!(view.field.map(|field| field.text).as_deref(), Some("seed"));
     assert_eq!(view.label, "Name", "the label's separator is the layout's");
 }
 
 #[test]
 fn test_a_question_answered_by_one_key_offers_no_line_to_type_on() {
     // A caret on a line that cannot be typed into invites typing into it.
-    let text = input_dialog("Name: ", "seed", 4, PromptMode::Text, Vec::new());
-    assert_eq!(text.input.as_deref(), Some("seed"));
+    let text = input_dialog("Name: ", "seed", PromptMode::Text, Vec::new());
+    assert_eq!(text.field.map(|field| field.text).as_deref(), Some("seed"));
 
     let (mut app, pane, _) = app_asking();
     let asked = Confirmation::destructive("Delete Entries?", "Deletes 3 entries.", "Delete");
     app.act_on_editor_outcome(pane, EditorOutcome::Confirm(asked.clone()));
     let confirm = app.input_view().expect("the confirmation");
-    assert_eq!(confirm.input, None);
+    assert_eq!(confirm.field, None);
     assert_eq!(confirm.confirmation, Some(asked), "drawn as misty's own");
     assert_eq!(confirm.buttons.len(), 2, "its yes and Cancel");
     assert!(confirm.buttons[0].focused, "the yes is focused");
@@ -476,14 +476,10 @@ fn test_a_question_answered_by_one_key_offers_no_line_to_type_on() {
 #[test]
 fn test_typing_edits_the_prompt_and_enter_delivers_the_answer() {
     let (mut app, pane, heard) = app_asking();
-    app.handle_prompt_key(&press(KeyCode::Backspace));
-    app.handle_prompt_key(&press(KeyCode::Char('!')));
-    assert_eq!(
-        app.input_view().and_then(|view| view.input).as_deref(),
-        Some("see!")
-    );
+    keys(&mut app, &["DEL", "!"]);
+    assert_eq!(typed(&app).as_deref(), Some("see!"));
 
-    app.handle_prompt_key(&press(KeyCode::Enter));
+    keys(&mut app, &["RET"]);
     assert!(
         app.parts.editor_prompt().is_none(),
         "the prompt closes on Enter"
@@ -495,21 +491,14 @@ fn test_typing_edits_the_prompt_and_enter_delivers_the_answer() {
 #[test]
 fn test_a_prompt_answer_takes_the_emacs_editing_keys() {
     let (mut app, _pane, heard) = app_asking();
-    let ctrl = |c| Key {
-        ctrl: true,
-        ..press(KeyCode::Char(c))
-    };
-    app.handle_prompt_key(&ctrl('a'));
-    app.handle_prompt_key(&press(KeyCode::Char('>')));
+    keys(&mut app, &["C-a", ">", "C-k", "<"]);
     assert_eq!(
-        app.input_view().map(|view| view.caret),
-        Some(1),
-        "the caret is mid-line"
+        typed(&app).as_deref(),
+        Some("><"),
+        "typed at the line's start"
     );
-    app.handle_prompt_key(&ctrl('k'));
-    app.handle_prompt_key(&ctrl('y'));
-    app.handle_prompt_key(&press(KeyCode::Enter));
-    assert_eq!(heard.borrow().as_slice(), [Some(">seed".to_string())]);
+    keys(&mut app, &["C-y", "RET"]);
+    assert_eq!(heard.borrow().as_slice(), [Some("><seed".to_string())]);
 }
 
 #[test]
@@ -612,8 +601,7 @@ fn test_close_prompt_mouse_click() {
 #[test]
 fn test_up_brings_back_the_last_answer_to_the_same_question() {
     let (mut app, pane, heard) = app_asking();
-    app.handle_prompt_key(&press(KeyCode::Char('!')));
-    app.handle_prompt_key(&press(KeyCode::Enter));
+    answer(&mut app, "!");
     let asked = || winter_model::editor::PromptRequest {
         initial: String::new(),
         label: "Name: ".to_string(),
@@ -621,45 +609,18 @@ fn test_up_brings_back_the_last_answer_to_the_same_question() {
         tag: "ask",
     };
     app.act_on_editor_outcome(pane, EditorOutcome::Prompt(asked()));
-    app.handle_prompt_key(&press(KeyCode::Up));
-    assert_eq!(
-        app.input_view().and_then(|view| view.input).as_deref(),
-        Some("seed!")
-    );
-    app.handle_prompt_key(&press(KeyCode::Down));
-    assert_eq!(
-        app.input_view().and_then(|view| view.input).as_deref(),
-        Some("")
-    );
-    app.handle_prompt_key(&press(KeyCode::Up));
-    app.handle_prompt_key(&press(KeyCode::Enter));
-    assert_eq!(heard.borrow().len(), 2);
-}
-
-#[test]
-fn test_up_in_the_tree_s_field_brings_back_the_last_answer() {
-    use crate::window::frame::view_tree::test_support;
-    let (mut app, pane, heard) = app_asking();
-    answer(&mut app, "!");
-    let asked = winter_model::editor::PromptRequest {
-        initial: String::new(),
-        label: "Name: ".to_string(),
-        mode: PromptMode::Text,
-        tag: "ask",
-    };
-    app.act_on_editor_outcome(pane, EditorOutcome::Prompt(asked));
-    let mut window = misty::testing::TestWindow::new(1000, 700);
-    test_support::press(&mut app, &mut window, &["<up>"]);
-    let drawn = test_support::draw(&mut app, &window);
-    assert!(drawn.iter().any(|text| text.contains("seed!")), "{drawn:?}");
-    test_support::press(&mut app, &mut window, &["RET"]);
+    keys(&mut app, &["<up>"]);
+    assert_eq!(typed(&app).as_deref(), Some("seed!"));
+    keys(&mut app, &["<down>"]);
+    assert_eq!(typed(&app).as_deref(), Some(""));
+    keys(&mut app, &["C-p", "RET"]);
     assert_eq!(heard.borrow().last(), Some(&Some("seed!".to_string())));
 }
 
 #[test]
 fn test_a_secret_prompt_shows_dots_and_is_never_recalled() {
     let (mut app, pane, heard) = app_asking();
-    app.handle_prompt_key(&press(KeyCode::Escape));
+    keys(&mut app, &["<esc>"]);
     let secret = || winter_model::editor::PromptRequest {
         initial: String::new(),
         label: "Password: ".to_string(),
@@ -667,15 +628,13 @@ fn test_a_secret_prompt_shows_dots_and_is_never_recalled() {
         tag: "ask",
     };
     app.act_on_editor_outcome(pane, EditorOutcome::Prompt(secret()));
-    for c in "pw".chars() {
-        app.handle_prompt_key(&press(KeyCode::Char(c)));
-    }
-    assert_eq!(
-        app.input_view().and_then(|view| view.input).as_deref(),
-        Some("••"),
+    keys(&mut app, &["p", "w"]);
+    let field = app.input_view().and_then(|view| view.field);
+    assert!(
+        field.is_some_and(|field| field.masked),
         "how much is typed shows, never what"
     );
-    app.handle_prompt_key(&press(KeyCode::Enter));
+    keys(&mut app, &["RET"]);
     assert_eq!(heard.borrow().last(), Some(&Some("pw".to_string())));
 
     // The same question asked in the open finds nothing to bring back.
@@ -684,9 +643,9 @@ fn test_a_secret_prompt_shows_dots_and_is_never_recalled() {
         ..secret()
     };
     app.act_on_editor_outcome(pane, EditorOutcome::Prompt(text));
-    app.handle_prompt_key(&press(KeyCode::Up));
+    keys(&mut app, &["<up>"]);
     assert_eq!(
-        app.input_view().and_then(|view| view.input).as_deref(),
+        typed(&app).as_deref(),
         Some(""),
         "a password is not kept to be brought back"
     );
@@ -697,12 +656,8 @@ fn test_the_space_bar_types_a_space_into_a_prompt() {
     // Regression: it has a key code of its own, which the prompt did not
     // match, so a search or a name could not hold a space.
     let (mut app, _pane, _heard) = app_asking();
-    app.handle_prompt_key(&press(KeyCode::Space));
-    app.handle_prompt_key(&press(KeyCode::Char('x')));
-    assert_eq!(
-        app.input_view().and_then(|view| view.input).as_deref(),
-        Some("seed x")
-    );
+    keys(&mut app, &["SPC", "x"]);
+    assert_eq!(typed(&app).as_deref(), Some("seed x"));
 }
 
 #[test]
@@ -861,7 +816,7 @@ fn test_escape_cancels_a_prompt_and_says_so() {
     // The editor has to hear the cancellation, not just stop hearing: an
     // operation waiting on an answer would otherwise stay half-started.
     let (mut app, _, heard) = app_asking();
-    app.handle_prompt_key(&press(KeyCode::Escape));
+    keys(&mut app, &["<esc>"]);
     assert!(app.parts.editor_prompt().is_none());
     assert_eq!(heard.borrow().as_slice(), [None]);
 }
@@ -973,9 +928,7 @@ fn test_a_dialog_of_the_window_s_own_waits_for_the_open_one() {
     let tab = app.show_editor(EditorKind::Text, Box::new(UnsavedEditor("main.rs")));
     app.kill_buffer(buffer_of(&app, tab));
     assert!(app.parts.confirm_prompt().is_some());
-    app.open_overlay(crate::window::Overlay::ThemeName(
-        winter_field::Field::line(""),
-    ));
+    app.open_overlay(crate::window::Overlay::ThemeName(String::new()));
     assert!(
         app.parts.confirm_prompt().is_some(),
         "the open dialog stays"

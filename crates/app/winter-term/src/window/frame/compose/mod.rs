@@ -6,8 +6,8 @@ use std::time::Instant;
 
 use crate::render::renderer::{GpuRenderer, GridStrip, PaneView};
 use crate::render::{
-    CellOverlay, CompletionRow, CompletionView, DropListView, FindView, InfoView, InputView,
-    KeyHintView, PickerView, StatusSearch, ToolbarColumn, ToolbarView, cell_box, grid_area,
+    CellOverlay, CompletionRow, CompletionView, DropListView, FindView, InfoView, KeyHintView,
+    PickerView, StatusSearch, ToolbarColumn, ToolbarView, cell_box, grid_area,
 };
 use misty::Rect;
 use misty::widgets::Scrollbar;
@@ -1185,10 +1185,7 @@ impl App {
         // Built before the renderer is borrowed too: it fills the palette's
         // icon cache, which needs the app mutably.
         let mut palette_view = self.palette_popup();
-        let mut input_view = self.input_view().map(|view| InputView {
-            caret_visible: self.caret_lit(),
-            ..view
-        });
+        let mut input_view = self.input_view();
         // Read this frame's geometry and theme through a shared borrow, so the
         // per-pane data below can be built with ordinary `&self` methods. The
         // renderer is only taken mutably once that data is in hand.

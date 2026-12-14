@@ -13,9 +13,11 @@ use misty::{
 use winter_field::winter_key;
 use winter_model::editor::PromptMode;
 use winter_model::input::{Key, KeyCode};
+use winter_model::view::FieldView;
 
 use crate::render::InputView;
 use crate::window::appearance::ui_theme;
+use crate::window::editor::prompt::{is_answer_key, recall_step};
 use crate::window::frame::dialog::{
     REPORT_WIDTH, body_of, card_of, severity_of, single_letter, title_of,
 };
@@ -35,19 +37,6 @@ const OK_LABEL: &str = "OK";
 const CANCEL_LABEL: &str = "Cancel";
 
 // ========================================================================
-// Data Structures
-// ========================================================================
-
-/// The field of the dialog up, as the tree last read it from the overlay.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(in crate::window) struct TreeField {
-    /// Whether it shows dots for what is typed, for a password.
-    pub(in crate::window) masked: bool,
-    /// What is typed.
-    pub(in crate::window) text: String,
-}
-
-// ========================================================================
 // HostedView Implementations
 // ========================================================================
 
@@ -60,22 +49,26 @@ impl HostedView for App {
             return root;
         };
         let card = self.parts.tree_dialog_card;
-        match &self.parts.tree_field {
+        match &view.field {
             Some(field) => root.overlay(field_layer(view, field, card)),
             None => root.overlay(dialog_layer(view, card)),
         }
     }
 
-    /// A key a question's dialog left: Enter answers it, and Up and Down
-    /// (`C-p`, `C-n`) walk back through its earlier answers. Every key is
-    /// the dialog's while it is up, so none reaches the window's chords.
+    /// A key a dialog's field left: Enter answers it, and Up and Down
+    /// (`C-p`, `C-n`) walk back through a question's earlier answers. Every
+    /// key is the dialog's while it is up, so none reaches the window's
+    /// chords.
     fn key(&mut self, key: misty::Key, _cx: &mut EventCx<'_>) -> bool {
-        if self.parts.tree_field.is_none() {
+        if self.tree_dialog().is_none_or(|view| view.field.is_none()) {
             return false;
         }
-        if let Some(key) = winter_key(key) {
-            self.dialog_key(&key);
-            self.read_tree_field();
+        let key = winter_key(key);
+        if key.as_ref().is_some_and(is_answer_key) {
+            self.answer_field(true);
+        } else if let Some(older) = key.as_ref().and_then(recall_step) {
+            self.recall_prompt_answer(older);
+            self.sync_tree_dialog();
         }
         true
     }
@@ -91,27 +84,14 @@ impl App {
         self.parts.drawn_dialog.as_ref()
     }
 
-    /// Read the field of the dialog up from its overlay, for the tree to
-    /// show and edit.
-    fn read_tree_field(&mut self) {
-        let (text, masked) = match &self.parts.overlay {
-            Some(Overlay::EditorPrompt(prompt)) => match prompt.request.mode {
-                PromptMode::QueryReplace | PromptMode::Search { .. } => {
-                    self.parts.tree_field = None;
-                    return;
-                }
-                PromptMode::Secret => (prompt.field.text(), true),
-                PromptMode::Text => (prompt.field.text(), false),
-            },
-            Some(Overlay::Password(input)) => (input.field.text(), true),
-            Some(Overlay::Secret(input)) => (input.field.text(), true),
-            Some(Overlay::ThemeName(field)) => (field.text(), false),
-            _ => {
-                self.parts.tree_field = None;
-                return;
-            }
-        };
-        self.parts.tree_field = Some(TreeField { masked, text });
+    /// Read the dialog up from the overlay again, as the window's state now
+    /// says it: a key may have opened or answered one since the last frame,
+    /// or typed into it. Where it opens stays as the last frame placed it.
+    fn sync_tree_dialog(&mut self) {
+        self.parts.drawn_dialog = self.input_view();
+        if self.parts.drawn_dialog.is_none() {
+            self.parts.tree_dialog_card = None;
+        }
     }
 
     /// Put `text`, typed into the dialog's field, into the overlay it
@@ -125,20 +105,39 @@ impl App {
                     self.host.debounce_prompt_input(tab);
                 }
             }
-            Some(Overlay::Password(input)) => input.field.set_text(text),
-            Some(Overlay::Secret(input)) => input.field.set_text(text),
-            Some(Overlay::ThemeName(field)) => field.set_text(text),
+            Some(Overlay::Password(input)) => text.clone_into(&mut input.text),
+            Some(Overlay::Secret(input)) => text.clone_into(&mut input.text),
+            Some(Overlay::ThemeName(name)) => text.clone_into(name),
             _ => return,
         }
-        self.read_tree_field();
+        self.sync_tree_dialog();
         self.dirty = true;
     }
 
-    /// Answer the dialog up as `key` pressed in it would: Enter its OK,
-    /// Esc its Cancel.
-    fn answer_dialog_by(&mut self, key: KeyCode) {
-        self.dialog_key(&Key::plain(key));
-        self.read_tree_field();
+    /// Close the dialog whose field is up, answering it with what is typed
+    /// where `submitted` (Enter, OK), else withdrawing it (Esc, `C-g`,
+    /// Cancel).
+    fn answer_field(&mut self, submitted: bool) {
+        self.dirty = true;
+        if let Some(Overlay::EditorPrompt(prompt)) = &self.parts.overlay {
+            let answer = submitted.then(|| prompt.field.text());
+            self.answer_prompt(answer);
+            self.sync_tree_dialog();
+            return;
+        }
+        let answered = self.parts.overlay.take_if(|overlay| {
+            matches!(
+                overlay,
+                Overlay::Password(_) | Overlay::Secret(_) | Overlay::ThemeName(_)
+            )
+        });
+        match (answered, submitted) {
+            (Some(Overlay::Password(input)), true) => self.answer_password(input),
+            (Some(Overlay::Secret(input)), true) => self.answer_secret(input),
+            (Some(Overlay::ThemeName(name)), true) => self.create_named_theme(&name),
+            _ => {}
+        }
+        self.sync_tree_dialog();
     }
 
     /// The pointer's shape at `point` over the tree's popups: the text beam
@@ -158,7 +157,6 @@ impl App {
         self.parts.tree_dialog_card = self
             .tree_dialog()
             .and_then(|view| card_of(view, frame.cell_metrics()));
-        self.read_tree_field();
         let theme = ui_theme(self.renderer.as_ref()).clone();
         tree.draw_over(self, frame, frame.bounds(), &theme);
         self.parts.view_tree = Some(tree);
@@ -184,6 +182,7 @@ impl App {
         input: &Input,
         cx: &mut EventCx<'_>,
     ) -> bool {
+        self.sync_tree_dialog();
         if self.tree_dialog().is_none() {
             return false;
         }
@@ -198,7 +197,6 @@ impl App {
         let Some(mut tree) = self.parts.view_tree.take() else {
             return false;
         };
-        self.read_tree_field();
         let used = tree.handle(self, input, cx);
         self.parts.view_tree = Some(tree);
         for copied in cx.clipboard().take_copied() {
@@ -243,11 +241,12 @@ fn dialog_layer(view: &InputView, card: Option<Rect>) -> Layer<'_, App> {
 
 /// The layer showing `view`, a question typed into `field`: its text edited
 /// by misty's field, a Cancel and an OK under it when the question has no
-/// buttons of its own, placed as [`dialog_layer`] places a dialog. The keys
-/// it leaves go to the window's [`HostedView::key`].
+/// buttons of its own, placed as [`dialog_layer`] places a dialog. Esc and
+/// `C-g` withdraw it; the keys it leaves go to the window's
+/// [`HostedView::key`].
 fn field_layer<'a>(
     view: &'a InputView,
-    field: &'a TreeField,
+    field: &'a FieldView,
     card: Option<Rect>,
 ) -> Layer<'a, App> {
     let asking = dialog(title_of(view), body_of(view)).field(&field.text, |app: &mut App, text| {
@@ -259,15 +258,11 @@ fn field_layer<'a>(
     };
     let asking = match view.buttons.is_empty() {
         true => asking
-            .on_close(|app: &mut App| app.answer_dialog_by(KeyCode::Escape))
-            .button(CANCEL_LABEL, |app: &mut App| {
-                app.answer_dialog_by(KeyCode::Escape)
-            })
-            .primary(OK_LABEL, |app: &mut App| {
-                app.answer_dialog_by(KeyCode::Enter)
-            }),
+            .button(CANCEL_LABEL, |app: &mut App| app.answer_field(false))
+            .primary(OK_LABEL, |app: &mut App| app.answer_field(true)),
         false => buttons_of(view, asking),
     };
+    let asking = asking.on_close(|app: &mut App| app.answer_field(false));
     let layer = Layer::from(asking).keys_to_app();
     match card {
         Some(card) => layer.over_rect(card),
@@ -400,11 +395,11 @@ mod tests {
     fn test_a_name_typed_into_the_tree_s_field_reaches_the_overlay_and_c_g_closes_it() {
         let mut app = App::new();
         let mut window = emacs_window();
-        app.open_overlay(Overlay::ThemeName(winter_field::Field::line("")));
+        app.open_overlay(Overlay::ThemeName(String::new()));
         test_support::type_text(&mut app, &mut window, "dusk two");
         test_support::press(&mut app, &mut window, &["M-b", "M-u"]);
-        let typed = app.parts.theme_name_input().map(winter_field::Field::text);
-        assert_eq!(typed.as_deref(), Some("dusk TWO"));
+        let typed = app.parts.theme_name_input();
+        assert_eq!(typed, Some("dusk TWO"));
         let drawn = test_support::draw(&mut app, &window);
         assert!(
             drawn.iter().any(|text| text.contains("dusk TWO")),
@@ -428,13 +423,13 @@ mod tests {
         let mut window = emacs_window();
         app.open_overlay(Overlay::Password(
             crate::window::input::overlay::PasswordInput {
-                field: winter_field::Field::line(""),
+                text: String::new(),
                 then: crate::window::input::overlay::RootTarget::Browse("/".into()),
             },
         ));
         test_support::type_text(&mut app, &mut window, "hunter2");
-        let typed = app.parts.password_input().map(|input| input.field.text());
-        assert_eq!(typed.as_deref(), Some("hunter2"));
+        let typed = app.parts.password_input().map(|input| input.text.as_str());
+        assert_eq!(typed, Some("hunter2"));
         let drawn = test_support::draw(&mut app, &window);
         assert!(
             drawn.iter().all(|text| !text.contains("hunter")),

@@ -355,18 +355,21 @@ pub struct ButtonView {
     pub text: String,
 }
 
+/// The text field of a dialog asking for a line of text.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct FieldView {
+    /// Whether it shows a dot for each character, for a password.
+    pub masked: bool,
+    /// What has been typed.
+    pub text: String,
+}
+
 /// A question being answered in a floating dialog: what is being asked, what
 /// has been typed so far, and how to answer it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct InputView {
     /// Buttons drawn along the dialog foot, if any.
     pub buttons: Vec<ButtonView>,
-    /// How many characters of the input sit before the caret, which is drawn
-    /// between them and the rest.
-    pub caret: usize,
-    /// Whether the caret is in its shown phase (see
-    /// [`PickerView::caret_visible`]).
-    pub caret_visible: bool,
     /// The confirmation asked, drawn as misty's standard confirmation
     /// dialog; `None` for any other question.
     pub confirmation: Option<misty::Confirmation>,
@@ -377,13 +380,9 @@ pub struct InputView {
     /// (a command's output, a parser's error), drawn muted and in the
     /// monospace font, its line breaks kept. `None` for none.
     pub detail: Option<String>,
-    /// What has been typed, drawn in a field with a caret after it.
-    /// `None` for a question answered by one key, which has no line to type
-    /// on.
-    pub input: Option<String>,
-    /// The keys that answer, as `(key, what it does)`, drawn as keycaps
-    /// along the dialog's foot. Empty draws nothing.
-    pub keys: Vec<(String, String)>,
+    /// The field the answer is typed into. `None` for a question answered
+    /// by a button or one key, which has no line to type on.
+    pub field: Option<FieldView>,
     /// What is being asked, drawn as the dialog's heading.
     pub label: String,
     /// A last line in small print under the rest, such as how many times

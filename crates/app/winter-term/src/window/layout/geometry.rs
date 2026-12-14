@@ -396,7 +396,7 @@ mod tests {
         app.config.status_bar.enabled = false;
         assert!(!app.status_bar_visible());
 
-        app.parts.overlay = Some(Overlay::ThemeName(winter_field::Field::line("custom")));
+        app.parts.overlay = Some(Overlay::ThemeName("custom".to_string()));
         assert!(!app.status_bar_visible());
 
         let prompt = editor::ActivePrompt {

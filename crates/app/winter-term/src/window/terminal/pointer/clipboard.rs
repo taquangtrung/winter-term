@@ -394,10 +394,10 @@ impl App {
             Some(Overlay::Confirm(_) | Overlay::DatePicker(_) | Overlay::Error(_)) => {}
             Some(Overlay::Picker(_)) => self.paste_into_palette(line),
             Some(Overlay::Gallery(open)) => open.paste(line),
-            Some(Overlay::Password(input)) => input.field.paste(text),
+            Some(Overlay::Password(input)) => input.text.push_str(line),
             Some(Overlay::Rename(input)) => input.field.paste(text),
-            Some(Overlay::Secret(input)) => input.field.paste(text),
-            Some(Overlay::ThemeName(field)) => field.paste(text),
+            Some(Overlay::Secret(input)) => input.text.push_str(line),
+            Some(Overlay::ThemeName(name)) => name.push_str(line),
             Some(Overlay::EditorPrompt(prompt)) => match prompt.request.mode {
                 PromptMode::QueryReplace => {}
                 PromptMode::Secret => prompt.field.paste(text),
@@ -591,10 +591,10 @@ mod tests {
 
     fn field_text(app: &App) -> Option<String> {
         match app.parts.overlay.as_ref()? {
-            Overlay::Password(input) => Some(input.field.text().to_string()),
+            Overlay::Password(input) => Some(input.text.clone()),
             Overlay::Rename(input) => Some(input.field.text().to_string()),
-            Overlay::Secret(input) => Some(input.field.text().to_string()),
-            Overlay::ThemeName(field) => Some(field.text().to_string()),
+            Overlay::Secret(input) => Some(input.text.clone()),
+            Overlay::ThemeName(name) => Some(name.clone()),
             Overlay::EditorPrompt(prompt) => Some(prompt.field.text().to_string()),
             Overlay::Picker(overlay) => Some(overlay.quick.picker().query().to_string()),
             Overlay::Gallery(open) => Some(open.query().to_string()),
@@ -607,13 +607,13 @@ mod tests {
         let dialogs = [
             Overlay::Secret(SecretInput {
                 extension: "probe",
-                field: Field::line(""),
+                text: String::new(),
                 key: "api-key".to_string(),
                 label: "API key".to_string(),
             }),
-            Overlay::ThemeName(Field::line("")),
+            Overlay::ThemeName(String::new()),
             Overlay::Password(PasswordInput {
-                field: Field::line(""),
+                text: String::new(),
                 then: RootTarget::Browse(PathBuf::from("/")),
             }),
             Overlay::Rename(RenameInput::new(TabId(0), "")),

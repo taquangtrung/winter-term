@@ -456,14 +456,19 @@ fn test_questions_are_asked_in_the_dialog_and_searches_in_the_find_popup() {
     assert!(app.find_target().is_none(), "a question is not a search");
     let dialog = app.input_view().expect("an editor's question");
     assert_eq!(dialog.label, "find");
-    assert_eq!(dialog.input.as_deref(), Some("hello"));
-    assert_eq!(dialog.caret, 5);
+    assert_eq!(
+        dialog.field.map(|field| field.text).as_deref(),
+        Some("hello")
+    );
 
-    app.parts.overlay = Some(Overlay::ThemeName(winter_field::Field::line("dracula")));
+    app.parts.overlay = Some(Overlay::ThemeName("dracula".to_string()));
     assert!(app.find_target().is_none());
     let dialog = app.input_view().expect("the theme name question");
     assert_eq!(dialog.label, "New theme name");
-    assert_eq!(dialog.input.as_deref(), Some("dracula"));
+    assert_eq!(
+        dialog.field.map(|field| field.text).as_deref(),
+        Some("dracula")
+    );
 
     // An editor's search is typed in the find popup, not a dialog.
     app.parts.overlay = Some(Overlay::EditorPrompt(Box::new(editor::ActivePrompt {

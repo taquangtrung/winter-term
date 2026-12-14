@@ -12,7 +12,6 @@
 use crate::config::ThemeSetting;
 use crate::window::runtime::diagnostics::Capture;
 use misty::picker::{MatchOn, PreviewKind, Row, RowKey};
-use winter_field::Field;
 use winter_lsp::servers::INSTALL_COMMAND_TITLE;
 use winter_model::editor::{PaletteCommand, SAVE_AS_ROOT};
 use winter_model::input::{self, KeyContext, Keymap, WhenMap, format_key, window_action_by_name};
@@ -767,7 +766,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         app.set_theme(ThemeSetting::Light)
     }),
     window("create_new_theme", "Theme: Create New", |app, _| {
-        app.open_overlay(Overlay::ThemeName(Field::line("")))
+        app.open_overlay(Overlay::ThemeName(String::new()))
     }),
     window("toggle_fold", "Block: Toggle Fold", |app, focused| {
         app.run_by_focus(focused, "toggle_fold", |app| {
