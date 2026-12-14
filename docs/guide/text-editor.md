@@ -21,6 +21,7 @@ The text editor opens a file as editable text, with Vim keys in Normal mode and 
 | `R` | Type over the text |
 | `x` `r` `~` | Delete, replace, flip the case of a character; `~` goes on to the next line at a line's end (`line-crossing-char-motions`) |
 | `d` `c` `y` + motion or object | Delete, change, yank |
+| `D` `C` `Y` | Delete, change, yank to the end of the line |
 | `>>` `<<` | Indent, outdent |
 | `p` / `P` | Paste after, before |
 | `J` | Join the next line |
