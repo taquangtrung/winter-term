@@ -1584,7 +1584,7 @@ mod tests {
             ["hi!"],
             "the rows it gave for the query"
         );
-        app.press_in_picker("F4");
+        app.press_in_picker("C-m");
         let view = app.parts.picker().expect("open").view();
         let menu = view.menu.expect("the action menu");
         let titles: Vec<&str> = menu

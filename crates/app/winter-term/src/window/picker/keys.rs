@@ -25,7 +25,7 @@ pub(crate) const KEYS: KeyTable<PickerAct> = KeyTable {
         Binding {
             action: PickerAct::ActionMenu,
             id: "action_menu",
-            keys: &["F4", "C-RET"],
+            keys: &["C-m", "C-RET"],
             label: "Show the Row's Actions",
         },
         Binding {
@@ -139,7 +139,11 @@ mod tests {
     #[test]
     fn test_the_designs_keys_reach_their_acts() {
         let act = |key: Key| find(&KEYS, &key);
-        assert_eq!(act(Key::plain(KeyCode::F(4))), Some(PickerAct::ActionMenu));
+        assert_eq!(act(Key::plain(KeyCode::F(4))), None, "F4 replays a macro");
+        assert_eq!(
+            act(Key::with_ctrl(KeyCode::Char('m'))),
+            Some(PickerAct::ActionMenu)
+        );
         assert_eq!(
             act(Key::with_ctrl(KeyCode::Enter)),
             Some(PickerAct::ActionMenu)

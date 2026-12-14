@@ -16,7 +16,7 @@ The query is words separated by spaces, matched in any order: `pick rs` finds `s
 | Key | Action |
 |---|---|
 | `Enter` | Run the selected row |
-| `F4` or `C-Enter` | Show the row's other actions |
+| `C-m` or `C-Enter` | Show the row's other actions |
 | `F6` | Show or hide the preview beside the list |
 | `C-S-s` | Keep the rows in the bottom panel's Search view; `t` there opens them as a saved list, kept through a restart |
 | `C-n` `C-p`, `Down` `Up` | Move the selection |
