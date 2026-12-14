@@ -42,7 +42,7 @@ Nothing is fetched from the network, so remote images are left out.
 
 ## Open With
 
-`File: Open With` opens the focused tab's file in another viewer or editor that can show it, such as an SVG as an image or as markup.
+`File: Open With` opens the focused tab's file in another viewer or editor that can show it, such as an SVG as an image or as markup. The text editor is offered for every file, a PDF or a picture included; a file that turns out not to be text opens as its bytes.
 
 `File: Open in External App` (`C-M-S-o`) opens the focused tab's file outside Winter, in the app your desktop opens that kind of file with. It works for files on this machine only.
 

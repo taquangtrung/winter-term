@@ -284,18 +284,18 @@ impl App {
 // ========================================================================
 
 /// The editors that can show the file at `path`, in the order they are
-/// offered. The viewers read the local disk alone, and the editor refuses
-/// a file it would only show as binary.
+/// offered: the viewer it is drawn in first, then the text editor, for
+/// every file, then its bytes. The viewers and the bytes read the local disk
+/// alone. A file the text editor finds is no text opens as its bytes, saying
+/// so, as it does from anywhere.
 fn file_editors(path: &Path) -> Vec<EditorKind> {
     let local = remote::parse(path).is_none();
     let pdf = local && PdfEditor::handles(path);
     let image = local && ImageEditor::handles(path);
-    let raster = image && !ImageEditor::is_markup(path);
-    let text = !pdf && !raster;
     [
         (EditorKind::Image, image),
-        (EditorKind::Text, text),
         (EditorKind::Pdf, pdf),
+        (EditorKind::Text, true),
         (EditorKind::Hex, local),
     ]
     .into_iter()
@@ -329,12 +329,12 @@ mod tests {
         );
         assert_eq!(
             editors("/art/photo.png"),
-            vec![EditorKind::Image, EditorKind::Hex],
-            "the editor would refuse it as binary"
+            vec![EditorKind::Image, EditorKind::Text, EditorKind::Hex],
+            "the text editor for every file"
         );
         assert_eq!(
             editors("/docs/paper.pdf"),
-            vec![EditorKind::Pdf, EditorKind::Hex]
+            vec![EditorKind::Pdf, EditorKind::Text, EditorKind::Hex]
         );
         assert_eq!(
             editors("/src/main.rs"),
