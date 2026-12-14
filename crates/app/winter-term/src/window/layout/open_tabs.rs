@@ -415,6 +415,11 @@ impl OpenTabs {
         views
     }
 
+    /// Whether tab `id` is open, of any kind.
+    pub(in crate::window) fn has(&self, id: &TabId) -> bool {
+        self.tabs.contains_key(id)
+    }
+
     /// Whether tab `id` is one Winter paints: a page or an editor.
     pub(in crate::window) fn is_page(&self, id: &TabId) -> bool {
         matches!(self.tabs.get(id), Some(Tab::Editor(_) | Tab::Page(_)))

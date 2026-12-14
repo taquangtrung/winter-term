@@ -995,7 +995,7 @@ impl App {
     /// Forget what is kept about a tab while a pane shows it, leaving its
     /// buffer, its jobs, and its name.
     fn hide_tab_state(&mut self, tab: TabId) {
-        self.drop_overlay_of(tab);
+        self.drop_popup_of(tab);
         self.tabs.hidden_since.remove(&tab);
         if self
             .term

@@ -278,27 +278,27 @@ impl Overlay {
     fn yields_to_editor(&self, tab: TabId) -> bool {
         match self {
             Self::Confirm(prompt) if matches!(prompt.then, Asker::Window(_)) => false,
-            overlay => !overlay.is_dialog() || overlay.belongs_to(tab),
+            overlay => !overlay.is_dialog() || overlay.owner_tab() == Some(tab),
         }
     }
 
-    /// Whether this belongs to tab `tab`, so it goes when the tab does.
-    fn belongs_to(&self, tab: TabId) -> bool {
+    /// The tab this belongs to, which it goes with.
+    fn owner_tab(&self) -> Option<TabId> {
         match self {
             Self::Confirm(prompt) => match &prompt.then {
-                Asker::Editor { tab: asker, .. } => *asker == tab,
-                Asker::Install(_) => false,
-                Asker::Window(pending) => pending.subject() == Some(tab),
+                Asker::Editor { tab, .. } => Some(*tab),
+                Asker::Install(_) => None,
+                Asker::Window(pending) => pending.subject(),
             },
-            Self::Picker(overlay) => overlay.owner.tab() == Some(tab),
-            Self::Rename(input) => input.tab == tab,
-            Self::EditorPrompt(prompt) => prompt.tab == tab,
+            Self::Picker(overlay) => overlay.owner.tab(),
+            Self::Rename(input) => Some(input.tab),
+            Self::EditorPrompt(prompt) => Some(prompt.tab),
             Self::Error(_)
             | Self::DatePicker(_)
             | Self::Gallery(_)
             | Self::Password(_)
             | Self::Secret(_)
-            | Self::ThemeName(_) => false,
+            | Self::ThemeName(_) => None,
         }
     }
 
@@ -501,19 +501,47 @@ impl App {
         self.dirty = true;
     }
 
-    /// Drop what holds the keyboard if it belongs to tab `tab`, which is
-    /// going: nothing is told, as nothing is left to tell.
-    pub(in crate::window) fn drop_overlay_of(&mut self, tab: TabId) {
-        if self
-            .parts
-            .overlay
-            .as_ref()
-            .is_some_and(|o| o.belongs_to(tab))
-        {
+    /// Put away the popup up whose tab no longer shows, however it went:
+    /// one about a tab that is gone is dropped, nothing being left to tell;
+    /// a picker about a tab out of sight (a Floating Terminal put away, a
+    /// tab behind another) is put away as Esc would. Run before each input
+    /// and each frame, so no popup outlives what it is about.
+    pub(in crate::window) fn follow_popup_owner(&mut self) {
+        let Some(overlay) = &self.parts.overlay else {
+            return;
+        };
+        let Some(tab) = overlay.owner_tab() else {
+            return;
+        };
+        let picker = matches!(overlay, Overlay::Picker(_));
+        if !self.open_tabs.has(&tab) {
+            self.drop_popup_of(tab);
+        } else if picker && !self.tab_in_sight(tab) {
+            self.dismiss_overlay();
+        }
+    }
+
+    /// Drop the popup up if it belongs to tab `tab`, which is going, at once,
+    /// so nothing in the same input answers it: nothing is told, as nothing
+    /// is left to tell.
+    pub(in crate::window) fn drop_popup_of(&mut self, tab: TabId) {
+        let owned = self.parts.overlay.as_ref().and_then(Overlay::owner_tab) == Some(tab);
+        if owned {
             self.parts.overlay = None;
             self.host.prompts.debounce = None;
             self.dirty = true;
         }
+    }
+
+    /// Whether `tab` is in sight: the front tab of a pane, or the shown
+    /// Floating Terminal's.
+    fn tab_in_sight(&self, tab: TabId) -> bool {
+        self.floating_terminal_shown() == Some(tab)
+            || self
+                .layout()
+                .panes(self.viewport_rect())
+                .iter()
+                .any(|area| area.active == tab)
     }
 
     // --------------------------------------------------------------------

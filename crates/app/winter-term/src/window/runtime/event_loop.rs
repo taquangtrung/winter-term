@@ -354,6 +354,8 @@ impl App {
         // The bar lights its buttons, and switches the open menu, before
         // an open menu takes the pointer moving.
         let moved = matches!(input, Input::PointerMoved(_));
+        // A popup whose tab went since is put away before the input.
+        self.follow_popup_owner();
         self.offer_to_layers(input);
         let picked = window.is_some_and(|window| {
             let mut ecx = cx.event_cx(window);

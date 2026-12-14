@@ -249,6 +249,7 @@ impl App {
     /// popups) what the last frame worked out, before the tree draws them
     /// in `frame`.
     pub(in crate::window) fn dress_tree(&mut self, frame: &Frame) {
+        self.follow_popup_owner();
         self.sync_strips();
         self.sync_spinners();
         self.sync_toolbar_icons();

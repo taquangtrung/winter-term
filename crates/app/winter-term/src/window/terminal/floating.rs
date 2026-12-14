@@ -41,7 +41,6 @@ use crate::icons;
 use crate::render::PanePaint;
 use crate::window::App;
 use crate::window::frame::view_tree::WindowPart;
-use crate::window::input::overlay::Owner;
 use crate::window::strip::view::TabMarks;
 use crate::window::tabbar::with_keys;
 
@@ -407,10 +406,6 @@ impl App {
     /// Put the Floating Terminal out of sight, its program still running.
     pub(in crate::window) fn hide_floating_terminal(&mut self) {
         let hidden = self.floating_terminal_shown();
-        // A picker about it goes with it, put away while it still has the keys.
-        if hidden.is_some() && self.parts.picker_owner().and_then(Owner::tab) == hidden {
-            self.dismiss_overlay();
-        }
         for floating in &mut self.parts.floating {
             floating.shown = false;
         }
@@ -939,6 +934,7 @@ pub(in crate::window) fn arranges_panes(action: &Action) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::window::input::overlay::Owner;
 
     use misty::{ButtonInput, Mods};
     use winter_model::input::{Key, KeyCode};
@@ -996,7 +992,37 @@ mod tests {
         assert_eq!(app.parts.picker_owner(), Some(Owner::Tab(floating)));
 
         app.hide_floating_terminal();
+        let window = misty::testing::TestWindow::new(800, 600);
+        crate::window::frame::view_tree::test_support::draw(&mut app, &window);
         assert!(app.parts.picker().is_none(), "put away with it");
+    }
+
+    #[test]
+    fn test_a_picker_about_a_tab_goes_once_another_tab_comes_in_front_of_it() {
+        let mut app = App::new();
+        let behind = app.layout().focused();
+        if !app.open_tabs.has(&behind) {
+            app.open_tabs.insert_terminal(behind, idle_terminal());
+        }
+        let mut live = crate::window::picker::sources::Listing::new("test_live", "Live")
+            .preview(misty::picker::PreviewKind::Live);
+        live.push(crate::window::picker::sources::Entry::new(
+            misty::picker::Row::new(misty::picker::RowKey(0), "a row"),
+            crate::window::picker::WindowOutcome::RunCommand(String::new()),
+        ));
+        app.open_picker(Box::new(live));
+        assert_eq!(app.parts.picker_owner(), Some(Owner::Tab(behind)));
+        let window = misty::testing::TestWindow::new(800, 600);
+        crate::window::frame::view_tree::test_support::draw(&mut app, &window);
+        assert!(app.parts.picker().is_some(), "kept while its tab shows");
+        let front = app.alloc_tab_id();
+        app.open_tabs.insert_terminal(front, idle_terminal());
+        app.layout_mut().add_tab(front);
+        crate::window::frame::view_tree::test_support::draw(&mut app, &window);
+        assert!(
+            app.parts.picker().is_none(),
+            "put away with the tab it is about"
+        );
     }
 
     #[test]
