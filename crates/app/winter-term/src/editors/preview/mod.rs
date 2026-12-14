@@ -811,6 +811,11 @@ impl Editor for PreviewEditor {
     fn address(&self) -> Option<String> {
         Some(winter_model::path::abbreviate_home(&self.path))
     }
+
+    /// The document previewed, never the folder it is in.
+    fn file_reference(&self) -> Option<String> {
+        Some(winter_model::path::abbreviate_home(&self.path))
+    }
 }
 
 // ========================================================================

@@ -713,6 +713,11 @@ impl Editor for HexEditor {
         Some(winter_model::path::abbreviate_home(&self.path))
     }
 
+    /// The file whose bytes show, never the folder it is in.
+    fn file_reference(&self) -> Option<String> {
+        Some(winter_model::path::abbreviate_home(&self.path))
+    }
+
     fn snapshot(&self) -> Option<winter_model::editor::OpenTarget> {
         Some(winter_model::editor::OpenTarget::file(self.path.clone()))
     }
@@ -843,6 +848,16 @@ mod tests {
             shift: true,
             ..Key::plain(KeyCode::Char('S'))
         });
+    }
+
+    #[test]
+    fn test_its_file_reference_is_the_file_not_its_folder() {
+        let path = std::env::temp_dir().join("winter-hex-ref").join("data.bin");
+        let hex = HexEditor::new(path.clone());
+        assert_eq!(
+            Editor::file_reference(&hex),
+            Some(winter_model::path::abbreviate_home(&path))
+        );
     }
 
     #[test]
