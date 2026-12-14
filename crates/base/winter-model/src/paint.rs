@@ -254,8 +254,8 @@ pub enum MarkLook {
     Border,
 }
 
-/// When the text editor hides markup: the `**` of `**bold**`, LaTeX's
-/// `\textbf{` and its `}`, and their kin (see `winter-text`'s `markup.rs`).
+/// When the text editor hides Markdown's markup: the `**` of `**bold**`, a
+/// heading's `#`s, and their kin (see `winter-text`'s `markup.rs`).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum HideMarkup {
     /// Everywhere, the cursor's own span and line too: for reading.

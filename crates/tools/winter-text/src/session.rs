@@ -11,6 +11,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use cherry::markup::Format;
 use cherry::misty::EditorClipboard;
 use cherry::{CompletionTicket, DocumentId, Editor, EditorOptions, Position, ViewId};
 use misty::SystemClipboard;
@@ -97,8 +98,9 @@ pub(crate) struct OpenFile {
     pub(crate) completing: Option<ServerId>,
     /// The merge conflicts found in it.
     pub(crate) conflicts: Conflicts,
-    /// The document's version its markup's markers were found in.
-    pub(crate) concealed: Option<u64>,
+    /// The document's version and the markup format its markers were
+    /// found for.
+    pub(crate) concealed: Option<(u64, Option<Format>)>,
     /// What each extension server handed it last had of it, by server.
     pub(crate) extension_synced: HashMap<ServerId, Synced>,
     /// Its text as last committed, and the marks of what changed since.

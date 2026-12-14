@@ -385,6 +385,17 @@ impl TextEditor {
         language::language_of(&self.path, detected, &self.languages)
     }
 
+    /// The markup the file is written in: its language's, the one a
+    /// `when lang == ..` key reads, else its extension's.
+    fn markup_format(&self) -> Option<Format> {
+        let extension = self
+            .path
+            .extension()
+            .and_then(|extension| extension.to_str());
+        Format::from_language(&self.language())
+            .or_else(|| extension.and_then(Format::from_extension))
+    }
+
     /// Has `waiter` answered when this tab goes, which is what lets a
     /// program that launched the editor and blocked on it carry on.
     pub fn with_waiter(mut self, waiter: EditWaiter) -> Self {
@@ -525,7 +536,7 @@ impl TextEditor {
         styles.push(conflict::band_style(theme.raised));
         session::with(|session| {
             session.git_shown(self.document);
-            session.conceal_markup(self.document);
+            session.conceal_markup(self.document, self.markup_format());
             session.check_spelling(self.document);
             session.mark_summary(self.document);
             session.lay_conflicts(self.document, band);
@@ -1137,12 +1148,7 @@ impl Page for TextEditor {
     /// by its line number and indented below the shallowest. `None` for a
     /// file with none of them.
     fn outline_targets(&mut self) -> Option<Vec<JumpTarget>> {
-        let extension = self
-            .path
-            .extension()
-            .and_then(|extension| extension.to_str());
-        let format = Format::from_language(&self.language())
-            .or_else(|| extension.and_then(Format::from_extension));
+        let format = self.markup_format();
         let text = session::with(|session| session.lines(self.document)).join("\n");
         let prose = matches!(format, Some(Format::Markdown | Format::Latex));
         let served = self.served_outline().filter(|_| !prose);

@@ -178,7 +178,7 @@ impl App {
                     })
                     .collect();
                 SettingsField::choice("editor_hide_markup", "Hide markup", options, idx)
-                    .with_note("The ** of **bold**, LaTeX's \\textbf{ and }, and their kin")
+                    .with_note("Markdown's markup: the ** of **bold**, a heading's #s, and their kin")
             },
             SettingsField::number(
                 "scroll_margin",

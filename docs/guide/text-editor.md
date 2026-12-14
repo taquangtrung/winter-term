@@ -185,7 +185,7 @@ These commands run from the palette. Sorting, deduplicating, and reversing work 
 | `Select: Select Paragraph`, `Select Function` | Select the paragraph or the function at the cursor |
 | `Fold: Next Fold`, `Previous Fold` | Go to the first line of the next or previous fold |
 
-Markup (`**`, `\textbf{`, a heading's `#`s) is hidden and its text drawn as it reads, except where the cursor is, so you see what you edit. `View: Toggle Always Hide Markup` hides it at the cursor too, for reading, and `View: Toggle Hide Markup Except at Cursor` goes back; either one shows all markup when you are already in its mode. The setting is `editor-hide-markup`: `"except-at-cursor"` (the default), `"always"`, or `"never"`.
+In Markdown, markup (`**`, a heading's `#`s, a link's `](url)`) is hidden and its text drawn as it reads, except where the cursor is, so you see what you edit. Other formats show all their markup. `View: Toggle Always Hide Markup` hides it at the cursor too, for reading, and `View: Toggle Hide Markup Except at Cursor` goes back; either one shows all markup when you are already in its mode. The setting is `editor-hide-markup`: `"except-at-cursor"` (the default), `"always"`, or `"never"`.
 
 ## Outline
 

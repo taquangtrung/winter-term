@@ -80,6 +80,7 @@ const LANGUAGES: &[(&str, &str)] = &[
     ("ltx", "latex"),
     ("markdown", "markdown"),
     ("md", "markdown"),
+    ("mdx", "markdown"),
     ("mjs", "javascript"),
     ("py", "python"),
     ("rs", "rust"),

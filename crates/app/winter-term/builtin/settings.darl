@@ -167,13 +167,10 @@ line-crossing-char-motions = true
 # display lines (default on).
 display-line-motions = true
 
-# When the text editor hides markup: the
-# ** of **bold**, the _ of _italic_, the backticks of `code`, the $ of
-# $math$, a heading's #s, and a link's [ and ](url) in Markdown; \textbf{
-# and its } (and \emph, \textit, \texttt, {\bf ..}, ...) in LaTeX; and the
-# like in Org, reStructuredText, AsciiDoc, Typst, and the /// and /** */
-# doc comments of code. The text they mark is drawn bold, italic,
-# underlined (a link's text, <u>, \underline), or struck (~~, \sout).
+# When the text editor hides Markdown's markup: the ** of **bold**, the _
+# of _italic_, the ~~ of ~~struck~~, the backticks of `code`, a heading's
+# #s, and a link's [ and ](url). A file is Markdown by its language, so
+# one set to Markdown hides it too. Other formats show all their markup.
 #   "except-at-cursor": except in a span the cursor or the selection
 #   touches, and a heading's on the cursor's line, for editing (default).
 #   "always": the cursor's span and line too, for reading.

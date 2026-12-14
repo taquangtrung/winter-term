@@ -468,7 +468,7 @@ pub struct Config {
     /// Whether the text editor breaks a wrapped line at the last word that
     /// fits, rather than after the last character. Default: on.
     pub editor_wrap_words: bool,
-    /// When the text editor hides markup (`**`, `\textbf{`, …). Default:
+    /// When the text editor hides Markdown's markup (`**`, `#`, …). Default:
     /// except at the cursor.
     pub editor_hide_markup: winter_model::paint::HideMarkup,
     /// User keybindings, keyed by mode and then by chord.

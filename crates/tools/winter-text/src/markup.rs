@@ -5,6 +5,7 @@
 //! they take no cell on screen. Each heading shows its number (`1.2.`)
 //! before its text, where its `#`s were, in its own color.
 
+use cherry::markup::Format;
 use cherry::{ConcealMode, DocumentId, Inlay};
 use winter_model::paint::HideMarkup;
 
@@ -20,36 +21,44 @@ const MARKERS: &str = "markup";
 /// The owner of the headings' numbers.
 const NUMBERS: &str = "heading-numbers";
 
-/// The extensions of the files whose markers hide.
-const MARKDOWN: [&str; 3] = ["md", "markdown", "mdx"];
-
 // ========================================================================
 // Session: markup
 // ========================================================================
 
 impl Session {
-    /// Hides the markers of `document`, where it is Markdown, as its text
-    /// now reads; worked out again only once it changed.
-    pub(crate) fn conceal_markup(&mut self, document: DocumentId) {
-        let version = self.editor.document_version(document);
+    /// Hides the markers of `document`, written in the markup `format`, as
+    /// its text now reads; worked out again only once the text or its format
+    /// changed. Markdown is the one format whose markers hide so far: a file
+    /// in another, or one whose language was set to another, hides none.
+    pub(crate) fn conceal_markup(&mut self, document: DocumentId, format: Option<Format>) {
+        let Some(version) = self.editor.document_version(document) else {
+            return;
+        };
         let Some(file) = self.files.get_mut(&document) else {
             return;
         };
-        let markdown = file
-            .path
-            .extension()
-            .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| MARKDOWN.contains(&extension.to_ascii_lowercase().as_str()));
-        if !markdown || file.concealed == version {
+        let key = Some((version, format));
+        if file.concealed == key {
             return;
         }
-        file.concealed = version;
-        let lines = self.lines(document);
-        let text = lines.join("\n");
-        let hidden = cherry::markup::markdown_conceals(&text);
+        let hid = matches!(file.concealed, Some((_, Some(Format::Markdown))));
+        file.concealed = key;
+        // Nothing hid, and nothing is to: a file in another format costs no
+        // work each time it changes.
+        if format != Some(Format::Markdown) && !hid {
+            return;
+        }
+        let (hidden, numbers) = match format {
+            Some(Format::Markdown) => {
+                let lines = self.lines(document);
+                let text = lines.join("\n");
+                let numbers = heading_numbers(&lines, &text);
+                (cherry::markup::markdown_conceals(&text), numbers)
+            }
+            _ => (Vec::new(), Vec::new()),
+        };
         self.editor.set_conceals(document, MARKERS, hidden);
-        self.editor
-            .set_inlays(document, NUMBERS, heading_numbers(&lines, &text));
+        self.editor.set_inlays(document, NUMBERS, numbers);
     }
 }
 
@@ -98,7 +107,21 @@ pub(crate) fn conceal_mode(hide: HideMarkup) -> ConcealMode {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
+    use cherry::markup::Format;
+
+    use crate::TextEditor;
     use crate::session;
+
+    /// A file named `name` in a folder of its own for `test`, holding `text`.
+    fn written(test: &str, name: &str, text: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("winter-{test}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let path = dir.join(name);
+        std::fs::write(&path, text).expect("written");
+        path
+    }
 
     #[test]
     fn test_markdown_s_markers_are_concealed_and_other_files_keep_theirs() {
@@ -110,8 +133,8 @@ mod tests {
         session::with(|session| {
             let (markdown, _) = session.open_view(&notes).expect("opens");
             let (rust, _) = session.open_view(&code).expect("opens");
-            session.conceal_markup(markdown);
-            session.conceal_markup(rust);
+            session.conceal_markup(markdown, Some(Format::Markdown));
+            session.conceal_markup(rust, None);
             assert_eq!(
                 session.editor.conceals(markdown, super::MARKERS),
                 [2..4, 5..7]
@@ -128,7 +151,7 @@ mod tests {
         std::fs::write(&notes, "# Title\n## One\n## Two\n").expect("written");
         session::with(|session| {
             let (document, _) = session.open_view(&notes).expect("opens");
-            session.conceal_markup(document);
+            session.conceal_markup(document, Some(Format::Markdown));
             let shown: Vec<(usize, String)> = session
                 .editor
                 .inlays(document, super::NUMBERS)
@@ -136,6 +159,36 @@ mod tests {
                 .map(|inlay| (inlay.offset, inlay.text.clone()))
                 .collect();
             assert_eq!(shown, [(11, "1. ".to_owned()), (18, "2. ".to_owned())]);
+        });
+    }
+
+    #[test]
+    fn test_markers_hide_by_the_file_s_markup_format_not_a_list_of_extensions() {
+        let format = |name: &str| {
+            let path = written("markup-format", name, "a **b**\n");
+            TextEditor::new(path, None).expect("opens").markup_format()
+        };
+        assert_eq!(format("notes.md"), Some(Format::Markdown));
+        assert_eq!(
+            format("page.mdx"),
+            Some(Format::Markdown),
+            "MDX is Markdown"
+        );
+        assert_eq!(format("paper.tex"), Some(Format::Latex));
+        assert_eq!(format("main.rs"), None);
+    }
+
+    #[test]
+    fn test_a_file_whose_format_is_no_longer_markdown_shows_its_markers_again() {
+        let notes = written("markup-unhidden", "notes.md", "# Title\na **b**\n");
+        session::with(|session| {
+            let (document, _) = session.open_view(&notes).expect("opens");
+            session.conceal_markup(document, Some(Format::Markdown));
+            assert!(!session.editor.conceals(document, super::MARKERS).is_empty());
+            // As a file is set to another language, the text unchanged.
+            session.conceal_markup(document, Some(Format::Latex));
+            assert!(session.editor.conceals(document, super::MARKERS).is_empty());
+            assert!(session.editor.inlays(document, super::NUMBERS).is_empty());
         });
     }
 }
