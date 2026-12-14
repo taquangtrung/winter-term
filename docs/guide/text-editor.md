@@ -17,6 +17,7 @@ The text editor opens a file as editable text, with Vim keys in Normal mode and 
 | `/` `?`, `n` `N`, `*` `#` | Search |
 | `i` `a` `I` `A`, `o` `O` | Start typing |
 | `v` / `V` | Select by character, by line |
+| `M-i` | Select the paragraph, also while typing; again, add the next one |
 | `R` | Type over the text |
 | `x` `r` `~` | Delete, replace, flip the case of a character; `~` goes on to the next line at a line's end (`line-crossing-char-motions`) |
 | `d` `c` `y` + motion or object | Delete, change, yank |
