@@ -51,6 +51,9 @@ impl HostedView for App {
         if let Some(find) = self.find_layer() {
             root = root.overlay(find);
         }
+        if let Some(popups) = self.pane_popups_layer() {
+            root = root.overlay(popups);
+        }
         if let Some(floating) = self.floating_terminal_layer() {
             root = root.overlay(floating);
         }

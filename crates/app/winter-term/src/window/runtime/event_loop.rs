@@ -320,7 +320,6 @@ impl App {
         // After the pages and the status bar, whose own edges would cover
         // the focused pane's bottom border.
         self.draw_separators(frame);
-        self.draw_pane_popups(frame);
         self.dress_tree(frame);
         self.draw_view_tree(frame);
         self.draw_menus(frame);

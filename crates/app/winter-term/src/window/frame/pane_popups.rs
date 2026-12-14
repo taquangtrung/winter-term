@@ -4,15 +4,18 @@
 //! each shows and where; misty draws them over the window.
 
 use crate::render::{CompletionView, DropListView, InfoView};
+use misty::view::{Overlay as Layer, canvas, overlay};
 use misty::widgets::{CompletionList, CompletionRow, DropList, DropRow, InfoCard};
-use misty::{Frame, LabelFont, Rect, StyledText, TextColor, Widget};
+use misty::{Element, Frame, LabelFont, Rect, StyledText, TextColor, Theme, Widget};
 
 use crate::window::App;
-use crate::window::appearance::ui_theme;
 
 // ========================================================================
 // Constants
 // ========================================================================
+
+/// What screen readers call the panes' popups.
+const POPUPS_NAME: &str = "Pane Popups";
 
 /// The cells one level of a drop list's indent takes, as misty indents.
 const INDENT_CELLS: usize = 2;
@@ -37,12 +40,19 @@ pub(in crate::window) struct PanePopups {
 // ========================================================================
 
 impl App {
-    /// Draw each pane's popups over `frame`.
-    pub(in crate::window) fn draw_pane_popups(&mut self, frame: &mut Frame) {
+    /// Each pane's popups as a layer of the window's tree, under the
+    /// Floating Terminal, which covers them. They only paint.
+    pub(in crate::window) fn pane_popups_layer(&self) -> Option<Layer<'_, App>> {
         if self.parts.pane_popups.is_empty() {
-            return;
+            return None;
         }
-        let theme = ui_theme(self.renderer.as_ref());
+        let popups =
+            canvas(|frame, _, theme| self.draw_pane_popups(frame, theme)).name(POPUPS_NAME);
+        Some(overlay(Element::from(popups)))
+    }
+
+    /// Draw each pane's popups over `frame` in `theme`.
+    fn draw_pane_popups(&self, frame: &mut Frame, theme: &Theme) {
         let bounds = frame.bounds();
         for popups in &self.parts.pane_popups {
             if let Some(view) = &popups.drop_list {
@@ -127,4 +137,36 @@ fn drop_row(row: &crate::render::DropListRow) -> DropRow {
 /// A line of an info card in the foreground color.
 fn plain_line(line: &str) -> StyledText {
     StyledText::plain(line, TextColor::Token(misty::ThemeToken::Foreground))
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_the_tree_draws_a_pane_s_info_card() {
+        let mut app = App::new();
+        let window = misty::testing::TestWindow::new(1000, 700);
+        let info = InfoView {
+            anchor: (200.0, 300.0, 20.0),
+            footer: Some("rust-analyzer".to_string()),
+            spans: Vec::new(),
+            text: "fn main()".to_string(),
+        };
+        app.parts.pane_popups = vec![PanePopups {
+            info: Some(info),
+            ..PanePopups::default()
+        }];
+        let text = crate::window::frame::view_tree::test_support::draw(&mut app, &window);
+        for words in ["fn main()", "rust-analyzer"] {
+            assert!(
+                text.iter().any(|shown| shown == words),
+                "{words:?} in {text:?}"
+            );
+        }
+    }
 }
