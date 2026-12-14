@@ -47,6 +47,11 @@ const RECENT_DIRS_TITLE: &str = "Recent directories: Enter changes to one";
 const CLIP_RING_TITLE: &str = "Clipboard ring: Enter pastes one";
 const HISTORY_TITLE: &str = "Shell history: newest first, Enter inserts it";
 
+/// The ids of the clipboard ring and the shell history, pickers that act on
+/// the terminal in front.
+pub(in crate::window) const CLIP_RING: &str = "clip_ring";
+pub(in crate::window) const SHELL_HISTORY: &str = "shell_history";
+
 /// Section headings in Quick Open.
 const SECTION_BUFFERS: &str = "Buffers";
 const SECTION_PAGES: &str = "Pages";
@@ -255,7 +260,7 @@ impl App {
     /// What was copied lately, newest first, each by its first line, the
     /// number of lines at its right when it has more than one.
     pub(in crate::window) fn clip_ring_listing(&self, copied: &[String]) -> Listing {
-        let mut list = Listing::new("clip_ring", CLIP_RING_TITLE)
+        let mut list = Listing::new(CLIP_RING, CLIP_RING_TITLE)
             .placeholder("Filter copied text")
             .preview(PreviewKind::Panel);
         for (at, text) in copied.iter().enumerate() {
@@ -281,7 +286,7 @@ impl App {
     /// The shell's history, newest first, each command once, to type into
     /// the focused terminal.
     pub(in crate::window) fn shell_history_listing(&self) -> Listing {
-        let mut list = Listing::new("shell_history", HISTORY_TITLE).placeholder("Command");
+        let mut list = Listing::new(SHELL_HISTORY, HISTORY_TITLE).placeholder("Command");
         for command in parse_history_lines(&unmetafy(&read_shell_history())) {
             let row = Row::new(RowKey(0), command.clone());
             list.push(Entry::new(row, WindowOutcome::TypeIntoTerminal(command)));

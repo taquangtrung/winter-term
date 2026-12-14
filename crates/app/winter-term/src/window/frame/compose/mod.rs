@@ -1262,11 +1262,19 @@ impl App {
                     pick.placement == winter_model::editor::PickPlacement::EditorBottom
                 });
             let target_tab = self.parts.editor_pick().map(|p| p.tab).unwrap_or(focused);
-            let anchor = pane_rect_of(&bounds, target_tab);
+            // A picker about the Floating Terminal, the only kind left open
+            // over it, is drawn on it, as a pane's is on the pane.
+            let on_floating = self.floating_terminal_shown() == Some(target_tab);
+            let anchor = pane_rect_of(&bounds, target_tab).or_else(|| {
+                on_floating.then(|| {
+                    let text = self.floating_terminal_text();
+                    (text.x, text.y, text.width, text.height)
+                })
+            });
             // An editor's list is drawn on the editor card in its pane, as
             // its menus are; the window's own palette is centred on the
             // window.
-            let editors = self.parts.editor_pick().is_some();
+            let editors = self.parts.editor_pick().is_some() || on_floating;
             view.placement = match (at_bottom, editors, anchor) {
                 (true, _, Some(rect)) => PickerPlacement::EditorBottom(rect),
                 (false, true, Some(rect)) => PickerPlacement::Pane(rect),

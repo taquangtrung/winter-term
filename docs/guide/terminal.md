@@ -30,6 +30,7 @@ The Floating Terminal (`C-j`, or `Terminal: Toggle Floating Terminal`) is one te
 - There is no new Floating Terminal by hand: each project has its one. `C-j` again, its close button, a click outside it, or `Esc` in Normal mode when no full-screen program runs in it, puts it away. Its program keeps running, and the next `C-j` brings back the same terminal.
 - It sits in no pane, so it never adds a tab to a strip. Outside any project, it opens in the folder of the tab you were in.
 - Keys that arrange panes or tabs (a split, a new tab) put it away and act on the pane under it. `C-S-w` in it only puts it away.
+- A picker about the panes, such as the file picker or the tab switcher, puts the Floating Terminal away while it is open; `Esc` brings it back. Skim, the clipboard ring, and the shell history work on the Floating Terminal and open over it.
 - `Terminal: Dock Floating Terminal` moves the shown Floating Terminal into the focused pane as a regular tab. `Terminal: Kill Floating Terminal` ends it directly instead of putting it away.
 - When its shell exits, it goes; the next `C-j` starts a fresh one.
 - `Sessions: Gallery` and `Sidebar: Sessions` list every Floating Terminal you have started under **Floating**, with how its command went; choosing one shows it.

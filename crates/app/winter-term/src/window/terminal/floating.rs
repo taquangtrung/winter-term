@@ -925,6 +925,51 @@ mod tests {
 
     use crate::window::test_support::{app_pane_and_id, idle_terminal, insert_dead_pane};
 
+    /// A picker of one row about the panes, its id `id`.
+    fn pane_picker(app: &mut App, id: &'static str) {
+        let mut list = crate::window::picker::sources::Listing::new(id, "Panes");
+        let row = misty::picker::Row::new(misty::picker::RowKey(0), "a row");
+        list.push(crate::window::picker::sources::Entry::new(
+            row,
+            crate::window::picker::WindowOutcome::RunCommand(String::new()),
+        ));
+        app.open_picker(Box::new(list));
+    }
+
+    #[test]
+    fn test_a_picker_about_the_panes_puts_the_floating_terminal_away_until_esc() {
+        let mut app = App::new();
+        app.show_floating_for(None, idle_terminal());
+        let floating = app.floating_terminal_shown().expect("shown");
+        pane_picker(&mut app, "test_panes");
+        assert_eq!(app.floating_terminal_shown(), None, "away while picking");
+        app.press_in_picker("ESC");
+        assert_eq!(
+            app.floating_terminal_shown(),
+            Some(floating),
+            "back, unanswered"
+        );
+
+        pane_picker(&mut app, "test_panes");
+        app.press_in_picker("RET");
+        assert_eq!(
+            app.floating_terminal_shown(),
+            None,
+            "a row chosen acts on the panes"
+        );
+    }
+
+    #[test]
+    fn test_a_picker_about_the_terminal_in_front_opens_over_the_floating_terminal() {
+        let mut app = App::new();
+        app.show_floating_for(None, idle_terminal());
+        let floating = app.floating_terminal_shown().expect("shown");
+        pane_picker(&mut app, crate::window::picker::sources::CLIP_RING);
+        assert_eq!(app.floating_terminal_shown(), Some(floating), "still shown");
+        app.press_in_picker("ESC");
+        assert_eq!(app.floating_terminal_shown(), Some(floating));
+    }
+
     /// Offer `input` to `app`'s layers and then its Floating Terminal, as
     /// the window does.
     fn offer(app: &mut App, input: &Input) -> bool {

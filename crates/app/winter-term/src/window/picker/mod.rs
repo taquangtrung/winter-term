@@ -60,6 +60,10 @@ const TEST_WINDOW: (u32, u32) = (800, 600);
 pub(in crate::window) const PICKER_WIDTH_SHARE: f32 = 0.7;
 pub(in crate::window) const PICKER_HEIGHT_SHARE: f32 = 0.6;
 
+/// The pickers that act on the terminal in front without a live preview:
+/// they open over the Floating Terminal rather than putting it away.
+const ABOUT_THE_TAB_IN_FRONT: [&str; 2] = [sources::CLIP_RING, sources::SHELL_HISTORY];
+
 // ========================================================================
 // Data Structures
 // ========================================================================
@@ -93,6 +97,9 @@ pub(in crate::window) struct PickerMemory {
     /// The editor lines or outline entries a live picker lists, while it is
     /// the live picker last opened over an editor (see [`LiveLines`]).
     pub(in crate::window) live: Option<LiveLines>,
+    /// The Floating Terminal the open picker put away, being about the
+    /// panes, to show again should the picker be put away unanswered.
+    hid_floating: Option<TabId>,
 }
 
 // ========================================================================
@@ -135,6 +142,17 @@ impl App {
         pick: Option<ActivePick>,
     ) {
         let id = source.id();
+        // A picker about the panes puts the Floating Terminal away while it
+        // is open; one about the terminal in front opens over it.
+        let about_front =
+            source.preview_kind() == PreviewKind::Live || ABOUT_THE_TAB_IN_FRONT.contains(&id);
+        if pick.is_none()
+            && !about_front
+            && let Some(floating) = self.floating_terminal_shown()
+        {
+            self.hide_floating_terminal();
+            self.pickers.hid_floating = Some(floating);
+        }
         let history = self.pickers.history.of(id).to_vec();
         let panel = self
             .pickers
@@ -328,6 +346,13 @@ impl App {
             self.cancel_jump(focused);
         }
         self.keep_picker(overlay.quick.into_picker());
+        // Put away unanswered, it leaves the window as it found it; one put
+        // away for another picker leaves that one to say.
+        if self.parts.picker().is_none()
+            && let Some(floating) = self.pickers.hid_floating.take()
+        {
+            self.show_floating_terminal_of(floating);
+        }
     }
 
     /// Do what a key or a tick's reply asks.
@@ -352,6 +377,8 @@ impl App {
             return;
         };
         self.remember_choice(&overlay);
+        // A row chosen acts on the panes, which stay in sight.
+        self.pickers.hid_floating = None;
         let PickerOverlay { pick, quick } = overlay;
         self.keep_picker(quick.into_picker());
         match outcome {
