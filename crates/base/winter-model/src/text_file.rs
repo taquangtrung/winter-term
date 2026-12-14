@@ -81,15 +81,20 @@ pub fn load(path: &Path) -> io::Result<LoadedFile> {
     decode(path, fs::read(path)?, stamp)
 }
 
-/// Refuse a file of `len` bytes when it is too large to open.
+/// Refuse a file of `len` bytes when it is too large to open, as
+/// [`io::ErrorKind::FileTooLarge`]: text all the same, so never one to show
+/// as its bytes, as a file that is no text is.
 pub fn check_size(path: &Path, len: u64) -> io::Result<()> {
     match len > MAX_BYTES {
-        true => Err(refused(format!(
-            "{} is {}, over the {} the editor opens",
-            path.display(),
-            bytes(len),
-            bytes(MAX_BYTES)
-        ))),
+        true => Err(io::Error::new(
+            io::ErrorKind::FileTooLarge,
+            format!(
+                "{} is {}, over the {} the editor opens",
+                path.display(),
+                bytes(len),
+                bytes(MAX_BYTES)
+            ),
+        )),
         false => Ok(()),
     }
 }
@@ -559,6 +564,10 @@ mod tests {
         let tmp = TempDir::new("large");
         let path = tmp.write("big.txt", vec![b'x'; (MAX_BYTES + 1) as usize]);
         let error = load(&path).expect_err("refused");
-        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            error.kind(),
+            io::ErrorKind::FileTooLarge,
+            "not InvalidData, which would show the text as bytes"
+        );
     }
 }

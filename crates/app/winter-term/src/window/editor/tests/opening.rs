@@ -73,6 +73,22 @@ fn test_opening_a_file_opens_an_editor_tab_and_a_binary_one_its_bytes() {
     app.close_editor(shown);
     assert_eq!(app.layout().focused(), terminal);
 
+    // Regression: a text file too large to open (a 68 MB `.diff`) opened as
+    // its bytes, its size taken for its being no text.
+    let large = dir.join("large.diff");
+    std::fs::write(&large, "+x\n".repeat(2 * 1024 * 1024)).expect("temp file");
+    app.open_text_editor(OpenTarget::file(large));
+    assert_eq!(
+        app.layout().focused(),
+        terminal,
+        "no tab, of bytes or of text"
+    );
+    let said = app.parts.notice_text().unwrap_or_default().to_string();
+    assert!(
+        said.contains("over the"),
+        "says it is too large, not that it is bytes: {said}"
+    );
+
     let _ = std::fs::remove_dir_all(&dir);
 }
 
