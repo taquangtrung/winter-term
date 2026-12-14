@@ -2010,6 +2010,39 @@ mod tests {
     }
 
     #[test]
+    fn test_gcc_and_ctrl_slash_comment_a_line_with_its_language_s_marker() {
+        for (name, commented) in [
+            ("main.rs", "// let a = 1;\n"),
+            ("tool.py", "# let a = 1;\n"),
+        ] {
+            let path = std::env::temp_dir()
+                .join(format!("winter-text-comment-{}-{name}", std::process::id()));
+            std::fs::write(&path, "let a = 1;\n").expect("written");
+            let mut editor = TextEditor::new(path.clone(), None).expect("opens");
+            for key in ['g', 'c', 'c'] {
+                editor.on_key(&Key::plain(KeyCode::Char(key)));
+            }
+            editor.run_command("save");
+            assert_eq!(
+                std::fs::read_to_string(&path).expect("read"),
+                commented,
+                "{name}: gcc"
+            );
+            editor.on_key(&Key {
+                ctrl: true,
+                ..Key::plain(KeyCode::Char('/'))
+            });
+            editor.run_command("save");
+            assert_eq!(
+                std::fs::read_to_string(&path).expect("read"),
+                "let a = 1;\n",
+                "{name}: C-/ uncomments"
+            );
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    #[test]
     fn test_a_save_from_insert_mode_writes_and_leaves_insert() {
         let path =
             std::env::temp_dir().join(format!("winter-text-save-{}.txt", std::process::id()));

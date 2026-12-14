@@ -447,14 +447,19 @@ impl Session {
         PRESENCE.with(|presence| presence.borrow_mut().watch(path));
         let document = self.editor.open_document(&lines.join("\n"));
         // The file's language by its name, its extension, or its first
-        // line (a `#!`, a modeline), colored by the theme's scope table.
-        let highlighter = self
-            .editor
-            .document(document)
-            .and_then(|text| crate::syntax::grammars().highlighter(path, text));
-        if let Some(highlighter) = highlighter {
+        // line (a `#!`, a modeline): colored by the theme's scope table,
+        // and given the comment markers `gc` writes and the pairs typing
+        // closes. A file in no language with a grammar takes its comment
+        // markers from its extension.
+        if !crate::syntax::grammars().configure(&mut self.editor, document, path) {
+            let extension = path.extension().map(|ext| ext.to_string_lossy());
+            let extension = extension.as_deref().unwrap_or_default();
             self.editor
-                .set_highlighter(document, Some(Box::new(highlighter)));
+                .set_comment_token(document, cherry::comment_token_for_extension(extension));
+            self.editor.set_block_comment_tokens(
+                document,
+                cherry::block_comment_tokens_for_extension(extension),
+            );
         }
         let name = path.file_name().map(|name| name.to_string_lossy());
         self.editor.set_document_name(document, name.as_deref());

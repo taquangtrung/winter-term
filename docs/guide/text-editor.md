@@ -31,7 +31,7 @@ The text editor opens a file as editable text, with Vim keys in Normal mode and 
 | `ZZ` / `ZQ` | Save and close, close without saving |
 | `C-o` | Open the file in `$EDITOR` |
 | `]b` / `[b` / `gb` | Next tab, previous tab, the buffer list |
-| `C-/` | Comment or uncomment |
+| `C-/`, `gcc`, `gc` + motion | Comment or uncomment the line, the selected lines, the lines a motion covers |
 | `M-/` | Complete the word from nearby words |
 | `:` | The [command line](#the-command-line) |
 
