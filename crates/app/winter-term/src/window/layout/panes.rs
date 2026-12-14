@@ -74,10 +74,25 @@ impl App {
                 .and_then(|terminal| terminal.cwd())
         })
     }
-    /// Where an action launched from the focused tab starts: an editor tab knows
-    /// what is being looked at and answers first, and only without one does
-    /// a shell's own directory decide.
+    /// Where an action launched now starts: the Floating Terminal's folder
+    /// while one shows, since it is what is worked in then, else the focused
+    /// tab's ([`App::main_start_dir`]).
     pub(in crate::window) fn focused_start_dir(&self) -> PathBuf {
+        let floating = self
+            .floating_terminal_shown()
+            .and_then(|tab| self.open_tabs.terminal(&tab))
+            .and_then(|terminal| terminal.cwd());
+        match floating {
+            Some(dir) => winter_model::path::normalize_path(PathBuf::from(dir)),
+            None => self.main_start_dir(),
+        }
+    }
+
+    /// Where an action launched from the focused tab of the main area
+    /// starts, a Floating Terminal or not: an editor tab knows what is being
+    /// looked at and answers first, and only without one does a shell's own
+    /// directory decide.
+    pub(in crate::window) fn main_start_dir(&self) -> PathBuf {
         let focused = self.layout().focused();
         let dir = self
             .open_tabs

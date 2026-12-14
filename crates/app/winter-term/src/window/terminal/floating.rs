@@ -301,10 +301,11 @@ impl App {
     }
 
     /// The root of the focused tab's project: the working tree it is in, of
-    /// any version control tool, or `None` in no project.
+    /// any version control tool, or `None` in no project. The main area's
+    /// tab, never the Floating Terminal's own folder, which would choose
+    /// the one it already is.
     fn focused_project(&self) -> Option<PathBuf> {
-        self.focused_start_cwd()
-            .and_then(|cwd| winter_base::project::repository_root(Path::new(&cwd)))
+        winter_base::project::repository_root(&self.main_start_dir())
     }
 
     /// The Floating Terminal that shows, if one does.
@@ -336,7 +337,7 @@ impl App {
         let cwd = project
             .as_ref()
             .map(|root| root.to_string_lossy().into_owned())
-            .or_else(|| self.focused_start_cwd());
+            .or_else(|| self.main_start_dir().to_str().map(str::to_string));
         if let Some(terminal) = self.spawn_terminal_or_notify(
             cols.max(1),
             rows.max(1),
@@ -1400,5 +1401,27 @@ mod tests {
             "across, as a pane"
         );
         assert!(text.height < frame.height, "under the header, inset below");
+    }
+
+    #[test]
+    fn test_a_command_run_while_it_shows_starts_in_its_folder() {
+        let mut app = App::new();
+        let main = app.layout().focused();
+        let mut terminal = idle_terminal();
+        terminal.feed_program_output(b"\x1b]7;file://localhost/work/main\x1b\\");
+        app.open_tabs.insert_terminal(main, terminal);
+        let mut floating = idle_terminal();
+        floating.feed_program_output(b"\x1b]7;file://localhost/work/floating\x1b\\");
+        app.show_floating_for(None, floating);
+
+        let floating = PathBuf::from("/work/floating");
+        assert_eq!(app.focused_start_dir(), floating, "where it is worked in");
+        assert_eq!(
+            app.main_start_dir(),
+            PathBuf::from("/work/main"),
+            "the tab under it, which chooses the project's Floating Terminal"
+        );
+        app.hide_floating_terminal();
+        assert_eq!(app.focused_start_dir(), PathBuf::from("/work/main"), "put away");
     }
 }
