@@ -15,11 +15,11 @@ mod theme;
 pub use image::ImagePlacement;
 pub(crate) use raster::{Decoding, halvings, raster_size};
 pub use renderer::{
-    CellOverlay, FontConfig, PanePaint, StatusBell, StatusHover, StatusNotice, StatusSearch,
-    THIN_SPACE, bold_weight, cell_at, cell_box, clamp_font_size, grid_area, pane_track,
-    pane_track_across, regular_weight, start_font_load, text_area,
+    CellOverlay, FontConfig, PanePaint, StatusBell, StatusNotice, StatusSearch, THIN_SPACE,
+    bold_weight, cell_at, cell_box, clamp_font_size, grid_area, pane_track, pane_track_across,
+    regular_weight, start_font_load, text_area,
 };
-pub use tabbar::{ControlsSide, MenuStyle, Region};
+pub use tabbar::{ControlsSide, MenuStyle};
 pub use theme::Themes;
 pub(crate) use theme::mix;
 pub use winter_model::view::{

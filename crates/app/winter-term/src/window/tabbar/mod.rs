@@ -8,7 +8,6 @@ mod title;
 
 use std::path::Path;
 
-use crate::render::{Region, StatusHover};
 use misty::Rect;
 use misty::widgets::{TitleBarHit, TooltipPlacement, WindowButton};
 
@@ -195,11 +194,6 @@ pub(in crate::window) fn with_keys(label: &str, keys: &str) -> String {
         true => label.to_string(),
         false => format!("{label} ({keys})"),
     }
-}
-
-/// `region` as misty's rectangle.
-fn region_rect(region: Region) -> Rect {
-    Rect::new(region.x, region.y, region.w, region.h)
 }
 
 /// A terminal's name at `length`, from what it says of itself: its program
@@ -403,29 +397,6 @@ impl App {
         if let Some((label, rect)) = title_bar {
             return Some(below(label.to_string(), rect));
         }
-        if let Some(part) = self.parts.status_hover {
-            let text = match part {
-                StatusHover::Mode => self.mode_tooltip(),
-                StatusHover::Bell => Some(match self.parts.notifier.log().unread() {
-                    0 => "Notifications".to_string(),
-                    1 => "1 unread notification".to_string(),
-                    n => format!("{n} unread notifications"),
-                }),
-                StatusHover::Segment(index) => self.status_segment_tooltip(index),
-                StatusHover::Progress => self.status_progress_tooltip(),
-                StatusHover::Branch | StatusHover::Host | StatusHover::Project => {
-                    self.status_place_tooltip(part)
-                }
-            };
-            if let Some(text) = text {
-                let anchor = self.status_part_region(part).map(region_rect);
-                return Some(HoverTip {
-                    anchor,
-                    placement: TooltipPlacement::CenteredAbove,
-                    text,
-                });
-            }
-        }
         if let Some((owner, button)) = self.input.pointer.hovered_toolbar_button
             && let Some(tip) = self.toolbar_button_tooltip(owner, button)
         {
@@ -534,7 +505,7 @@ impl App {
 
     /// What the mode's place in the status bar means: the mode in full,
     /// and the marks beside it.
-    fn mode_tooltip(&self) -> Option<String> {
+    pub(in crate::window) fn mode_tooltip(&self) -> Option<String> {
         let focused = self.layout().focused();
         let editor = self.open_tabs.page(&focused).map(|slot| slot.page.status());
         let editor_mode = editor.as_ref().and_then(|status| status.mode);
@@ -917,7 +888,7 @@ mod tests {
     }
 
     #[test]
-    fn test_the_mode_s_tooltip_shows_when_the_mode_is_hovered() {
+    fn test_the_mode_s_tooltip_names_the_mode() {
         let mut app = App::new();
         struct NormalEditor;
         impl Page for NormalEditor {
@@ -947,14 +918,9 @@ mod tests {
 
         impl Editor for NormalEditor {}
         app.show_editor(EditorKind::Text, Box::new(NormalEditor));
-        app.parts.status_hover = Some(StatusHover::Mode);
-        app.input.pointer.cursor_pos = (12.0, 500.0);
-        let tip = app.hover_tooltip().expect("a tooltip");
-        assert_eq!(tip.text, "Normal mode");
         assert_eq!(
-            tip.placement,
-            TooltipPlacement::CenteredAbove,
-            "over the bar"
+            app.status_tip(crate::window::status::MODE_ID).as_deref(),
+            Some("Normal mode")
         );
     }
 
@@ -1003,9 +969,6 @@ mod tests {
             "under the window's top"
         );
         app.tabs.strip_hover = StripHit::None;
-
-        app.parts.status_hover = Some(StatusHover::Bell);
-        assert_eq!(text(&app), Some("Notifications".to_string()));
 
         // A link takes priority, and hangs off the pointer.
         app.input.pointer.hovered_url = Some("https://example.com".to_string());

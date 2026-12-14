@@ -427,13 +427,10 @@ impl App {
         }
     }
 
-    /// Put out what the pointer lit as it leaves the window: the status bar
-    /// part it was on, and the editor it rested on.
+    /// Put out what the pointer lit as it leaves the window: the editor it
+    /// rested on.
     pub(in crate::window) fn on_cursor_left(&mut self) {
         self.input.pointer.in_window = false;
-        if self.parts.status_hover.take().is_some() {
-            self.dirty = true;
-        }
         if let Some(tab) = self.input.pointer.hovered_editor.take() {
             self.dirty |= self.offer_hover_to_editor(tab, None);
             self.offer_pointer_pixels(tab, None);
@@ -968,21 +965,6 @@ mod tests {
             !forwards_click(true, false, false, false),
             "a selection's release"
         );
-    }
-
-    #[test]
-    fn test_leaving_the_window_puts_out_the_status_bar_part_it_lit() {
-        // The part stayed lit after the pointer left, and the frame after
-        // could light it again from where the pointer had last been.
-        let mut app = App::new();
-        app.on_cursor_moved(Point::new(10.0, 10.0));
-        assert!(app.input.pointer.in_window);
-        app.parts.status_hover = Some(crate::render::StatusHover::Bell);
-        app.dirty = false;
-        app.on_cursor_left();
-        assert_eq!(app.parts.status_hover, None);
-        assert!(app.dirty, "drawn again without it");
-        assert!(!app.input.pointer.in_window, "so no frame lights it again");
     }
 
     #[test]

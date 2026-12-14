@@ -1085,7 +1085,7 @@ mod tests {
             Some(SHOWN_SHORT)
         );
         assert_eq!(
-            app.status_segment_tooltip(0).as_deref(),
+            app.status_segment_tip(0).as_deref(),
             Some(SHOWN_ABOUT),
             "the tooltip the extension gave it, not its text again"
         );

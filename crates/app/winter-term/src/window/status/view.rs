@@ -1,13 +1,12 @@
-//! The status bar as misty draws it: the line Winter builds for the
-//! focused tab, drawn with the notifier's message and tasks, and the
-//! pointer handed to it.
+//! The status bar as misty's element draws it: the line Winter builds for
+//! the focused tab, with the notifier's message and tasks and a tooltip for
+//! each part; misty lights its parts and hands back the clicks.
 
-use crate::render::StatusHover;
-use misty::view::{Overlay as Layer, canvas, overlay};
-use misty::widgets::StatusBarResponse;
-use misty::{Element, Frame, Input, Theme, Widget};
+use misty::Element;
+use misty::ThemeToken;
+use misty::view::{Overlay as Layer, canvas, column, overlay, status_bar};
 
-use super::{BELL_ID, BRANCH_ID, HOST_ID, MODE_ID, PROJECT_ID, SEGMENT_IDS};
+use super::{BELL_ID, SEGMENT_IDS};
 
 // ========================================================================
 // Constants
@@ -30,105 +29,49 @@ use crate::window::frame::view_tree::WindowPart;
 
 impl App {
     /// The status bar the last frame built, as a layer of the window's
-    /// tree along its bottom; the window hands it the pointer.
+    /// tree along its bottom, on the terminal's own background as part of
+    /// the content above it. The bell opens the history, a clickable
+    /// segment tells what said it, and the progress item shows the tasks
+    /// as cards.
     pub(in crate::window) fn status_bar_layer(&self) -> Option<Layer<'_, App>> {
-        self.parts.drawn_status.as_ref()?;
-        let bar =
-            canvas(|frame, _, theme| self.draw_status_bar(frame, theme)).name(STATUS_BAR_NAME);
-        Some(overlay(
-            Element::from(bar).app_region(WindowPart::StatusBar.key()),
-        ))
+        let drawn = self.parts.drawn_status.as_ref()?;
+        let mut bar = status_bar(drawn.line.clone())
+            .background(ThemeToken::Background)
+            .icons(&self.parts.status_icons)
+            .notifier(&self.parts.notifier)
+            .on_click(|app: &mut App, id| app.click_status_part(id))
+            .on_progress(|app: &mut App| {
+                app.parts.notifier.show_task_cards();
+                app.dirty = true;
+            });
+        if let Some(font) = &self.parts.status_font {
+            bar = bar.font(font);
+        }
+        for (id, tip) in &drawn.tips {
+            bar = bar.tip(id, tip.clone());
+        }
+        // An empty canvas above it, taking no pointer, holds it at the foot.
+        let above = Element::from(canvas(|_, _, _| {})).grow(1.0);
+        let bar = Element::from(bar)
+            .access_name(STATUS_BAR_NAME)
+            .app_region(WindowPart::StatusBar.key());
+        Some(overlay(column([above, bar])))
     }
 
-    /// Draw the status bar along the bottom of `frame`, with the
-    /// notifier's message and tasks.
-    fn draw_status_bar(&self, frame: &mut Frame, theme: &Theme) {
-        let Some(line) = &self.parts.drawn_status else {
-            return;
-        };
-        let bounds = frame.bounds();
-        let font = self.small_ui_font();
-        let mut bar = self.parts.status_bar.borrow_mut();
-        frame.with_font(&font, |frame| {
-            bar.lend(line, &self.parts.notifier)
-                .draw(frame, bounds, theme);
-        });
+    /// Act on a click on the status bar's part `id`: the bell opens the
+    /// history, a segment tells what said it.
+    fn click_status_part(&mut self, id: &str) {
+        if id == BELL_ID {
+            self.open_notifications();
+        } else if let Some(index) = SEGMENT_IDS.iter().position(|segment| *segment == id) {
+            self.click_status_segment(index);
+        }
     }
 
     /// The font the status bar and the tooltips are drawn in: the
     /// UI font's, a step smaller.
     pub(in crate::window) fn small_ui_font(&self) -> misty::Font {
         self.misty_font_at(self.config.font_size * SMALL_UI_FONT_RATIO)
-    }
-
-    /// Hand pointer `input` to the status bar; whether it took it. The bell
-    /// opens the history, an extension's segment tells its extension, and the
-    /// progress item shows the tasks as cards.
-    pub(in crate::window) fn point_at_status_bar(
-        &mut self,
-        input: &Input,
-        cx: &mut misty::EventCx<'_>,
-    ) -> bool {
-        let Some(line) = &self.parts.drawn_status else {
-            return false;
-        };
-        let bar = self.parts.status_bar.get_mut();
-        let answer = bar.lend(line, &self.parts.notifier).handle(input, cx);
-        let hover = bar.hovered().and_then(status_hover);
-        if hover != self.parts.status_hover {
-            self.parts.status_hover = hover;
-            self.dirty = true;
-        }
-        match answer {
-            StatusBarResponse::Clicked(id) => {
-                match status_hover(id) {
-                    Some(StatusHover::Bell) => self.open_notifications(),
-                    Some(StatusHover::Segment(index)) => self.click_status_segment(index),
-                    Some(
-                        StatusHover::Branch
-                        | StatusHover::Host
-                        | StatusHover::Mode
-                        | StatusHover::Progress
-                        | StatusHover::Project,
-                    )
-                    | None => {}
-                }
-                true
-            }
-            StatusBarResponse::Handled => true,
-            StatusBarResponse::Ignored => false,
-            StatusBarResponse::Progress => {
-                self.parts.notifier.show_task_cards();
-                self.dirty = true;
-                true
-            }
-            // A response misty adds later is none the status bar acts on.
-            _ => false,
-        }
-    }
-
-    /// Where the status bar's part `part` was last drawn, for a tooltip
-    /// hung over it.
-    pub(in crate::window) fn status_part_region(
-        &self,
-        part: StatusHover,
-    ) -> Option<crate::render::Region> {
-        let id = match part {
-            StatusHover::Bell => BELL_ID,
-            StatusHover::Branch => BRANCH_ID,
-            StatusHover::Host => HOST_ID,
-            StatusHover::Mode => MODE_ID,
-            StatusHover::Progress => misty::widgets::StatusSegment::PROGRESS_ID,
-            StatusHover::Project => PROJECT_ID,
-            StatusHover::Segment(index) => SEGMENT_IDS.get(index)?,
-        };
-        let rect = self.parts.status_bar.borrow().segment_rect(id)?;
-        Some(crate::render::Region {
-            h: rect.height,
-            w: rect.width,
-            x: rect.x,
-            y: rect.y,
-        })
     }
 
     /// The height misty draws the status bar at, in its font at the
@@ -142,41 +85,43 @@ impl App {
 }
 
 // ========================================================================
-// Functions
-// ========================================================================
-
-/// What Winter calls the status bar part named `id`.
-fn status_hover(id: &str) -> Option<StatusHover> {
-    match id {
-        BELL_ID => Some(StatusHover::Bell),
-        BRANCH_ID => Some(StatusHover::Branch),
-        HOST_ID => Some(StatusHover::Host),
-        MODE_ID => Some(StatusHover::Mode),
-        PROJECT_ID => Some(StatusHover::Project),
-        misty::widgets::StatusSegment::PROGRESS_ID => Some(StatusHover::Progress),
-        _ => SEGMENT_IDS
-            .iter()
-            .position(|segment| *segment == id)
-            .map(StatusHover::Segment),
-    }
-}
-
-// ========================================================================
 // Tests
 // ========================================================================
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use misty::testing::TestWindow;
+    use misty::{ButtonInput, Input, Point, PointerButton};
+
+    use crate::render::Theme;
+    use crate::window::App;
+    use crate::window::editor::EditorKind;
+    use crate::window::frame::view_tree::test_support::draw;
+
+    /// The test window's size.
+    const WIDTH: u32 = 1000;
+    const HEIGHT: u32 = 700;
 
     #[test]
-    fn test_each_part_is_known_back_by_its_id() {
-        assert_eq!(status_hover(BELL_ID), Some(StatusHover::Bell));
-        assert_eq!(status_hover(MODE_ID), Some(StatusHover::Mode));
-        assert_eq!(status_hover(SEGMENT_IDS[3]), Some(StatusHover::Segment(3)));
-        assert_eq!(
-            status_hover(misty::widgets::StatusSegment::PROGRESS_ID),
-            Some(StatusHover::Progress)
-        );
+    fn test_a_click_on_the_bell_reaches_the_window_through_its_tree() {
+        let mut app = App::new();
+        let mut window = TestWindow::new(WIDTH, HEIGHT);
+        let focused = app.input_tab();
+        app.parts.drawn_status =
+            Some(app.build_status_bar(None, &Theme::default(), None, &focused));
+        // The bell is the bar's last part, at the window's bottom-right
+        // corner, clear of the edge a press resizes the window from.
+        let bell = Point::new(WIDTH as f32 - 14.0, HEIGHT as f32 - 10.0);
+        draw(&mut app, &window);
+        for input in [
+            Input::PointerMoved(bell),
+            Input::PointerButton(ButtonInput::press(PointerButton::Left, bell)),
+            Input::PointerButton(ButtonInput::release(PointerButton::Left, bell)),
+        ] {
+            app.offer_to_window_parts(&input, &mut window.cx());
+        }
+        let tab = app.layout().focused();
+        let kind = app.open_tabs.page(&tab).map(|slot| slot.kind());
+        assert_eq!(kind, Some(EditorKind::Notifications));
     }
 }

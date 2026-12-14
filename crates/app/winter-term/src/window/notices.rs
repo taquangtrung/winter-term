@@ -419,6 +419,16 @@ impl WindowParts {
         StatusBell { icon }
     }
 
+    /// What the bell says under the pointer: how many notifications are
+    /// unread, if any.
+    pub(in crate::window) fn bell_tooltip(&self) -> String {
+        match self.notifier.log().unread() {
+            0 => "Notifications".to_string(),
+            1 => "1 unread notification".to_string(),
+            n => format!("{n} unread notifications"),
+        }
+    }
+
     /// The history, newest first, as a Notifications tab lists it.
     pub(in crate::window) fn notification_entries(&self) -> Vec<LoggedNotice> {
         self.notifier.log().iter().cloned().collect()

@@ -190,13 +190,7 @@ impl App {
                     misty::widgets::Tooltip::new()
                         .with_placement(misty::widgets::TooltipPlacement::CenteredAbove),
                 ),
-                // The bar on the terminal's own background, as part of the
-                // content above it.
-                status_bar: RefCell::new(
-                    misty::widgets::StatusBar::new()
-                        .with_background(misty::ThemeToken::Background)
-                        .with_icons(status_bar_icons()),
-                ),
+                status_icons: status_bar_icons(),
                 view_tree: Some(crate::window::frame::view_tree::new_view_tree()),
                 ..WindowParts::default()
             },

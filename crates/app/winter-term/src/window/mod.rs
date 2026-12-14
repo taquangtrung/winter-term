@@ -391,8 +391,14 @@ pub(in crate::window) struct WindowParts {
     /// What has been said to the user: the toasts on screen and the
     /// session's history behind the bell.
     pub(in crate::window) notifier: Notifier,
-    /// The status bar misty draws along the window's bottom.
-    pub(in crate::window) status_bar: RefCell<misty::widgets::StatusBar>,
+    /// The font the status bar's words are set in, a step smaller than the
+    /// UI's; `None` before the first frame.
+    pub(in crate::window) status_font: Option<misty::Font>,
+    /// The icons the status bar's segments name.
+    pub(in crate::window) status_icons: misty::IconSet,
+    /// Whether the tree last heard of the pointer over the status bar, so
+    /// it is told when the pointer moves off it.
+    pub(in crate::window) status_lit: bool,
     /// The title bar misty draws along the window's top, and the shape the
     /// settings gave it; `None` before the first frame.
     pub(in crate::window) title_bar: Option<(
@@ -482,9 +488,9 @@ pub(in crate::window) struct WindowParts {
     /// Each pane's popups as the last frame worked them out, for misty to
     /// draw.
     pub(in crate::window) pane_popups: Vec<frame::pane_popups::PanePopups>,
-    /// The status bar the last frame built, for misty's bar to draw and
-    /// take the pointer by.
-    pub(in crate::window) drawn_status: Option<misty::widgets::StatusLine>,
+    /// The status bar the last frame built, and its parts' tooltips, for
+    /// misty's bar to draw.
+    pub(in crate::window) drawn_status: Option<status::DrawnStatus>,
     /// What holds the keyboard over the panes, if anything: a palette, a
     /// question, a name being typed, the settings page (see [`Overlay`]).
     pub(in crate::window) overlay: Option<Overlay>,
@@ -500,9 +506,6 @@ pub(in crate::window) struct WindowParts {
     /// The action menu a key just closed, whose card the list its choice asks
     /// for is drawn on.
     pub(in crate::window) action_menu_card: Option<ActionMenuCard>,
-    /// The part of the status bar's right side under the pointer, drawn on a
-    /// hover background.
-    pub(in crate::window) status_hover: Option<crate::render::StatusHover>,
 }
 
 /// What the window keeps for its editors beyond the tabs themselves: the

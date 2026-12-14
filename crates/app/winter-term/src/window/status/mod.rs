@@ -19,7 +19,7 @@ use misty::{Rgba, Span, StyledText, TextColor, ThemeToken};
 use winter_base::paths::is_local_host;
 use winter_ext_api::Status;
 
-use crate::render::{StatusHover, StatusSearch, THIN_SPACE, Theme, ThemeRgb};
+use crate::render::{StatusSearch, THIN_SPACE, Theme, ThemeRgb};
 
 use crate::config::{StatusBarConfig, StatusSegmentKind};
 use winter_model::editor::{EditorStatus, Page};
@@ -76,10 +76,10 @@ const AGENTS_CLICK_NOTE: &str = "Click to show them in Sidebar: Sessions";
 const COUNTS_SEPARATOR: &str = " \u{00b7} ";
 
 /// The id of the bell segment.
-const BELL_ID: &str = "winter.status.bell";
+pub(in crate::window) const BELL_ID: &str = "winter.status.bell";
 
 /// The id of the mode segment.
-const MODE_ID: &str = "winter.status.mode";
+pub(in crate::window) const MODE_ID: &str = "winter.status.mode";
 
 /// The names of the left side's host, project, and branch segments, for
 /// their tooltips.
@@ -150,6 +150,13 @@ struct Counts {
     shells: usize,
     waiting: usize,
     working: usize,
+}
+
+/// The status bar built for a frame: what it shows, and the tooltip of each
+/// part that has one, by the part's id.
+pub(in crate::window) struct DrawnStatus {
+    pub(in crate::window) line: StatusLine,
+    pub(in crate::window) tips: Vec<(&'static str, String)>,
 }
 
 /// What the focused editor gives the status bar: where its keys stand, and
@@ -254,14 +261,14 @@ impl App {
 
     /// The status bar for tab `focused`, whose terminal is in `mode` (`None`
     /// for an editor): where commands run, the mode, the project and branch,
-    /// the search, the segments, the bell.
+    /// the search, the segments, the bell, and what each part means.
     pub(in crate::window) fn build_status_bar(
         &self,
         mode: Option<Mode>,
         theme: &Theme,
         search: Option<StatusSearch>,
         focused: &TabId,
-    ) -> StatusLine {
+    ) -> DrawnStatus {
         let editor = self
             .open_tabs
             .page(focused)
@@ -269,10 +276,17 @@ impl App {
         let editor_mode = editor.as_ref().and_then(|editor| editor.status.mode);
         let FocusedPlace {
             branch,
+            cwd,
             host,
             project,
-            ..
         } = self.focused_place(focused);
+        let mut tips: Vec<(&'static str, String)> = place_tips(&host, &project, cwd, &branch);
+        tips.extend(self.mode_tooltip().map(|tip| (MODE_ID, tip)));
+        tips.extend(
+            self.status_progress_tooltip()
+                .map(|tip| (StatusSegment::PROGRESS_ID, tip)),
+        );
+        tips.push((BELL_ID, self.parts.bell_tooltip()));
         let mut marks = String::new();
         if self.term.broadcast {
             marks.push_str(crate::window::terminal::broadcast::BROADCAST_MARK);
@@ -321,6 +335,11 @@ impl App {
         // An extension's segment is told of a click; the rest are only
         // named, for their tooltips.
         for (index, (kind, segment)) in segments.into_iter().enumerate() {
+            if let Some(id) = SEGMENT_IDS.get(index)
+                && let Some(tip) = self.segment_tooltip(kind, &segment)
+            {
+                tips.push((id, tip));
+            }
             line = line.with_segment(match SEGMENT_IDS.get(index) {
                 // An extension's segment is told of a click, and the
                 // agents segment opens the Sessions sidebar.
@@ -337,35 +356,12 @@ impl App {
             });
         }
         let bell = self.parts.status_bell();
-        line.with_segment(
+        let line = line.with_segment(
             StatusSegment::new(segment_text(""))
                 .with_icon(bell.icon)
                 .with_id(BELL_ID),
-        )
-    }
-
-    /// What the left side's host, project, or branch segment means, for its
-    /// tooltip: where commands run, the project and the directory worked
-    /// in, the branch.
-    pub(in crate::window) fn status_place_tooltip(&self, part: StatusHover) -> Option<String> {
-        let place = self.focused_place(&self.input_tab());
-        match part {
-            StatusHover::Host => match place.host {
-                Host::Container(name) => Some(format!("Commands run in the container {name}")),
-                Host::Ssh(name) => Some(format!("Commands run on {name} over SSH")),
-                Host::Local => None,
-            },
-            StatusHover::Project => {
-                let cwd = place.cwd?;
-                let dir = winter_model::path::abbreviate_home(&cwd);
-                Some(format!("Project {}, working in {dir}", place.project))
-            }
-            StatusHover::Branch => place.branch.map(|branch| format!("Git branch {branch}")),
-            StatusHover::Bell
-            | StatusHover::Mode
-            | StatusHover::Progress
-            | StatusHover::Segment(_) => None,
-        }
+        );
+        DrawnStatus { line, tips }
     }
 
     /// What the progress item leaves out while its details are hidden: the
@@ -378,9 +374,8 @@ impl App {
         task.step().map(str::to_owned)
     }
 
-    /// Tooltip text for segment `idx` in the status bar, if any.
-    pub(in crate::window) fn status_segment_tooltip(&self, idx: usize) -> Option<String> {
-        let (kind, segment) = self.status_segment_at(idx)?;
+    /// What segment `segment`, said by `kind`, means, for its tooltip.
+    fn segment_tooltip(&self, kind: StatusSegmentKind, segment: &StatusSegment) -> Option<String> {
         let clean = plain_text(segment.text());
         if clean.is_empty() {
             return None;
@@ -454,6 +449,26 @@ impl App {
         )
         .into_iter()
         .nth(idx)
+    }
+}
+
+#[cfg(test)]
+impl App {
+    /// The tooltip the status bar built for the focused tab gives its part
+    /// `id`, if any.
+    pub(in crate::window) fn status_tip(&self, id: &str) -> Option<String> {
+        let focused = self.input_tab();
+        let drawn = self.build_status_bar(None, &Theme::default(), None, &focused);
+        drawn
+            .tips
+            .into_iter()
+            .find(|(part, _)| *part == id)
+            .map(|(_, tip)| tip)
+    }
+
+    /// The tooltip of segment `index` of the status bar's right side.
+    pub(in crate::window) fn status_segment_tip(&self, index: usize) -> Option<String> {
+        self.status_tip(SEGMENT_IDS[index])
     }
 }
 
@@ -626,6 +641,33 @@ fn search_text(search: Option<StatusSearch>) -> StyledText {
         format!("{prefix}{}{count}", search.query),
         TextColor::Token(ThemeToken::Foreground),
     )
+}
+
+/// What the left side's host, project, and branch segments mean, for
+/// their tooltips: where commands run, the project and the directory worked
+/// in, the branch.
+fn place_tips(
+    host: &Host,
+    project: &str,
+    cwd: Option<PathBuf>,
+    branch: &Option<String>,
+) -> Vec<(&'static str, String)> {
+    let mut tips = Vec::new();
+    match host {
+        Host::Container(name) => {
+            tips.push((HOST_ID, format!("Commands run in the container {name}")));
+        }
+        Host::Ssh(name) => tips.push((HOST_ID, format!("Commands run on {name} over SSH"))),
+        Host::Local => {}
+    }
+    if let Some(cwd) = cwd {
+        let dir = winter_model::path::abbreviate_home(&cwd);
+        tips.push((PROJECT_ID, format!("Project {project}, working in {dir}")));
+    }
+    if let Some(branch) = branch {
+        tips.push((BRANCH_ID, format!("Git branch {branch}")));
+    }
+    tips
 }
 
 /// How the status bar names where commands run: nothing for this local

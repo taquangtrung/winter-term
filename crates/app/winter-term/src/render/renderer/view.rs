@@ -164,25 +164,6 @@ pub struct StatusSearch {
 /// one, to set its words closer than the grid would.
 pub const THIN_SPACE: char = '\u{2009}';
 
-/// A part of the status bar the pointer can rest on.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum StatusHover {
-    /// The notifications glyph at the right edge.
-    Bell,
-    /// The branch the focused tab's directory is on.
-    Branch,
-    /// Where the focused tab's commands run, off this machine.
-    Host,
-    /// The mode indicator on the left side (Normal, Insert, Visual, etc.).
-    Mode,
-    /// The project the focused tab's directory is in.
-    Project,
-    /// The running tasks' progress, after the message.
-    Progress,
-    /// The segment at this index into the right side's segments.
-    Segment(usize),
-}
-
 /// A transient status-bar notice and how it should read: [`NoticeKind::Error`]
 /// draws in red to stand out, [`NoticeKind::Info`] in green to confirm an
 /// action such as copying to the clipboard. Also drawn as a floating toast

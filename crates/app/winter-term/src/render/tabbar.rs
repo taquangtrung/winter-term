@@ -26,22 +26,3 @@ pub enum ControlsSide {
     /// Window controls hug the right edge; hamburger (if any) on the left.
     Right,
 }
-
-/// A pixel rectangle in surface coordinates (origin top-left).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Region {
-    /// Height in pixels.
-    pub h: f32,
-    /// Width in pixels.
-    pub w: f32,
-    /// X origin in pixels.
-    pub x: f32,
-    /// Y origin in pixels.
-    pub y: f32,
-}
-
-// ========================================================================
-// Region
-// ========================================================================
-
-impl Region {}

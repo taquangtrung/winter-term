@@ -54,7 +54,7 @@ pub(in crate::window) enum WindowPart {
     Menus,
     /// The pages drawn as views, in their panes.
     PageViews,
-    /// The status bar.
+    /// The status bar, an element of the tree.
     StatusBar,
     /// The panes' tab strips.
     Strips,
@@ -250,6 +250,7 @@ impl App {
     /// in `frame`.
     pub(in crate::window) fn dress_tree(&mut self, frame: &Frame) {
         self.follow_popup_owner();
+        self.parts.status_font = Some(self.small_ui_font());
         self.sync_strips();
         self.sync_spinners();
         self.sync_toolbar_icons();
@@ -272,17 +273,25 @@ impl App {
         cx: &mut EventCx<'_>,
     ) -> bool {
         let moved = matches!(input, Input::PointerMoved(_));
-        self.window_parts_for(input)
-            .into_iter()
-            .any(|part| match part {
-                WindowPart::FloatingTerminal => self.offer_to_floating_terminal(input, cx),
-                WindowPart::Menus => self.offer_to_menus(input, cx),
-                WindowPart::PageViews => self.offer_to_page_views(input, cx),
-                WindowPart::StatusBar => self.point_at_status_bar(input, cx),
-                WindowPart::Strips => self.offer_to_strips(input, cx),
-                WindowPart::TitleBar => !moved && self.offer_to_title_bar(input, cx),
-                WindowPart::TextEditors => self.offer_to_text_editors(input, cx),
-            })
+        let parts = self.window_parts_for(input);
+        // The tree lights what the pointer is over only while it hears of
+        // it: moved onto another part, the status bar is told it left.
+        if moved && self.parts.status_lit && parts.first() != Some(&WindowPart::StatusBar) {
+            self.parts.status_lit = false;
+            self.hand_to_tree(&Input::PointerLeft, cx);
+        }
+        parts.into_iter().any(|part| match part {
+            WindowPart::FloatingTerminal => self.offer_to_floating_terminal(input, cx),
+            WindowPart::Menus => self.offer_to_menus(input, cx),
+            WindowPart::PageViews => self.offer_to_page_views(input, cx),
+            WindowPart::StatusBar => {
+                self.parts.status_lit = !matches!(input, Input::PointerLeft);
+                self.hand_to_tree(input, cx)
+            }
+            WindowPart::Strips => self.offer_to_strips(input, cx),
+            WindowPart::TitleBar => !moved && self.offer_to_title_bar(input, cx),
+            WindowPart::TextEditors => self.offer_to_text_editors(input, cx),
+        })
     }
 
     /// The window's parts `input` is offered to, top first as the tree last
@@ -458,6 +467,12 @@ impl App {
         {
             return false;
         }
+        self.hand_to_tree(input, cx) || modal
+    }
+
+    /// Hand `input` to the element of the window's tree it is for, as the
+    /// last frame placed them: whether one took it.
+    fn hand_to_tree(&mut self, input: &Input, cx: &mut EventCx<'_>) -> bool {
         let Some(mut tree) = self.parts.view_tree.take() else {
             return false;
         };
@@ -467,7 +482,7 @@ impl App {
             self.input.remember_copy(&copied);
         }
         self.dirty |= used;
-        used || modal
+        used
     }
 }
 

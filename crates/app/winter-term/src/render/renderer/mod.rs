@@ -18,8 +18,8 @@ mod view;
 pub use display::CellOverlay;
 pub use paint::PanePaint;
 pub use view::{
-    GridStrip, PaneView, StatusBell, StatusHover, StatusNotice, StatusSearch, THIN_SPACE, cell_at,
-    cell_box, grid_area, pane_track, pane_track_across, text_area,
+    GridStrip, PaneView, StatusBell, StatusNotice, StatusSearch, THIN_SPACE, cell_at, cell_box,
+    grid_area, pane_track, pane_track_across, text_area,
 };
 mod background;
 mod colors;
