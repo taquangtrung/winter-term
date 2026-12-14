@@ -12,6 +12,7 @@ use winter_model::editor::{
 };
 
 use crate::window::SPLIT_RATIO;
+use crate::window::picker::Preview;
 use crate::window::runtime::jobs::STOP_TASKS_KEY;
 use winter_model::input::{Key, KeyCode};
 use winter_model::layout::Direction;
@@ -23,7 +24,6 @@ use super::*;
 use crate::window::frame::view_tree::test_support;
 use crate::window::picker::WindowOutcome;
 use crate::window::picker::sources::Listing;
-use crate::window::picker::sources::listing::CHOOSE;
 use misty::picker::Source;
 use winter_model::editor::Nav;
 
@@ -282,9 +282,17 @@ fn row_actions(listing: &mut Listing) -> Vec<Option<WindowOutcome>> {
     let misty::picker::Feed::Fixed(rows) = listing.feed("") else {
         panic!("a listing gives its rows at once");
     };
-    rows.iter()
-        .map(|row| listing.run(CHOOSE.id, row.key, ""))
-        .collect()
+    rows.iter().map(|row| choose(listing, row.key)).collect()
+}
+
+/// What `row` of `source` does when chosen: its first action, as `Enter`
+/// runs it.
+fn choose<S>(source: &mut S, row: misty::picker::RowKey) -> Option<WindowOutcome>
+where
+    S: misty::picker::Source<WindowOutcome, Preview> + ?Sized,
+{
+    let first = source.actions(row).first()?.id;
+    source.run(first, row, "")
 }
 
 /// A window with a buffer that polls at once, ticked for `TICK_WAIT` after

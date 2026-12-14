@@ -27,11 +27,11 @@ use misty::picker::{
 };
 use winter_base::remote::{self, Kind, Place, Remote};
 use winter_base::wake::wake_window;
-use winter_model::editor::OpenTarget;
 use winter_model::input::table::{Binding, KeyTable, find};
 use winter_model::paint::IconKind;
 use winter_model::path::{abbreviate_home, clean_path, expand_home};
 
+use super::subject::Subject;
 use crate::window::input::misty::winter_key;
 use crate::window::picker::Preview;
 use crate::window::picker::WindowOutcome;
@@ -49,9 +49,8 @@ const CURRENT_HINT: &str = "open here";
 const PARENT_LABEL: &str = "../";
 const PARENT_HINT: &str = "up";
 
-/// The action of a row, and a local file's second, to open it as root.
-const OPEN: ActionId = ActionId("open");
-const OPEN_AS_ROOT: ActionId = ActionId("open_as_root");
+/// The action of a row in a browser opened to choose.
+const CHOOSE: ActionId = ActionId("choose");
 
 /// The row offering the query as a new file, its action, and what it says at
 /// its right.
@@ -152,6 +151,22 @@ struct DirItem {
     label: String,
     /// Its full path.
     path: PathBuf,
+}
+
+// ========================================================================
+// DirItem
+// ========================================================================
+
+impl DirItem {
+    /// What the row shows: a folder, browsed in Dir, or a file, opened over
+    /// the focused pane as every other way into a file does it, so closing
+    /// it puts the shell back.
+    fn subject(self) -> Subject {
+        match self.is_dir {
+            true => Subject::Dir(self.path),
+            false => Subject::File(self.path),
+        }
+    }
 }
 
 // ========================================================================
@@ -356,30 +371,26 @@ impl Source<WindowOutcome, Preview> for BrowserSource {
         Some(row.with_hint(NEW_FILE_HINT))
     }
 
+    /// A new file's or folder's row makes it, and a row of a browser
+    /// choosing is chosen; any other row offers what a file's or a
+    /// folder's does.
     fn actions(&self, row: RowKey) -> Vec<Action> {
         let (id, title) = match (row, &self.chooser) {
             (NEW_FILE_ROW, _) => (CREATE, "Create File"),
             (NEW_FOLDER_ROW, _) => (CREATE, "Create Folder"),
-            (_, Some(_)) => (OPEN, "Choose"),
-            (_, None) => (OPEN, "Open"),
+            (_, Some(_)) => (CHOOSE, "Choose"),
+            (_, None) => {
+                return self
+                    .item(row)
+                    .map(|item| item.subject().actions())
+                    .unwrap_or_default();
+            }
         };
-        let mut actions = vec![Action {
+        vec![Action {
             button: None,
             id,
             title: title.to_string(),
-        }];
-        let local_file = self.chooser.is_none()
-            && self
-                .item(row)
-                .is_some_and(|item| !item.is_dir && remote::parse(&item.path).is_none());
-        if local_file {
-            actions.push(Action {
-                button: None,
-                id: OPEN_AS_ROOT,
-                title: "Open as Root".to_string(),
-            });
-        }
-        actions
+        }]
     }
 
     fn run(&mut self, action: ActionId, row: RowKey, query: &str) -> Option<WindowOutcome> {
@@ -403,14 +414,7 @@ impl Source<WindowOutcome, Preview> for BrowserSource {
             };
             return chosen.then(|| (chooser.choose)(item.path));
         }
-        let target = OpenTarget::file(item.path.clone());
-        match item.is_dir {
-            false if action == OPEN_AS_ROOT => Some(WindowOutcome::OpenFileAsRoot(target)),
-            true => Some(WindowOutcome::OpenDir(item.path)),
-            // Over the focused pane, as every other way into a file does
-            // it, so closing it puts the shell back.
-            false => Some(WindowOutcome::OpenFile(target)),
-        }
+        item.subject().run(action)
     }
 
     fn key(
@@ -644,6 +648,8 @@ mod tests {
     use winter_model::input::{Key, KeyCode};
 
     use super::*;
+    use crate::window::picker::sources::subject::RowAct;
+    use winter_model::editor::OpenTarget;
 
     fn tree() -> PathBuf {
         let root = std::env::temp_dir().join(format!("winter-browser-{}", std::process::id()));
@@ -698,7 +704,7 @@ mod tests {
             "only `../` steps on `Enter`"
         );
         assert_eq!(
-            browser.run(OPEN, here, ""),
+            browser.run(RowAct::Open.id(), here, ""),
             Some(WindowOutcome::OpenDir(root.clone()))
         );
         assert_eq!(
@@ -783,14 +789,15 @@ mod tests {
                 .map(|action| action.id)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(ids(&browser, file), [OPEN, OPEN_AS_ROOT]);
+        let open = [RowAct::Open, RowAct::OpenBeside, RowAct::OpenAsRoot];
+        assert_eq!(ids(&browser, file), open.map(RowAct::id));
         assert_eq!(
             ids(&browser, dir),
-            [OPEN],
+            [RowAct::Open.id(), RowAct::OpenTerminal.id()],
             "a directory is browsed, not edited"
         );
         assert_eq!(
-            browser.run(OPEN_AS_ROOT, file, ""),
+            browser.run(RowAct::OpenAsRoot.id(), file, ""),
             Some(WindowOutcome::OpenFileAsRoot(OpenTarget::file(
                 root.join("a.rs")
             )))
@@ -799,7 +806,11 @@ mod tests {
         let mut remote = items;
         remote[usize::try_from(file.0).unwrap()].path = PathBuf::from("sudo:///etc/hosts");
         *browser.items.lock().unwrap() = remote;
-        assert_eq!(ids(&browser, file), [OPEN], "already as root, or elsewhere");
+        assert_eq!(
+            ids(&browser, file),
+            [RowAct::Open.id(), RowAct::OpenBeside.id()],
+            "already as root, or elsewhere"
+        );
     }
 
     #[test]
@@ -831,11 +842,11 @@ mod tests {
         *browser.items.lock().unwrap() = items;
         let (here, src) = (RowKey(0), RowKey(2));
         assert_eq!(
-            browser.run(OPEN, here, ""),
+            browser.run(CHOOSE, here, ""),
             Some(WindowOutcome::OpenDir(root.clone()))
         );
         assert_eq!(
-            browser.run(OPEN, src, ""),
+            browser.run(CHOOSE, src, ""),
             None,
             "another folder is stepped into"
         );
@@ -863,12 +874,12 @@ mod tests {
         *browser.items.lock().unwrap() = listing(&root, false).unwrap();
         let (here, src, file) = (RowKey(0), RowKey(2), RowKey(4));
         assert_eq!(
-            browser.run(OPEN, file, ""),
+            browser.run(CHOOSE, file, ""),
             Some(WindowOutcome::OpenDir(root.join("a.rs"))),
             "the file chosen, handed back"
         );
         assert_eq!(
-            browser.run(OPEN, here, ""),
+            browser.run(CHOOSE, here, ""),
             None,
             "a directory is not chosen"
         );

@@ -8,13 +8,13 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use misty::picker::{ActionId, MultiSource, PreviewKind, Row, RowKey};
-use winter_model::editor::OpenTarget;
+use misty::picker::{MultiSource, PreviewKind, Row, RowKey};
 use winter_model::layout::TabId;
 use winter_model::paint::IconKind;
 use winter_model::path::abbreviate_home;
 
-use super::listing::{Entry, Listing, ListingAction};
+use super::listing::{Entry, Listing};
+use super::subject::{BufferRow, Subject};
 use crate::window::App;
 use crate::window::editor::buffers::{BufferId, buffer_label, tab_icon};
 use crate::window::picker::WindowOutcome;
@@ -31,13 +31,6 @@ pub(in crate::window) const BURIED_HINT: &str = "buried";
 
 /// What a Floating Terminal's row says at its right.
 pub(in crate::window) const FLOATING_HINT: &str = "floating";
-
-/// The buffers' second action, a button too.
-pub(in crate::window) const KILL_BUFFER: ListingAction = ListingAction {
-    button: Some(IconKind::Symbol { name: "close" }),
-    id: ActionId("kill_buffer"),
-    title: "Kill Buffer",
-};
 
 /// What each listing is headed by.
 const QUICK_OPEN_TITLE: &str = "Quick Open";
@@ -99,19 +92,17 @@ impl App {
     /// first. A buffer several tabs show is one row, gone to in the first of
     /// them.
     fn recent_buffers_source(&self) -> Listing {
-        let mut list =
-            Listing::new("recent_buffers", SECTION_BUFFERS).extra_actions(&[KILL_BUFFER]);
+        let mut list = Listing::new("recent_buffers", SECTION_BUFFERS);
         let mut listed = HashSet::new();
         for (pane_index, tabs) in self.layout().pane_members().into_iter().enumerate() {
             for tab in tabs {
                 // A page holds no buffer to list; a buffer is listed once.
-                let new = self
-                    .open_tabs
-                    .buffer_of(&tab)
-                    .is_some_and(|buffer| listed.insert(buffer));
-                if new {
+                let Some(buffer) = self.open_tabs.buffer_of(&tab) else {
+                    continue;
+                };
+                if listed.insert(buffer) {
                     let row = self.tab_row(tab).with_hint(pane_hint(pane_index));
-                    list.push(Entry::new(row, WindowOutcome::FocusTab(tab)));
+                    list.push(shown_buffer_entry(row, buffer, tab));
                 }
             }
         }
@@ -160,10 +151,7 @@ impl App {
                 line: 1,
                 path: path.clone(),
             });
-            list.push(
-                Entry::new(row, WindowOutcome::OpenFile(OpenTarget::file(path)))
-                    .with_preview(preview),
-            );
+            list.push(Entry::showing(row, Subject::File(path)).with_preview(preview));
         }
         list
     }
@@ -176,7 +164,7 @@ impl App {
                 continue;
             }
             let row = Row::new(RowKey(0), abbreviate_home(&path)).with_icon_kind(dir_icon(&path));
-            list.push(Entry::new(row, WindowOutcome::OpenDir(path)));
+            list.push(Entry::showing(row, Subject::Dir(path)));
         }
         list
     }
@@ -187,9 +175,7 @@ impl App {
     /// row each however many tabs show it. A page holds no buffer, so none
     /// is listed.
     pub(in crate::window) fn buffer_listing(&self) -> Listing {
-        let mut list = Listing::new("buffers", BUFFERS_TITLE)
-            .placeholder("Buffer name")
-            .extra_actions(&[KILL_BUFFER]);
+        let mut list = Listing::new("buffers", BUFFERS_TITLE).placeholder("Buffer name");
         let mut shown = Vec::new();
         let mut listed = HashSet::new();
         for (pane_index, tabs) in self.layout().pane_members().into_iter().enumerate() {
@@ -205,7 +191,7 @@ impl App {
                 match self.open_tabs.is_terminal_buffer(buffer) {
                     true => {
                         let row = self.tab_row(tab).with_hint(pane.clone());
-                        list.push(Entry::new(row, WindowOutcome::FocusTab(tab)));
+                        list.push(shown_buffer_entry(row, buffer, tab));
                     }
                     false => shown.extend(self.buffer_entry(buffer, &pane)),
                 }
@@ -369,25 +355,28 @@ impl App {
     }
 
     /// The row of `terminal`, which no pane shows, `hint` at its right:
-    /// shown by its first action, where it shows, ended by its second.
+    /// shown where it shows, or brought back.
     fn unshown_terminal_entry(&self, terminal: BufferId, hint: &str) -> Entry {
         let row = Row::new(RowKey(0), self.buffer_full_name(terminal))
             .with_icon_kind(self.buffer_icon_kind(terminal))
             .with_hint(hint);
-        let kill = Some(WindowOutcome::KillBuffer(terminal));
-        Entry::new(row, WindowOutcome::ShowBuffer(terminal)).with_actions(vec![kill])
+        let subject = BufferRow {
+            buffer: terminal,
+            tab: None,
+        };
+        Entry::showing(row, Subject::Buffer(subject))
     }
 
     /// The row of editor buffer `buffer`, `hint` at its right: shown in the
-    /// focused pane by its first action, killed by its second.
+    /// focused pane.
     fn buffer_entry(&self, buffer: BufferId, hint: &str) -> Option<Entry> {
         let slot = self.open_tabs.buffer_page(buffer)?;
         let label = buffer_label(slot.kind(), slot.page.as_editor()?);
         let row = Row::new(RowKey(0), label)
             .with_hint(hint)
             .with_icon_kind(tab_icon(slot.kind(), &*slot.page));
-        let kill = Some(WindowOutcome::KillBuffer(buffer));
-        Some(Entry::new(row, WindowOutcome::ShowBuffer(buffer)).with_actions(vec![kill]))
+        let subject = BufferRow { buffer, tab: None };
+        Some(Entry::showing(row, Subject::Buffer(subject)))
     }
 
     /// A tab's row: its full name and its icon.
@@ -417,6 +406,15 @@ impl App {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// The row of `buffer`, which `tab` shows, gone to there.
+fn shown_buffer_entry(row: Row, buffer: BufferId, tab: TabId) -> Entry {
+    let subject = BufferRow {
+        buffer,
+        tab: Some(tab),
+    };
+    Entry::showing(row, Subject::Buffer(subject))
+}
 
 /// The hint naming the pane at `pane_index` a row's buffer or page shows in.
 fn pane_hint(pane_index: usize) -> String {
@@ -538,6 +536,7 @@ fn join_continued_lines(content: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use winter_model::editor::OpenTarget;
 
     #[test]
     fn test_history_is_newest_first_each_command_once_zsh_stamps_dropped() {
@@ -565,6 +564,50 @@ mod tests {
             0xA9 ^ ZSH_META_FLIP,
         ]);
         assert_eq!(text, "echo é");
+    }
+
+    #[test]
+    fn test_a_recent_file_opens_over_the_pane_beside_it_or_as_root() {
+        use misty::picker::{ActionId, Feed, Source};
+
+        use crate::window::picker::sources::subject::RowAct;
+
+        let dir = std::env::temp_dir().join(format!("winter-recent-acts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let file = dir.join("notes.txt");
+        std::fs::write(&file, "text\n").expect("file");
+        let mut app = App::new();
+        app.recent.files.insert(0, file.clone());
+
+        let mut recent = app.recent_listing();
+        let Feed::Fixed(rows) = recent.feed("") else {
+            panic!("a listing gives its rows at once");
+        };
+        let row = rows
+            .iter()
+            .find(|row| row.section.as_deref() == Some(SECTION_FILES))
+            .expect("the recent file's row")
+            .key;
+        let ids: Vec<ActionId> = recent.actions(row).iter().map(|action| action.id).collect();
+        assert_eq!(
+            ids,
+            [
+                RowAct::Open.id(),
+                RowAct::OpenBeside.id(),
+                RowAct::OpenAsRoot.id()
+            ],
+            "as the file pickers offer them"
+        );
+        let target = OpenTarget::file(file);
+        assert_eq!(
+            recent.run(RowAct::OpenBeside.id(), row, ""),
+            Some(WindowOutcome::OpenFileBeside(target.clone()))
+        );
+        assert_eq!(
+            recent.run(RowAct::OpenAsRoot.id(), row, ""),
+            Some(WindowOutcome::OpenFileAsRoot(target))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

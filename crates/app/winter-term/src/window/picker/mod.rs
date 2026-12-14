@@ -279,7 +279,7 @@ impl App {
         let reply = match find(&KEYS, key) {
             // The quick pick knows the lines it shows, for the page keys.
             Some(act) => quick.act(act),
-            None => match sources::action_for(quick.picker().id(), key) {
+            None => match sources::action_for(quick.picker(), key) {
                 Some(action) => quick.picker_mut().run_action(action),
                 None => {
                     // Typed into the query with the window's context, at

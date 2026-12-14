@@ -331,7 +331,7 @@ fn test_every_buffer_list_row_draws_the_icon_its_tab_would() {
         .into_iter()
         .filter(|row| {
             matches!(
-                listing.run(CHOOSE.id, row.key, ""),
+                choose(&mut listing, row.key),
                 Some(WindowOutcome::ShowBuffer(_))
             )
         })
@@ -590,7 +590,7 @@ fn test_a_file_s_tab_is_listed_by_its_full_path_in_the_buffer_and_recent_lists()
             panic!("a listing gives its rows at once");
         };
         rows.into_iter()
-            .find(|row| listing.run(CHOOSE.id, row.key, "") == Some(outcome.clone()))
+            .find(|row| choose(&mut listing, row.key) == Some(outcome.clone()))
             .map(|row| row.label)
     }
 
@@ -634,7 +634,7 @@ fn test_quick_open_lists_a_buffer_two_tabs_show_once() {
     };
     let views = rows
         .into_iter()
-        .filter_map(|row| recent.run(CHOOSE.id, row.key, ""))
+        .filter_map(|row| choose(&mut recent, row.key))
         .filter(|outcome| [here, there].map(WindowOutcome::FocusTab).contains(outcome))
         .count();
     assert_eq!(views, 1, "one buffer, one row");
@@ -657,7 +657,7 @@ fn test_a_recent_file_open_in_a_pane_is_listed_once_as_its_tab() {
     };
     let outcomes: Vec<WindowOutcome> = rows
         .into_iter()
-        .filter_map(|row| recent.run(CHOOSE.id, row.key, ""))
+        .filter_map(|row| choose(&mut recent, row.key))
         .collect();
     assert!(outcomes.contains(&WindowOutcome::FocusTab(tab)));
     assert!(
@@ -930,7 +930,7 @@ fn test_quick_open_lists_a_floating_terminal_put_away_and_choosing_it_shows_it()
     };
     let row = rows
         .into_iter()
-        .find(|row| recent.run(CHOOSE.id, row.key, "") == Some(WindowOutcome::ShowBuffer(terminal)))
+        .find(|row| choose(&mut recent, row.key) == Some(WindowOutcome::ShowBuffer(terminal)))
         .expect("listed");
     assert_eq!(row.hint, "floating", "where it is");
 

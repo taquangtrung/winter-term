@@ -15,10 +15,10 @@ use misty::picker::{
 };
 use winter_base::project;
 use winter_base::wake::wake_window;
-use winter_model::editor::OpenTarget;
 use winter_model::paint::IconKind;
 use winter_model::path::abbreviate_home;
 
+use super::subject::Subject;
 use crate::window::picker::WindowOutcome;
 use crate::window::picker::sources::IconRow;
 use crate::window::picker::{FilePreview, Preview};
@@ -38,16 +38,6 @@ const FILES_NAME: &str = "Files";
 
 /// The listing thread's name.
 const THREAD_NAME: &str = "picker-files";
-
-/// The actions of a file's row: open it here, or beside, the latter also a
-/// button.
-pub(in crate::window) const OPEN: ActionId = ActionId("open");
-pub(in crate::window) const OPEN_BESIDE: ActionId = ActionId("open_beside");
-
-/// The button's icon for opening beside.
-const BESIDE_ICON: IconKind = IconKind::Symbol {
-    name: "split-horizontal",
-};
 
 // ========================================================================
 // Data Structures
@@ -159,27 +149,14 @@ impl Source<WindowOutcome, Preview> for FileSource {
         }
     }
 
-    fn actions(&self, _row: RowKey) -> Vec<Action> {
-        vec![
-            Action {
-                button: None,
-                id: OPEN,
-                title: "Open".to_string(),
-            },
-            Action {
-                button: crate::icons::name_for(&BESIDE_ICON),
-                id: OPEN_BESIDE,
-                title: "Open Beside".to_string(),
-            },
-        ]
+    fn actions(&self, row: RowKey) -> Vec<Action> {
+        self.path(row)
+            .map(|path| Subject::File(path).actions())
+            .unwrap_or_default()
     }
 
     fn run(&mut self, action: ActionId, row: RowKey, _query: &str) -> Option<WindowOutcome> {
-        let target = OpenTarget::file(self.path(row)?);
-        match action {
-            OPEN_BESIDE => Some(WindowOutcome::OpenFileBeside(target)),
-            _ => Some(WindowOutcome::OpenFile(target)),
-        }
+        Subject::File(self.path(row)?).run(action)
     }
 
     fn preview(&self, row: RowKey) -> Option<Preview> {

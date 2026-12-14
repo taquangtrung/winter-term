@@ -22,6 +22,7 @@ use winter_model::paint::IconKind;
 use winter_model::path::abbreviate_home;
 
 use super::stream::{place_key, stream_lines, stream_rows};
+use super::subject::Subject;
 use crate::editors::todo::{Comments, find_todo};
 use crate::window::picker::WindowOutcome;
 use crate::window::picker::outcome::SaveHits;
@@ -59,10 +60,6 @@ const NO_PDF_SEARCH: &str = "could not start searching the PDFs";
 
 /// What starts a project search's file filter.
 const FILTER_MARK: &str = " @";
-
-/// The actions of a search's row: open the file at the line, or beside.
-const OPEN: ActionId = ActionId("open");
-const OPEN_BESIDE: ActionId = ActionId("open_beside");
 
 /// The project search's action replacing in every line it lists.
 pub(in crate::window) const REPLACE: ActionId = ActionId("replace");
@@ -252,8 +249,8 @@ impl Source<WindowOutcome, Preview> for ProjectSearch {
         lit
     }
 
-    fn actions(&self, _row: RowKey) -> Vec<Action> {
-        let mut actions = open_actions();
+    fn actions(&self, row: RowKey) -> Vec<Action> {
+        let mut actions = hit_actions(&self.hits, &self.root, row);
         actions.push(Action {
             button: None,
             id: REPLACE,
@@ -265,7 +262,7 @@ impl Source<WindowOutcome, Preview> for ProjectSearch {
     fn run(&mut self, action: ActionId, row: RowKey, query: &str) -> Option<WindowOutcome> {
         match action {
             REPLACE => Some(self.replace(query)),
-            _ => open_hit(&self.hits, &self.root, action, row),
+            _ => hit_place(&self.hits, &self.root, row)?.run(action),
         }
     }
 
@@ -293,6 +290,13 @@ impl Source<WindowOutcome, Preview> for ProjectSearch {
 // ========================================================================
 
 impl PdfSearch {
+    /// The page of the PDF the line `row` found is on.
+    fn page(&self, row: RowKey) -> Option<Subject> {
+        let hit = hit_of(&self.hits, row)?;
+        let target = OpenTarget::at_line(self.root.join(&hit.path), hit.line);
+        Some(Subject::Place(target))
+    }
+
     /// A search over the text of the PDFs under `root`.
     pub(in crate::window) fn new(root: PathBuf) -> Self {
         Self {
@@ -381,19 +385,15 @@ impl Source<WindowOutcome, Preview> for PdfSearch {
         }
     }
 
-    fn actions(&self, _row: RowKey) -> Vec<Action> {
-        open_actions()
+    fn actions(&self, row: RowKey) -> Vec<Action> {
+        self.page(row)
+            .map(|page| page.actions())
+            .unwrap_or_default()
     }
 
     /// Open the PDF at the page the line is on.
     fn run(&mut self, action: ActionId, row: RowKey, _query: &str) -> Option<WindowOutcome> {
-        let hit = hit_of(&self.hits, row)?;
-        let target = OpenTarget::at_line(self.root.join(&hit.path), hit.line);
-        match action {
-            OPEN => Some(WindowOutcome::OpenFile(target)),
-            OPEN_BESIDE => Some(WindowOutcome::OpenFileBeside(target)),
-            _ => None,
-        }
+        self.page(row)?.run(action)
     }
 
     fn export(&self, rows: &[RowKey], query: &str) -> Option<WindowOutcome> {
@@ -482,12 +482,12 @@ impl Source<WindowOutcome, Preview> for TodoSearch {
         })
     }
 
-    fn actions(&self, _row: RowKey) -> Vec<Action> {
-        open_actions()
+    fn actions(&self, row: RowKey) -> Vec<Action> {
+        hit_actions(&self.hits, &self.root, row)
     }
 
     fn run(&mut self, action: ActionId, row: RowKey, _query: &str) -> Option<WindowOutcome> {
-        open_hit(&self.hits, &self.root, action, row)
+        hit_place(&self.hits, &self.root, row)?.run(action)
     }
 
     fn preview(&self, row: RowKey) -> Option<Preview> {
@@ -769,19 +769,11 @@ fn part_positions(text: &str, part: &str) -> Vec<usize> {
         .collect()
 }
 
-fn open_actions() -> Vec<Action> {
-    vec![
-        Action {
-            button: None,
-            id: OPEN,
-            title: "Open".to_string(),
-        },
-        Action {
-            button: None,
-            id: OPEN_BESIDE,
-            title: "Open Beside".to_string(),
-        },
-    ]
+/// The actions of the line `row` found: a place's.
+fn hit_actions(hits: &Hits, root: &Path, row: RowKey) -> Vec<Action> {
+    hit_place(hits, root, row)
+        .map(|place| place.actions())
+        .unwrap_or_default()
 }
 
 fn hit_of(hits: &Hits, row: RowKey) -> Option<Hit> {
@@ -791,14 +783,11 @@ fn hit_of(hits: &Hits, row: RowKey) -> Option<Hit> {
         .cloned()
 }
 
-fn open_hit(hits: &Hits, root: &Path, action: ActionId, row: RowKey) -> Option<WindowOutcome> {
+/// The place of the line `row` found, at its match.
+fn hit_place(hits: &Hits, root: &Path, row: RowKey) -> Option<Subject> {
     let hit = hit_of(hits, row)?;
     let target = OpenTarget::at(root.join(&hit.path), hit.line, Some(hit.column));
-    match action {
-        OPEN => Some(WindowOutcome::OpenFile(target)),
-        OPEN_BESIDE => Some(WindowOutcome::OpenFileBeside(target)),
-        _ => None,
-    }
+    Some(Subject::Place(target))
 }
 
 fn preview_hit(hits: &Hits, root: &Path, row: RowKey) -> Option<Preview> {
@@ -830,6 +819,7 @@ fn saved_hits(hits: &Hits, root: &Path, rows: &[RowKey]) -> Vec<SearchHit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::window::picker::sources::subject::RowAct;
 
     #[test]
     fn test_the_pdf_search_finds_the_page_a_line_is_on_and_reads_each_pdf_once() {
@@ -849,7 +839,7 @@ mod tests {
         assert_eq!(found.len(), 1, "the text file is not read: {found:?}");
         assert_eq!(found[0].label, "paper.pdf  page 2");
         assert_eq!(
-            search.run(OPEN, found[0].key, "needle"),
+            search.run(RowAct::Open.id(), found[0].key, "needle"),
             Some(WindowOutcome::OpenFile(OpenTarget::at_line(
                 dir.join("paper.pdf"),
                 2

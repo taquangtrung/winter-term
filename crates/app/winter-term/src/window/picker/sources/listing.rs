@@ -1,5 +1,5 @@
 //! A listing: a fixed list of rows the window built from what it holds, each
-//! row doing what its outcomes say. Most pickers are one: the command
+//! row doing what its outcomes say, or what its subject offers. Most pickers are one: the command
 //! palette, the recent list, the buffers, the panes, Skim.
 
 use misty::LabelFont;
@@ -8,6 +8,7 @@ use misty::picker::{
 };
 use winter_model::paint::IconKind;
 
+use super::subject::Subject;
 use crate::window::picker::Preview;
 use crate::window::picker::WindowOutcome;
 
@@ -60,12 +61,15 @@ pub(in crate::window) struct ListingAction {
 /// One row of a listing, and what it does.
 pub(in crate::window) struct Entry {
     /// What each of the listing's actions does on this row, in their order;
-    /// `None` where the row does not offer it. An empty list: the row is
-    /// read, not chosen.
+    /// `None` where the row does not offer it. An empty list, with no
+    /// subject: the row is read, not chosen.
     outcomes: Vec<Option<WindowOutcome>>,
     preview: Option<Preview>,
     recency: Option<String>,
     row: Row,
+    /// What the row shows, when its actions are its subject's rather than
+    /// the listing's.
+    subject: Option<Subject>,
 }
 
 // ========================================================================
@@ -236,6 +240,9 @@ impl Source<WindowOutcome, Preview> for Listing {
         let Some(entry) = self.entry(row) else {
             return Vec::new();
         };
+        if let Some(subject) = &entry.subject {
+            return subject.actions();
+        }
         self.actions
             .iter()
             .zip(&entry.outcomes)
@@ -250,6 +257,9 @@ impl Source<WindowOutcome, Preview> for Listing {
 
     fn run(&mut self, action: ActionId, row: RowKey, _query: &str) -> Option<WindowOutcome> {
         let entry = self.entry(row)?;
+        if let Some(subject) = &entry.subject {
+            return subject.run(action);
+        }
         let at = self.actions.iter().position(|kind| kind.id == action)?;
         entry.outcomes.get(at)?.clone()
     }
@@ -271,6 +281,19 @@ impl Entry {
             preview: None,
             recency: None,
             row,
+            subject: None,
+        }
+    }
+
+    /// A row showing `subject`, offering what it offers, whatever the
+    /// listing's own actions.
+    pub(in crate::window) fn showing(row: Row, subject: Subject) -> Self {
+        Self {
+            outcomes: Vec::new(),
+            preview: None,
+            recency: None,
+            row,
+            subject: Some(subject),
         }
     }
 
@@ -281,6 +304,7 @@ impl Entry {
             preview: None,
             recency: None,
             row,
+            subject: None,
         }
     }
 

@@ -89,6 +89,8 @@ pub(in crate::window) enum WindowOutcome {
     OpenFileAsRoot(OpenTarget),
     /// Open a file in a pane beside the focused one.
     OpenFileBeside(OpenTarget),
+    /// Open a terminal tab beside the focused one, started in a folder.
+    OpenTerminal(PathBuf),
     /// Open the focused tab's file in an app outside Winter.
     OpenInApp(DesktopApp),
     /// Open the focused tab's file with another editor, by its kind.
@@ -191,6 +193,9 @@ impl App {
             WindowOutcome::Mux(request) => self.carry_out_mux(request, focused),
             WindowOutcome::Agent(request) => self.carry_out_agent(request, focused),
             WindowOutcome::OpenDir(dir) => self.open_dir_editor_at(dir),
+            WindowOutcome::OpenTerminal(dir) => {
+                self.new_terminal_tab(Some(dir.to_string_lossy().into_owned()));
+            }
             WindowOutcome::OpenFile(target) => self.open_path_editor(target),
             WindowOutcome::OpenFileAsRoot(target) => self.open_file_as_root(target),
             WindowOutcome::OpenFileBeside(target) => self.open_beside(focused, target),

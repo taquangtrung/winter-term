@@ -18,6 +18,7 @@ use winter_model::paint::IconKind;
 use winter_model::path::abbreviate_home;
 use winter_text::index::{Index, Symbol};
 
+use super::subject::Subject;
 use crate::window::picker::sources::IconRow;
 use crate::window::picker::{FilePreview, Preview, WindowOutcome};
 
@@ -34,10 +35,6 @@ const NO_FILES: &str = "no files listed: not a git repository, and ripgrep (rg) 
 
 /// The indexing thread's name.
 const THREAD_NAME: &str = "picker-symbols";
-
-/// The actions of a symbol's row: go to it here, or beside.
-const OPEN: ActionId = ActionId("open");
-const OPEN_BESIDE: ActionId = ActionId("open_beside");
 
 /// Each kind of definition's icon, by the kind the index names; any other
 /// kind takes [`OTHER_ICON`].
@@ -142,27 +139,14 @@ impl Source<WindowOutcome, Preview> for SymbolSource {
         }
     }
 
-    fn actions(&self, _row: RowKey) -> Vec<Action> {
-        vec![
-            Action {
-                button: None,
-                id: OPEN,
-                title: "Go to Symbol".to_string(),
-            },
-            Action {
-                button: None,
-                id: OPEN_BESIDE,
-                title: "Go to Symbol Beside".to_string(),
-            },
-        ]
+    fn actions(&self, row: RowKey) -> Vec<Action> {
+        self.place(row)
+            .map(|place| Subject::Place(place).actions())
+            .unwrap_or_default()
     }
 
     fn run(&mut self, action: ActionId, row: RowKey, _query: &str) -> Option<WindowOutcome> {
-        let target = self.place(row)?;
-        match action {
-            OPEN_BESIDE => Some(WindowOutcome::OpenFileBeside(target)),
-            _ => Some(WindowOutcome::OpenFile(target)),
-        }
+        Subject::Place(self.place(row)?).run(action)
     }
 
     fn preview(&self, row: RowKey) -> Option<Preview> {

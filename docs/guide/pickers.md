@@ -25,6 +25,19 @@ The query is words separated by spaces, matched in any order: `pick rs` finds `s
 
 `Picker: Resume Last Session` brings back the last picker with its query and selection. Picker keys can be rebound with `context: picker` in `keybindings.darl`.
 
+## Row actions
+
+A row offers the same actions in every picker that lists its kind of thing. `Enter` runs the first; `C-m` lists them all.
+
+| Row | Actions |
+|---|---|
+| A file | Open, Open Beside, Open as Root (on this machine) |
+| A line or a definition in a file | Open, Open Beside |
+| A folder | Open (in [Dir](dir.md)), Open Terminal Here (on this machine) |
+| A buffer or a terminal | Go to, Kill Buffer |
+
+They have no keys until you bind some in `keybindings.darl`, with `context = "picker.rows"`: `{ command = open_beside, keys = "M-RET", context = "picker.rows" }`. A key bound there works in every picker, on any row offering its action, so `open_beside` opens beside from the file finders, Quick Open, the file browser, Locate, project search, and the symbols picker. The ids are `open`, `open_beside`, `open_as_root`, `open_terminal`, `go_to`, and `kill_buffer`.
+
 ## Finding things
 
 | Keys | Picker |

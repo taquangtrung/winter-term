@@ -10,12 +10,15 @@
 //! - `skim`: the live pickers, Skim and the outline.
 //! - `search`: project search and the Todo picker.
 //! - `stream`: rows streamed from a program's output.
+//! - [`subject`]: what a row shows, a file, a folder, a buffer, and the
+//!   actions that follow from it, the same in every picker.
 //! - `symbols`: the definitions across a project.
 //! - `typed`: a picker whose query is the answer.
 //!
-//! A source's actions have a key table of their own, under the picker's
-//! block (`picker.buffers`), with no keys until the user binds some: a key
-//! bound there runs its action on the selected row, with no menu.
+//! A row's actions are bound in one table, `picker.rows`, and a picker's
+//! own in a table of its own (`picker.search`), with no keys until the user
+//! binds some: a key bound there runs its action on the selected row, with
+//! no menu, in any picker whose row offers it.
 
 mod browser;
 mod extension;
@@ -26,6 +29,7 @@ mod locate;
 mod search;
 mod skim;
 mod stream;
+pub(in crate::window) mod subject;
 mod symbols;
 pub(in crate::window) mod typed;
 
@@ -41,7 +45,7 @@ pub(in crate::window) use skim::{LiveLines, color_live_rows};
 pub(in crate::window) use symbols::{SYMBOLS_PICKER, SymbolSource};
 pub(in crate::window) use typed::Typed;
 
-use misty::picker::{ActionId, Row, Source};
+use misty::picker::{ActionId, PickerSession, Row, Source};
 use winter_model::input::Key;
 use winter_model::input::table::{Binding, KeyTable, Listed, find};
 use winter_model::paint::IconKind;
@@ -54,56 +58,11 @@ use crate::window::picker::WindowOutcome;
 // Constants
 // ========================================================================
 
-/// The buffers' actions.
-const BUFFER_KEYS: KeyTable<ActionId> = KeyTable {
-    block: "picker.buffers",
-    bindings: &[Binding {
-        action: lists::KILL_BUFFER.id,
-        id: "kill_buffer",
-        keys: &[],
-        label: "Kill the Selected Buffer",
-    }],
-    configurable: true,
-    title: "Picker: Buffers",
-};
-
-/// The file pickers' actions.
-const FILE_KEYS: KeyTable<ActionId> = KeyTable {
-    block: "picker.files",
-    bindings: &[
-        Binding {
-            action: files::OPEN,
-            id: "open",
-            keys: &[],
-            label: "Open the Selected File",
-        },
-        Binding {
-            action: files::OPEN_BESIDE,
-            id: "open_beside",
-            keys: &[],
-            label: "Open the Selected File Beside",
-        },
-    ],
-    configurable: true,
-    title: "Picker: Files",
-};
-
-/// The searches' actions.
+/// Project search's own action, on every line it lists rather than the
+/// selected one.
 const SEARCH_KEYS: KeyTable<ActionId> = KeyTable {
     block: "picker.search",
     bindings: &[
-        Binding {
-            action: files::OPEN,
-            id: "open",
-            keys: &[],
-            label: "Open at the Selected Line",
-        },
-        Binding {
-            action: files::OPEN_BESIDE,
-            id: "open_beside",
-            keys: &[],
-            label: "Open at the Selected Line Beside",
-        },
         // `M-%` replaces in the text editor too.
         Binding {
             action: search::REPLACE,
@@ -118,8 +77,7 @@ const SEARCH_KEYS: KeyTable<ActionId> = KeyTable {
 
 /// The sources' action tables, for the one list the Keys editor shows and
 /// `keybindings.darl` rebinds by.
-pub(crate) const KEY_TABLES: &[&dyn Listed] =
-    &[&browser::KEYS, &BUFFER_KEYS, &FILE_KEYS, &SEARCH_KEYS];
+pub(crate) const KEY_TABLES: &[&dyn Listed] = &[&browser::KEYS, &subject::KEYS, &SEARCH_KEYS];
 
 // ========================================================================
 // Traits
@@ -146,15 +104,24 @@ impl IconRow for Row {
 // Functions
 // ========================================================================
 
-/// The action a key is bound to in the table of the picker named `id`.
-pub(in crate::window) fn action_for(id: &str, key: &Key) -> Option<ActionId> {
-    let table = match id {
-        "buffers" => &BUFFER_KEYS,
-        "find_file" | "find_project_file" => &FILE_KEYS,
-        "search_pdf" | "search_project" | "list_todos" => &SEARCH_KEYS,
-        _ => return None,
+/// The action `key` runs in `picker`: the picker's own, else the row
+/// action it is bound to, where the selected row offers it.
+pub(in crate::window) fn action_for(
+    picker: &PickerSession<WindowOutcome, Preview>,
+    key: &Key,
+) -> Option<ActionId> {
+    let own = match picker.id() {
+        "search_project" => find(&SEARCH_KEYS, key),
+        _ => None,
     };
-    find(table, key)
+    own.or_else(|| {
+        let id = find(&subject::KEYS, key)?.id();
+        let offered = picker
+            .selected_actions()
+            .iter()
+            .any(|action| action.id == id);
+        offered.then_some(id)
+    })
 }
 
 /// A fresh source for the picker named `id`, when it lists what the window
@@ -179,4 +146,56 @@ pub(in crate::window) fn rebuild(
         _ => return None,
     };
     Some(Box::new(listing))
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    use misty::picker::{PickerMemory, RowKey};
+    use winter_model::input::KeyCode;
+    use winter_model::input::table::set_overrides;
+
+    use super::subject::{BufferRow, RowAct, Subject};
+    use super::*;
+    use crate::window::editor::buffers::BufferId;
+
+    /// A picker over one row showing `subject`, selected.
+    fn picker_of(subject: Subject) -> PickerSession<WindowOutcome, Preview> {
+        let mut list = Listing::new("test_rows", "Rows");
+        list.push(Entry::showing(Row::new(RowKey(0), "a row"), subject));
+        let mut picker = PickerSession::synchronous(Box::new(list), PickerMemory::default());
+        picker.preselect(RowKey(0));
+        picker
+    }
+
+    #[test]
+    fn test_a_row_key_the_user_binds_runs_where_the_selected_row_offers_it() {
+        let alt_enter = Key::with_alt(KeyCode::Enter);
+        let file = picker_of(Subject::File(PathBuf::from("/work/notes.txt")));
+        assert_eq!(action_for(&file, &alt_enter), None, "unbound until bound");
+
+        let bound = HashMap::from([("open_beside".to_string(), vec!["M-RET".to_string()])]);
+        set_overrides(HashMap::from([(subject::KEYS.block.to_string(), bound)]));
+        assert_eq!(
+            action_for(&file, &alt_enter),
+            Some(RowAct::OpenBeside.id()),
+            "in any picker listing a file"
+        );
+        let buffer = picker_of(Subject::Buffer(BufferRow {
+            buffer: BufferId(1),
+            tab: None,
+        }));
+        assert_eq!(
+            action_for(&buffer, &alt_enter),
+            None,
+            "a buffer's row has no such action, so the key goes on to the query"
+        );
+        set_overrides(HashMap::new());
+    }
 }

@@ -191,7 +191,7 @@ impl App {
 
     /// Open a terminal tab beside the focused one, its shell started in
     /// `cwd`, and show it.
-    fn new_terminal_tab(&mut self, cwd: Option<String>) {
+    pub(in crate::window) fn new_terminal_tab(&mut self, cwd: Option<String>) {
         let id = self.alloc_tab_id();
         let (cols, rows) = self.focused_grid_size();
         let shell = self.config.active_shell().map(String::from);
