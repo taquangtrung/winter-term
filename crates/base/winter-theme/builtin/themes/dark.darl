@@ -49,7 +49,7 @@ colors {
         url = "#2896ffe6"
         search-current-dark = "#368ee699"
         search-current-light = "#368ee680"
-        search-match-dark = "#ffd54f66"
+        search-match-dark = "#ffd54f80"
         search-match-light = "#ffd54fa6"
     }
     git {

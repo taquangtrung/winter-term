@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::render::Theme;
 use winter_model::editor::ScrollPosition;
 use winter_model::paint::Point;
-use winter_model::picture::{Content, Tile};
+use winter_model::picture::{Blend, Content, Tile};
 use winter_model::vim::motion::CursorMove;
 
 use super::preview::WebPage;
@@ -322,6 +322,7 @@ impl PageView {
         let scene = page.paint(top, drawn, self.selection);
         let size = pixel_size(self.pane);
         self.tiles = vec![Tile {
+            blend: Blend::Over,
             content: Content::Scene(Arc::new(scene)),
             height: size.1 as f32,
             key: NEXT_KEY.fetch_add(1, Ordering::Relaxed),

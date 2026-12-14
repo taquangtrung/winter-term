@@ -26,7 +26,7 @@ use winter_model::editor::{
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::paint::{Frame, IconKind, Point, Row, Span, Style};
-use winter_model::picture::{Content, SizedScene, Tile};
+use winter_model::picture::{Blend, Content, SizedScene, Tile};
 use winter_model::vim::motion::CursorMove;
 use winter_model::vim::nav::{VimKey, VimNav};
 
@@ -393,6 +393,7 @@ impl PreviewEditor {
                 }
             };
             tiles.push(Tile {
+                blend: Blend::Over,
                 content: Content::Scene(scene),
                 height: tile,
                 key: (self.generation << TILE_BITS) | index as u64,

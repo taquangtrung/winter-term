@@ -309,6 +309,7 @@ impl App {
                     continue;
                 }
                 placements.push(ImagePlacement {
+                    blend: misty::Blend::Over,
                     alpha,
                     height: box_h as f32,
                     id,

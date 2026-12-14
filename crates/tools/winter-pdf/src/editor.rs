@@ -16,7 +16,7 @@ use winter_model::input::table::{KeyHelp, TableMatch};
 use winter_model::input::{Key, KeyCode, Mods, table};
 use winter_model::paint::{Frame, IconKind, Point};
 use winter_model::path::{abbreviate_home, path_part_label, path_parts};
-use winter_model::picture::{Content, Tile};
+use winter_model::picture::{Blend, Content, Tile};
 use winter_model::search::Search;
 use winter_model::view::ActionMenuView;
 
@@ -645,6 +645,7 @@ impl Page for PdfEditor {
                     _ => (rect.width, rect.height),
                 };
                 Tile {
+                    blend: Blend::Over,
                     content: Content::Pixels(pixels),
                     height,
                     key,
@@ -660,6 +661,15 @@ impl Page for PdfEditor {
         tiles.extend(self.link_box_tiles(&column));
         tiles.extend(self.overlay_tiles(&column));
         tiles.extend(self.link_tiles(&column));
+        // An inverted page's text is light: a highlight lightens it rather
+        // than darkening it, keeping the text white.
+        if self.inverted {
+            for tile in &mut tiles {
+                if tile.blend == Blend::Multiply {
+                    tile.blend = Blend::Screen;
+                }
+            }
+        }
         // Laid out in the pane right of the thumbnails, and placed in the
         // whole.
         let left = self.thumbs_width();

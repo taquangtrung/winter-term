@@ -4,6 +4,8 @@
 
 use std::sync::Arc;
 
+pub use misty::Blend;
+
 // ========================================================================
 // Constants
 // ========================================================================
@@ -58,6 +60,10 @@ pub enum Content {
 /// overflows, where the host crops it.
 #[derive(Clone, Debug)]
 pub struct Tile {
+    /// How it meets what is under it: laid over, or a highlight multiplied
+    /// into a light page or screened over a dark one, which keeps the text
+    /// under it its own color.
+    pub blend: Blend,
     /// How tall it is drawn, in pane pixels.
     pub height: f32,
     /// Names the content, so the host uploads it once and again only when it

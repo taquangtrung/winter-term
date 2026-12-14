@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use winter_model::editor::PdfMark;
 use winter_model::paint::Point;
-use winter_model::picture::{Content, Tile};
+use winter_model::picture::{Blend, Content, Tile};
 
 use super::document::Document;
 use super::layout::{Column, Crop};
@@ -167,6 +167,7 @@ impl PdfEditor {
             };
             let (x, y) = (rect.x.round(), (rect.y - scroll).round());
             tiles.push(Tile {
+                blend: Blend::Over,
                 content: Content::Pixels(pixels),
                 height: rect.height,
                 key,

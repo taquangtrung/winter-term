@@ -174,8 +174,9 @@ impl App {
                 true => 1.0 - crate::render::DIM_FACTOR,
                 false => 1.0,
             };
-            let place = |id: u64, clip: PictureClip| ImagePlacement {
+            let place = |id: u64, clip: PictureClip, blend| ImagePlacement {
                 alpha,
+                blend,
                 height: clip.height,
                 id,
                 u_max: clip.u_max,
@@ -196,7 +197,7 @@ impl App {
                 // Still wanted while it decodes, or what is decoding is let go.
                 drawn.insert((*tab, tile.key));
                 if let Some((id, _)) = self.editor_texture(*tab, tile.key, &tile.content, fit) {
-                    placements.push(place(id, clip));
+                    placements.push(place(id, clip, tile.blend));
                 }
             }
             let Some(picture) = picture else {
@@ -222,7 +223,7 @@ impl App {
                 .snapped(origin)
                 .clip(bounds)
             {
-                placements.push(place(id, clip));
+                placements.push(place(id, clip, misty::Blend::Over));
             }
         }
         self.forget_editor_textures(shown, &drawn);

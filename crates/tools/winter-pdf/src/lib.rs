@@ -46,7 +46,7 @@ use std::time::{Duration, Instant, SystemTime};
 use winter_base::watch::FileWatch;
 use winter_model::editor::{DropList, EditorOutcome, OpenTarget, PdfMark};
 use winter_model::input::Key;
-use winter_model::picture::{Content, Pixels, Tile};
+use winter_model::picture::{Blend, Content, Pixels, Tile};
 use winter_model::search::{Search, SearchReport};
 
 use caret::{Caret, FindKind, Motion, Operator, Pos, Visual};
@@ -715,6 +715,9 @@ struct Overlays {
 /// One color, as a pixel stretched to whatever size it is drawn.
 struct Overlay {
     key: u64,
+    /// Whether it lies over the page's text, a highlight multiplied into
+    /// the page so the text keeps its color, rather than laid over it.
+    over_text: bool,
     pixels: Arc<Pixels>,
 }
 
@@ -913,6 +916,7 @@ impl Overlay {
     fn new(color: [u8; 4]) -> Self {
         Self {
             key: NEXT_KEY.fetch_add(1, Ordering::Relaxed),
+            over_text: false,
             pixels: Arc::new(Pixels {
                 height: 1,
                 rgba: color.to_vec(),
@@ -937,19 +941,25 @@ impl Overlay {
         rgba
     }
 
-    /// Draw in `rgba` over the page's text, which a solid color would hide:
-    /// one given solid takes [`OVER_TEXT_ALPHA`].
+    /// Draw in `rgba` over the page's text, multiplied into the page so
+    /// the text keeps its color: one given solid takes [`OVER_TEXT_ALPHA`].
     fn set_over_text(&mut self, rgba: [u8; 4]) {
         let alpha = match rgba[3] == u8::MAX {
             true => OVER_TEXT_ALPHA,
             false => rgba[3],
         };
         self.set_rgba([rgba[0], rgba[1], rgba[2], alpha]);
+        self.over_text = true;
     }
 
     /// The color drawn over `rect`, `(left, top, width, height)` in the pane.
     fn tile(&self, rect: (f32, f32, f32, f32)) -> Tile {
+        let blend = match self.over_text {
+            true => Blend::Multiply,
+            false => Blend::Over,
+        };
         Tile {
+            blend,
             content: Content::Pixels(Arc::clone(&self.pixels)),
             height: rect.3,
             key: self.key,

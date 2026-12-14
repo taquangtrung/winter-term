@@ -1967,12 +1967,27 @@ fn test_search_colors_follow_the_theme_and_switch_with_invert() {
     assert_eq!(count_key(&pdf, ml), 1);
     assert_eq!(count_key(&pdf, fd), 0);
     assert_eq!(count_key(&pdf, md), 0);
+    // Multiplied into a light page, so the dark text under a match stays
+    // dark; screened over an inverted one, so its light text stays light.
+    let blends = |pdf: &PdfEditor, keys: [u64; 2]| -> Vec<Blend> {
+        pdf.tiles()
+            .into_iter()
+            .filter(|tile| keys.contains(&tile.key))
+            .map(|tile| tile.blend)
+            .collect()
+    };
+    assert_eq!(blends(&pdf, [fl, ml]), [Blend::Multiply; 2]);
 
     typed(&mut pdf, "I");
     assert_eq!(count_key(&pdf, fd), 1);
     assert_eq!(count_key(&pdf, md), 1);
     assert_eq!(count_key(&pdf, fl), 0);
     assert_eq!(count_key(&pdf, ml), 0);
+    assert_eq!(blends(&pdf, [fd, md]), [Blend::Screen; 2]);
+    assert!(
+        pdf.tiles().iter().filter(|tile| tile.key != fd && tile.key != md).all(|tile| tile.blend != Blend::Multiply),
+        "nothing else multiplied on an inverted page"
+    );
 }
 
 // ========================================================================

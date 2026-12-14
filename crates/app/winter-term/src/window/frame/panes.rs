@@ -173,7 +173,9 @@ fn draw_placement(frame: &mut Frame, placement: &ImagePlacement, texture: Option
     );
     let shown = Rect::new(placement.x, placement.y, placement.width, placement.height);
     frame.with_opacity(placement.alpha, |frame| {
-        frame.clipped(shown, |frame| frame.draw_texture(texture, whole));
+        frame.with_blend(placement.blend, |frame| {
+            frame.clipped(shown, |frame| frame.draw_texture(texture, whole));
+        });
     });
 }
 

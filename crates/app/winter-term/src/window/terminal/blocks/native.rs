@@ -257,6 +257,7 @@ pub(in crate::window) fn image_placements(
             continue;
         };
         placements.push(ImagePlacement {
+            blend: misty::Blend::Over,
             alpha: if img.closed { CLOSED_BLOCK_ALPHA } else { 1.0 },
             height: clip.height,
             id: img.id,

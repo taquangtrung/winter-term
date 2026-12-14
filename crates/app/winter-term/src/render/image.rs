@@ -26,6 +26,8 @@ pub(crate) const BYTES_PER_PIXEL: usize = 4;
 /// (1.0 = full opacity), used to dim a closed live block.
 #[derive(Clone, Copy, Debug)]
 pub struct ImagePlacement {
+    /// How it meets what is under it.
+    pub blend: misty::Blend,
     /// Opacity multiplier applied to the sampled color, `1.0` being fully
     /// opaque. Used to dim a closed live block.
     pub alpha: f32,

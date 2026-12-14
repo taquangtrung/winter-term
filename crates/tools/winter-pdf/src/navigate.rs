@@ -10,7 +10,7 @@ use std::time::Instant;
 use winter_model::editor::{CommandOutput, EditorOutcome, JobRequest};
 use winter_model::input::{Key, KeyCode, Mods};
 use winter_model::paint::Point;
-use winter_model::picture::{Content, Tile};
+use winter_model::picture::{Blend, Content, Tile};
 
 use super::caret::Pos;
 use super::layout::Column;
@@ -402,6 +402,7 @@ impl PdfEditor {
                 let (x, y, _, _) = self.on_screen(column, hint.page, hint.bounds);
                 let width = (hint.label.chars().count() as f32 + 0.5) * self.cell.0;
                 tiles.push(Tile {
+                    blend: Blend::Over,
                     content: Content::Text(hint.label.to_uppercase().into()),
                     height: self.cell.1,
                     key: hint.key,
@@ -436,6 +437,7 @@ impl PdfEditor {
             height + 2.0 * PREVIEW_FRAME,
         )));
         tiles.push(Tile {
+            blend: Blend::Over,
             content: Content::Pixels(Arc::clone(crop)),
             height,
             key: *key,
