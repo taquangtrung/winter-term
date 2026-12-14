@@ -1023,11 +1023,19 @@ impl App {
             return;
         }
         self.record_recent_file(&target.path);
-        if self.reveal_held_file(&target, None) {
-            return;
-        }
         // The viewers read from the local disk alone.
         let local = winter_base::remote::parse(&target.path).is_none();
+        // Only a tab of the editor this opens is brought back: one chosen
+        // with Open With (the file's bytes, a preview) is not what a plain
+        // open asks for, and a file shown as bytes once is read again.
+        let kind = match local {
+            true if PdfEditor::handles(&target.path) => EditorKind::Pdf,
+            true if ImageEditor::handles(&target.path) => EditorKind::Image,
+            _ => EditorKind::Text,
+        };
+        if self.reveal_held_file(&target, Some(kind)) {
+            return;
+        }
         if local && PdfEditor::handles(&target.path) {
             self.show_editor(EditorKind::Pdf, Box::new(PdfEditor::new(target.path)));
             return;
@@ -1188,7 +1196,7 @@ impl App {
                     && path.is_file()
                     && winter_base::remote::parse(&path).is_none() =>
             {
-                self.show_editor(EditorKind::Hex, Box::new(HexEditor::new(path)));
+                self.open_hex_editor(path);
                 self.notify(HostNotice::ShownAsBytes(e.to_string()));
             }
             Err(e) => self.notify(HostNotice::OpenFailed(e.to_string())),
