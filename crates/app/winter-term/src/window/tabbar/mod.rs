@@ -344,21 +344,28 @@ impl App {
             placement: TooltipPlacement::CenteredBelow,
             text,
         };
+        // A strip's tooltip opens over it, off the tab's content, or under
+        // it where there is no room above.
+        let above = |text: String, anchor: Option<Rect>| HoverTip {
+            anchor,
+            placement: TooltipPlacement::CenteredAbove,
+            text,
+        };
         if let Some(url) = &self.input.pointer.hovered_url {
             return Some(below(url.clone(), None));
         }
         if let Some((text, rect)) = self.floating_name_tooltip() {
-            return Some(below(text, Some(rect)));
+            return Some(above(text, Some(rect)));
         }
         let strip = || self.strip_part_rect(cx, cy);
         let keyed = |label: &str, command: &str| with_keys(label, &self.keymap.chord_hint(command));
         match self.tabs.strip_hover {
-            StripHit::Close(_) => return Some(below(keyed(CLOSE_TAB, "close_tab"), strip())),
-            StripHit::NewTab(_) => return Some(below(keyed(NEW_TAB, "new_terminal"), strip())),
-            StripHit::NextTab => return Some(below(keyed(NEXT_TAB, "next_tab"), strip())),
-            StripHit::PrevTab => return Some(below(keyed(PREVIOUS_TAB, "prev_tab"), strip())),
+            StripHit::Close(_) => return Some(above(keyed(CLOSE_TAB, "close_tab"), strip())),
+            StripHit::NewTab(_) => return Some(above(keyed(NEW_TAB, "new_terminal"), strip())),
+            StripHit::NextTab => return Some(above(keyed(NEXT_TAB, "next_tab"), strip())),
+            StripHit::PrevTab => return Some(above(keyed(PREVIOUS_TAB, "prev_tab"), strip())),
             StripHit::Tab(tab) => {
-                return self.strip_tab_tooltip(tab).map(|text| below(text, strip()));
+                return self.strip_tab_tooltip(tab).map(|text| above(text, strip()));
             }
             StripHit::None => {}
         }
@@ -965,8 +972,8 @@ mod tests {
         assert_eq!(text(&app), Some(with_keys(NEW_TAB, &keys)));
         assert_eq!(
             app.hover_tooltip().map(|tip| tip.placement),
-            Some(TooltipPlacement::CenteredBelow),
-            "under the window's top"
+            Some(TooltipPlacement::CenteredAbove),
+            "over the strip, off the tab's content"
         );
         app.tabs.strip_hover = StripHit::None;
 
