@@ -194,6 +194,7 @@ impl App {
                 status_bar: misty::widgets::StatusBar::new()
                     .with_background(misty::ThemeToken::Background)
                     .with_icons(status_bar_icons()),
+                view_tree: Some(crate::window::frame::view_tree::new_view_tree()),
                 ..WindowParts::default()
             },
             host: EditorHost {

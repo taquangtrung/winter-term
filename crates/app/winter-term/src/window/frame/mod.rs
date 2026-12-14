@@ -23,3 +23,4 @@ pub(in crate::window) mod text_editors;
 pub(in crate::window) mod title_bar;
 pub(in crate::window) mod token_card;
 pub(in crate::window) mod toolbar;
+pub(in crate::window) mod view_tree;

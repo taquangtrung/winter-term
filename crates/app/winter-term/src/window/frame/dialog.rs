@@ -56,7 +56,7 @@ const EDITOR_CARD_MAX_H: f32 = 340.0;
 
 /// How wide a report is, an error with its details: room for a
 /// command's output, past the short column a question takes.
-const REPORT_WIDTH: Extent = Extent::Text(72.0);
+pub(in crate::window) const REPORT_WIDTH: Extent = Extent::Text(72.0);
 
 /// How big a report's details and note are set, against its message.
 const SMALL_PRINT: TextSize = TextSize::Scale(0.9);
@@ -105,7 +105,13 @@ impl App {
     /// Draw the dialog the last frame worked out over `frame`, building it
     /// afresh when what it asks has changed.
     pub(in crate::window) fn draw_dialog(&mut self, frame: &mut Frame) {
-        let Some(view) = self.parts.drawn_dialog.clone() else {
+        // A dialog with no field is the window's view tree's.
+        let typed = self
+            .parts
+            .drawn_dialog
+            .clone()
+            .filter(|view| view.input.is_some());
+        let Some(view) = typed else {
             self.parts.dialog = None;
             return;
         };
@@ -201,33 +207,7 @@ fn open_dialog(view: &InputView, shape: InputView) -> OpenDialog {
             shape,
         };
     }
-    let (title, message) = match &view.title {
-        Some(title) => (title.clone(), view.label.clone()),
-        None if view.input.is_some() => (view.label.clone(), String::new()),
-        None => (default_title(view.kind).to_string(), view.label.clone()),
-    };
-    let muted = |text: &str| Span::new(text, ThemeToken::Muted.into()).size(SMALL_PRINT);
-    let body = message
-        .split("\n\n")
-        .filter(|paragraph| !paragraph.trim().is_empty())
-        .map(|paragraph| Paragraph::plain(paragraph, ThemeToken::Foreground.into()))
-        .chain(
-            view.cause
-                .iter()
-                .map(|cause| Paragraph::plain(cause, ThemeToken::Muted.into())),
-        )
-        .chain(
-            view.detail
-                .iter()
-                .map(|detail| Paragraph::new().with(muted(detail).family(FontFamily::Monospace))),
-        )
-        .chain(
-            view.note
-                .iter()
-                .map(|note| Paragraph::new().with(muted(note))),
-        )
-        .collect();
-    let mut dialog = Dialog::new(title, body);
+    let mut dialog = Dialog::new(title_of(view), body_of(view));
     if view.wide {
         dialog = dialog.with_width(REPORT_WIDTH);
     }
@@ -273,6 +253,47 @@ fn open_dialog(view: &InputView, shape: InputView) -> OpenDialog {
     }
 }
 
+/// The title `view`'s dialog takes: its own, a question's label, or its
+/// kind's.
+pub(in crate::window) fn title_of(view: &InputView) -> &str {
+    match &view.title {
+        Some(title) => title,
+        None if view.input.is_some() => &view.label,
+        None => default_title(view.kind),
+    }
+}
+
+/// The paragraphs under `view`'s title: its message, then what caused it,
+/// its details in small type, and its note.
+pub(in crate::window) fn body_of(view: &InputView) -> Vec<Paragraph> {
+    let message = match &view.title {
+        Some(_) => view.label.as_str(),
+        None if view.input.is_some() => "",
+        None => view.label.as_str(),
+    };
+    let muted = |text: &str| Span::new(text, ThemeToken::Muted.into()).size(SMALL_PRINT);
+    message
+        .split("\n\n")
+        .filter(|paragraph| !paragraph.trim().is_empty())
+        .map(|paragraph| Paragraph::plain(paragraph, ThemeToken::Foreground.into()))
+        .chain(
+            view.cause
+                .iter()
+                .map(|cause| Paragraph::plain(cause, ThemeToken::Muted.into())),
+        )
+        .chain(
+            view.detail
+                .iter()
+                .map(|detail| Paragraph::new().with(muted(detail).family(FontFamily::Monospace))),
+        )
+        .chain(
+            view.note
+                .iter()
+                .map(|note| Paragraph::new().with(muted(note))),
+        )
+        .collect()
+}
+
 /// The title a dialog of `kind` takes without one of its own.
 fn default_title(kind: Option<NoticeKind>) -> &'static str {
     match kind {
@@ -284,7 +305,7 @@ fn default_title(kind: Option<NoticeKind>) -> &'static str {
 
 /// The mark a dialog of `kind` shows before its title; `None` for a plain
 /// question.
-fn severity_of(kind: NoticeKind) -> Option<Severity> {
+pub(in crate::window) fn severity_of(kind: NoticeKind) -> Option<Severity> {
     match kind {
         NoticeKind::Error => Some(Severity::Error),
         NoticeKind::Warning => Some(Severity::Warning),
@@ -295,7 +316,7 @@ fn severity_of(kind: NoticeKind) -> Option<Severity> {
 
 /// The letter a shortcut written as one character is, which also chooses
 /// its button; `None` for a key named in words (`Esc`, `Enter`).
-fn single_letter(shortcut: &str) -> Option<char> {
+pub(in crate::window) fn single_letter(shortcut: &str) -> Option<char> {
     let mut chars = shortcut.chars();
     match (chars.next(), chars.next()) {
         (Some(letter), None) => Some(letter),
@@ -356,7 +377,7 @@ fn scale(metrics: misty::CellMetrics) -> f32 {
 
 /// The card `view` opens on: the action menu card that asked, else the editor
 /// card in the asking editor's pane; `None` for the window's own questions.
-fn card_of(view: &InputView, metrics: misty::CellMetrics) -> Option<Rect> {
+pub(in crate::window) fn card_of(view: &InputView, metrics: misty::CellMetrics) -> Option<Rect> {
     if let Some((x, y, width, height)) = view.card {
         return Some(Rect::new(x, y, width, height));
     }
