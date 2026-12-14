@@ -333,7 +333,6 @@ impl App {
         self.draw_picker(frame);
         self.draw_gallery(frame);
         self.draw_date_picker(frame);
-        self.draw_dialog(frame);
         self.draw_view_tree(frame);
         self.draw_menus(frame);
         self.draw_tooltip(frame);
@@ -408,7 +407,6 @@ impl App {
                 || self.offer_to_menus(input, &mut ecx)
                 || pointer
                     && (!moved && self.offer_to_title_bar(input, &mut ecx)
-                        || self.point_at_dialog(input, &mut ecx)
                         || self.point_at_picker(input, &mut ecx)
                         || self.point_at_action_menu(input, &mut ecx)
                         || self.point_at_key_hint(input, &mut ecx)

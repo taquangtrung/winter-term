@@ -601,7 +601,7 @@ impl App {
     /// A press while a dialog is up that the dialog left: one on the
     /// window's edge or title bar still resizes, moves, minimizes, or
     /// maximizes the window (see [`App::manage_window_at`]). misty's dialog
-    /// takes every other press (see [`App::point_at_dialog`]), and a press
+    /// takes every other press (see [`App::offer_to_view_tree`]), and a press
     /// off it answers nothing, so a stray click never closes a question. A
     /// release still goes the usual way, so a gesture begun before the
     /// dialog opened (the click that asked to close, say) finishes cleanly.
@@ -631,16 +631,8 @@ impl App {
             return CursorIcon::Default;
         }
         // Under a dialog only its own field takes the text beam.
-        if self.parts.dialog_open() {
-            let over_field = self
-                .parts
-                .dialog
-                .as_ref()
-                .is_some_and(|open| open.field_contains(misty::Point::new(x, y)));
-            return match over_field {
-                true => CursorIcon::Text,
-                false => CursorIcon::Default,
-            };
+        if let Some(shape) = self.view_tree_cursor(misty::Point::new(x, y)) {
+            return shape;
         }
         if let Some(overlay) = &self.parts.overlay {
             return match overlay {

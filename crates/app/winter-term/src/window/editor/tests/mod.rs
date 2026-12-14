@@ -553,12 +553,14 @@ fn app_asking() -> (App, TabId, Rc<RefCell<Vec<Option<String>>>>) {
     (app, tab, heard)
 }
 
-/// Type `text` into the open question and answer it with Enter.
+/// Type `text` into the open question and answer it with Enter, through
+/// the window's view tree as a user would.
 fn answer(app: &mut App, text: &str) {
-    for c in text.chars() {
-        app.handle_prompt_key(&press(KeyCode::Char(c)));
-    }
-    app.handle_prompt_key(&press(KeyCode::Enter));
+    use crate::window::frame::view_tree::test_support;
+    let mut window = misty::testing::TestWindow::new(1000, 700);
+    window.set_key_scheme(misty::KeyScheme::VIM_AND_EMACS);
+    test_support::type_text(app, &mut window, text);
+    test_support::press(app, &mut window, &["RET"]);
 }
 
 /// A scratch LaTeX project: a root declaring its class, and a task list

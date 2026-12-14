@@ -414,15 +414,14 @@ pub(in crate::window) struct WindowParts {
     pub(in crate::window) spinner_epoch: Option<Instant>,
     /// The dialog the last frame worked out, for misty to draw.
     pub(in crate::window) drawn_dialog: Option<crate::render::InputView>,
-    /// misty's dialog for `drawn_dialog`, kept between frames so the button
-    /// under the pointer stays lit.
-    pub(in crate::window) dialog: Option<frame::dialog::OpenDialog>,
     /// The window's own view tree, drawn over the panes (see
     /// `frame::view_tree`); out of its place only while it draws or takes
     /// an input.
     pub(in crate::window) view_tree: Option<misty::ViewHost<App>>,
     /// The card the tree's dialog opens on, as the last frame placed it.
     pub(in crate::window) tree_dialog_card: Option<misty::Rect>,
+    /// The field of the dialog the tree shows, read from its overlay.
+    pub(in crate::window) tree_field: Option<frame::view_tree::TreeField>,
     /// The token inspector's card the last frame worked out, for misty to
     /// draw.
     pub(in crate::window) drawn_token_inspect: Option<crate::render::TokenInspectView>,

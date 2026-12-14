@@ -637,6 +637,26 @@ fn test_up_brings_back_the_last_answer_to_the_same_question() {
 }
 
 #[test]
+fn test_up_in_the_tree_s_field_brings_back_the_last_answer() {
+    use crate::window::frame::view_tree::test_support;
+    let (mut app, pane, heard) = app_asking();
+    answer(&mut app, "!");
+    let asked = winter_model::editor::PromptRequest {
+        initial: String::new(),
+        label: "Name: ".to_string(),
+        mode: PromptMode::Text,
+        tag: "ask",
+    };
+    app.act_on_editor_outcome(pane, EditorOutcome::Prompt(asked));
+    let mut window = misty::testing::TestWindow::new(1000, 700);
+    test_support::press(&mut app, &mut window, &["<up>"]);
+    let drawn = test_support::draw(&mut app, &window);
+    assert!(drawn.iter().any(|text| text.contains("seed!")), "{drawn:?}");
+    test_support::press(&mut app, &mut window, &["RET"]);
+    assert_eq!(heard.borrow().last(), Some(&Some("seed!".to_string())));
+}
+
+#[test]
 fn test_a_secret_prompt_shows_dots_and_is_never_recalled() {
     let (mut app, pane, heard) = app_asking();
     app.handle_prompt_key(&press(KeyCode::Escape));
