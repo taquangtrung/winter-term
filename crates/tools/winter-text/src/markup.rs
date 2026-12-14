@@ -1,9 +1,10 @@
 //! Markup hidden, as the `editor-hide-markup` setting asks:
 //! Markdown's `**` and `_`, its backticks, a heading's `#`s, and a link's
-//! `[` and `](url)`, found by `cherry::markup` and concealed by Cherry. The
+//! `[` and `](url)`, and LaTeX's `\textbf{…}`, `\section{…}`, and the
+//! backslash of `\%`, found by `cherry::markup` and concealed by Cherry. The
 //! hidden characters stay in the text: the cursor walks over them, and
-//! they take no cell on screen. Each heading shows its number (`1.2.`)
-//! before its text, where its `#`s were, in its own color.
+//! they take no cell on screen. Each Markdown heading shows its number
+//! (`1.2.`) before its text, where its `#`s were, in its own color.
 
 use cherry::markup::Format;
 use cherry::{ConcealMode, DocumentId, Inlay};
@@ -28,8 +29,8 @@ const NUMBERS: &str = "heading-numbers";
 impl Session {
     /// Hides the markers of `document`, written in the markup `format`, as
     /// its text now reads; worked out again only once the text or its format
-    /// changed. Markdown is the one format whose markers hide so far: a file
-    /// in another, or one whose language was set to another, hides none.
+    /// changed. Markdown's and LaTeX's markers hide: a file in another, or
+    /// one whose language was set to another, hides none.
     pub(crate) fn conceal_markup(&mut self, document: DocumentId, format: Option<Format>) {
         let Some(version) = self.editor.document_version(document) else {
             return;
@@ -41,11 +42,11 @@ impl Session {
         if file.concealed == key {
             return;
         }
-        let hid = matches!(file.concealed, Some((_, Some(Format::Markdown))));
+        let hid = file.concealed.is_some_and(|(_, was)| hides_markup(was));
         file.concealed = key;
         // Nothing hid, and nothing is to: a file in another format costs no
         // work each time it changes.
-        if format != Some(Format::Markdown) && !hid {
+        if !hides_markup(format) && !hid {
             return;
         }
         let (hidden, numbers) = match format {
@@ -54,6 +55,10 @@ impl Session {
                 let text = lines.join("\n");
                 let numbers = heading_numbers(&lines, &text);
                 (cherry::markup::markdown_conceals(&text), numbers)
+            }
+            Some(Format::Latex) => {
+                let text = self.lines(document).join("\n");
+                (cherry::markup::latex_conceals(&text), Vec::new())
             }
             _ => (Vec::new(), Vec::new()),
         };
@@ -65,6 +70,11 @@ impl Session {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// Whether a file in the markup `format` has markers to hide.
+fn hides_markup(format: Option<Format>) -> bool {
+    matches!(format, Some(Format::Markdown | Format::Latex))
+}
 
 /// The number of each heading of Markdown `text`, its `lines`, as an inlay
 /// before the heading's text, past its `#`s and blank, colored as the text.
@@ -144,6 +154,19 @@ mod tests {
     }
 
     #[test]
+    fn test_latex_s_markup_is_concealed_too() {
+        let paper = written("markup-latex", "paper.tex", "\\section{One} \\emph{a}\n");
+        session::with(|session| {
+            let (document, _) = session.open_view(&paper).expect("opens");
+            session.conceal_markup(document, Some(Format::Latex));
+            assert_eq!(
+                session.editor.conceals(document, super::MARKERS),
+                [0..9, 12..13, 14..20, 21..22]
+            );
+        });
+    }
+
+    #[test]
     fn test_a_heading_s_number_shows_before_its_text() {
         let dir = std::env::temp_dir().join(format!("winter-numbers-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a folder");
@@ -186,7 +209,7 @@ mod tests {
             session.conceal_markup(document, Some(Format::Markdown));
             assert!(!session.editor.conceals(document, super::MARKERS).is_empty());
             // As a file is set to another language, the text unchanged.
-            session.conceal_markup(document, Some(Format::Latex));
+            session.conceal_markup(document, Some(Format::Html));
             assert!(session.editor.conceals(document, super::MARKERS).is_empty());
             assert!(session.editor.inlays(document, super::NUMBERS).is_empty());
         });
