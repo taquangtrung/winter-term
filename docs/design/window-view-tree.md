@@ -57,6 +57,12 @@ The keymap and Vim modes see every key first, as now: the window hands misty onl
 4. Winter: the Floating Terminal as an overlay of the root.
 5. Winter: every popup as an overlay of its owner in one pass; delete the slot and the placement code.
 
+## As built
+
+- **Step 1** (misty `2aa2c3a`): `Overlay::over_element`.
+- **Step 2** (misty `0d4583f`): `Overlay::on_dismiss`, hearing a `Dismissal` (`Escape`, `PressOutside`), for a modal layer rather than a popover. A layer's root fills the window, so a press counts as outside when it lands on none of the layer's controls and none of its boxed containers (a background or a border, as a card has). The press goes no further; a popup that passes it on, as the Floating Terminal does, needs that added.
+- **Baseline for step 3,** `bench_frame_terminal_panes` in a release build on 2026-12-14: one pane still, CPU 0.74 ms (max 0.99), with the GPU 4.20 ms; four panes still, CPU 0.99 ms (max 1.20), with the GPU 3.71 ms; four panes with a line turning, CPU 0.85 ms (max 1.28), with the GPU 3.59 ms.
+
 ## Testing
 
 - misty: a layer `over_element` lands inside its element's rectangle, nested layers inside theirs, and a layer goes when its element does.
