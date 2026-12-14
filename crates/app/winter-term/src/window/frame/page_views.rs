@@ -84,7 +84,8 @@ impl App {
             if let Some(mut page) = self.open_tabs.page_to_draw(&tab) {
                 // Named while it draws, for a hang's report.
                 crate::watchdog::drawing(Some(page.type_name()));
-                page.draw_view(frame, body, theme);
+                // A page laid out taller than its pane stops at its edges.
+                frame.clipped(body, |frame| page.draw_view(frame, body, theme));
                 crate::watchdog::drawing(None);
             }
         }
