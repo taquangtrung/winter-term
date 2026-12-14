@@ -40,8 +40,10 @@ pub(in crate::window) const NEXT_TAB: &str = "Next Tab";
 pub(in crate::window) const PREVIOUS_TAB: &str = "Previous Tab";
 
 /// What a tab's tooltip adds of a tab with unsaved changes, of one still
-/// running, and of an agent waiting for the user.
+/// running, of an agent waiting for the user, and of a file opened as root,
+/// which its strip shows only by the color of its line.
 const UNSAVED: &str = "unsaved changes";
+const ROOT: &str = "opened as root";
 const RUNNING: &str = "running";
 const WAITING: &str = "waiting for you";
 
@@ -444,7 +446,7 @@ impl App {
     /// it or named it shorter, and whether it has unsaved changes, is
     /// running, or holds an agent waiting for you; `None` when it would
     /// only repeat the tab.
-    fn strip_tab_tooltip(&self, tab: TabId) -> Option<String> {
+    pub(in crate::window) fn strip_tab_tooltip(&self, tab: TabId) -> Option<String> {
         // A sidebar's switcher shows only icons: its tooltip names the view.
         let kind = self.open_tabs.page(&tab).map(|slot| slot.kind());
         if let Some(EditorKind::View(view @ ViewKind::Sidebar(_))) = kind {
@@ -457,6 +459,9 @@ impl App {
             true => Vec::new(),
             false => vec![full],
         };
+        if self.opened_as_root(tab) {
+            said.push(ROOT.to_string());
+        }
         let modified = self.open_tabs.page(&tab).is_some_and(|slot| {
             slot.page
                 .as_editor()

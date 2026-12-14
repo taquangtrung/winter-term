@@ -55,10 +55,9 @@ const MISSING_SYMBOL: &str = "file-missing";
 const MISSING_COLOR: ThemeToken = ThemeToken::Danger;
 const MISSING_NOTE: &str = "Not on disk";
 
-/// The symbol a tab opened as root wears, a shield, its color, and its words.
-const ROOT_SYMBOL: &str = "shield";
-const ROOT_COLOR: ThemeToken = ThemeToken::Danger;
-const ROOT_NOTE: &str = "Opened as root";
+/// The color of the line along the top of a tab opened as root, as a root
+/// prompt is red.
+const ROOT_LINE: ThemeToken = ThemeToken::Danger;
 
 /// Top corner radius for the active tab, matching `Shape::MODERN`.
 const ACTIVE_TAB_RADIUS: f32 = 6.0;
@@ -102,6 +101,9 @@ pub(super) struct StripTab {
     pub(super) busy: bool,
     /// The bundled icon naming what it holds.
     pub(super) icon: Option<String>,
+    /// The color of a line of its own along its top, active or not: a file
+    /// opened as root's.
+    pub(super) line: Option<ThemeToken>,
     /// Whether it holds unsaved changes.
     pub(super) modified: bool,
     /// Winter's tab.
@@ -239,6 +241,7 @@ impl PaneStrip {
             strip.set_modified(id, tab.modified);
             strip.set_attention(id, tab.attention);
             strip.set_badge(id, tab.badge.clone());
+            strip.set_line(id, tab.line);
             strip.set_busy(id, tab.busy);
         }
         let names: Vec<String> = shown.iter().filter_map(|tab| tab.icon.clone()).collect();
@@ -657,6 +660,7 @@ impl App {
             badge,
             busy,
             icon: crate::icons::name_for(&self.tab_icon_kind(tab)),
+            line: self.opened_as_root(tab).then_some(ROOT_LINE),
             modified: self.open_tabs.page(&tab).is_some_and(|slot| {
                 slot.page
                     .as_editor()
@@ -685,7 +689,7 @@ impl App {
             badge: match standing {
                 Some(Standing::Asking(_)) => asking,
                 Some(Standing::Background) => self.background_badge(tab),
-                _ => self.missing_badge(tab).or_else(|| self.root_badge(tab)),
+                _ => self.missing_badge(tab),
             },
             busy: self.busy.spinning.contains(&tab) || standing == Some(Standing::Working),
         }
@@ -703,19 +707,17 @@ impl App {
         missing.then(|| symbol_badge(MISSING_SYMBOL, MISSING_COLOR, MISSING_NOTE))?
     }
 
-    /// The badge of a tab whose file is opened as root, through `sudo`: a
-    /// shield in the danger color, as a root prompt is red, its words
-    /// saying so; `None` for any other tab.
-    pub(in crate::window) fn root_badge(&self, tab: TabId) -> Option<TabBadge> {
+    /// Whether `tab`'s file is opened as root, through `sudo`: its strip
+    /// draws a line of the danger color along its top, and its tooltip says
+    /// so.
+    pub(in crate::window) fn opened_as_root(&self, tab: TabId) -> bool {
         let path = self
             .open_tabs
-            .page(&tab)?
-            .page
-            .as_editor()?
-            .snapshot()?
-            .path;
-        let root = remote::remote_of(&path).is_some_and(|at| at.method == Method::Sudo);
-        root.then(|| symbol_badge(ROOT_SYMBOL, ROOT_COLOR, ROOT_NOTE))?
+            .page(&tab)
+            .and_then(|slot| slot.page.as_editor()?.snapshot());
+        path.is_some_and(|target| {
+            remote::remote_of(&target.path).is_some_and(|at| at.method == Method::Sudo)
+        })
     }
 
     /// The badge of what `tab`'s agent left running in the background: a
@@ -1043,22 +1045,27 @@ mod tests {
     }
 
     #[test]
-    fn test_only_a_tab_opened_as_root_wears_the_root_symbol() {
+    fn test_only_a_tab_opened_as_root_has_a_line_of_the_danger_color_and_no_badge() {
         let mut app = App::new();
         let kind = crate::window::editor::EditorKind::Text;
-        let badge_of = |app: &mut App, path: &'static str| {
+        let tab_on = |app: &mut App, path: &'static str| {
             let tab = app.show_editor(kind, Box::new(OnPath(path)));
-            app.strip_tab(tab, 0, Region::Main).badge
+            app.strip_tab(tab, 0, Region::Main)
         };
-        let root = badge_of(&mut app, "sudo:///etc/hosts");
-        let root = format!("{:?}", root.expect("its symbol is bundled"));
+        let root = tab_on(&mut app, "sudo:///etc/hosts");
+        assert_eq!(root.line, Some(ThemeToken::Danger));
+        let said = app
+            .strip_tab_tooltip(root.tab)
+            .expect("its color is put in words");
+        assert!(said.contains("opened as root"), "{said}");
         assert!(
-            root.contains(ROOT_NOTE) && root.contains("Danger"),
-            "{root}"
+            root.badge.is_none(),
+            "the line alone, leaving room for the dot"
         );
-        assert!(badge_of(&mut app, "/etc/hosts").is_none(), "a local file");
-        assert!(
-            badge_of(&mut app, "docker://web/etc/hosts").is_none(),
+        assert_eq!(tab_on(&mut app, "/etc/hosts").line, None, "a local file");
+        assert_eq!(
+            tab_on(&mut app, "docker://web/etc/hosts").line,
+            None,
             "a container, not root"
         );
     }
