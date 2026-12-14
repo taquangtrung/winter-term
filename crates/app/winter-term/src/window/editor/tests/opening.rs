@@ -522,8 +522,7 @@ fn test_a_plain_open_brings_back_only_the_editor_it_opens() {
     let dir = std::env::temp_dir().join(format!("winter-open-kind-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("dir");
     let text = dir.join("change.diff");
-    std::fs::write(&text, "+a
-").expect("text");
+    std::fs::write(&text, "+a\n").expect("text");
     let bytes = dir.join("blob.bin");
     std::fs::write(&bytes, [0xff, 0xfe, 0x00, 0x80]).expect("bytes");
 
@@ -532,13 +531,23 @@ fn test_a_plain_open_brings_back_only_the_editor_it_opens() {
     let hex = app.layout().focused();
     app.open_path_editor(OpenTarget::file(text));
     let text_tab = app.layout().focused();
-    assert_ne!(text_tab, hex, "its bytes, asked for once, are not what opening asks");
-    assert_eq!(app.open_tabs.page(&text_tab).map(|slot| slot.kind), Some(EditorKind::Text));
+    assert_ne!(
+        text_tab, hex,
+        "its bytes, asked for once, are not what opening asks"
+    );
+    assert_eq!(
+        app.open_tabs.page(&text_tab).map(|slot| slot.kind),
+        Some(EditorKind::Text)
+    );
 
     app.open_path_editor(OpenTarget::file(bytes.clone()));
     let shown_as_bytes = app.layout().focused();
     app.open_path_editor(OpenTarget::file(bytes));
-    assert_eq!(app.layout().focused(), shown_as_bytes, "no second tab of its bytes");
+    assert_eq!(
+        app.layout().focused(),
+        shown_as_bytes,
+        "no second tab of its bytes"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

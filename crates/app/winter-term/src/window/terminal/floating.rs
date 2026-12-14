@@ -1427,8 +1427,16 @@ mod tests {
         pane_picker(&mut app, "test_panes");
         assert_eq!(app.floating_terminal_shown(), None, "away while picking");
         app.pickers.chosen_over_floating = shown;
-        assert_eq!(app.focused_start_dir(), floating, "the row chosen starts there");
+        assert_eq!(
+            app.focused_start_dir(),
+            floating,
+            "the row chosen starts there"
+        );
         app.pickers.chosen_over_floating = None;
-        assert_eq!(app.focused_start_dir(), PathBuf::from("/work/main"), "put away");
+        assert_eq!(
+            app.focused_start_dir(),
+            PathBuf::from("/work/main"),
+            "put away"
+        );
     }
 }
