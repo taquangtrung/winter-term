@@ -1421,7 +1421,14 @@ mod tests {
             PathBuf::from("/work/main"),
             "the tab under it, which chooses the project's Floating Terminal"
         );
-        app.hide_floating_terminal();
+        // The palette puts it away while it is open; the command chosen in
+        // it still starts where the terminal was working.
+        let shown = app.floating_terminal_shown();
+        pane_picker(&mut app, "test_panes");
+        assert_eq!(app.floating_terminal_shown(), None, "away while picking");
+        app.pickers.chosen_over_floating = shown;
+        assert_eq!(app.focused_start_dir(), floating, "the row chosen starts there");
+        app.pickers.chosen_over_floating = None;
         assert_eq!(app.focused_start_dir(), PathBuf::from("/work/main"), "put away");
     }
 }

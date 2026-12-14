@@ -102,6 +102,10 @@ pub(in crate::window) struct PickerMemory {
     /// The Floating Terminal the open picker put away, being about the
     /// panes, to show again should the picker be put away unanswered.
     hid_floating: Option<TabId>,
+    /// The same, while the row chosen in that picker is carried out: what
+    /// it runs starts in that terminal's folder, as it would have with the
+    /// terminal still shown (see [`App::focused_start_dir`]).
+    pub(in crate::window) chosen_over_floating: Option<TabId>,
 }
 
 // ========================================================================
@@ -402,8 +406,9 @@ impl App {
             return;
         };
         self.remember_choice(&overlay);
-        // A row chosen acts on the panes, which stay in sight.
-        self.pickers.hid_floating = None;
+        // A row chosen acts on the panes, which stay in sight, but starts
+        // where the Floating Terminal put away for it was working.
+        self.pickers.chosen_over_floating = self.pickers.hid_floating.take();
         let PickerOverlay { pick, quick, .. } = overlay;
         self.keep_picker(quick.into_picker());
         match outcome {
@@ -421,6 +426,7 @@ impl App {
                 self.carry_out(outcome, focused);
             }
         }
+        self.pickers.chosen_over_floating = None;
         self.dirty = true;
     }
 
