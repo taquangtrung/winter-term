@@ -25,7 +25,7 @@ use std::thread;
 use misty::picker::{
     Action, ActionId, Batch, Feed, MatchOn, Matching, Resume, Row, RowKey, Source, SourceKey,
 };
-use winter_base::remote::{self, Kind, Place, Remote, RemoteError};
+use winter_base::remote::{self, Kind, Place, Remote};
 use winter_base::wake::wake_window;
 use winter_model::editor::OpenTarget;
 use winter_model::input::table::{Binding, KeyTable, find};
@@ -66,9 +66,6 @@ const NEW_FOLDER_HINT: &str = "new folder";
 
 /// What `./` says at its right in a browser choosing a folder.
 const CHOOSE_HINT: &str = "choose";
-
-/// Said when a remote file cannot be made before `sudo` has its password.
-const NEEDS_PASSWORD: &str = "sudo needs its password before the file can be made";
 
 /// The reading thread's name.
 const THREAD_NAME: &str = "picker-browser";
@@ -467,10 +464,7 @@ pub(in crate::window) fn create_file(path: &Path) -> io::Result<()> {
         if remote::stat(&at).is_some() {
             return Ok(());
         }
-        return remote::write(&at, &[]).map_err(|e| match e {
-            RemoteError::Failed(reason) => io::Error::other(reason),
-            RemoteError::NeedsPassword => io::Error::other(NEEDS_PASSWORD),
-        });
+        return Ok(remote::write(&at, &[])?);
     }
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;

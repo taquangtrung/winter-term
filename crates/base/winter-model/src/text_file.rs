@@ -6,6 +6,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use winter_base::remote;
+
 pub use crate::editor::FileShape;
 
 // ========================================================================
@@ -67,6 +69,13 @@ pub struct FileStamp {
 /// unchanged: bytes that are not UTF-8, bytes that are not text at all, and
 /// files large enough to stall the frame that opens them.
 pub fn load(path: &Path) -> io::Result<LoadedFile> {
+    // A remote file is read first: its stat answers nothing on failure, and
+    // a file that cannot be read must not open as a new, empty one.
+    if let Some(at) = remote::remote_of(path) {
+        let raw = remote::read(&at)?;
+        let stamp = stamp_of(path).unwrap_or_default();
+        return decode(path, raw, stamp);
+    }
     let stamp = stamp_of(path)?;
     check_size(path, stamp.len)?;
     decode(path, fs::read(path)?, stamp)
@@ -124,6 +133,12 @@ pub fn save(path: &Path, lines: &[String], shape: FileShape) -> io::Result<FileS
 /// rather than what it holds (another owner, other hard links, a directory
 /// this user cannot write in), it is rewritten in place instead.
 pub fn write_user_file(path: &Path, contents: &[u8]) -> io::Result<FileStamp> {
+    // A remote file is replaced in place by the far side, which keeps its
+    // owner and mode.
+    if let Some(at) = remote::remote_of(path) {
+        remote::write(&at, contents)?;
+        return stamp_of(path);
+    }
     // Through the link, never over it: saving a file reached by a symlink
     // replaces what it points at, the way every other editor treats one.
     let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -248,6 +263,18 @@ pub fn is_stale(path: &Path, stamp: &FileStamp) -> bool {
 /// What `path` currently reads as, for comparing against what it read as when
 /// it was opened.
 pub fn stamp_of(path: &Path) -> io::Result<FileStamp> {
+    if let Some(at) = remote::remote_of(path) {
+        let stat = remote::stat(&at).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("{} cannot be read", path.display()),
+            )
+        })?;
+        return Ok(FileStamp {
+            len: stat.len,
+            modified: stat.modified,
+        });
+    }
     let meta = fs::metadata(path)?;
     Ok(FileStamp {
         len: meta.len(),

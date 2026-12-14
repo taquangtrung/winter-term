@@ -27,6 +27,7 @@ mod scripts;
 mod targets;
 mod uri;
 
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -39,6 +40,9 @@ const ROOT: &str = "/";
 
 /// Said where root is asked for on a system without a `sudo` to ask.
 pub const SUDO_UNAVAILABLE: &str = "root needs sudo, which this system does not have";
+
+/// Said where `sudo` wants its password before a file can be read or written.
+const NEEDS_PASSWORD: &str = "sudo needs its password first";
 
 // ========================================================================
 // Data Structures
@@ -319,6 +323,21 @@ impl Remote {
             Method::Sudo => None,
             Method::Docker(_) => Some(Kind::Docker),
             Method::Ssh(_) => Some(Kind::Ssh),
+        }
+    }
+}
+
+// ========================================================================
+// RemoteError
+// ========================================================================
+
+impl From<RemoteError> for io::Error {
+    /// The failure as an I/O error, for whatever reads and writes files
+    /// whether they are local or not.
+    fn from(error: RemoteError) -> Self {
+        match error {
+            RemoteError::Failed(reason) => io::Error::other(reason),
+            RemoteError::NeedsPassword => io::Error::other(NEEDS_PASSWORD),
         }
     }
 }
