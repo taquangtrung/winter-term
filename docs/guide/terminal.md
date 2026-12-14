@@ -23,19 +23,26 @@ While a full-screen program (Vim, `htop`, `less`) or an agent such as Claude Cod
 
 ## Floating Terminal
 
-The Floating Terminal (`C-j`, or `Terminal: Toggle Floating Terminal`) is one terminal over the middle of the window, for a command such as `make install` run beside your work without a new tab.
+The Floating Terminal (`C-j`, or `Terminal: Toggle Floating Terminal`) is a strip of terminal tabs over the middle of the window, for commands such as `make install` run beside your work without a tab in a pane.
 
-- Each project has its own: `C-j` shows the one for the project of the tab you are in, started at the project's root, so a build left running in one project is there when you come back. An agent's worktree counts as a project of its own; a tab in no project has the window's own.
-- A header across its top shows, as tabs, the projects whose Floating Terminal is running, in the order of your tabs, pane by pane, then of workspaces put aside, the one you are in underlined in the accent color. A project's Floating Terminal starts only when you press `C-j` in it, so the header never lists one you have not opened. Click a tab, or press `C-]` and `C-[`, to switch to that project's; switching stops at the ends. Drag a tab to move it; `C-]` and `C-[` follow the new order.
-- There is no new Floating Terminal by hand: each project has its one. `C-j` again, its close button, a click outside it, or `Esc` in Normal mode when no full-screen program runs in it, puts it away. Its program keeps running, and the next `C-j` brings back the same terminal.
-- It sits in no pane, so it never adds a tab to a strip. Outside any project, it opens in the folder of the tab you were in.
-- Keys that arrange panes or tabs (a split, a new tab) put it away and act on the pane under it. `C-S-w` in it only puts it away.
-- A picker about the panes, such as the file picker or the tab switcher, puts the Floating Terminal away while it is open; `Esc` brings it back. Skim, the clipboard ring, and the shell history work on the Floating Terminal and open over it.
-- While it shows, a command you run starts in its folder: the file picker, project search, Compile, Dir, Git, and the rest work where you are working in it, not in the tab under it.
-- `Terminal: Dock Floating Terminal` moves the shown Floating Terminal into the focused pane as a regular tab. `Terminal: Kill Floating Terminal` ends it directly instead of putting it away.
-- When its shell exits, it goes; the next `C-j` starts a fresh one.
-- `Sessions: Gallery` and `Sidebar: Sessions` list every Floating Terminal you have started under **Floating**, with how its command went; choosing one shows it.
-- A reload keeps it running, and showing if it was. Quitting ends it, unless `mux-terminals` is on: then its program runs in a mux session, keeps running after you quit, and is back, put away, when Winter starts again.
+| Key | What it does |
+| --- | --- |
+| `C-j` | Show it, or put it away; the first time, start a terminal in it |
+| `C-S-n` | Add a tab, after the one in front |
+| `C-S-w` | Close the tab in front |
+| `C-]` / `C-[` | The next or previous tab, stopping at the ends |
+
+- Its tabs belong to the window, not to a project. A new tab starts in the folder of the tab in the pane under it.
+- The strip's `+` adds a tab, and a tab's close button closes it. Drag a tab to move it; `C-]` and `C-[` follow the new order.
+- Closing a tab with a program running asks first, as in a pane. Closing the last tab puts the Floating Terminal away.
+- `C-j` again, its close button, a click outside it, or `Esc` in Normal mode when no full-screen program runs in it, puts it away. Its programs keep running, and the next `C-j` brings back the tab that was in front.
+- It sits in no pane, so it never adds a tab to a pane's strip. Keys that arrange panes or their tabs (a split, a zoom) put it away and act on the pane under it.
+- A picker about the panes, such as the file picker or the tab switcher, puts the Floating Terminal away while it is open; `Esc` brings it back. Skim, the clipboard ring, and the shell history work on the tab in front and open over it.
+- While it shows, a command you run starts in the folder of its tab in front: the file picker, project search, Compile, Dir, Git, and the rest work where you are working in it, not in the tab under it.
+- `Terminal: Dock Floating Terminal` moves the tab in front into the focused pane. `Terminal: Move to Floating Terminal` moves the focused pane's terminal onto the strip, though never the window's last tab. `Terminal: Kill Floating Terminal` ends the tab in front.
+- When a tab's shell exits, the tab goes.
+- `Sessions: Gallery` and `Sidebar: Sessions` list every Floating Terminal tab under **Floating**, with how its command went; choosing one shows it.
+- A reload keeps them running, in their order, the one in front showing again if it was. Quitting ends them, unless `mux-terminals` is on: then their programs run in mux sessions, keep running after you quit, and are back, put away, when Winter starts again.
 
 ## Rich blocks
 

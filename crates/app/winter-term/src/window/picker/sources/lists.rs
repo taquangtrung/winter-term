@@ -361,8 +361,9 @@ impl App {
     fn floating_entries(&self) -> Vec<Entry> {
         self.parts
             .floating
+            .tabs()
             .iter()
-            .filter_map(|floating| self.open_tabs.buffer_of(&floating.tab))
+            .filter_map(|tab| self.open_tabs.buffer_of(tab))
             .map(|terminal| self.unshown_terminal_entry(terminal, FLOATING_HINT))
             .collect()
     }

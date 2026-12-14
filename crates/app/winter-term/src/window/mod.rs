@@ -448,8 +448,9 @@ pub(in crate::window) struct WindowParts {
     pub(in crate::window) drawn_panes: Vec<crate::render::PanePaint>,
     /// The separators between the panes the last frame drew.
     pub(in crate::window) drawn_separators: Vec<misty::SolidFill>,
-    /// The Floating Terminals, one per project, once each has been opened.
-    pub(in crate::window) floating: Vec<terminal::floating::FloatingTerminal>,
+    /// The Floating Terminals: the window's terminal tabs in a strip of
+    /// their own, over the middle of the window.
+    pub(in crate::window) floating: terminal::floating::FloatingTerminals,
     /// The Floating Terminal put away for the command being carried out (a
     /// pane's command, a picker's row), which starts in its folder as it
     /// would have with the terminal still shown (see

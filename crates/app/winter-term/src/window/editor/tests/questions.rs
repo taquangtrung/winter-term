@@ -269,7 +269,7 @@ fn test_quitting_asks_about_a_program_running_in_a_floating_terminal() {
     )
     .expect("test terminal spawn");
     terminal.feed_program_output(b"\x1b[?1049h");
-    app.show_floating_for(None, terminal);
+    app.show_floating_terminal(terminal);
     app.hide_floating_terminal();
     assert!(
         app.ask_before_quitting(),

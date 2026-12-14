@@ -681,7 +681,7 @@ mod tests {
             1000,
         )
         .expect("test terminal spawn");
-        app.show_floating_for(None, terminal);
+        app.show_floating_terminal(terminal);
         app.paste_into_focus(CLIPBOARD);
         assert_eq!(*pasted.borrow(), "", "the tab behind takes none of it");
     }

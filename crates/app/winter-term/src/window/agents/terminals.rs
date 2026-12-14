@@ -60,8 +60,9 @@ impl App {
                     .filter_map(|terminal| self.terminal_entry(terminal, Some(name))),
             );
         }
-        let floating = self.parts.floating.iter().filter_map(|floating| {
-            let terminal = self.open_tabs.buffer_of(&floating.tab)?;
+        let tabs = self.parts.floating.tabs();
+        let floating = tabs.iter().filter_map(|tab| {
+            let terminal = self.open_tabs.buffer_of(tab)?;
             let mut entry = self.terminal_entry(terminal, None)?;
             entry.floating = true;
             Some(entry)
@@ -255,7 +256,6 @@ fn shell_name(terminal: &Terminal) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
 
     use winter_mux::protocol::SessionInfo;
 
@@ -276,10 +276,9 @@ mod tests {
     #[test]
     fn test_a_floating_terminal_is_listed_as_one_and_opening_it_shows_it() {
         let (mut app, pane) = app_pane_and_id();
-        let (a, b) = (PathBuf::from("/projects/a"), PathBuf::from("/projects/b"));
-        app.show_floating_for(Some(a), idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         let tab = app.floating_terminal_shown().expect("shown");
-        app.show_floating_for(Some(b), idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         app.hide_floating_terminal();
         let floating = app.open_tabs.buffer_of(&tab).expect("a terminal");
         let pane_terminal = app.open_tabs.buffer_of(&pane).expect("a terminal");

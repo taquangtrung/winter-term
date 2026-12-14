@@ -1,32 +1,26 @@
-//! The Floating Terminal: one terminal over the middle of the window, for a
-//! command run beside the work without a tab of its own. `Terminal: Toggle
-//! Floating Terminal` shows it, and again puts it away; put away, its program
-//! goes on out of sight, and the next toggle brings back the same terminal.
-//! It lives among the open tabs but in no pane, so it never clutters a
-//! strip; its shell exiting ends it, and the next toggle starts a fresh one.
-//! A header across its top names it and its project, as a picker's does,
-//! its close button putting it away.
+//! The Floating Terminals: a strip of terminal tabs over the middle of the
+//! window, for commands run beside the work without a tab in a pane.
+//! `Terminal: Toggle Floating Terminal` (`C-j`) shows the strip with the tab
+//! in front, starting one when there is none, and again puts it away; put
+//! away, every program in it goes on out of sight. The strip lives in no pane,
+//! so it never clutters one; it is the window's, whatever the project.
 //!
-//! Each project has a Floating Terminal of its own: a working tree of any
-//! version control tool, an agent's worktree being one of its own. The
-//! toggle shows the one of the focused tab's project, so a build left
-//! running in one project is there again on going back to it; a tab in no
-//! project has the window's own. One shows at a time.
-//!
-//! Its header lists every project of the window's tabs, pane by pane, then
-//! those of the workspaces put aside, each marked as running or not started
-//! yet: a click on one, or `C-]` and `C-[` (the next and previous tab's keys)
-//! switches to that project's, starting it when it has none. None is made
-//! by hand; each project has its one.
+//! Its tabs are plain terminals. While it shows, `New Terminal` adds one
+//! there, started in the folder of the pane's tab under it, and `Close Tab`
+//! closes the one in front, as in a pane; the strip's `+` and each tab's
+//! close button do the same, and `C-]` and `C-[` step through them, stopping
+//! at the ends. A tab's shell exiting ends it; the last tab gone puts the
+//! strip away. `Terminal: Dock Floating Terminal` moves the tab in front into
+//! the focused pane, and `Terminal: Move to Floating Terminal` moves a pane's
+//! terminal into the strip.
 
 use std::cell::{Cell, RefCell};
-use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use misty::view::{Overlay as Layer, canvas, overlay};
 use misty::widgets::{
-    FrameHeader, PopupFrame, TabClose, TabId as MistyTab, TabStrip, TabStripHit, TabStripResponse,
-    TabStyle, TabWidth, draw_frame_header, frame_header_height,
+    FrameHeader, PopupFrame, TabId as MistyTab, TabStrip, TabStripHit, TabStripResponse, TabStyle,
+    TabWidth, draw_frame_header, frame_header_height,
 };
 use misty::{
     CellMetrics, Element, EventCx, FocusId, Frame, Input, MeasureCx, Paragraph, Point,
@@ -34,15 +28,16 @@ use misty::{
 };
 
 use winter_model::input::Action;
-use winter_model::layout::TabId;
+use winter_model::layout::{Region, TabId};
 use winter_terminal::session::Terminal;
 
 use crate::icons;
 use crate::render::PanePaint;
 use crate::window::App;
+use crate::window::editor::Closing;
 use crate::window::frame::view_tree::WindowPart;
 use crate::window::strip::view::TabMarks;
-use crate::window::tabbar::with_keys;
+use crate::window::tabbar::{CLOSE_TAB, NEW_TAB, NEXT_TAB, PREVIOUS_TAB, with_keys};
 
 // ========================================================================
 // Constants
@@ -59,16 +54,11 @@ const INSET: f32 = 8.0;
 /// Bundled monochrome terminal symbol drawn on each Floating Terminal tab.
 const TERMINAL_SYMBOL: &str = "symbols/terminal";
 
-/// What the header calls the window's own Floating Terminal, for tabs in
-/// no project, and what its tooltip says of it.
-const WINDOW_LABEL: &str = "Window";
-const WINDOW_NOTE: &str = "for tabs in no project";
-
 /// Tooltip title for the header's close button, paired with the toggle key.
 const HIDE_LABEL: &str = "Hide Floating Terminal";
 const TOGGLE_COMMAND: &str = "toggle_floating_terminal";
 
-/// What screen readers know the header's strip of projects by.
+/// What screen readers know the header's strip of tabs by.
 const STRIP_ACCESS_ID: &str = "winter.floating.strip";
 
 /// What screen readers call the Floating Terminal's box.
@@ -78,67 +68,21 @@ const FLOATING_NAME: &str = "Floating Terminal";
 // Data Structures
 // ========================================================================
 
-/// One of the window's Floating Terminals, once it has been opened.
-pub(in crate::window) struct FloatingTerminal {
-    /// Where its header's close button was drawn last, once it was.
+/// The window's Floating Terminals: its terminal tabs in a strip of their
+/// own, in no pane, the one in front shown while the strip shows.
+pub(in crate::window) struct FloatingTerminals {
+    /// Where the header's close button was drawn last, once it was.
     pub(in crate::window) close: Cell<Option<Rect>>,
     /// Whether the pointer is over the close button.
     pub(in crate::window) close_hovered: bool,
-    /// The root of the project it belongs to, `None` for the window's own.
-    pub(in crate::window) project: Option<PathBuf>,
-    /// Whether it is over the window now.
+    /// The tab in front, if any is open.
+    front: Option<TabId>,
+    /// Whether the strip is over the window now.
     pub(in crate::window) shown: bool,
-    /// Those projects as underlined tabs, the shown one marked.
+    /// The tabs as the header draws them, the one in front marked.
     strip: RefCell<TabStrip>,
-    /// The strip's tab of each project in `switcher`, in the same order.
-    strip_ids: Vec<MistyTab>,
-    /// While it shows, the projects its header lists to switch between, in
-    /// order, as worked out when it was shown.
-    pub(in crate::window) switcher: Vec<Option<PathBuf>>,
-    /// Its terminal among the open tabs, in no pane.
-    pub(in crate::window) tab: TabId,
-}
-
-// ========================================================================
-// FloatingTerminal Implementations
-// ========================================================================
-
-impl FloatingTerminal {
-    /// `project`'s Floating Terminal on `tab`, over the window if `shown`.
-    pub(in crate::window) fn new(project: Option<PathBuf>, tab: TabId, shown: bool) -> Self {
-        Self {
-            close: Cell::new(None),
-            close_hovered: false,
-            project,
-            shown,
-            strip: RefCell::new(project_strip()),
-            strip_ids: Vec::new(),
-            switcher: Vec::new(),
-            tab,
-        }
-    }
-
-    /// The project whose tab on the header's strip is `id`.
-    fn project_of(&self, id: MistyTab) -> Option<&Option<PathBuf>> {
-        let at = self.strip_ids.iter().position(|&listed| listed == id)?;
-        self.switcher.get(at)
-    }
-
-    /// Put the projects in the order a drag left their tabs in, so the keys
-    /// that step through them step as the strip shows.
-    fn follow_strip_order(&mut self) {
-        let order: Vec<MistyTab> = self.strip.get_mut().ids().collect();
-        let mut projects = Vec::with_capacity(order.len());
-        for id in &order {
-            if let Some(project) = self.project_of(*id) {
-                projects.push(project.clone());
-            }
-        }
-        if projects.len() == order.len() {
-            self.switcher = projects;
-            self.strip_ids = order;
-        }
-    }
+    /// Each tab and its place on the strip, in the strip's order.
+    tabs: Vec<(TabId, MistyTab)>,
 }
 
 /// The Floating Terminal as the last frame resolved it, for misty to draw.
@@ -150,184 +94,136 @@ pub(in crate::window) struct FloatingPaint {
 }
 
 // ========================================================================
+// FloatingTerminals Implementations
+// ========================================================================
+
+impl Default for FloatingTerminals {
+    /// No tabs, put away.
+    fn default() -> Self {
+        let mut strip = floating_strip();
+        icons::add_to(strip.icons_mut(), &[TERMINAL_SYMBOL.to_string()]);
+        Self {
+            close: Cell::new(None),
+            close_hovered: false,
+            front: None,
+            shown: false,
+            strip: RefCell::new(strip),
+            tabs: Vec::new(),
+        }
+    }
+}
+
+impl FloatingTerminals {
+    /// The tabs, in the strip's order.
+    pub(in crate::window) fn tabs(&self) -> Vec<TabId> {
+        self.tabs.iter().map(|(tab, _)| *tab).collect()
+    }
+
+    /// The tab in front, if any is open.
+    pub(in crate::window) fn front(&self) -> Option<TabId> {
+        self.front
+    }
+
+    /// Whether `tab` is one of them.
+    pub(in crate::window) fn contains(&self, tab: TabId) -> bool {
+        self.tabs.iter().any(|(listed, _)| *listed == tab)
+    }
+
+    /// Add `tab` after the one in front, or last, and bring it to front.
+    pub(in crate::window) fn add(&mut self, tab: TabId) {
+        let at = self
+            .front
+            .and_then(|front| self.tabs.iter().position(|(listed, _)| *listed == front))
+            .map_or(self.tabs.len(), |at| at + 1);
+        let strip = self.strip.get_mut();
+        let id = strip.insert(at, String::new());
+        strip.set_icon(id, Some(TERMINAL_SYMBOL.to_string()));
+        self.tabs.insert(at, (tab, id));
+        self.bring_to_front(tab);
+    }
+
+    /// Take `tab` off the strip; the tab after it comes to front, else the
+    /// one before.
+    fn remove(&mut self, tab: TabId) {
+        let Some(at) = self.tabs.iter().position(|(listed, _)| *listed == tab) else {
+            return;
+        };
+        let (_, id) = self.tabs.remove(at);
+        self.strip.get_mut().remove(id);
+        if self.front == Some(tab) {
+            self.front = None;
+            let next = self.tabs.get(at).or_else(|| self.tabs.last());
+            if let Some(&(next, _)) = next {
+                self.bring_to_front(next);
+            }
+        }
+    }
+
+    /// Bring `tab` to front, marked so on the strip.
+    pub(in crate::window) fn bring_to_front(&mut self, tab: TabId) {
+        if let Some(&(_, id)) = self.tabs.iter().find(|(listed, _)| *listed == tab) {
+            self.strip.get_mut().activate(id);
+            self.front = Some(tab);
+        }
+    }
+
+    /// The tab `step` places from the one in front, stopping at the ends.
+    fn stepped(&self, step: isize) -> Option<TabId> {
+        let front = self.front?;
+        let at = self.tabs.iter().position(|(listed, _)| *listed == front)?;
+        let (tab, _) = self.tabs.get(at.checked_add_signed(step)?)?;
+        Some(*tab)
+    }
+
+    /// The tab whose place on the strip is `id`.
+    fn tab_of(&self, id: MistyTab) -> Option<TabId> {
+        self.tabs
+            .iter()
+            .find(|(_, listed)| *listed == id)
+            .map(|(tab, _)| *tab)
+    }
+
+    /// Put the tabs in the order a drag left them in, so the keys that step
+    /// through them step as the strip shows.
+    fn follow_strip_order(&mut self) {
+        let order: Vec<MistyTab> = self.strip.get_mut().ids().collect();
+        let tabs: Vec<(TabId, MistyTab)> = order
+            .iter()
+            .filter_map(|id| Some((self.tab_of(*id)?, *id)))
+            .collect();
+        if tabs.len() == self.tabs.len() {
+            self.tabs = tabs;
+        }
+    }
+}
+
+// ========================================================================
 // App: the Floating Terminal
 // ========================================================================
 
 impl App {
-    /// `Terminal: Toggle Floating Terminal`: put the Floating Terminal away when
-    /// one shows, else show the focused tab's project's, starting one when
-    /// there is none.
+    /// `Terminal: Toggle Floating Terminal`: put the Floating Terminal away
+    /// when it shows, else show the tab in front, starting one when there is
+    /// none.
     pub(in crate::window) fn toggle_floating_terminal(&mut self) {
-        let project = self.focused_project();
-        self.toggle_floating_terminal_for(project);
-    }
-
-    /// Put the Floating Terminal away when one shows, else show `project`'s,
-    /// starting one when it has none.
-    fn toggle_floating_terminal_for(&mut self, project: Option<PathBuf>) {
-        if self.shown_floating().is_some() {
+        if self.parts.floating.shown {
             self.hide_floating_terminal();
             return;
         }
-        let kept = self.parts.floating.iter().position(|floating| {
-            floating.project == project && self.open_tabs.terminal(&floating.tab).is_some()
-        });
-        match kept {
-            Some(at) => {
-                self.parts.floating[at].shown = true;
+        match self.parts.floating.front() {
+            Some(_) => {
+                self.parts.floating.shown = true;
                 self.resize_floating_terminal();
-                self.list_floating_projects();
                 self.sync_focus_reports();
+                self.dirty = true;
             }
-            None => self.open_floating_terminal(project),
-        }
-        self.dirty = true;
-    }
-
-    /// `C-]` or `C-[` while a Floating Terminal shows: switch to the next or
-    /// previous project's in its header, by `step`, stopping at the ends.
-    pub(in crate::window) fn step_floating_terminal(&mut self, step: isize) {
-        let Some(shown) = self.shown_floating() else {
-            return;
-        };
-        let at = shown
-            .switcher
-            .iter()
-            .position(|project| *project == shown.project);
-        let target = at
-            .and_then(|at| at.checked_add_signed(step))
-            .and_then(|at| shown.switcher.get(at))
-            .cloned();
-        if let Some(project) = target {
-            self.switch_floating_terminal(project);
+            None => self.new_floating_tab(),
         }
     }
 
-    /// Show `project`'s Floating Terminal in place of the one shown. One
-    /// whose shell ended since the header listed it is never started again
-    /// here, only by `C-j`: the header drops it instead.
-    fn switch_floating_terminal(&mut self, project: Option<PathBuf>) {
-        if self
-            .shown_floating()
-            .is_some_and(|floating| floating.project == project)
-        {
-            return;
-        }
-        let runs = self.parts.floating.iter().any(|floating| {
-            floating.project == project && self.open_tabs.terminal(&floating.tab).is_some()
-        });
-        if !runs {
-            self.list_floating_projects();
-            self.dirty = true;
-            return;
-        }
-        self.hide_floating_terminal();
-        self.toggle_floating_terminal_for(project);
-    }
-
-    /// Show the Floating Terminal on `tab` in place of any shown, as a
-    /// click on its header's tab does; false when `tab` is no Floating
-    /// Terminal's.
-    pub(in crate::window) fn show_floating_terminal_of(&mut self, tab: TabId) -> bool {
-        let Some(floating) = self.parts.floating.iter().find(|f| f.tab == tab) else {
-            return false;
-        };
-        let project = floating.project.clone();
-        self.switch_floating_terminal(project);
-        true
-    }
-
-    /// Note on the shown Floating Terminal the projects its header lists:
-    /// those whose Floating Terminal runs, in the order of the window's
-    /// tabs, pane by pane, then of each workspace put aside's by name, then
-    /// any other, each once. A project not started is left out: one starts
-    /// only when toggled by hand. Worked out on showing, not each frame, as
-    /// finding a folder's project reads the disk.
-    fn list_floating_projects(&mut self) {
-        let mut tabs = self.layout().members();
-        let mut parked: Vec<_> = self.workspace.parked.iter().collect();
-        parked.sort_by(|a, b| a.0.cmp(b.0));
-        tabs.extend(parked.into_iter().flat_map(|(_, layout)| layout.members()));
-        let running: Vec<Option<PathBuf>> = self
-            .parts
-            .floating
-            .iter()
-            .filter(|floating| self.open_tabs.terminal(&floating.tab).is_some())
-            .map(|floating| floating.project.clone())
-            .collect();
-        let found = tabs
-            .into_iter()
-            .filter_map(|tab| self.tab_project(tab))
-            .filter(|project| running.contains(project));
-        let mut projects: Vec<Option<PathBuf>> = Vec::new();
-        for project in found.chain(running.iter().cloned()) {
-            if !projects.contains(&project) {
-                projects.push(project);
-            }
-        }
-        if let Some(floating) = self.shown_floating_mut() {
-            let mut strip = project_strip();
-            icons::add_to(strip.icons_mut(), &[TERMINAL_SYMBOL.to_string()]);
-            let ids: Vec<MistyTab> = projects
-                .iter()
-                .map(|project| {
-                    let id = strip.push(name_of(project));
-                    strip.set_icon(id, Some(TERMINAL_SYMBOL.to_string()));
-                    id
-                })
-                .collect();
-            let shown = projects
-                .iter()
-                .position(|project| *project == floating.project);
-            if let Some(&id) = shown.and_then(|at| ids.get(at)) {
-                strip.activate(id);
-            }
-            *floating.strip.get_mut() = strip;
-            floating.strip_ids = ids;
-            floating.switcher = projects;
-        }
-    }
-
-    /// The project of `tab`, by the folder it works in: `Some(None)` for a
-    /// folder in no project, `None` for a tab that names no folder.
-    fn tab_project(&self, tab: TabId) -> Option<Option<PathBuf>> {
-        let dir = self
-            .open_tabs
-            .page(&tab)
-            .and_then(|slot| slot.page.cwd())
-            .or_else(|| {
-                self.open_tabs
-                    .terminal(&tab)
-                    .and_then(|terminal| terminal.cwd())
-                    .map(PathBuf::from)
-            })?;
-        Some(winter_base::project::repository_root(&dir))
-    }
-
-    /// The root of the focused tab's project: the working tree it is in, of
-    /// any version control tool, or `None` in no project. The main area's
-    /// tab, never the Floating Terminal's own folder, which would choose
-    /// the one it already is.
-    fn focused_project(&self) -> Option<PathBuf> {
-        winter_base::project::repository_root(&self.main_start_dir())
-    }
-
-    /// The Floating Terminal that shows, if one does.
-    fn shown_floating(&self) -> Option<&FloatingTerminal> {
-        self.parts.floating.iter().find(|floating| floating.shown)
-    }
-
-    /// The same, to change.
-    fn shown_floating_mut(&mut self) -> Option<&mut FloatingTerminal> {
-        self.parts
-            .floating
-            .iter_mut()
-            .find(|floating| floating.shown)
-    }
-
-    /// Start a shell at `project`'s root, or in the folder of the tab worked
-    /// in for none, and show it as `project`'s Floating Terminal.
-    fn open_floating_terminal(&mut self, project: Option<PathBuf>) {
+    /// Start a shell in the folder of the pane's tab worked in, and show it
+    /// as a new Floating Terminal tab, after the one in front.
+    pub(in crate::window) fn new_floating_tab(&mut self) {
         let (cols, rows) = self
             .renderer
             .as_ref()
@@ -338,10 +234,7 @@ impl App {
             .config
             .scrollback_lines
             .unwrap_or(winter_emulator::MAX_SCROLLBACK);
-        let cwd = project
-            .as_ref()
-            .map(|root| root.to_string_lossy().into_owned())
-            .or_else(|| self.main_start_dir().to_str().map(str::to_string));
+        let cwd = self.main_start_dir().to_str().map(str::to_string);
         if let Some(terminal) = self.spawn_terminal_or_notify(
             cols.max(1),
             rows.max(1),
@@ -349,66 +242,63 @@ impl App {
             scrollback,
             cwd.as_deref(),
         ) {
-            self.show_floating_for(project, terminal);
+            self.show_floating_terminal(terminal);
         }
     }
 
-    /// Show `terminal` as `project`'s Floating Terminal, ending any it
-    /// replaces and putting any other away.
-    pub(in crate::window) fn show_floating_for(
-        &mut self,
-        project: Option<PathBuf>,
-        terminal: Terminal,
-    ) {
-        let replaced: Vec<TabId> = self
-            .parts
-            .floating
-            .iter()
-            .filter(|floating| floating.project == project)
-            .map(|floating| floating.tab)
-            .collect();
-        self.parts
-            .floating
-            .retain(|floating| floating.project != project);
-        for tab in replaced {
-            self.drop_tab_state(tab);
-        }
-        for floating in &mut self.parts.floating {
-            floating.shown = false;
-        }
+    /// Show `terminal` as a new Floating Terminal tab, in front; its tab.
+    pub(in crate::window) fn show_floating_terminal(&mut self, terminal: Terminal) -> TabId {
         let tab = self.alloc_tab_id();
         self.open_tabs.insert_terminal(tab, terminal);
-        self.parts
-            .floating
-            .push(FloatingTerminal::new(project, tab, true));
+        self.parts.floating.add(tab);
+        self.show_floating_front();
+        tab
+    }
+
+    /// Show the strip, fitting the tab in front to it.
+    fn show_floating_front(&mut self) {
+        self.parts.floating.shown = true;
+        self.parts.drawn_floating = None;
+        self.input.pointer.hovered_url = None;
         self.resize_floating_terminal();
-        self.list_floating_projects();
         self.sync_focus_reports();
+        self.dirty = true;
+    }
+
+    /// `C-]` or `C-[` while the Floating Terminal shows: bring the next or
+    /// previous tab to front, by `step`, stopping at the ends.
+    pub(in crate::window) fn step_floating_terminal(&mut self, step: isize) {
+        if let Some(tab) = self.parts.floating.stepped(step) {
+            self.parts.floating.bring_to_front(tab);
+            self.show_floating_front();
+        }
+    }
+
+    /// Show the Floating Terminal tab `tab` in front, as a click on it does;
+    /// false when `tab` is no Floating Terminal's.
+    pub(in crate::window) fn show_floating_terminal_of(&mut self, tab: TabId) -> bool {
+        if !self.parts.floating.contains(tab) {
+            return false;
+        }
+        self.parts.floating.bring_to_front(tab);
+        self.show_floating_front();
+        true
     }
 
     /// Show again the Floating Terminal a reload brought back as showing,
-    /// fitted to its frame and headed by the window's projects as when it
-    /// was opened; the first, should more than one say so.
+    /// fitted to its frame.
     pub(in crate::window) fn reshow_floating_terminal(&mut self) {
-        let mut seen = false;
-        for floating in &mut self.parts.floating {
-            if floating.shown && std::mem::replace(&mut seen, true) {
-                floating.shown = false;
-            }
-        }
-        if seen {
-            self.resize_floating_terminal();
-            self.list_floating_projects();
-            self.dirty = true;
+        if self.parts.floating.shown && self.parts.floating.front().is_some() {
+            self.show_floating_front();
+        } else {
+            self.parts.floating.shown = false;
         }
     }
 
-    /// Put the Floating Terminal out of sight, its program still running.
+    /// Put the Floating Terminal out of sight, its programs still running.
     pub(in crate::window) fn hide_floating_terminal(&mut self) {
         let hidden = self.floating_terminal_shown();
-        for floating in &mut self.parts.floating {
-            floating.shown = false;
-        }
+        self.parts.floating.shown = false;
         self.parts.drawn_floating = None;
         if let Some(tab) = hidden {
             // Its bar lets go of the pointer, held or over it.
@@ -421,40 +311,85 @@ impl App {
         self.dirty = true;
     }
 
-    /// Move the shown Floating Terminal into the focused pane as a normal tab.
+    /// Take `tab` off the Floating Terminal's strip, its terminal kept for
+    /// whoever takes it; with no tab left, the strip is put away.
+    fn take_floating_tab(&mut self, tab: TabId) {
+        let was_front = self.parts.floating.front() == Some(tab);
+        self.parts.floating.remove(tab);
+        self.parts.drawn_floating = None;
+        if self.parts.floating.front().is_none() {
+            self.hide_floating_terminal();
+        } else if was_front && self.parts.floating.shown {
+            self.show_floating_front();
+        }
+        self.sync_focus_reports();
+        self.dirty = true;
+    }
+
+    /// Close Floating Terminal tab `tab` as `closing` says, once asked: a
+    /// program kept running is buried, as a pane's tab's is.
+    pub(in crate::window) fn close_floating_tab(&mut self, tab: TabId, closing: Closing) {
+        let buries = self.buries(tab, closing);
+        self.take_floating_tab(tab);
+        match buries {
+            true => self.bury_tab(tab),
+            false => self.drop_tab_state(tab),
+        }
+    }
+
+    /// Move the tab in front into the focused pane as a normal tab, and put
+    /// the strip away.
     pub(in crate::window) fn dock_floating_terminal(&mut self) {
-        let Some(index) = self.parts.floating.iter().position(|f| f.shown) else {
+        let Some(tab) = self.floating_terminal_shown() else {
             return;
         };
-        let floating = self.parts.floating.remove(index);
-        self.parts.drawn_floating = None;
-        self.input.pointer.hovered_url = None;
-        if self.open_tabs.terminal(&floating.tab).is_some() {
-            self.layout_mut().add_tab(floating.tab);
+        self.take_floating_tab(tab);
+        self.hide_floating_terminal();
+        if self.open_tabs.terminal(&tab).is_some() {
+            self.layout_mut().add_tab(tab);
             self.after_tab_change();
         }
         self.sync_focus_reports();
         self.dirty = true;
     }
 
-    /// End the shown Floating Terminal cleanly instead of hiding it.
+    /// `Terminal: Move to Floating Terminal`: move the pane's terminal tab
+    /// `tab` onto the Floating Terminal's strip, in front, and show it; never
+    /// the window's last tab.
+    pub(in crate::window) fn float_terminal(&mut self, tab: TabId) {
+        if self.open_tabs.terminal(&tab).is_none()
+            || self.layout().region_of(tab) != Some(Region::Main)
+            || self.layout().members().len() <= 1
+        {
+            return;
+        }
+        let pane_gone = self.layout().tabs_in_pane(tab).len() <= 1;
+        self.layout_mut().close(tab);
+        if pane_gone {
+            self.layout_mut().balance();
+        }
+        self.after_tab_change();
+        self.parts.floating.add(tab);
+        self.show_floating_front();
+    }
+
+    /// End the tab in front cleanly instead of hiding it.
     pub(in crate::window) fn kill_floating_terminal(&mut self) {
         if let Some(tab) = self.floating_terminal_shown() {
             self.reap_floating_terminal(tab);
         }
     }
 
-    /// The Floating Terminal's tab while it shows: it has the keyboard then.
+    /// The Floating Terminal's tab in front while it shows: it has the
+    /// keyboard then.
     pub(in crate::window) fn floating_terminal_shown(&self) -> Option<TabId> {
-        self.shown_floating().map(|floating| floating.tab)
+        let floating = &self.parts.floating;
+        floating.shown.then_some(floating.front()).flatten()
     }
 
     /// Whether `tab` is a Floating Terminal's, shown or not.
     pub(in crate::window) fn is_floating_terminal(&self, tab: TabId) -> bool {
-        self.parts
-            .floating
-            .iter()
-            .any(|floating| floating.tab == tab)
+        self.parts.floating.contains(tab)
     }
 
     /// Where the Floating Terminal's frame goes: centered in the panes' band,
@@ -525,10 +460,12 @@ impl App {
         }
     }
 
-    /// `action` sent to `focused` and the tab it is for: one that arranges
-    /// the panes or their tabs puts a shown Floating Terminal away and acts on
-    /// the focused tab, and closing the Floating Terminal only puts it away;
-    /// `None` when nothing is left to do.
+    /// `action` sent to `focused` and the tab it is for: while the Floating
+    /// Terminal has the keyboard, a new terminal opens among its tabs, closing
+    /// a tab closes its tab in front, and the next and previous tab's keys
+    /// step through its tabs; one that arranges the panes or their tabs puts
+    /// it away and acts on the focused pane's tab. `None` when nothing is
+    /// left to do.
     pub(in crate::window) fn floating_terminal_yields(
         &mut self,
         action: &Action,
@@ -539,11 +476,13 @@ impl App {
         }
         match action {
             Action::CloseTab(None) => {
-                self.hide_floating_terminal();
+                self.close_tab(focused);
                 None
             }
-            // The next and previous tab's keys step through the projects'
-            // Floating Terminals, as through a strip's tabs.
+            Action::NewTerminal => {
+                self.new_floating_tab();
+                None
+            }
             Action::NextTab => {
                 self.step_floating_terminal(1);
                 None
@@ -562,9 +501,9 @@ impl App {
     }
 
     /// Hand `input` to a shown Floating Terminal as a stacking window: its
-    /// header's project tabs and close button take chrome events, pointer
-    /// events over its text area pass through to the terminal mouse handler,
-    /// and moves and wheel turns over the header or outside are absorbed so
+    /// header's tabs and close button take chrome events, pointer events
+    /// over its text area pass through to the terminal mouse handler, and
+    /// moves and wheel turns over the header or outside are absorbed so
     /// nothing reaches the tiled panes underneath. A press outside never
     /// gets here: [`App::offer_to_layers`] put it away first.
     pub(in crate::window) fn offer_to_floating_terminal(
@@ -575,9 +514,7 @@ impl App {
         if self.floating_terminal_shown().is_none() {
             return false;
         }
-        let close = self
-            .shown_floating()
-            .and_then(|floating| floating.close.get());
+        let close = self.parts.floating.close.get();
         let on_close = |at: Point| close.is_some_and(|close| close.contains(at));
         let frame = self.floating_terminal_frame();
         let text = self.floating_terminal_text();
@@ -594,34 +531,11 @@ impl App {
         let continuing_gesture =
             self.input.pointer.mouse_down || self.input.pointer.forwarded_button.is_some();
         if !pressed_close && !continuing_gesture {
-            let response = match self.shown_floating_mut() {
-                Some(floating) => floating.strip.get_mut().handle(input, cx),
-                None => TabStripResponse::Ignored,
-            };
-            match response {
-                TabStripResponse::Ignored => {}
-                TabStripResponse::Activated(id) => {
-                    let project = self
-                        .shown_floating()
-                        .and_then(|floating| floating.project_of(id).cloned());
-                    if let Some(project) = project {
-                        self.switch_floating_terminal(project);
-                    }
-                    self.dirty = true;
-                    return true;
-                }
-                TabStripResponse::Moved(_) => {
-                    if let Some(floating) = self.shown_floating_mut() {
-                        floating.follow_strip_order();
-                    }
-                    self.dirty = true;
-                    return true;
-                }
-                // Whatever else the strip did with the input, it took it.
-                _ => {
-                    self.dirty = true;
-                    return true;
-                }
+            let response = self.parts.floating.strip.get_mut().handle(input, cx);
+            if response != TabStripResponse::Ignored {
+                self.answer_floating_strip(response);
+                self.dirty = true;
+                return true;
             }
         }
         match input {
@@ -657,88 +571,99 @@ impl App {
         }
     }
 
+    /// Act on what the header's strip answered: a tab clicked comes to
+    /// front, its close button closes it, `+` opens a new one, and a drag
+    /// reorders them.
+    fn answer_floating_strip(&mut self, response: TabStripResponse) {
+        match response {
+            TabStripResponse::Activated(id) => {
+                if let Some(tab) = self.parts.floating.tab_of(id) {
+                    self.show_floating_terminal_of(tab);
+                }
+            }
+            TabStripResponse::Close(id) => {
+                if let Some(tab) = self.parts.floating.tab_of(id) {
+                    self.close_tab(tab);
+                }
+            }
+            TabStripResponse::NewTab => self.new_floating_tab(),
+            TabStripResponse::Moved(_) => self.parts.floating.follow_strip_order(),
+            // Whatever else the strip did with the input, it took it.
+            _ => {}
+        }
+    }
+
     /// Light the Floating Terminal's close button, or not, as the pointer is
     /// over it.
     fn light_floating_close(&mut self, hovered: bool) {
-        if let Some(floating) = self.shown_floating_mut()
-            && floating.close_hovered != hovered
-        {
-            floating.close_hovered = hovered;
+        if self.parts.floating.close_hovered != hovered {
+            self.parts.floating.close_hovered = hovered;
             self.dirty = true;
         }
     }
 
-    /// End the Floating Terminal on `tab`, its shell having exited, if it is
+    /// End the Floating Terminal tab `tab`, its shell having exited, if it is
     /// one; whether it was.
     pub(in crate::window) fn reap_floating_terminal(&mut self, tab: TabId) -> bool {
         if !self.is_floating_terminal(tab) {
             return false;
         }
-        if self.floating_terminal_shown() == Some(tab) {
-            self.parts.drawn_floating = None;
-        }
-        self.parts.floating.retain(|floating| floating.tab != tab);
+        self.take_floating_tab(tab);
         self.drop_tab_state(tab);
-        self.sync_focus_reports();
-        self.dirty = true;
         true
     }
 
-    /// Show on the shown Floating Terminal's project tabs what every strip
-    /// shows of a tab's standing ([`App::tab_marks`]), and dim its accent
-    /// while the window has lost the focus.
+    /// Name each of the Floating Terminal's tabs as a pane's strip would, show
+    /// on it what every strip shows of a tab's standing ([`App::tab_marks`]),
+    /// and dim its accent while the window has lost the focus.
     pub(in crate::window) fn sync_floating_strip(&mut self) {
-        let Some(shown) = self.shown_floating() else {
+        if !self.parts.floating.shown {
             return;
-        };
-        let marks: Vec<TabMarks> = shown
-            .switcher
+        }
+        let named: Vec<(MistyTab, String, TabMarks)> = self
+            .parts
+            .floating
+            .tabs
             .iter()
-            .map(|project| {
-                self.parts
-                    .floating
-                    .iter()
-                    .find(|floating| floating.project == *project)
-                    .map(|floating| self.tab_marks(floating.tab))
-                    .unwrap_or_default()
-            })
+            .map(|&(tab, id)| (id, self.strip_title(tab), self.tab_marks(tab)))
             .collect();
         let window_focused = self.input.focus.window;
-        if let Some(floating) = self.shown_floating_mut() {
-            let strip = floating.strip.get_mut();
-            for (&id, marks) in floating.strip_ids.iter().zip(marks) {
-                strip.set_attention(id, marks.attention);
-                strip.set_badge(id, marks.badge);
-                strip.set_busy(id, marks.busy);
-            }
-            strip.set_window_active(window_focused);
+        let strip = self.parts.floating.strip.get_mut();
+        for (id, title, marks) in named {
+            strip.set_title(id, title);
+            strip.set_attention(id, marks.attention);
+            strip.set_badge(id, marks.badge);
+            strip.set_busy(id, marks.busy);
         }
+        strip.set_window_active(window_focused);
     }
 
-    /// When the shown Floating Terminal's project tabs next need drawing
-    /// for a spinner's turn.
+    /// When the shown Floating Terminal's tabs next need drawing for a
+    /// spinner's turn.
     pub(in crate::window) fn floating_strip_deadline(
         &mut self,
         cx: &mut EventCx<'_>,
     ) -> Option<Instant> {
-        self.shown_floating_mut()?.strip.get_mut().about_to_wait(cx)
+        if !self.parts.floating.shown {
+            return None;
+        }
+        self.parts.floating.strip.get_mut().about_to_wait(cx)
     }
 
     /// The shown Floating Terminal the last frame resolved, as a layer of the
     /// window's tree: a floating box in the terminal's background, headed by
-    /// its project tab strip (each with the terminal symbol, no `+` button)
-    /// and close button. It only paints; the window hands it the pointer.
+    /// its tab strip and close button. It only paints; the window hands it
+    /// the pointer.
     pub(in crate::window) fn floating_terminal_layer(&self) -> Option<Layer<'_, App>> {
         self.parts.drawn_floating.as_ref()?;
         let header_height = self.floating_header_height();
-        let shown = self.shown_floating();
-        let close_lit = shown.is_some_and(|shown| shown.close_hovered);
+        let floating = &self.parts.floating;
+        let close_lit = floating.close_hovered;
         let box_ = canvas(move |frame, _, _| {
-            let mut strip = shown.map(|shown| shown.strip.borrow_mut());
-            let close =
-                self.draw_floating_box(frame, header_height, close_lit, strip.as_deref_mut());
-            if let (Some(shown), Some(close)) = (shown, close) {
-                shown.close.set(Some(close));
+            let mut strip = floating.strip.borrow_mut();
+            let close = self.draw_floating_box(frame, header_height, close_lit, &mut strip);
+            if let Some(close) = close {
+                floating.close.set(Some(close));
             }
         })
         .name(FLOATING_NAME);
@@ -755,7 +680,7 @@ impl App {
         frame: &mut Frame,
         header_height: f32,
         close_lit: bool,
-        strip: Option<&mut TabStrip>,
+        strip: &mut TabStrip,
     ) -> Option<Rect> {
         let (Some(floating), Some(renderer)) = (&self.parts.drawn_floating, &self.renderer) else {
             return None;
@@ -792,13 +717,11 @@ impl App {
                 // header's bottom line, the active tab's underline over it.
                 header.line = false;
                 draw_frame_header(frame, theme, &parts, &header);
-                if let Some(strip) = strip {
-                    // The tabs as tall as the header, their line its own.
-                    let cell = frame.cell_metrics().height;
-                    strip.set_height_ratio((cell > 0.0).then(|| room.height / cell));
-                    strip.draw(frame, room, theme);
-                    strip.access(frame, FocusId::new(STRIP_ACCESS_ID));
-                }
+                // The tabs as tall as the header, their line its own.
+                let cell = frame.cell_metrics().height;
+                strip.set_height_ratio((cell > 0.0).then(|| room.height / cell));
+                strip.draw(frame, room, theme);
+                strip.access(frame, FocusId::new(STRIP_ACCESS_ID));
                 let stroke = scale_factor.round().max(1.0) as f32;
                 let after_x = room.x + room.width;
                 let after = Rect::new(
@@ -814,43 +737,41 @@ impl App {
     }
 
     /// What the pointer over the shown Floating Terminal's header says, and
-    /// where that part was drawn: the close button's command and key, or a
-    /// project tab's name, root, and current subfolder.
+    /// where that part was drawn: the close button's command and key, a
+    /// strip button's, or a tab's full name where its title leaves it out.
     pub(in crate::window) fn floating_name_tooltip(&self) -> Option<(String, Rect)> {
-        let shown = self.shown_floating()?;
+        if !self.parts.floating.shown {
+            return None;
+        }
+        let floating = &self.parts.floating;
         let (x, y) = self.input.pointer.cursor_pos;
         let point = Point::new(x, y);
-        if let Some(close) = shown.close.get()
+        if let Some(close) = floating.close.get()
             && close.contains(point)
         {
             let tip = with_keys(HIDE_LABEL, &self.keymap.chord_hint(TOGGLE_COMMAND));
             return Some((tip, close));
         }
-        let strip = shown.strip.borrow();
-        let Some(TabStripHit::Tab(id)) = strip.hit_test(point) else {
-            return None;
-        };
-        let project = shown.project_of(id)?;
-        let rect = strip.tab_rect(id)?;
-        drop(strip);
-        let cwd = self
-            .parts
-            .floating
-            .iter()
-            .find(|f| f.project == *project)
-            .and_then(|f| self.open_tabs.terminal(&f.tab))
-            .and_then(|term| term.cwd());
-        let tip = match (project, cwd) {
-            (Some(root), Some(dir)) if Path::new(&dir) != root => {
-                let shown_dir = Path::new(&dir)
-                    .strip_prefix(root)
-                    .map(|rel| rel.display().to_string())
-                    .unwrap_or(dir);
-                format!("{}: {} ({})", name_of(project), root.display(), shown_dir)
+        let strip = floating.strip.borrow();
+        let hit = strip.hit_test(point)?;
+        let rect = strip.part_rect(point)?;
+        let keyed = |label: &str, command: &str| with_keys(label, &self.keymap.chord_hint(command));
+        let tip = match hit {
+            TabStripHit::Close(_) => keyed(CLOSE_TAB, "close_tab"),
+            TabStripHit::NewTab => keyed(NEW_TAB, "new_terminal"),
+            TabStripHit::NextTab => keyed(NEXT_TAB, "next_tab"),
+            TabStripHit::PrevTab => keyed(PREVIOUS_TAB, "prev_tab"),
+            TabStripHit::Tab(id) => {
+                let tab = floating.tab_of(id)?;
+                let full = self.tab_full_name(tab);
+                let whole = strip.title(id) == Some(full.as_str()) && !strip.title_cut(id);
+                if whole {
+                    return None;
+                }
+                full
             }
-            (Some(root), _) => format!("{}: {}", name_of(project), root.display()),
-            (None, Some(dir)) => format!("{WINDOW_LABEL}: {dir}"),
-            (None, None) => format!("{WINDOW_LABEL}: {WINDOW_NOTE}"),
+            // A part misty adds later has no tooltip yet.
+            _ => return None,
         };
         Some((tip, rect))
     }
@@ -860,47 +781,23 @@ impl App {
 // Functions
 // ========================================================================
 
-/// The Floating Terminal header's strip of projects: underlined tabs of one
-/// width, the widest name's, as a pane's are, so none stands out, with no
-/// close or new-tab button, as a switcher over the terminal rather than
-/// joined to it.
-fn project_strip() -> TabStrip {
+/// The Floating Terminal header's strip: underlined tabs of one width, the
+/// widest title's, as a pane's are, the close button on the tab in front and
+/// the one under the pointer, and the new-tab button after them.
+fn floating_strip() -> TabStrip {
     TabStrip::new()
         .with_tab_style(TabStyle::Underlined)
         .with_tab_width(TabWidth::Equal)
-        .with_close_buttons(TabClose::Never)
-        .with_new_tab_button(false)
+        .with_new_tab_button(true)
 }
 
-/// What a Floating Terminal's header calls the project at `root`: its
-/// repository's name, and for another worktree of it, as an agent's, its own
-/// folder too, so it is told from the main one.
-fn project_label(root: &Path) -> String {
-    let folder = root
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| root.display().to_string());
-    match winter_base::project::repository_name(root) {
-        Some(name) if name != folder => format!("{name} ({folder})"),
-        _ => folder,
-    }
-}
-
-/// What the header calls `project`: its name, or the window's for none.
-fn name_of(project: &Option<PathBuf>) -> String {
-    match project {
-        Some(root) => project_label(root),
-        None => WINDOW_LABEL.to_string(),
-    }
-}
-
-/// Whether `action` arranges the panes or the tabs in them, which the
-/// Floating Terminal, in no pane, makes way for.
 /// Whether `action` shows or puts away the Floating Terminal.
 pub(in crate::window) fn is_toggle(action: &Action) -> bool {
     matches!(action, Action::RunCommand(id) if id == TOGGLE_COMMAND)
 }
 
+/// Whether `action` arranges the panes or the tabs in them, which the
+/// Floating Terminal, in no pane, makes way for.
 pub(in crate::window) fn arranges_panes(action: &Action) -> bool {
     matches!(
         action,
@@ -917,10 +814,7 @@ pub(in crate::window) fn arranges_panes(action: &Action) -> bool {
             | Action::MoveTabLeft
             | Action::MoveTabRight
             | Action::MoveTabToPane(_)
-            | Action::NewTerminal
             | Action::NewWindow
-            | Action::NextTab
-            | Action::PrevTab
             | Action::SplitPane(_)
             | Action::TogglePaneSwitcher
             | Action::ZoomPane
@@ -935,6 +829,7 @@ pub(in crate::window) fn arranges_panes(action: &Action) -> bool {
 mod tests {
     use super::*;
     use crate::window::input::overlay::Owner;
+    use std::path::PathBuf;
 
     use misty::{ButtonInput, Mods};
     use winter_model::input::{Key, KeyCode};
@@ -957,7 +852,7 @@ mod tests {
     #[test]
     fn test_a_picker_about_the_panes_puts_the_floating_terminal_away_until_esc() {
         let mut app = App::new();
-        app.show_floating_for(None, idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         let floating = app.floating_terminal_shown().expect("shown");
         pane_picker(&mut app, "test_panes");
         assert_eq!(app.floating_terminal_shown(), None, "away while picking");
@@ -980,7 +875,7 @@ mod tests {
     #[test]
     fn test_a_picker_belongs_to_the_floating_terminal_it_is_about_and_goes_with_it() {
         let mut app = App::new();
-        app.show_floating_for(None, idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         let floating = app.floating_terminal_shown().expect("shown");
         let mut live = crate::window::picker::sources::Listing::new("test_live", "Live")
             .preview(misty::picker::PreviewKind::Live);
@@ -1028,7 +923,7 @@ mod tests {
     #[test]
     fn test_a_picker_about_the_panes_belongs_to_the_window() {
         let mut app = App::new();
-        app.show_floating_for(None, idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         pane_picker(&mut app, "test_panes");
         assert_eq!(app.parts.picker_owner(), Some(Owner::Window));
     }
@@ -1036,7 +931,7 @@ mod tests {
     #[test]
     fn test_a_picker_about_the_terminal_in_front_opens_over_the_floating_terminal() {
         let mut app = App::new();
-        app.show_floating_for(None, idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         let floating = app.floating_terminal_shown().expect("shown");
         pane_picker(&mut app, crate::window::picker::sources::CLIP_RING);
         assert_eq!(app.floating_terminal_shown(), Some(floating), "still shown");
@@ -1056,17 +951,17 @@ mod tests {
     #[test]
     fn test_toggling_hides_and_brings_back_the_same_terminal_in_no_pane() {
         let (mut app, pane) = app_pane_and_id();
-        app.show_floating_for(None, idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         let tab = app.floating_terminal_shown().expect("shown");
         assert!(!app.layout().contains(tab), "in no pane");
         assert_eq!(app.input_tab(), tab, "it has the keyboard");
 
-        app.toggle_floating_terminal_for(None);
+        app.toggle_floating_terminal();
         assert_eq!(app.floating_terminal_shown(), None, "put away");
         assert!(app.open_tabs.terminal(&tab).is_some(), "still running");
         assert_eq!(app.input_tab(), pane, "keys go back to the pane");
 
-        app.toggle_floating_terminal_for(None);
+        app.toggle_floating_terminal();
         assert_eq!(
             app.floating_terminal_shown(),
             Some(tab),
@@ -1075,80 +970,65 @@ mod tests {
     }
 
     #[test]
-    fn test_a_reload_shows_again_the_one_floating_terminal_that_showed() {
+    fn test_a_reload_shows_again_the_tab_that_showed_in_front() {
         let (mut app, _) = app_pane_and_id();
-        let (a, b) = (PathBuf::from("/projects/a"), PathBuf::from("/projects/b"));
-        // As a reload brings them back: both say they showed.
-        for project in [a.clone(), b] {
-            let tab = app.alloc_tab_id();
-            app.open_tabs.insert_terminal(tab, idle_terminal());
+        // As a reload brings them back, in the strip's order.
+        let tabs: Vec<TabId> = (0..2)
+            .map(|_| {
+                let tab = app.alloc_tab_id();
+                app.open_tabs.insert_terminal(tab, idle_terminal());
+                app.parts.floating.add(tab);
+                tab
+            })
+            .collect();
+        app.parts.floating.bring_to_front(tabs[0]);
+        app.parts.floating.shown = true;
+        app.reshow_floating_terminal();
+        assert_eq!(app.floating_terminal_shown(), Some(tabs[0]));
+        assert_eq!(app.parts.floating.tabs(), tabs, "in their order");
+    }
+    #[test]
+    fn test_a_new_tab_goes_after_the_one_in_front_and_comes_to_front() {
+        let (mut app, _) = app_pane_and_id();
+        let a = app.show_floating_terminal(idle_terminal());
+        let b = app.show_floating_terminal(idle_terminal());
+        app.show_floating_terminal_of(a);
+        let c = app.show_floating_terminal(idle_terminal());
+        assert_eq!(app.parts.floating.tabs(), [a, c, b]);
+        assert_eq!(app.floating_terminal_shown(), Some(c));
+        let strip = app.parts.floating.strip.borrow();
+        assert_eq!(strip.ids().count(), 3, "a tab each on the strip");
+        assert_eq!(
+            strip.active(),
+            app.parts.floating.tabs.get(1).map(|(_, id)| *id)
+        );
+    }
+    #[test]
+    fn test_closing_its_tab_in_front_brings_the_next_and_the_last_puts_it_away() {
+        let (mut app, pane) = app_pane_and_id();
+        let a = app.show_floating_terminal(idle_terminal());
+        let b = app.show_floating_terminal(idle_terminal());
+        app.show_floating_terminal_of(a);
+        assert_eq!(
+            app.floating_terminal_yields(&Action::CloseTab(None), a),
+            None
+        );
+        assert!(app.open_tabs.terminal(&a).is_none(), "an idle shell goes");
+        assert_eq!(app.floating_terminal_shown(), Some(b), "the next in front");
+        app.handle_action(Action::CloseTab(None), b);
+        assert_eq!(app.floating_terminal_shown(), None, "the last put it away");
+        assert!(app.parts.floating.tabs().is_empty());
+        assert!(app.layout().contains(pane), "the pane under it stays");
+    }
+    #[test]
+    fn test_the_next_and_previous_tab_keys_step_through_its_tabs_to_the_ends() {
+        let (mut app, _) = app_pane_and_id();
+        let tabs: Vec<TabId> = (0..3)
+            .map(|_| app.show_floating_terminal(idle_terminal()))
+            .collect();
+        assert!(
             app.parts
                 .floating
-                .push(FloatingTerminal::new(Some(project), tab, true));
-        }
-        app.reshow_floating_terminal();
-        let shown: Vec<_> = app.parts.floating.iter().filter(|f| f.shown).collect();
-        assert_eq!(shown.len(), 1, "one shows at a time");
-        assert_eq!(shown[0].project, Some(a));
-        assert!(!shown[0].switcher.is_empty(), "headed by the projects");
-    }
-
-    #[test]
-    fn test_its_header_lists_each_running_project_once_and_none_not_started() {
-        let (mut app, pane) = app_pane_and_id();
-        let (a, b) = (PathBuf::from("/projects/a"), PathBuf::from("/projects/b"));
-        app.show_floating_for(Some(a.clone()), idle_terminal());
-        app.show_floating_for(Some(b.clone()), idle_terminal());
-        let switcher = &app.shown_floating().expect("shown").switcher;
-        for project in [Some(a.clone()), Some(b.clone())] {
-            let times = switcher.iter().filter(|listed| **listed == project).count();
-            assert_eq!(times, 1, "{project:?} in {switcher:?}");
-        }
-        // The pane's own project has none started, so it is left out.
-        let pane_project = app.tab_project(pane).expect("the pane names its folder");
-        assert!(!switcher.contains(&pane_project), "{switcher:?}");
-        assert_eq!(app.parts.floating.len(), 2, "none started by listing");
-    }
-
-    #[test]
-    fn test_switching_to_a_project_whose_shell_ended_starts_none() {
-        let (mut app, _) = app_pane_and_id();
-        let (a, b) = (PathBuf::from("/projects/a"), PathBuf::from("/projects/b"));
-        app.show_floating_for(Some(a.clone()), idle_terminal());
-        let ended = app.parts.floating[0].tab;
-        app.show_floating_for(Some(b.clone()), idle_terminal());
-        app.drop_tab_state(ended);
-        let running = app.open_tabs.terminals().count();
-        app.switch_floating_terminal(Some(a.clone()));
-        let shown = app.shown_floating().expect("still shown");
-        assert_eq!(shown.project, Some(b), "the one shown stays");
-        assert!(
-            !shown.switcher.contains(&Some(a)),
-            "dropped from the header"
-        );
-        assert_eq!(app.open_tabs.terminals().count(), running, "none started");
-    }
-
-    #[test]
-    fn test_the_next_and_previous_tab_keys_step_through_the_projects_to_the_ends() {
-        let (mut app, pane) = app_pane_and_id();
-        let (a, b) = (PathBuf::from("/projects/a"), PathBuf::from("/projects/b"));
-        // The pane's own project comes first in the header; it runs one too,
-        // so no step starts a shell.
-        let first = app.tab_project(pane).expect("the pane names its folder");
-        app.show_floating_for(first.clone(), idle_terminal());
-        app.show_floating_for(Some(a.clone()), idle_terminal());
-        app.show_floating_for(Some(b.clone()), idle_terminal());
-        let listed = app.shown_floating().expect("shown").switcher.clone();
-        assert_eq!(listed, [first.clone(), Some(a.clone()), Some(b.clone())]);
-        let shown = app.shown_floating_mut().expect("shown");
-        assert_eq!(shown.strip.borrow().ids().count(), listed.len());
-        assert_eq!(
-            shown.strip.borrow().active(),
-            shown.strip_ids.last().copied()
-        );
-        assert!(
-            shown
                 .strip
                 .borrow_mut()
                 .icons_mut()
@@ -1163,23 +1043,29 @@ mod tests {
             shift: false,
             sup: false,
         };
-        let shown = |app: &App| app.shown_floating().and_then(|f| f.project.clone());
         app.route_key(true, ctrl(']'));
-        assert_eq!(shown(&app), Some(b.clone()), "stops at the last");
+        assert_eq!(
+            app.floating_terminal_shown(),
+            Some(tabs[2]),
+            "stops at the last"
+        );
         app.route_key(true, ctrl('['));
-        assert_eq!(shown(&app), Some(a), "back to the one before");
+        assert_eq!(app.floating_terminal_shown(), Some(tabs[1]), "back one");
         app.route_key(true, ctrl('['));
         app.route_key(true, ctrl('['));
-        assert_eq!(shown(&app), first, "stops at the first");
-        assert_eq!(app.parts.floating.len(), 3, "none made by stepping");
+        assert_eq!(
+            app.floating_terminal_shown(),
+            Some(tabs[0]),
+            "stops at the first"
+        );
+        assert_eq!(app.parts.floating.tabs(), tabs, "none made by stepping");
     }
-
     #[test]
     fn test_its_key_puts_it_away_from_inside_and_typing_reaches_it() {
         let (mut app, _) = app_pane_and_id();
         let terminal = Terminal::with_command(40, 10, CommandBuilder::new("cat"), 1000)
             .expect("test terminal spawn");
-        app.show_floating_for(None, terminal);
+        app.show_floating_terminal(terminal);
         let tab = app.floating_terminal_shown().expect("shown");
         app.open_tabs.set_mode(&tab, Mode::Insert);
         let key = |code, ctrl| Key {
@@ -1203,19 +1089,9 @@ mod tests {
     }
 
     #[test]
-    fn test_arranging_the_panes_puts_it_away_and_closing_it_only_hides_it() {
+    fn test_arranging_the_panes_puts_it_away_and_typing_stays_in_it() {
         let (mut app, pane) = app_pane_and_id();
-        app.show_floating_for(None, idle_terminal());
-        let tab = app.floating_terminal_shown().expect("shown");
-
-        assert_eq!(
-            app.floating_terminal_yields(&Action::CloseTab(None), tab),
-            None
-        );
-        assert_eq!(app.floating_terminal_shown(), None, "closing hides it");
-        assert!(app.layout().contains(pane), "the pane under it stays");
-
-        app.toggle_floating_terminal_for(None);
+        let tab = app.show_floating_terminal(idle_terminal());
         assert_eq!(
             app.floating_terminal_yields(&Action::ZoomPane, tab),
             Some(pane),
@@ -1223,7 +1099,7 @@ mod tests {
         );
         assert_eq!(app.floating_terminal_shown(), None);
 
-        app.toggle_floating_terminal_for(None);
+        app.toggle_floating_terminal();
         let typing = Action::SendBytes(b"ls".to_vec());
         assert_eq!(app.floating_terminal_yields(&typing, tab), Some(tab));
         assert_eq!(
@@ -1232,12 +1108,11 @@ mod tests {
             "typing stays in it"
         );
     }
-
     #[test]
     fn test_a_press_outside_puts_it_away_and_inside_text_reaches_the_terminal() {
         let (mut app, pane) = app_pane_and_id();
         assert!(!offer(&mut app, &Input::PointerMoved(Point::new(1.0, 1.0))));
-        app.show_floating_for(None, idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         let frame = app.floating_terminal_frame();
         let text = app.floating_terminal_text();
         let inside_text = Point::new(text.x + text.width / 2.0, text.y + text.height / 2.0);
@@ -1277,7 +1152,7 @@ mod tests {
     #[test]
     fn test_cursor_icon_treats_floating_terminal_as_stacking_window() {
         let (mut app, _) = app_pane_and_id();
-        app.show_floating_for(None, idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         let frame = app.floating_terminal_frame();
         let text = app.floating_terminal_text();
         let inside_text = (text.x + text.width / 2.0, text.y + text.height / 2.0);
@@ -1304,34 +1179,31 @@ mod tests {
     #[test]
     fn test_dock_and_kill_floating_terminal() {
         let (mut app, _) = app_pane_and_id();
-        app.show_floating_for(None, idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         let docked = app.floating_terminal_shown().expect("shown");
         app.dock_floating_terminal();
         assert_eq!(app.floating_terminal_shown(), None);
-        assert!(app.parts.floating.is_empty());
+        assert!(app.parts.floating.tabs().is_empty());
         assert!(
             app.layout().contains(docked),
             "docked into the focused pane"
         );
 
-        app.show_floating_for(None, idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         let killed = app.floating_terminal_shown().expect("shown");
         app.kill_floating_terminal();
         assert_eq!(app.floating_terminal_shown(), None);
-        assert!(app.parts.floating.is_empty());
+        assert!(app.parts.floating.tabs().is_empty());
         assert!(app.open_tabs.terminal(&killed).is_none());
     }
 
     #[test]
     fn test_close_button_tooltip_names_command_and_key() {
         let (mut app, _) = app_pane_and_id();
-        app.show_floating_for(None, idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         let frame = app.floating_terminal_frame();
         let close = Rect::new(frame.x + frame.width - 30.0, frame.y + 4.0, 20.0, 20.0);
-        app.shown_floating_mut()
-            .expect("shown")
-            .close
-            .set(Some(close));
+        app.parts.floating.close.set(Some(close));
         app.input.pointer.cursor_pos = (close.x + 10.0, close.y + 10.0);
         let (tip, rect) = app.floating_name_tooltip().expect("close tooltip");
         assert_eq!(rect, close);
@@ -1340,63 +1212,35 @@ mod tests {
     }
 
     #[test]
-    fn test_each_project_keeps_a_floating_terminal_of_its_own() {
-        let (mut app, _) = app_pane_and_id();
-        let (a, b) = (PathBuf::from("/work/a"), PathBuf::from("/work/b"));
-        app.show_floating_for(Some(a.clone()), idle_terminal());
-        let a_tab = app.floating_terminal_shown().expect("a's shows");
-        app.hide_floating_terminal();
-        app.show_floating_for(Some(b.clone()), idle_terminal());
-        let b_tab = app.floating_terminal_shown().expect("b's shows");
-        assert_ne!(a_tab, b_tab, "a terminal each");
-        assert_eq!(app.parts.floating.len(), 2, "a's runs on, put away");
+    fn test_a_pane_s_terminal_moves_onto_its_strip_and_docks_back() {
+        let (mut app, pane) = app_pane_and_id();
+        let other = app.alloc_tab_id();
+        app.open_tabs.insert_terminal(other, idle_terminal());
+        app.layout_mut().add_tab(other);
+        app.float_terminal(other);
+        assert!(!app.layout().contains(other), "out of its pane");
+        assert_eq!(app.floating_terminal_shown(), Some(other), "in front");
+        assert!(app.open_tabs.terminal(&other).is_some(), "still running");
 
-        app.toggle_floating_terminal_for(Some(a.clone()));
-        assert_eq!(
-            app.floating_terminal_shown(),
-            None,
-            "the toggle puts b's away first"
-        );
-        app.toggle_floating_terminal_for(Some(a));
-        assert_eq!(
-            app.floating_terminal_shown(),
-            Some(a_tab),
-            "back to a's own"
-        );
-        assert!(
-            app.open_tabs.terminal(&b_tab).is_some(),
-            "b's still running"
-        );
+        app.dock_floating_terminal();
+        assert!(app.layout().contains(other), "back in a pane");
+        assert!(app.layout().contains(pane));
+
+        let (mut alone, only) = app_pane_and_id();
+        assert_eq!(alone.layout().members(), [only]);
+        alone.float_terminal(only);
+        assert!(alone.layout().contains(only), "never the window's last tab");
+        assert!(alone.parts.floating.tabs().is_empty());
     }
-
-    #[test]
-    fn test_the_header_names_the_project_and_an_agent_s_worktree_too() {
-        let base = std::env::temp_dir().join(format!("winter-floating-{}", std::process::id()));
-        let main = base.join("shop");
-        let worktree = base.join("shop.worktrees").join("agent-1");
-        std::fs::create_dir_all(main.join(".git").join("worktrees").join("agent-1")).unwrap();
-        std::fs::create_dir_all(&worktree).unwrap();
-        let gitdir = main.join(".git/worktrees/agent-1");
-        std::fs::write(
-            worktree.join(".git"),
-            format!("gitdir: {}\n", gitdir.display()),
-        )
-        .unwrap();
-
-        assert_eq!(name_of(&Some(main)), "shop");
-        assert_eq!(name_of(&Some(worktree)), "shop (agent-1)");
-        assert_eq!(name_of(&None), WINDOW_LABEL);
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
     #[test]
     fn test_its_shell_exiting_ends_it_and_the_next_toggle_starts_afresh() {
         let (mut app, _) = app_pane_and_id();
-        app.show_floating_for(None, idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         let tab = app.floating_terminal_shown().expect("shown");
         insert_dead_pane(&mut app, tab);
         app.reap_dead_panes();
-        assert!(app.parts.floating.is_empty(), "ended with its shell");
+        assert!(app.parts.floating.tabs().is_empty(), "ended with its shell");
+        assert_eq!(app.floating_terminal_shown(), None, "and put away");
         assert!(app.open_tabs.terminal(&tab).is_none());
         assert!(app.stale_records().is_empty(), "nothing left behind");
     }
@@ -1404,17 +1248,11 @@ mod tests {
     #[test]
     fn test_the_header_s_close_button_lights_under_the_pointer_and_puts_it_away() {
         let (mut app, _) = app_pane_and_id();
-        app.show_floating_for(None, idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         let frame = app.floating_terminal_frame();
         let close = Rect::new(frame.x + frame.width - 30.0, frame.y + 4.0, 20.0, 20.0);
-        app.shown_floating_mut()
-            .expect("shown")
-            .close
-            .set(Some(close));
-        let lit = |app: &App| {
-            app.shown_floating()
-                .is_some_and(|floating| floating.close_hovered)
-        };
+        app.parts.floating.close.set(Some(close));
+        let lit = |app: &App| app.parts.floating.close_hovered;
 
         let over = Point::new(close.x + 10.0, close.y + 10.0);
         assert!(offer(&mut app, &Input::PointerMoved(over)));
@@ -1467,14 +1305,14 @@ mod tests {
         app.open_tabs.insert_terminal(main, terminal);
         let mut floating = idle_terminal();
         floating.feed_program_output(b"\x1b]7;file://localhost/work/floating\x1b\\");
-        app.show_floating_for(None, floating);
+        app.show_floating_terminal(floating);
 
         let floating = PathBuf::from("/work/floating");
         assert_eq!(app.focused_start_dir(), floating, "where it is worked in");
         assert_eq!(
             app.main_start_dir(),
             PathBuf::from("/work/main"),
-            "the tab under it, which chooses the project's Floating Terminal"
+            "the tab under it, where a new Floating Terminal tab starts"
         );
         // The palette puts it away while it is open; the command chosen in
         // it still starts where the terminal was working.
@@ -1504,7 +1342,7 @@ mod tests {
         app.open_tabs.insert_terminal(main, terminal);
         let mut floating = idle_terminal();
         floating.feed_program_output(b"\x1b]7;file://localhost/work/floating\x1b\\");
-        app.show_floating_for(None, floating);
+        app.show_floating_terminal(floating);
         let shown = app.floating_terminal_shown().expect("shown");
 
         app.handle_action(

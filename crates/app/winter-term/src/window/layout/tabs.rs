@@ -707,6 +707,10 @@ impl App {
     /// with `Closing::Forget`, and a terminal's shell ends. A pane left with no
     /// tabs merges back into its sibling.
     pub(in crate::window) fn close_tab_now(&mut self, tab: TabId, closing: Closing) {
+        if self.is_floating_terminal(tab) {
+            self.close_floating_tab(tab, closing);
+            return;
+        }
         if self.layout().region_of(tab) != Some(Region::Main) {
             return;
         }

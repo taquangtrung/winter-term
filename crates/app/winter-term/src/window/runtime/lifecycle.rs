@@ -552,19 +552,20 @@ impl App {
             let terminal = self.open_tabs.terminal_of(buffer)?;
             Some((self.saved_id_of(buffer), terminal, TerminalPlace::Buried))
         });
-        let floating = self.parts.floating.iter().filter_map(|floating| {
-            let terminal = self.open_tabs.terminal(&floating.tab)?;
-            let project = floating
-                .project
-                .as_ref()
-                .map(|root| root.to_string_lossy().into_owned());
-            let shown = floating.shown;
-            Some((
-                floating.tab,
-                terminal,
-                TerminalPlace::Floating { project, shown },
-            ))
-        });
+        // In the strip's order; the one shown is the tab in front.
+        let shown = self.floating_terminal_shown();
+        let floating = self
+            .parts
+            .floating
+            .tabs()
+            .into_iter()
+            .filter_map(move |tab| {
+                let terminal = self.open_tabs.terminal(&tab)?;
+                let place = TerminalPlace::Floating {
+                    shown: shown == Some(tab),
+                };
+                Some((tab, terminal, place))
+            });
         buried.chain(floating).collect()
     }
 
@@ -716,8 +717,7 @@ mod tests {
         app.open_tabs.insert_terminal(buried, idle_terminal());
         let buffer = app.open_tabs.buffer_of(&buried).expect("a terminal");
         app.open_tabs.bury(buried);
-        let project = std::path::PathBuf::from("/work/a");
-        app.show_floating_for(Some(project), idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         let floating = app.floating_terminal_shown().expect("shown");
         // A buried terminal has no tab: it is saved under an id past every
         // tab's.
@@ -733,15 +733,9 @@ mod tests {
             "{places:?}"
         );
         // It showed, so the reload shows it again; a quit puts it away.
-        let afloat = TerminalPlace::Floating {
-            project: Some("/work/a".to_string()),
-            shown: true,
-        };
+        let afloat = TerminalPlace::Floating { shown: true };
         assert!(places.contains(&(floating, afloat.clone())), "{places:?}");
-        let put_away = TerminalPlace::Floating {
-            project: Some("/work/a".to_string()),
-            shown: false,
-        };
+        let put_away = TerminalPlace::Floating { shown: false };
         assert_eq!(afloat.put_away(), put_away);
         assert!(
             places.iter().all(|(tab, _)| *tab != pane),

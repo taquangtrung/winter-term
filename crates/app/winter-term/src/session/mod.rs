@@ -208,11 +208,10 @@ pub struct TerminalHandover {
 pub enum TerminalPlace {
     /// Buried, its program running out of sight.
     Buried,
-    /// A Floating Terminal of the project at `project` (`None` for the
-    /// window's own), over the window again if `shown`.
+    /// A tab of the Floating Terminal's strip, saved in the strip's order,
+    /// over the window again and in front if `shown`. The project an earlier
+    /// Winter kept each under is left unread.
     Floating {
-        /// The root of the project it belongs to.
-        project: Option<String>,
         /// Whether it showed: a reload shows it again. Missing from what an
         /// earlier Winter wrote, which put every one away.
         #[serde(default)]
@@ -224,10 +223,7 @@ impl TerminalPlace {
     /// This place with a Floating Terminal put away, as a quit leaves it.
     pub fn put_away(self) -> Self {
         match self {
-            Self::Floating { project, .. } => Self::Floating {
-                project,
-                shown: false,
-            },
+            Self::Floating { .. } => Self::Floating { shown: false },
             buried @ Self::Buried => buried,
         }
     }
@@ -734,13 +730,7 @@ mod tests {
     fn test_a_floating_place_from_an_earlier_winter_reads_as_put_away() {
         let earlier = r#"{"t":"floating","project":"/work/a"}"#;
         let place: TerminalPlace = serde_json::from_str(earlier).expect("reads");
-        assert_eq!(
-            place,
-            TerminalPlace::Floating {
-                project: Some("/work/a".to_string()),
-                shown: false,
-            }
-        );
+        assert_eq!(place, TerminalPlace::Floating { shown: false });
     }
 
     #[test]
@@ -843,10 +833,7 @@ mod tests {
                     cwd: Some("/work/a".into()),
                     handover: None,
                     id: 5,
-                    place: Some(TerminalPlace::Floating {
-                        project: Some("/work/a".into()),
-                        shown: false,
-                    }),
+                    place: Some(TerminalPlace::Floating { shown: false }),
                 },
             ],
             layout: SessionTree::Pane {
@@ -859,10 +846,7 @@ mod tests {
         let json = serde_json::to_string_pretty(&session).unwrap();
         let mut read: Session = serde_json::from_str(&json).unwrap();
         let placed = read.take_placed();
-        let place = TerminalPlace::Floating {
-            project: Some("/work/a".into()),
-            shown: false,
-        };
+        let place = TerminalPlace::Floating { shown: false };
         assert_eq!(
             placed,
             vec![(TabId(5), Some("mux:winter-term-7".into()), place)]
@@ -1078,10 +1062,7 @@ mod tests {
             assert!(wait_for(&mut floating, "afloat"), "the floating one echoed");
             let mut terminals = HashMap::new();
             terminals.insert(id, &terminal);
-            let place = TerminalPlace::Floating {
-                project: Some("/work/a".to_string()),
-                shown: false,
-            };
+            let place = TerminalPlace::Floating { shown: false };
             Session::save_handover(
                 &Layout::with_root(id),
                 &terminals,
@@ -1104,10 +1085,7 @@ mod tests {
         let mut session = Session::load().expect("the first half wrote a session");
         let mut handovers = session.take_handovers();
         let placed = session.take_placed();
-        let floating_place = TerminalPlace::Floating {
-            project: Some("/work/a".to_string()),
-            shown: false,
-        };
+        let floating_place = TerminalPlace::Floating { shown: false };
         assert_eq!(
             placed,
             vec![(FLOATING_ID, Some("cat".to_string()), floating_place)],

@@ -3,7 +3,6 @@
 use winter_pty::CommandBuilder;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 
 use crate::session::{Session, TerminalHandover, TerminalPlace};
 use winter_model::layout::{Layout, Panel, PanelState, TabId};
@@ -11,7 +10,6 @@ use winter_terminal::session::{MUX_COMMAND_PREFIX, MUX_REMOTE_COMMAND_PREFIX, Te
 
 use crate::window::appearance::terminal_presentation;
 use crate::window::notice::{Failure, HostSession, RemoteFailure, WindowNotice};
-use crate::window::terminal::floating::FloatingTerminal;
 use crate::window::{App, DEFAULT_COLS, DEFAULT_ROWS, content_rows};
 
 // ========================================================================
@@ -313,12 +311,19 @@ impl App {
                 TerminalPlace::Buried => {
                     self.open_tabs.bury(id);
                 }
-                TerminalPlace::Floating { project, shown } => {
-                    self.parts.floating.push(FloatingTerminal::new(
-                        project.map(PathBuf::from),
-                        id,
-                        shown,
-                    ));
+                // Back on the strip in its order, the one that showed in
+                // front and showing again.
+                TerminalPlace::Floating { shown } => {
+                    let front = self.parts.floating.front();
+                    self.parts.floating.add(id);
+                    match shown {
+                        true => self.parts.floating.shown = true,
+                        false => {
+                            if let Some(front) = front {
+                                self.parts.floating.bring_to_front(front);
+                            }
+                        }
+                    }
                     restored.push(id);
                 }
             }
@@ -391,18 +396,11 @@ mod tests {
                 Some("/bin/sh".to_string()),
                 TerminalPlace::Buried,
             ),
-            (
-                TabId(41),
-                None,
-                TerminalPlace::Floating {
-                    project: Some("/work/a".to_string()),
-                    shown: false,
-                },
-            ),
+            (TabId(41), None, TerminalPlace::Floating { shown: false }),
         ];
         let restored = app.restore_placed_terminals(placed, &mut HashMap::new(), (80, 24), 1000);
         assert!(restored.is_empty(), "nothing handed over, no mux session");
         assert!(app.open_tabs.terminal(&TabId(40)).is_none());
-        assert!(app.parts.floating.is_empty());
+        assert!(app.parts.floating.tabs().is_empty());
     }
 }

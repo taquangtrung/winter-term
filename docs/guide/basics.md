@@ -18,7 +18,7 @@ All window keys work from any tab: split, zoom, close, and `M-h/j/k/l` to move b
 
 A window is not opened on a folder. Each tab has a directory of its own, and its project is the repository or `.winter` folder that holds it. Tabs side by side can be in different projects, or in none.
 
-- Commands that work on a project use the focused tab's: `Project: Find File`, project search, Todo, and the Floating Terminal.
+- Commands that work on a project use the focused tab's: `Project: Find File`, project search, and Todo.
 - Commands that work on the window reach all it has, in any project: Quick Open (`C-S-z`) and `Buffer: Switch to`.
 - A [workspace](workspaces.md) is optional: a project, or a few, that you mark to switch to and back from.
 

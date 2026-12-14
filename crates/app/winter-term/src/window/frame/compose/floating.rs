@@ -141,7 +141,7 @@ mod tests {
     #[test]
     fn test_the_floating_terminal_shows_the_marks_a_pane_would() {
         let mut app = App::new();
-        app.show_floating_for(None, idle_terminal());
+        app.show_floating_terminal(idle_terminal());
         let tab = app.floating_terminal_shown().expect("shown");
         let selection = |tab| Selection {
             block: true,

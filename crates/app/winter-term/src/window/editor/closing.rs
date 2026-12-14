@@ -237,13 +237,7 @@ impl App {
 
     /// The buffers the Floating Terminals hold.
     fn floating_buffers(&self) -> Vec<BufferId> {
-        let tabs: Vec<TabId> = self
-            .parts
-            .floating
-            .iter()
-            .map(|floating| floating.tab)
-            .collect();
-        self.buffers_shown(&tabs)
+        self.buffers_shown(&self.parts.floating.tabs())
     }
 
     /// Ask before closing a pane whose editor tabs hold edits on no disk, or

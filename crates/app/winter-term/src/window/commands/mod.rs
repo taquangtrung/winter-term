@@ -704,6 +704,11 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         |app, _| app.dock_floating_terminal(),
     ),
     window(
+        "move_to_floating_terminal",
+        "Terminal: Move to Floating Terminal",
+        |app, focused| app.float_terminal(focused),
+    ),
+    window(
         "kill_floating_terminal",
         "Terminal: Kill Floating Terminal",
         |app, _| app.kill_floating_terminal(),

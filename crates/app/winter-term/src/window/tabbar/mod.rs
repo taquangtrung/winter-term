@@ -34,10 +34,10 @@ use winter_model::editor::PATH_TRAIL;
 const TERMINAL_NAME: &str = "Terminal";
 
 /// What the tooltips of a strip's buttons say, before their keys.
-const CLOSE_TAB: &str = "Close Tab";
-const NEW_TAB: &str = "New Tab";
-const NEXT_TAB: &str = "Next Tab";
-const PREVIOUS_TAB: &str = "Previous Tab";
+pub(in crate::window) const CLOSE_TAB: &str = "Close Tab";
+pub(in crate::window) const NEW_TAB: &str = "New Tab";
+pub(in crate::window) const NEXT_TAB: &str = "Next Tab";
+pub(in crate::window) const PREVIOUS_TAB: &str = "Previous Tab";
 
 /// What a tab's tooltip adds of a tab with unsaved changes, of one still
 /// running, and of an agent waiting for the user.

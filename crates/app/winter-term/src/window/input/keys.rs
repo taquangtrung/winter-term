@@ -1239,7 +1239,7 @@ mod tests {
         let (mut app, _) = app_pane_and_id();
         let terminal = Terminal::with_command(40, 10, CommandBuilder::new("cat"), 1000)
             .expect("test terminal spawn");
-        app.show_floating_for(None, terminal);
+        app.show_floating_terminal(terminal);
         let tab = app.floating_terminal_shown().expect("shown");
         app.open_tabs.set_mode(&tab, Mode::Normal);
 
