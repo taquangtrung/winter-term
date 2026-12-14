@@ -16,6 +16,7 @@ use misty::{
     AccessAction, EventCx, FocusId, Frame, Input, Point, Rect, SolidFill, Svg, ThemeToken, Widget,
 };
 
+use winter_base::remote::{self, Method};
 use winter_model::layout::{FocusDir, Panel, Region, TabId};
 use winter_model::paint::IconKind;
 
@@ -48,6 +49,11 @@ const TAB_WIDTH_STEP: f32 = 30.0;
 const MISSING_SYMBOL: &str = "file-missing";
 const MISSING_COLOR: ThemeToken = ThemeToken::Danger;
 const MISSING_NOTE: &str = "Not on disk";
+
+/// The symbol a tab opened as root wears, a shield, its color, and its words.
+const ROOT_SYMBOL: &str = "shield";
+const ROOT_COLOR: ThemeToken = ThemeToken::Danger;
+const ROOT_NOTE: &str = "Opened as root";
 
 /// Top corner radius for the active tab, matching `Shape::MODERN`.
 const ACTIVE_TAB_RADIUS: f32 = 6.0;
@@ -657,7 +663,7 @@ impl App {
             badge: match standing {
                 Some(Standing::Asking(_)) => asking,
                 Some(Standing::Background) => self.background_badge(tab),
-                _ => self.missing_badge(tab),
+                _ => self.missing_badge(tab).or_else(|| self.root_badge(tab)),
             },
             busy: self.busy.spinning.contains(&tab) || standing == Some(Standing::Working),
         }
@@ -673,6 +679,21 @@ impl App {
                 .is_some_and(|editor| editor.is_missing_on_disk())
         });
         missing.then(|| symbol_badge(MISSING_SYMBOL, MISSING_COLOR, MISSING_NOTE))?
+    }
+
+    /// The badge of a tab whose file is opened as root, through `sudo`: a
+    /// shield in the danger color, as a root prompt is red, its words
+    /// saying so; `None` for any other tab.
+    pub(in crate::window) fn root_badge(&self, tab: TabId) -> Option<TabBadge> {
+        let path = self
+            .open_tabs
+            .page(&tab)?
+            .page
+            .as_editor()?
+            .snapshot()?
+            .path;
+        let root = remote::remote_of(&path).is_some_and(|at| at.method == Method::Sudo);
+        root.then(|| symbol_badge(ROOT_SYMBOL, ROOT_COLOR, ROOT_NOTE))?
     }
 
     /// The badge of what `tab`'s agent left running in the background: a
@@ -958,6 +979,62 @@ mod tests {
         assert_ne!(badge, warning, "not in an agent's waiting color");
         let here = app.show_editor(kind, Box::new(OnDisk { missing: false }));
         assert!(app.strip_tab(here, 1, Region::Main).badge.is_none());
+    }
+
+    /// An editor on `path`.
+    struct OnPath(&'static str);
+
+    impl winter_model::editor::Page for OnPath {
+        fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+
+        fn title(&self) -> String {
+            "hosts".to_string()
+        }
+
+        fn content(
+            &mut self,
+            _rows: usize,
+            _cols: usize,
+            _wrap: bool,
+        ) -> winter_model::paint::Frame {
+            winter_model::paint::Frame::default()
+        }
+
+        fn on_key(
+            &mut self,
+            _key: &winter_model::input::Key,
+        ) -> winter_model::editor::EditorOutcome {
+            winter_model::editor::EditorOutcome::Ignored
+        }
+    }
+
+    impl winter_model::editor::Editor for OnPath {
+        fn snapshot(&self) -> Option<winter_model::editor::OpenTarget> {
+            Some(winter_model::editor::OpenTarget::file(self.0.into()))
+        }
+    }
+
+    #[test]
+    fn test_only_a_tab_opened_as_root_wears_the_root_symbol() {
+        let mut app = App::new();
+        let kind = crate::window::editor::EditorKind::Text;
+        let badge_of = |app: &mut App, path: &'static str| {
+            let tab = app.show_editor(kind, Box::new(OnPath(path)));
+            app.strip_tab(tab, 0, Region::Main).badge
+        };
+        let root = badge_of(&mut app, "sudo:///etc/hosts");
+        let root = format!("{:?}", root.expect("its symbol is bundled"));
+        assert!(
+            root.contains(ROOT_NOTE) && root.contains("Danger"),
+            "{root}"
+        );
+        assert!(badge_of(&mut app, "/etc/hosts").is_none(), "a local file");
+        assert!(
+            badge_of(&mut app, "docker://web/etc/hosts").is_none(),
+            "a container, not root"
+        );
     }
 
     #[test]
