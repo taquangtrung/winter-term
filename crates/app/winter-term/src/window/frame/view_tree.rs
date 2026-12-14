@@ -40,6 +40,74 @@ const CANCEL_LABEL: &str = "Cancel";
 const OUTLINE_NAME: &str = "Window Outline";
 
 // ========================================================================
+// Data Structures
+// ========================================================================
+
+/// The window's own parts that take input, each a layer of the tree
+/// marked as an app region: the tree's stacking says which is offered an
+/// input first.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::window) enum WindowPart {
+    /// The Floating Terminal's header: its project tabs and close button.
+    FloatingTerminal,
+    /// The menubar's open menu and the context menu.
+    Menus,
+    /// The pages drawn as views, in their panes.
+    PageViews,
+    /// The status bar.
+    StatusBar,
+    /// The panes' tab strips.
+    Strips,
+    /// The title bar.
+    TitleBar,
+    /// The text editors, in their panes.
+    TextEditors,
+}
+
+// ========================================================================
+// WindowPart Implementations
+// ========================================================================
+
+impl WindowPart {
+    /// Every part, to read a key back by.
+    const ALL: [WindowPart; 7] = [
+        WindowPart::FloatingTerminal,
+        WindowPart::Menus,
+        WindowPart::PageViews,
+        WindowPart::StatusBar,
+        WindowPart::Strips,
+        WindowPart::TitleBar,
+        WindowPart::TextEditors,
+    ];
+
+    /// The key the tree knows the part's region by.
+    pub(in crate::window) fn key(self) -> u32 {
+        self as u32
+    }
+
+    /// The part the tree knows by `key`.
+    fn of_key(key: u32) -> Option<WindowPart> {
+        WindowPart::ALL.into_iter().find(|part| part.key() == key)
+    }
+
+    /// Whether the part takes `input`: the bars and strips only the
+    /// pointer, the menus and the views the keys too.
+    fn takes(self, input: &Input) -> bool {
+        let pointer = matches!(
+            input,
+            Input::PointerButton(_) | Input::PointerMoved(_) | Input::PointerLeft | Input::Wheel(_)
+        );
+        match self {
+            WindowPart::FloatingTerminal
+            | WindowPart::StatusBar
+            | WindowPart::Strips
+            | WindowPart::TitleBar => pointer,
+            WindowPart::Menus | WindowPart::PageViews | WindowPart::TextEditors => true,
+        }
+    }
+}
+
+// ========================================================================
 // HostedView Implementations
 // ========================================================================
 
@@ -191,6 +259,50 @@ impl App {
         self.dress_find(frame);
         self.dress_key_hint();
         self.dress_action_menu();
+    }
+
+    /// Offer `input` the tree's popups left to the window's parts under it,
+    /// top first as the tree last stacked them, none under a modal popup:
+    /// whether one took it. The title bar has had the pointer moving
+    /// already, to light its buttons and switch the open menu.
+    pub(in crate::window) fn offer_to_window_parts(
+        &mut self,
+        input: &Input,
+        cx: &mut EventCx<'_>,
+    ) -> bool {
+        let moved = matches!(input, Input::PointerMoved(_));
+        self.window_parts_for(input)
+            .into_iter()
+            .any(|part| match part {
+                WindowPart::FloatingTerminal => self.offer_to_floating_terminal(input, cx),
+                WindowPart::Menus => self.offer_to_menus(input, cx),
+                WindowPart::PageViews => self.offer_to_page_views(input, cx),
+                WindowPart::StatusBar => self.point_at_status_bar(input, cx),
+                WindowPart::Strips => self.offer_to_strips(input, cx),
+                WindowPart::TitleBar => !moved && self.offer_to_title_bar(input, cx),
+                WindowPart::TextEditors => self.offer_to_text_editors(input, cx),
+            })
+    }
+
+    /// The window's parts `input` is offered to, top first as the tree last
+    /// stacked them: those under the pointer, or every one for a key, none
+    /// under a modal popup, each only for input of the kind it takes.
+    fn window_parts_for(&self, input: &Input) -> Vec<WindowPart> {
+        let point = match input {
+            Input::PointerButton(button) => Some(button.position),
+            Input::PointerMoved(point) => Some(*point),
+            Input::Wheel(wheel) => Some(wheel.position),
+            _ => None,
+        };
+        self.parts
+            .view_tree
+            .as_ref()
+            .map(|tree| tree.app_regions_at(point))
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(WindowPart::of_key)
+            .filter(|part| part.takes(input))
+            .collect()
     }
 
     /// Whether the tree shows a modal popup, which takes the input first.
@@ -532,6 +644,47 @@ mod tests {
         let mut window = TestWindow::new(SIZE.0, SIZE.1);
         window.set_key_scheme(misty::KeyScheme::VIM_AND_EMACS);
         window
+    }
+
+    #[test]
+    fn test_the_window_s_parts_take_input_as_the_tree_stacks_them() {
+        let mut app = App::new();
+        let window = TestWindow::new(SIZE.0, SIZE.1);
+        app.toggle_menu(0);
+        test_support::draw(&mut app, &window);
+        let at = Point::new(300.0, 300.0);
+        let press = Input::PointerButton(misty::ButtonInput::press(misty::PointerButton::Left, at));
+        let parts = app.window_parts_for(&press);
+        assert_eq!(
+            parts.first(),
+            Some(&WindowPart::Menus),
+            "the open menu is on top"
+        );
+        let below = |upper, lower| {
+            let place = |part| parts.iter().position(|shown| *shown == part);
+            place(lower).is_none() || place(upper) < place(lower)
+        };
+        for part in [WindowPart::Strips, WindowPart::TitleBar] {
+            assert!(parts.contains(&part), "{part:?} in {parts:?}");
+        }
+        assert!(below(WindowPart::Strips, WindowPart::TitleBar));
+        assert!(below(WindowPart::TitleBar, WindowPart::TextEditors));
+        let key = Input::Key(misty::parse_key("a").expect("a key"));
+        assert!(
+            app.window_parts_for(&key).iter().all(|part| matches!(
+                part,
+                WindowPart::Menus | WindowPart::PageViews | WindowPart::TextEditors
+            )),
+            "only the menus and the views take keys"
+        );
+        app.close_menu();
+        app.parts.drawn_key_hint = Some(crate::render::KeyHintView {
+            anchor_rect: None,
+            items: vec![("g".to_string(), "Go to top".to_string())],
+            title: "g".to_string(),
+        });
+        test_support::draw(&mut app, &window);
+        assert_eq!(app.window_parts_for(&press), [], "the key hint is modal");
     }
 
     /// `app` with an error posted, its frame worked out and its tree drawn

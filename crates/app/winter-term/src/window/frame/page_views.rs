@@ -14,6 +14,7 @@ use misty::{AccessAction, Element, EventCx, Frame, Input, Rect, Theme};
 use winter_model::layout::TabId;
 
 use crate::window::App;
+use crate::window::frame::view_tree::WindowPart;
 
 // ========================================================================
 // Constants
@@ -67,7 +68,9 @@ impl App {
         }
         let pages =
             canvas(|frame, _, theme| self.draw_page_views(frame, theme)).name(PAGE_VIEWS_NAME);
-        Some(overlay(Element::from(pages)))
+        Some(overlay(
+            Element::from(pages).app_region(WindowPart::PageViews.key()),
+        ))
     }
 
     /// Draw every view page a pane shows over `frame`, in its pane's body:

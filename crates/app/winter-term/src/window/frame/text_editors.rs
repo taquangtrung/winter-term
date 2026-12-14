@@ -16,6 +16,7 @@ use winter_text::{HighlightStyle, TextEditor};
 use crate::render::Theme;
 use crate::window::App;
 use crate::window::frame::frame_grid::span_style;
+use crate::window::frame::view_tree::WindowPart;
 
 // ========================================================================
 // Constants
@@ -36,7 +37,9 @@ impl App {
             return None;
         }
         let texts = canvas(|frame, _, _| self.draw_text_editors(frame)).name(TEXT_EDITORS_NAME);
-        Some(overlay(Element::from(texts)))
+        Some(overlay(
+            Element::from(texts).app_region(WindowPart::TextEditors.key()),
+        ))
     }
 
     /// Draw every text tab a pane shows over `frame`, in its pane's body.

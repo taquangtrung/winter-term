@@ -40,6 +40,7 @@ use winter_terminal::session::Terminal;
 use crate::icons;
 use crate::render::PanePaint;
 use crate::window::App;
+use crate::window::frame::view_tree::WindowPart;
 use crate::window::input::overlay::Owner;
 use crate::window::strip::view::TabMarks;
 use crate::window::tabbar::with_keys;
@@ -746,7 +747,8 @@ impl App {
             }
         })
         .name(FLOATING_NAME);
-        Some(overlay(Element::from(box_)))
+        let part = WindowPart::FloatingTerminal.key();
+        Some(overlay(Element::from(box_).app_region(part)))
     }
 
     /// Draw the Floating Terminal the last frame resolved, its cells and its

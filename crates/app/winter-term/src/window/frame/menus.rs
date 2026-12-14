@@ -9,6 +9,7 @@ use misty::widgets::{MenuResponse, TitleBarHit};
 use misty::{Element, EventCx, Frame, Input, Theme, Widget};
 
 use crate::window::App;
+use crate::window::frame::view_tree::WindowPart;
 
 // ========================================================================
 // Constants
@@ -30,7 +31,9 @@ impl App {
             return None;
         }
         let menus = canvas(|frame, _, theme| self.draw_menus(frame, theme)).name(MENUS_NAME);
-        Some(overlay(Element::from(menus)))
+        Some(overlay(
+            Element::from(menus).app_region(WindowPart::Menus.key()),
+        ))
     }
 
     /// Draw the open menus over `frame`.

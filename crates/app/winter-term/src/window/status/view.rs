@@ -22,6 +22,7 @@ const SMALL_UI_FONT_RATIO: f32 = 13.5 / 15.0;
 const STATUS_BAR_NAME: &str = "Status Bar";
 
 use crate::window::App;
+use crate::window::frame::view_tree::WindowPart;
 
 // ========================================================================
 // App: the status bar misty draws
@@ -34,7 +35,9 @@ impl App {
         self.parts.drawn_status.as_ref()?;
         let bar =
             canvas(|frame, _, theme| self.draw_status_bar(frame, theme)).name(STATUS_BAR_NAME);
-        Some(overlay(Element::from(bar)))
+        Some(overlay(
+            Element::from(bar).app_region(WindowPart::StatusBar.key()),
+        ))
     }
 
     /// Draw the status bar along the bottom of `frame`, with the

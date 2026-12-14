@@ -338,10 +338,6 @@ impl App {
         if let Some(window) = window {
             self.input.modifiers = cx.event_cx(window).mods();
         }
-        let pointer = matches!(
-            input,
-            Input::PointerButton(_) | Input::PointerMoved(_) | Input::PointerLeft | Input::Wheel(_)
-        );
         // A key, a press, or a scroll puts the tooltip away until the pointer
         // rests on something else.
         let pressed = matches!(input, Input::PointerButton(button) if button.pressed);
@@ -363,16 +359,10 @@ impl App {
             let mut ecx = cx.event_cx(window);
             // A dialog or gallery the window's tree shows is over all the
             // rest, and takes every input while it is up.
+            // Then the window's parts, in the order the tree stacks them.
             self.offer_to_view_tree(input, &mut ecx)
                 || moved && self.offer_to_title_bar(input, &mut ecx)
-                || self.offer_to_menus(input, &mut ecx)
-                || pointer
-                    && (!moved && self.offer_to_title_bar(input, &mut ecx)
-                        || self.offer_to_floating_terminal(input, &mut ecx)
-                        || self.point_at_status_bar(input, &mut ecx)
-                        || self.offer_to_strips(input, &mut ecx))
-                || self.offer_to_page_views(input, &mut ecx)
-                || self.offer_to_text_editors(input, &mut ecx)
+                || self.offer_to_window_parts(input, &mut ecx)
         });
         if picked {
             self.quit_if_requested(cx);

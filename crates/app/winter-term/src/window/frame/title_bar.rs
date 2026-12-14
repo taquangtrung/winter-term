@@ -13,6 +13,7 @@ use misty::{CellMetrics, Element, EventCx, Frame, Input, Point, Rect, Theme, Wid
 
 use crate::config::TitleBarStyle;
 use crate::window::App;
+use crate::window::frame::view_tree::WindowPart;
 use crate::window::menus::menu_defs;
 
 // ========================================================================
@@ -75,7 +76,9 @@ impl App {
             bar.borrow_mut().draw(frame, frame.bounds(), theme);
         })
         .name(TITLE_BAR_NAME);
-        Some(overlay(Element::from(bar)))
+        Some(overlay(
+            Element::from(bar).app_region(WindowPart::TitleBar.key()),
+        ))
     }
 
     /// Hang the tooltip for what the pointer rests on, a line of `cell_h`
