@@ -59,6 +59,10 @@ const MISSING_NOTE: &str = "Not on disk";
 /// prompt is red.
 const ROOT_LINE: ThemeToken = ThemeToken::Danger;
 
+/// What follows the place of a tab opened as root, as a root prompt ends:
+/// `1#: hosts`, in words where its line is in color alone.
+const ROOT_MARK: &str = "#";
+
 /// Top corner radius for the active tab, matching `Shape::MODERN`.
 const ACTIVE_TAB_RADIUS: f32 = 6.0;
 
@@ -650,6 +654,7 @@ impl App {
     /// title, led in the main area by its place, the number that switches to
     /// it. A panel's views go unnumbered, the numbers being the panes'.
     fn strip_tab(&self, tab: TabId, index: usize, region: Region) -> StripTab {
+        let root = self.opened_as_root(tab);
         let TabMarks {
             attention,
             badge,
@@ -660,7 +665,7 @@ impl App {
             badge,
             busy,
             icon: crate::icons::name_for(&self.tab_icon_kind(tab)),
-            line: self.opened_as_root(tab).then_some(ROOT_LINE),
+            line: root.then_some(ROOT_LINE),
             modified: self.open_tabs.page(&tab).is_some_and(|slot| {
                 slot.page
                     .as_editor()
@@ -668,7 +673,10 @@ impl App {
             }),
             tab,
             title: match region {
-                Region::Main => format!("{}: {}", index + 1, self.strip_title(tab)),
+                Region::Main => {
+                    let mark = if root { ROOT_MARK } else { "" };
+                    format!("{}{mark}: {}", index + 1, self.strip_title(tab))
+                }
                 Region::Panel(_) => self.strip_title(tab),
             },
         }
@@ -1062,7 +1070,10 @@ mod tests {
             root.badge.is_none(),
             "the line alone, leaving room for the dot"
         );
-        assert_eq!(tab_on(&mut app, "/etc/hosts").line, None, "a local file");
+        assert!(root.title.starts_with("1#: "), "{}", root.title);
+        let local = tab_on(&mut app, "/etc/hosts");
+        assert_eq!(local.line, None, "a local file");
+        assert!(local.title.starts_with("1: "), "{}", local.title);
         assert_eq!(
             tab_on(&mut app, "docker://web/etc/hosts").line,
             None,
