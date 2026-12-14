@@ -12,7 +12,7 @@ Some tabs have a header along the top. An editor showing a file or a folder show
 
 Splitting a pane (`M-S--` or `M-S-\`) opens a launcher in the new pane: `RET` or `t` for a terminal, `f` for a file, `d` for a directory, `g` for git, or click a choice.
 
-All window keys work from any tab: split, zoom, close, and `M-h/j/k/l` to move between panes. See [Keys](keys.md#window-pane-and-tab-keys).
+All window keys work from any tab: split, zoom, close, and `M-h/j/k/l` to move between panes, even while you type in an editor whose own keys use the same chord. See [Keys](keys.md#window-pane-and-tab-keys).
 
 ## One window, any project
 

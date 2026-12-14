@@ -362,3 +362,44 @@ fn test_the_settings_filter_leaves_the_tab_keys_to_the_window() {
     app.route_key(true, ctrl(']'));
     assert_eq!(app.layout().focused(), settings, "C-] back");
 }
+
+#[test]
+fn test_a_pane_key_moves_between_panes_even_while_typing_in_an_editor() {
+    let dir = std::env::temp_dir().join(format!("winter-pane-key-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let file = dir.join("a.txt");
+    std::fs::write(&file, "ABC DEF\n").expect("file");
+    let mut app = App::new();
+    let left = app.layout().focused();
+    app.layout_mut()
+        .split(Direction::Vertical, SPLIT_RATIO, TabId(77));
+    app.layout_mut().focus(left);
+    app.open_path_editor(OpenTarget::file(file));
+    let editor = app.layout().focused();
+    let hit = |app: &mut App, key: Key| {
+        app.route_key(true, key.clone());
+        app.route_key(false, key);
+    };
+    hit(&mut app, press(KeyCode::Char('i')));
+    // `M-l` lowercases a word in Cherry's Emacs keys, and moves to the
+    // pane on the right in Winter's.
+    hit(
+        &mut app,
+        Key {
+            alt: true,
+            ..press(KeyCode::Char('l'))
+        },
+    );
+    assert_ne!(
+        app.layout().focused(),
+        editor,
+        "on to the pane on the right"
+    );
+    assert!(
+        !app.open_tabs
+            .editor_buffers()
+            .any(|(_, held)| held.editor.is_dirty()),
+        "the word left as it was"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -892,7 +892,7 @@ fn name_of(project: &Option<PathBuf>) -> String {
 
 /// Whether `action` arranges the panes or the tabs in them, which the
 /// Floating Terminal, in no pane, makes way for.
-fn arranges_panes(action: &Action) -> bool {
+pub(in crate::window) fn arranges_panes(action: &Action) -> bool {
     matches!(
         action,
         Action::ClosePane
