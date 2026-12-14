@@ -587,10 +587,12 @@ impl App {
     /// bind it starts a text cursor selecting by character or by whole line,
     /// the way each starts a Visual selection in a terminal.
     fn route_editor_key(&mut self, press: &KeyPress) -> KeyRoute {
-        // A key that moves between or arranges the panes is the window's,
-        // whatever an editor binds it to while typing: `M-l` moves to the
-        // pane on the right rather than lowercasing a word.
-        if press.editor_focused && self.is_pane_key(&press.key) {
+        // A key that moves between or arranges the panes, or shows the
+        // Floating Terminal, is the window's, whatever an editor binds it to
+        // while typing: `M-l` moves to the pane on the right rather than
+        // lowercasing a word, and `C-j` shows the terminal rather than
+        // breaking the line.
+        if press.editor_focused && self.is_window_key(&press.key) {
             return KeyRoute::Pass;
         }
         if self.offer_key_to_editor(press.focused, &press.key) {
@@ -621,9 +623,12 @@ impl App {
     }
 
     /// Whether `key` runs one of the window's commands that move between or
-    /// arrange the panes, from an editor's pane.
-    fn is_pane_key(&self, key: &input::Key) -> bool {
-        crate::window::terminal::floating::arranges_panes(&input::resolve_editor(key, &self.keymap))
+    /// arrange the panes, or toggles the Floating Terminal, from an editor's
+    /// pane.
+    fn is_window_key(&self, key: &input::Key) -> bool {
+        let action = input::resolve_editor(key, &self.keymap);
+        crate::window::terminal::floating::arranges_panes(&action)
+            || crate::window::terminal::floating::is_toggle(&action)
     }
 
     /// In Insert mode a bare Escape is normal-first or direct: at the shell's

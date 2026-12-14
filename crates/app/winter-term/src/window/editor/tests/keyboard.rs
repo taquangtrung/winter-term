@@ -364,7 +364,7 @@ fn test_the_settings_filter_leaves_the_tab_keys_to_the_window() {
 }
 
 #[test]
-fn test_a_pane_key_moves_between_panes_even_while_typing_in_an_editor() {
+fn test_window_keys_stay_the_window_s_even_while_typing_in_an_editor() {
     let dir = std::env::temp_dir().join(format!("winter-pane-key-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("dir");
     let file = dir.join("a.txt");
@@ -400,6 +400,26 @@ fn test_a_pane_key_moves_between_panes_even_while_typing_in_an_editor() {
             .editor_buffers()
             .any(|(_, held)| held.editor.is_dirty()),
         "the word left as it was"
+    );
+    // `C-j` breaks the line in Cherry's, and shows the Floating Terminal in
+    // Winter's.
+    app.layout_mut().focus(editor);
+    hit(
+        &mut app,
+        Key {
+            ctrl: true,
+            ..press(KeyCode::Char('j'))
+        },
+    );
+    assert!(
+        app.floating_terminal_shown().is_some(),
+        "the Floating Terminal shown"
+    );
+    assert!(
+        !app.open_tabs
+            .editor_buffers()
+            .any(|(_, held)| held.editor.is_dirty()),
+        "no line broken"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

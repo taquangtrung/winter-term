@@ -892,6 +892,11 @@ fn name_of(project: &Option<PathBuf>) -> String {
 
 /// Whether `action` arranges the panes or the tabs in them, which the
 /// Floating Terminal, in no pane, makes way for.
+/// Whether `action` shows or puts away the Floating Terminal.
+pub(in crate::window) fn is_toggle(action: &Action) -> bool {
+    matches!(action, Action::RunCommand(id) if id == TOGGLE_COMMAND)
+}
+
 pub(in crate::window) fn arranges_panes(action: &Action) -> bool {
     matches!(
         action,
