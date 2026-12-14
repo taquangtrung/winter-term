@@ -516,6 +516,8 @@ pub(in crate::window) struct EditorHost {
     pub(in crate::window) problem_walk: Option<editor::problems::ProblemWalk>,
     /// What the window keeps for the questions editors ask.
     pub(in crate::window) prompts: editor::prompt::Prompts,
+    /// Remote files being read off the window's thread, to open once read.
+    pub(in crate::window) remote_reads: Vec<editor::remote::RemoteRead>,
     /// The tab currently showing the token / scope inspector, if active.
     pub(in crate::window) token_inspect: Option<TabId>,
 }

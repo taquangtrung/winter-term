@@ -14,10 +14,11 @@ use std::time::Duration;
 use cherry::misty::EditorClipboard;
 use cherry::{CompletionTicket, DocumentId, Editor, EditorOptions, Position, ViewId};
 use misty::SystemClipboard;
+use winter_base::remote;
 use winter_base::watch::PresenceWatch;
 use winter_lsp::ServerId;
 use winter_lsp::protocol::{Diagnostic, Range};
-use winter_model::text_file::{self, FileShape, FileStamp};
+use winter_model::text_file::{self, FileShape, FileStamp, LoadedFile};
 
 use super::completing::Asks;
 use super::conflict::{self, Conflicts};
@@ -189,6 +190,25 @@ impl Session {
             Some(document) => document,
             None => self.read(path)?,
         };
+        self.view_of(document)
+    }
+
+    /// [`Self::open_view`] over `loaded`, the file at `path` read already
+    /// (off the window's thread, as a remote file is), rather than read now.
+    pub(crate) fn open_view_loaded(
+        &mut self,
+        path: &Path,
+        loaded: LoadedFile,
+    ) -> io::Result<(DocumentId, ViewId)> {
+        let document = match self.document_of(path) {
+            Some(document) => document,
+            None => self.install(path, Some(loaded)),
+        };
+        self.view_of(document)
+    }
+
+    /// A new view of `document`, open already, as its tab's.
+    fn view_of(&mut self, document: DocumentId) -> io::Result<(DocumentId, ViewId)> {
         let view = self
             .editor
             .new_view(document)
@@ -270,6 +290,11 @@ impl Session {
         let Some(file) = self.files.get(&document) else {
             return DiskChange::None;
         };
+        // A remote file is looked at only by a save: no watch tells of its
+        // changes, and asking the far side would hold the window up.
+        if remote::parse(&file.path).is_some() {
+            return DiskChange::None;
+        }
         let on_disk = match text_file::stamp_of(&file.path) {
             Ok(stamp) => Some(stamp),
             Err(error) if error.kind() == io::ErrorKind::NotFound => None,
@@ -401,12 +426,21 @@ impl Session {
     /// A document read from the file at `path`, an empty one for a file not
     /// made yet, colored by the file's grammar.
     fn read(&mut self, path: &Path) -> io::Result<DocumentId> {
-        let (lines, shape, stamp, missing) = match text_file::load(path) {
-            Ok(loaded) => (loaded.lines, loaded.shape, loaded.stamp, false),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                (Vec::new(), FileShape::default(), FileStamp::default(), true)
-            }
+        let loaded = match text_file::load(path) {
+            Ok(loaded) => Some(loaded),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
             Err(error) => return Err(error),
+        };
+        Ok(self.install(path, loaded))
+    }
+
+    /// A document holding `loaded`, the file at `path` as read, or an empty
+    /// one for a file not made yet, colored by the file's grammar.
+    fn install(&mut self, path: &Path, loaded: Option<LoadedFile>) -> DocumentId {
+        let missing = loaded.is_none();
+        let (lines, shape, stamp) = match loaded {
+            Some(loaded) => (loaded.lines, loaded.shape, loaded.stamp),
+            None => (Vec::new(), FileShape::default(), FileStamp::default()),
         };
         PRESENCE.with(|presence| presence.borrow_mut().watch(path));
         let document = self.editor.open_document(&lines.join("\n"));
@@ -448,7 +482,7 @@ impl Session {
         );
         self.spell_from_the_start(document, path);
         self.bind_git_keys(document, path);
-        Ok(document)
+        document
     }
 }
 

@@ -41,6 +41,7 @@ use winter_model::editor::{
 use winter_model::input::{Key, KeyContext};
 use winter_model::modal::EditMode;
 use winter_model::paint::{Frame as PaintFrame, IconKind, MarkLook, Row, WrapIndent};
+use winter_model::text_file::LoadedFile;
 
 use session::DiskChange;
 
@@ -234,6 +235,23 @@ impl TextEditor {
     /// file knew which one mattered.
     pub fn new(path: PathBuf, line: Option<usize>) -> io::Result<Self> {
         let (document, view) = session::with(|session| session.open_view(&path))?;
+        Ok(Self::on_view(path, line, document, view))
+    }
+
+    /// A tab on `target`'s file as `loaded` holds it, read already off the
+    /// window's thread (a remote file is), at its line and column.
+    pub fn loaded(target: OpenTarget, loaded: LoadedFile) -> io::Result<Self> {
+        let path = target.path.clone();
+        let (document, view) = session::with(|session| session.open_view_loaded(&path, loaded))?;
+        let mut editor = Self::on_view(path, target.line, document, view);
+        if let (Some(line), Some(column)) = (target.line, target.column) {
+            editor.move_to(line.saturating_sub(1), column.saturating_sub(1));
+        }
+        Ok(editor)
+    }
+
+    /// A tab on `view` of `document`, the file at `path`, landing on `line`.
+    fn on_view(path: PathBuf, line: Option<usize>, document: DocumentId, view: ViewId) -> Self {
         let mut editor = Self {
             disk_due: false,
             disk_watch: None,
@@ -272,7 +290,7 @@ impl TextEditor {
             });
         }
         editor.focused_before = !editor.holds_message();
-        Ok(editor)
+        editor
     }
 
     /// A tab on `target`'s file at its line and column (both from 1).
@@ -1627,6 +1645,7 @@ mod tests {
     use winter_model::editor::JumpPreview;
     use winter_model::editor::test_support::assert_navigates;
     use winter_model::input::KeyCode;
+    use winter_model::text_file::{FileShape, FileStamp};
 
     use super::*;
 
@@ -1989,6 +2008,26 @@ mod tests {
         }
         std::fs::set_permissions(&dir, mode(0o755)).expect("writable");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_file_read_already_opens_with_that_text_at_its_line_unread() {
+        // A remote file is read off the window's thread; the tab opens from
+        // what was read, never reading the path again on the window's.
+        let target = OpenTarget {
+            column: None,
+            line: Some(2),
+            path: PathBuf::from("sudo:///etc/winter-text-loaded"),
+        };
+        let loaded = LoadedFile {
+            lines: vec!["one".to_string(), "two".to_string()],
+            shape: FileShape::default(),
+            stamp: FileStamp::default(),
+        };
+        let editor = TextEditor::loaded(target, loaded).expect("opens");
+        assert_eq!(editor.document().expect("a document").1, "one\ntwo");
+        assert_eq!(editor.cursor_line_column().0, 1, "on its line");
+        assert!(!editor.is_dirty());
     }
 
     #[test]

@@ -1170,6 +1170,11 @@ impl App {
     /// A file the editor will not open (binary, not UTF-8, too large to
     /// repaint) says so and stays closed; `C-o` hands those to `$EDITOR`.
     pub(in crate::window) fn open_text_editor(&mut self, target: OpenTarget) {
+        // A remote file is read off the window's thread, and opens once read.
+        if winter_base::remote::remote_of(&target.path).is_some() {
+            self.read_remote_text(target, None);
+            return;
+        }
         let path = target.path.clone();
         match TextEditor::at(target) {
             Ok(mut editor) => {

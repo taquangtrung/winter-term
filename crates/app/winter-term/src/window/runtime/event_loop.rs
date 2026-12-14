@@ -633,6 +633,10 @@ impl App {
         if self.take_agent_work() {
             self.dirty = true;
         }
+        // Remote files read off this thread, opened in their tabs.
+        if self.take_remote_reads() {
+            self.dirty = true;
+        }
         // What the language servers said, handed to the editors it is for.
         if self.deliver_lsp() {
             self.dirty = true;

@@ -206,6 +206,7 @@ impl App {
                 presence: Default::default(),
                 problem_walk: None,
                 prompts: Default::default(),
+                remote_reads: Vec::new(),
                 token_inspect: None,
             },
             runtime: RuntimeState {

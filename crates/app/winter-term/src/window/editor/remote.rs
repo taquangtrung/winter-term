@@ -2,15 +2,24 @@
 //! Docker container, or on an SSH host (see [`winter_base::remote`]). The browser
 //! is the same one; these open it at a remote path, and ask for the sudo
 //! password first where browsing as root needs it. The focused file reopens
-//! as root the same way.
+//! as root the same way. A remote file is read off the window's thread, since
+//! a far host or `sudo` can take seconds to answer, and its tab opens once it
+//! is read.
+
+use std::io;
 
 use winter_base::remote::{self, Kind, Remote, RemoteError};
 use winter_field::Field;
-use winter_model::editor::OpenTarget;
+use winter_model::background::Background;
+use winter_model::editor::{OpenTarget, Page};
 use winter_model::input::Key;
+use winter_model::layout::TabId;
 use winter_model::modal::EditOutcome;
+use winter_model::text_file::{self, LoadedFile};
+use winter_text::TextEditor;
 
 use crate::window::App;
+use crate::window::editor::EditorKind;
 use crate::window::editor::notice::HostNotice;
 use crate::window::input::overlay::{Overlay, PasswordInput, Reopen, RootTarget};
 
@@ -20,6 +29,25 @@ use crate::window::input::overlay::{Overlay, PasswordInput, Reopen, RootTarget};
 
 /// What the password dialog asks.
 pub(in crate::window) const PASSWORD_LABEL: &str = "Password for sudo";
+
+/// The name of the thread a remote file is read on.
+const READ_THREAD: &str = "remote-read";
+
+// ========================================================================
+// Data Structures
+// ========================================================================
+
+/// A remote file being read off the window's thread, to open in a tab once
+/// read.
+pub(in crate::window) struct RemoteRead {
+    /// The read, answering with the file's text or why it could not.
+    read: Background<io::Result<LoadedFile>>,
+    /// The tab the new one takes the place of, for a reopen; closed once
+    /// the new one opens, so a failed read leaves it as it was.
+    replaces: Option<TabId>,
+    /// The file and where in it to land.
+    target: OpenTarget,
+}
 
 // ========================================================================
 // App: remote browsing
@@ -95,8 +123,8 @@ impl App {
             RootTarget::Browse(dir) => self.open_browser_at(dir),
             RootTarget::Edit(file) => self.open_path_editor(file),
             RootTarget::Reopen(Reopen { file, replaces }) => {
-                self.open_path_editor(file);
-                self.close_editor(replaces);
+                self.record_recent_file(&file.path);
+                self.read_remote_text(file, Some(replaces));
             }
             RootTarget::Save(reopen) => {
                 let written = self.open_tabs.page_mut(&reopen.replaces).and_then(|slot| {
@@ -111,6 +139,64 @@ impl App {
                     None => self.notify(HostNotice::NoLocalFileForRoot),
                 }
             }
+        }
+    }
+
+    /// Start reading `target`'s remote file off the window's thread; its
+    /// tab opens once it is read, in place of `replaces` where given.
+    pub(in crate::window) fn read_remote_text(
+        &mut self,
+        target: OpenTarget,
+        replaces: Option<TabId>,
+    ) {
+        let path = target.path.clone();
+        let read = Background::start(READ_THREAD, move |_| text_file::load(&path));
+        self.notify(HostNotice::Reading(file_name(&target)));
+        self.host.remote_reads.push(RemoteRead {
+            read,
+            replaces,
+            target,
+        });
+    }
+
+    /// Open the tabs of the remote reads that finished; whether any did.
+    /// One still under way wakes the window as it lands.
+    pub(in crate::window) fn take_remote_reads(&mut self) -> bool {
+        let mut took = false;
+        for pending in std::mem::take(&mut self.host.remote_reads) {
+            // Asked before the answer is looked for: done, its answer is there.
+            let done = pending.read.is_done();
+            match pending.read.poll() {
+                Some(read) => {
+                    took = true;
+                    self.open_read_text(pending.target, pending.replaces, read);
+                }
+                // Done with no answer: the read could not start.
+                None if done => took = true,
+                None => self.host.remote_reads.push(pending),
+            }
+        }
+        took
+    }
+
+    /// Open `target`'s file from `read`, its text read already, closing
+    /// `replaces` once it is open; say why where it could not be read.
+    fn open_read_text(
+        &mut self,
+        target: OpenTarget,
+        replaces: Option<TabId>,
+        read: io::Result<LoadedFile>,
+    ) {
+        match read.and_then(|loaded| TextEditor::loaded(target, loaded)) {
+            Ok(mut editor) => {
+                let outcome = editor.on_resume();
+                let tab = self.show_editor(EditorKind::Text, Box::new(editor));
+                self.act_on_editor_outcome(tab, outcome);
+                if let Some(old) = replaces {
+                    self.close_editor(old);
+                }
+            }
+            Err(error) => self.notify(HostNotice::OpenFailed(error.to_string())),
         }
     }
 
@@ -154,6 +240,14 @@ impl App {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// The name of `target`'s file, as a notice says it.
+fn file_name(target: &OpenTarget) -> String {
+    target.path.file_name().map_or_else(
+        || target.path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
 
 /// `target` on this machine, reached through `sudo`, at the same place.
 fn as_root(target: OpenTarget) -> OpenTarget {
@@ -262,5 +356,48 @@ mod tests {
                 .is_some_and(|text| text.contains("hosts before reopening it as root")),
             "{said:?}"
         );
+    }
+
+    /// `app` with what a read answered, as a finished read hands it over.
+    fn finish_read(app: &mut App, read: io::Result<LoadedFile>, replaces: Option<TabId>) {
+        let target = OpenTarget::file(PathBuf::from("sudo:///etc/winter-remote-read"));
+        let read = Background::start("test-read", move |_| read);
+        while !read.is_done() {
+            std::thread::yield_now();
+        }
+        app.host.remote_reads.push(RemoteRead {
+            read,
+            replaces,
+            target,
+        });
+        assert!(app.take_remote_reads(), "it landed");
+        assert!(app.host.remote_reads.is_empty());
+    }
+
+    #[test]
+    fn test_a_remote_read_that_lands_opens_its_tab_in_place_of_the_one_it_replaces() {
+        let mut app = App::new();
+        let old = app.show_editor(EditorKind::Text, Box::new(EditedHosts));
+        let loaded = LoadedFile {
+            lines: vec!["127.0.0.1 localhost".to_string()],
+            shape: Default::default(),
+            stamp: Default::default(),
+        };
+        finish_read(&mut app, Ok(loaded), Some(old));
+        assert!(app.open_tabs.page(&old).is_none(), "replaced");
+        let new = app.layout().focused();
+        assert_eq!(
+            app.open_tabs.page(&new).map(|slot| slot.kind()),
+            Some(EditorKind::Text)
+        );
+    }
+
+    #[test]
+    fn test_a_remote_read_that_fails_leaves_the_tab_it_would_replace() {
+        let mut app = App::new();
+        let old = app.show_editor(EditorKind::Text, Box::new(EditedHosts));
+        finish_read(&mut app, Err(io::Error::other("sudo refused")), Some(old));
+        assert!(app.open_tabs.page(&old).is_some(), "kept");
+        assert_eq!(app.layout().focused(), old);
     }
 }

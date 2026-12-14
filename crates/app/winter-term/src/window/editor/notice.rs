@@ -113,6 +113,8 @@ pub(in crate::window) enum HostNotice {
     ShownAsBytes(String),
     /// A run still going cannot be let go of.
     StillRunning,
+    /// A remote file is being read before its tab opens, by its name.
+    Reading(String),
     /// Saving as root failed, with the system's error.
     RootSaveFailed(String),
     /// The file has edits to save before it reopens as root, by its name.
@@ -313,6 +315,7 @@ impl From<HostNotice> for Notice {
             }
             ShownAsBytes(why) => Notice::info(format!("{why}: shown as its bytes")),
             StillRunning => Notice::refusal("stop the run first (C-g in its tab)"),
+            Reading(name) => Notice::info(format!("reading {name}…")).unlogged(),
             RootSaveFailed(error) => Notice::error(format!("could not save as root: {error}")),
             SaveBeforeReopen(name) => {
                 Notice::refusal(format!("save {name} before reopening it as root"))
@@ -362,8 +365,8 @@ impl HostNotice {
                 extension_source(&server.extension)
             }
             StillRunning => area("Output"),
-            NoLocalFileForRoot | RootSaveFailed(_) | SaveBeforeReopen(_) | SudoFailed(_)
-            | SudoRefused | SudoUnavailable => area("Sudo"),
+            NoLocalFileForRoot | Reading(_) | RootSaveFailed(_) | SaveBeforeReopen(_)
+            | SudoFailed(_) | SudoRefused | SudoUnavailable => area("Sudo"),
         }
     }
 }

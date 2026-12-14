@@ -34,4 +34,5 @@ A remote file is named by a URI, which works wherever a path does: the browser, 
 - A tab opened as root wears a red shield after its title.
 - Saving a file you can read but not write asks whether to save it as root (`File: Save as Root`). The tab then reopens as root, at the same line. When `sudo` wants a password, a dialog asks; the password is not kept.
 - SSH needs key authentication, since Winter does not prompt for passwords.
+- A remote file opens once it has been read, and Winter keeps working meanwhile. Changes made to it from elsewhere do not show until you revert.
 - Dir, Git, and the PDF viewer work on local files only.
