@@ -93,6 +93,9 @@ impl App {
         if let Some(open) = self.parts.date_picker() {
             return Some(open.layer());
         }
+        if let Some(picker) = self.picker_layer() {
+            return Some(picker);
+        }
         let view = self.tree_dialog()?;
         let card = self.parts.tree_dialog_card;
         Some(match &view.field {
@@ -105,6 +108,7 @@ impl App {
     fn shows_popup(&self) -> bool {
         self.parts.overview().is_some()
             || self.parts.date_picker().is_some()
+            || self.parts.quick_cell().is_some()
             || self.tree_dialog().is_some()
     }
 
@@ -112,6 +116,12 @@ impl App {
     /// dialog keys: the gallery and the date picker do.
     fn takes_every_key(&self) -> bool {
         self.parts.overview().is_some() || self.parts.date_picker().is_some()
+    }
+
+    /// Whether the popup up is a picker, which takes no key through the
+    /// tree.
+    fn keys_go_to_picker(&self) -> bool {
+        self.parts.quick_cell().is_some() && !self.takes_every_key() && self.tree_dialog().is_none()
     }
 
     /// Read the dialog up from the overlay again, as the window's state now
@@ -218,9 +228,14 @@ impl App {
         if !self.shows_popup() {
             return false;
         }
+        // A picker's keys are the window's: its chords first, then the
+        // picker's own table, as a key no popup takes goes.
+        if matches!(input, Input::Key(_) | Input::KeyReleased(_)) && self.keys_go_to_picker() {
+            return false;
+        }
         // A popup up is modal: the pointer is its everywhere, and the
-        // gallery's and the date picker's keys are theirs too. A dialog's key it left goes on to
-        // the window's dialog keys.
+        // gallery's and the date picker's keys are theirs too. A key a
+        // dialog or a picker left goes on to the window's keys for it.
         let modal = !matches!(input, Input::Key(_)) || self.takes_every_key();
         if let Input::PointerButton(button) = input
             && button.pressed
@@ -347,8 +362,8 @@ fn buttons_of<'a>(
 /// shows.
 #[cfg(test)]
 pub(in crate::window) mod test_support {
-    use misty::Input;
     use misty::testing::TestWindow;
+    use misty::{ButtonInput, Input, Point, PointerButton};
 
     use crate::window::App;
 
@@ -370,6 +385,18 @@ pub(in crate::window) mod test_support {
             let key = misty::parse_key(spec).expect("a valid key");
             used = app.offer_to_view_tree(&Input::Key(key), &mut window.cx());
         }
+        used
+    }
+
+    /// Click `app`'s tree at `point`, drawing a frame first as the window
+    /// does; whether the tree took the press.
+    pub(in crate::window) fn click(app: &mut App, window: &mut TestWindow, point: Point) -> bool {
+        draw(app, window);
+        app.offer_to_view_tree(&Input::PointerMoved(point), &mut window.cx());
+        let press = ButtonInput::press(PointerButton::Left, point);
+        let used = app.offer_to_view_tree(&Input::PointerButton(press), &mut window.cx());
+        let release = ButtonInput::release(PointerButton::Left, point);
+        app.offer_to_view_tree(&Input::PointerButton(release), &mut window.cx());
         used
     }
 

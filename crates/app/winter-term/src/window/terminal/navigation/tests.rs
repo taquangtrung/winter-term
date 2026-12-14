@@ -1447,6 +1447,7 @@ fn test_skim_on_a_terminal_previews_and_confirms_with_jump_history() {
     app.settle_picker();
     let picker = app.parts.picker().expect("Skim is open");
     assert_eq!(picker.view().title, "Skim: Terminal");
+    drop(picker);
     assert_eq!(
         app.picker_labels(),
         ["1", "2", "3"],

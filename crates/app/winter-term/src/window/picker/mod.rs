@@ -180,17 +180,13 @@ impl App {
         self.pickers.panel.clear();
         // Each picker opens where its placement puts it: a drag or resize
         // belongs to the picker it was done to.
-        let quick = Box::new(
-            Picker::new(*picker)
-                .without_default_keys()
-                .with_query_style(QueryStyle::Field)
-                .with_window_share(PICKER_WIDTH_SHARE, PICKER_HEIGHT_SHARE),
-        );
-        self.open_overlay(Overlay::Picker(Box::new(PickerOverlay {
-            owner,
-            pick,
-            quick,
-        })));
+        let quick = Picker::new(*picker)
+            .without_default_keys()
+            .with_query_style(QueryStyle::Field)
+            .with_window_share(PICKER_WIDTH_SHARE, PICKER_HEIGHT_SHARE);
+        self.open_overlay(Overlay::Picker(Box::new(PickerOverlay::new(
+            owner, pick, quick,
+        ))));
     }
 
     /// The word under the cursor of tab `tab`: an editor's, or a terminal's
@@ -238,17 +234,13 @@ impl App {
         picker.settle(OPENING_PATIENCE);
         let owner = self.seat_picker(picker.id(), picker.preview_kind(), None);
         self.pickers.panel.clear();
-        let quick = Box::new(
-            Picker::new(*picker)
-                .without_default_keys()
-                .with_query_style(QueryStyle::Field)
-                .with_window_share(PICKER_WIDTH_SHARE, PICKER_HEIGHT_SHARE),
-        );
-        self.open_overlay(Overlay::Picker(Box::new(PickerOverlay {
-            owner,
-            pick: None,
-            quick,
-        })));
+        let quick = Picker::new(*picker)
+            .without_default_keys()
+            .with_query_style(QueryStyle::Field)
+            .with_window_share(PICKER_WIDTH_SHARE, PICKER_HEIGHT_SHARE);
+        self.open_overlay(Overlay::Picker(Box::new(PickerOverlay::new(
+            owner, None, quick,
+        ))));
     }
 
     /// What a picker opening on `id`, previewing as `kind`, belongs to: the
@@ -285,7 +277,7 @@ impl App {
     /// Route `key` to the open picker: its own table first, then the table
     /// of its source's actions, then the source and the query.
     pub(in crate::window) fn press_picker_key(&mut self, key: &Key, focused: TabId) {
-        let Some(quick) = self.parts.quick_pick_mut() else {
+        let Some(mut quick) = self.parts.quick_pick_mut() else {
             return;
         };
         let reply = match find(&KEYS, key) {
@@ -301,6 +293,7 @@ impl App {
                 }
             },
         };
+        drop(quick);
         self.answer_reply(reply, focused);
     }
 
@@ -314,20 +307,21 @@ impl App {
         let focused = self.input_tab();
         let now = Instant::now();
         for key in typed {
-            let Some(picker) = self.parts.picker_mut() else {
+            let Some(mut picker) = self.parts.picker_mut() else {
                 return;
             };
             let reply = picker.key(key, cx, now);
+            drop(picker);
             self.answer_reply(reply, focused);
         }
     }
 
     /// Text pasted while a picker is open goes to its query.
     pub(in crate::window) fn paste_into_picker(&mut self, text: &str) {
-        if let Some(picker) = self.parts.picker_mut() {
+        if let Some(mut picker) = self.parts.picker_mut() {
             picker.paste(text, Instant::now());
-            self.dirty = true;
         }
+        self.dirty |= self.parts.picker().is_some();
     }
 
     // --------------------------------------------------------------------
@@ -339,10 +333,11 @@ impl App {
     pub(in crate::window) fn tick_picker(&mut self, now: Instant) -> Option<Instant> {
         self.take_panel_preview();
         let focused = self.input_tab();
-        let picker = self.parts.picker_mut()?;
-        let kind = picker.preview_kind();
-        let query = picker.query().to_string();
-        let tick = picker.tick(now);
+        let (kind, query, tick) = {
+            let mut picker = self.parts.picker_mut()?;
+            let tick = picker.tick(now);
+            (picker.preview_kind(), picker.query().to_string(), tick)
+        };
         if tick.redraw {
             self.dirty = true;
         }
@@ -370,11 +365,11 @@ impl App {
     /// goes back to where it was, and the session is kept to resume. The
     /// question it answered, if any, has been told already.
     pub(in crate::window) fn picker_dismissed(&mut self, overlay: PickerOverlay) {
-        if overlay.quick.picker().preview_kind() == PreviewKind::Live {
+        if overlay.session().preview_kind() == PreviewKind::Live {
             let focused = self.input_tab();
             self.cancel_jump(focused);
         }
-        self.keep_picker(overlay.quick.into_picker());
+        self.keep_picker(overlay.into_session());
         // Put away unanswered, it leaves the window as it found it; one put
         // away for another picker leaves that one to say.
         if self.parts.picker().is_none()
@@ -402,15 +397,15 @@ impl App {
     /// the picker keeping its session, and carry the outcome out, an answer
     /// to whoever asked.
     fn finish_picker(&mut self, outcome: WindowOutcome, focused: TabId) {
-        let Some(overlay) = self.parts.take_picker_overlay() else {
+        let Some(mut overlay) = self.parts.take_picker_overlay() else {
             return;
         };
         self.remember_choice(&overlay);
         // A row chosen acts on the panes, which stay in sight, but starts
         // where the Floating Terminal put away for it was working.
         self.pickers.chosen_over_floating = self.pickers.hid_floating.take();
-        let PickerOverlay { pick, quick, .. } = overlay;
-        self.keep_picker(quick.into_picker());
+        let pick = overlay.pick.take();
+        self.keep_picker(overlay.into_session());
         match outcome {
             WindowOutcome::AnswerEditor(choice) => {
                 if let Some(pick) = pick {
@@ -433,7 +428,7 @@ impl App {
     /// Remember the query `overlay`'s picker ran with, and the row chosen,
     /// for this picker's history and its ranking by use, here and on disk.
     fn remember_choice(&mut self, overlay: &PickerOverlay) {
-        let picker = overlay.quick.picker();
+        let picker = overlay.session();
         let id = picker.id();
         self.pickers.history.record(id, picker.query());
         let used = picker
@@ -505,6 +500,13 @@ impl App {
         for word in spec.split_whitespace() {
             let keys = winter_model::input::table::keys(word).expect("a key spec");
             for key in keys {
+                // As the window does: the tree first, which leaves a
+                // picker's keys to the window.
+                crate::window::frame::view_tree::test_support::draw(self, &window);
+                let input = misty::Input::Key(misty_key(&key));
+                if self.offer_to_view_tree(&input, &mut window.cx()) {
+                    continue;
+                }
                 self.press_picker_key(&key, focused);
                 self.type_into_picker(&mut window.cx());
                 self.settle_picker();

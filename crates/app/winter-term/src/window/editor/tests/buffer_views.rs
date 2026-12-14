@@ -365,6 +365,7 @@ fn test_browsing_onto_parent_dir_item_changes_path_instead_of_opening_dir_view()
         winter_model::path::abbreviate_home(&tree.0),
         "path changed to parent dir item"
     );
+    drop(palette);
 
     // Whereas pressing Enter on a directory item (like "child/") opens in a dir view
     browse_to(&mut app, "child/");

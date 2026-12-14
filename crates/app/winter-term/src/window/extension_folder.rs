@@ -67,7 +67,7 @@ impl App {
             title: folder.ask.clone(),
         };
         self.open_picker(Box::new(BrowserSource::choosing(start, chooser)));
-        if let Some(picker) = self.parts.picker_mut() {
+        if let Some(mut picker) = self.parts.picker_mut() {
             picker.paste(extension, std::time::Instant::now());
         }
         true

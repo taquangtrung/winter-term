@@ -3,7 +3,9 @@
 //! to is a single value rather than an order of checks, and one never sits
 //! unseen under another waiting for an answer it cannot get.
 
+use std::cell::{Ref, RefCell, RefMut};
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use misty::Confirmation;
 use misty::picker::PickerSession;
@@ -136,12 +138,41 @@ pub(in crate::window) enum Asker {
 /// The picker, and the editor question it answers while it shows a list of
 /// that editor's own choices.
 pub(in crate::window) struct PickerOverlay {
-    /// The picker, as misty's quick pick draws and drives it.
-    pub(in crate::window) quick: Box<Picker<WindowOutcome, Preview>>,
+    /// The picker, as misty's quick pick draws and drives it: shared with
+    /// the window's view tree, which draws it and hands it the pointer.
+    pub(in crate::window) quick: Rc<RefCell<QuickPick>>,
     /// What it is drawn on and goes with, chosen when it opened.
     pub(in crate::window) owner: Owner,
     /// The question a pick answers; `None` for the window's own pickers.
     pub(in crate::window) pick: Option<ActivePick>,
+}
+
+/// The picker's view, as misty draws and drives it.
+pub(in crate::window) type QuickPick = Picker<WindowOutcome, Preview>;
+
+impl PickerOverlay {
+    /// The picker `quick`, belonging to `owner`, answering `pick` if any.
+    pub(in crate::window) fn new(owner: Owner, pick: Option<ActivePick>, quick: QuickPick) -> Self {
+        Self {
+            owner,
+            pick,
+            quick: Rc::new(RefCell::new(quick)),
+        }
+    }
+
+    /// Its session, to read.
+    pub(in crate::window) fn session(&self) -> Ref<'_, PickerSession<WindowOutcome, Preview>> {
+        Ref::map(self.quick.borrow(), Picker::picker)
+    }
+
+    /// Its session, taken back to keep: the tree holds the picker only
+    /// while it draws it.
+    pub(in crate::window) fn into_session(self) -> PickerSession<WindowOutcome, Preview> {
+        match Rc::try_unwrap(self.quick) {
+            Ok(quick) => quick.into_inner().into_picker(),
+            Err(_) => unreachable!("the window's tree holds a picker only weakly"),
+        }
+    }
 }
 
 /// What a picker belongs to: chosen once, as it opens, so where it is drawn
@@ -533,35 +564,37 @@ impl App {
 
 impl WindowParts {
     /// The open picker, if the overlay is one.
-    pub(in crate::window) fn picker(&self) -> Option<&PickerSession<WindowOutcome, Preview>> {
+    pub(in crate::window) fn picker(
+        &self,
+    ) -> Option<Ref<'_, PickerSession<WindowOutcome, Preview>>> {
         let Some(Overlay::Picker(overlay)) = &self.overlay else {
             return None;
         };
-        Some(overlay.quick.picker())
+        Some(overlay.session())
     }
 
     /// The open picker, to change it in place.
     pub(in crate::window) fn picker_mut(
         &mut self,
-    ) -> Option<&mut PickerSession<WindowOutcome, Preview>> {
-        let Some(Overlay::Picker(overlay)) = &mut self.overlay else {
+    ) -> Option<RefMut<'_, PickerSession<WindowOutcome, Preview>>> {
+        let Some(Overlay::Picker(overlay)) = &self.overlay else {
             return None;
         };
-        Some(overlay.quick.picker_mut())
+        Some(RefMut::map(overlay.quick.borrow_mut(), Picker::picker_mut))
     }
 
-    /// The open picker's view, to draw it and hand it the pointer.
-    pub(in crate::window) fn quick_pick_mut(
-        &mut self,
-    ) -> Option<&mut Picker<WindowOutcome, Preview>> {
-        let Some(Overlay::Picker(overlay)) = &mut self.overlay else {
-            return None;
-        };
-        Some(&mut overlay.quick)
+    /// The open picker's view, to change it.
+    pub(in crate::window) fn quick_pick_mut(&self) -> Option<RefMut<'_, QuickPick>> {
+        Some(self.quick_cell()?.borrow_mut())
     }
 
     /// The open picker's view.
-    pub(in crate::window) fn quick_pick(&self) -> Option<&Picker<WindowOutcome, Preview>> {
+    pub(in crate::window) fn quick_pick(&self) -> Option<Ref<'_, QuickPick>> {
+        Some(self.quick_cell()?.borrow())
+    }
+
+    /// The open picker's view as the window's tree draws it.
+    pub(in crate::window) fn quick_cell(&self) -> Option<&Rc<RefCell<QuickPick>>> {
         let Some(Overlay::Picker(overlay)) = &self.overlay else {
             return None;
         };

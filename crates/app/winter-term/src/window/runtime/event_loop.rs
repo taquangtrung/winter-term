@@ -328,7 +328,7 @@ impl App {
         self.draw_key_hint(frame);
         self.draw_action_menu(frame);
         self.draw_cards(frame);
-        self.draw_picker(frame);
+        self.dress_picker(frame);
         self.draw_view_tree(frame);
         self.draw_menus(frame);
         self.draw_tooltip(frame);
@@ -401,7 +401,6 @@ impl App {
                 || self.offer_to_menus(input, &mut ecx)
                 || pointer
                     && (!moved && self.offer_to_title_bar(input, &mut ecx)
-                        || self.point_at_picker(input, &mut ecx)
                         || self.point_at_action_menu(input, &mut ecx)
                         || self.point_at_key_hint(input, &mut ecx)
                         || self.point_at_cards(input, &mut ecx)
@@ -653,7 +652,7 @@ impl App {
         let picker_spin = self
             .parts
             .quick_pick_mut()
-            .and_then(|quick| quick.turn_spinners(now));
+            .and_then(|mut quick| quick.turn_spinners(now));
         if self.runtime.picker_spin_due.is_some_and(|due| due <= now) {
             self.dirty = true;
         }

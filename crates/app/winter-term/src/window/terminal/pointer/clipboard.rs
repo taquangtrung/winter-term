@@ -596,7 +596,7 @@ mod tests {
             Overlay::Secret(input) => Some(input.text.clone()),
             Overlay::ThemeName(name) => Some(name.clone()),
             Overlay::EditorPrompt(prompt) => Some(prompt.field.text().to_string()),
-            Overlay::Picker(overlay) => Some(overlay.quick.picker().query().to_string()),
+            Overlay::Picker(overlay) => Some(overlay.session().query().to_string()),
             Overlay::Gallery(overview) => Some(overview.query().to_string()),
             Overlay::Confirm(_) | Overlay::DatePicker(_) | Overlay::Error(_) => None,
         }

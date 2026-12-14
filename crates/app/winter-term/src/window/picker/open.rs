@@ -174,7 +174,7 @@ impl App {
     /// Open the picker `typed`, its query starting as `initial`.
     pub(in crate::window) fn open_typed(&mut self, typed: Typed, initial: &str) {
         self.open_picker(Box::new(typed));
-        if let Some(picker) = self.parts.picker_mut() {
+        if let Some(mut picker) = self.parts.picker_mut() {
             picker.paste(initial, std::time::Instant::now());
         }
     }

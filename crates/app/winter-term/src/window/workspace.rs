@@ -749,6 +749,7 @@ mod tests {
         let palette = scratch.app.parts.picker().expect("asks for a name");
         assert_eq!(palette.id(), "workspace_name");
         let suggested = palette.query().to_string();
+        drop(palette);
         assert_eq!(suggested, workspace::suggest_name(&root, &[]));
 
         scratch.app.name_workspace(&suggested);

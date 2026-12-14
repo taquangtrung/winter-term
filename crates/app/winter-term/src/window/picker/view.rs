@@ -1,20 +1,22 @@
-//! The open picker as misty's quick pick draws it over the frame: where it
-//! goes, its rows' icons and colors, and its side panel, all read from the
-//! picker view the frame worked out; and the pointer handed to it.
+//! The open picker as a layer of the window's view tree, misty's quick pick
+//! drawing it: where it goes, its rows' icons and colors, and its side
+//! panel, all read from the picker view the frame worked out, are handed to
+//! it before the tree draws; the tree hands it the pointer, and the keys go
+//! on to the window's picker keys.
 
 use std::collections::HashMap;
 
 use crate::render::PickerPlacement;
 use misty::Rgb;
 use misty::picker::{PickerAct, RowKey};
-use misty::widgets::{self, Picker};
-use misty::{EventCx, Frame, Input, Rect, Widget};
+use misty::view::{Overlay as Layer, held, overlay};
+use misty::widgets;
+use misty::{Element, Frame, Rect};
 use winter_model::layout::TabId;
 
 use super::keys::KEYS;
 use crate::window::App;
-use crate::window::appearance::ui_theme;
-use crate::window::input::overlay::Owner;
+use crate::window::input::overlay::{Owner, QuickPick};
 
 // ========================================================================
 // Constants
@@ -32,17 +34,15 @@ const HINTED: [PickerAct; 3] = [
 // ========================================================================
 
 impl App {
-    /// Draw the open picker over `frame`, placed and colored as the view
-    /// the frame worked out says.
-    pub(in crate::window) fn draw_picker(&mut self, frame: &mut Frame) {
+    /// Hand the open picker what the view the frame worked out says, before
+    /// the window's tree draws it in `frame`: where it goes, its rows'
+    /// colors and icons, its hints, and its side panel.
+    pub(in crate::window) fn dress_picker(&mut self, frame: &Frame) {
         let Some(view) = self.pickers.drawn.take() else {
             return;
         };
-        // A copy of the kept theme, so the picker can be borrowed from the
-        // window while it is drawn in it.
-        let theme = ui_theme(self.renderer.as_ref()).clone();
         let cell_width = frame.cell_metrics().width;
-        let Some(quick) = self.parts.quick_pick_mut() else {
+        let Some(mut quick) = self.parts.quick_pick_mut() else {
             return;
         };
         quick.set_placement(placement(view.placement));
@@ -80,26 +80,26 @@ impl App {
                 .map(|panel| panel.lines.clone())
                 .unwrap_or_default(),
         );
-        let names = icon_names(quick);
+        let names = icon_names(&quick);
         crate::icons::add_to(quick.icons_mut(), &names);
-        let bounds = frame.bounds();
-        quick.draw(frame, bounds, &theme);
     }
 
-    /// Hand pointer `input` to the open picker, which takes every pointer
-    /// input while it is open; whether one was open.
-    pub(in crate::window) fn point_at_picker(
-        &mut self,
-        input: &Input,
-        cx: &mut EventCx<'_>,
-    ) -> bool {
-        let focused = self.layout().focused();
-        let Some(quick) = self.parts.quick_pick_mut() else {
-            return false;
-        };
-        let reply = quick.handle(input, cx);
-        self.answer_reply(reply, focused);
-        true
+    /// The open picker as a modal layer of the window's tree, over the whole
+    /// window, where it places itself: the pointer is its everywhere. Its
+    /// keys never reach the tree (`offer_to_view_tree`): the window's chords
+    /// come first, then the picker's own table.
+    pub(in crate::window) fn picker_layer(&self) -> Option<Layer<'_, App>> {
+        let quick = self.parts.quick_cell()?;
+        // The window steps its session itself (`tick_picker`), acting on
+        // what the step hands back.
+        let picker = held(quick).stepped_by_app().on_response(
+            |_, reply| Some(reply),
+            |app: &mut App, reply| {
+                let focused = app.layout().focused();
+                app.answer_reply(reply, focused);
+            },
+        );
+        Some(overlay(Element::from(picker)).modal())
     }
 }
 
@@ -146,7 +146,7 @@ fn runs(colors: &[(usize, crate::render::ThemeRgb)]) -> Vec<(usize, Rgb)> {
 }
 
 /// Every icon name the picker's rows and their buttons draw.
-fn icon_names(quick: &Picker<super::WindowOutcome, super::Preview>) -> Vec<String> {
+fn icon_names(quick: &QuickPick) -> Vec<String> {
     quick
         .picker()
         .view()
@@ -170,7 +170,12 @@ fn icon_names(quick: &Picker<super::WindowOutcome, super::Preview>) -> Vec<Strin
 mod tests {
     use super::*;
 
+    use misty::Point;
+    use misty::testing::TestWindow;
+    use winter_model::input::Action;
+
     use crate::window::ActionMenuCard;
+    use crate::window::frame::view_tree::test_support::{click, draw};
 
     const RECT: (f32, f32, f32, f32) = (10.0, 20.0, 300.0, 200.0);
 
@@ -200,6 +205,34 @@ mod tests {
         assert_eq!(
             picker_placement(Owner::Window, true, found),
             PickerPlacement::WindowCenter
+        );
+    }
+
+    #[test]
+    fn test_the_tree_draws_the_picker_and_a_click_outside_puts_it_away_to_resume() {
+        let mut app = App::new();
+        let mut window = TestWindow::new(1000, 700);
+        let focused = app.layout().focused();
+        app.handle_action(Action::TogglePalette, focused);
+        app.settle_picker();
+        draw(&mut app, &window);
+        let area = app
+            .parts
+            .quick_pick()
+            .and_then(|quick| quick.drawn_area())
+            .expect("the tree drew the picker");
+        // Inside the picker, under its query, it stays open.
+        let inside = Point::new(area.x + area.width / 2.0, area.y + 4.0);
+        assert!(click(&mut app, &mut window, inside), "the picker's press");
+        assert!(app.parts.picker().is_some());
+        let outside = Point::new(area.x / 2.0, area.y + area.height / 2.0);
+        assert!(click(&mut app, &mut window, outside), "never the panes'");
+        assert!(app.parts.picker().is_none(), "put away");
+        app.resume_picker();
+        assert_eq!(
+            app.parts.picker().map(|picker| picker.id().to_string()),
+            Some("commands".to_string()),
+            "kept whole to resume"
         );
     }
 }
