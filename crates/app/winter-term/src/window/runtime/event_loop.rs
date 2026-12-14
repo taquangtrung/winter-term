@@ -156,7 +156,6 @@ impl Application for App {
         self.survive(|app| wakeup = app.prepare_wait(cx));
         let window = self.window.as_ref().map(|window| window.id());
         if let Some(window) = window {
-            let cards = self.cards_deadline(&mut cx.event_cx(window));
             let tooltip = self.parts.tooltip.about_to_wait(&mut cx.event_cx(window));
             let strips = self.strips_deadline(&mut cx.event_cx(window));
             let floating = self.floating_strip_deadline(&mut cx.event_cx(window));
@@ -165,7 +164,7 @@ impl Application for App {
             let scrollbars = self.scrollbars_deadline(&mut cx.event_cx(window));
             let tree = self.view_tree_deadline(&mut cx.event_cx(window));
             wakeup = [
-                wakeup, cards, tooltip, strips, floating, pages, texts, scrollbars, tree,
+                wakeup, tooltip, strips, floating, pages, texts, scrollbars, tree,
             ]
             .into_iter()
             .flatten()
@@ -324,7 +323,6 @@ impl App {
         self.draw_separators(frame);
         self.draw_pane_popups(frame);
         self.draw_floating_terminal(frame);
-        self.draw_cards(frame);
         self.dress_tree(frame);
         self.draw_view_tree(frame);
         self.draw_menus(frame);
@@ -398,7 +396,6 @@ impl App {
                 || self.offer_to_menus(input, &mut ecx)
                 || pointer
                     && (!moved && self.offer_to_title_bar(input, &mut ecx)
-                        || self.point_at_cards(input, &mut ecx)
                         || self.offer_to_floating_terminal(input, &mut ecx)
                         || self.point_at_status_bar(input, &mut ecx)
                         || self.offer_to_strips(input, &mut ecx))

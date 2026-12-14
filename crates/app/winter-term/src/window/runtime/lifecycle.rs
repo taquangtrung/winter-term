@@ -26,7 +26,6 @@ use crate::window::input::sequence::{keymap_from_blocks, when_keys_of};
 use crate::window::layout::open_tabs::OpenTabs;
 use crate::window::layout::tabs::TabsState;
 use crate::window::notice::{Failure, WindowNotice};
-use crate::window::notices::toast_cards;
 use crate::window::picker::PickerMemory;
 use crate::window::recent::RecentLists;
 use crate::window::status::status_bar_icons;
@@ -186,7 +185,6 @@ impl App {
         Self {
             config,
             parts: WindowParts {
-                cards: toast_cards(),
                 tooltip: misty::widgets::Tooltip::new()
                     .with_placement(misty::widgets::TooltipPlacement::CenteredAbove),
                 // The bar on the terminal's own background, as part of the

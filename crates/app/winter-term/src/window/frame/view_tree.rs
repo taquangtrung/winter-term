@@ -48,11 +48,14 @@ impl HostedView for App {
         if let Some(find) = self.find_layer() {
             root = root.overlay(find);
         }
+        if let Some(hint) = self.key_hint_layer() {
+            root = root.overlay(hint);
+        }
         if let Some(menu) = self.action_menu_layer() {
             root = root.overlay(menu);
         }
-        if let Some(hint) = self.key_hint_layer() {
-            root = root.overlay(hint);
+        if self.shows_cards() {
+            root = root.overlay(self.cards_layer());
         }
         match self.tree_layer() {
             Some(layer) => root.overlay(layer),
@@ -250,10 +253,10 @@ impl App {
         cx: &mut EventCx<'_>,
     ) -> bool {
         self.sync_tree_dialog();
-        // The find card alone is not modal: it takes a press on it, and
-        // leaves the rest to the window.
+        // The find card and the notifier's cards are not modal: they take a
+        // press on them, and leave the rest to the window.
         let modal_up = self.shows_popup();
-        if !modal_up && self.parts.find_card.is_none() {
+        if !modal_up && self.parts.find_card.is_none() && !self.shows_cards() {
             return false;
         }
         // A picker's, the key hint's, and the action menu's keys are the

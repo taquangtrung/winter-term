@@ -8,8 +8,9 @@ use std::time::{Instant, SystemTime};
 use crate::render::{NoticeKind, StatusBell, StatusNotice};
 
 use crate::editors::notifications::NotificationsEditor;
-use misty::widgets::{Corner, SeverityMark, Toasts, ToastsResponse};
-use misty::{Routing, Svg, Widget};
+use misty::view::{Overlay as Layer, toasts};
+use misty::widgets::{Corner, SeverityMark, Toasts};
+use misty::{Routing, Svg};
 use winter_model::input::Key;
 use winter_model::layout::TabId;
 use winter_model::notify::{LoggedNotice, Notice, Severity};
@@ -56,10 +57,10 @@ pub(in crate::window) fn now_seconds() -> i64 {
         .map_or(0, |since| since.as_secs() as i64)
 }
 
-/// The toast cards widget for the main area's top-right corner, with
+/// The toast cards widget the window's tree starts its cards from, with
 /// bundled severity SVG icons. The top of a pane holds its oldest lines,
 /// where an agent's prompt and status, at its bottom, never are.
-pub(in crate::window) fn toast_cards() -> Toasts {
+fn toast_cards() -> Toasts {
     let mut cards = Toasts::new()
         .with_corner(Corner::TopRight)
         .with_severity_mark(SeverityMark::Icon);
@@ -319,14 +320,25 @@ impl App {}
 // ========================================================================
 
 impl App {
-    /// Draw the notifier's cards over `frame`, in [`App::cards_area`].
-    pub(in crate::window) fn draw_cards(&mut self, frame: &mut misty::Frame) {
-        let theme = crate::window::appearance::ui_theme(self.renderer.as_ref());
-        let area = self.cards_area();
-        self.parts
-            .cards
-            .lend(&mut self.parts.notifier)
-            .draw(frame, area, theme);
+    /// The notifier's cards as a layer of the window's tree, stacked from
+    /// the top-right corner of [`App::cards_area`]: not modal, they take
+    /// the pointer only where they are. A click on a card opens the
+    /// history; Cancel on a task stops its work. Misty holds, dismisses,
+    /// and expires the toasts on the window's notifier.
+    pub(in crate::window) fn cards_layer(&self) -> Layer<'_, App> {
+        let cards = toasts(&self.parts.notifier, |app: &mut App| {
+            &mut app.parts.notifier
+        })
+        .corner(Corner::TopRight)
+        .cards(toast_cards)
+        .on_open(|app: &mut App, _| app.open_notifications())
+        .on_cancel(|app: &mut App, task| app.cancel_task(task));
+        Layer::from(cards).over_rect(self.cards_area())
+    }
+
+    /// Whether the notifier has a card to show.
+    pub(in crate::window) fn shows_cards(&self) -> bool {
+        self.parts.notifier.cards().next().is_some()
     }
 
     /// Where the cards stack from the top-right corner: the main area under
@@ -335,42 +347,6 @@ impl App {
         let main = self.viewport_rect();
         let strip = self.strip_height().min(main.height);
         misty::Rect::new(main.x, main.y + strip, main.width, main.height - strip)
-    }
-
-    /// Hand pointer `input` to the cards; whether they took it. A click on
-    /// a card opens the history; Cancel on a task stops its work.
-    pub(in crate::window) fn point_at_cards(
-        &mut self,
-        input: &misty::Input,
-        cx: &mut misty::EventCx<'_>,
-    ) -> bool {
-        let answer = self
-            .parts
-            .cards
-            .lend(&mut self.parts.notifier)
-            .handle(input, cx);
-        match answer {
-            ToastsResponse::Cancelled(task) => self.cancel_task(task),
-            ToastsResponse::Closed(_) => self.dirty = true,
-            ToastsResponse::Handled => {}
-            ToastsResponse::Ignored => return false,
-            ToastsResponse::Opened(_) => self.open_notifications(),
-            // A response misty adds later is none the cards act on.
-            _ => return false,
-        }
-        true
-    }
-
-    /// When the cards next need a frame: a toast's time up, or a bar of a
-    /// task of unknown length moving.
-    pub(in crate::window) fn cards_deadline(
-        &mut self,
-        cx: &mut misty::EventCx<'_>,
-    ) -> Option<Instant> {
-        self.parts
-            .cards
-            .lend(&mut self.parts.notifier)
-            .about_to_wait(cx)
     }
 }
 
@@ -714,6 +690,26 @@ mod tests {
             "no bar: everything is a card"
         );
         assert!(app.status_notice().is_none());
+    }
+
+    #[test]
+    fn test_the_tree_draws_a_notice_s_card_and_leaves_other_presses_to_the_window() {
+        let mut app = App::new();
+        let mut window = misty::testing::TestWindow::new(1000, 700);
+        app.config.status_bar.enabled = false;
+        app.sync_notice_routing();
+        app.notify(Notice::info("Copied 1 line"));
+        assert!(app.shows_cards());
+        let text = crate::window::frame::view_tree::test_support::draw(&mut app, &window);
+        assert!(
+            text.iter().any(|shown| shown == "Copied 1 line"),
+            "{text:?}"
+        );
+        let elsewhere = misty::Point::new(100.0, 300.0);
+        assert!(
+            !crate::window::frame::view_tree::test_support::click(&mut app, &mut window, elsewhere),
+            "the pane's press"
+        );
     }
 
     #[test]
