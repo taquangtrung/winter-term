@@ -4,7 +4,7 @@
 //! password first where browsing as root needs it. The focused file reopens
 //! as root the same way. A remote file is read off the window's thread, since
 //! a far host or `sudo` can take seconds to answer, and its tab opens once it
-//! is read.
+//! is read; a large local file is read the same way.
 
 use std::io;
 use std::path::PathBuf;
@@ -28,15 +28,15 @@ use crate::window::input::overlay::{Overlay, PasswordInput, Reopen, RootTarget};
 /// What the password dialog asks.
 pub(in crate::window) const PASSWORD_LABEL: &str = "Password for sudo";
 
-/// The name of the thread a remote file is read on.
-const READ_THREAD: &str = "remote-read";
+/// The name of the thread a remote or large file is read on.
+const READ_THREAD: &str = "text-read";
 
 // ========================================================================
 // Data Structures
 // ========================================================================
 
-/// A remote file being read off the window's thread, to open in a tab once
-/// read.
+/// A remote or large file being read off the window's thread, to open in a
+/// tab once read.
 pub(in crate::window) struct RemoteRead {
     /// The read, answering with the file's text or why it could not.
     read: Background<io::Result<LoadedFile>>,
@@ -138,7 +138,7 @@ impl App {
             RootTarget::Edit(file) => self.open_path_editor(file),
             RootTarget::Reopen(Reopen { file, replaces }) => {
                 self.record_recent_file(&file.path);
-                self.read_remote_text(file, Some(replaces));
+                self.read_text_off_thread(file, Some(replaces));
             }
             RootTarget::Save(reopen) => {
                 let written = self.open_tabs.page_mut(&reopen.replaces).and_then(|slot| {
@@ -156,9 +156,10 @@ impl App {
         }
     }
 
-    /// Start reading `target`'s remote file off the window's thread; its
-    /// tab opens once it is read, in place of `replaces` where given.
-    pub(in crate::window) fn read_remote_text(
+    /// Start reading `target`'s file, remote or large, off the window's
+    /// thread; its tab opens once it is read, in place of `replaces` where
+    /// given.
+    pub(in crate::window) fn read_text_off_thread(
         &mut self,
         target: OpenTarget,
         replaces: Option<TabId>,
@@ -173,7 +174,7 @@ impl App {
         });
     }
 
-    /// Open the tabs of the remote reads that finished; whether any did.
+    /// Open the tabs of the reads that finished; whether any did.
     /// One still under way wakes the window as it lands.
     pub(in crate::window) fn take_remote_reads(&mut self) -> bool {
         let mut took = false;
@@ -201,6 +202,7 @@ impl App {
         replaces: Option<TabId>,
         read: io::Result<LoadedFile>,
     ) {
+        let path = target.path.clone();
         match read.and_then(|loaded| TextEditor::loaded(target, loaded)) {
             Ok(mut editor) => {
                 let outcome = editor.on_resume();
@@ -210,7 +212,7 @@ impl App {
                     self.close_editor(old);
                 }
             }
-            Err(error) => self.notify(HostNotice::OpenFailed(error.to_string())),
+            Err(error) => self.say_text_not_opened(path, error),
         }
     }
 

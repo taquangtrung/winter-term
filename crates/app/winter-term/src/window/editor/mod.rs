@@ -1176,12 +1176,15 @@ impl App {
     /// Open `target`'s file as editable text in a tab beside the focused one,
     /// so closing it returns to the tab the file was opened from.
     ///
-    /// A file the editor will not open (binary, not UTF-8, too large to
-    /// repaint) says so and stays closed; `C-o` hands those to `$EDITOR`.
+    /// A file the editor will not open (binary, not UTF-8, too large) says
+    /// so and stays closed; `C-o` hands those to `$EDITOR`.
     pub(in crate::window) fn open_text_editor(&mut self, target: OpenTarget) {
-        // A remote file is read off the window's thread, and opens once read.
-        if winter_base::remote::remote_of(&target.path).is_some() {
-            self.read_remote_text(target, None);
+        // A remote file, and a large one, is read off the window's thread,
+        // and opens once read.
+        let large = std::fs::metadata(&target.path)
+            .is_ok_and(|meta| meta.len() > winter_model::text_file::LARGE_BYTES);
+        if large || winter_base::remote::remote_of(&target.path).is_some() {
+            self.read_text_off_thread(target, None);
             return;
         }
         let path = target.path.clone();
@@ -1191,17 +1194,20 @@ impl App {
                 let tab_id = self.show_editor(EditorKind::Text, Box::new(editor));
                 self.act_on_editor_outcome(tab_id, outcome);
             }
-            // A file that is no text is shown as its bytes instead.
-            Err(e)
-                if e.kind() == std::io::ErrorKind::InvalidData
-                    && path.is_file()
-                    && winter_base::remote::parse(&path).is_none() =>
-            {
-                self.open_hex_editor(path);
-                self.notify(HostNotice::ShownAsBytes(e.to_string()));
-            }
-            Err(e) => self.notify(HostNotice::OpenFailed(e.to_string())),
+            Err(e) => self.say_text_not_opened(path, e),
         }
+    }
+
+    /// Say why the file at `path` did not open as text: one that is no text
+    /// is shown as its bytes instead.
+    pub(in crate::window) fn say_text_not_opened(&mut self, path: PathBuf, e: std::io::Error) {
+        let local = winter_base::remote::parse(&path).is_none();
+        if e.kind() == std::io::ErrorKind::InvalidData && path.is_file() && local {
+            self.open_hex_editor(path);
+            self.notify(HostNotice::ShownAsBytes(e.to_string()));
+            return;
+        }
+        self.notify(HostNotice::OpenFailed(e.to_string()));
     }
 
     /// Open `path` in the hex viewer/editor, or go to the tab already showing it.

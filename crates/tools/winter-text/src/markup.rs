@@ -17,7 +17,7 @@ use super::session::Session;
 // ========================================================================
 
 /// The owner of the concealed markers.
-const MARKERS: &str = "markup";
+pub(crate) const MARKERS: &str = "markup";
 
 /// The owner of the headings' numbers.
 const NUMBERS: &str = "heading-numbers";
@@ -32,6 +32,9 @@ impl Session {
     /// changed. Markdown's and LaTeX's markers hide: a file in another, or
     /// one whose language was set to another, hides none.
     pub(crate) fn conceal_markup(&mut self, document: DocumentId, format: Option<Format>) {
+        // A large file shows its markup: finding it reads all the text
+        // again on each change.
+        let format = format.filter(|_| !self.is_large(document));
         let Some(version) = self.editor.document_version(document) else {
             return;
         };

@@ -64,7 +64,9 @@ impl Session {
         base: usize,
     ) -> Vec<HighlightStyle> {
         let version = self.editor.document_version(document);
-        let on = self.swatches_on;
+        // A large file has none: finding them reads all the text again on
+        // each change.
+        let on = self.swatches_on && !self.is_large(document);
         let Some(file) = self.files.get_mut(&document) else {
             return Vec::new();
         };

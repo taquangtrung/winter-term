@@ -396,9 +396,18 @@ impl Session {
         let Some(text) = self.editor.document(document) else {
             return Vec::new();
         };
-        (0..text.len_lines())
-            .filter_map(|line| text.line_text(line))
-            .collect()
+        // One copy split at its breaks, `\n` the only one the text holds:
+        // a line looked up at a time costs seconds over a large file.
+        let whole = text.slice(0..text.len_chars());
+        whole.split('\n').map(str::to_owned).collect()
+    }
+
+    /// Whether `document` is a large file's text (see
+    /// [`text_file::LARGE_BYTES`]), spared the passes over all of it.
+    pub(crate) fn is_large(&self, document: DocumentId) -> bool {
+        self.editor
+            .document(document)
+            .is_some_and(|text| text.len_bytes() as u64 > text_file::LARGE_BYTES)
     }
 
     /// The char offset of `line` and `column` (both from 0, the column in

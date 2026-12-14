@@ -73,21 +73,25 @@ fn test_opening_a_file_opens_an_editor_tab_and_a_binary_one_its_bytes() {
     app.close_editor(shown);
     assert_eq!(app.layout().focused(), terminal);
 
-    // Regression: a text file too large to open (a 68 MB `.diff`) opened as
-    // its bytes, its size taken for its being no text.
+    // A large file is read off the window's thread, its tab opening once
+    // read; one that is no text still opens as its bytes. Regression: a text
+    // file of 68 MB opened as its bytes, its size taken for its being no text.
+    let large_bytes = winter_model::text_file::LARGE_BYTES as usize;
     let large = dir.join("large.diff");
-    std::fs::write(&large, "+x\n".repeat(2 * 1024 * 1024)).expect("temp file");
-    app.open_text_editor(OpenTarget::file(large));
-    assert_eq!(
-        app.layout().focused(),
-        terminal,
-        "no tab, of bytes or of text"
-    );
-    let said = app.parts.notice_text().unwrap_or_default().to_string();
-    assert!(
-        said.contains("over the"),
-        "says it is too large, not that it is bytes: {said}"
-    );
+    std::fs::write(&large, "+x\n".repeat(large_bytes / 3 + 1)).expect("temp file");
+    let large_binary = dir.join("large.bin");
+    std::fs::write(&large_binary, vec![0u8; large_bytes + 1]).expect("temp file");
+    for (file, kind) in [(large, EditorKind::Text), (large_binary, EditorKind::Hex)] {
+        app.open_text_editor(OpenTarget::file(file));
+        assert_eq!(app.layout().focused(), terminal, "no tab before it is read");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while !app.take_remote_reads() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let shown = app.layout().focused();
+        assert_eq!(app.open_tabs.page(&shown).map(|slot| slot.kind), Some(kind));
+        app.close_editor(shown);
+    }
 
     let _ = std::fs::remove_dir_all(&dir);
 }

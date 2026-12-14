@@ -14,11 +14,15 @@ pub use crate::editor::FileShape;
 // Constants
 // ========================================================================
 
-/// The largest file the editor will open. Past this the buffer is read, split,
-/// and repainted on the event-loop thread often enough to stall the window, so
-/// refusing is kinder than a frozen frame: the terminal underneath still has a
-/// shell in it, and `$EDITOR` is one key away.
-const MAX_BYTES: u64 = 4 * 1024 * 1024;
+/// The largest file the editor will open: past it, the text alone takes more
+/// memory than a tab should. The terminal underneath still has a shell in it,
+/// and `$EDITOR` is one key away.
+const MAX_BYTES: u64 = 256 * 1024 * 1024;
+
+/// The size past which a file is large: read off the window's thread, and
+/// spared what reads all of it again on each change (the outline, the
+/// language server, hidden markup, spelling, conflicts, color swatches).
+pub const LARGE_BYTES: u64 = 8 * 1024 * 1024;
 
 /// The byte that says these are not characters. A file holding one is refused
 /// rather than opened, since every path through the buffer treats its contents
@@ -560,10 +564,10 @@ mod tests {
     }
 
     #[test]
-    fn test_a_file_too_large_to_repaint_is_refused() {
-        let tmp = TempDir::new("large");
-        let path = tmp.write("big.txt", vec![b'x'; (MAX_BYTES + 1) as usize]);
-        let error = load(&path).expect_err("refused");
+    fn test_a_file_too_large_to_open_is_refused() {
+        let path = Path::new("big.txt");
+        assert!(check_size(path, MAX_BYTES).is_ok(), "up to the limit opens");
+        let error = check_size(path, MAX_BYTES + 1).expect_err("refused");
         assert_eq!(
             error.kind(),
             io::ErrorKind::FileTooLarge,

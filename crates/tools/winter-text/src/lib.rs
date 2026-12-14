@@ -412,6 +412,11 @@ impl TextEditor {
     /// The language the file is written in, as settings name it, and where
     /// it is: what a language server is started for.
     pub fn lsp_subject(&self) -> Option<(String, PathBuf)> {
+        // A large file gets none: a server is sent all its text on each
+        // change.
+        if session::with(|session| session.is_large(self.document)) {
+            return None;
+        }
         Some((self.language(), self.path.clone()))
     }
 
@@ -1148,6 +1153,11 @@ impl Page for TextEditor {
     /// by its line number and indented below the shallowest. `None` for a
     /// file with none of them.
     fn outline_targets(&mut self) -> Option<Vec<JumpTarget>> {
+        // A large file has none: its grammar's outline takes seconds over
+        // all of it, again on each change.
+        if session::with(|session| session.is_large(self.document)) {
+            return None;
+        }
         let format = self.markup_format();
         let text = session::with(|session| session.lines(self.document)).join("\n");
         let prose = matches!(format, Some(Format::Markdown | Format::Latex));
@@ -2007,6 +2017,36 @@ mod tests {
             editor.on_key(&Key::plain(KeyCode::Char('n')));
         });
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn test_a_large_file_is_spared_what_reads_all_of_it_on_each_change() {
+        let block = "# Title\nsome **bold** text\n";
+        let large = (winter_model::text_file::LARGE_BYTES as usize) / block.len() + 1;
+        for (name, count, spared) in [("small.md", 1, false), ("large.md", large, true)] {
+            let path = std::env::temp_dir()
+                .join(format!("winter-text-large-{}-{name}", std::process::id()));
+            std::fs::write(&path, block.repeat(count)).expect("written");
+            let mut editor = TextEditor::new(path.clone(), None).expect("opens");
+            editor.set_shown(true);
+            assert_eq!(
+                editor.outline_targets().is_none(),
+                spared,
+                "{name}: outline"
+            );
+            assert_eq!(
+                editor.lsp_subject().is_none(),
+                spared,
+                "{name}: language server"
+            );
+            let document = editor.document;
+            let hidden = session::with(|session| {
+                session.conceal_markup(document, Some(Format::Markdown));
+                session.editor.conceals(document, markup::MARKERS).len()
+            });
+            assert_eq!(hidden == 0, spared, "{name}: hidden markup");
+            let _ = std::fs::remove_file(&path);
+        }
     }
 
     #[test]

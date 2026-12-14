@@ -189,7 +189,12 @@ impl Session {
         if file.conflicts.version == version {
             return;
         }
-        let found = find(&self.lines(document));
+        // A large file is not searched for them: that reads all the text
+        // again on each change.
+        let found = match self.is_large(document) {
+            true => Vec::new(),
+            false => find(&self.lines(document)),
+        };
         let bind = !found.is_empty() && !file.conflicts.keys_bound;
         if bind {
             bind_keys(self, document);

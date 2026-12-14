@@ -121,6 +121,11 @@ impl Session {
         if spelling.checked == Some(now) || spelling.running.is_some() {
             return;
         }
+        // A large file is not checked: the copy alone takes most of a
+        // second on each change.
+        if self.is_large(document) {
+            return;
+        }
         // Copied only when there is something to check: this runs each
         // frame, and the copy is the whole document.
         let lines = self.lines(document);
