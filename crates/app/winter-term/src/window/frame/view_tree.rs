@@ -48,6 +48,9 @@ impl HostedView for App {
         if let Some(find) = self.find_layer() {
             root = root.overlay(find);
         }
+        if let Some(menu) = self.action_menu_layer() {
+            root = root.overlay(menu);
+        }
         if let Some(hint) = self.key_hint_layer() {
             root = root.overlay(hint);
         }
@@ -116,11 +119,12 @@ impl App {
         self.dress_picker(frame);
         self.dress_find(frame);
         self.dress_key_hint();
+        self.dress_action_menu();
     }
 
     /// Whether the tree shows a modal popup, which takes the input first.
     fn shows_popup(&self) -> bool {
-        self.key_hint_shown() || self.shows_tree_popup()
+        self.key_hint_shown() || self.action_menu_shown() || self.shows_tree_popup()
     }
 
     /// Whether the tree shows a popup of [`App::tree_layer`].
@@ -139,8 +143,8 @@ impl App {
 
     /// Whether the keys skip the tree, going on to the window's keymap: but
     /// for the gallery, the date picker, and a dialog, which take them, a
-    /// popup up (a picker, the key hint, the find card) leaves its keys to
-    /// the window, which reads them for it.
+    /// popup up (a picker, the key hint, the action menu, the find card)
+    /// leaves its keys to the window, which reads them for it.
     fn keys_go_to_window(&self) -> bool {
         !self.takes_every_key() && self.tree_dialog().is_none()
     }
@@ -252,8 +256,9 @@ impl App {
         if !modal_up && self.parts.find_card.is_none() {
             return false;
         }
-        // A picker's and the key hint's keys are the window's: its chords
-        // first, then theirs, as a key no popup takes goes.
+        // A picker's, the key hint's, and the action menu's keys are the
+        // window's: its chords first, then theirs, as a key no popup takes
+        // goes.
         if matches!(input, Input::Key(_) | Input::KeyReleased(_)) && self.keys_go_to_window() {
             return false;
         }

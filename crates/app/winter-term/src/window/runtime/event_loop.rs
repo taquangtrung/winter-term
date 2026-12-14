@@ -324,7 +324,6 @@ impl App {
         self.draw_separators(frame);
         self.draw_pane_popups(frame);
         self.draw_floating_terminal(frame);
-        self.draw_action_menu(frame);
         self.draw_cards(frame);
         self.dress_tree(frame);
         self.draw_view_tree(frame);
@@ -399,7 +398,6 @@ impl App {
                 || self.offer_to_menus(input, &mut ecx)
                 || pointer
                     && (!moved && self.offer_to_title_bar(input, &mut ecx)
-                        || self.point_at_action_menu(input, &mut ecx)
                         || self.point_at_cards(input, &mut ecx)
                         || self.offer_to_floating_terminal(input, &mut ecx)
                         || self.point_at_status_bar(input, &mut ecx)

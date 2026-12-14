@@ -644,9 +644,6 @@ impl App {
                 | Overlay::ThemeName(_) => CursorIcon::Default,
             };
         }
-        if self.parts.drawn_action_menu.is_some() || self.parts.drawn_key_hint.is_some() {
-            return CursorIcon::Default;
-        }
         if self.floating_terminal_shown().is_some() {
             if self.scrollbar_at(x, y).is_some() {
                 return CursorIcon::Default;
@@ -938,6 +935,7 @@ fn forwards_click(tracking: bool, pressed: bool, shift: bool, forwarded: bool) -
 
 #[cfg(test)]
 mod tests {
+    use crate::window::frame::view_tree;
     use misty::Point;
 
     use crate::window::test_support::*;
@@ -1023,6 +1021,27 @@ mod tests {
         app.escape_clicked_outside();
         let slot = app.open_tabs.page(&tab).unwrap();
         assert!(slot.page.hint().is_none());
+    }
+
+    #[test]
+    fn test_the_tree_draws_the_action_menu_and_a_click_beside_its_card_dismisses_it() {
+        let mut app = App::new();
+        let mut window = misty::testing::TestWindow::new(1000, 700);
+        let editor =
+            winter_git::GitEditor::new(std::path::PathBuf::from("/repo"), git_editor_command());
+        let tab = app.show_editor(crate::window::editor::EditorKind::Git, Box::new(editor));
+        app.offer_key_to_editor(tab, &Key::plain(KeyCode::Char('c')));
+        app.parts.drawn_action_menu = app.action_menu_popup(tab);
+        let text = view_tree::test_support::draw(&mut app, &window);
+        assert!(text.iter().any(|shown| shown == "Commit"), "{text:?}");
+        let (x, y, _, height) = app.action_menu_card_rect().expect("the tree drew it");
+        let beside = Point::new(x / 2.0, y + height / 2.0);
+        assert!(
+            view_tree::test_support::click(&mut app, &mut window, beside),
+            "never the pane's"
+        );
+        let slot = app.open_tabs.page(&tab).unwrap();
+        assert!(slot.page.hint().is_none(), "put away");
     }
 
     #[test]

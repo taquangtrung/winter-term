@@ -63,7 +63,9 @@ pub(crate) mod terminal;
 mod test_support;
 mod workspace;
 
+use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use misty::Mods;
@@ -464,7 +466,7 @@ pub(in crate::window) struct WindowParts {
     /// A tab dragged off its strip, while one is.
     pub(in crate::window) tab_drag: Option<strip::view::TabDragging>,
     /// The key menu misty draws, while one is up.
-    pub(in crate::window) action_menu: Option<misty::widgets::ActionMenu>,
+    pub(in crate::window) action_menu: Option<Rc<RefCell<misty::widgets::ActionMenu>>>,
     /// The title of the key menu up, to tell a new menu from the same one.
     pub(in crate::window) action_menu_title: Option<String>,
     /// The key menu as the last frame worked it out, for misty to draw and

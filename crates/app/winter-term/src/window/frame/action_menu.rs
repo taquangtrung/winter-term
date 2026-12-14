@@ -2,114 +2,141 @@
 //! commands centred in the focused pane, its row lit where Winter's keys
 //! (or the pointer) put it, a picker's share of the pane whatever it
 //! lists. The card keeps where it was dragged and the size it grew to
-//! while the menu is up; a click on a row types the row's
-//! key, and a click outside puts the menu away.
+//! while the menu is up; a click on a row types the row's key, and a click
+//! outside puts the menu away. A modal layer of the window's view tree,
+//! which draws it and hands it the pointer; its keys go on to the window.
 
-use crate::render::ActionMenuView;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use misty::view::{Overlay as Layer, held, overlay};
 use misty::widgets::{
     ActionMenu, ActionMenuCommand, ActionMenuResponse, ActionMenuRow, ActionMenuSwitch,
 };
-use misty::{EventCx, Frame, Input, Rect, Widget};
+use misty::{Element, Rect};
 
+use crate::render::ActionMenuView;
 use crate::window::App;
-use crate::window::appearance::ui_theme;
 use crate::window::picker::{PICKER_HEIGHT_SHARE, PICKER_WIDTH_SHARE};
 
 // ========================================================================
-// App: the key menu misty draws
+// Data Structures
+// ========================================================================
+
+/// What the action menu's card answered an input with, and the row lit
+/// under the pointer after it.
+#[derive(Clone, Copy, Debug)]
+struct MenuAnswer {
+    /// What the card answered.
+    response: ActionMenuResponse,
+    /// The row lit after it, if any.
+    selected: Option<ActionMenuRow>,
+}
+
+// ========================================================================
+// App: the action menu on the window's tree
 // ========================================================================
 
 impl App {
-    /// Draw the key menu the last frame worked out over `frame`: the card
-    /// already up when it is the same menu, a new one otherwise.
-    pub(in crate::window) fn draw_action_menu(&mut self, frame: &mut Frame) {
-        let Some(view) = self.parts.drawn_action_menu.clone() else {
+    /// Hand the action menu the last frame worked out to its card, before
+    /// the window's tree draws it: the card already up when it is the same
+    /// menu, a new one otherwise.
+    pub(in crate::window) fn dress_action_menu(&mut self) {
+        let Some(view) = &self.parts.drawn_action_menu else {
             self.parts.action_menu = None;
             return;
         };
-        let theme = ui_theme(self.renderer.as_ref());
         let same = self.parts.action_menu_title.as_deref() == Some(view.title.as_str())
             && self
                 .parts
                 .action_menu
                 .as_ref()
-                .is_some_and(|card| card.switches().len() == view.switches.len());
+                .is_some_and(|card| card.borrow().switches().len() == view.switches.len());
         if !same {
-            self.parts.action_menu = Some(card_of(&view));
+            self.parts.action_menu = Some(Rc::new(RefCell::new(card_of(view))));
             self.parts.action_menu_title = Some(view.title.clone());
         }
-        let Some(card) = &mut self.parts.action_menu else {
+        let Some(card) = &self.parts.action_menu else {
             return;
         };
+        let mut card = card.borrow_mut();
         for (index, switch) in view.switches.iter().enumerate() {
             card.set_checked(index, switch.checked);
         }
         card.set_selected(row_of(view.selected, view.switches.len()));
-        let area = match view.anchor_rect {
-            Some((x, y, width, height)) => Rect::new(x, y, width, height),
-            None => frame.bounds(),
-        };
-        card.draw(frame, area, theme);
     }
 
-    /// Hand pointer `input` to the key menu; whether it took it. A row
-    /// clicked types its key; the row under the pointer is selected, as the
-    /// arrows select it.
-    pub(in crate::window) fn point_at_action_menu(
-        &mut self,
-        input: &Input,
-        cx: &mut EventCx<'_>,
-    ) -> bool {
-        let (Some(card), Some(view)) = (&mut self.parts.action_menu, &self.parts.drawn_action_menu)
-        else {
-            return false;
+    /// Whether the action menu shows.
+    pub(in crate::window) fn action_menu_shown(&self) -> bool {
+        self.parts.action_menu.is_some()
+    }
+
+    /// The action menu as a modal layer of the window's tree, over the pane
+    /// it belongs to: the pointer is its everywhere, a press outside it
+    /// putting it away, and its keys go on to the window and its tab.
+    pub(in crate::window) fn action_menu_layer(&self) -> Option<Layer<'_, App>> {
+        let card = self.parts.action_menu.as_ref()?;
+        let card = held(card).on_response(
+            |card: &ActionMenu, response| {
+                let selected = card.selected();
+                Some(MenuAnswer { response, selected })
+            },
+            |app: &mut App, answer| app.answer_action_menu(answer),
+        );
+        let layer = overlay(Element::from(card))
+            .modal()
+            .on_dismiss(|app: &mut App, _| {
+                app.escape_clicked_outside();
+                app.dirty = true;
+            });
+        let anchor = self.parts.drawn_action_menu.as_ref()?.anchor_rect;
+        Some(match anchor {
+            Some((x, y, width, height)) => layer.over_rect(Rect::new(x, y, width, height)),
+            None => layer,
+        })
+    }
+
+    /// Act on what the card answered: a row clicked types its key, a click
+    /// outside the card puts the menu away, and the row under the pointer
+    /// is selected, as the arrows select it.
+    fn answer_action_menu(&mut self, answer: MenuAnswer) {
+        let Some(view) = &self.parts.drawn_action_menu else {
+            return;
         };
-        let answer = card.handle(input, cx);
-        let selected = card
-            .selected()
-            .map(|row| index_of(row, view.switches.len()));
-        let was = view.selected;
-        let chosen = match answer {
+        let switches = view.switches.len();
+        match answer.response {
             ActionMenuResponse::Activated(ActionMenuRow::Command(at)) => {
-                view.commands.get(at).map(|command| command.key.clone())
+                if let Some(key) = view.commands.get(at).map(|command| command.key.clone()) {
+                    self.press_clicked_key(&key);
+                }
             }
             ActionMenuResponse::Activated(ActionMenuRow::Switch(at)) => {
-                view.switches.get(at).map(|switch| switch.key.clone())
-            }
-            ActionMenuResponse::Closed
-            | ActionMenuResponse::Handled
-            | ActionMenuResponse::Ignored => None,
-            // A response misty adds later chooses nothing.
-            _ => None,
-        };
-        match answer {
-            ActionMenuResponse::Activated(_) => {
-                if let Some(key) = chosen {
+                if let Some(key) = view.switches.get(at).map(|switch| switch.key.clone()) {
                     self.press_clicked_key(&key);
                 }
             }
             ActionMenuResponse::Closed => self.escape_clicked_outside(),
             ActionMenuResponse::Handled => {
-                let Some(row) = selected.filter(|row| *row != was) else {
-                    return true;
+                let was = view.selected;
+                let row = answer.selected.map(|row| index_of(row, switches));
+                let Some(row) = row.filter(|row| *row != was) else {
+                    return;
                 };
                 let focused = self.layout().focused();
                 if let Some(slot) = self.open_tabs.page_mut(&focused) {
                     slot.page.select_action_menu_row(row);
                 }
             }
-            ActionMenuResponse::Ignored => return false,
-            // A response misty adds later is none the popup acts on.
-            _ => return false,
+            // Ignored, or a response misty adds later: nothing to act on.
+            _ => return,
         }
         self.dirty = true;
-        true
     }
 
     /// Where the key menu's card was drawn last, as `(x, y, width,
     /// height)`, for the list a command opens to take its place.
     pub(in crate::window) fn action_menu_card_rect(&self) -> Option<(f32, f32, f32, f32)> {
-        let rect = self.parts.action_menu.as_ref()?.card_rect()?;
+        let rect = self.parts.action_menu.as_ref()?.borrow().card_rect()?;
         Some((rect.x, rect.y, rect.width, rect.height))
     }
 }
