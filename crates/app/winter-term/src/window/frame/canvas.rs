@@ -6,7 +6,9 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::render::renderer::GpuRenderer;
-use crate::render::{Decoding, ImagePlacement, halvings, raster_size, text_area};
+use crate::render::{
+    Decoding, ImagePlacement, halvings, pane_track_across, raster_size, text_area,
+};
 
 use misty::Rect;
 use winter_model::editor::Appearance;
@@ -140,7 +142,7 @@ impl App {
             if let Some(grid) = slot.view.painted.as_ref() {
                 pane_rect.width = pane_rect.width.min(grid.cols() as f32 * cw);
             }
-            let pane = (pane_rect.width, pane_rect.height);
+            let mut pane = (pane_rect.width, pane_rect.height);
             let origin = (pane_rect.x, pane_rect.y);
             if let Some(renderer) = self.renderer.as_ref() {
                 let theme = renderer.theme();
@@ -152,6 +154,16 @@ impl App {
                 });
             }
             slot.page.set_pane_size(pane);
+            // Content wider than the pane leaves the bottom strip to its
+            // scrollbar, so the bar never covers the last of it.
+            if slot.page.scroll_position_across().is_some()
+                && let Some(renderer) = self.renderer.as_ref()
+            {
+                let pane_full = App::layout_rect_to_pane(*rect);
+                let bar = pane_track_across(pane_full, ch, renderer.scale_factor(), false);
+                pane.1 = (pane.1 - bar.height).max(0.0);
+                slot.page.set_pane_size(pane);
+            }
             let tiles = slot.page.tiles();
             // Rows the editor painted over its drawing are kept clear of it.
             let header = (slot.page.header_rows() as f32 * ch).min(pane.1);
