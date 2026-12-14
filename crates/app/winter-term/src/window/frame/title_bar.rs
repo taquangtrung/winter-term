@@ -13,7 +13,6 @@ use misty::{CellMetrics, Element, EventCx, Frame, Input, Point, Rect, Theme, Wid
 
 use crate::config::TitleBarStyle;
 use crate::window::App;
-use crate::window::appearance::ui_theme;
 use crate::window::menus::menu_defs;
 
 // ========================================================================
@@ -27,6 +26,9 @@ const TITLE_BAR_LABEL: &str = "Winter Term";
 /// How tall the title bar is, in cells: the height Winter's title bar has
 /// had, kept whatever misty's own default becomes.
 const TITLE_BAR_HEIGHT_RATIO: f32 = 1.6;
+
+/// What screen readers call the tooltip's layer.
+const TOOLTIP_NAME: &str = "Tooltip";
 
 /// What screen readers call the title bar's layer.
 const TITLE_BAR_NAME: &str = "Title Bar";
@@ -76,11 +78,10 @@ impl App {
         Some(overlay(Element::from(bar)))
     }
 
-    /// Draw the tooltip for what the pointer rests on over `frame`, in the
-    /// status bar's smaller font, or put it away when it rests on nothing
-    /// that has one, a menu is open, or a tab is dragged.
-    pub(in crate::window) fn draw_tooltip(&mut self, frame: &mut Frame) {
-        let theme = ui_theme(self.renderer.as_ref());
+    /// Hang the tooltip for what the pointer rests on, a line of `cell_h`
+    /// under it, before the tree draws it; or put it away when it rests on
+    /// nothing that has one, a menu is open, or a tab is dragged.
+    pub(in crate::window) fn sync_tooltip(&mut self, cell_h: f32) {
         // An open menu covers what the pointer rested on, and a tab dragged
         // off its strip has left it.
         let covered = self.parts.menus.dropdown.is_some()
@@ -94,7 +95,6 @@ impl App {
                     Some(anchor) => anchor,
                     None => {
                         let (x, y) = self.input.pointer.cursor_pos;
-                        let cell_h = frame.cell_metrics().height;
                         let at = Rect::new(x, y, 1.0, cell_h);
                         match &self.parts.pointer_tip {
                             Some((text, kept)) if *text == tip.text => *kept,
@@ -105,18 +105,29 @@ impl App {
                         }
                     }
                 };
-                self.parts.tooltip.set_placement(tip.placement);
-                self.parts.tooltip.hover(anchor, tip.text);
+                let tooltip = self.parts.tooltip.get_mut();
+                tooltip.set_placement(tip.placement);
+                tooltip.hover(anchor, tip.text);
             }
             None => {
                 self.parts.pointer_tip = None;
-                self.parts.tooltip.leave();
+                self.parts.tooltip.get_mut().leave();
             }
         }
-        // In the status bar's font, a step smaller than the text it hangs
-        // over, so a tooltip reads as a hint rather than as more content.
+    }
+
+    /// The tooltip, as the window tree's top layer.
+    pub(in crate::window) fn tooltip_layer(&self) -> Layer<'_, App> {
+        let tip = canvas(|frame, _, theme| self.draw_tooltip(frame, theme)).name(TOOLTIP_NAME);
+        overlay(Element::from(tip))
+    }
+
+    /// Draw the tooltip over `frame`, in the status bar's font, a step
+    /// smaller than the text it hangs over, so a tooltip reads as a hint
+    /// rather than as more content.
+    fn draw_tooltip(&self, frame: &mut Frame, theme: &Theme) {
         let font = self.small_ui_font();
-        let tooltip = &mut self.parts.tooltip;
+        let mut tooltip = self.parts.tooltip.borrow_mut();
         let bounds = frame.bounds();
         frame.with_font(&font, |frame| tooltip.draw(frame, bounds, theme));
         // Screen readers read it while it shows, as misty's own pages do.

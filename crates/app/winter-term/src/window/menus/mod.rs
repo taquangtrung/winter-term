@@ -6,6 +6,8 @@
 
 pub(in crate::window) mod context;
 
+use std::cell::RefCell;
+
 use crate::render::MenuStyle;
 use misty::widgets::{Menu, MenuEntry, MenuItem, PopupSide};
 
@@ -220,12 +222,14 @@ const CLASSIC_MENUS: &[MenuDef] = &[
 pub(in crate::window) struct MenuState {
     /// The right-click context menu, its items numbered by their place in
     /// `context_actions`, or `None` while closed.
-    pub(in crate::window) context: Option<Menu<usize>>,
+    /// Behind a cell, so the window's tree can draw it.
+    pub(in crate::window) context: Option<RefCell<Menu<usize>>>,
     /// What each context-menu item runs, parallel to its entries.
     pub(in crate::window) context_actions: Vec<ContextAction>,
     /// The open menubar menu, its items naming the commands they run, or
     /// `None` while closed.
-    pub(in crate::window) dropdown: Option<Menu<&'static str>>,
+    /// Behind a cell, so the window's tree can draw it.
+    pub(in crate::window) dropdown: Option<RefCell<Menu<&'static str>>>,
     /// The open menu (index into the tabbar's menu list), whose title is lit,
     /// or `None`.
     pub(in crate::window) open: Option<usize>,
@@ -339,7 +343,7 @@ impl App {
         // Built from the keymap as it opens, so it names the keys in force.
         let mut menu = Menu::new(entries_of(def.items, &self.keymap));
         menu.open(anchor, PopupSide::Below);
-        self.parts.menus.dropdown = Some(menu);
+        self.parts.menus.dropdown = Some(RefCell::new(menu));
         self.dirty = true;
     }
 
@@ -440,7 +444,7 @@ mod tests {
     fn test_a_parent_opens_its_children_and_a_leaf_runs_its_command() {
         let mut app = App::new();
         app.toggle_menu(0);
-        let menu = app.parts.menus.dropdown.as_mut().expect("open");
+        let menu = app.parts.menus.dropdown.as_mut().expect("open").get_mut();
         menu.move_highlight(1);
         assert_eq!(menu.highlighted(), Some("new_terminal"));
         // The highlight passes over the separators.

@@ -156,7 +156,11 @@ impl Application for App {
         self.survive(|app| wakeup = app.prepare_wait(cx));
         let window = self.window.as_ref().map(|window| window.id());
         if let Some(window) = window {
-            let tooltip = self.parts.tooltip.about_to_wait(&mut cx.event_cx(window));
+            let tooltip = self
+                .parts
+                .tooltip
+                .get_mut()
+                .about_to_wait(&mut cx.event_cx(window));
             let strips = self.strips_deadline(&mut cx.event_cx(window));
             let floating = self.floating_strip_deadline(&mut cx.event_cx(window));
             let pages = self.page_views_deadline(&mut cx.event_cx(window));
@@ -307,28 +311,8 @@ impl App {
             self.resize_window((width, height), scale_factor);
         }
         self.render_frame();
-        self.sync_strips();
-        self.sync_spinners();
-        self.sync_toolbar_icons();
-        self.sync_title_bar();
         self.dress_tree(frame);
         self.draw_view_tree(frame);
-        self.draw_menus(frame);
-        self.draw_tooltip(frame);
-        self.draw_window_outline(frame);
-    }
-
-    /// Draw the window's own outline over everything, when the system draws
-    /// no frame for it.
-    fn draw_window_outline(&self, frame: &mut Frame) {
-        let Some(renderer) = &self.renderer else {
-            return;
-        };
-        if renderer.is_decorated() {
-            return;
-        }
-        let border = renderer.theme().window_border;
-        frame.draw_window_outline(misty::Rgb::new(border.r, border.g, border.b));
     }
 
     /// Resize the renderer and the panes to a window `width` by `height`
@@ -362,7 +346,7 @@ impl App {
         // rests on something else.
         let pressed = matches!(input, Input::PointerButton(button) if button.pressed);
         if (matches!(input, Input::Key(_) | Input::Wheel(_)) || pressed)
-            && self.parts.tooltip.dismiss()
+            && self.parts.tooltip.get_mut().dismiss()
         {
             self.dirty = true;
         }

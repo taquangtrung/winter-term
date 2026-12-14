@@ -4,26 +4,43 @@
 //! the keys it moves by (the arrows, Enter, Escape); a choice runs its
 //! command, and a press outside puts the menu away.
 
+use misty::view::{Overlay as Layer, canvas, overlay};
 use misty::widgets::{MenuResponse, TitleBarHit};
-use misty::{EventCx, Frame, Input, Widget};
+use misty::{Element, EventCx, Frame, Input, Theme, Widget};
 
 use crate::window::App;
-use crate::window::appearance::ui_theme;
+
+// ========================================================================
+// Constants
+// ========================================================================
+
+/// What screen readers call the menus' layer.
+const MENUS_NAME: &str = "Menus";
 
 // ========================================================================
 // App: the menus misty draws
 // ========================================================================
 
 impl App {
-    /// Draw the open menus over `frame`.
-    pub(in crate::window) fn draw_menus(&mut self, frame: &mut Frame) {
-        let theme = ui_theme(self.renderer.as_ref());
-        let area = frame.bounds();
-        if let Some(menu) = &mut self.parts.menus.dropdown {
-            menu.draw(frame, area, theme);
+    /// The open menus, as a layer of the window's tree over the rest; the
+    /// window hands them the keys they move by and the pointer.
+    pub(in crate::window) fn menus_layer(&self) -> Option<Layer<'_, App>> {
+        let menus = &self.parts.menus;
+        if menus.dropdown.is_none() && menus.context.is_none() {
+            return None;
         }
-        if let Some(menu) = &mut self.parts.menus.context {
-            menu.draw(frame, area, theme);
+        let menus = canvas(|frame, _, theme| self.draw_menus(frame, theme)).name(MENUS_NAME);
+        Some(overlay(Element::from(menus)))
+    }
+
+    /// Draw the open menus over `frame`.
+    fn draw_menus(&self, frame: &mut Frame, theme: &Theme) {
+        let area = frame.bounds();
+        if let Some(menu) = &self.parts.menus.dropdown {
+            menu.borrow_mut().draw(frame, area, theme);
+        }
+        if let Some(menu) = &self.parts.menus.context {
+            menu.borrow_mut().draw(frame, area, theme);
         }
     }
 
@@ -38,7 +55,7 @@ impl App {
         cx: &mut EventCx<'_>,
     ) -> bool {
         if let Some(menu) = &mut self.parts.menus.context {
-            return match menu.handle(input, cx) {
+            return match menu.get_mut().handle(input, cx) {
                 MenuResponse::Activated(index) => {
                     let action = self.parts.menus.context_actions.get(index).cloned();
                     self.close_context_menu();
@@ -60,7 +77,7 @@ impl App {
         let Some(menu) = &mut self.parts.menus.dropdown else {
             return false;
         };
-        match menu.handle(input, cx) {
+        match menu.get_mut().handle(input, cx) {
             MenuResponse::Activated(command) => {
                 self.close_menu();
                 let focused = self.layout().focused();

@@ -14,6 +14,7 @@
 //! Groups 2 and 3 are the window's, the same for every tab, so an editor
 //! lists only what it alone can do and every menu ends alike.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use misty::Rect;
@@ -226,7 +227,7 @@ impl App {
         }
         let mut menu = Menu::new(context_entries(&actions));
         menu.open(Rect::new(x, y, 0.0, 0.0), PopupSide::Below);
-        self.parts.menus.context = Some(menu);
+        self.parts.menus.context = Some(RefCell::new(menu));
         self.parts.menus.context_actions = actions;
         self.close_menu();
         self.dirty = true;

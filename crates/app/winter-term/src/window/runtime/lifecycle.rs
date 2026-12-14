@@ -186,8 +186,10 @@ impl App {
         Self {
             config,
             parts: WindowParts {
-                tooltip: misty::widgets::Tooltip::new()
-                    .with_placement(misty::widgets::TooltipPlacement::CenteredAbove),
+                tooltip: RefCell::new(
+                    misty::widgets::Tooltip::new()
+                        .with_placement(misty::widgets::TooltipPlacement::CenteredAbove),
+                ),
                 // The bar on the terminal's own background, as part of the
                 // content above it.
                 status_bar: RefCell::new(

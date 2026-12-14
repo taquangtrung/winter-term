@@ -6,7 +6,7 @@
 
 use std::time::Instant;
 
-use misty::view::{Overlay as Layer, column, confirm, dialog};
+use misty::view::{Overlay as Layer, canvas, column, confirm, dialog, overlay};
 use misty::{
     CursorIcon, Element, EventCx, FocusId, Frame, HostedView, Input, Point, Rect, ViewHost,
 };
@@ -35,6 +35,9 @@ const OK_LABEL: &str = "OK";
 
 /// What a question's button that cancels it says.
 const CANCEL_LABEL: &str = "Cancel";
+
+/// What screen readers call the window outline's layer.
+const OUTLINE_NAME: &str = "Window Outline";
 
 // ========================================================================
 // HostedView Implementations
@@ -94,8 +97,15 @@ impl HostedView for App {
         if self.shows_cards() {
             root = root.overlay(self.cards_layer());
         }
-        match self.tree_layer() {
-            Some(layer) => root.overlay(layer),
+        if let Some(layer) = self.tree_layer() {
+            root = root.overlay(layer);
+        }
+        if let Some(menus) = self.menus_layer() {
+            root = root.overlay(menus);
+        }
+        root = root.overlay(self.tooltip_layer());
+        match self.window_outline_layer() {
+            Some(outline) => root.overlay(outline),
             None => root,
         }
     }
@@ -127,6 +137,20 @@ impl HostedView for App {
 // ========================================================================
 
 impl App {
+    /// The window's own outline over everything, as the tree's last layer,
+    /// when the system draws no frame for it.
+    fn window_outline_layer(&self) -> Option<Layer<'_, App>> {
+        let renderer = self
+            .renderer
+            .as_ref()
+            .filter(|renderer| !renderer.is_decorated())?;
+        let border = renderer.theme().window_border;
+        let color = misty::Rgb::new(border.r, border.g, border.b);
+        let outline =
+            canvas(move |frame, _, _| frame.draw_window_outline(color)).name(OUTLINE_NAME);
+        Some(overlay(Element::from(outline)))
+    }
+
     /// The dialog up that the tree shows.
     fn tree_dialog(&self) -> Option<&InputView> {
         self.parts.drawn_dialog.as_ref()
@@ -153,9 +177,15 @@ impl App {
         })
     }
 
-    /// Hand the popups the window keeps itself what the last frame worked
-    /// out, before the tree draws them in `frame`.
+    /// Hand the parts the window keeps itself (its bars, strips, and
+    /// popups) what the last frame worked out, before the tree draws them
+    /// in `frame`.
     pub(in crate::window) fn dress_tree(&mut self, frame: &Frame) {
+        self.sync_strips();
+        self.sync_spinners();
+        self.sync_toolbar_icons();
+        self.sync_title_bar();
+        self.sync_tooltip(frame.cell_metrics().height);
         self.sync_floating_strip();
         self.dress_picker(frame);
         self.dress_find(frame);

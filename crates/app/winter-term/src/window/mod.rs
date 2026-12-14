@@ -400,7 +400,7 @@ pub(in crate::window) struct WindowParts {
         RefCell<misty::widgets::TitleBar>,
     )>,
     /// The tooltip misty hangs under what the pointer rests on.
-    pub(in crate::window) tooltip: misty::widgets::Tooltip,
+    pub(in crate::window) tooltip: RefCell<misty::widgets::Tooltip>,
     /// The tooltip that hangs off the pointer, as what it says and where
     /// the pointer first rested, so it stays put while the pointer moves.
     pub(in crate::window) pointer_tip: Option<(String, misty::Rect)>,
