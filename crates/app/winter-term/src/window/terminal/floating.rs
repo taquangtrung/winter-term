@@ -19,17 +19,18 @@
 //! switches to that project's, starting it when it has none. None is made
 //! by hand; each project has its one.
 
-use std::mem;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use misty::view::{Overlay as Layer, canvas, overlay};
 use misty::widgets::{
     FrameHeader, PopupFrame, TabClose, TabId as MistyTab, TabStrip, TabStripHit, TabStripResponse,
     TabStyle, TabWidth, draw_frame_header, frame_header_height,
 };
 use misty::{
-    CellMetrics, EventCx, FocusId, Frame, Input, MeasureCx, Paragraph, Point, PointerButton, Rect,
-    Widget,
+    CellMetrics, Element, EventCx, FocusId, Frame, Input, MeasureCx, Paragraph, Point,
+    PointerButton, Rect, Widget,
 };
 
 use winter_model::input::Action;
@@ -70,6 +71,9 @@ const TOGGLE_COMMAND: &str = "toggle_floating_terminal";
 /// What screen readers know the header's strip of projects by.
 const STRIP_ACCESS_ID: &str = "winter.floating.strip";
 
+/// What screen readers call the Floating Terminal's box.
+const FLOATING_NAME: &str = "Floating Terminal";
+
 // ========================================================================
 // Data Structures
 // ========================================================================
@@ -77,7 +81,7 @@ const STRIP_ACCESS_ID: &str = "winter.floating.strip";
 /// One of the window's Floating Terminals, once it has been opened.
 pub(in crate::window) struct FloatingTerminal {
     /// Where its header's close button was drawn last, once it was.
-    pub(in crate::window) close: Option<Rect>,
+    pub(in crate::window) close: Cell<Option<Rect>>,
     /// Whether the pointer is over the close button.
     pub(in crate::window) close_hovered: bool,
     /// The root of the project it belongs to, `None` for the window's own.
@@ -85,7 +89,7 @@ pub(in crate::window) struct FloatingTerminal {
     /// Whether it is over the window now.
     pub(in crate::window) shown: bool,
     /// Those projects as underlined tabs, the shown one marked.
-    strip: TabStrip,
+    strip: RefCell<TabStrip>,
     /// The strip's tab of each project in `switcher`, in the same order.
     strip_ids: Vec<MistyTab>,
     /// While it shows, the projects its header lists to switch between, in
@@ -103,11 +107,11 @@ impl FloatingTerminal {
     /// `project`'s Floating Terminal on `tab`, over the window if `shown`.
     pub(in crate::window) fn new(project: Option<PathBuf>, tab: TabId, shown: bool) -> Self {
         Self {
-            close: None,
+            close: Cell::new(None),
             close_hovered: false,
             project,
             shown,
-            strip: project_strip(),
+            strip: RefCell::new(project_strip()),
             strip_ids: Vec::new(),
             switcher: Vec::new(),
             tab,
@@ -123,7 +127,7 @@ impl FloatingTerminal {
     /// Put the projects in the order a drag left their tabs in, so the keys
     /// that step through them step as the strip shows.
     fn follow_strip_order(&mut self) {
-        let order: Vec<MistyTab> = self.strip.ids().collect();
+        let order: Vec<MistyTab> = self.strip.get_mut().ids().collect();
         let mut projects = Vec::with_capacity(order.len());
         for id in &order {
             if let Some(project) = self.project_of(*id) {
@@ -278,7 +282,7 @@ impl App {
             if let Some(&id) = shown.and_then(|at| ids.get(at)) {
                 strip.activate(id);
             }
-            floating.strip = strip;
+            *floating.strip.get_mut() = strip;
             floating.strip_ids = ids;
             floating.switcher = projects;
         }
@@ -575,7 +579,9 @@ impl App {
         if self.floating_terminal_shown().is_none() {
             return false;
         }
-        let close = self.shown_floating().and_then(|floating| floating.close);
+        let close = self
+            .shown_floating()
+            .and_then(|floating| floating.close.get());
         let on_close = |at: Point| close.is_some_and(|close| close.contains(at));
         let frame = self.floating_terminal_frame();
         let text = self.floating_terminal_text();
@@ -593,7 +599,7 @@ impl App {
             self.input.pointer.mouse_down || self.input.pointer.forwarded_button.is_some();
         if !pressed_close && !continuing_gesture {
             let response = match self.shown_floating_mut() {
-                Some(floating) => floating.strip.handle(input, cx),
+                Some(floating) => floating.strip.get_mut().handle(input, cx),
                 None => TabStripResponse::Ignored,
             };
             match response {
@@ -685,7 +691,7 @@ impl App {
     /// Show on the shown Floating Terminal's project tabs what every strip
     /// shows of a tab's standing ([`App::tab_marks`]), and dim its accent
     /// while the window has lost the focus.
-    fn sync_floating_strip(&mut self) {
+    pub(in crate::window) fn sync_floating_strip(&mut self) {
         let Some(shown) = self.shown_floating() else {
             return;
         };
@@ -703,12 +709,13 @@ impl App {
             .collect();
         let window_focused = self.input.focus.window;
         if let Some(floating) = self.shown_floating_mut() {
+            let strip = floating.strip.get_mut();
             for (&id, marks) in floating.strip_ids.iter().zip(marks) {
-                floating.strip.set_attention(id, marks.attention);
-                floating.strip.set_badge(id, marks.badge);
-                floating.strip.set_busy(id, marks.busy);
+                strip.set_attention(id, marks.attention);
+                strip.set_badge(id, marks.badge);
+                strip.set_busy(id, marks.busy);
             }
-            floating.strip.set_window_active(window_focused);
+            strip.set_window_active(window_focused);
         }
     }
 
@@ -718,30 +725,28 @@ impl App {
         &mut self,
         cx: &mut EventCx<'_>,
     ) -> Option<Instant> {
-        self.shown_floating_mut()?.strip.about_to_wait(cx)
+        self.shown_floating_mut()?.strip.get_mut().about_to_wait(cx)
     }
 
-    /// Draw the shown Floating Terminal the last frame resolved over `frame`:
-    /// a floating box in the terminal's background, headed by its project tab
-    /// strip (each with the terminal symbol, no `+` button) and close button.
-    pub(in crate::window) fn draw_floating_terminal(&mut self, frame: &mut Frame) {
-        self.sync_floating_strip();
+    /// The shown Floating Terminal the last frame resolved, as a layer of the
+    /// window's tree: a floating box in the terminal's background, headed by
+    /// its project tab strip (each with the terminal symbol, no `+` button)
+    /// and close button. It only paints; the window hands it the pointer.
+    pub(in crate::window) fn floating_terminal_layer(&self) -> Option<Layer<'_, App>> {
+        self.parts.drawn_floating.as_ref()?;
         let header_height = self.floating_header_height();
-        // Out of the shown Floating Terminal while it draws, beside the
-        // borrowed paint and renderer.
-        let (close_lit, mut strip) = match self.shown_floating_mut() {
-            Some(shown) => (shown.close_hovered, Some(mem::take(&mut shown.strip))),
-            None => (false, None),
-        };
-        let close = self.draw_floating_box(frame, header_height, close_lit, strip.as_mut());
-        if let Some(shown) = self.shown_floating_mut() {
-            if let Some(strip) = strip {
-                shown.strip = strip;
+        let shown = self.shown_floating();
+        let close_lit = shown.is_some_and(|shown| shown.close_hovered);
+        let box_ = canvas(move |frame, _, _| {
+            let mut strip = shown.map(|shown| shown.strip.borrow_mut());
+            let close =
+                self.draw_floating_box(frame, header_height, close_lit, strip.as_deref_mut());
+            if let (Some(shown), Some(close)) = (shown, close) {
+                shown.close.set(Some(close));
             }
-            if close.is_some() {
-                shown.close = close;
-            }
-        }
+        })
+        .name(FLOATING_NAME);
+        Some(overlay(Element::from(box_)))
     }
 
     /// Draw the Floating Terminal the last frame resolved, its cells and its
@@ -818,17 +823,19 @@ impl App {
         let shown = self.shown_floating()?;
         let (x, y) = self.input.pointer.cursor_pos;
         let point = Point::new(x, y);
-        if let Some(close) = shown.close
+        if let Some(close) = shown.close.get()
             && close.contains(point)
         {
             let tip = with_keys(HIDE_LABEL, &self.keymap.chord_hint(TOGGLE_COMMAND));
             return Some((tip, close));
         }
-        let Some(TabStripHit::Tab(id)) = shown.strip.hit_test(point) else {
+        let strip = shown.strip.borrow();
+        let Some(TabStripHit::Tab(id)) = strip.hit_test(point) else {
             return None;
         };
         let project = shown.project_of(id)?;
-        let rect = shown.strip.tab_rect(id)?;
+        let rect = strip.tab_rect(id)?;
+        drop(strip);
         let cwd = self
             .parts
             .floating
@@ -1107,10 +1114,18 @@ mod tests {
         let listed = app.shown_floating().expect("shown").switcher.clone();
         assert_eq!(listed, [first.clone(), Some(a.clone()), Some(b.clone())]);
         let shown = app.shown_floating_mut().expect("shown");
-        assert_eq!(shown.strip.ids().count(), listed.len());
-        assert_eq!(shown.strip.active(), shown.strip_ids.last().copied());
+        assert_eq!(shown.strip.borrow().ids().count(), listed.len());
+        assert_eq!(
+            shown.strip.borrow().active(),
+            shown.strip_ids.last().copied()
+        );
         assert!(
-            shown.strip.icons_mut().get(TERMINAL_SYMBOL).is_some(),
+            shown
+                .strip
+                .borrow_mut()
+                .icons_mut()
+                .get(TERMINAL_SYMBOL)
+                .is_some(),
             "dedicated terminal symbol is loaded on the strip"
         );
         let ctrl = |ch| Key {
@@ -1285,7 +1300,10 @@ mod tests {
         app.show_floating_for(None, idle_terminal());
         let frame = app.floating_terminal_frame();
         let close = Rect::new(frame.x + frame.width - 30.0, frame.y + 4.0, 20.0, 20.0);
-        app.shown_floating_mut().expect("shown").close = Some(close);
+        app.shown_floating_mut()
+            .expect("shown")
+            .close
+            .set(Some(close));
         app.input.pointer.cursor_pos = (close.x + 10.0, close.y + 10.0);
         let (tip, rect) = app.floating_name_tooltip().expect("close tooltip");
         assert_eq!(rect, close);
@@ -1361,7 +1379,10 @@ mod tests {
         app.show_floating_for(None, idle_terminal());
         let frame = app.floating_terminal_frame();
         let close = Rect::new(frame.x + frame.width - 30.0, frame.y + 4.0, 20.0, 20.0);
-        app.shown_floating_mut().expect("shown").close = Some(close);
+        app.shown_floating_mut()
+            .expect("shown")
+            .close
+            .set(Some(close));
         let lit = |app: &App| {
             app.shown_floating()
                 .is_some_and(|floating| floating.close_hovered)

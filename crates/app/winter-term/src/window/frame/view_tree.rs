@@ -51,6 +51,9 @@ impl HostedView for App {
         if let Some(find) = self.find_layer() {
             root = root.overlay(find);
         }
+        if let Some(floating) = self.floating_terminal_layer() {
+            root = root.overlay(floating);
+        }
         if let Some(hint) = self.key_hint_layer() {
             root = root.overlay(hint);
         }
@@ -122,6 +125,7 @@ impl App {
     /// Hand the popups the window keeps itself what the last frame worked
     /// out, before the tree draws them in `frame`.
     pub(in crate::window) fn dress_tree(&mut self, frame: &Frame) {
+        self.sync_floating_strip();
         self.dress_picker(frame);
         self.dress_find(frame);
         self.dress_key_hint();

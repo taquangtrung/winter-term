@@ -321,7 +321,6 @@ impl App {
         // the focused pane's bottom border.
         self.draw_separators(frame);
         self.draw_pane_popups(frame);
-        self.draw_floating_terminal(frame);
         self.dress_tree(frame);
         self.draw_view_tree(frame);
         self.draw_menus(frame);
