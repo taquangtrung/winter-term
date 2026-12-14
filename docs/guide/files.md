@@ -12,6 +12,7 @@ The file browser (`C-S-f`, or `File: Browse Files`) walks directories in a picke
 | `Tab` or `Right` | Go into a directory |
 | `C-h` or `Left` | Go up |
 | `Enter` | Open a file, or list a directory in Dir |
+| `F4` or `C-Enter` | Other actions on a file, such as Open as Root |
 | `Esc` or `C-S-f` | Close |
 
 ## Files as root, in containers, and over SSH

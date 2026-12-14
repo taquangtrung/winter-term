@@ -150,8 +150,10 @@ pub(in crate::window) struct PasswordInput {
 pub(in crate::window) enum RootTarget {
     /// The file browser, at this `sudo://` directory.
     Browse(PathBuf),
+    /// The editor, on this `sudo://` file.
+    Edit(OpenTarget),
     /// The editor, on a `sudo://` file, in place of the tab that had it.
-    Edit(Reopen),
+    Reopen(Reopen),
 }
 
 /// A file to open as root, and the tab of its own that it replaces.

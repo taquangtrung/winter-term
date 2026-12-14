@@ -359,10 +359,7 @@ impl HostNotice {
                 extension_source(&server.extension)
             }
             StillRunning => area("Output"),
-            NoFileToReopen
-            | SaveBeforeReopen(_)
-            | SudoFailed(_)
-            | SudoRefused
+            NoFileToReopen | SaveBeforeReopen(_) | SudoFailed(_) | SudoRefused
             | SudoUnavailable => area("Sudo"),
         }
     }

@@ -49,8 +49,9 @@ const CURRENT_HINT: &str = "open here";
 const PARENT_LABEL: &str = "../";
 const PARENT_HINT: &str = "up";
 
-/// The one action of a row.
+/// The action of a row, and a local file's second, to open it as root.
 const OPEN: ActionId = ActionId("open");
+const OPEN_AS_ROOT: ActionId = ActionId("open_as_root");
 
 /// The row offering the query as a new file, its action, and what it says at
 /// its right.
@@ -365,14 +366,26 @@ impl Source<WindowOutcome, Preview> for BrowserSource {
             (_, Some(_)) => (OPEN, "Choose"),
             (_, None) => (OPEN, "Open"),
         };
-        vec![Action {
+        let mut actions = vec![Action {
             button: None,
             id,
             title: title.to_string(),
-        }]
+        }];
+        let local_file = self.chooser.is_none()
+            && self
+                .item(row)
+                .is_some_and(|item| !item.is_dir && remote::parse(&item.path).is_none());
+        if local_file {
+            actions.push(Action {
+                button: None,
+                id: OPEN_AS_ROOT,
+                title: "Open as Root".to_string(),
+            });
+        }
+        actions
     }
 
-    fn run(&mut self, _action: ActionId, row: RowKey, query: &str) -> Option<WindowOutcome> {
+    fn run(&mut self, action: ActionId, row: RowKey, query: &str) -> Option<WindowOutcome> {
         if row == NEW_FILE_ROW {
             return Some(WindowOutcome::CreateFile(self.new_file_path(query)?));
         }
@@ -393,11 +406,13 @@ impl Source<WindowOutcome, Preview> for BrowserSource {
             };
             return chosen.then(|| (chooser.choose)(item.path));
         }
+        let target = OpenTarget::file(item.path.clone());
         match item.is_dir {
+            false if action == OPEN_AS_ROOT => Some(WindowOutcome::OpenFileAsRoot(target)),
             true => Some(WindowOutcome::OpenDir(item.path)),
             // Over the focused pane, as every other way into a file does
             // it, so closing it puts the shell back.
-            false => Some(WindowOutcome::OpenFile(OpenTarget::file(item.path))),
+            false => Some(WindowOutcome::OpenFile(target)),
         }
     }
 
@@ -754,6 +769,43 @@ mod tests {
             browser.run(CREATE, NEW_FILE_ROW, "src/b.rs"),
             Some(WindowOutcome::CreateFile(root.join("src/b.rs")))
         );
+    }
+
+    #[test]
+    fn test_only_a_local_file_offers_to_open_as_root() {
+        let root = tree();
+        let mut browser = BrowserSource::new(root.clone());
+        let items = listing(&root, false).unwrap();
+        let key_of = |label: &str| {
+            let at = items.iter().position(|item| item.label == label).unwrap();
+            RowKey(at as u64)
+        };
+        let (file, dir) = (key_of("a.rs"), key_of("src/"));
+        *browser.items.lock().unwrap() = items.clone();
+        let ids = |browser: &BrowserSource, row| {
+            browser
+                .actions(row)
+                .into_iter()
+                .map(|action| action.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(&browser, file), [OPEN, OPEN_AS_ROOT]);
+        assert_eq!(
+            ids(&browser, dir),
+            [OPEN],
+            "a directory is browsed, not edited"
+        );
+        assert_eq!(
+            browser.run(OPEN_AS_ROOT, file, ""),
+            Some(WindowOutcome::OpenFileAsRoot(OpenTarget::file(
+                root.join("a.rs")
+            )))
+        );
+
+        let mut remote = items;
+        remote[usize::try_from(file.0).unwrap()].path = PathBuf::from("sudo:///etc/hosts");
+        *browser.items.lock().unwrap() = remote;
+        assert_eq!(ids(&browser, file), [OPEN], "already as root, or elsewhere");
     }
 
     #[test]

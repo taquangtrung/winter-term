@@ -43,14 +43,21 @@ impl App {
         };
         let replaces = self.layout().focused();
         if let Some(slot) = self.open_tabs.page(&replaces)
-            && slot.page.as_editor().is_some_and(|editor| editor.is_dirty())
+            && slot
+                .page
+                .as_editor()
+                .is_some_and(|editor| editor.is_dirty())
         {
             self.notify(HostNotice::SaveBeforeReopen(slot.page.title()));
             return;
         }
-        let path = Remote::sudo(&target.path).to_path();
-        let file = OpenTarget { path, ..target };
-        self.open_as_root(RootTarget::Edit(Reopen { file, replaces }));
+        let file = as_root(target);
+        self.open_as_root(RootTarget::Reopen(Reopen { file, replaces }));
+    }
+
+    /// `target`'s file on this machine, opened as root.
+    pub(in crate::window) fn open_file_as_root(&mut self, target: OpenTarget) {
+        self.open_as_root(RootTarget::Edit(as_root(target)));
     }
 
     /// Open `target` once sudo is ready, asking for its password first
@@ -73,7 +80,8 @@ impl App {
     fn open_root_target(&mut self, target: RootTarget) {
         match target {
             RootTarget::Browse(dir) => self.open_browser_at(dir),
-            RootTarget::Edit(Reopen { file, replaces }) => {
+            RootTarget::Edit(file) => self.open_path_editor(file),
+            RootTarget::Reopen(Reopen { file, replaces }) => {
                 self.open_path_editor(file);
                 self.close_editor(replaces);
             }
@@ -115,6 +123,16 @@ impl App {
             _ => {}
         }
     }
+}
+
+// ========================================================================
+// Functions
+// ========================================================================
+
+/// `target` on this machine, reached through `sudo`, at the same place.
+fn as_root(target: OpenTarget) -> OpenTarget {
+    let path = Remote::sudo(&target.path).to_path();
+    OpenTarget { path, ..target }
 }
 
 // ========================================================================

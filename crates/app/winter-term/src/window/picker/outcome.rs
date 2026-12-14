@@ -85,6 +85,8 @@ pub(in crate::window) enum WindowOutcome {
     OpenDir(PathBuf),
     /// Open a file, at a line and column when known.
     OpenFile(OpenTarget),
+    /// Open a file on this machine as root.
+    OpenFileAsRoot(OpenTarget),
     /// Open a file in a pane beside the focused one.
     OpenFileBeside(OpenTarget),
     /// Open the focused tab's file in an app outside Winter.
@@ -190,6 +192,7 @@ impl App {
             WindowOutcome::Agent(request) => self.carry_out_agent(request, focused),
             WindowOutcome::OpenDir(dir) => self.open_dir_editor_at(dir),
             WindowOutcome::OpenFile(target) => self.open_path_editor(target),
+            WindowOutcome::OpenFileAsRoot(target) => self.open_file_as_root(target),
             WindowOutcome::OpenFileBeside(target) => self.open_beside(focused, target),
             WindowOutcome::OpenInApp(app) => self.open_focused_in_app(&app, focused),
             WindowOutcome::OpenWith(kind) => self.open_focused_with(&kind, focused),
