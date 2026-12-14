@@ -1985,7 +1985,10 @@ fn test_search_colors_follow_the_theme_and_switch_with_invert() {
     assert_eq!(count_key(&pdf, ml), 0);
     assert_eq!(blends(&pdf, [fd, md]), [Blend::Screen; 2]);
     assert!(
-        pdf.tiles().iter().filter(|tile| tile.key != fd && tile.key != md).all(|tile| tile.blend != Blend::Multiply),
+        pdf.tiles()
+            .iter()
+            .filter(|tile| tile.key != fd && tile.key != md)
+            .all(|tile| tile.blend != Blend::Multiply),
         "nothing else multiplied on an inverted page"
     );
 }
