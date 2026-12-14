@@ -986,23 +986,28 @@ fn pane_cursor(
 // App: rendering
 // ========================================================================
 
-/// A search being typed: what it searches, which way, what has been typed,
-/// and where the caret is in it.
+/// A search the find card shows: what it searches, which way, what has been
+/// typed, and where the caret is in it while it is typed.
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::window) struct FindTarget {
+    /// Where the caret is in the query, drawn only while it is typed.
     pub(in crate::window) caret: usize,
     /// `/` down the text, `?` back up it.
     pub(in crate::window) label: String,
     pub(in crate::window) query: String,
     /// The tab being searched, whose pane the popup hangs from.
     pub(in crate::window) tab: TabId,
+    /// Whether the query is being typed, rather than stepped through with
+    /// `n` and `N` once it ran.
+    pub(in crate::window) typing: bool,
 }
 
 impl App {
-    /// The search being typed, for the find popup at the top-right of the
-    /// pane it searches: the terminal's `/` line, or an editor's search
-    /// question. How far it has got stays in the status bar; every other
-    /// question is asked in a dialog (see [`App::input_view`]).
+    /// The search for the find popup at the top-right of the pane it
+    /// searches: the terminal's `/` line or an editor's search question
+    /// while typed, then the focused tab's search until it ends (`Esc`), so
+    /// `n` and `N` show where they went. Every other question is asked in a
+    /// dialog (see [`App::input_view`]), which the popup leaves alone.
     pub(in crate::window) fn find_target(&self) -> Option<FindTarget> {
         if self.input.keys.prefix == PendingPrefix::SearchInput {
             let label = match self.term.search.reverse {
@@ -1014,15 +1019,33 @@ impl App {
                 label: label.to_string(),
                 query: self.term.search.query.clone().unwrap_or_default(),
                 tab: self.tabs.layout.focused(),
+                typing: true,
             });
         }
-        let prompt = self.parts.editor_prompt()?;
-        prompt.typed_search()?;
+        if let Some(prompt) = self.parts.editor_prompt() {
+            prompt.typed_search()?;
+            return Some(FindTarget {
+                caret: prompt.field.col(),
+                label: prompt.request.label.clone(),
+                query: prompt.field.text().to_string(),
+                tab: prompt.tab,
+                typing: true,
+            });
+        }
+        if self.parts.overlay.is_some() {
+            return None;
+        }
+        let shown = self.shown_search()?;
+        let label = match shown.reverse {
+            true => "?",
+            false => "/",
+        };
         Some(FindTarget {
-            caret: prompt.field.col(),
-            label: prompt.request.label.clone(),
-            query: prompt.field.text().to_string(),
-            tab: prompt.tab,
+            caret: shown.query.chars().count(),
+            label: label.to_string(),
+            query: shown.query,
+            tab: self.tabs.layout.focused(),
+            typing: false,
         })
     }
 
@@ -1583,7 +1606,7 @@ impl App {
             .or_else(|| (!target.query.is_empty()).then(|| NO_MATCHES.to_string()));
         Some(FindView {
             caret: target.caret,
-            caret_visible: self.caret_lit(),
+            caret_visible: target.typing && self.caret_lit(),
             count,
             label: target.label,
             pane: (pane.x, pane.y, pane.width),
