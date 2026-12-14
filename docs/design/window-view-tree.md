@@ -51,17 +51,24 @@ The keymap and Vim modes see every key first, as now: the window hands misty onl
 
 ## Build
 
-1. misty: `Overlay::over_element`, with tests in misty.
-2. misty: popovers reporting why they closed, with tests in misty.
-3. Winter: measure a frame today; move the panes and strips into a tree with the grid as a custom element; measure again.
-4. Winter: the Floating Terminal as an overlay of the root.
-5. Winter: every popup as an overlay of its owner in one pass; delete the slot and the placement code.
+Decided 2026-12-14: popups move first, then the panes, so the window is never half moved and the cell grid is touched only once the tree around it works.
+
+1. misty: `Overlay::over_element` (done).
+2. misty: `Overlay::on_dismiss` (done).
+3. misty: `Overlay::over_rect`, a layer placed at a rectangle the app gives, for anchors while the panes are still drawn by hand.
+4. Winter: the window's view tree, its base the panes as drawn today, an anchor layer at each pane and at the Floating Terminal, and every popup an overlay of its anchor, kind by kind (pickers, then dialogs and questions, then the gallery and the date picker), deleting each kind's slot, placement, draw call, and input step as it lands.
+5. misty: `split` drawing the ratio the app gives and reporting a drag, so Winter's layout stays the one model of the panes.
+6. Winter: the panes, strips, headers, and status bar move into the tree, each anchor replaced by its pane's element, the grid a custom element; measured against the baseline before it lands.
+7. Winter: what is left of `draw_window` and `handle_input` is deleted.
+
+The anchors of step 3 are scaffolding step 6 removes.
 
 ## As built
 
 - **Step 1** (misty `2aa2c3a`): `Overlay::over_element`.
 - **Step 2** (misty `0d4583f`): `Overlay::on_dismiss`, hearing a `Dismissal` (`Escape`, `PressOutside`), for a modal layer rather than a popover. A layer's root fills the window, so a press counts as outside when it lands on none of the layer's controls and none of its boxed containers (a background or a border, as a card has). The press goes no further; a popup that passes it on, as the Floating Terminal does, needs that added.
-- **Baseline for step 3,** `bench_frame_terminal_panes` in a release build on 2026-12-14: one pane still, CPU 0.74 ms (max 0.99), with the GPU 4.20 ms; four panes still, CPU 0.99 ms (max 1.20), with the GPU 3.71 ms; four panes with a line turning, CPU 0.85 ms (max 1.28), with the GPU 3.59 ms.
+- **Step 3** (misty `5490909`): `Overlay::over_rect`. An anchor is an empty element in a layer over the rectangle; it takes no press, so the panes under it still get theirs, and its own layers are placed over it with `over_element`.
+- **Baseline for step 6,** `bench_frame_terminal_panes` in a release build on 2026-12-14: one pane still, CPU 0.74 ms (max 0.99), with the GPU 4.20 ms; four panes still, CPU 0.99 ms (max 1.20), with the GPU 3.71 ms; four panes with a line turning, CPU 0.85 ms (max 1.28), with the GPU 3.59 ms.
 
 ## Testing
 
