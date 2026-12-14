@@ -101,6 +101,8 @@ pub(crate) enum ExtensionsNotice {
 /// What the Hex page says.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum HexNotice {
+    /// The bytes were copied, this many.
+    Copied(usize),
     /// Editing was turned on (`true`) or off.
     Editing(bool),
     /// The file could not be read or written, with the system's error.
@@ -109,8 +111,12 @@ pub(crate) enum HexNotice {
     NeverRead,
     /// The offset typed is not in the file.
     NoSuchOffset,
+    /// `n` or `N` with no search to repeat.
+    NothingSearched,
     /// Undo found nothing to take back.
     NothingToTakeBack,
+    /// A search found nothing, for what it looked for.
+    NotFound(String),
     /// The file is too large to show.
     TooLarge,
     /// The bytes were written back, this many.
@@ -260,6 +266,7 @@ impl HexNotice {
     /// The notice the status bar shows.
     pub(crate) fn into_notice(self) -> Notice {
         match self {
+            Self::Copied(bytes) => Notice::info(format!("copied {bytes} bytes")).unlogged(),
             Self::Editing(on) => {
                 let state = if on { "on" } else { "off" };
                 Notice::info(format!("editing {state}")).unlogged()
@@ -269,7 +276,9 @@ impl HexNotice {
                 Notice::refusal("hex: the file was never read, so there is nothing to write")
             }
             Self::NoSuchOffset => Notice::info("no such offset").unlogged(),
+            Self::NothingSearched => Notice::info("no search to repeat").unlogged(),
             Self::NothingToTakeBack => Notice::info("nothing to take back").unlogged(),
+            Self::NotFound(query) => Notice::info(format!("not found: {query}")).unlogged(),
             Self::TooLarge => Notice::refusal("hex: the file is too large to show"),
             Self::Wrote(bytes) => Notice::info(format!("wrote {bytes} bytes")),
         }
@@ -378,10 +387,13 @@ mod tests {
             }),
         ];
         let hex = [
+            HexNotice::Copied(4),
             HexNotice::Editing(true),
             HexNotice::NeverRead,
             HexNotice::NoSuchOffset,
+            HexNotice::NothingSearched,
             HexNotice::NothingToTakeBack,
+            HexNotice::NotFound("de ad".to_string()),
             HexNotice::TooLarge,
             HexNotice::Wrote(16),
         ];

@@ -1,15 +1,17 @@
-//! Hex: a file's bytes, sixteen to a row, as an offset, the bytes in hex, and
-//! the characters they read as.
+//! Hex: a file's bytes, as many to a row as the pane is wide for, as an
+//! offset, the bytes in hex, and the characters they read as.
 //! `i` turns editing on and off: a hex digit writes the half of the byte under
 //! the cursor, `u` takes the last byte written back, and `C-S-s`, Winter's
-//! save, writes the file.
+//! save, writes the file. `v` selects bytes, `y` and `Y` copy them, and `/`
+//! finds bytes or text.
 //!
 //! Misty draws the viewer as a view: the rows of bytes that fit around the
-//! cursor, the cursor's byte lit in both columns, beside an inspector card
-//! reading the bytes at the cursor as numbers and text (under the rows in
-//! a narrow pane). A click on a byte puts the cursor there; the keys are
-//! the viewer's own.
+//! cursor, the cursor's byte (or the selection, or the match) lit in both
+//! columns, beside an inspector card reading the bytes at the cursor as
+//! numbers and text (under the rows in a narrow pane). A click on a byte
+//! puts the cursor there; the keys are the viewer's own.
 
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -32,6 +34,7 @@ use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, Table
 use winter_model::input::{Key, KeyCode, Mods};
 use winter_model::list::{ListView, Viewport};
 use winter_model::paint::{Frame, IconKind, Row};
+use winter_model::search::SearchReport;
 use winter_model::text_file;
 use winter_model::vim::motion::CursorMove;
 use winter_model::vim::nav::{VimKey, VimNav};
@@ -40,42 +43,99 @@ use winter_model::vim::nav::{VimKey, VimNav};
 // Constants
 // ========================================================================
 
-/// How many bytes each row shows.
-const PER_ROW: usize = 16;
+/// How many bytes a row shows until the pane's width is known.
+const DEFAULT_PER_ROW: usize = 16;
+
+/// The bytes of a group, a gap after each: a row holds whole groups.
+const GROUP: usize = 8;
+
+/// The most bytes a row shows, however wide the pane.
+const MAX_PER_ROW: usize = 64;
 
 /// The columns before a row's first byte: the offset and a gap.
 const OFFSET_COLS: usize = 10;
 
+/// The columns a row takes besides its bytes' hex and characters: its
+/// padding, its offset, and the borders around the characters.
+const ROW_FRAME_COLS: usize = 2 * ROW_PAD_COLS + OFFSET_COLS + 3;
+
+/// The text columns the page's own margins take from a pane's width.
+const PAGE_MARGIN_COLS: usize = 4;
+
 /// The largest file read, past which a hex view of it is no use to scroll.
 const MAX_BYTES: u64 = 256 * 1024 * 1024;
 
-/// The question an offset to go to answers.
+/// The questions the prompt answers: an offset to go to, a search forward
+/// and one backward.
 const ASK_OFFSET: &str = "hex-offset";
+const ASK_SEARCH: &str = "hex-search";
+const ASK_SEARCH_BACK: &str = "hex-search-back";
 
 /// The text columns a pane needs to hold the inspector beside the rows
 /// rather than under them.
 const BESIDE_COLS: usize = 130;
 
-/// How wide the inspector is beside the rows, in text columns.
-const INSPECTOR_COLS: f32 = 40.0;
-
-/// What the inspector's byte and words mean, for their tooltips.
-const BYTE_ABOUT: &str = "The byte in hex and in decimal, then read as a signed number";
-const WORD_ABOUT: &str = "low byte first (little-endian) / high byte first (big-endian)";
+/// How wide the inspector is beside the rows, in text columns, and the gap
+/// before it.
+const INSPECTOR_COLS: usize = 34;
+const INSPECTOR_GAP_COLS: usize = 2;
 
 /// What the heading's badges mean, for their tooltips.
 const EDITING_ABOUT: &str = "Typing hex digits writes the byte at the cursor";
 const READ_ONLY_ABOUT: &str = "The bytes are only shown; i edits them";
 const MODIFIED_ABOUT: &str = "Changed since it was read; C-S-s writes it";
 
+/// What the inspector's byte order switch does, for its tooltip.
+const ORDER_ABOUT: &str = "Switch the byte order the numbers are read in (t)";
+
 /// The blank text columns at each side of a row.
 const ROW_PAD_COLS: usize = 1;
 
-/// What the headings over the rows say.
-const HEADING: &str = "offset    00 01 02 03 04 05 06 07  08 09 0a 0b 0c 0d 0e 0f   ascii";
-
 /// What stands for a byte that reads as no character.
 const UNPRINTABLE: char = '.';
+
+/// What the inspector shows for a value the bytes do not make.
+const NO_VALUE: &str = "none";
+
+/// The whole numbers the inspector reads from the cursor: their label, how
+/// many bytes they take, and what they are, for the tooltip.
+const WORDS: [(&str, usize, &str); 3] = [
+    (
+        "u16 \u{b7} i16",
+        2,
+        "The 2 bytes from the cursor as an unsigned and a signed number",
+    ),
+    (
+        "u32 \u{b7} i32",
+        4,
+        "The 4 bytes from the cursor as an unsigned and a signed number",
+    ),
+    (
+        "u64 \u{b7} i64",
+        8,
+        "The 8 bytes from the cursor as an unsigned and a signed number",
+    ),
+];
+
+/// The sizes a float is written out in full between; past them, in
+/// scientific notation.
+const FLOAT_PLAIN_MIN: f64 = 1e-4;
+const FLOAT_PLAIN_MAX: f64 = 1e15;
+
+/// The floating-point numbers the inspector reads from the cursor, as
+/// [`WORDS`] are.
+const FLOATS: [(&str, usize, &str); 2] = [
+    (
+        "f32",
+        4,
+        "The 4 bytes from the cursor as a single-precision float",
+    ),
+    (
+        "f64",
+        8,
+        "The 8 bytes from the cursor as a double-precision float",
+    ),
+];
 
 /// The viewer's own keys, ahead of the row motions every list shares.
 const KEYS: KeyTable<Act> = KeyTable {
@@ -116,6 +176,60 @@ const KEYS: KeyTable<Act> = KeyTable {
             id: "goto_offset",
             keys: &["g o", "M-g M-c"],
             label: "Go to an offset (decimal, or 0x hex)\u{2026}",
+        },
+        Binding {
+            action: Act::Select,
+            id: "select_bytes",
+            keys: &["v"],
+            label: "Select bytes from the cursor, or stop selecting",
+        },
+        Binding {
+            action: Act::StopSelecting,
+            id: "stop_selecting",
+            keys: &["ESC"],
+            label: "Stop selecting",
+        },
+        Binding {
+            action: Act::Copy,
+            id: "copy_hex",
+            keys: &["y"],
+            label: "Copy the selected bytes, or the cursor's, as hex",
+        },
+        Binding {
+            action: Act::CopyText,
+            id: "copy_text",
+            keys: &["Y"],
+            label: "Copy the selected bytes, or the cursor's, as text",
+        },
+        Binding {
+            action: Act::Search,
+            id: "search",
+            keys: &["/"],
+            label: "Find hex bytes, or \"text\"\u{2026}",
+        },
+        Binding {
+            action: Act::SearchBack,
+            id: "search_back",
+            keys: &["?"],
+            label: "Find backward\u{2026}",
+        },
+        Binding {
+            action: Act::SearchNext,
+            id: "search_next",
+            keys: &["n"],
+            label: "The next match",
+        },
+        Binding {
+            action: Act::SearchPrev,
+            id: "search_prev",
+            keys: &["N"],
+            label: "The previous match",
+        },
+        Binding {
+            action: Act::ByteOrder,
+            id: "byte_order",
+            keys: &["t"],
+            label: "Read numbers little-endian, or big-endian",
         },
         Binding {
             action: Act::ToggleEditing,
@@ -159,10 +273,19 @@ const DIGITS_HELP: (&str, &str) = (
 enum Act {
     ByteAfter,
     ByteBefore,
+    ByteOrder,
+    Copy,
+    CopyText,
     GotoOffset,
     RowEnd,
     RowStart,
     Save,
+    Search,
+    SearchBack,
+    SearchNext,
+    SearchPrev,
+    Select,
+    StopSelecting,
     ToggleEditing,
     Top,
     Undo,
@@ -176,6 +299,8 @@ pub struct HexEditor {
     cursor: usize,
     /// Whether digits write bytes.
     editing: bool,
+    /// Whether the inspector reads numbers most significant byte first.
+    big_endian: bool,
     /// Whether the next digit writes the byte's low half, the high one
     /// having been written.
     low: bool,
@@ -191,6 +316,12 @@ pub struct HexEditor {
     /// The keys of a sequence typed so far (`g`), while they wait for
     /// the rest.
     pending: Vec<Key>,
+    /// How many bytes each row shows, as many groups as the pane fits.
+    per_row: usize,
+    /// The last search, kept for `n` and `N` after it stops showing.
+    search: Option<HexSearch>,
+    /// The byte the selection started on, while selecting.
+    selecting: Option<usize>,
     /// Whether the bytes were let go, buried with nothing unsaved, to be
     /// read afresh once shown again.
     shed: bool,
@@ -207,6 +338,26 @@ pub struct HexEditor {
     view: ViewSlot<HexEditor>,
 }
 
+/// A search over the bytes: what was typed, the bytes it looks for, and
+/// where it stands, counted once each time it runs or steps.
+#[derive(Clone, Debug)]
+struct HexSearch {
+    /// The match the cursor went to, where it starts.
+    found: Option<usize>,
+    /// The bytes looked for.
+    pattern: Vec<u8>,
+    /// What was typed for them.
+    query: String,
+    /// Whether it runs backward (`?`).
+    reverse: bool,
+    /// Whether the search shows, until `Esc` ends it.
+    shown: bool,
+    /// How many matches the bytes hold.
+    total: usize,
+    /// The found match's place among them, from one.
+    index: usize,
+}
+
 /// What one tab's view of the bytes keeps while another tab on them is the
 /// one acted on: the byte the cursor is on and the rows scrolled to. The
 /// bytes, what was written, and whether digits write are the file's, so
@@ -216,6 +367,7 @@ struct HexView {
     cursor: usize,
     list: ListView<usize>,
     low: bool,
+    selecting: Option<usize>,
 }
 
 // ========================================================================
@@ -227,7 +379,7 @@ impl HexEditor {
     fn apply_motion(&mut self, motion: CursorMove) {
         self.list.apply_motion(motion);
         let row = self.list.cursor();
-        let at = row * PER_ROW + self.cursor % PER_ROW;
+        let at = row * self.per_row + self.cursor % self.per_row;
         self.cursor = at.min(self.bytes.len().saturating_sub(1));
         self.low = false;
     }
@@ -238,6 +390,7 @@ impl HexEditor {
             bytes: Vec::new(),
             cursor: 0,
             editing: false,
+            big_endian: false,
             low: false,
             list: ListView::new(),
             missing: false,
@@ -246,6 +399,9 @@ impl HexEditor {
             notice: None,
             path,
             pending: Vec::new(),
+            per_row: DEFAULT_PER_ROW,
+            search: None,
+            selecting: None,
             shed: false,
             undo: Vec::new(),
             dirty: false,
@@ -276,8 +432,13 @@ impl HexEditor {
         self.bytes = bytes.unwrap_or_default();
         self.notice = notice;
         self.shed = false;
-        self.list
-            .set_keys((0..self.bytes.len().div_ceil(PER_ROW).max(1)).collect());
+        self.lay_rows();
+    }
+
+    /// Key the rows for the bytes as many to a row as it holds now, the
+    /// cursor's row the list's.
+    fn lay_rows(&mut self) {
+        self.list.set_keys((0..self.list_len()).collect());
         self.move_to(self.cursor);
     }
 
@@ -285,7 +446,7 @@ impl HexEditor {
     fn move_to(&mut self, at: usize) {
         self.cursor = at.min(self.bytes.len().saturating_sub(1));
         self.low = false;
-        self.list.set_cursor(self.cursor / PER_ROW);
+        self.list.set_cursor(self.cursor / self.per_row);
     }
 
     /// Write `digit` into the half of the byte under the cursor it goes to,
@@ -309,6 +470,8 @@ impl HexEditor {
                 self.move_to(next);
             }
         }
+        // The bytes changed, so the matches may have.
+        self.count_search();
     }
 
     /// Write the bytes back to the file.
@@ -326,20 +489,46 @@ impl HexEditor {
         }
     }
 
+    /// The bytes lit: the selection while selecting, the match the cursor
+    /// is on while a search shows, else the cursor's byte.
+    fn lit(&self) -> Range<usize> {
+        if let Some(anchor) = self.selecting {
+            return anchor.min(self.cursor)..anchor.max(self.cursor) + 1;
+        }
+        let found = self
+            .search
+            .as_ref()
+            .filter(|search| search.shown && search.found == Some(self.cursor));
+        match found {
+            Some(search) => self.cursor..self.cursor + search.pattern.len(),
+            None => self.cursor..self.cursor + 1,
+        }
+    }
+
+    /// The bytes the copy keys copy: the selection, else the cursor's byte.
+    fn chosen(&self) -> &[u8] {
+        let range = match self.selecting {
+            Some(_) => self.lit(),
+            None => self.cursor..self.cursor + 1,
+        };
+        let end = range.end.min(self.bytes.len());
+        &self.bytes[range.start.min(end)..end]
+    }
+
     /// Row `index` as the view shows it: its offset, its bytes (a gap after
-    /// the eighth), and what they read as, the cursor's byte lit in both
+    /// each group), and what they read as, the lit bytes lit in both
     /// columns; a click on a byte puts the cursor on it.
     fn row_view(&self, index: usize) -> Element<'_, Self> {
-        let start = index * PER_ROW;
-        let end = (start + PER_ROW).min(self.bytes.len());
+        let start = index * self.per_row;
+        let end = (start + self.per_row).min(self.bytes.len());
         let bytes = &self.bytes[start..end];
-        let cursor = (start..end)
-            .contains(&self.cursor)
-            .then(|| self.cursor - start);
+        let lit = self.lit();
+        let (from, to) = (lit.start.max(start), lit.end.min(end));
+        let lit = (from < to).then(|| from - start..to - start);
         let hex: Vec<String> = bytes
             .iter()
             .enumerate()
-            .map(|(at, byte)| match at == PER_ROW / 2 {
+            .map(|(at, byte)| match at > 0 && at % GROUP == 0 {
                 true => format!(" {byte:02x} "),
                 false => format!("{byte:02x} "),
             })
@@ -348,11 +537,11 @@ impl HexEditor {
             .iter()
             .map(|byte| shown_char(*byte).to_string())
             .collect();
-        let pad = (PER_ROW * 3 + 1).saturating_sub(hex.iter().map(String::len).sum());
+        let pad = hex_cols(self.per_row).saturating_sub(hex.iter().map(String::len).sum());
         let mut parts = vec![text(format!("{start:08x}  ")).monospace().muted().into()];
-        parts.extend(self.lit_run(&hex, cursor, " ".repeat(pad)));
+        parts.extend(self.lit_run(&hex, lit.clone(), " ".repeat(pad)));
         parts.push(text(" \u{2502}").monospace().muted().into());
-        parts.extend(self.lit_run(&chars, cursor, String::new()));
+        parts.extend(self.lit_run(&chars, lit, String::new()));
         parts.push(text("\u{2502}").monospace().muted().into());
         row(parts)
             .gap(Space::Text(0.0))
@@ -361,32 +550,32 @@ impl HexEditor {
             .on_pointer_press(move |hex: &mut Self, press: Press| hex.click(index, press.point.x))
     }
 
-    /// `pieces` as text, the one at `lit` (a byte's, of a row's bytes) on
-    /// the cursor's color, with `tail` after.
+    /// `pieces` as text, those in `lit` (a run of a row's bytes) on the
+    /// cursor's color, with `tail` after.
     fn lit_run<'a>(
         &self,
         pieces: &[String],
-        lit: Option<usize>,
+        lit: Option<Range<usize>>,
         tail: String,
     ) -> Vec<Element<'a, Self>> {
-        let Some(at) = lit else {
+        let Some(lit) = lit else {
             return vec![text(pieces.concat() + &tail).monospace().into()];
         };
-        let piece = &pieces[at];
-        let shown = piece.trim();
-        let lead = &piece[..piece.find(shown).unwrap_or(0)];
-        let trail = &piece[lead.len() + shown.len()..];
-        let tone = match self.editing {
-            true => ThemeToken::Accent,
-            false => ThemeToken::Selection,
+        let run = pieces[lit.clone()].concat();
+        let shown = run.trim();
+        let lead = &run[..run.find(shown).unwrap_or(0)];
+        let trail = &run[lead.len() + shown.len()..];
+        let tone = match (self.editing, self.selecting) {
+            (true, None) => ThemeToken::Accent,
+            _ => ThemeToken::Selection,
         };
         vec![
-            text(pieces[..at].concat() + lead).monospace().into(),
+            text(pieces[..lit.start].concat() + lead).monospace().into(),
             row([text(shown.to_string()).monospace().into()])
                 .width(Extent::Auto)
                 .background(tone)
                 .corners(Corners::Control),
-            text(trail.to_string() + &pieces[at + 1..].concat() + &tail)
+            text(trail.to_string() + &pieces[lit.end..].concat() + &tail)
                 .monospace()
                 .into(),
         ]
@@ -400,47 +589,73 @@ impl HexEditor {
             return;
         }
         let col = (x / self.cell_px) as usize;
-        if let Some(byte) = byte_at_col(col.saturating_sub(ROW_PAD_COLS)) {
-            self.move_to(index * PER_ROW + byte);
+        if let Some(byte) = byte_at_col(col.saturating_sub(ROW_PAD_COLS), self.per_row) {
+            self.move_to(index * self.per_row + byte);
         }
     }
 
-    /// The card reading the bytes at the cursor: the offset, the byte in
-    /// each base and as a character, and the words starting there both
-    /// ways round; then the file's size and state.
+    /// The card reading the bytes at the cursor, in the byte order chosen:
+    /// where it is, what is selected, the byte in each base, the character
+    /// it starts, and the numbers of each width starting there.
     fn inspector(&self) -> Element<'_, Self> {
         let byte = self.bytes.get(self.cursor).copied().unwrap_or(0);
-        let fact =
-            |label: &'static str, value: String| item(label).trailing(text(value).monospace());
-        let mut card = section("Inspector")
-            .item(fact(
-                "Offset",
-                format!("0x{:x}  ({})", self.cursor, self.cursor),
-            ))
-            .item(
-                fact("Byte", format!("0x{byte:02x}  {byte}  ({})", byte as i8)).tooltip(BYTE_ABOUT),
-            )
-            .item(fact("Binary", format!("{byte:08b}")))
-            .item(fact("Character", shown_char(byte).to_string()));
-        for (label, len) in [("16-bit LE / BE", 2), ("32-bit LE / BE", 4)] {
-            if let Some((le, be)) = word_at(&self.bytes, self.cursor, len) {
-                let about = format!("The {len} bytes from the cursor as a number: {WORD_ABOUT}");
-                card = card.item(fact(label, format!("{le} / {be}")).tooltip(about));
-            }
-        }
-        let state = match (self.editing, self.dirty) {
-            (_, true) => "modified: C-S-s writes it",
-            (true, false) => "editing: hex digits write the byte",
-            (false, false) => "read only: i edits",
+        let fact = |label: &'static str, value: String, about: &'static str| {
+            item(label).trailing(text(value).monospace()).tooltip(about)
         };
-        let file = section("File")
-            .item(fact("Size", format!("{} bytes", self.bytes.len())))
-            .item(
-                item(winter_model::path::abbreviate_home(&self.path))
-                    .description(state)
-                    .tooltip(self.path.display().to_string()),
-            );
-        column([card.into(), file.into()]).gap(Space::Text(0.5))
+        let mut card = section("Inspector").item(fact(
+            "Offset",
+            format!("0x{:x} \u{b7} {}", self.cursor, self.cursor),
+            "Where the cursor is, in hex and in decimal",
+        ));
+        if self.selecting.is_some() {
+            let lit = self.lit();
+            card = card.item(fact(
+                "Selected",
+                format!("{} \u{b7} 0x{:x}-0x{:x}", lit.len(), lit.start, lit.end - 1),
+                "How many bytes are selected, and from where to where",
+            ));
+        }
+        card = card
+            .item(fact(
+                "u8 \u{b7} i8",
+                pair(u64::from(byte), i64::from(byte as i8)),
+                "The byte as an unsigned and a signed number",
+            ))
+            .item(fact(
+                "Binary",
+                format!("{:04b} {:04b}", byte >> 4, byte & 0x0f),
+                "The byte's bits, the high half first",
+            ))
+            .item(fact(
+                "UTF-8",
+                utf8_at(&self.bytes, self.cursor),
+                "The character the bytes from the cursor make, and its code point",
+            ));
+        for (label, len, about) in WORDS {
+            let value = word_at(&self.bytes, self.cursor, len, self.big_endian)
+                .map(|word| pair(word, signed(word, len)))
+                .unwrap_or_else(|| NO_VALUE.to_string());
+            card = card.item(fact(label, value, about));
+        }
+        for (label, len, about) in FLOATS {
+            let value = word_at(&self.bytes, self.cursor, len, self.big_endian)
+                .map(|word| float(word, len))
+                .unwrap_or_else(|| NO_VALUE.to_string());
+            card = card.item(fact(label, value, about));
+        }
+        let order = match self.big_endian {
+            true => "Big-endian",
+            false => "Little-endian",
+        };
+        card = card.item(
+            item("Byte order")
+                .trailing(text(order))
+                .tooltip(ORDER_ABOUT)
+                .on_press(|hex: &mut Self, _| {
+                    hex.run(Act::ByteOrder);
+                }),
+        );
+        column([card.into()])
     }
 
     /// An offset typed as a number, decimal or `0x` hex.
@@ -450,6 +665,113 @@ impl HexEditor {
             Some(hex) => usize::from_str_radix(hex, 16).ok(),
             None => text.parse().ok(),
         }
+    }
+
+    /// Make the bytes per row as many groups as `cols` text columns hold
+    /// beside the inspector (or over it), keying the rows again when that
+    /// changed.
+    fn fit_width(&mut self, cols: usize) {
+        self.beside = cols >= BESIDE_COLS;
+        let inspector = match self.beside {
+            true => INSPECTOR_COLS + INSPECTOR_GAP_COLS,
+            false => 0,
+        };
+        let room = cols.saturating_sub(PAGE_MARGIN_COLS + inspector);
+        let per_row = bytes_per_row(room);
+        if per_row != self.per_row {
+            self.per_row = per_row;
+            self.lay_rows();
+        }
+    }
+
+    /// The bytes `query` looks for: hex digits (spaces between allowed) as
+    /// the bytes they spell, text in quotes as its bytes, any other text as
+    /// its bytes; `None` for nothing.
+    fn parse_pattern(query: &str) -> Option<Vec<u8>> {
+        let query = query.trim();
+        if let Some(quoted) = query
+            .strip_prefix('"')
+            .and_then(|rest| rest.strip_suffix('"'))
+        {
+            return (!quoted.is_empty()).then(|| quoted.as_bytes().to_vec());
+        }
+        let digits: String = query.chars().filter(|c| !c.is_whitespace()).collect();
+        let is_hex = !digits.is_empty()
+            && digits.len() % 2 == 0
+            && digits.chars().all(|c| c.is_ascii_hexdigit());
+        match is_hex {
+            true => (0..digits.len())
+                .step_by(2)
+                .map(|at| u8::from_str_radix(&digits[at..at + 2], 16).ok())
+                .collect(),
+            false => (!query.is_empty()).then(|| query.as_bytes().to_vec()),
+        }
+    }
+
+    /// Look for `query` from the cursor, forward or (`reverse`) backward,
+    /// going to the match found.
+    fn start_search(&mut self, query: String, reverse: bool) {
+        let Some(pattern) = Self::parse_pattern(&query) else {
+            return;
+        };
+        self.search = Some(HexSearch {
+            found: None,
+            pattern,
+            query,
+            reverse,
+            shown: true,
+            total: 0,
+            index: 0,
+        });
+        self.step_search(false);
+    }
+
+    /// Go to the next match of the search in its direction, or (`against`)
+    /// the other way, wrapping at the ends.
+    fn step_search(&mut self, against: bool) {
+        let Some(search) = self.search.as_mut() else {
+            self.notice = Some(HexNotice::NothingSearched);
+            return;
+        };
+        search.shown = true;
+        let forward = search.reverse == against;
+        let found = find(&self.bytes, &search.pattern, self.cursor, forward);
+        search.found = found;
+        match found {
+            Some(at) => {
+                self.selecting = None;
+                self.move_to(at);
+            }
+            None => self.notice = Some(HexNotice::NotFound(search.query.clone())),
+        }
+        self.count_search();
+    }
+
+    /// Count the search's matches, and the found one's place among them:
+    /// once each time it runs, steps, or the bytes change.
+    fn count_search(&mut self) {
+        let Some(search) = self.search.as_mut() else {
+            return;
+        };
+        let (total, before) = count(&self.bytes, &search.pattern, search.found);
+        search.total = total;
+        search.index = search.found.map_or(0, |_| before + 1);
+    }
+
+    /// The selected bytes, or the cursor's, to copy: as hex, else as text.
+    fn copy(&mut self, as_text: bool) -> EditorOutcome {
+        let bytes = self.chosen();
+        let copied = match as_text {
+            true => String::from_utf8_lossy(bytes).into_owned(),
+            false => bytes
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<Vec<_>>()
+                .join(" "),
+        };
+        self.notice = Some(HexNotice::Copied(bytes.len()));
+        self.selecting = None;
+        EditorOutcome::Yank(copied)
     }
 }
 
@@ -468,7 +790,8 @@ impl HostedView for HexEditor {
     /// the rows that fit and the inspector beside them or under them.
     fn view(&self) -> Element<'_, Self> {
         let mut rows = vec![
-            row([text(HEADING).monospace().muted().into()]).padding(ROW_PAD_COLS as f32, 0.0),
+            row([text(heading(self.per_row)).monospace().muted().into()])
+                .padding(ROW_PAD_COLS as f32, 0.0),
             divider(),
         ];
         // The list's own keys go by the rows misty shows.
@@ -480,12 +803,12 @@ impl HostedView for HexEditor {
             true => row([
                 rows,
                 column([self.inspector()])
-                    .width(Extent::Text(INSPECTOR_COLS))
+                    .width(Extent::Text(INSPECTOR_COLS as f32))
                     .shrink(0.0),
             ])
             // The rows take the whole height, the inspector at their top.
             .align(Align::Stretch)
-            .gap(Space::Text(2.0)),
+            .gap(Space::Text(INSPECTOR_GAP_COLS as f32)),
             false => column([rows, self.inspector()]).gap(Space::Text(0.5)),
         };
         let mode = match self.editing {
@@ -535,7 +858,14 @@ impl Page for HexEditor {
             key(Act::Save, "Write File").filter(|_| self.dirty),
         ]);
         menu_groups([
-            present([key(Act::GotoOffset, "Go to Offset…")]),
+            present([
+                key(Act::GotoOffset, "Go to Offset…"),
+                key(Act::Search, "Find Bytes…"),
+            ]),
+            present([
+                key(Act::Copy, "Copy as Hex"),
+                key(Act::CopyText, "Copy as Text"),
+            ]),
             present([key(Act::ToggleEditing, toggle).filter(|_| self.loaded)]),
             editing,
         ])
@@ -554,9 +884,9 @@ impl Page for HexEditor {
     }
 
     /// Misty draws the page; the grid under it is empty, its width kept for
-    /// whether the inspector goes beside the rows.
+    /// how many bytes a row shows and whether the inspector goes beside them.
     fn content(&mut self, _rows: usize, cols: usize, _wrap: bool) -> Frame {
-        self.beside = cols >= BESIDE_COLS;
+        self.fit_width(cols);
         Frame::new(vec![Row::new()])
     }
 
@@ -622,13 +952,34 @@ impl Page for HexEditor {
     }
 
     fn on_prompt(&mut self, reply: PromptReply) -> EditorOutcome {
-        if let (ASK_OFFSET, Some(answer)) = (reply.tag, reply.answer) {
-            match Self::parse_offset(&answer).filter(|at| *at < self.bytes.len().max(1)) {
-                Some(at) => self.move_to(at),
-                None => self.notice = Some(HexNotice::NoSuchOffset),
+        match (reply.tag, reply.answer) {
+            (ASK_OFFSET, Some(answer)) => {
+                match Self::parse_offset(&answer).filter(|at| *at < self.bytes.len().max(1)) {
+                    Some(at) => self.move_to(at),
+                    None => self.notice = Some(HexNotice::NoSuchOffset),
+                }
             }
+            (ASK_SEARCH, Some(query)) => self.start_search(query, false),
+            (ASK_SEARCH_BACK, Some(query)) => self.start_search(query, true),
+            _ => {}
         }
         EditorOutcome::Consumed
+    }
+
+    fn shown_search(&self) -> Option<SearchReport> {
+        let search = self.search.as_ref().filter(|search| search.shown)?;
+        Some(SearchReport {
+            index: search.index,
+            query: search.query.clone(),
+            reverse: search.reverse,
+            total: search.total,
+        })
+    }
+
+    fn end_search(&mut self) {
+        if let Some(search) = self.search.as_mut() {
+            search.shown = false;
+        }
     }
 
     fn visit_viewports(&mut self, visit: &mut dyn FnMut(&mut Viewport)) {
@@ -657,6 +1008,9 @@ impl Page for HexEditor {
             format!("{byte:02x} = {byte}"),
             format!("{} bytes", self.bytes.len()),
         ];
+        if self.selecting.is_some() {
+            segments.insert(0, format!("{} selected", self.lit().len()));
+        }
         if self.editing {
             segments.insert(0, "editing".to_string());
         }
@@ -727,6 +1081,7 @@ impl Editor for HexEditor {
             cursor: self.cursor,
             list: self.list.clone(),
             low: self.low,
+            selecting: self.selecting,
         }))
     }
 
@@ -737,6 +1092,9 @@ impl Editor for HexEditor {
         self.cursor = view.cursor;
         self.list = view.list;
         self.low = view.low;
+        self.selecting = view.selecting;
+        // The other tab may have laid the rows for another width.
+        self.lay_rows();
     }
 }
 
@@ -746,6 +1104,9 @@ impl HexEditor {
         match act {
             Act::ByteAfter => self.move_to(self.cursor + 1),
             Act::ByteBefore => self.move_to(self.cursor.saturating_sub(1)),
+            Act::ByteOrder => self.big_endian = !self.big_endian,
+            Act::Copy => return self.copy(false),
+            Act::CopyText => return self.copy(true),
             Act::GotoOffset => {
                 return EditorOutcome::Prompt(PromptRequest {
                     initial: String::new(),
@@ -754,9 +1115,40 @@ impl HexEditor {
                     tag: ASK_OFFSET,
                 });
             }
-            Act::RowEnd => self.move_to(self.cursor - self.cursor % PER_ROW + PER_ROW - 1),
-            Act::RowStart => self.move_to(self.cursor - self.cursor % PER_ROW),
+            Act::RowEnd => {
+                self.move_to(self.cursor - self.cursor % self.per_row + self.per_row - 1);
+            }
+            Act::RowStart => self.move_to(self.cursor - self.cursor % self.per_row),
             Act::Save => self.save(),
+            Act::Search | Act::SearchBack => {
+                let reverse = act == Act::SearchBack;
+                return EditorOutcome::Prompt(PromptRequest {
+                    initial: String::new(),
+                    label: match reverse {
+                        true => "?".to_string(),
+                        false => "/".to_string(),
+                    },
+                    mode: PromptMode::Search { reverse },
+                    tag: match reverse {
+                        true => ASK_SEARCH_BACK,
+                        false => ASK_SEARCH,
+                    },
+                });
+            }
+            Act::SearchNext => self.step_search(false),
+            Act::SearchPrev => self.step_search(true),
+            // Selecting nothing, `Esc` is the window's, which ends a search
+            // shown.
+            Act::StopSelecting if self.selecting.take().is_none() => {
+                return EditorOutcome::Ignored;
+            }
+            Act::StopSelecting => {}
+            Act::Select => {
+                self.selecting = match self.selecting {
+                    Some(_) => None,
+                    None => Some(self.cursor),
+                };
+            }
             Act::ToggleEditing => {
                 self.editing = !self.editing;
                 self.notice = Some(HexNotice::Editing(self.editing));
@@ -776,7 +1168,7 @@ impl HexEditor {
 
     /// How many rows the bytes take.
     fn list_len(&self) -> usize {
-        self.bytes.len().div_ceil(PER_ROW).max(1)
+        self.bytes.len().div_ceil(self.per_row).max(1)
     }
 }
 
@@ -793,31 +1185,151 @@ fn shown_char(byte: u8) -> char {
     }
 }
 
-/// Which of a row's bytes text column `col` of the row is on, in the hex
-/// column (a gap after the eighth byte) or the character column; `None`
-/// over the offset, the gaps, and the borders.
-fn byte_at_col(col: usize) -> Option<usize> {
-    let hex = col.checked_sub(OFFSET_COLS)?;
-    let gap = PER_ROW / 2 * 3;
-    let hex_cols = PER_ROW * 3 + 1;
-    if hex < hex_cols {
-        let byte = (hex - usize::from(hex > gap)) / 3;
-        return (byte < PER_ROW).then_some(byte);
-    }
-    // The character column starts past the hex and its border.
-    let chars = hex.checked_sub(hex_cols + 2)?;
-    (chars < PER_ROW).then_some(chars)
+/// The text columns a row's hex takes for `per_row` bytes: three to a
+/// byte, and a gap between groups.
+fn hex_cols(per_row: usize) -> usize {
+    per_row * 3 + per_row.div_ceil(GROUP).saturating_sub(1)
 }
 
-/// The `len` bytes of `bytes` from `at` read as a number, least
-/// significant first and most significant first; `None` past the end.
-fn word_at(bytes: &[u8], at: usize, len: usize) -> Option<(u64, u64)> {
+/// How many bytes a row of `cols` text columns shows: as many whole groups
+/// as fit, from one group to [`MAX_PER_ROW`].
+fn bytes_per_row(cols: usize) -> usize {
+    let fits = |per_row: usize| ROW_FRAME_COLS + hex_cols(per_row) + per_row <= cols;
+    (GROUP..=MAX_PER_ROW)
+        .step_by(GROUP)
+        .take_while(|per_row| fits(*per_row))
+        .last()
+        .unwrap_or(GROUP)
+}
+
+/// What the headings over rows of `per_row` bytes say: the offset, each
+/// byte's place in the row, and the characters.
+fn heading(per_row: usize) -> String {
+    let mut line = format!("{:<OFFSET_COLS$}", "offset");
+    for at in 0..per_row {
+        if at > 0 && at % GROUP == 0 {
+            line.push(' ');
+        }
+        line.push_str(&format!("{at:02x} "));
+    }
+    line + "  ascii"
+}
+
+/// Which of a row's `per_row` bytes text column `col` of the row is on, in
+/// the hex column (a gap after each group) or the character column; `None`
+/// over the offset, the gaps, and the borders.
+fn byte_at_col(col: usize, per_row: usize) -> Option<usize> {
+    let hex = col.checked_sub(OFFSET_COLS)?;
+    let hex_width = hex_cols(per_row);
+    if hex < hex_width {
+        // Each group is three columns a byte, then a gap column.
+        let span = GROUP * 3 + 1;
+        let (group, within) = (hex / span, hex % span);
+        let byte = group * GROUP + (within / 3).min(GROUP - 1);
+        return (within < GROUP * 3 && byte < per_row).then_some(byte);
+    }
+    // The character column starts past the hex and its border.
+    let chars = hex.checked_sub(hex_width + 2)?;
+    (chars < per_row).then_some(chars)
+}
+
+/// The `len` bytes of `bytes` from `at` read as a number, most significant
+/// first when `big_endian`; `None` past the end.
+fn word_at(bytes: &[u8], at: usize, len: usize, big_endian: bool) -> Option<u64> {
     let word = bytes.get(at..at.checked_add(len)?)?;
-    let mut le = [0u8; 8];
-    let mut be = [0u8; 8];
-    le[..len].copy_from_slice(word);
-    be[8 - len..].copy_from_slice(word);
-    Some((u64::from_le_bytes(le), u64::from_be_bytes(be)))
+    let mut wide = [0u8; 8];
+    Some(match big_endian {
+        true => {
+            wide[8 - len..].copy_from_slice(word);
+            u64::from_be_bytes(wide)
+        }
+        false => {
+            wide[..len].copy_from_slice(word);
+            u64::from_le_bytes(wide)
+        }
+    })
+}
+
+/// `word`, a number of `len` bytes, read as a signed one.
+fn signed(word: u64, len: usize) -> i64 {
+    let shift = 64 - 8 * len as u32;
+    ((word << shift) as i64) >> shift
+}
+
+/// `word`, a number of `len` bytes (four or eight), read as a float: in
+/// scientific notation when very small or very large, which written out
+/// would run to dozens of digits.
+fn float(word: u64, len: usize) -> String {
+    let value = match len {
+        4 => f64::from(f32::from_bits(word as u32)),
+        _ => f64::from_bits(word),
+    };
+    let size = value.abs();
+    let plain =
+        size == 0.0 || !size.is_finite() || (FLOAT_PLAIN_MIN..FLOAT_PLAIN_MAX).contains(&size);
+    match (plain, len) {
+        (true, 4) => format!("{}", value as f32),
+        (true, _) => format!("{value}"),
+        (false, 4) => format!("{:e}", value as f32),
+        (false, _) => format!("{value:e}"),
+    }
+}
+
+/// An unsigned and a signed reading of one number, once when they agree.
+fn pair(unsigned: u64, signed: i64) -> String {
+    match i64::try_from(unsigned) == Ok(signed) {
+        true => unsigned.to_string(),
+        false => format!("{unsigned} \u{b7} {signed}"),
+    }
+}
+
+/// The character the UTF-8 bytes from `at` make, and its code point, or
+/// [`NO_VALUE`] where they make none or one that does not show.
+fn utf8_at(bytes: &[u8], at: usize) -> String {
+    let start = bytes.get(at..).unwrap_or_default();
+    let head = &start[..start.len().min(4)];
+    let valid = match std::str::from_utf8(head) {
+        Ok(text) => text,
+        Err(error) => std::str::from_utf8(&head[..error.valid_up_to()]).unwrap_or_default(),
+    };
+    match valid.chars().next() {
+        Some(c) if !c.is_control() => format!("{c} U+{:04X}", c as u32),
+        Some(c) => format!("U+{:04X}", c as u32),
+        None => NO_VALUE.to_string(),
+    }
+}
+
+/// Where the next match of `pattern` in `bytes` starts, past `from` going
+/// forward or before it going backward, wrapping round at the ends.
+fn find(bytes: &[u8], pattern: &[u8], from: usize, forward: bool) -> Option<usize> {
+    let starts = || {
+        bytes
+            .windows(pattern.len())
+            .enumerate()
+            .filter(|(_, window)| *window == pattern)
+            .map(|(at, _)| at)
+    };
+    match forward {
+        true => starts().find(|at| *at > from).or_else(|| starts().next()),
+        false => starts()
+            .take_while(|at| *at < from)
+            .last()
+            .or_else(|| starts().last()),
+    }
+}
+
+/// How many matches of `pattern` `bytes` holds, and how many start before
+/// `found`.
+fn count(bytes: &[u8], pattern: &[u8], found: Option<usize>) -> (usize, usize) {
+    let mut total = 0;
+    let mut before = 0;
+    for (at, window) in bytes.windows(pattern.len().max(1)).enumerate() {
+        if window == pattern {
+            total += 1;
+            before += usize::from(found.is_some_and(|found| at < found));
+        }
+    }
+    (total, before)
 }
 
 // ========================================================================
@@ -832,7 +1344,7 @@ mod tests {
 
     use super::*;
     use crate::editors::view_tests::{drawn, text_of};
-    use winter_model::editor::test_support::assert_navigates;
+    use winter_model::editor::test_support::{assert_navigates, assert_shows_search};
 
     fn press(editor: &mut HexEditor, code: KeyCode, ctrl: bool) {
         editor.on_key(&Key {
@@ -906,24 +1418,75 @@ mod tests {
 
     #[test]
     fn test_a_column_of_a_row_is_on_the_byte_drawn_there() {
-        assert_eq!(byte_at_col(0), None, "the offset");
-        assert_eq!(byte_at_col(OFFSET_COLS), Some(0));
-        assert_eq!(byte_at_col(OFFSET_COLS + 3), Some(1));
-        // The eighth byte, then the gap, then the ninth.
-        assert_eq!(byte_at_col(OFFSET_COLS + 7 * 3), Some(7));
-        assert_eq!(byte_at_col(OFFSET_COLS + 8 * 3 + 1), Some(8));
-        let chars = OFFSET_COLS + PER_ROW * 3 + 1 + 2;
-        assert_eq!(byte_at_col(chars), Some(0), "the character column");
-        assert_eq!(byte_at_col(chars + PER_ROW - 1), Some(PER_ROW - 1));
-        assert_eq!(byte_at_col(chars + PER_ROW), None, "the border");
+        for per_row in [16, 32] {
+            let at = |col| byte_at_col(col, per_row);
+            assert_eq!(at(0), None, "the offset");
+            assert_eq!(at(OFFSET_COLS), Some(0));
+            assert_eq!(at(OFFSET_COLS + 3), Some(1));
+            // The eighth byte, then the gap, then the ninth.
+            assert_eq!(at(OFFSET_COLS + 7 * 3), Some(7));
+            assert_eq!(at(OFFSET_COLS + 8 * 3), None, "the gap");
+            assert_eq!(at(OFFSET_COLS + 8 * 3 + 1), Some(8));
+            let chars = OFFSET_COLS + hex_cols(per_row) + 2;
+            assert_eq!(at(chars), Some(0), "the character column");
+            assert_eq!(at(chars + per_row - 1), Some(per_row - 1));
+            assert_eq!(at(chars + per_row), None, "the border");
+        }
+        assert_eq!(
+            byte_at_col(OFFSET_COLS + 3 * 25 + 1, 32),
+            Some(24),
+            "the fourth group"
+        );
     }
 
     #[test]
-    fn test_a_word_reads_both_ways_round_and_not_past_the_end() {
+    fn test_a_row_holds_as_many_groups_as_the_width_fits_and_the_heading_matches() {
+        assert_eq!(bytes_per_row(0), GROUP, "never less than a group");
+        assert_eq!(bytes_per_row(ROW_FRAME_COLS + hex_cols(16) + 16), 16);
+        assert_eq!(bytes_per_row(ROW_FRAME_COLS + hex_cols(24) + 24 - 1), 16);
+        assert_eq!(bytes_per_row(ROW_FRAME_COLS + hex_cols(24) + 24), 24);
+        assert_eq!(bytes_per_row(10_000), MAX_PER_ROW);
+        // The heading's byte numbers stand over the bytes of a row.
+        let row = heading(24);
+        let col = |name: &str| row.find(name).expect("in the heading");
+        assert_eq!(col("00"), OFFSET_COLS);
+        assert_eq!(byte_at_col(col("10"), 24), Some(16));
+        assert_eq!(byte_at_col(col("ascii"), 24), Some(0));
+        // A wide pane gives each row more bytes, and the cursor stays put.
+        let (mut editor, path) = viewer("wide", &[7u8; 200]);
+        editor.move_to(40);
+        editor.content(40, 220, false);
+        assert!(editor.beside);
+        assert_eq!(editor.per_row, 40);
+        assert_eq!((editor.cursor, editor.list.cursor()), (40, 1));
+        editor.content(40, 60, false);
+        assert!(!editor.beside);
+        assert_eq!(editor.per_row, 8);
+        assert_eq!((editor.cursor, editor.list.cursor()), (40, 5));
+        let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+    }
+
+    #[test]
+    fn test_a_number_reads_in_the_byte_order_chosen_and_not_past_the_end() {
         let bytes = [0x01, 0x02, 0x03, 0x04];
-        assert_eq!(word_at(&bytes, 0, 2), Some((0x0201, 0x0102)));
-        assert_eq!(word_at(&bytes, 0, 4), Some((0x0403_0201, 0x0102_0304)));
-        assert_eq!(word_at(&bytes, 3, 2), None);
+        assert_eq!(word_at(&bytes, 0, 2, false), Some(0x0201));
+        assert_eq!(word_at(&bytes, 0, 2, true), Some(0x0102));
+        assert_eq!(word_at(&bytes, 0, 4, true), Some(0x0102_0304));
+        assert_eq!(word_at(&bytes, 3, 2, false), None);
+        assert_eq!(signed(0xfffe, 2), -2);
+        assert_eq!(signed(0x7fff, 2), 0x7fff);
+        assert_eq!(pair(200, -56), "200 \u{b7} -56");
+        assert_eq!(pair(5, 5), "5", "once when they agree");
+        assert_eq!(float(0x3f80_0000, 4), "1");
+        assert_eq!(float(1e-300f64.to_bits(), 8), "1e-300", "no run of zeros");
+        assert_eq!(float(f64::NAN.to_bits(), 8), "NaN");
+        assert_eq!(utf8_at("é!".as_bytes(), 0), "é U+00E9");
+        assert_eq!(utf8_at(&[0xff], 0), NO_VALUE, "no character");
+        assert_eq!(
+            utf8_at(&[0x0a], 0),
+            "U+000A",
+            "a control character is not drawn"
+        );
     }
 
     #[test]
@@ -961,18 +1524,25 @@ mod tests {
         assert!(shown.contains("00000000  "), "{shown}");
         assert!(shown.contains("65 6c 6c 6f 00 01 77  6f"), "{shown}");
         assert!(shown.contains("ello..world, ag"), "{shown}");
-        assert!(shown.contains("00000010  "), "{shown}");
         assert!(shown.contains("61 69 6e 21"), "{shown}");
         assert!(
-            shown.contains("0x48  72"),
+            !shown.contains("00000010  "),
+            "a wide pane holds 24 bytes a row: {shown}"
+        );
+        assert!(
+            shown.contains("H U+0048"),
             "the inspector reads the first byte"
+        );
+        assert!(
+            !shown.contains("File"),
+            "no card repeating the header's path"
         );
         // A click on the second byte's hex, from the row's left edge, puts
         // the cursor there.
         let col = ROW_PAD_COLS + OFFSET_COLS + 3 + 1;
         editor.click(0, editor.cell_px * col as f32 + 1.0);
         assert_eq!(editor.cursor, 1);
-        assert!(text_of(&drawn(&mut editor, &window)).contains("0x65  101"));
+        assert!(text_of(&drawn(&mut editor, &window)).contains("e U+0065"));
         press(&mut editor, KeyCode::Char('4'), false);
         assert_eq!(editor.bytes[1], b'e', "not editing yet");
         press(&mut editor, KeyCode::Char('i'), false);
@@ -1002,11 +1572,17 @@ mod tests {
         press(&mut editor, KeyCode::Char('j'), false);
         press(&mut editor, KeyCode::Char('i'), false);
         press(&mut editor, KeyCode::Char('f'), false);
-        assert_eq!(editor.cursor, PER_ROW, "the other tab went down a row");
+        assert_eq!(
+            editor.cursor, DEFAULT_PER_ROW,
+            "the other tab went down a row"
+        );
         editor.restore_view(first);
         assert_eq!(editor.cursor, 0, "and this one is where it was");
         assert_eq!(editor.list.cursor(), 0);
-        assert_eq!(editor.bytes[PER_ROW], 0xf0, "the byte the other tab wrote");
+        assert_eq!(
+            editor.bytes[DEFAULT_PER_ROW], 0xf0,
+            "the byte the other tab wrote"
+        );
         assert!(editor.editing, "editing is the file's, not the tab's");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1108,6 +1684,88 @@ mod tests {
             "the default is gone"
         );
         table::set_overrides(HashMap::new());
+        let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+    }
+
+    /// What the prompt `tag` answers with `query`, as the window hands it.
+    fn answer(editor: &mut HexEditor, tag: &'static str, query: &str) {
+        editor.on_prompt(PromptReply {
+            answer: Some(query.to_string()),
+            tag,
+        });
+    }
+
+    #[test]
+    fn test_a_search_finds_hex_bytes_or_quoted_text_and_steps_round() {
+        let (mut editor, path) = viewer("search", b"ab\xde\xadcdab\xde\xad");
+        assert!(matches!(
+            editor.on_key(&Key::plain(KeyCode::Char('/'))),
+            EditorOutcome::Prompt(_)
+        ));
+        answer(&mut editor, ASK_SEARCH, "de ad");
+        assert_eq!(editor.cursor, 2);
+        assert_eq!(editor.lit(), 2..4, "the match lit");
+        assert_shows_search(&mut editor, "de ad", |editor| {
+            editor.on_key(&Key::plain(KeyCode::Char('n')));
+        });
+        assert_eq!(editor.cursor, 8, "n, the next match");
+        press(&mut editor, KeyCode::Char('n'), false);
+        assert_eq!(editor.cursor, 2, "round past the end to the first");
+        press(&mut editor, KeyCode::Char('N'), false);
+        assert_eq!(editor.cursor, 8, "back round to the last");
+        let report = editor.shown_search().expect("shown");
+        assert_eq!((report.index, report.total), (2, 2));
+        answer(&mut editor, ASK_SEARCH, "\"cd\"");
+        assert_eq!(editor.cursor, 4, "quoted, the text's bytes");
+        answer(&mut editor, ASK_SEARCH, "zz");
+        assert_eq!(editor.cursor, 4, "not found, the cursor stays");
+        assert_eq!(HexEditor::parse_pattern("cafe"), Some(vec![0xca, 0xfe]));
+        assert_eq!(HexEditor::parse_pattern("\"cafe\""), Some(b"cafe".to_vec()));
+        assert_eq!(HexEditor::parse_pattern("PNG"), Some(b"PNG".to_vec()));
+        let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+    }
+
+    #[test]
+    fn test_v_selects_bytes_and_y_and_capital_y_copy_them_as_hex_and_as_text() {
+        let (mut editor, path) = viewer("copy", b"Hi!\x00");
+        let key = |editor: &mut HexEditor, c: char| editor.on_key(&Key::plain(KeyCode::Char(c)));
+        assert_eq!(key(&mut editor, 'y'), EditorOutcome::Yank("48".to_string()));
+        key(&mut editor, 'v');
+        key(&mut editor, 'l');
+        key(&mut editor, 'l');
+        assert_eq!(editor.lit(), 0..3);
+        assert!(editor.status().segments[0].contains("3 selected"));
+        assert_eq!(
+            key(&mut editor, 'Y'),
+            EditorOutcome::Yank("Hi!".to_string())
+        );
+        assert_eq!(editor.selecting, None, "a copy ends the selection");
+        key(&mut editor, 'v');
+        key(&mut editor, 'h');
+        assert_eq!(
+            key(&mut editor, 'y'),
+            EditorOutcome::Yank("69 21".to_string())
+        );
+        key(&mut editor, 'v');
+        assert_eq!(
+            editor.on_key(&Key::plain(KeyCode::Escape)),
+            EditorOutcome::Consumed,
+            "Esc stops selecting"
+        );
+        assert_eq!(editor.selecting, None);
+        let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+    }
+
+    #[test]
+    fn test_t_and_a_click_switch_the_byte_order_the_inspector_reads() {
+        let (mut editor, path) = viewer("order", &[0x01, 0x02]);
+        let window = TestWindow::new(1400, 900);
+        let shown = |editor: &mut HexEditor| text_of(&drawn(editor, &window));
+        assert!(shown(&mut editor).contains("513"), "0x0201, little-endian");
+        press(&mut editor, KeyCode::Char('t'), false);
+        assert!(editor.big_endian);
+        assert!(shown(&mut editor).contains("258"), "0x0102, big-endian");
+        assert!(shown(&mut editor).contains("Big-endian"));
         let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
     }
 

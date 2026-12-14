@@ -15,7 +15,7 @@ A GIF shows its first frame. An SVG stays sharp at any zoom. When the file chang
 
 ## Hex
 
-Hex shows a file's bytes, sixteen to a row, beside the characters they read as. It opens on a binary file, and from Open With on any file. An inspector card beside the rows (below them in a narrow pane) reads the byte under the cursor as hex, decimal, binary, and a character, and the 16- and 32-bit values starting there.
+Hex shows a file's bytes, as many to a row as the pane is wide for, beside the characters they read as. It opens on a binary file, and from Open With on any file. An inspector beside the rows (below them in a narrow pane) reads the bytes at the cursor: as a byte, in binary, as a UTF-8 character, and as 16-, 32-, and 64-bit numbers and floats, in the byte order you choose.
 
 | Key | Action |
 |---|---|
@@ -24,10 +24,17 @@ Hex shows a file's bytes, sixteen to a row, beside the characters they read as. 
 | `0` / `$` | The row's first, last byte |
 | `g o` | Go to an offset, decimal or `0x` hex |
 | A click on a byte | Go to it |
+| `v` | Select bytes from the cursor; `v` or `Esc` again stops |
+| `y` / `Y` | Copy the selected bytes, or the cursor's, as hex, as text |
+| `/` / `?` | Find bytes forward, backward |
+| `n` / `N` | The next, previous match |
+| `t` | Read numbers little-endian or big-endian; a click on Byte order does the same |
 | `i` | Turn editing on or off |
 | `0`-`9`, `a`-`f` | While editing, write half of the byte |
 | `u` | While editing, take the last byte back |
 | `C-S-s` | Write the file |
+
+A search reads hex digits as the bytes they spell (`de ad be ef`, spaces optional) and anything else as text. Put text in quotes to find text that looks like hex: `"cafe"`.
 
 ## Markdown preview
 
