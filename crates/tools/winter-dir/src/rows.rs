@@ -213,9 +213,12 @@ pub fn entry_row(
     };
     let mut spans = vec![Span::new(name_style, format!("{prefix}{name}"))];
     let label_len = prefix.chars().count() + name.chars().count();
-    let trailing = match style.show_details {
-        true => Some(details(row, now, style)),
-        false => file_or_dir_size(row, style),
+    let trailing = if row.is_nav() {
+        None
+    } else if style.show_details {
+        Some(details(row, now, style))
+    } else {
+        file_or_dir_size(row, style)
     };
     let mut icons = vec![icon];
     if let Some(trailing) = trailing {
@@ -419,6 +422,7 @@ mod tests {
 
     use super::*;
     use crate::entry::Entry;
+    use crate::tree::{HERE, UP};
     use std::path::PathBuf;
 
     fn row(name: &str, kind: EntryKind, depth: usize, expanded: bool) -> Row {
@@ -750,5 +754,36 @@ mod tests {
             "got {spans:?}"
         );
         assert_eq!(marks, [Some(GutterMark::Icon(MARKED))]);
+    }
+
+    #[test]
+    fn test_nav_rows_show_no_size_or_details() {
+        for name in [HERE, UP] {
+            let nav = row(name, EntryKind::Dir, 0, false);
+            for (show_details, show_sizes) in [(true, false), (false, true), (true, true)] {
+                let (spans, icons, _) = entry_row(
+                    &nav,
+                    None,
+                    RowStyle {
+                        show_details,
+                        show_sizes,
+                        size: Some(2048),
+                        walking: true,
+                        width: 60,
+                        ..RowStyle::default()
+                    },
+                    SystemTime::UNIX_EPOCH,
+                );
+                let painted = text(spans);
+                assert!(
+                    painted.ends_with(&format!("{name}/")),
+                    "expected no size or details for {name:?}, got {painted:?}"
+                );
+                assert!(
+                    icons.iter().all(|icon| icon.kind != IconKind::Spinner),
+                    "expected no spinner for {name:?}"
+                );
+            }
+        }
     }
 }
