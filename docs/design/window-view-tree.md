@@ -43,6 +43,17 @@ A non-modal layer the user puts away by clicking elsewhere or with `Esc`, as `Fo
 
 The keymap and Vim modes see every key first, as now: the window hands misty only what its keymap leaves, as `ViewHost::handle` already allows. Saved sessions, keys, commands and the guide do not change.
 
+### Fields
+
+Decided 2026-12-14: a popup's text field is misty's `TextField`, and what Winter's field (`winter_field::Field`, a one-line Cherry document edited with Cherry's Emacs keys) does that misty's lacks is added to misty's first, so nothing is lost. Compared on 2026-12-14:
+
+- **Both have:** typing, Backspace and Delete; Home, End, the arrows, and word motions; `C-a`, `C-e`, `C-b`, `C-f`, `C-d`, `C-h`, `C-k`, `C-t`, `C-u`, `C-w`, `C-y`, `M-b`, `M-f`, `M-d`, `M-y`, `C-<bs>` and `M-<bs>`, kills joined on a kill ring; the clipboard; undo.
+- **Only misty's:** Shift selection, the pointer placing the caret and selecting, the primary selection, input method composition, redo, the proportional font.
+- **Only Winter's, to add to misty's field:** `M-t` (transpose words); `M-u`, `M-l`, `M-c` (case to the end of the word); `M-m`, `M-<`, `M->`; `M-SPC` (one space); the region (`C-SPC` sets the mark and motions grow it, `C-w` kills it and `M-w` copies it, `C-x C-x` swaps the ends, `C-g` drops it); the prefix argument (`C-u`, `M-` and a digit) giving a count; `C-/` and `C-_` as undo; `C-v` and `C-q` typing the next key as itself.
+- **Only Winter's, for the dialog or the app rather than the field:** `C-g` withdrawing the answer as Esc does; one kill ring shared by every field of the window; each copy reported (`EditOutcome::Yank`) for the window's clipboard history.
+
+`C-u` means kill to the start in misty's field and the prefix argument in Cherry's; misty's meaning stays, as a text field's, and the prefix argument comes as `M-` and a digit only. The Rows field (wdired's names, grep's lines) is not a popup's and stays Winter's.
+
 ## Risks to check first
 
 - **Drawing speed.** A frame of a terminal at full speed must cost what it costs today. The custom element must hand the grid to Winter's renderer whole, without per cell elements, and a rebuild of the tree must not run when only a terminal's text changed. Measure with `misty::bench` before and after the panes move.
