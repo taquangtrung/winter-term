@@ -299,8 +299,7 @@ fn test_ctrl_shift_k_in_a_text_editor_deletes_the_line_and_keeps_the_tab() {
     let text = app
         .open_tabs
         .page(&tab)
-        .and_then(|slot| slot.page.as_editor())
-        .and_then(|editor| editor.document())
+        .and_then(|slot| slot.page.as_editor()?.document())
         .map(|(_, text)| text);
     assert_eq!(text.as_deref(), Some("two\nthree"), "the line, not the tab");
     let _ = std::fs::remove_dir_all(&dir);
@@ -321,8 +320,7 @@ fn test_ctrl_backspace_deletes_a_word_in_insert_mode_through_the_window() {
     let text = app
         .open_tabs
         .page(&tab)
-        .and_then(|slot| slot.page.as_editor())
-        .and_then(|editor| editor.document())
+        .and_then(|slot| slot.page.as_editor()?.document())
         .map(|(_, text)| text);
     // `A` appends at the end of the line, so the text is "one two threeA\n";
     // killing a word back takes "threeA" with the newline it ran into.
@@ -398,7 +396,7 @@ fn test_window_keys_stay_the_window_s_even_while_typing_in_an_editor() {
     assert!(
         !app.open_tabs
             .editor_buffers()
-            .any(|(_, held)| held.editor.is_dirty()),
+            .any(|(_, held)| held.editor.borrow().is_dirty()),
         "the word left as it was"
     );
     // `C-j` breaks the line in Cherry's, and shows the Floating Terminal in
@@ -418,7 +416,7 @@ fn test_window_keys_stay_the_window_s_even_while_typing_in_an_editor() {
     assert!(
         !app.open_tabs
             .editor_buffers()
-            .any(|(_, held)| held.editor.is_dirty()),
+            .any(|(_, held)| held.editor.borrow().is_dirty()),
         "no line broken"
     );
     let _ = std::fs::remove_dir_all(&dir);

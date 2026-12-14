@@ -4,9 +4,12 @@
 //! empty bar that moves the window. Also the tooltip misty hangs under
 //! whatever the pointer rests on, in the bar or anywhere else.
 
+use std::cell::RefCell;
+
 use crate::render::{ControlsSide, MenuStyle};
+use misty::view::{Overlay as Layer, canvas, overlay};
 use misty::widgets::{TitleAlign, TitleBar, TitleBarHit, TitleBarResponse, WindowButtons};
-use misty::{CellMetrics, EventCx, Frame, Input, Point, Rect, Widget};
+use misty::{CellMetrics, Element, EventCx, Frame, Input, Point, Rect, Theme, Widget};
 
 use crate::config::TitleBarStyle;
 use crate::window::App;
@@ -24,6 +27,9 @@ const TITLE_BAR_LABEL: &str = "Winter Term";
 /// How tall the title bar is, in cells: the height Winter's title bar has
 /// had, kept whatever misty's own default becomes.
 const TITLE_BAR_HEIGHT_RATIO: f32 = 1.6;
+
+/// What screen readers call the title bar's layer.
+const TITLE_BAR_NAME: &str = "Title Bar";
 
 /// What screen readers know the title bar's tooltip by.
 const TOOLTIP_ID: misty::FocusId = misty::FocusId::new("winter.tooltip");
@@ -46,19 +52,28 @@ pub(in crate::window) struct TitleBarShape {
 // ========================================================================
 
 impl App {
-    /// Draw the title bar along the top of `frame`, built anew when the
-    /// settings have changed its shape, and the tooltip over everything.
-    pub(in crate::window) fn draw_title_bar(&mut self, frame: &mut Frame) {
-        let theme = ui_theme(self.renderer.as_ref());
+    /// Build the title bar anew when the settings have changed its shape,
+    /// and mark the open menu's title, before the tree draws it.
+    pub(in crate::window) fn sync_title_bar(&mut self) {
         let shape = self.title_bar_shape();
         if self.parts.title_bar.as_ref().map(|(had, _)| *had) != Some(shape) {
-            self.parts.title_bar = Some((shape, title_bar_of(shape)));
+            self.parts.title_bar = Some((shape, RefCell::new(title_bar_of(shape))));
         }
         let open = self.parts.menus.open;
         if let Some((_, bar)) = &mut self.parts.title_bar {
-            bar.set_open_menu(open);
-            bar.draw(frame, frame.bounds(), theme);
+            bar.get_mut().set_open_menu(open);
         }
+    }
+
+    /// The title bar along the window's top, as a layer of the window's
+    /// tree; the window hands it the pointer.
+    pub(in crate::window) fn title_bar_layer(&self) -> Option<Layer<'_, App>> {
+        let (_, bar) = self.parts.title_bar.as_ref()?;
+        let bar = canvas(move |frame, _, theme: &Theme| {
+            bar.borrow_mut().draw(frame, frame.bounds(), theme);
+        })
+        .name(TITLE_BAR_NAME);
+        Some(overlay(Element::from(bar)))
     }
 
     /// Draw the tooltip for what the pointer rests on over `frame`, in the
@@ -133,7 +148,7 @@ impl App {
         let Some((_, bar)) = &mut self.parts.title_bar else {
             return false;
         };
-        let answer = bar.handle(input, cx);
+        let answer = bar.get_mut().handle(input, cx);
         let moved = matches!(input, Input::PointerMoved(_) | Input::PointerLeft);
         match answer {
             // Drained after the input into the shared quit path.
@@ -176,12 +191,13 @@ impl App {
     /// off it.
     pub(in crate::window) fn title_bar_hit(&self, x: f32, y: f32) -> Option<TitleBarHit> {
         let (_, bar) = self.parts.title_bar.as_ref()?;
-        bar.hit_test(Point::new(x, y))
+        bar.borrow().hit_test(Point::new(x, y))
     }
 
     /// Where the open menu drops from: its title, or the hamburger button.
     pub(in crate::window) fn menu_anchor(&self, index: usize) -> Option<Rect> {
         let (_, bar) = self.parts.title_bar.as_ref()?;
+        let bar = bar.borrow();
         match self.config.menu_style {
             MenuStyle::Classic => bar.menu_title(index),
             MenuStyle::Modern => bar.menu_button(),

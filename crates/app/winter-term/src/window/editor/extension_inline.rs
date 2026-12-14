@@ -70,6 +70,7 @@ impl App {
         for slot in self.open_tabs.buffers_mut() {
             let taken = slot
                 .editor
+                .get_mut()
                 .with_kind_mut(|text: &mut TextEditor| text.take_inline_answer(ticket, answer));
             if taken == Some(true) {
                 self.dirty = true;
@@ -84,7 +85,11 @@ impl App {
         let calls: Vec<InlineCall> = self
             .open_tabs
             .buffers_mut()
-            .filter_map(|slot| slot.editor.with_kind_mut(TextEditor::take_inline_calls))
+            .filter_map(|slot| {
+                slot.editor
+                    .get_mut()
+                    .with_kind_mut(TextEditor::take_inline_calls)
+            })
             .flatten()
             .collect();
         let any = !calls.is_empty();

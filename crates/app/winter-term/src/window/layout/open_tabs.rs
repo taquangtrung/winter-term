@@ -4,6 +4,7 @@
 //! buffer no tab shows is buried. The layout says where a tab sits; this
 //! says what it is and what it shows.
 
+use std::cell::{Ref, RefCell, RefMut};
 use std::collections::{HashMap, HashSet};
 
 use std::time::Instant;
@@ -51,7 +52,9 @@ pub(in crate::window) enum Tab {
 /// A page tab: the page, which goes when the tab does, and its view.
 pub(in crate::window) struct PageTab {
     kind: EditorKind,
-    page: Box<dyn Page>,
+    /// Behind a cell, so the window's tree can draw it through a shared
+    /// borrow of the window.
+    page: RefCell<Box<dyn Page>>,
     /// The earliest tick the page has asked for since its last one, kept as
     /// a buffer's is.
     tick_at: Option<Instant>,
@@ -260,7 +263,7 @@ impl OpenTabs {
         let view = first_view(editor.picks_rows());
         let buffer = self.buffers.insert(kind, guard_editor(editor));
         if let Some(held) = self.buffers.get_mut(buffer) {
-            held.loaded = Some(id);
+            held.loaded.set(Some(id));
         }
         self.tabs
             .insert(id, Tab::Editor(Box::new(EditorTab::new(buffer, view))));
@@ -294,7 +297,7 @@ impl OpenTabs {
         let view = first_view(page.picks_rows());
         let tab = PageTab {
             kind,
-            page: guard_page(page),
+            page: RefCell::new(guard_page(page)),
             tick_at: None,
             view,
         };
@@ -307,7 +310,7 @@ impl OpenTabs {
             Tab::Editor(tab) => Some(PageRef::of_editor(tab, self.buffers.get(tab.buffer)?)),
             Tab::Page(tab) => Some(PageRef::of_page(
                 tab.kind,
-                tab.page.as_ref(),
+                Ref::map(tab.page.borrow(), |page| page.as_ref()),
                 tab.tick_at,
                 &tab.view,
             )),
@@ -325,7 +328,7 @@ impl OpenTabs {
             }
             Tab::Page(tab) => Some(PageMut::of_page(
                 tab.kind,
-                tab.page.as_mut(),
+                tab.page.get_mut().as_mut(),
                 &mut tab.tick_at,
                 &mut tab.view,
             )),
@@ -345,25 +348,40 @@ impl OpenTabs {
 
     /// Make editor tab `id`'s view the one its buffer's editor holds, keeping
     /// a copy of the view held before in that view's own tab.
-    pub(in crate::window) fn load_view(&mut self, id: TabId) {
+    pub(in crate::window) fn load_view(&self, id: TabId) {
         let Some(Tab::Editor(tab)) = self.tabs.get(&id) else {
             return;
         };
-        let Some(buffer) = self.buffers.get_mut(tab.buffer) else {
+        let Some(buffer) = self.buffers.get(tab.buffer) else {
             return;
         };
-        if buffer.loaded == Some(id) {
+        if buffer.loaded.get() == Some(id) {
             return;
         }
-        if let Some(Tab::Editor(before)) = buffer.loaded.and_then(|tab| self.tabs.get_mut(&tab)) {
-            before.state = buffer.editor.save_view();
+        let mut editor = buffer.editor.borrow_mut();
+        if let Some(Tab::Editor(before)) = buffer.loaded.get().and_then(|tab| self.tabs.get(&tab)) {
+            *before.state.borrow_mut() = editor.save_view();
         }
-        if let Some(Tab::Editor(tab)) = self.tabs.get_mut(&id)
-            && let Some(state) = tab.state.take()
-        {
-            buffer.editor.restore_view(state);
+        if let Some(state) = tab.state.borrow_mut().take() {
+            editor.restore_view(state);
         }
-        buffer.loaded = Some(id);
+        buffer.loaded.set(Some(id));
+    }
+
+    /// Tab `id`'s page to draw, through a shared borrow, as the window's
+    /// tree draws: an editor tab's view loaded in its editor first.
+    pub(in crate::window) fn page_to_draw(&self, id: &TabId) -> Option<RefMut<'_, dyn Page>> {
+        match self.tabs.get(id)? {
+            Tab::Editor(tab) => {
+                self.load_view(*id);
+                let buffer = self.buffers.get(tab.buffer)?;
+                Some(RefMut::map(buffer.editor.borrow_mut(), |editor| {
+                    editor.as_mut() as &mut dyn Page
+                }))
+            }
+            Tab::Page(tab) => Some(RefMut::map(tab.page.borrow_mut(), |page| page.as_mut())),
+            Tab::Terminal(_) => None,
+        }
     }
 
     /// Open tab `id` as another view of the buffer editor tab `of` shows,
@@ -411,7 +429,12 @@ impl OpenTabs {
                 .map(|buffer| (id, PageRef::of_editor(tab, buffer))),
             Tab::Page(tab) => Some((
                 id,
-                PageRef::of_page(tab.kind, tab.page.as_ref(), tab.tick_at, &tab.view),
+                PageRef::of_page(
+                    tab.kind,
+                    Ref::map(tab.page.borrow(), |page| page.as_ref()),
+                    tab.tick_at,
+                    &tab.view,
+                ),
             )),
             Tab::Terminal(_) => None,
         })
@@ -428,7 +451,7 @@ impl OpenTabs {
         &mut self,
     ) -> impl Iterator<Item = (&mut Box<dyn Page>, &mut Option<Instant>)> {
         self.tabs.values_mut().filter_map(|tab| match tab {
-            Tab::Page(tab) => Some((&mut tab.page, &mut tab.tick_at)),
+            Tab::Page(tab) => Some((tab.page.get_mut(), &mut tab.tick_at)),
             Tab::Editor(_) | Tab::Terminal(_) => None,
         })
     }
@@ -515,7 +538,7 @@ impl OpenTabs {
         let held = self.buffers.get_mut(buffer)?;
         let view = held.kept.get_or_insert_with(TabView::new);
         Some(PageMut::of_buffer(
-            &mut held.editor,
+            held.editor.get_mut(),
             held.kind,
             &mut held.tick_at,
             view,
@@ -569,23 +592,23 @@ impl OpenTabs {
                 let shown = !self.views_of_buffer(buffer).is_empty();
                 let stamp = (!shown).then(|| self.buffers.burial());
                 let held = self.buffers.get_mut(buffer)?;
-                let loaded = held.loaded == Some(id);
+                let loaded = held.loaded.get() == Some(id);
                 if loaded {
-                    held.loaded = None;
+                    held.loaded.set(None);
                 }
                 if let Some(stamp) = stamp {
                     let EditorTab { state, view, .. } = *tab;
                     // The buffer comes back in the view it was buried in: the
                     // one its editor holds, or this tab's own, loaded now.
-                    if let Some(state) = state.filter(|_| !loaded) {
-                        held.editor.restore_view(state);
+                    if let Some(state) = state.into_inner().filter(|_| !loaded) {
+                        held.editor.get_mut().restore_view(state);
                     }
                     held.kept = Some(TabView {
                         painted: None,
                         ..view
                     });
                     held.buried_at = Some(stamp);
-                    held.editor.shed_caches();
+                    held.editor.get_mut().shed_caches();
                 }
                 Some(buffer)
             }
@@ -610,8 +633,8 @@ impl OpenTabs {
         };
         let view = held.kept.take().unwrap_or_else(TabView::new);
         held.buried_at = None;
-        if held.loaded.is_none() {
-            held.loaded = Some(id);
+        if held.loaded.get().is_none() {
+            held.loaded.set(Some(id));
         }
         self.tabs
             .insert(id, Tab::Editor(Box::new(EditorTab::new(buffer, view))));
@@ -648,9 +671,9 @@ impl OpenTabs {
                 if self.views_of_buffer(buffer).len() > 1 {
                     self.tabs.remove(id);
                     if let Some(held) = self.buffers.get_mut(buffer)
-                        && held.loaded == Some(*id)
+                        && held.loaded.get() == Some(*id)
                     {
-                        held.loaded = None;
+                        held.loaded.set(None);
                     }
                     return None;
                 }

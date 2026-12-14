@@ -233,7 +233,7 @@ impl App {
             .find_map(|(buffer, held)| {
                 let path = spellings
                     .iter()
-                    .find(|spelling| held.editor.holds_file(spelling))?;
+                    .find(|spelling| held.editor.borrow().holds_file(spelling))?;
                 Some((buffer, path.to_path_buf()))
             })
     }
@@ -246,7 +246,7 @@ impl App {
     ) -> Option<BufferId> {
         self.open_tabs
             .editor_buffers()
-            .find(|(_, held)| held.kind == kind && holds(held.editor.as_ref()))
+            .find(|(_, held)| held.kind == kind && holds(held.editor.borrow().as_ref()))
             .map(|(buffer, _)| buffer)
     }
 

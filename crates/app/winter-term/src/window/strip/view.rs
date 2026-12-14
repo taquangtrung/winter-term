@@ -8,12 +8,14 @@
 
 use std::time::Instant;
 
+use misty::view::{Overlay as Layer, canvas, overlay};
 use misty::widgets::{
     DropZone, RowIcon, TabBadge, TabClose, TabDrag, TabId as MistyTab, TabStrip, TabStripHit,
     TabStripResponse, TabStyle, TabWidth, draw_drop_target,
 };
 use misty::{
-    AccessAction, EventCx, FocusId, Frame, Input, Point, Rect, SolidFill, Svg, ThemeToken, Widget,
+    AccessAction, Element, EventCx, FocusId, Frame, Input, Point, Rect, SolidFill, Svg, Theme,
+    ThemeToken, Widget,
 };
 
 use winter_base::remote::{self, Method};
@@ -23,7 +25,6 @@ use winter_model::paint::IconKind;
 use super::sidebar::{SidebarBar, SidebarResponse};
 use super::{StripHit, TabDrop};
 use crate::window::App;
-use crate::window::appearance::ui_theme;
 use crate::window::panels::views::sessions::Standing;
 
 // ========================================================================
@@ -32,6 +33,9 @@ use crate::window::panels::views::sessions::Standing;
 
 /// The fewest logical pixels wide a tab is kept when only a few are open.
 const PREFERRED_MIN_TAB_WIDTH: f32 = 240.0;
+
+/// What screen readers call the strips' layer.
+const STRIPS_NAME: &str = "Tab Strips";
 
 /// The hard minimum width of any tab, in logical pixels, even with many open:
 /// room for its icon, its number, and about thirteen characters of its title. Tabs
@@ -271,7 +275,7 @@ impl App {
     pub(in crate::window) fn sync_strips(&mut self) {
         let areas = self.strip_areas();
         let focused_pane = self.active_pane();
-        let mut old = std::mem::take(&mut self.parts.strips);
+        let mut old = std::mem::take(self.parts.strips.get_mut());
         let mut strips = Vec::with_capacity(areas.len());
         for (area, rect) in areas {
             let reuse = old
@@ -306,15 +310,24 @@ impl App {
             strip.rect = rect;
             strips.push(strip);
         }
-        self.parts.strips = strips;
+        *self.parts.strips.get_mut() = strips;
+    }
+
+    /// Every pane's strip, as a layer of the window's tree; the window
+    /// hands them the pointer.
+    pub(in crate::window) fn strips_layer(&self) -> Option<Layer<'_, App>> {
+        if self.parts.strips.borrow().is_empty() {
+            return None;
+        }
+        let strips = canvas(|frame, _, theme| self.draw_strips(frame, theme)).name(STRIPS_NAME);
+        Some(overlay(Element::from(strips)))
     }
 
     /// Draw every pane's strip over `frame`, as [`Self::sync_strips`] last
     /// left them, and where a tab dragged off its strip would go.
-    pub(in crate::window) fn draw_strips(&mut self, frame: &mut Frame) {
-        let theme = ui_theme(self.renderer.as_ref());
+    fn draw_strips(&self, frame: &mut Frame, theme: &Theme) {
         let dragging = self.parts.tab_drag;
-        for (index, pane) in self.parts.strips.iter_mut().enumerate() {
+        for (index, pane) in self.parts.strips.borrow_mut().iter_mut().enumerate() {
             // Nothing is dropped into a panel.
             let marker = dragging
                 .filter(|_| pane.region == Region::Main)
@@ -364,7 +377,7 @@ impl App {
         let moved = matches!(input, Input::PointerMoved(_) | Input::PointerLeft);
         let mut sidebar_answer = None;
         let mut tab_answer = None;
-        for (index, pane) in self.parts.strips.iter_mut().enumerate() {
+        for (index, pane) in self.parts.strips.get_mut().iter_mut().enumerate() {
             match &mut pane.kind {
                 StripKind::Sidebar(bar) => {
                     let response = bar.handle(input, cx);
@@ -406,7 +419,7 @@ impl App {
     /// Do what a screen reader's `action` on a strip asks, as a click there
     /// would; whether a strip took it.
     pub(in crate::window) fn strips_access_action(&mut self, action: AccessAction) -> bool {
-        for (index, pane) in self.parts.strips.iter_mut().enumerate() {
+        for (index, pane) in self.parts.strips.get_mut().iter_mut().enumerate() {
             match &mut pane.kind {
                 StripKind::Sidebar(bar) => {
                     let response = bar.access_action(strip_id(index), action);
@@ -448,7 +461,7 @@ impl App {
     fn act_on_strip(&mut self, index: usize, response: TabStripResponse, moved: bool) -> bool {
         // What the answer names, read off the strip before the layout
         // changes under it.
-        let pane = &self.parts.strips[index];
+        let pane = &self.parts.strips.get_mut()[index];
         if let Region::Panel(_) = pane.region {
             return self.act_on_switcher(index, response, moved);
         }
@@ -529,7 +542,7 @@ impl App {
     /// Carry out what a panel's switcher, strip `index`, answered: a view
     /// chosen. Its views never close or move, so a drag only snaps back.
     fn act_on_switcher(&mut self, index: usize, response: TabStripResponse, moved: bool) -> bool {
-        let pane = &self.parts.strips[index];
+        let pane = &self.parts.strips.get_mut()[index];
         match response {
             TabStripResponse::Activated(id) => {
                 if let Some(view) = pane.winter(id) {
@@ -558,6 +571,7 @@ impl App {
     pub(in crate::window) fn strips_deadline(&mut self, cx: &mut EventCx<'_>) -> Option<Instant> {
         self.parts
             .strips
+            .get_mut()
             .iter_mut()
             .filter_map(|pane| match &mut pane.kind {
                 StripKind::Sidebar(_) => None,
@@ -569,7 +583,7 @@ impl App {
     /// What the strips have at `(x, y)` as last drawn.
     pub(in crate::window) fn strip_hit(&self, x: f32, y: f32) -> StripHit {
         let point = Point::new(x, y);
-        for pane in &self.parts.strips {
+        for pane in self.parts.strips.borrow().iter() {
             match &pane.kind {
                 StripKind::Sidebar(bar) => {
                     if let Some(tab) = bar.hit_tab(point) {
@@ -602,16 +616,21 @@ impl App {
     /// close button, or a button.
     pub(in crate::window) fn strip_part_rect(&self, x: f32, y: f32) -> Option<Rect> {
         let point = Point::new(x, y);
-        self.parts.strips.iter().find_map(|pane| match &pane.kind {
-            StripKind::Sidebar(bar) => bar.part_rect(point),
-            StripKind::Tabs(strip) => strip.part_rect(point),
-        })
+        self.parts
+            .strips
+            .borrow()
+            .iter()
+            .find_map(|pane| match &pane.kind {
+                StripKind::Sidebar(bar) => bar.part_rect(point),
+                StripKind::Tabs(strip) => strip.part_rect(point),
+            })
     }
 
     /// Whether `tab`'s strip cut its title short in the last frame.
     pub(in crate::window) fn strip_title_cut(&self, tab: TabId) -> bool {
         self.parts
             .strips
+            .borrow()
             .iter()
             .find(|pane| pane.has(tab))
             .and_then(|pane| match &pane.kind {
@@ -724,7 +743,7 @@ impl App {
 
     /// The tab misty says is dragged off strip `index`.
     fn tab_dragging(&self, index: usize, drag: TabDrag) -> Option<TabDragging> {
-        let tab = self.parts.strips.get(index)?.winter(drag.tab)?;
+        let tab = self.parts.strips.borrow().get(index)?.winter(drag.tab)?;
         Some(TabDragging {
             point: drag.position,
             tab,
@@ -734,11 +753,8 @@ impl App {
     /// Where a tab let go at `point` goes: into the strip under it, at the
     /// gap there, or by the pane under it.
     fn drop_at(&self, point: Point) -> TabDrop {
-        let strip = self
-            .parts
-            .strips
-            .iter()
-            .find(|pane| pane.contains(point.x, point.y));
+        let strips = self.parts.strips.borrow();
+        let strip = strips.iter().find(|pane| pane.contains(point.x, point.y));
         let target = strip.and_then(|pane| {
             let StripKind::Tabs(tabs) = &pane.kind else {
                 return None;
@@ -754,7 +770,13 @@ impl App {
     /// to split it toward, or its center to join its tabs.
     fn drop_zone(&self, drag: TabDragging) -> Option<(misty::Rect, DropZone)> {
         let (x, y) = (drag.point.x, drag.point.y);
-        if self.parts.strips.iter().any(|pane| pane.contains(x, y)) {
+        if self
+            .parts
+            .strips
+            .borrow()
+            .iter()
+            .any(|pane| pane.contains(x, y))
+        {
             return None;
         }
         let (target, rect) = self.pane_at_pixel(x, y)?;
@@ -870,7 +892,8 @@ mod tests {
 
     /// The Winter tabs on the first strip, in order, and the one shown.
     fn first_strip(app: &App) -> (Vec<TabId>, Option<TabId>) {
-        let pane = &app.parts.strips[0];
+        let strips = app.parts.strips.borrow();
+        let pane = &strips[0];
         let StripKind::Tabs(strip) = &pane.kind else {
             panic!("expected tab strip");
         };
@@ -1145,6 +1168,7 @@ mod tests {
         let owners: Vec<Vec<TabId>> = app
             .parts
             .strips
+            .borrow()
             .iter()
             .map(|pane| pane.tabs.iter().map(|(tab, _)| *tab).collect())
             .collect();

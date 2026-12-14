@@ -7,7 +7,8 @@
 use std::time::Instant;
 
 use misty::grid::Attributes;
-use misty::{EventCx, Frame, Input, Point, Rect, Rgb};
+use misty::view::{Overlay as Layer, canvas, overlay};
+use misty::{Element, EventCx, Frame, Input, Point, Rect, Rgb};
 use winter_emulator::{Color, Style};
 use winter_model::layout::TabId;
 use winter_text::{HighlightStyle, TextEditor};
@@ -17,12 +18,29 @@ use crate::window::App;
 use crate::window::frame::frame_grid::span_style;
 
 // ========================================================================
+// Constants
+// ========================================================================
+
+/// What screen readers call the text tabs' layer.
+const TEXT_EDITORS_NAME: &str = "Text Editors";
+
+// ========================================================================
 // App: the text tabs Cherry draws
 // ========================================================================
 
 impl App {
+    /// The text tabs the panes show, as a layer of the window's tree; the
+    /// window hands them the pointer.
+    pub(in crate::window) fn text_editors_layer(&self) -> Option<Layer<'_, App>> {
+        if self.shown_text_editors().is_empty() {
+            return None;
+        }
+        let texts = canvas(|frame, _, _| self.draw_text_editors(frame)).name(TEXT_EDITORS_NAME);
+        Some(overlay(Element::from(texts)))
+    }
+
     /// Draw every text tab a pane shows over `frame`, in its pane's body.
-    pub(in crate::window) fn draw_text_editors(&mut self, frame: &mut Frame) {
+    fn draw_text_editors(&self, frame: &mut Frame) {
         let Some(renderer) = &self.renderer else {
             return;
         };
@@ -35,10 +53,10 @@ impl App {
             let focused = keyboard == Some(tab);
             // The view's scrollbar runs up to the separator, not under it.
             let body = self.scrollbar_room(tab, body);
-            let Some(slot) = self.open_tabs.page_mut(&tab) else {
+            let Some(mut page) = self.open_tabs.page_to_draw(&tab) else {
                 continue;
             };
-            slot.page.with_kind_mut(|text: &mut TextEditor| {
+            page.with_kind_mut(|text: &mut TextEditor| {
                 text.draw(frame, body, theme, &font, styles.clone(), focused);
             });
         }

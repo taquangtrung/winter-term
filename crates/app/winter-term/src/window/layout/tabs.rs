@@ -801,7 +801,7 @@ impl App {
         self.host.compile.forget(buffer);
         self.forget_build_problems(buffer);
         match released {
-            Released::Editor(mut held) => held.editor.on_closed(),
+            Released::Editor(mut held) => held.editor.get_mut().on_closed(),
             Released::Terminal(held) => {
                 end_terminal_session(&held.terminal);
                 self.retain_image_blocks(|img| img.terminal != buffer);

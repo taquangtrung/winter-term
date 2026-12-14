@@ -69,13 +69,17 @@ impl App {
             return;
         };
         let replaces = self.layout().focused();
-        if let Some(slot) = self.open_tabs.page(&replaces)
-            && slot
-                .page
-                .as_editor()
-                .is_some_and(|editor| editor.is_dirty())
-        {
-            self.notify(HostNotice::SaveBeforeReopen(slot.page.title()));
+        let unsaved = self
+            .open_tabs
+            .page(&replaces)
+            .filter(|slot| {
+                slot.page
+                    .as_editor()
+                    .is_some_and(|editor| editor.is_dirty())
+            })
+            .map(|slot| slot.page.title());
+        if let Some(title) = unsaved {
+            self.notify(HostNotice::SaveBeforeReopen(title));
             return;
         }
         match remote::remote_of(&target.path) {

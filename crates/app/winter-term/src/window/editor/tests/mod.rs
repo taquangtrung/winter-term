@@ -611,10 +611,9 @@ fn tick_until_idle(app: &mut App) {
     let end = Instant::now() + Duration::from_secs(10);
     while Instant::now() < end {
         // A build runs buried, so its buffer, not a tab, is asked.
-        let busy = app
-            .open_tabs
-            .editor_buffers()
-            .any(|(_, held)| held.kind == EditorKind::Compile && held.editor.next_tick().is_some());
+        let busy = app.open_tabs.editor_buffers().any(|(_, held)| {
+            held.kind == EditorKind::Compile && held.editor.borrow().next_tick().is_some()
+        });
         if !busy {
             return;
         }

@@ -4,17 +4,17 @@
 //! columns, and hit spans kept for pointer interaction and tooltips.
 
 use misty::grid::CellColor;
+use misty::view::{Overlay as Layer, canvas, overlay};
 use misty::widgets::{draw_styled_label, styled_label_width};
 use misty::{
-    BoxStyle, ControlSize, Frame, IconSet, MeasureCx, Point, Rect, Rgba, Span, StyledText, Svg,
-    TextColor, TextSize, Theme, ThemeToken,
+    BoxStyle, ControlSize, Element, Frame, IconSet, MeasureCx, Point, Rect, Rgba, Span, StyledText,
+    Svg, TextColor, TextSize, Theme, ThemeToken,
 };
 use winter_model::editor::HEADER_TITLE_SCALE;
 
 use crate::icons;
 use crate::render::{ColumnAlign, ToolbarItem, ToolbarTone, ToolbarView};
 use crate::window::App;
-use crate::window::appearance::ui_theme;
 
 // ========================================================================
 // Constants
@@ -23,6 +23,9 @@ use crate::window::appearance::ui_theme;
 /// How much of the background the band's bottom hairline mixes in, so it
 /// separates quietly without reading as another full-contrast divider.
 const BORDER_FADE_SHARE: f32 = 0.72;
+
+/// What screen readers call the toolbars' layer.
+const TOOLBARS_NAME: &str = "Toolbars";
 
 /// Characters kept when shortening a dot-prefixed ancestor segment (e.g.
 /// `.cargo` -> `.c`).
@@ -104,30 +107,41 @@ struct BandMetrics {
 // ========================================================================
 
 impl App {
-    /// Draw the toolbars the last frame worked out over `frame`, keeping
-    /// where their buttons went.
-    pub(in crate::window) fn draw_toolbars(&mut self, frame: &mut Frame) {
-        let theme = ui_theme(self.renderer.as_ref());
+    /// Load the icons the toolbars the last frame worked out show, before
+    /// the tree draws them.
+    pub(in crate::window) fn sync_toolbar_icons(&mut self) {
+        load_toolbar_icons(&mut self.parts.toolbar_icons, &self.parts.drawn_toolbars);
+    }
+
+    /// The toolbars the last frame worked out, as a layer of the window's
+    /// tree; the window hands them the pointer.
+    pub(in crate::window) fn toolbars_layer(&self) -> Option<Layer<'_, App>> {
+        if self.parts.drawn_toolbars.is_empty() {
+            self.parts.toolbar_hits.borrow_mut().clear();
+            return None;
+        }
+        let bars = canvas(|frame, _, theme| self.draw_toolbars(frame, theme)).name(TOOLBARS_NAME);
+        Some(overlay(Element::from(bars)))
+    }
+
+    /// Draw the toolbars over `frame`, keeping where their buttons went.
+    fn draw_toolbars(&self, frame: &mut Frame, theme: &Theme) {
         let hovered = self.input.pointer.hovered_toolbar_button;
-        let bars = std::mem::take(&mut self.parts.drawn_toolbars);
-        load_toolbar_icons(&mut self.parts.toolbar_icons, &bars);
         let icons = &self.parts.toolbar_icons;
-        let hits = bars
+        let hits = self
+            .parts
+            .drawn_toolbars
             .iter()
             .map(|bar| draw_toolbar(frame, bar, theme, icons, hovered))
             .collect();
-        self.parts.toolbar_hits = hits;
-        self.parts.drawn_toolbars = bars;
+        *self.parts.toolbar_hits.borrow_mut() = hits;
     }
 
     /// Where button `button` of `owner`'s bar was last drawn, for its
     /// tooltip to hang under.
     pub(in crate::window) fn toolbar_button_rect(&self, owner: u64, button: u16) -> Option<Rect> {
-        let hits = self
-            .parts
-            .toolbar_hits
-            .iter()
-            .find(|hits| hits.owner == owner)?;
+        let all = self.parts.toolbar_hits.borrow();
+        let hits = all.iter().find(|hits| hits.owner == owner)?;
         let (left, right, _) = hits.buttons.iter().find(|(_, _, id)| *id == button)?;
         let (top, bottom) = hits.band;
         Some(Rect::new(*left, top, right - left, bottom - top))
@@ -138,6 +152,7 @@ impl App {
     pub(in crate::window) fn toolbar_button_at(&self, x: f32, y: f32) -> Option<(u64, u16)> {
         self.parts
             .toolbar_hits
+            .borrow()
             .iter()
             .filter(|hits| y >= hits.band.0 && y < hits.band.1)
             .find_map(|hits| {

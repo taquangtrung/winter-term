@@ -370,7 +370,7 @@ impl App {
         }
         let window_button = |button: WindowButton| {
             let (_, bar) = self.parts.title_bar.as_ref()?;
-            bar.button_rect(button)
+            bar.borrow().button_rect(button)
         };
         let title_bar = match self.title_bar_hit(cx, cy) {
             Some(TitleBarHit::MenuButton) => {
@@ -378,7 +378,7 @@ impl App {
                     .parts
                     .title_bar
                     .as_ref()
-                    .and_then(|(_, bar)| bar.menu_button());
+                    .and_then(|(_, bar)| bar.borrow().menu_button());
                 Some(("Menu", rect))
             }
             Some(TitleBarHit::Button(button @ WindowButton::Minimize)) => {
@@ -479,11 +479,11 @@ impl App {
             true => Vec::new(),
             false => vec![full],
         };
-        let modified = self
-            .open_tabs
-            .page(&tab)
-            .and_then(|slot| slot.page.as_editor())
-            .is_some_and(|editor| editor.is_dirty());
+        let modified = self.open_tabs.page(&tab).is_some_and(|slot| {
+            slot.page
+                .as_editor()
+                .is_some_and(|editor| editor.is_dirty())
+        });
         if modified {
             said.push(UNSAVED.to_string());
         }

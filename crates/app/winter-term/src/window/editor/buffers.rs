@@ -9,6 +9,7 @@
 //! others keep a copy of theirs, swapped in when their tab is next acted on.
 
 use std::any::Any;
+use std::cell::{Cell, Ref, RefCell};
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -45,12 +46,14 @@ pub(in crate::window) struct EditorBuffer {
     /// When it was buried, by the window's count of burials: `None` while
     /// a tab shows it.
     pub(in crate::window) buried_at: Option<u64>,
-    pub(in crate::window) editor: Box<dyn Editor>,
+    /// Behind a cell, so the window's tree can load a view in it and draw
+    /// it through a shared borrow of the window.
+    pub(in crate::window) editor: RefCell<Box<dyn Editor>>,
     /// The view its last tab left when it was buried, to come back in.
     pub(in crate::window) kept: Option<TabView>,
     pub(in crate::window) kind: EditorKind,
     /// The tab whose view state the editor holds now.
-    pub(in crate::window) loaded: Option<TabId>,
+    pub(in crate::window) loaded: Cell<Option<TabId>>,
     /// The earliest tick the editor has asked for since its last one. Kept
     /// rather than asked for anew, since an editor reckons from its own clock: a
     /// tick wanted "at once" or "a moment from now", asked for again on every
@@ -73,7 +76,7 @@ pub(in crate::window) struct EditorTab {
     pub(in crate::window) buffer: BufferId,
     /// This view's state, kept here while another view of the buffer is
     /// loaded in its editor; `None` while this one is, or before it ever was.
-    pub(in crate::window) state: Option<Box<dyn Any>>,
+    pub(in crate::window) state: RefCell<Option<Box<dyn Any>>>,
     pub(in crate::window) view: TabView,
 }
 
@@ -119,7 +122,7 @@ pub(in crate::window) struct ScreenSkip {
 pub(in crate::window) struct PageRef<'a> {
     pub(in crate::window) buffer: Option<BufferId>,
     pub(in crate::window) kind: EditorKind,
-    pub(in crate::window) page: &'a (dyn Page + 'static),
+    pub(in crate::window) page: Ref<'a, dyn Page + 'static>,
     pub(in crate::window) tick_at: Option<Instant>,
     pub(in crate::window) view: &'a TabView,
 }
@@ -159,10 +162,10 @@ impl Buffers {
         let id = self.next_id();
         let buffer = EditorBuffer {
             buried_at: None,
-            editor,
+            editor: RefCell::new(editor),
             kept: None,
             kind,
-            loaded: None,
+            loaded: Cell::new(None),
             tick_at: None,
         };
         self.buffers.insert(id, buffer);
@@ -204,7 +207,7 @@ impl EditorTab {
     pub(in crate::window) fn new(buffer: BufferId, view: TabView) -> Self {
         Self {
             buffer,
-            state: None,
+            state: RefCell::new(None),
             view,
         }
     }
@@ -299,7 +302,9 @@ impl<'a> PageRef<'a> {
         Self {
             buffer: Some(id),
             kind: buffer.kind,
-            page: buffer.editor.as_ref(),
+            page: Ref::map(buffer.editor.borrow(), |editor| {
+                editor.as_ref() as &dyn Page
+            }),
             tick_at: buffer.tick_at,
             view,
         }
@@ -308,7 +313,7 @@ impl<'a> PageRef<'a> {
     /// Page `page` of `kind`, in `view`.
     pub(in crate::window) fn of_page(
         kind: EditorKind,
-        page: &'a (dyn Page + 'static),
+        page: Ref<'a, dyn Page + 'static>,
         tick_at: Option<Instant>,
         view: &'a TabView,
     ) -> Self {
@@ -328,7 +333,7 @@ impl<'a> PageRef<'a> {
 
     /// The icon a pane strip draws before the tab's title.
     pub(in crate::window) fn tab_icon(&self) -> IconKind {
-        tab_icon(self.kind, self.page)
+        tab_icon(self.kind, &*self.page)
     }
 
     /// How a pane strip names the tab: just the editor's title, since the icon
@@ -351,7 +356,7 @@ impl<'a> PageMut<'a> {
     ) -> Self {
         Self {
             kind: buffer.kind,
-            page: buffer.editor.as_mut(),
+            page: buffer.editor.get_mut().as_mut(),
             tick_at: &mut buffer.tick_at,
             view: &mut tab.view,
         }

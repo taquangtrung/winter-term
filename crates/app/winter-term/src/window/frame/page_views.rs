@@ -8,12 +8,19 @@
 
 use std::time::Instant;
 
-use misty::{AccessAction, EventCx, Frame, Input, Rect};
+use misty::view::{Overlay as Layer, canvas, overlay};
+use misty::{AccessAction, Element, EventCx, Frame, Input, Rect, Theme};
 
 use winter_model::layout::TabId;
 
 use crate::window::App;
-use crate::window::appearance::ui_theme;
+
+// ========================================================================
+// Constants
+// ========================================================================
+
+/// What screen readers call the layer of the pages drawn as views.
+const PAGE_VIEWS_NAME: &str = "Pages";
 
 // ========================================================================
 // App: the pages misty draws
@@ -52,11 +59,21 @@ impl App {
             .collect()
     }
 
+    /// The view pages the panes show, as a layer of the window's tree; the
+    /// window hands them the pointer and the keys.
+    pub(in crate::window) fn page_views_layer(&self) -> Option<Layer<'_, App>> {
+        if self.shown_page_views().is_empty() {
+            return None;
+        }
+        let pages =
+            canvas(|frame, _, theme| self.draw_page_views(frame, theme)).name(PAGE_VIEWS_NAME);
+        Some(overlay(Element::from(pages)))
+    }
+
     /// Draw every view page a pane shows over `frame`, in its pane's body:
-    /// the one with the keyboard in the theme, the rest in it unfocused, so
+    /// the one with the keyboard in `theme`, the rest in it unfocused, so
     /// their selections dim and say the keys go elsewhere.
-    pub(in crate::window) fn draw_page_views(&mut self, frame: &mut Frame) {
-        let theme = ui_theme(self.renderer.as_ref());
+    fn draw_page_views(&self, frame: &mut Frame, theme: &Theme) {
         let unfocused = theme.unfocused();
         let keyboard = self.active_pane().filter(|_| self.input.focus.window);
         for (tab, body) in self.shown_page_views() {
@@ -64,10 +81,10 @@ impl App {
                 true => theme,
                 false => &unfocused,
             };
-            if let Some(slot) = self.open_tabs.page_mut(&tab) {
+            if let Some(mut page) = self.open_tabs.page_to_draw(&tab) {
                 // Named while it draws, for a hang's report.
-                crate::watchdog::drawing(Some(slot.page.type_name()));
-                slot.page.draw_view(frame, body, theme);
+                crate::watchdog::drawing(Some(page.type_name()));
+                page.draw_view(frame, body, theme);
                 crate::watchdog::drawing(None);
             }
         }

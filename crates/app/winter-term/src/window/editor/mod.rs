@@ -849,7 +849,7 @@ impl App {
             .open_tabs
             .buffers_mut()
             .filter_map(|buffer| {
-                (*buffer.editor)
+                (**buffer.editor.get_mut())
                     .as_any_mut()
                     .downcast_mut::<Guarded<Box<dyn Editor>>>()?
                     .take_failure()
@@ -890,6 +890,7 @@ impl App {
                 .filter(|(other, _)| Some(*other) != own)
                 .find_map(|(_, held)| {
                     held.editor
+                        .borrow()
                         .with_kind(|text: &TextEditor| text.shared_text(&path, known))
                         .flatten()
                 });
@@ -994,16 +995,16 @@ impl App {
             .filter_map(|slot| {
                 // Taken whatever happens next, so a deadline called off never
                 // lingers to be matched against a later one.
-                let cancelled = slot.editor.take_cancelled_tick();
+                let cancelled = slot.editor.get_mut().take_cancelled_tick();
                 // A buried buffer does nothing on a timer: it is ticked only
                 // to see work already under way through, and catches up on
                 // the rest once a pane shows it again.
-                if slot.buried_at.is_some() && !slot.editor.has_work_in_flight() {
+                if slot.buried_at.is_some() && !slot.editor.borrow().has_work_in_flight() {
                     slot.tick_at = None;
                     return None;
                 }
                 let kept = slot.tick_at.filter(|kept| Some(*kept) != cancelled);
-                slot.tick_at = earlier(kept, slot.editor.next_tick());
+                slot.tick_at = earlier(kept, slot.editor.borrow().next_tick());
                 slot.tick_at
             })
             .min();

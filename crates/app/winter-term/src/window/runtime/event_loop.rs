@@ -308,15 +308,9 @@ impl App {
         }
         self.render_frame();
         self.sync_strips();
-        self.draw_panes(frame);
-        self.draw_text_editors(frame);
-        self.draw_toolbars(frame);
-        // Before the strips, whose active tab's accent rises over its
-        // bottom border.
-        self.draw_title_bar(frame);
-        self.draw_strips(frame);
-        self.draw_page_views(frame);
-        self.draw_status_bar(frame);
+        self.sync_spinners();
+        self.sync_toolbar_icons();
+        self.sync_title_bar();
         self.dress_tree(frame);
         self.draw_view_tree(frame);
         self.draw_menus(frame);

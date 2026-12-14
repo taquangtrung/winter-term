@@ -3,8 +3,9 @@
 //! pointer handed to it.
 
 use crate::render::StatusHover;
+use misty::view::{Overlay as Layer, canvas, overlay};
 use misty::widgets::StatusBarResponse;
-use misty::{Frame, Input, Widget};
+use misty::{Element, Frame, Input, Theme, Widget};
 
 use super::{BELL_ID, BRANCH_ID, HOST_ID, MODE_ID, PROJECT_ID, SEGMENT_IDS};
 
@@ -17,24 +18,34 @@ use super::{BELL_ID, BRANCH_ID, HOST_ID, MODE_ID, PROJECT_ID, SEGMENT_IDS};
 /// read as bars rather than another line of output.
 const SMALL_UI_FONT_RATIO: f32 = 13.5 / 15.0;
 
+/// What screen readers call the status bar's layer.
+const STATUS_BAR_NAME: &str = "Status Bar";
+
 use crate::window::App;
-use crate::window::appearance::ui_theme;
 
 // ========================================================================
 // App: the status bar misty draws
 // ========================================================================
 
 impl App {
-    /// Draw the status bar the last frame built along the bottom of
-    /// `frame`, with the notifier's message and tasks.
-    pub(in crate::window) fn draw_status_bar(&mut self, frame: &mut Frame) {
+    /// The status bar the last frame built, as a layer of the window's
+    /// tree along its bottom; the window hands it the pointer.
+    pub(in crate::window) fn status_bar_layer(&self) -> Option<Layer<'_, App>> {
+        self.parts.drawn_status.as_ref()?;
+        let bar =
+            canvas(|frame, _, theme| self.draw_status_bar(frame, theme)).name(STATUS_BAR_NAME);
+        Some(overlay(Element::from(bar)))
+    }
+
+    /// Draw the status bar along the bottom of `frame`, with the
+    /// notifier's message and tasks.
+    fn draw_status_bar(&self, frame: &mut Frame, theme: &Theme) {
         let Some(line) = &self.parts.drawn_status else {
             return;
         };
-        let theme = ui_theme(self.renderer.as_ref());
         let bounds = frame.bounds();
         let font = self.small_ui_font();
-        let bar = &mut self.parts.status_bar;
+        let mut bar = self.parts.status_bar.borrow_mut();
         frame.with_font(&font, |frame| {
             bar.lend(line, &self.parts.notifier)
                 .draw(frame, bounds, theme);
@@ -58,12 +69,9 @@ impl App {
         let Some(line) = &self.parts.drawn_status else {
             return false;
         };
-        let answer = self
-            .parts
-            .status_bar
-            .lend(line, &self.parts.notifier)
-            .handle(input, cx);
-        let hover = self.parts.status_bar.hovered().and_then(status_hover);
+        let bar = self.parts.status_bar.get_mut();
+        let answer = bar.lend(line, &self.parts.notifier).handle(input, cx);
+        let hover = bar.hovered().and_then(status_hover);
         if hover != self.parts.status_hover {
             self.parts.status_hover = hover;
             self.dirty = true;
@@ -111,7 +119,7 @@ impl App {
             StatusHover::Project => PROJECT_ID,
             StatusHover::Segment(index) => SEGMENT_IDS.get(index)?,
         };
-        let rect = self.parts.status_bar.segment_rect(id)?;
+        let rect = self.parts.status_bar.borrow().segment_rect(id)?;
         Some(crate::render::Region {
             h: rect.height,
             w: rect.width,

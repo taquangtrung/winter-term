@@ -1259,6 +1259,7 @@ mod tests {
         assert_eq!(slot.kind(), EditorKind::Extension("probe.board"));
         assert_eq!(slot.kind().title(), BOARD);
         assert_eq!(EditorKind::from_name("probe.board"), Some(slot.kind()));
+        drop(slot);
         assert_eq!(painted(&mut app, board), [BOARD, "pressed 0", "scrolled 0"]);
         app.run_command("probe.board", board);
         assert_eq!(app.layout().focused(), board, "the open one, not another");

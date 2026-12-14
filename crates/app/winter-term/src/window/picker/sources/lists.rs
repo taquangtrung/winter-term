@@ -384,7 +384,7 @@ impl App {
         let label = buffer_label(slot.kind(), slot.page.as_editor()?);
         let row = Row::new(RowKey(0), label)
             .with_hint(hint)
-            .with_icon_kind(tab_icon(slot.kind(), slot.page));
+            .with_icon_kind(tab_icon(slot.kind(), &*slot.page));
         let kill = Some(WindowOutcome::KillBuffer(buffer));
         Some(Entry::new(row, WindowOutcome::ShowBuffer(buffer)).with_actions(vec![kill]))
     }

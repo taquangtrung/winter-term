@@ -639,6 +639,7 @@ mod tests {
             .page(&tab)
             .expect("the history is open in a tab");
         assert_eq!(slot.kind(), EditorKind::Notifications);
+        drop(slot);
         app.open_notifications();
         let tabs = app
             .open_tabs

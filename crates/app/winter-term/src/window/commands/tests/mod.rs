@@ -74,12 +74,10 @@ fn test_an_editor_s_command_chosen_in_the_palette_reaches_the_editor_in_front() 
     let editor = winter_text::TextEditor::new(file, None).expect("opens");
     let tab = app.show_editor(EditorKind::Text, Box::new(editor));
     app.run_command("uppercase_word", tab);
-    let editor = app
+    let text = app
         .open_tabs
         .page(&tab)
-        .and_then(|slot| slot.page.as_editor());
-    let text = editor
-        .and_then(|editor| editor.document())
+        .and_then(|slot| slot.page.as_editor()?.document())
         .map(|(_, text)| text);
     assert_eq!(text.as_deref(), Some("TEXT"), "Cherry's uppercase_word ran");
     let _ = std::fs::remove_dir_all(&dir);
@@ -102,12 +100,10 @@ fn test_repeat_last_command_replays_previous_action() {
     app.recent.last_palette_command = Some("uppercase_word".to_string());
     app.run_command("repeat_last_command", tab);
 
-    let editor = app
+    let text = app
         .open_tabs
         .page(&tab)
-        .and_then(|slot| slot.page.as_editor());
-    let text = editor
-        .and_then(|editor| editor.document())
+        .and_then(|slot| slot.page.as_editor()?.document())
         .map(|(_, text)| text);
     assert_eq!(text.as_deref(), Some("FOO bar"));
 

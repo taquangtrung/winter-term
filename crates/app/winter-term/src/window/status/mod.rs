@@ -265,7 +265,7 @@ impl App {
         let editor = self
             .open_tabs
             .page(focused)
-            .map(|slot| FocusedEditor::of(slot.page));
+            .map(|slot| FocusedEditor::of(&*slot.page));
         let editor_mode = editor.as_ref().and_then(|editor| editor.status.mode);
         let FocusedPlace {
             branch,
@@ -440,7 +440,7 @@ impl App {
         let editor = self
             .open_tabs
             .page(&focused)
-            .map(|slot| FocusedEditor::of(slot.page));
+            .map(|slot| FocusedEditor::of(&*slot.page));
         let sources = SegmentSources {
             agents: self.agent_summary(),
             editor,

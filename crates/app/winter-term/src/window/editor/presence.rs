@@ -38,7 +38,7 @@ impl App {
         let wanted: HashSet<PathBuf> = self
             .open_tabs
             .buffers_mut()
-            .filter_map(|buffer| buffer.editor.presence_path())
+            .filter_map(|buffer| buffer.editor.borrow().presence_path())
             .collect();
         let presence = &mut self.host.presence;
         for gone in presence.paths.difference(&wanted) {
@@ -56,14 +56,15 @@ impl App {
         for buffer in self.open_tabs.buffers_mut() {
             let Some(path) = buffer
                 .editor
+                .borrow()
                 .presence_path()
                 .filter(|path| news.contains(path))
             else {
                 continue;
             };
             let missing = !path.exists();
-            if missing != buffer.editor.is_missing_on_disk() {
-                buffer.editor.set_missing_on_disk(missing);
+            if missing != buffer.editor.borrow().is_missing_on_disk() {
+                buffer.editor.get_mut().set_missing_on_disk(missing);
                 changed = true;
             }
         }

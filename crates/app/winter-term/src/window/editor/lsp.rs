@@ -324,6 +324,7 @@ impl App {
         let ports = self.host.lsp.hub.ports();
         for slot in self.open_tabs.buffers_mut() {
             slot.editor
+                .get_mut()
                 .with_kind_mut(|text: &mut TextEditor| text.connect_lsp(generation, &ports));
         }
     }
@@ -337,7 +338,12 @@ impl App {
         let wanted: Vec<(String, PathBuf)> = self
             .open_tabs
             .editor_buffers()
-            .filter_map(|(_, held)| held.editor.with_kind(TextEditor::lsp_subject).flatten())
+            .filter_map(|(_, held)| {
+                held.editor
+                    .borrow()
+                    .with_kind(TextEditor::lsp_subject)
+                    .flatten()
+            })
             .filter(|(language, _)| self.config.lsp.auto_start.contains(language))
             .collect();
         for (language, path) in wanted {

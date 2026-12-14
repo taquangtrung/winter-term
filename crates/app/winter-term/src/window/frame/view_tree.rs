@@ -45,6 +45,29 @@ impl HostedView for App {
     /// hand, and a layer for each popup up.
     fn view(&self) -> Element<'_, Self> {
         let mut root = column(Vec::new());
+        if let Some(panes) = self.panes_layer() {
+            root = root.overlay(panes);
+        }
+        if let Some(texts) = self.text_editors_layer() {
+            root = root.overlay(texts);
+        }
+        if let Some(bars) = self.toolbars_layer() {
+            root = root.overlay(bars);
+        }
+        // Before the strips, whose active tab's accent rises over its
+        // bottom border.
+        if let Some(bar) = self.title_bar_layer() {
+            root = root.overlay(bar);
+        }
+        if let Some(strips) = self.strips_layer() {
+            root = root.overlay(strips);
+        }
+        if let Some(pages) = self.page_views_layer() {
+            root = root.overlay(pages);
+        }
+        if let Some(bar) = self.status_bar_layer() {
+            root = root.overlay(bar);
+        }
         // After the pages and the status bar, whose own edges would cover
         // the focused pane's bottom border.
         if let Some(lines) = self.separators_layer() {

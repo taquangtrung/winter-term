@@ -392,11 +392,13 @@ pub(in crate::window) struct WindowParts {
     /// session's history behind the bell.
     pub(in crate::window) notifier: Notifier,
     /// The status bar misty draws along the window's bottom.
-    pub(in crate::window) status_bar: misty::widgets::StatusBar,
+    pub(in crate::window) status_bar: RefCell<misty::widgets::StatusBar>,
     /// The title bar misty draws along the window's top, and the shape the
     /// settings gave it; `None` before the first frame.
-    pub(in crate::window) title_bar:
-        Option<(frame::title_bar::TitleBarShape, misty::widgets::TitleBar)>,
+    pub(in crate::window) title_bar: Option<(
+        frame::title_bar::TitleBarShape,
+        RefCell<misty::widgets::TitleBar>,
+    )>,
     /// The tooltip misty hangs under what the pointer rests on.
     pub(in crate::window) tooltip: misty::widgets::Tooltip,
     /// The tooltip that hangs off the pointer, as what it says and where
@@ -425,7 +427,7 @@ pub(in crate::window) struct WindowParts {
     /// The pane toolbars the last frame worked out, for misty to draw.
     pub(in crate::window) drawn_toolbars: Vec<crate::render::ToolbarView>,
     /// Where misty drew the toolbars' buttons, for the pointer.
-    pub(in crate::window) toolbar_hits: Vec<frame::toolbar::ToolbarHits>,
+    pub(in crate::window) toolbar_hits: RefCell<Vec<frame::toolbar::ToolbarHits>>,
     /// Bundled icons cached for pane toolbars and headers.
     pub(in crate::window) toolbar_icons: misty::IconSet,
     /// The find card the last frame worked out, for misty to draw.
@@ -459,7 +461,7 @@ pub(in crate::window) struct WindowParts {
     pub(in crate::window) scrollbars_across:
         std::collections::HashMap<TabId, misty::widgets::Scrollbar>,
     /// Each pane's strip of tabs, as misty draws it.
-    pub(in crate::window) strips: Vec<strip::view::PaneStrip>,
+    pub(in crate::window) strips: RefCell<Vec<strip::view::PaneStrip>>,
     /// A tab dragged off its strip, while one is.
     pub(in crate::window) tab_drag: Option<strip::view::TabDragging>,
     /// The key menu misty draws, while one is up.

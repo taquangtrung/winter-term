@@ -327,7 +327,7 @@ impl App {
             page.paths_changed(paths);
         }
         for buffer in self.open_tabs.buffers_mut() {
-            buffer.editor.paths_changed(paths);
+            buffer.editor.get_mut().paths_changed(paths);
         }
         self.dirty = true;
     }

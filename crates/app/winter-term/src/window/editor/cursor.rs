@@ -223,10 +223,10 @@ impl App {
     /// Yank from the editor column cursor on the active row to the end of the line:
     /// `Y` on a list editor without entering Visual mode first.
     pub(in crate::window) fn yank_editor_line_tail(&mut self, tab: TabId) -> bool {
-        let Some(slot) = self.open_tabs.page(&tab) else {
+        let Some(view) = self.open_tabs.page(&tab).map(|slot| slot.view) else {
             return false;
         };
-        let (Some(row), Some(grid)) = (slot.view.cursor_line, slot.view.painted.as_ref()) else {
+        let (Some(row), Some(grid)) = (view.cursor_line, view.painted.as_ref()) else {
             return false;
         };
         let col = self.editor_column(tab, row).unwrap_or(0);

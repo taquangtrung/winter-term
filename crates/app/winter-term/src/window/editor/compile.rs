@@ -450,7 +450,7 @@ impl App {
         let edited: Vec<BufferId> = self
             .open_tabs
             .editor_buffers()
-            .filter(|(_, held)| held.kind == EditorKind::Text && held.editor.is_dirty())
+            .filter(|(_, held)| held.kind == EditorKind::Text && held.editor.borrow().is_dirty())
             .map(|(buffer, _)| buffer)
             .collect();
         for buffer in edited {

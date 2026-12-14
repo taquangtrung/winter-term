@@ -18,6 +18,9 @@ use crate::window::App;
 // Constants
 // ========================================================================
 
+/// What screen readers call the panes' layer.
+const PANES_NAME: &str = "Panes";
+
 /// What screen readers call the lines between the panes.
 const SEPARATORS_NAME: &str = "Pane Separators";
 
@@ -58,10 +61,29 @@ impl CellSource for PanePaint {
 // ========================================================================
 
 impl App {
-    /// Draw the panes the last frame worked out over `frame`, then the
-    /// renderer's pictures over them, then the panes' scrollbars over
-    /// those, so a picture wider or taller than its pane never hides them.
-    pub(in crate::window) fn draw_panes(&mut self, frame: &mut Frame) {
+    /// Start the editors' spinners' clock when the first shows, and stop it
+    /// when the last goes, before the tree draws them.
+    pub(in crate::window) fn sync_spinners(&mut self) {
+        match self.parts.spinner_slots.is_empty() {
+            true => self.parts.spinner_epoch = None,
+            false => {
+                self.parts.spinner_epoch.get_or_insert_with(Instant::now);
+            }
+        }
+    }
+
+    /// The panes the last frame worked out, as the first layer of the
+    /// window's tree, under everything else in it.
+    pub(in crate::window) fn panes_layer(&self) -> Option<Layer<'_, App>> {
+        self.renderer.as_ref()?;
+        let panes = canvas(|frame, _, _| self.draw_panes(frame)).name(PANES_NAME);
+        Some(overlay(Element::from(panes)))
+    }
+
+    /// Draw the panes over `frame`, then the renderer's pictures over them,
+    /// then the panes' scrollbars over those, so a picture wider or taller
+    /// than its pane never hides them.
+    fn draw_panes(&self, frame: &mut Frame) {
         let Some(renderer) = &self.renderer else {
             return;
         };
@@ -93,18 +115,13 @@ impl App {
     /// The editors' spinners over their rows, as a busy tab's is drawn, in
     /// the dim of the words beside them, turning in step from when the first
     /// showed.
-    fn draw_spinners(&mut self, frame: &mut Frame) {
-        if self.parts.spinner_slots.is_empty() {
-            self.parts.spinner_epoch = None;
-            return;
-        }
-        let Some(renderer) = &self.renderer else {
+    fn draw_spinners(&self, frame: &mut Frame) {
+        let (Some(renderer), Some(epoch)) = (&self.renderer, self.parts.spinner_epoch) else {
             return;
         };
         let theme = renderer.theme();
         // The cell grid's dim mixes in the background's share; this the text's.
         let color = mix(theme.foreground, theme.background, 1.0 - PAGE_DIM_MIX);
-        let epoch = *self.parts.spinner_epoch.get_or_insert_with(Instant::now);
         for slot in &self.parts.spinner_slots {
             frame.draw_spinner(epoch, *slot, slot.y, color);
         }
@@ -133,6 +150,7 @@ impl App {
         let accents: Vec<Rect> = self
             .parts
             .strips
+            .borrow()
             .iter()
             .filter_map(|strip| strip.accent_rect())
             .collect();

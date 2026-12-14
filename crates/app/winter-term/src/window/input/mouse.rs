@@ -1001,6 +1001,7 @@ mod tests {
                 .iter()
                 .any(|(k, v)| k == "-a" && v.starts_with("[ ] "))
         );
+        drop(slot);
         let tr = app.action_menu_popup(tab).unwrap();
         assert_eq!(tr.title, "Commit");
         assert!(tr.switches.iter().any(|s| s.key == "-a" && !s.checked));
@@ -1014,6 +1015,7 @@ mod tests {
                 .iter()
                 .any(|(k, v)| k == "-a" && v.starts_with("[x] "))
         );
+        drop(slot);
         let tr = app.action_menu_popup(tab).unwrap();
         assert!(tr.switches.iter().any(|s| s.key == "-a" && s.checked));
 
@@ -1640,11 +1642,12 @@ mod tests {
         app.on_cursor_moved(at);
         app.handle_mouse_input(true, PointerButton::Left);
         assert_eq!(app.dragged_scrollbar(), Some(tab));
-        let page = &app.open_tabs.page(&tab).unwrap().page;
+        let slot = app.open_tabs.page(&tab).unwrap();
         let (across, down) = (
-            page.scroll_position_across().unwrap(),
-            page.scroll_position().unwrap(),
+            slot.page.scroll_position_across().unwrap(),
+            slot.page.scroll_position().unwrap(),
         );
+        drop(slot);
         assert!(
             (60..=90).contains(&across.offset),
             "about halfway: {}",
@@ -1714,6 +1717,7 @@ mod tests {
         let slot = app.open_tabs.page(&tab).unwrap();
         let pos = slot.page.scroll_position().unwrap();
         assert_eq!(pos.offset, 40);
+        drop(slot);
 
         // Drag down to 80%: the thumb follows the pointer from where it was
         // grabbed, over a track as tall as the pane is (the tab strip's
@@ -1735,6 +1739,7 @@ mod tests {
             "about 30% further down: {}",
             pos.offset
         );
+        drop(slot);
 
         // Release ends the drag
         app.handle_mouse_input(false, PointerButton::Left);
