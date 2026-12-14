@@ -48,6 +48,9 @@ impl HostedView for App {
         if let Some(find) = self.find_layer() {
             root = root.overlay(find);
         }
+        if let Some(hint) = self.key_hint_layer() {
+            root = root.overlay(hint);
+        }
         match self.tree_layer() {
             Some(layer) => root.overlay(layer),
             None => root,
@@ -107,8 +110,21 @@ impl App {
         })
     }
 
-    /// Whether the tree shows a popup, which takes the input first.
+    /// Hand the popups the window keeps itself what the last frame worked
+    /// out, before the tree draws them in `frame`.
+    pub(in crate::window) fn dress_tree(&mut self, frame: &Frame) {
+        self.dress_picker(frame);
+        self.dress_find(frame);
+        self.dress_key_hint();
+    }
+
+    /// Whether the tree shows a modal popup, which takes the input first.
     fn shows_popup(&self) -> bool {
+        self.key_hint_shown() || self.shows_tree_popup()
+    }
+
+    /// Whether the tree shows a popup of [`App::tree_layer`].
+    fn shows_tree_popup(&self) -> bool {
         self.parts.overview().is_some()
             || self.parts.date_picker().is_some()
             || self.parts.quick_cell().is_some()
@@ -121,10 +137,12 @@ impl App {
         self.parts.overview().is_some() || self.parts.date_picker().is_some()
     }
 
-    /// Whether the popup up is a picker, which takes no key through the
-    /// tree.
-    fn keys_go_to_picker(&self) -> bool {
-        self.parts.quick_cell().is_some() && !self.takes_every_key() && self.tree_dialog().is_none()
+    /// Whether the keys skip the tree, going on to the window's keymap: but
+    /// for the gallery, the date picker, and a dialog, which take them, a
+    /// popup up (a picker, the key hint, the find card) leaves its keys to
+    /// the window, which reads them for it.
+    fn keys_go_to_window(&self) -> bool {
+        !self.takes_every_key() && self.tree_dialog().is_none()
     }
 
     /// Read the dialog up from the overlay again, as the window's state now
@@ -229,23 +247,20 @@ impl App {
     ) -> bool {
         self.sync_tree_dialog();
         // The find card alone is not modal: it takes a press on it, and
-        // leaves the keys to the search.
-        let find_only = !self.shows_popup() && self.parts.find_card.is_some();
-        if find_only && matches!(input, Input::Key(_) | Input::KeyReleased(_)) {
+        // leaves the rest to the window.
+        let modal_up = self.shows_popup();
+        if !modal_up && self.parts.find_card.is_none() {
             return false;
         }
-        if !self.shows_popup() && !find_only {
-            return false;
-        }
-        // A picker's keys are the window's: its chords first, then the
-        // picker's own table, as a key no popup takes goes.
-        if matches!(input, Input::Key(_) | Input::KeyReleased(_)) && self.keys_go_to_picker() {
+        // A picker's and the key hint's keys are the window's: its chords
+        // first, then theirs, as a key no popup takes goes.
+        if matches!(input, Input::Key(_) | Input::KeyReleased(_)) && self.keys_go_to_window() {
             return false;
         }
         // A popup up is modal: the pointer is its everywhere, and the
         // gallery's and the date picker's keys are theirs too. A key a
         // dialog or a picker left goes on to the window's keys for it.
-        let modal = !find_only && (!matches!(input, Input::Key(_)) || self.takes_every_key());
+        let modal = modal_up && (!matches!(input, Input::Key(_)) || self.takes_every_key());
         if let Input::PointerButton(button) = input
             && button.pressed
             && self
@@ -381,6 +396,7 @@ pub(in crate::window) mod test_support {
     pub(in crate::window) fn draw(app: &mut App, window: &TestWindow) -> Vec<String> {
         app.parts.drawn_dialog = app.input_view();
         let mut frame = window.frame();
+        app.dress_tree(&frame);
         app.draw_view_tree(&mut frame);
         misty::testing::drawn_text(&frame)
     }

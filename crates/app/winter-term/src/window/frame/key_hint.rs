@@ -1,14 +1,19 @@
 //! The key-hint dialog: misty's paged popup, the size of a picker, listing
 //! the keys that may follow a pending prefix or open an editor's menu, or,
 //! for `Help: Keys of This Tab`, every key of the focused tab, a page at a
-//! time. The keys are written as text.
+//! time. The keys are written as text. A layer of the window's view tree,
+//! which draws it and hands it the pointer; its keys go on to the window,
+//! whose keymap reads the prefix.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use misty::view::{Overlay as Layer, held, overlay};
 use misty::widgets::{PagedEntry, PagedPopup, PagedPopupResponse};
-use misty::{AccessAction, EventCx, FocusId, Frame, Input, Rect, Theme, Widget};
+use misty::{AccessAction, Element, FocusId};
 
 use crate::render::KeyHintView;
 use crate::window::App;
-use crate::window::appearance::ui_theme;
 use crate::window::picker::{PICKER_HEIGHT_SHARE, PICKER_WIDTH_SHARE};
 
 // ========================================================================
@@ -32,11 +37,11 @@ const UNCHECKED_PREFIX: &str = "[ ] ";
 // ========================================================================
 
 /// The key-hint dialog: the paged popup it is drawn as, a picker's size.
-#[derive(Clone, Debug)]
 pub(in crate::window) struct KeyHintDialog {
-    /// The popup, its page and where it was drawn.
-    popup: PagedPopup,
-    /// Whether it was drawn in the last frame.
+    /// The popup, its page and where it was drawn, shared with the window's
+    /// tree.
+    popup: Rc<RefCell<PagedPopup>>,
+    /// Whether it shows, as the last frame worked out.
     shown: bool,
 }
 
@@ -49,8 +54,6 @@ enum KeyHintResponse {
     Closed,
     /// The dialog took the input.
     Handled,
-    /// The dialog was hidden, or the input was not its.
-    Ignored,
 }
 
 // ========================================================================
@@ -58,18 +61,38 @@ enum KeyHintResponse {
 // ========================================================================
 
 impl App {
-    /// Draw the key-hint dialog over the window, or forget it when none is
-    /// up.
-    pub(in crate::window) fn draw_key_hint(&mut self, frame: &mut Frame) {
-        let theme = ui_theme(self.renderer.as_ref());
+    /// Hand the key-hint dialog what the last frame worked out, before the
+    /// window's tree draws it, or put it away when none is up.
+    pub(in crate::window) fn dress_key_hint(&mut self) {
         let Some(view) = &self.parts.drawn_key_hint else {
-            self.parts.key_hint.reset();
+            self.parts.key_hint.shown = false;
             return;
         };
         let help = self.parts.key_help.is_some();
-        let bounds = frame.bounds();
-        self.parts.key_hint.draw(frame, bounds, theme, view, help);
-        self.parts.key_hint.popup.access(frame, KEY_HINT_ID);
+        self.parts.key_hint.dress(view, help);
+    }
+
+    /// Whether the key-hint dialog shows.
+    pub(in crate::window) fn key_hint_shown(&self) -> bool {
+        self.parts.key_hint.shown
+    }
+
+    /// The key-hint dialog as a modal layer of the window's tree: the
+    /// pointer is its everywhere, a click outside putting it away, and its
+    /// keys go on to the window.
+    pub(in crate::window) fn key_hint_layer(&self) -> Option<Layer<'_, App>> {
+        if !self.parts.key_hint.shown {
+            return None;
+        }
+        let popup = held(&self.parts.key_hint.popup)
+            .access(|popup: &PagedPopup, frame, _| popup.access(frame, KEY_HINT_ID))
+            .on_response(
+                |_, response| answer_of(response),
+                |app: &mut App, answer| {
+                    app.answer_key_hint(answer);
+                },
+            );
+        Some(overlay(Element::from(popup)).modal())
     }
 
     /// Do what a screen reader's `action` on the open key-hint dialog asks,
@@ -79,32 +102,25 @@ impl App {
         if !self.parts.key_hint.shown {
             return false;
         }
-        let answer = match self.parts.key_hint.popup.access_action(KEY_HINT_ID, action) {
-            PagedPopupResponse::Activated(index) => KeyHintResponse::Activated(index),
-            PagedPopupResponse::Closed => KeyHintResponse::Closed,
-            PagedPopupResponse::Handled => KeyHintResponse::Handled,
-            _ => return false,
+        let response = self
+            .parts
+            .key_hint
+            .popup
+            .borrow_mut()
+            .access_action(KEY_HINT_ID, action);
+        let Some(answer) = answer_of(response) else {
+            return false;
         };
-        self.answer_key_hint(answer)
-    }
-
-    /// Offer pointer `input` to the open key-hint dialog; returns whether it
-    /// consumed the event. A click on a hint's entry types its key; a tab's
-    /// key list is only read.
-    pub(in crate::window) fn point_at_key_hint(
-        &mut self,
-        input: &Input,
-        cx: &mut EventCx<'_>,
-    ) -> bool {
-        let answer = self.parts.key_hint.handle(input, cx);
-        self.answer_key_hint(answer)
+        self.answer_key_hint(answer);
+        true
     }
 
     /// Act on what the dialog answered, from the pointer or a screen
-    /// reader; whether it was the dialog's.
-    fn answer_key_hint(&mut self, answer: KeyHintResponse) -> bool {
+    /// reader. A click on a hint's entry types its key; a tab's key list is
+    /// only read.
+    fn answer_key_hint(&mut self, answer: KeyHintResponse) {
         match answer {
-            KeyHintResponse::Activated(_) if self.parts.key_help.is_some() => true,
+            KeyHintResponse::Activated(_) if self.parts.key_help.is_some() => {}
             KeyHintResponse::Activated(index) => {
                 let key = self
                     .parts
@@ -116,22 +132,17 @@ impl App {
                     self.press_clicked_key(&key);
                 }
                 self.dirty = true;
-                true
             }
             KeyHintResponse::Closed if self.parts.key_help.is_some() => {
                 self.close_key_help();
-                true
             }
             KeyHintResponse::Closed => {
                 self.escape_clicked_outside();
                 self.dirty = true;
-                true
             }
             KeyHintResponse::Handled => {
                 self.dirty = true;
-                true
             }
-            KeyHintResponse::Ignored => false,
         }
     }
 
@@ -141,10 +152,12 @@ impl App {
         if self.parts.drawn_key_hint.is_none() {
             return false;
         }
+        let mut popup = self.parts.key_hint.popup.borrow_mut();
         match forward {
-            true => self.parts.key_hint.popup.next_page(),
-            false => self.parts.key_hint.popup.previous_page(),
+            true => popup.next_page(),
+            false => popup.previous_page(),
         };
+        drop(popup);
         self.dirty = true;
         true
     }
@@ -162,59 +175,46 @@ impl App {
 
 impl Default for KeyHintDialog {
     fn default() -> Self {
+        let popup = PagedPopup::new().with_window_share(PICKER_WIDTH_SHARE, PICKER_HEIGHT_SHARE);
         Self {
-            popup: PagedPopup::new().with_window_share(PICKER_WIDTH_SHARE, PICKER_HEIGHT_SHARE),
+            popup: Rc::new(RefCell::new(popup)),
             shown: false,
         }
     }
 }
 
 impl KeyHintDialog {
-    /// Forget where the dialog was drawn once it is put away.
-    pub(in crate::window) fn reset(&mut self) {
-        self.shown = false;
-    }
-
-    /// Draw `view` over `bounds`, a tab's key list when `help`.
-    pub(in crate::window) fn draw(
-        &mut self,
-        frame: &mut Frame,
-        bounds: Rect,
-        theme: &Theme,
-        view: &KeyHintView,
-        help: bool,
-    ) {
+    /// Show `view`, a tab's key list when `help`.
+    fn dress(&mut self, view: &KeyHintView, help: bool) {
         let entries = view
             .items
             .iter()
             .map(|(key, title)| entry(key, title))
             .collect();
-        self.popup.set_entries(view.title.as_str(), entries);
-        self.popup.set_footer(match help {
+        let mut popup = self.popup.borrow_mut();
+        popup.set_entries(view.title.as_str(), entries);
+        popup.set_footer(match help {
             true => HELP_FOOTER,
             false => HINT_FOOTER,
         });
-        self.popup.draw(frame, bounds, theme);
+        drop(popup);
         self.shown = true;
-    }
-
-    /// Offer pointer `input` to the dialog as last drawn.
-    fn handle(&mut self, input: &Input, cx: &mut EventCx<'_>) -> KeyHintResponse {
-        if !self.shown || matches!(input, Input::Key(_) | Input::KeyReleased(_)) {
-            return KeyHintResponse::Ignored;
-        }
-        match self.popup.handle(input, cx) {
-            PagedPopupResponse::Activated(index) => KeyHintResponse::Activated(index),
-            PagedPopupResponse::Closed => KeyHintResponse::Closed,
-            PagedPopupResponse::Handled => KeyHintResponse::Handled,
-            _ => KeyHintResponse::Ignored,
-        }
     }
 }
 
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// What the dialog answered, for one of the popup's `response`s it acts on.
+fn answer_of(response: PagedPopupResponse) -> Option<KeyHintResponse> {
+    match response {
+        PagedPopupResponse::Activated(index) => Some(KeyHintResponse::Activated(index)),
+        PagedPopupResponse::Closed => Some(KeyHintResponse::Closed),
+        PagedPopupResponse::Handled => Some(KeyHintResponse::Handled),
+        _ => None,
+    }
+}
 
 /// The popup's entry for `key` and `title`, a `[x] ` or `[ ] ` before the
 /// title made a check box.
@@ -235,10 +235,11 @@ fn entry(key: &str, title: &str) -> PagedEntry {
 
 #[cfg(test)]
 mod tests {
-    use misty::testing::{TestWindow, drawn_text};
-    use misty::{ButtonInput, Point, PointerButton};
+    use misty::Point;
+    use misty::testing::TestWindow;
 
     use super::*;
+    use crate::window::frame::view_tree::test_support::{click, draw, press};
 
     fn sample_view(items: Vec<(&str, &str)>) -> KeyHintView {
         KeyHintView {
@@ -264,42 +265,45 @@ mod tests {
         assert_eq!(entry("g", "Go to top"), PagedEntry::new("g", "Go to top"));
     }
 
+    /// `app` showing `view`, a tab's key list when `help`, its tree drawn
+    /// in `window`; the words drawn.
+    fn show(app: &mut App, window: &TestWindow, view: KeyHintView, help: bool) -> Vec<String> {
+        if help {
+            app.parts.key_help = Some(view.clone());
+        }
+        app.parts.drawn_key_hint = Some(view);
+        draw(app, window)
+    }
+
     #[test]
     fn test_the_dialog_writes_its_keys_as_text_and_its_footer_by_kind() {
-        let mut dialog = KeyHintDialog::default();
         let view = sample_view(vec![("g", "Go to top of file"), ("w", "[x] Wrap lines")]);
         let window = TestWindow::new(1200, 800);
-        let mut frame = window.frame();
-        let bounds = frame.bounds();
-        dialog.draw(&mut frame, bounds, &Theme::dark(), &view, false);
-        let text = drawn_text(&frame);
+        let text = show(&mut App::new(), &window, view.clone(), false);
         for words in ["g", "Go to top of file", "Wrap lines", HINT_FOOTER] {
             assert!(
                 text.iter().any(|shown| shown == words),
                 "{words:?} in {text:?}"
             );
         }
-        let mut frame = window.frame();
-        dialog.draw(&mut frame, bounds, &Theme::dark(), &view, true);
-        assert!(drawn_text(&frame).iter().any(|shown| shown == HELP_FOOTER));
+        let text = show(&mut App::new(), &window, view, true);
+        assert!(text.iter().any(|shown| shown == HELP_FOOTER));
     }
 
     #[test]
-    fn test_a_click_outside_closes_it_and_keys_are_left_to_the_window() {
-        let mut dialog = KeyHintDialog::default();
+    fn test_a_click_outside_puts_it_away_and_keys_are_left_to_the_window() {
+        let mut app = App::new();
         let view = sample_view(vec![("g", "Go to top"), ("d", "Go to definition")]);
         let mut window = TestWindow::new(1200, 800);
-        let mut frame = window.frame();
-        let bounds = frame.bounds();
-        dialog.draw(&mut frame, bounds, &Theme::dark(), &view, false);
-        let click = Input::PointerButton(ButtonInput::press(
-            PointerButton::Left,
-            Point::new(4.0, 790.0),
-        ));
-        let clicked = window.send(&click, |input, cx| dialog.handle(input, cx));
-        assert_eq!(clicked, KeyHintResponse::Closed);
-        let key = Input::Key(misty::Key::new(misty::KeyCode::PageDown, misty::Mods::NONE));
-        let keyed = window.send(&key, |input, cx| dialog.handle(input, cx));
-        assert_eq!(keyed, KeyHintResponse::Ignored, "the window routes keys");
+        show(&mut app, &window, view, true);
+        assert!(
+            !press(&mut app, &mut window, &["<next>"]),
+            "the window's key"
+        );
+        assert!(app.parts.key_help.is_some());
+        // Left of the dialog, clear of the edges a window-less app resizes by.
+        let outside = Point::new(100.0, 300.0);
+        assert!(click(&mut app, &mut window, outside), "never the panes'");
+        assert!(app.parts.key_help.is_none(), "the key list put away");
     }
 }
