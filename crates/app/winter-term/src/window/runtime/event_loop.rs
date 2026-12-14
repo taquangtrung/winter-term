@@ -316,7 +316,6 @@ impl App {
         self.draw_title_bar(frame);
         self.draw_strips(frame);
         self.draw_page_views(frame);
-        self.draw_token_card(frame);
         self.draw_status_bar(frame);
         // After the pages and the status bar, whose own edges would cover
         // the focused pane's bottom border.

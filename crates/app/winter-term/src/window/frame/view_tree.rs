@@ -45,6 +45,9 @@ impl HostedView for App {
     /// hand, and a layer for each popup up.
     fn view(&self) -> Element<'_, Self> {
         let mut root = column(Vec::new());
+        if let Some(card) = self.token_card_layer() {
+            root = root.overlay(card);
+        }
         if let Some(find) = self.find_layer() {
             root = root.overlay(find);
         }

@@ -7,17 +7,21 @@
 //! character, the rule, the color, the scopes) in the monospace font.
 
 use crate::render::TokenInspectView;
+use misty::view::{Overlay as Layer, canvas, overlay};
 use misty::widgets::{Popup, PopupSide};
 use misty::{
-    FontFamily, Frame, Paragraph, Rect, Rgb, Rgba, Span, TextColor, TextSize, Theme, ThemeToken,
+    Element, FontFamily, Frame, Paragraph, Rect, Rgb, Rgba, Span, TextColor, TextSize, Theme,
+    ThemeToken,
 };
 
 use crate::window::App;
-use crate::window::appearance::ui_theme;
 
 // ========================================================================
 // Constants
 // ========================================================================
+
+/// What screen readers call the card.
+const CARD_NAME: &str = "Token Inspector";
 
 /// What a row with no value of its own says.
 const NONE: &str = "none";
@@ -79,16 +83,19 @@ enum CardRow {
 // ========================================================================
 
 impl App {
-    /// Draw the token inspector's card the last frame worked out over
-    /// `frame`.
-    pub(in crate::window) fn draw_token_card(&mut self, frame: &mut Frame) {
-        let Some(view) = &self.parts.drawn_token_inspect else {
-            return;
-        };
-        let theme = ui_theme(self.renderer.as_ref());
+    /// The token inspector's card the last frame worked out, as a layer of
+    /// the window's tree hung by the cursor: it only paints, so every press
+    /// goes on to what is under it.
+    pub(in crate::window) fn token_card_layer(&self) -> Option<Layer<'_, App>> {
+        let view = self.parts.drawn_token_inspect.as_ref()?;
+        let rows = rows_of(view);
         let (x, top, bottom) = view.anchor;
-        let anchor = Rect::new(x, top, frame.cell_metrics().width, bottom - top);
-        let _ = draw_card(frame, &rows_of(view), anchor, theme);
+        let card = canvas(move |frame, _, theme| {
+            let anchor = Rect::new(x, top, frame.cell_metrics().width, bottom - top);
+            let _ = draw_card(frame, &rows, anchor, theme);
+        })
+        .name(CARD_NAME);
+        Some(overlay(Element::from(card)))
     }
 }
 
@@ -471,5 +478,19 @@ mod tests {
             scopes[0].bold && !scopes[1].bold,
             "the innermost stands out"
         );
+    }
+
+    #[test]
+    fn test_the_tree_draws_the_card_and_it_names_its_rule() {
+        let mut app = App::new();
+        let window = misty::testing::TestWindow::new(1000, 700);
+        app.parts.drawn_token_inspect = Some(view());
+        let text = crate::window::frame::view_tree::test_support::draw(&mut app, &window);
+        for words in ["Scopes", "keyword"] {
+            assert!(
+                text.iter().any(|shown| shown == words),
+                "{words:?} in {text:?}"
+            );
+        }
     }
 }
