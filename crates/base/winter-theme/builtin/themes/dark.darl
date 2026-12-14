@@ -47,10 +47,10 @@ colors {
         sentence-4 = "#7a9c3a4c"
         spelling = "#d67800e6"
         url = "#2896ffe6"
-        search-current-dark = "#1a75e8b3"
-        search-current-light = "#1a75e8d9"
-        search-match-dark = "#ff7d008c"
-        search-match-light = "#ff8c00b2"
+        search-current-dark = "#368ee699"
+        search-current-light = "#368ee680"
+        search-match-dark = "#ffd54f66"
+        search-match-light = "#ffd54fa6"
     }
     git {
         added = "#91af22"
