@@ -9,9 +9,17 @@ use std::time::Instant;
 
 use crate::render::{ImagePlacement, PAGE_DIM_MIX, PanePaint, mix};
 use misty::grid::{Cell, CellHighlight, CellSource, Cursor};
-use misty::{Frame, GpuTexture, Point, Rect, Rgba};
+use misty::view::{Overlay as Layer, canvas, overlay};
+use misty::{Element, Frame, GpuTexture, Point, Rect, Rgba};
 
 use crate::window::App;
+
+// ========================================================================
+// Constants
+// ========================================================================
+
+/// What screen readers call the lines between the panes.
+const SEPARATORS_NAME: &str = "Pane Separators";
 
 // ========================================================================
 // PanePaint
@@ -108,11 +116,20 @@ impl App {
 // ========================================================================
 
 impl App {
-    /// Draw the lines between the panes the last frame worked out over
-    /// `frame`, after the strips, which each pane's runs through as well as
-    /// its body, so a split divides the strips too; but not over the
+    /// The lines between the panes the last frame worked out, as a layer of
+    /// the window's tree over the strips, which each pane's runs through as
+    /// well as its body, so a split divides the strips too. They only paint.
+    pub(in crate::window) fn separators_layer(&self) -> Option<Layer<'_, App>> {
+        if self.parts.drawn_separators.is_empty() {
+            return None;
+        }
+        let lines = canvas(|frame, _, _| self.draw_separators(frame)).name(SEPARATORS_NAME);
+        Some(overlay(Element::from(lines)))
+    }
+
+    /// Draw the lines between the panes over `frame`, but not over the
     /// focused strip's accent, which takes its top border over.
-    pub(in crate::window) fn draw_separators(&self, frame: &mut Frame) {
+    fn draw_separators(&self, frame: &mut Frame) {
         let accents: Vec<Rect> = self
             .parts
             .strips

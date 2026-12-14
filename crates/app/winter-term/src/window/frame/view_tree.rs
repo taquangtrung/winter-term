@@ -45,6 +45,11 @@ impl HostedView for App {
     /// hand, and a layer for each popup up.
     fn view(&self) -> Element<'_, Self> {
         let mut root = column(Vec::new());
+        // After the pages and the status bar, whose own edges would cover
+        // the focused pane's bottom border.
+        if let Some(lines) = self.separators_layer() {
+            root = root.overlay(lines);
+        }
         if let Some(card) = self.token_card_layer() {
             root = root.overlay(card);
         }

@@ -317,9 +317,6 @@ impl App {
         self.draw_strips(frame);
         self.draw_page_views(frame);
         self.draw_status_bar(frame);
-        // After the pages and the status bar, whose own edges would cover
-        // the focused pane's bottom border.
-        self.draw_separators(frame);
         self.dress_tree(frame);
         self.draw_view_tree(frame);
         self.draw_menus(frame);
