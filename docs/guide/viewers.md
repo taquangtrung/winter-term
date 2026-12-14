@@ -29,12 +29,15 @@ Hex shows a file's bytes, as many to a row as the pane is wide for, beside the c
 | `/` / `?` | Find bytes forward, backward |
 | `n` / `N` | The next, previous match |
 | `t` | Read numbers little-endian or big-endian; a click on Byte order does the same |
-| `i` | Turn editing on or off |
-| `0`-`9`, `a`-`f` | While editing, write half of the byte |
-| `u` | While editing, take the last byte back |
+| `i` / `Esc` | Turn editing on, off |
+| `Tab` | Type in the hex column, or the character column |
+| `0`-`9`, `a`-`f` | While editing the hex, write half of the byte |
+| Any character | While editing the characters, write its bytes |
+| `p` | While editing, write what was copied over the bytes from the cursor |
+| `u` / `C-r` | While editing, take the last edit back, make it again |
 | `C-S-s` | Write the file |
 
-A search reads hex digits as the bytes they spell (`de ad be ef`, spaces optional) and anything else as text. Put text in quotes to find text that looks like hex: `"cafe"`.
+Editing writes over the bytes, so the file keeps its size: typing or pasting stops at its end. A search, and a paste, read hex digits as the bytes they spell (`de ad be ef`, spaces optional) and anything else as text. Put text in quotes when it looks like hex: `"cafe"`.
 
 ## Markdown preview
 

@@ -113,10 +113,19 @@ pub(crate) enum HexNotice {
     NoSuchOffset,
     /// `n` or `N` with no search to repeat.
     NothingSearched,
+    /// Redo found nothing to make again.
+    NothingToRedo,
     /// Undo found nothing to take back.
     NothingToTakeBack,
+    /// A key that edits, pressed with editing off.
+    NotEditing,
     /// A search found nothing, for what it looked for.
     NotFound(String),
+    /// What was copied was written over the bytes, this many.
+    Pasted(usize),
+    /// What was copied was written over the bytes as far as the file's
+    /// end, this many, and the rest left out.
+    PastedToEnd(usize),
     /// The file is too large to show.
     TooLarge,
     /// The bytes were written back, this many.
@@ -277,6 +286,12 @@ impl HexNotice {
             }
             Self::NoSuchOffset => Notice::info("no such offset").unlogged(),
             Self::NothingSearched => Notice::info("no search to repeat").unlogged(),
+            Self::NothingToRedo => Notice::info("nothing to redo").unlogged(),
+            Self::NotEditing => Notice::info("editing is off; i turns it on").unlogged(),
+            Self::Pasted(bytes) => Notice::info(format!("pasted {bytes} bytes")).unlogged(),
+            Self::PastedToEnd(bytes) => Notice::refusal(format!(
+                "pasted {bytes} bytes, up to the end of the file; the rest left out"
+            )),
             Self::NothingToTakeBack => Notice::info("nothing to take back").unlogged(),
             Self::NotFound(query) => Notice::info(format!("not found: {query}")).unlogged(),
             Self::TooLarge => Notice::refusal("hex: the file is too large to show"),
@@ -392,6 +407,10 @@ mod tests {
             HexNotice::NeverRead,
             HexNotice::NoSuchOffset,
             HexNotice::NothingSearched,
+            HexNotice::NothingToRedo,
+            HexNotice::NotEditing,
+            HexNotice::Pasted(4),
+            HexNotice::PastedToEnd(2),
             HexNotice::NothingToTakeBack,
             HexNotice::NotFound("de ad".to_string()),
             HexNotice::TooLarge,

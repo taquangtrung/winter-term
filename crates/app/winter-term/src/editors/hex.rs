@@ -1,9 +1,12 @@
 //! Hex: a file's bytes, as many to a row as the pane is wide for, as an
 //! offset, the bytes in hex, and the characters they read as.
-//! `i` turns editing on and off: a hex digit writes the half of the byte under
-//! the cursor, `u` takes the last byte written back, and `C-S-s`, Winter's
-//! save, writes the file. `v` selects bytes, `y` and `Y` copy them, and `/`
-//! finds bytes or text.
+//! `i` turns editing on and `Esc` off: a hex digit writes the half of the
+//! byte under the cursor, or, with `Tab` over in the character column, a
+//! character writes its bytes; `p` writes what was copied over the bytes from
+//! the cursor. Every edit writes over bytes, so the file keeps its size. `u`
+//! takes an edit back, `C-r` makes it again, and `C-S-s`, Winter's save,
+//! writes the file. `v` selects bytes, `y` and `Y` copy them, and `/` finds
+//! bytes or text.
 //!
 //! Misty draws the viewer as a view: the rows of bytes that fit around the
 //! cursor, the cursor's byte (or the selection, or the match) lit in both
@@ -184,10 +187,10 @@ const KEYS: KeyTable<Act> = KeyTable {
             label: "Select bytes from the cursor, or stop selecting",
         },
         Binding {
-            action: Act::StopSelecting,
-            id: "stop_selecting",
+            action: Act::Leave,
+            id: "stop_selecting_or_editing",
             keys: &["ESC"],
-            label: "Stop selecting",
+            label: "Stop selecting, else stop editing",
         },
         Binding {
             action: Act::Copy,
@@ -238,10 +241,28 @@ const KEYS: KeyTable<Act> = KeyTable {
             label: "Turn editing on, or off",
         },
         Binding {
+            action: Act::SwitchColumn,
+            id: "switch_column",
+            keys: &["TAB"],
+            label: "Type in the hex column, or the character column",
+        },
+        Binding {
+            action: Act::Paste,
+            id: "paste",
+            keys: &["p"],
+            label: "While editing: write what was copied over the bytes from the cursor",
+        },
+        Binding {
             action: Act::Undo,
-            id: "undo_byte",
+            id: "undo_edit",
             keys: &["u"],
-            label: "While editing: take the last byte written back",
+            label: "While editing: take the last edit back",
+        },
+        Binding {
+            action: Act::Redo,
+            id: "redo_edit",
+            keys: &["C-r"],
+            label: "While editing: make an edit taken back again",
         },
         Binding {
             action: Act::Save,
@@ -257,12 +278,18 @@ const KEYS: KeyTable<Act> = KeyTable {
 /// Every key table of this surface, for the Keys editor to list.
 pub(crate) const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
 
-/// What typing a hex digit does while editing, for the help: typed text, not
-/// a key of the table.
-const DIGITS_HELP: (&str, &str) = (
-    "0-9  a-f",
-    "While editing: write the half of the byte under the cursor",
-);
+/// What typing does while editing, for the help: typed text, not keys of
+/// the table.
+const TYPING_HELP: [(&str, &str); 2] = [
+    (
+        "0-9  a-f",
+        "While editing the hex: write the half of the byte under the cursor",
+    ),
+    (
+        "any character",
+        "While editing the characters: write its bytes from the cursor",
+    ),
+];
 
 // ========================================================================
 // Data Structures
@@ -277,6 +304,9 @@ enum Act {
     Copy,
     CopyText,
     GotoOffset,
+    Leave,
+    Paste,
+    Redo,
     RowEnd,
     RowStart,
     Save,
@@ -285,7 +315,7 @@ enum Act {
     SearchNext,
     SearchPrev,
     Select,
-    StopSelecting,
+    SwitchColumn,
     ToggleEditing,
     Top,
     Undo,
@@ -322,13 +352,19 @@ pub struct HexEditor {
     search: Option<HexSearch>,
     /// The byte the selection started on, while selecting.
     selecting: Option<usize>,
+    /// The edits taken back, the latest last, to make again.
+    redo: Vec<Change>,
+    /// How many edits [`Self::undo`] held when the bytes were last the
+    /// file's; `None` once those edits can no longer be got back to.
+    saved: Option<usize>,
     /// Whether the bytes were let go, buried with nothing unsaved, to be
     /// read afresh once shown again.
     shed: bool,
-    /// Each byte written, and what it was, the latest last.
-    undo: Vec<(usize, u8)>,
-    /// Whether the bytes differ from the file's.
-    dirty: bool,
+    /// Whether typing writes characters, in the character column, rather
+    /// than hex digits.
+    text_column: bool,
+    /// The edits made, the latest last, to take back.
+    undo: Vec<Change>,
     /// Whether the pane is wide enough for the inspector beside the rows.
     beside: bool,
     /// How wide a text column was drawn last, in pixels, so a click finds
@@ -336,6 +372,15 @@ pub struct HexEditor {
     cell_px: f32,
     /// The page's view, which the viewer is the state of.
     view: ViewSlot<HexEditor>,
+}
+
+/// One edit of the bytes, to take back or make again: where it starts, and
+/// the bytes there before and after it, as many of each.
+#[derive(Clone, Debug)]
+struct Change {
+    after: Vec<u8>,
+    at: usize,
+    before: Vec<u8>,
 }
 
 /// A search over the bytes: what was typed, the bytes it looks for, and
@@ -400,11 +445,13 @@ impl HexEditor {
             path,
             pending: Vec::new(),
             per_row: DEFAULT_PER_ROW,
+            redo: Vec::new(),
+            saved: Some(0),
             search: None,
             selecting: None,
             shed: false,
+            text_column: false,
             undo: Vec::new(),
-            dirty: false,
             beside: false,
             cell_px: 0.0,
             view: ViewSlot::new(),
@@ -432,6 +479,8 @@ impl HexEditor {
         self.bytes = bytes.unwrap_or_default();
         self.notice = notice;
         self.shed = false;
+        // Read only while nothing is unsaved, the bytes are the file's.
+        self.saved = Some(self.undo.len());
         self.lay_rows();
     }
 
@@ -450,28 +499,103 @@ impl HexEditor {
     }
 
     /// Write `digit` into the half of the byte under the cursor it goes to,
-    /// moving on to the next byte once both halves are written.
+    /// moving on to the next byte once both halves are written: the two
+    /// halves one edit.
     fn write_digit(&mut self, digit: u8) {
-        let Some(byte) = self.bytes.get_mut(self.cursor) else {
+        let Some(&byte) = self.bytes.get(self.cursor) else {
             return;
         };
         if !self.low {
-            self.undo.push((self.cursor, *byte));
+            self.change(self.cursor, &[(digit << 4) | (byte & 0x0f)]);
+            self.low = true;
+            return;
         }
-        *byte = match self.low {
-            false => (digit << 4) | (*byte & 0x0f),
-            true => (*byte & 0xf0) | digit,
-        };
-        self.dirty = true;
-        match self.low {
-            false => self.low = true,
-            true => {
-                let next = self.cursor + 1;
-                self.move_to(next);
-            }
+        let written = (byte & 0xf0) | digit;
+        self.bytes[self.cursor] = written;
+        if let Some(last) = self.undo.last_mut() {
+            last.after = vec![written];
         }
-        // The bytes changed, so the matches may have.
         self.count_search();
+        self.move_to(self.cursor + 1);
+    }
+
+    /// Write `typed`'s bytes from the cursor, as the character column
+    /// shows them, moving past them.
+    fn write_char(&mut self, typed: char) {
+        let mut buf = [0u8; 4];
+        let written = self.change(self.cursor, typed.encode_utf8(&mut buf).as_bytes());
+        self.move_to(self.cursor + written);
+    }
+
+    /// Write `text`, copied, over the bytes from the selection's start or
+    /// the cursor: hex digits as the bytes they spell, anything else as
+    /// its text, as a search reads it; none past the file's end.
+    fn paste(&mut self, text: &str) {
+        let Some(bytes) = Self::parse_pattern(text) else {
+            return;
+        };
+        let at = match self.selecting.take() {
+            Some(anchor) => anchor.min(self.cursor),
+            None => self.cursor,
+        };
+        let written = self.change(at, &bytes);
+        self.move_to(at);
+        self.notice = Some(match written < bytes.len() {
+            true => HexNotice::PastedToEnd(written),
+            false => HexNotice::Pasted(written),
+        });
+    }
+
+    /// Write `bytes` over the file's from `at`, as far as its end, as one
+    /// edit to take back; how many were written.
+    fn change(&mut self, at: usize, bytes: &[u8]) -> usize {
+        let end = at.saturating_add(bytes.len()).min(self.bytes.len());
+        if at >= end {
+            return 0;
+        }
+        let after = bytes[..end - at].to_vec();
+        let before = self.bytes[at..end].to_vec();
+        self.bytes[at..end].copy_from_slice(&after);
+        // An edit made after taking back past the save leaves the saved
+        // bytes out of reach.
+        if self.saved.is_some_and(|saved| saved > self.undo.len()) {
+            self.saved = None;
+        }
+        self.undo.push(Change { after, at, before });
+        self.redo.clear();
+        self.count_search();
+        end - at
+    }
+
+    /// Take the last edit back (`undo`), or make the last taken back
+    /// again, the cursor going to it.
+    fn step_history(&mut self, undo: bool) {
+        let (from, to) = match undo {
+            true => (&mut self.undo, &mut self.redo),
+            false => (&mut self.redo, &mut self.undo),
+        };
+        let Some(change) = from.pop() else {
+            self.notice = Some(match undo {
+                true => HexNotice::NothingToTakeBack,
+                false => HexNotice::NothingToRedo,
+            });
+            return;
+        };
+        let bytes = match undo {
+            true => &change.before,
+            false => &change.after,
+        };
+        let end = (change.at + bytes.len()).min(self.bytes.len());
+        self.bytes[change.at..end].copy_from_slice(&bytes[..end - change.at]);
+        let at = change.at;
+        to.push(change);
+        self.move_to(at);
+        self.count_search();
+    }
+
+    /// Whether the bytes differ from the file's as last read or written.
+    fn changed(&self) -> bool {
+        self.saved != Some(self.undo.len())
     }
 
     /// Write the bytes back to the file.
@@ -482,7 +606,9 @@ impl HexEditor {
         }
         match text_file::write_user_file(&self.path, &self.bytes) {
             Ok(_) => {
-                self.dirty = false;
+                self.saved = Some(self.undo.len());
+                // A digit typed next starts an edit of its own.
+                self.low = false;
                 self.notice = Some(HexNotice::Wrote(self.bytes.len()));
             }
             Err(e) => self.notice = Some(HexNotice::Failed(e.to_string())),
@@ -539,9 +665,9 @@ impl HexEditor {
             .collect();
         let pad = hex_cols(self.per_row).saturating_sub(hex.iter().map(String::len).sum());
         let mut parts = vec![text(format!("{start:08x}  ")).monospace().muted().into()];
-        parts.extend(self.lit_run(&hex, lit.clone(), " ".repeat(pad)));
+        parts.extend(self.lit_run(&hex, lit.clone(), " ".repeat(pad), self.tone(false)));
         parts.push(text(" \u{2502}").monospace().muted().into());
-        parts.extend(self.lit_run(&chars, lit, String::new()));
+        parts.extend(self.lit_run(&chars, lit, String::new(), self.tone(true)));
         parts.push(text("\u{2502}").monospace().muted().into());
         row(parts)
             .gap(Space::Text(0.0))
@@ -550,13 +676,24 @@ impl HexEditor {
             .on_pointer_press(move |hex: &mut Self, press: Press| hex.click(index, press.point.x))
     }
 
-    /// `pieces` as text, those in `lit` (a run of a row's bytes) on the
-    /// cursor's color, with `tail` after.
+    /// The color the lit bytes take in the character column (`chars`) or
+    /// the hex one: the accent in the column typing writes, while editing
+    /// with nothing selected.
+    fn tone(&self, chars: bool) -> ThemeToken {
+        match self.editing && self.selecting.is_none() && self.text_column == chars {
+            true => ThemeToken::Accent,
+            false => ThemeToken::Selection,
+        }
+    }
+
+    /// `pieces` as text, those in `lit` (a run of a row's bytes) on `tone`,
+    /// with `tail` after.
     fn lit_run<'a>(
         &self,
         pieces: &[String],
         lit: Option<Range<usize>>,
         tail: String,
+        tone: ThemeToken,
     ) -> Vec<Element<'a, Self>> {
         let Some(lit) = lit else {
             return vec![text(pieces.concat() + &tail).monospace().into()];
@@ -565,10 +702,6 @@ impl HexEditor {
         let shown = run.trim();
         let lead = &run[..run.find(shown).unwrap_or(0)];
         let trail = &run[lead.len() + shown.len()..];
-        let tone = match (self.editing, self.selecting) {
-            (true, None) => ThemeToken::Accent,
-            _ => ThemeToken::Selection,
-        };
         vec![
             text(pieces[..lit.start].concat() + lead).monospace().into(),
             row([text(shown.to_string()).monospace().into()])
@@ -582,14 +715,15 @@ impl HexEditor {
     }
 
     /// A click on row `index`, `x` pixels from its left edge: the cursor
-    /// goes to the byte there.
+    /// goes to the byte there, typing to the column clicked.
     fn click(&mut self, index: usize, x: f32) {
         self.list.view_mut().release();
         if self.cell_px <= 0.0 {
             return;
         }
         let col = (x / self.cell_px) as usize;
-        if let Some(byte) = byte_at_col(col.saturating_sub(ROW_PAD_COLS), self.per_row) {
+        if let Some((byte, chars)) = byte_at_col(col.saturating_sub(ROW_PAD_COLS), self.per_row) {
+            self.text_column = chars;
             self.move_to(index * self.per_row + byte);
         }
     }
@@ -816,7 +950,7 @@ impl HostedView for HexEditor {
             false => badge("read only", ThemeToken::Muted).tooltip(READ_ONLY_ABOUT),
         };
         let mut shown = page(self.title()).action(mode);
-        if self.dirty {
+        if self.changed() {
             let modified = badge("modified", ThemeToken::Warning).tooltip(MODIFIED_ABOUT);
             shown = shown.action(modified);
         }
@@ -854,8 +988,10 @@ impl Page for HexEditor {
             false => "Turn Editing On",
         };
         let editing = present([
-            key(Act::Undo, "Undo Byte").filter(|_| self.editing && !self.undo.is_empty()),
-            key(Act::Save, "Write File").filter(|_| self.dirty),
+            key(Act::Paste, "Paste Over").filter(|_| self.editing),
+            key(Act::Undo, "Undo Edit").filter(|_| self.editing && !self.undo.is_empty()),
+            key(Act::Redo, "Redo Edit").filter(|_| self.editing && !self.redo.is_empty()),
+            key(Act::Save, "Write File").filter(|_| self.changed()),
         ]);
         menu_groups([
             present([
@@ -919,22 +1055,31 @@ impl Page for HexEditor {
 
     fn on_key(&mut self, key: &Key) -> EditorOutcome {
         self.list.view_mut().release();
-        // key-table: a hex digit while editing is typed text, not a command.
+        // While editing, a hex digit in the hex column and any character in
+        // the character column are typed, not commands.
+        // key-table: typed text.
         if let (true, (Mods::NONE, KeyCode::Char(c))) =
             (self.editing && self.pending.is_empty(), key.chord())
-            && c.is_ascii_hexdigit()
         {
-            self.write_digit(c.to_digit(16).unwrap_or(0) as u8);
-            return EditorOutcome::Consumed;
+            if self.text_column && !c.is_control() {
+                self.write_char(c);
+                return EditorOutcome::Consumed;
+            }
+            if !self.text_column && c.is_ascii_hexdigit() {
+                self.write_digit(c.to_digit(16).unwrap_or(0) as u8);
+                return EditorOutcome::Consumed;
+            }
         }
         self.pending.push(*key);
         match table::lookup(&KEYS, &self.pending) {
             TableMatch::Prefix => return EditorOutcome::Consumed,
             TableMatch::Exact(act) => {
                 self.pending.clear();
-                if act != Act::Undo || self.editing {
+                if !matches!(act, Act::Paste | Act::Redo | Act::Undo) || self.editing {
                     return self.run(act);
                 }
+                self.notice = Some(HexNotice::NotEditing);
+                return EditorOutcome::Consumed;
             }
             // The rest of a sequence that is none of the table's is dropped.
             TableMatch::Miss if self.pending.len() > 1 => {
@@ -948,6 +1093,11 @@ impl Page for HexEditor {
             VimKey::Pending => {}
             VimKey::Unhandled => return EditorOutcome::Ignored,
         }
+        EditorOutcome::Consumed
+    }
+
+    fn on_paste(&mut self, text: String) -> EditorOutcome {
+        self.paste(&text);
         EditorOutcome::Consumed
     }
 
@@ -987,12 +1137,11 @@ impl Page for HexEditor {
     }
 
     fn keys(&self) -> Vec<KeyHelp> {
-        let (keys, label) = DIGITS_HELP;
         let mut rows = table::help(&KEYS);
-        rows.push(KeyHelp {
+        rows.extend(TYPING_HELP.iter().map(|(keys, label)| KeyHelp {
             keys: keys.to_string(),
             label: label.to_string(),
-        });
+        }));
         rows.extend(VimNav::help());
         rows
     }
@@ -1012,7 +1161,11 @@ impl Page for HexEditor {
             segments.insert(0, format!("{} selected", self.lit().len()));
         }
         if self.editing {
-            segments.insert(0, "editing".to_string());
+            let column = match self.text_column {
+                true => "editing characters",
+                false => "editing hex",
+            };
+            segments.insert(0, column.to_string());
         }
         EditorStatus {
             mode: None,
@@ -1045,17 +1198,18 @@ impl Editor for HexEditor {
     }
 
     fn is_dirty(&self) -> bool {
-        self.dirty
+        self.changed()
     }
 
     /// Buried with nothing unsaved, the viewer lets the bytes and their
     /// undo go; with edits unsaved, it keeps them all.
     fn shed_caches(&mut self) {
-        if self.dirty || !self.loaded {
+        if self.changed() || !self.loaded {
             return;
         }
         self.bytes = Vec::new();
         self.undo = Vec::new();
+        self.redo = Vec::new();
         self.shed = true;
     }
 
@@ -1137,12 +1291,20 @@ impl HexEditor {
             }
             Act::SearchNext => self.step_search(false),
             Act::SearchPrev => self.step_search(true),
-            // Selecting nothing, `Esc` is the window's, which ends a search
-            // shown.
-            Act::StopSelecting if self.selecting.take().is_none() => {
-                return EditorOutcome::Ignored;
+            Act::Leave if self.selecting.take().is_some() => {}
+            Act::Leave if self.editing => {
+                self.editing = false;
+                self.notice = Some(HexNotice::Editing(false));
             }
-            Act::StopSelecting => {}
+            // Neither selecting nor editing, `Esc` is the window's, which
+            // ends a search shown.
+            Act::Leave => return EditorOutcome::Ignored,
+            Act::Paste => return EditorOutcome::Paste,
+            Act::Redo => self.step_history(false),
+            Act::SwitchColumn => {
+                self.text_column = !self.text_column;
+                self.low = false;
+            }
             Act::Select => {
                 self.selecting = match self.selecting {
                     Some(_) => None,
@@ -1154,14 +1316,7 @@ impl HexEditor {
                 self.notice = Some(HexNotice::Editing(self.editing));
             }
             Act::Top => self.move_to(0),
-            Act::Undo => match self.undo.pop() {
-                Some((at, old)) => {
-                    self.bytes[at] = old;
-                    self.move_to(at);
-                    self.dirty = !self.undo.is_empty();
-                }
-                None => self.notice = Some(HexNotice::NothingToTakeBack),
-            },
+            Act::Undo => self.step_history(true),
         }
         EditorOutcome::Consumed
     }
@@ -1215,10 +1370,10 @@ fn heading(per_row: usize) -> String {
     line + "  ascii"
 }
 
-/// Which of a row's `per_row` bytes text column `col` of the row is on, in
-/// the hex column (a gap after each group) or the character column; `None`
-/// over the offset, the gaps, and the borders.
-fn byte_at_col(col: usize, per_row: usize) -> Option<usize> {
+/// Which of a row's `per_row` bytes text column `col` of the row is on, and
+/// whether in the character column rather than the hex one (a gap after
+/// each group); `None` over the offset, the gaps, and the borders.
+fn byte_at_col(col: usize, per_row: usize) -> Option<(usize, bool)> {
     let hex = col.checked_sub(OFFSET_COLS)?;
     let hex_width = hex_cols(per_row);
     if hex < hex_width {
@@ -1226,11 +1381,11 @@ fn byte_at_col(col: usize, per_row: usize) -> Option<usize> {
         let span = GROUP * 3 + 1;
         let (group, within) = (hex / span, hex % span);
         let byte = group * GROUP + (within / 3).min(GROUP - 1);
-        return (within < GROUP * 3 && byte < per_row).then_some(byte);
+        return (within < GROUP * 3 && byte < per_row).then_some((byte, false));
     }
     // The character column starts past the hex and its border.
     let chars = hex.checked_sub(hex_width + 2)?;
-    (chars < per_row).then_some(chars)
+    (chars < per_row).then_some((chars, true))
 }
 
 /// The `len` bytes of `bytes` from `at` read as a number, most significant
@@ -1421,20 +1576,20 @@ mod tests {
         for per_row in [16, 32] {
             let at = |col| byte_at_col(col, per_row);
             assert_eq!(at(0), None, "the offset");
-            assert_eq!(at(OFFSET_COLS), Some(0));
-            assert_eq!(at(OFFSET_COLS + 3), Some(1));
+            assert_eq!(at(OFFSET_COLS), Some((0, false)));
+            assert_eq!(at(OFFSET_COLS + 3), Some((1, false)));
             // The eighth byte, then the gap, then the ninth.
-            assert_eq!(at(OFFSET_COLS + 7 * 3), Some(7));
+            assert_eq!(at(OFFSET_COLS + 7 * 3), Some((7, false)));
             assert_eq!(at(OFFSET_COLS + 8 * 3), None, "the gap");
-            assert_eq!(at(OFFSET_COLS + 8 * 3 + 1), Some(8));
+            assert_eq!(at(OFFSET_COLS + 8 * 3 + 1), Some((8, false)));
             let chars = OFFSET_COLS + hex_cols(per_row) + 2;
-            assert_eq!(at(chars), Some(0), "the character column");
-            assert_eq!(at(chars + per_row - 1), Some(per_row - 1));
+            assert_eq!(at(chars), Some((0, true)), "the character column");
+            assert_eq!(at(chars + per_row - 1), Some((per_row - 1, true)));
             assert_eq!(at(chars + per_row), None, "the border");
         }
         assert_eq!(
             byte_at_col(OFFSET_COLS + 3 * 25 + 1, 32),
-            Some(24),
+            Some((24, false)),
             "the fourth group"
         );
     }
@@ -1450,8 +1605,8 @@ mod tests {
         let row = heading(24);
         let col = |name: &str| row.find(name).expect("in the heading");
         assert_eq!(col("00"), OFFSET_COLS);
-        assert_eq!(byte_at_col(col("10"), 24), Some(16));
-        assert_eq!(byte_at_col(col("ascii"), 24), Some(0));
+        assert_eq!(byte_at_col(col("10"), 24), Some((16, false)));
+        assert_eq!(byte_at_col(col("ascii"), 24), Some((0, true)));
         // A wide pane gives each row more bytes, and the cursor stays put.
         let (mut editor, path) = viewer("wide", &[7u8; 200]);
         editor.move_to(40);
@@ -1766,6 +1921,94 @@ mod tests {
         assert!(editor.big_endian);
         assert!(shown(&mut editor).contains("258"), "0x0102, big-endian");
         assert!(shown(&mut editor).contains("Big-endian"));
+        let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+    }
+
+    #[test]
+    fn test_tab_types_characters_and_esc_stops_editing() {
+        let (mut editor, path) = viewer("chars", b"....");
+        press(&mut editor, KeyCode::Char('i'), false);
+        press(&mut editor, KeyCode::Tab, false);
+        assert!(editor.text_column);
+        // In the character column every character is typed, `i` and `u` too.
+        for c in "iué".chars() {
+            press(&mut editor, KeyCode::Char(c), false);
+        }
+        assert_eq!(editor.bytes, "iué".as_bytes(), "é is two bytes");
+        assert_eq!(editor.cursor, 3, "the last byte: none past the end");
+        press(&mut editor, KeyCode::Escape, false);
+        assert!(!editor.editing, "Esc stops editing");
+        assert!(editor.is_dirty());
+        // A click on the hex column types hex there again.
+        let col = ROW_PAD_COLS + OFFSET_COLS + 1;
+        editor.cell_px = 10.0;
+        editor.click(0, editor.cell_px * col as f32 + 1.0);
+        assert!(!editor.text_column);
+        let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+    }
+
+    #[test]
+    fn test_p_writes_what_was_copied_over_the_bytes_as_far_as_the_end() {
+        let (mut editor, path) = viewer("paste", &[0u8; 6]);
+        assert_eq!(
+            editor.on_key(&Key::plain(KeyCode::Char('p'))),
+            EditorOutcome::Consumed,
+            "not editing: nothing asked for"
+        );
+        assert_eq!(
+            editor.notice,
+            Some(HexNotice::NotEditing),
+            "and it says why"
+        );
+        press(&mut editor, KeyCode::Char('i'), false);
+        assert_eq!(
+            editor.on_key(&Key::plain(KeyCode::Char('p'))),
+            EditorOutcome::Paste
+        );
+        editor.on_paste("de ad".to_string());
+        assert_eq!(editor.bytes, [0xde, 0xad, 0, 0, 0, 0], "hex as its bytes");
+        editor.move_to(2);
+        editor.on_paste("\"ab\"".to_string());
+        assert_eq!(&editor.bytes[2..4], b"ab", "quoted, the text");
+        editor.move_to(4);
+        editor.on_paste("xyz".to_string());
+        assert_eq!(&editor.bytes[4..], b"xy", "never past the end");
+        assert_eq!(editor.bytes.len(), 6, "the file keeps its size");
+        assert_eq!(editor.notice, Some(HexNotice::PastedToEnd(2)));
+        let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+    }
+
+    #[test]
+    fn test_u_and_ctrl_r_take_edits_back_and_make_them_again_and_say_when_saved() {
+        let (mut editor, path) = viewer("history", &[0u8; 4]);
+        let redo = Key {
+            ctrl: true,
+            ..Key::plain(KeyCode::Char('r'))
+        };
+        press(&mut editor, KeyCode::Char('i'), false);
+        for c in "abcd".chars() {
+            press(&mut editor, KeyCode::Char(c), false);
+        }
+        assert_eq!(editor.bytes[..2], [0xab, 0xcd]);
+        save(&mut editor);
+        assert!(!editor.is_dirty());
+        press(&mut editor, KeyCode::Char('u'), false);
+        assert_eq!(editor.bytes[..2], [0xab, 0x00], "both halves one edit");
+        assert!(editor.is_dirty(), "no longer what was written");
+        editor.on_key(&redo);
+        assert_eq!(editor.bytes[..2], [0xab, 0xcd]);
+        assert!(!editor.is_dirty(), "back to what was written");
+        press(&mut editor, KeyCode::Char('u'), false);
+        press(&mut editor, KeyCode::Char('u'), false);
+        assert_eq!(editor.bytes[..2], [0x00, 0x00]);
+        press(&mut editor, KeyCode::Char('f'), false);
+        assert!(
+            editor.redo.is_empty(),
+            "a new edit drops what was taken back"
+        );
+        assert!(editor.is_dirty(), "and the saved bytes are out of reach");
+        editor.on_key(&redo);
+        assert_eq!(editor.notice, Some(HexNotice::NothingToRedo));
         let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
     }
 
