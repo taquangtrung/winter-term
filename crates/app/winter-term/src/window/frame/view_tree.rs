@@ -44,7 +44,10 @@ impl HostedView for App {
     /// Nothing of its own over the panes, which the window still draws by
     /// hand, and a layer for each popup up.
     fn view(&self) -> Element<'_, Self> {
-        let root = column(Vec::new());
+        let mut root = column(Vec::new());
+        if let Some(find) = self.find_layer() {
+            root = root.overlay(find);
+        }
         match self.tree_layer() {
             Some(layer) => root.overlay(layer),
             None => root,
@@ -225,7 +228,13 @@ impl App {
         cx: &mut EventCx<'_>,
     ) -> bool {
         self.sync_tree_dialog();
-        if !self.shows_popup() {
+        // The find card alone is not modal: it takes a press on it, and
+        // leaves the keys to the search.
+        let find_only = !self.shows_popup() && self.parts.find_card.is_some();
+        if find_only && matches!(input, Input::Key(_) | Input::KeyReleased(_)) {
+            return false;
+        }
+        if !self.shows_popup() && !find_only {
             return false;
         }
         // A picker's keys are the window's: its chords first, then the
@@ -236,7 +245,7 @@ impl App {
         // A popup up is modal: the pointer is its everywhere, and the
         // gallery's and the date picker's keys are theirs too. A key a
         // dialog or a picker left goes on to the window's keys for it.
-        let modal = !matches!(input, Input::Key(_)) || self.takes_every_key();
+        let modal = !find_only && (!matches!(input, Input::Key(_)) || self.takes_every_key());
         if let Input::PointerButton(button) = input
             && button.pressed
             && self

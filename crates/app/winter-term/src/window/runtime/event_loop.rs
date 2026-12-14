@@ -317,7 +317,6 @@ impl App {
         self.draw_title_bar(frame);
         self.draw_strips(frame);
         self.draw_page_views(frame);
-        self.draw_find(frame);
         self.draw_token_card(frame);
         self.draw_status_bar(frame);
         // After the pages and the status bar, whose own edges would cover
@@ -329,6 +328,7 @@ impl App {
         self.draw_action_menu(frame);
         self.draw_cards(frame);
         self.dress_picker(frame);
+        self.dress_find(frame);
         self.draw_view_tree(frame);
         self.draw_menus(frame);
         self.draw_tooltip(frame);

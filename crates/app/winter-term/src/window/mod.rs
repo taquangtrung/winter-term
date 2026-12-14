@@ -434,9 +434,9 @@ pub(in crate::window) struct WindowParts {
     /// Whether the last frame showed the status bar: a tab's search showing
     /// or ending changes it, and the panes are sized again when it does.
     pub(in crate::window) status_bar_shown: bool,
-    /// The find card misty draws, and where it went, for the pointer;
+    /// The find card the window's tree draws, and the pane it hangs over;
     /// `None` while no search is typed.
-    pub(in crate::window) find_card: Option<misty::widgets::FindCard>,
+    pub(in crate::window) find_card: Option<frame::find::ShownFind>,
     /// Each pane's cells as the last frame resolved them, for misty to draw.
     pub(in crate::window) drawn_panes: Vec<crate::render::PanePaint>,
     /// The separators between the panes the last frame drew.

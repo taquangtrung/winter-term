@@ -169,10 +169,6 @@ impl App {
                 }
                 return;
             }
-            // A click on the find popup is the popup's, not the pane's under it.
-            if self.find_card_at(x, y) {
-                return;
-            }
             // The title bar is misty's; what of it misty leaves (the empty
             // bar under a system frame) selects no pane text.
             if y < self.top_bars_height() {
