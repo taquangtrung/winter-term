@@ -10,7 +10,7 @@ use misty::picker::PickerSession;
 use misty::widgets::Picker;
 use winter_field::Field;
 use winter_model::button::{Button, ButtonGroup};
-use winter_model::editor::PromptReply;
+use winter_model::editor::{OpenTarget, PromptReply};
 use winter_model::layout::TabId;
 use winter_model::notify::Notice;
 
@@ -56,7 +56,7 @@ pub(in crate::window) enum Overlay {
     Rename(RenameInput),
     /// The name of the theme about to be saved.
     ThemeName(Field),
-    /// The sudo password, asked before browsing as root.
+    /// The sudo password, asked before browsing or editing as root.
     Password(PasswordInput),
     /// A question an editor asked, boxed as the largest of these.
     EditorPrompt(Box<ActivePrompt>),
@@ -139,11 +139,28 @@ pub(in crate::window) struct PickerOverlay {
     pub(in crate::window) pick: Option<ActivePick>,
 }
 
-/// The sudo password being typed, and where the browser opens once sudo
-/// takes it.
+/// The sudo password being typed, and what opens as root once sudo takes it.
 pub(in crate::window) struct PasswordInput {
     pub(in crate::window) field: Field,
-    pub(in crate::window) then: PathBuf,
+    pub(in crate::window) then: RootTarget,
+}
+
+/// What the sudo password opens once taken.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(in crate::window) enum RootTarget {
+    /// The file browser, at this `sudo://` directory.
+    Browse(PathBuf),
+    /// The editor, on a `sudo://` file, in place of the tab that had it.
+    Edit(Reopen),
+}
+
+/// A file to open as root, and the tab of its own that it replaces.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(in crate::window) struct Reopen {
+    /// The `sudo://` file, at the line the old tab was on.
+    pub(in crate::window) file: OpenTarget,
+    /// The tab that had the file open as its user, closed once it opens.
+    pub(in crate::window) replaces: TabId,
 }
 
 /// A secret being typed, for the extension that asked for it.

@@ -1,16 +1,18 @@
 //! The file browser over somewhere other than the local disk: as root, in a
 //! Docker container, or on an SSH host (see [`winter_base::remote`]). The browser
 //! is the same one; these open it at a remote path, and ask for the sudo
-//! password first where browsing as root needs it.
+//! password first where browsing as root needs it. The focused file reopens
+//! as root the same way.
 
 use winter_base::remote::{self, Kind, Remote, RemoteError};
 use winter_field::Field;
+use winter_model::editor::OpenTarget;
 use winter_model::input::Key;
 use winter_model::modal::EditOutcome;
 
 use crate::window::App;
 use crate::window::editor::notice::HostNotice;
-use crate::window::input::overlay::{Overlay, PasswordInput};
+use crate::window::input::overlay::{Overlay, PasswordInput, Reopen, RootTarget};
 
 // ========================================================================
 // Constants
@@ -27,17 +29,54 @@ impl App {
     /// The file browser as root, over the focused pane's directory. Where
     /// sudo wants a password first, it is asked for before anything lists.
     pub(in crate::window) fn open_root_browser(&mut self) {
+        let start = Remote::sudo(&self.focused_start_dir()).to_path();
+        self.open_as_root(RootTarget::Browse(start));
+    }
+
+    /// The focused text editor's file again, as root, in place of its tab
+    /// and at the same line. A file with unsaved edits stays as it is until
+    /// they are saved, since the new tab reads the file from disk.
+    pub(in crate::window) fn reopen_as_root(&mut self) {
+        let Some(target) = self.focused_local_text() else {
+            self.notify(HostNotice::NoFileToReopen);
+            return;
+        };
+        let replaces = self.layout().focused();
+        if let Some(slot) = self.open_tabs.page(&replaces)
+            && slot.page.as_editor().is_some_and(|editor| editor.is_dirty())
+        {
+            self.notify(HostNotice::SaveBeforeReopen(slot.page.title()));
+            return;
+        }
+        let path = Remote::sudo(&target.path).to_path();
+        let file = OpenTarget { path, ..target };
+        self.open_as_root(RootTarget::Edit(Reopen { file, replaces }));
+    }
+
+    /// Open `target` once sudo is ready, asking for its password first
+    /// where it wants one.
+    fn open_as_root(&mut self, target: RootTarget) {
         if !remote::sudo_available() {
             self.notify(HostNotice::SudoUnavailable);
             return;
         }
-        let start = Remote::sudo(&self.focused_start_dir()).to_path();
         match remote::sudo_ready() {
-            true => self.open_browser_at(start),
+            true => self.open_root_target(target),
             false => self.open_overlay(Overlay::Password(PasswordInput {
                 field: Field::line(""),
-                then: start,
+                then: target,
             })),
+        }
+    }
+
+    /// Open `target` now that sudo is ready.
+    fn open_root_target(&mut self, target: RootTarget) {
+        match target {
+            RootTarget::Browse(dir) => self.open_browser_at(dir),
+            RootTarget::Edit(Reopen { file, replaces }) => {
+                self.open_path_editor(file);
+                self.close_editor(replaces);
+            }
         }
     }
 
@@ -55,7 +94,7 @@ impl App {
     }
 
     /// Route one key into the password dialog: `Enter` hands the password
-    /// to sudo and, once taken, opens the browser as root.
+    /// to sudo and, once taken, opens what waited on it as root.
     pub(in crate::window) fn handle_password_key(&mut self, key: &Key) {
         let Some(Overlay::Password(input)) = &mut self.parts.overlay else {
             return;
@@ -67,7 +106,7 @@ impl App {
                 let then = input.then.clone();
                 self.parts.overlay = None;
                 match remote::sudo_authenticate(&password) {
-                    Ok(()) => self.open_browser_at(then),
+                    Ok(()) => self.open_root_target(then),
                     Err(RemoteError::Failed(reason)) => self.notify(HostNotice::SudoFailed(reason)),
                     Err(RemoteError::NeedsPassword) => self.notify(HostNotice::SudoRefused),
                 }
@@ -87,7 +126,45 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::window::editor::EditorKind;
+    use winter_model::editor::{Editor, EditorOutcome, Nav, Page};
     use winter_model::input::KeyCode;
+    use winter_model::paint::{Frame, Span};
+
+    /// A text editor on `/etc/hosts` holding edits not yet saved.
+    struct EditedHosts;
+
+    impl Page for EditedHosts {
+        fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+
+        fn title(&self) -> String {
+            "hosts".to_string()
+        }
+
+        fn content(&mut self, _rows: usize, _cols: usize, _wrap: bool) -> Frame {
+            Frame::new(vec![vec![Span::plain("edited")]])
+        }
+
+        fn on_key(&mut self, _key: &Key) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+    }
+
+    impl Editor for EditedHosts {
+        fn is_dirty(&self) -> bool {
+            true
+        }
+
+        fn snapshot(&self) -> Option<OpenTarget> {
+            Some(OpenTarget {
+                column: None,
+                line: Some(3),
+                path: PathBuf::from("/etc/hosts"),
+            })
+        }
+    }
 
     fn press(code: KeyCode) -> Key {
         Key {
@@ -104,7 +181,7 @@ mod tests {
         let mut app = App::new();
         app.open_overlay(Overlay::Password(PasswordInput {
             field: Field::line(""),
-            then: PathBuf::from("sudo:///etc"),
+            then: RootTarget::Browse(PathBuf::from("sudo:///etc")),
         }));
         for c in "pw".chars() {
             app.handle_password_key(&press(KeyCode::Char(c)));
@@ -122,6 +199,24 @@ mod tests {
         assert!(
             app.parts.picker().is_none(),
             "nothing is browsed without the password"
+        );
+    }
+
+    #[test]
+    fn test_reopening_as_root_waits_for_unsaved_edits_to_be_saved() {
+        let mut app = App::new();
+        let tab = app.show_editor(EditorKind::Text, Box::new(EditedHosts));
+
+        app.reopen_as_root();
+
+        assert!(app.parts.password_input().is_none(), "no password asked");
+        assert_eq!(app.layout().focused(), tab, "the edited tab stays");
+        assert!(app.open_tabs.page(&tab).is_some());
+        let said = app.status_notice().map(|notice| notice.text);
+        assert!(
+            said.as_deref()
+                .is_some_and(|text| text.contains("hosts before reopening it as root")),
+            "{said:?}"
         );
     }
 }

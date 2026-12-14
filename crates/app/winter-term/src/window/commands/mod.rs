@@ -395,6 +395,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "File: Browse Files as Root",
         |app, _| app.open_root_browser(),
     ),
+    window("reopen_as_root", "File: Reopen as Root", |app, _| {
+        app.reopen_as_root()
+    }),
     window(
         "browse_docker_containers",
         "File: Browse Docker Containers",

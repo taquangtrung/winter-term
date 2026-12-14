@@ -20,7 +20,7 @@ use crate::editors::compile::{
 };
 use misty::picker::{Resume, Row, RowKey};
 use winter_base::project;
-use winter_model::editor::{BuildStart, SAVE_ALL};
+use winter_model::editor::{BuildStart, OpenTarget, SAVE_ALL};
 
 use crate::window::editor::buffers::{BufferId, Owner};
 
@@ -521,13 +521,18 @@ impl App {
     /// The file the focused text editor has open, where it is on this
     /// machine.
     fn focused_file(&self) -> Option<PathBuf> {
+        self.focused_local_text().map(|target| target.path)
+    }
+
+    /// The file the focused text editor has open and where its cursor is,
+    /// where the file is on this machine.
+    pub(in crate::window) fn focused_local_text(&self) -> Option<OpenTarget> {
         let focused = self.layout().focused();
         self.open_tabs
             .page(&focused)
             .filter(|slot| slot.kind() == EditorKind::Text)
             .and_then(|slot| slot.page.as_editor().and_then(|editor| editor.snapshot()))
-            .map(|target| target.path)
-            .filter(|path| winter_base::remote::parse(path).is_none())
+            .filter(|target| winter_base::remote::parse(&target.path).is_none())
     }
 
     /// What a project builds with when nothing says otherwise: the

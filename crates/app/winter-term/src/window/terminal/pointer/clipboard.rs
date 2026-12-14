@@ -534,7 +534,7 @@ mod tests {
 
     use super::*;
     use crate::window::editor::{ActivePrompt, EditorKind};
-    use crate::window::input::overlay::{PasswordInput, RenameInput, SecretInput};
+    use crate::window::input::overlay::{PasswordInput, RenameInput, RootTarget, SecretInput};
     use winter_model::editor::Nav;
 
     /// What every paste test pastes: a line, then one a one-line input drops.
@@ -614,7 +614,7 @@ mod tests {
             Overlay::ThemeName(Field::line("")),
             Overlay::Password(PasswordInput {
                 field: Field::line(""),
-                then: PathBuf::from("/"),
+                then: RootTarget::Browse(PathBuf::from("/")),
             }),
             Overlay::Rename(RenameInput::new(TabId(0), "")),
         ];

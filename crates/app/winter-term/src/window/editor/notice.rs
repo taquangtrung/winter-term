@@ -75,6 +75,9 @@ pub(in crate::window) enum HostNotice {
     NoFileForExternalApp,
     /// The tab in front shows no file to open with another editor.
     NoFileToOpenWith,
+    /// The tab in front is not a text editor on a file on this machine,
+    /// to reopen as root.
+    NoFileToReopen,
     /// No app on this desktop is listed for the file, by its name.
     NoExternalApp(String),
     /// No SSH hosts are configured to browse.
@@ -110,6 +113,8 @@ pub(in crate::window) enum HostNotice {
     ShownAsBytes(String),
     /// A run still going cannot be let go of.
     StillRunning,
+    /// The file has edits to save before it reopens as root, by its name.
+    SaveBeforeReopen(String),
     /// Sudo failed, with why.
     SudoFailed(String),
     /// Sudo did not take the password.
@@ -272,6 +277,7 @@ impl From<HostNotice> for Notice {
             }
             NoFileForExternalApp => Notice::refusal("this tab shows no file on this machine"),
             NoFileToOpenWith => Notice::refusal("this tab shows no file"),
+            NoFileToReopen => Notice::refusal("this tab edits no file on this machine"),
             NoExternalApp(name) => {
                 Notice::refusal(format!("no app on this desktop is listed for {name}"))
             }
@@ -305,6 +311,9 @@ impl From<HostNotice> for Notice {
             }
             ShownAsBytes(why) => Notice::info(format!("{why}: shown as its bytes")),
             StillRunning => Notice::refusal("stop the run first (C-g in its tab)"),
+            SaveBeforeReopen(name) => {
+                Notice::refusal(format!("save {name} before reopening it as root"))
+            }
             SudoFailed(reason) => Notice::error(reason),
             SudoRefused => Notice::error("sudo did not take the password"),
             SudoUnavailable => Notice::error(SUDO_UNAVAILABLE),
@@ -350,7 +359,11 @@ impl HostNotice {
                 extension_source(&server.extension)
             }
             StillRunning => area("Output"),
-            SudoFailed(_) | SudoRefused | SudoUnavailable => area("Sudo"),
+            NoFileToReopen
+            | SaveBeforeReopen(_)
+            | SudoFailed(_)
+            | SudoRefused
+            | SudoUnavailable => area("Sudo"),
         }
     }
 }
