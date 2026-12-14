@@ -45,13 +45,9 @@ impl HostedView for App {
     /// hand, and a layer for each popup up.
     fn view(&self) -> Element<'_, Self> {
         let root = column(Vec::new());
-        let Some(view) = self.tree_dialog() else {
-            return root;
-        };
-        let card = self.parts.tree_dialog_card;
-        match &view.field {
-            Some(field) => root.overlay(field_layer(view, field, card)),
-            None => root.overlay(dialog_layer(view, card)),
+        match self.tree_layer() {
+            Some(layer) => root.overlay(layer),
+            None => root,
         }
     }
 
@@ -60,6 +56,9 @@ impl HostedView for App {
     /// key is the dialog's while it is up, so none reaches the window's
     /// chords.
     fn key(&mut self, key: misty::Key, _cx: &mut EventCx<'_>) -> bool {
+        if self.takes_every_key() {
+            return true;
+        }
         if self.tree_dialog().is_none_or(|view| view.field.is_none()) {
             return false;
         }
@@ -82,6 +81,37 @@ impl App {
     /// The dialog up that the tree shows.
     fn tree_dialog(&self) -> Option<&InputView> {
         self.parts.drawn_dialog.as_ref()
+    }
+
+    /// The popup up that the tree shows, as a layer over the window: the
+    /// gallery, or a dialog on the card that asked; `None` while none is.
+    /// A popup moved onto the tree is one more kind here.
+    fn tree_layer(&self) -> Option<Layer<'_, App>> {
+        if let Some(overview) = self.parts.overview() {
+            return Some(overview.layer());
+        }
+        if let Some(open) = self.parts.date_picker() {
+            return Some(open.layer());
+        }
+        let view = self.tree_dialog()?;
+        let card = self.parts.tree_dialog_card;
+        Some(match &view.field {
+            Some(field) => field_layer(view, field, card),
+            None => dialog_layer(view, card),
+        })
+    }
+
+    /// Whether the tree shows a popup, which takes the input first.
+    fn shows_popup(&self) -> bool {
+        self.parts.overview().is_some()
+            || self.parts.date_picker().is_some()
+            || self.tree_dialog().is_some()
+    }
+
+    /// Whether the popup up takes every key, leaving none for the window's
+    /// dialog keys: the gallery and the date picker do.
+    fn takes_every_key(&self) -> bool {
+        self.parts.overview().is_some() || self.parts.date_picker().is_some()
     }
 
     /// Read the dialog up from the overlay again, as the window's state now
@@ -144,7 +174,9 @@ impl App {
     /// over a field, the arrow over the rest of a dialog; `None` where the
     /// tree shows nothing.
     pub(in crate::window) fn view_tree_cursor(&self, point: Point) -> Option<CursorIcon> {
-        self.tree_dialog()?;
+        if !self.shows_popup() {
+            return None;
+        }
         let shape = self.parts.view_tree.as_ref()?.cursor_at(point);
         Some(shape.unwrap_or(CursorIcon::Default))
     }
@@ -183,9 +215,13 @@ impl App {
         cx: &mut EventCx<'_>,
     ) -> bool {
         self.sync_tree_dialog();
-        if self.tree_dialog().is_none() {
+        if !self.shows_popup() {
             return false;
         }
+        // A popup up is modal: the pointer is its everywhere, and the
+        // gallery's and the date picker's keys are theirs too. A dialog's key it left goes on to
+        // the window's dialog keys.
+        let modal = !matches!(input, Input::Key(_)) || self.takes_every_key();
         if let Input::PointerButton(button) = input
             && button.pressed
             && self
@@ -203,7 +239,7 @@ impl App {
             self.input.remember_copy(&copied);
         }
         self.dirty |= used;
-        used
+        used || modal
     }
 }
 

@@ -18,7 +18,9 @@ use crate::extensions::manage::Review;
 use crate::window::ActionMenuCard;
 use crate::window::App;
 use crate::window::WindowParts;
+use crate::window::agents::overview::Overview;
 use crate::window::editor::{ActivePick, ActivePrompt, PendingClose};
+use crate::window::frame::date_picker::DateOverlay;
 use crate::window::picker::Preview;
 use crate::window::picker::WindowOutcome;
 
@@ -67,9 +69,9 @@ pub(in crate::window) enum Overlay {
     /// An error being reported, up until it is acknowledged.
     Error(ErrorDialog),
     /// Tiles to choose from over the window: `Agent: Gallery` / `Sessions: Gallery`.
-    Gallery(Box<crate::window::agents::overview::GalleryOverlay>),
+    Gallery(Box<Overview>),
     /// A month's calendar an extension asked a day of.
-    DatePicker(Box<crate::window::frame::date_picker::DateOverlay>),
+    DatePicker(Box<DateOverlay>),
 }
 
 /// An error the window reports in a dialog rather than a toast, so it is read
@@ -658,6 +660,30 @@ impl WindowParts {
             return None;
         };
         Some(name)
+    }
+
+    /// The gallery open over the window.
+    pub(in crate::window) fn overview(&self) -> Option<&Overview> {
+        let Some(Overlay::Gallery(overview)) = &self.overlay else {
+            return None;
+        };
+        Some(overview)
+    }
+
+    /// The date picker an extension opened over the window.
+    pub(in crate::window) fn date_picker(&self) -> Option<&DateOverlay> {
+        let Some(Overlay::DatePicker(open)) = &self.overlay else {
+            return None;
+        };
+        Some(open)
+    }
+
+    /// The gallery open over the window, to change.
+    pub(in crate::window) fn overview_mut(&mut self) -> Option<&mut Overview> {
+        let Some(Overlay::Gallery(overview)) = &mut self.overlay else {
+            return None;
+        };
+        Some(overview)
     }
 
     /// The tab rename being typed.

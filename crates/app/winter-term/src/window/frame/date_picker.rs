@@ -5,12 +5,12 @@
 //! put away, its link goes with it, so the extension hears it closed as a
 //! picker's is.
 
+use misty::Element;
+use misty::view::{Overlay as Layer, custom, overlay};
 use misty::widgets::{CalendarDate, DatePicker, DatePickerResponse};
-use misty::{EventCx, Frame, Input, Widget};
 use winter_ext_api::PickerId;
 
 use crate::window::App;
-use crate::window::appearance::ui_theme;
 use crate::window::input::overlay::Overlay;
 use crate::window::picker::sources::{ExtensionChoice, PickerLink};
 
@@ -18,14 +18,19 @@ use crate::window::picker::sources::{ExtensionChoice, PickerLink};
 // Data Structures
 // ========================================================================
 
-/// An extension's date picker while it shows.
+/// An extension's date picker while it shows: what the window's view tree
+/// makes the calendar from, which keeps it while it shows.
 pub(in crate::window) struct DateOverlay {
+    /// The day it opens on, if the extension gave one.
+    chosen: Option<CalendarDate>,
     /// What it was asked through, held so it is not closed while it shows.
     _link: PickerLink,
     /// The extension picker it answers for.
     picker: PickerId,
-    /// The calendar.
-    widget: DatePicker,
+    /// What it asks.
+    title: String,
+    /// Today, which it marks.
+    today: CalendarDate,
 }
 
 // ========================================================================
@@ -41,12 +46,30 @@ impl DateOverlay {
         initial: Option<&str>,
         link: PickerLink,
     ) -> Self {
-        let chosen = initial.and_then(CalendarDate::parse);
         Self {
+            chosen: initial.and_then(CalendarDate::parse),
             _link: link,
             picker,
-            widget: DatePicker::new(title, today(), chosen),
+            title: title.to_string(),
+            today: today(),
         }
+    }
+
+    /// The calendar as a modal layer of the window's view tree: a day
+    /// chosen or cleared answers the extension, and Esc puts it away.
+    pub(in crate::window) fn layer(&self) -> Layer<'_, App> {
+        let calendar = custom(|| DatePicker::new(&self.title, self.today, self.chosen))
+            .name(&self.title)
+            .on_response(
+                |_, response| match response {
+                    DatePickerResponse::Chosen(day) => Some(Some(day.to_string())),
+                    DatePickerResponse::Cleared => Some(Some(String::new())),
+                    DatePickerResponse::Closed => Some(None),
+                    DatePickerResponse::Handled | DatePickerResponse::Ignored => None,
+                },
+                |app: &mut App, answer| app.answer_date_picker(answer),
+            );
+        overlay(Element::from(calendar)).modal()
     }
 }
 
@@ -55,48 +78,27 @@ impl DateOverlay {
 // ========================================================================
 
 impl App {
-    /// Draw the open date picker over the whole of `frame`.
-    pub(in crate::window) fn draw_date_picker(&mut self, frame: &mut Frame) {
-        let theme = ui_theme(self.renderer.as_ref()).clone();
-        if let Some(Overlay::DatePicker(open)) = &mut self.parts.overlay {
-            let bounds = frame.bounds();
-            open.widget.draw(frame, bounds, &theme);
-        }
-    }
-
-    /// Hand `input` to the open date picker, which takes every input while
-    /// it is up, and send its answer to the extension that asked; whether
-    /// one was open.
-    pub(in crate::window) fn offer_to_date_picker(
-        &mut self,
-        input: &Input,
-        cx: &mut EventCx<'_>,
-    ) -> bool {
-        let Some(Overlay::DatePicker(open)) = &mut self.parts.overlay else {
-            return false;
+    /// Put the open date picker away and send the extension that asked
+    /// `answer`: the day chosen (`2026-12-08`), an empty one when it was
+    /// cleared on purpose; nothing when it was put away, whose link going
+    /// tells the extension it closed.
+    fn answer_date_picker(&mut self, answer: Option<String>) {
+        let Some(Overlay::DatePicker(open)) = &self.parts.overlay else {
+            return;
         };
         let picker = open.picker;
-        let action = match open.widget.handle(input, cx) {
-            DatePickerResponse::Chosen(day) => Some(day.to_string()),
-            DatePickerResponse::Cleared => Some(String::new()),
-            DatePickerResponse::Closed => {
-                self.dismiss_overlay();
-                return true;
-            }
-            DatePickerResponse::Handled | DatePickerResponse::Ignored => None,
-        };
+        self.dismiss_overlay();
         self.dirty = true;
-        if let Some(action) = action {
-            self.dismiss_overlay();
-            let focused = self.layout().focused();
-            let choice = ExtensionChoice {
-                action,
-                picker,
-                row: 0,
-            };
-            self.tell_extension_choice(choice, focused);
-        }
-        true
+        let Some(action) = answer else {
+            return;
+        };
+        let focused = self.layout().focused();
+        let choice = ExtensionChoice {
+            action,
+            picker,
+            row: 0,
+        };
+        self.tell_extension_choice(choice, focused);
     }
 }
 

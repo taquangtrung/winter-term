@@ -1532,24 +1532,20 @@ mod tests {
         let mut app = App::new();
         let focused = app.layout().focused();
         let mut window = misty::testing::TestWindow::new(800, 600);
-        let mut press = |app: &mut App, code| {
-            let key = misty::Input::Key(misty::Key::new(code, misty::Mods::NONE));
-            app.offer_to_date_picker(&key, &mut window.cx())
+        let mut press = |app: &mut App, spec: &str| {
+            crate::window::frame::view_tree::test_support::press(app, &mut window, &[spec])
         };
         app.run_command("probe.date", focused);
         assert!(matches!(app.parts.overlay, Some(Overlay::DatePicker(_))));
-        assert!(
-            press(&mut app, misty::KeyCode::Char('l')),
-            "it takes the keys"
-        );
-        press(&mut app, misty::KeyCode::Enter);
+        assert!(press(&mut app, "l"), "it takes the keys");
+        press(&mut app, "RET");
         assert!(app.parts.overlay.is_none(), "put away once chosen");
         assert_eq!(
             app.parts.notice_text(),
             Some(format!("{DATED} 2026-12-09").as_str())
         );
         app.run_command("probe.date", focused);
-        press(&mut app, misty::KeyCode::Delete);
+        press(&mut app, "<delete>");
         assert_eq!(
             app.parts.notice_text(),
             Some(format!("{DATED} ").as_str()),

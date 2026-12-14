@@ -636,8 +636,8 @@ impl App {
         }
         if let Some(overlay) = &self.parts.overlay {
             return match overlay {
-                Overlay::Gallery(open) => open.cursor_at(misty::Point::new(x, y)),
                 Overlay::Confirm(_)
+                | Overlay::Gallery(_)
                 | Overlay::DatePicker(_)
                 | Overlay::EditorPrompt(_)
                 | Overlay::Error(_)

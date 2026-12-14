@@ -3,14 +3,11 @@
 //! status badge, details, and a spinner while working or running. Typing
 //! filters the tiles; `Enter` or a double click opens or attaches one.
 
-use std::time::Instant;
-
-use misty::view::{HostedView, column, gallery};
+use misty::view::{Overlay as Layer, gallery};
 use misty::widgets::{Badge, RowContent, RowIcon, Tile, TileSource};
-use misty::{Element, EventCx, Frame, Input, Span, StyledText, Svg, ThemeToken};
+use misty::{Span, StyledText, Svg, ThemeToken};
 
 use winter_base::project;
-use winter_model::editor::PageView;
 use winter_model::paint::IconKind;
 use winter_model::path::expand_home;
 use winter_mux::protocol::SessionInfo;
@@ -18,7 +15,6 @@ use winter_mux::protocol::SessionInfo;
 use super::{Agent, AgentRow, Done, ensure_mux_server, list_agents, mux_session_infos};
 use crate::icons;
 use crate::window::App;
-use crate::window::appearance::ui_theme;
 use crate::window::input::overlay::Overlay;
 use crate::window::notice::WindowNotice;
 use crate::window::panels::views::sessions::{
@@ -107,19 +103,11 @@ pub(in crate::window) struct Overviewed {
     pub(in crate::window) sessions: Vec<SessionInfo>,
 }
 
-/// The gallery over the window, while it is open.
-pub(in crate::window) struct GalleryOverlay {
-    page: PageView<Overview>,
-}
-
-/// The gallery's tiles, which the query filters, and what the user did.
+/// The gallery's tiles, which the query filters, while it is open over
+/// the window: the window's view tree draws it.
 pub(in crate::window) struct Overview {
     /// Every agent and terminal tile, sorted by section and tab position.
     all: Vec<OverviewTile>,
-    /// Whether the user put the gallery away.
-    closed: bool,
-    /// The place among the tiles shown the user opened.
-    chosen: Option<usize>,
     /// The place of the tile the cursor is on, among those shown.
     cursor: usize,
     /// Hint shown in the empty filter field.
@@ -154,31 +142,6 @@ enum Section {
 }
 
 // ========================================================================
-// GalleryOverlay Implementations
-// ========================================================================
-
-impl GalleryOverlay {
-    /// The pointer's shape over `point` of the gallery, the arrow where its
-    /// view has none.
-    pub(in crate::window) fn cursor_at(&self, point: misty::Point) -> misty::CursorIcon {
-        self.page.cursor_at(point).unwrap_or_default()
-    }
-
-    /// What is typed into the filter field.
-    #[cfg(test)]
-    pub(in crate::window) fn query(&self) -> &str {
-        &self.page.state().query
-    }
-
-    /// Put `text` at the end of the filter field, as typing it would.
-    pub(in crate::window) fn paste(&mut self, text: &str) {
-        let overview = self.page.state_mut();
-        let query = format!("{}{text}", overview.query);
-        overview.set_query(query);
-    }
-}
-
-// ========================================================================
 // Overview Implementations
 // ========================================================================
 
@@ -193,8 +156,6 @@ impl Overview {
         Self {
             shown: (0..all.len()).collect(),
             all,
-            closed: false,
-            chosen: None,
             cursor: 0,
             placeholder,
             query: String::new(),
@@ -211,6 +172,40 @@ impl Overview {
             .collect();
         self.query = query;
         self.cursor = 0;
+    }
+
+    /// What is typed into the filter field.
+    #[cfg(test)]
+    pub(in crate::window) fn query(&self) -> &str {
+        &self.query
+    }
+
+    /// Put `text` at the end of the filter field, as typing it would.
+    pub(in crate::window) fn paste(&mut self, text: &str) {
+        let query = format!("{}{text}", self.query);
+        self.set_query(query);
+    }
+
+    /// The gallery as a layer of the window's view tree: typing filters
+    /// it, a chosen tile opens, and Esc puts it away.
+    pub(in crate::window) fn layer(&self) -> Layer<'_, App> {
+        gallery(self.title, self, self.cursor)
+            .lines(TILE_LINES)
+            .query(&self.query)
+            .placeholder(self.placeholder)
+            .on_query(|app: &mut App, query| {
+                if let Some(overview) = app.parts.overview_mut() {
+                    overview.set_query(query);
+                }
+            })
+            .on_cursor_move(|app: &mut App, place| {
+                if let Some(overview) = app.parts.overview_mut() {
+                    overview.cursor = place;
+                }
+            })
+            .on_activate(|app: &mut App, place| app.open_gallery_tile(place))
+            .on_close(|app: &mut App| app.dismiss_overlay())
+            .into()
     }
 
     /// What opening the tile shown at `place` does.
@@ -243,20 +238,6 @@ impl TileSource for Overview {
             .and_then(|prev| self.shown.get(prev))
             .map(|&prev_at| self.all[prev_at].section);
         (prev != Some(section)).then_some(section.heading())
-    }
-}
-
-impl HostedView for Overview {
-    fn view(&self) -> Element<'_, Self> {
-        let tiles = gallery(self.title, self, self.cursor)
-            .lines(TILE_LINES)
-            .query(&self.query)
-            .placeholder(self.placeholder)
-            .on_query(|overview: &mut Self, query| overview.set_query(query))
-            .on_cursor_move(|overview: &mut Self, place| overview.cursor = place)
-            .on_activate(|overview: &mut Self, place| overview.chosen = Some(place))
-            .on_close(|overview: &mut Self| overview.closed = true);
-        column(Vec::new()).overlay(tiles)
     }
 }
 
@@ -351,56 +332,23 @@ impl App {
             return;
         }
         let overview = Overview::new(found.scope, tiles);
-        let page = PageView::with_keys(overview);
-        self.open_overlay(Overlay::Gallery(Box::new(GalleryOverlay { page })));
+        self.open_overlay(Overlay::Gallery(Box::new(overview)));
     }
 
-    /// Draw the open gallery over the whole of `frame`.
-    pub(in crate::window) fn draw_gallery(&mut self, frame: &mut Frame) {
-        let theme = ui_theme(self.renderer.as_ref()).clone();
-        if let Some(Overlay::Gallery(open)) = &mut self.parts.overlay {
-            let bounds = frame.bounds();
-            open.page.draw_view_over(frame, bounds, &theme);
-        }
-    }
-
-    /// Hand `input` to the open gallery, which takes every input while it
-    /// is open, and carry out what the user did there; whether one was
-    /// open.
-    pub(in crate::window) fn offer_to_gallery(
-        &mut self,
-        input: &Input,
-        cx: &mut EventCx<'_>,
-    ) -> bool {
+    /// Open the tile shown at `place` of the open gallery, putting the
+    /// gallery away.
+    fn open_gallery_tile(&mut self, place: usize) {
         let focused = self.layout().focused();
-        let Some(Overlay::Gallery(open)) = &mut self.parts.overlay else {
-            return false;
+        let outcome = self
+            .parts
+            .overview_mut()
+            .and_then(|overview| overview.outcome(place));
+        let Some(outcome) = outcome else {
+            return;
         };
-        open.page.view_input(input, cx);
-        let overview = open.page.state_mut();
-        let (closed, chosen) = (overview.closed, overview.chosen.take());
-        let outcome = chosen.and_then(|place| overview.outcome(place));
-        if closed || outcome.is_some() {
-            self.dismiss_overlay();
-        }
-        if let Some(outcome) = outcome {
-            self.carry_out(outcome, focused);
-        }
+        self.dismiss_overlay();
+        self.carry_out(outcome, focused);
         self.dirty = true;
-        true
-    }
-
-    /// When the open gallery next needs a frame: a busy tile's spinner
-    /// turning; `None` with none open or nothing moving.
-    pub(in crate::window) fn gallery_about_to_wait(
-        &mut self,
-        cx: &mut EventCx<'_>,
-    ) -> Option<Instant> {
-        let Some(Overlay::Gallery(open)) = &mut self.parts.overlay else {
-            return None;
-        };
-        // Its tiles' grid asks for the frame its spinners next turn at.
-        open.page.view_about_to_wait(cx)
     }
 }
 
@@ -650,6 +598,7 @@ mod tests {
     use super::*;
 
     use crate::window::editor::buffers::BufferId;
+    use crate::window::frame::view_tree::test_support;
     use misty::TextColor;
 
     fn agent_tile(name: &str, project: &str, standing: Standing) -> OverviewTile {
@@ -679,6 +628,23 @@ mod tests {
     fn state_of(tile: &Tile) -> Option<&str> {
         let badge = tile.badge.as_ref()?;
         matches!(badge.mark, Badge::Icon(_)).then_some(badge.name.as_str())
+    }
+
+    /// A window with `overview` open as its gallery, drawn once by its
+    /// view tree into a test window: the window, and the words drawn.
+    fn gallery_app(overview: Overview) -> (App, misty::testing::TestWindow, Vec<String>) {
+        let mut app = App::new();
+        app.open_overlay(Overlay::Gallery(Box::new(overview)));
+        let window = misty::testing::TestWindow::new(900, 600);
+        let drawn = test_support::draw(&mut app, &window);
+        (app, window, drawn)
+    }
+
+    /// Where the open gallery's cursor is.
+    fn cursor(app: &App) -> usize {
+        app.parts
+            .overview()
+            .map_or(usize::MAX, |overview| overview.cursor)
     }
 
     fn terminal_entry(task: &str, ran: Ran) -> TerminalEntry {
@@ -923,50 +889,45 @@ mod tests {
 
     #[test]
     fn test_gallery_navigation_keys_move_across_agent_tiles() {
-        use misty::testing::TestWindow;
-        use misty::{Key, KeyCode, Mods, Theme};
-
         let tiles: Vec<OverviewTile> = (0..6)
             .map(|i| agent_tile(&format!("agent-{i}"), "winter", Standing::Working))
             .collect();
-        let mut page = PageView::with_keys(Overview::new(OverviewScope::Agents, tiles));
-        let mut window = TestWindow::new(900, 600);
-        let theme = Theme::dark();
-        let mut frame = window.frame();
-        let bounds = frame.bounds();
-        page.draw_view_over(&mut frame, bounds, &theme);
+        let (mut app, mut window, _) = gallery_app(Overview::new(OverviewScope::Agents, tiles));
+        let mut step = |spec: &str, at: usize, why: &str| {
+            test_support::press(&mut app, &mut window, &[spec]);
+            assert_eq!(cursor(&app), at, "{why}");
+        };
+        step("<right>", 1, "Right moves to next column");
+        step("<left>", 0, "Left moves back");
+        step("<tab>", 1, "Tab steps forward");
+        step("S-<tab>", 0, "Shift+Tab steps back");
+        step("M-l", 1, "M-l moves right");
+        step("M-h", 0, "M-h moves left");
+        step("C-f", 1, "C-f moves right");
+        step("C-b", 0, "C-b moves left");
+        test_support::press(&mut app, &mut window, &["C-n"]);
+        assert!(cursor(&app) > 0, "C-n moves down a row: {}", cursor(&app));
+        test_support::press(&mut app, &mut window, &["C-p"]);
+        assert_eq!(cursor(&app), 0, "C-p moves back up");
+    }
 
-        let send =
-            |page: &mut PageView<Overview>, window: &mut TestWindow, code: KeyCode, mods: Mods| {
-                let input = Input::Key(Key::new(code, mods));
-                page.view_input(&input, &mut window.cx());
-                let mut frame = window.frame();
-                let bounds = frame.bounds();
-                page.draw_view_over(&mut frame, bounds, &theme);
-            };
-
-        assert_eq!(page.state().cursor, 0);
-        send(&mut page, &mut window, KeyCode::Right, Mods::NONE);
-        assert_eq!(page.state().cursor, 1, "Right moves to next column");
-        send(&mut page, &mut window, KeyCode::Left, Mods::NONE);
-        assert_eq!(page.state().cursor, 0, "Left moves back");
-        send(&mut page, &mut window, KeyCode::Tab, Mods::NONE);
-        assert_eq!(page.state().cursor, 1, "Tab steps forward");
-        send(&mut page, &mut window, KeyCode::Tab, Mods::SHIFT);
-        assert_eq!(page.state().cursor, 0, "Shift+Tab steps back");
-        send(&mut page, &mut window, KeyCode::Char('l'), Mods::ALT);
-        assert_eq!(page.state().cursor, 1, "M-l moves right");
-        send(&mut page, &mut window, KeyCode::Char('h'), Mods::ALT);
-        assert_eq!(page.state().cursor, 0, "M-h moves left");
-        send(&mut page, &mut window, KeyCode::Char('f'), Mods::CTRL);
-        assert_eq!(page.state().cursor, 1, "C-f moves right");
-        send(&mut page, &mut window, KeyCode::Char('b'), Mods::CTRL);
-        assert_eq!(page.state().cursor, 0, "C-b moves left");
-        send(&mut page, &mut window, KeyCode::Char('n'), Mods::CTRL);
-        let down = page.state().cursor;
-        assert!(down > 0, "C-n moves down a row: {down}");
-        send(&mut page, &mut window, KeyCode::Char('p'), Mods::CTRL);
-        assert_eq!(page.state().cursor, 0, "C-p moves back up");
+    #[test]
+    fn test_typing_into_the_tree_s_gallery_filters_it_and_esc_puts_it_away() {
+        let tiles = vec![
+            agent_tile("fix-login", "winter", Standing::Working),
+            agent_tile("docs", "misty", Standing::Waiting),
+        ];
+        let (mut app, mut window, drawn) = gallery_app(Overview::new(OverviewScope::Agents, tiles));
+        assert!(drawn.iter().any(|text| text.contains("docs")), "{drawn:?}");
+        test_support::type_text(&mut app, &mut window, "misty");
+        let shown = app.parts.overview().map(|overview| overview.shown.clone());
+        assert_eq!(shown, Some(vec![1]), "only docs is misty's");
+        assert!(
+            test_support::press(&mut app, &mut window, &["C-S-t"]),
+            "no chord gets past the gallery"
+        );
+        test_support::press(&mut app, &mut window, &["<esc>"]);
+        assert!(app.parts.overview().is_none(), "Esc puts it away");
     }
 
     #[test]
@@ -992,9 +953,6 @@ mod tests {
 
     #[test]
     fn test_sessions_gallery_groups_tiles_into_sections_and_steps_across_them() {
-        use misty::testing::{TestWindow, drawn_text};
-        use misty::{Key, KeyCode, Mods, Theme};
-
         let tiles = vec![
             agent_tile("fix-login", "winter", Standing::Working),
             tile_of_terminal(terminal_entry("cargo build", Ran::Running), None),
@@ -1008,30 +966,16 @@ mod tests {
         assert_eq!(overview.section_before(1), Some(SECTION_TERMINALS));
         assert_eq!(overview.section_before(2), Some(SECTION_BACKGROUND));
 
-        let mut page = PageView::with_keys(overview);
-        let mut window = TestWindow::new(900, 600);
-        let theme = Theme::dark();
-        let mut frame = window.frame();
-        let bounds = frame.bounds();
-        page.draw_view_over(&mut frame, bounds, &theme);
-        let text = drawn_text(&frame).join("\n");
+        let (mut app, mut window, drawn) = gallery_app(overview);
+        let text = drawn.join("\n");
         for heading in [SECTION_AGENTS, SECTION_TERMINALS, SECTION_BACKGROUND] {
             assert!(text.contains(heading), "{heading:?} in {text:?}");
         }
 
-        let down = Input::Key(Key::new(KeyCode::Down, Mods::NONE));
-        page.view_input(&down, &mut window.cx());
-        assert_eq!(
-            page.state().cursor,
-            1,
-            "Down steps from Agents to Terminals"
-        );
-        page.view_input(&down, &mut window.cx());
-        assert_eq!(
-            page.state().cursor,
-            2,
-            "Down steps from Terminals to Background"
-        );
+        test_support::press(&mut app, &mut window, &["<down>"]);
+        assert_eq!(cursor(&app), 1, "Down steps from Agents to Terminals");
+        test_support::press(&mut app, &mut window, &["<down>"]);
+        assert_eq!(cursor(&app), 2, "Down steps from Terminals to Background");
     }
 
     #[test]
@@ -1085,9 +1029,6 @@ mod tests {
 
     #[test]
     fn test_tiles_display_pane_tab_in_bottom_right_and_explain_it_in_tooltip() {
-        use misty::Theme;
-        use misty::testing::{TestWindow, drawn_text};
-
         let placed_agent = agent_tile_at(
             "fix-login",
             "winter",
@@ -1111,13 +1052,8 @@ mod tests {
             OverviewScope::Sessions,
             vec![placed_agent, unplaced_agent, placed_terminal],
         );
-        let mut page = PageView::with_keys(overview);
-        let window = TestWindow::new(900, 600);
-        let theme = Theme::dark();
-        let mut frame = window.frame();
-        let bounds = frame.bounds();
-        page.draw_view_over(&mut frame, bounds, &theme);
-        let text = drawn_text(&frame).join("\n");
+        let (_, _, drawn) = gallery_app(overview);
+        let text = drawn.join("\n");
         assert!(text.contains("2:3"), "agent pane:tab drawn in {text:?}");
         assert!(text.contains("1:2"), "terminal pane:tab drawn in {text:?}");
     }

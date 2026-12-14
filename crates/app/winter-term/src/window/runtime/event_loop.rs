@@ -163,11 +163,9 @@ impl Application for App {
             let pages = self.page_views_deadline(&mut cx.event_cx(window));
             let texts = self.text_editors_deadline(&mut cx.event_cx(window));
             let scrollbars = self.scrollbars_deadline(&mut cx.event_cx(window));
-            // A busy tile's spinner in the open gallery.
-            let gallery = self.gallery_about_to_wait(&mut cx.event_cx(window));
             let tree = self.view_tree_deadline(&mut cx.event_cx(window));
             wakeup = [
-                wakeup, cards, tooltip, strips, floating, pages, texts, scrollbars, gallery, tree,
+                wakeup, cards, tooltip, strips, floating, pages, texts, scrollbars, tree,
             ]
             .into_iter()
             .flatten()
@@ -331,8 +329,6 @@ impl App {
         self.draw_action_menu(frame);
         self.draw_cards(frame);
         self.draw_picker(frame);
-        self.draw_gallery(frame);
-        self.draw_date_picker(frame);
         self.draw_view_tree(frame);
         self.draw_menus(frame);
         self.draw_tooltip(frame);
@@ -398,11 +394,9 @@ impl App {
         self.offer_to_layers(input);
         let picked = window.is_some_and(|window| {
             let mut ecx = cx.event_cx(window);
-            // A dialog the window's tree shows is over all the rest.
+            // A dialog or gallery the window's tree shows is over all the
+            // rest, and takes every input while it is up.
             self.offer_to_view_tree(input, &mut ecx)
-                // An open gallery is modal: it takes every input while it is up.
-                || self.offer_to_gallery(input, &mut ecx)
-                || self.offer_to_date_picker(input, &mut ecx)
                 || moved && self.offer_to_title_bar(input, &mut ecx)
                 || self.offer_to_menus(input, &mut ecx)
                 || pointer
