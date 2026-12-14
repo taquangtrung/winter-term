@@ -27,6 +27,10 @@ pub const SYNCTEX_BACKWARD: &str = "go_to_latex_source";
 /// what a build asks for before it starts.
 pub const SAVE_ALL: &str = "save_all";
 
+/// The window command that writes the focused file through `sudo`, what the
+/// text editor asks for when this user may not write it.
+pub const SAVE_AS_ROOT: &str = "save_as_root";
+
 /// The text editor's command that steps to the next merge conflict.
 pub const MERGE_NEXT: &str = "next_conflict";
 

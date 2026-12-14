@@ -25,6 +25,7 @@ use cherry::misty::{ChangeNotes, EditorResponse, EditorView, MarkLook as Look, c
 use cherry::{CommandError, DocumentId, Handled, HostRequest, Mode, ViewId};
 use misty::{CursorIcon, EventCx, Font, Frame, Input, Point, Rect, Theme};
 use winter_base::edit_wait::EditWaiter;
+use winter_base::remote;
 use winter_base::watch::FileWatch;
 use winter_field::misty_key;
 use winter_lsp::diagnostics;
@@ -34,7 +35,8 @@ use winter_model::editor::EditPoint;
 use winter_model::editor::{
     Editor, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, FILE_REVERT, FileEdit,
     JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Nav, Notice, OpenTarget, Page,
-    PaletteCommand, PromptReply, SAVE_ALL, SharedText, TargetStyles, TokenInspectData, menu_groups,
+    PaletteCommand, PromptReply, SAVE_ALL, SAVE_AS_ROOT, SharedText, TargetStyles,
+    TokenInspectData, menu_groups,
 };
 use winter_model::input::{Key, KeyContext};
 use winter_model::modal::EditMode;
@@ -707,10 +709,17 @@ impl TextEditor {
         });
     }
 
-    /// Writes the file: where it went, or why it could not.
+    /// Writes the file: where it went, or why it could not. A file on this
+    /// machine this user may not write is offered to be saved as root.
     fn write(&mut self) -> EditorOutcome {
         match session::with(|session| session.save(self.document)) {
             Ok(path) => EditorOutcome::Wrote(path),
+            Err(error)
+                if error.kind() == io::ErrorKind::PermissionDenied
+                    && remote::parse(&self.path).is_none() =>
+            {
+                self.confirm(TextConfirmation::SaveAsRoot)
+            }
             Err(error) => {
                 self.notice = Some(TextNotice::WriteFailed(error.to_string()));
                 EditorOutcome::Consumed
@@ -1246,6 +1255,9 @@ impl Page for TextEditor {
                 self.revert();
                 EditorOutcome::Consumed
             }
+            (Some(TextConfirmation::SaveAsRoot), true) => {
+                EditorOutcome::RunActionHere(SAVE_AS_ROOT.to_string())
+            }
             (_, _) => EditorOutcome::Consumed,
         }
     }
@@ -1352,6 +1364,10 @@ impl Editor for TextEditor {
     /// back as the message of a commit already made.
     fn is_kept_when_closed(&self) -> bool {
         !self.is_waited_on() && !self.edits_commit()
+    }
+
+    fn write_to(&mut self, path: &Path) -> io::Result<()> {
+        session::with(|session| session.save_to(self.document, path))
     }
 
     /// The file written as the keyboard leaves the window, when it has edits.
@@ -1937,6 +1953,60 @@ mod tests {
             "a save in Normal moves nothing"
         );
         let _ = std::fs::remove_file(&path);
+    }
+
+    // Unix modes make the file unwritable; Windows has none to set.
+    #[cfg(unix)]
+    #[test]
+    fn test_a_save_this_user_may_not_write_offers_to_save_as_root() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir =
+            std::env::temp_dir().join(format!("winter-text-root-save-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("made");
+        let path = dir.join("hosts");
+        std::fs::write(&path, "one\n").expect("written");
+        let mut editor = TextEditor::new(path.clone(), None).expect("opens");
+        editor.on_key(&Key::plain(KeyCode::Char('A')));
+        editor.on_key(&Key::plain(KeyCode::Char('!')));
+        let mode = |mode| std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(&path, mode(0o444)).expect("read-only");
+        std::fs::set_permissions(&dir, mode(0o555)).expect("read-only");
+        // Root writes anything, so there is nothing to ask.
+        let writable = std::fs::OpenOptions::new().write(true).open(&path).is_ok();
+        if !writable {
+            let asked = editor.run_command("save");
+            let Some(EditorOutcome::Confirm(question)) = asked else {
+                panic!("asks: {asked:?}");
+            };
+            assert!(!question.is_destructive(), "a save loses nothing");
+            assert_eq!(
+                editor.on_confirm(true),
+                EditorOutcome::RunActionHere(SAVE_AS_ROOT.to_string()),
+                "the window saves it, asking for the password where sudo wants one"
+            );
+            assert!(editor.is_dirty(), "nothing written yet");
+        }
+        std::fs::set_permissions(&dir, mode(0o755)).expect("writable");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_writing_to_another_name_for_the_file_counts_the_text_saved() {
+        // A save as root writes through the file's `sudo://` name; the
+        // tab's text is then what is on disk.
+        let here = std::env::temp_dir().join(format!("winter-text-here-{}", std::process::id()));
+        let there = std::env::temp_dir().join(format!("winter-text-there-{}", std::process::id()));
+        std::fs::write(&here, "one\n").expect("written");
+        let mut editor = TextEditor::new(here.clone(), None).expect("opens");
+        editor.on_key(&Key::plain(KeyCode::Char('A')));
+        editor.on_key(&Key::plain(KeyCode::Char('!')));
+        editor.on_key(&Key::plain(KeyCode::Escape));
+        editor.write_to(&there).expect("written");
+        assert_eq!(std::fs::read_to_string(&there).expect("read"), "one!\n");
+        assert!(!editor.is_dirty(), "counted saved");
+        let _ = std::fs::remove_file(&here);
+        let _ = std::fs::remove_file(&there);
     }
 
     #[test]

@@ -38,7 +38,7 @@ impl App {
     /// they are saved, since the new tab reads the file from disk.
     pub(in crate::window) fn reopen_as_root(&mut self) {
         let Some(target) = self.focused_local_text() else {
-            self.notify(HostNotice::NoFileToReopen);
+            self.notify(HostNotice::NoLocalFileForRoot);
             return;
         };
         let replaces = self.layout().focused();
@@ -53,6 +53,19 @@ impl App {
         }
         let file = as_root(target);
         self.open_as_root(RootTarget::Reopen(Reopen { file, replaces }));
+    }
+
+    /// The focused text editor's text written to its file through `sudo`,
+    /// for a file this user may not write, then the file reopened as root
+    /// in place of its tab, as [`Self::reopen_as_root`] does.
+    pub(in crate::window) fn save_as_root(&mut self) {
+        let Some(target) = self.focused_local_text() else {
+            self.notify(HostNotice::NoLocalFileForRoot);
+            return;
+        };
+        let replaces = self.layout().focused();
+        let file = as_root(target);
+        self.open_as_root(RootTarget::Save(Reopen { file, replaces }));
     }
 
     /// `target`'s file on this machine, opened as root.
@@ -84,6 +97,19 @@ impl App {
             RootTarget::Reopen(Reopen { file, replaces }) => {
                 self.open_path_editor(file);
                 self.close_editor(replaces);
+            }
+            RootTarget::Save(reopen) => {
+                let written = self.open_tabs.page_mut(&reopen.replaces).and_then(|slot| {
+                    let editor = slot.page.as_editor_mut()?;
+                    Some(editor.write_to(&reopen.file.path))
+                });
+                match written {
+                    Some(Ok(())) => self.open_root_target(RootTarget::Reopen(reopen)),
+                    Some(Err(error)) => {
+                        self.notify(HostNotice::RootSaveFailed(error.to_string()));
+                    }
+                    None => self.notify(HostNotice::NoLocalFileForRoot),
+                }
             }
         }
     }

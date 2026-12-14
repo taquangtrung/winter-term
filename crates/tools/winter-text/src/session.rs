@@ -235,12 +235,24 @@ impl Session {
     /// Writes `document` to its file, laid out as the file was, and counts
     /// it saved. Where it is.
     pub(crate) fn save(&mut self, document: DocumentId) -> io::Result<PathBuf> {
-        let file = self
+        let path = self
             .files
             .get(&document)
-            .cloned()
+            .map(|file| file.path.clone())
             .ok_or_else(|| io::Error::other("the document has no file"))?;
-        let stamp = text_file::save(&file.path, &self.lines(document), file.shape)?;
+        self.save_to(document, &path)?;
+        Ok(path)
+    }
+
+    /// Writes `document` to `target`, another name for its file (its
+    /// `sudo://` URI, for a save as root), and counts it saved.
+    pub(crate) fn save_to(&mut self, document: DocumentId, target: &Path) -> io::Result<()> {
+        let shape = self
+            .files
+            .get(&document)
+            .map(|file| file.shape)
+            .ok_or_else(|| io::Error::other("the document has no file"))?;
+        let stamp = text_file::save(target, &self.lines(document), shape)?;
         self.files.entry(document).and_modify(|open| {
             open.missing = false;
             open.stamp = stamp;
@@ -248,7 +260,7 @@ impl Session {
         });
         self.editor.mark_saved(document);
         self.tell_saved(document);
-        Ok(file.path)
+        Ok(())
     }
 
     /// Looks at `document`'s file on disk: read again where it changed and

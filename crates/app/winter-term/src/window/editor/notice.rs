@@ -77,7 +77,7 @@ pub(in crate::window) enum HostNotice {
     NoFileToOpenWith,
     /// The tab in front is not a text editor on a file on this machine,
     /// to reopen as root.
-    NoFileToReopen,
+    NoLocalFileForRoot,
     /// No app on this desktop is listed for the file, by its name.
     NoExternalApp(String),
     /// No SSH hosts are configured to browse.
@@ -113,6 +113,8 @@ pub(in crate::window) enum HostNotice {
     ShownAsBytes(String),
     /// A run still going cannot be let go of.
     StillRunning,
+    /// Saving as root failed, with the system's error.
+    RootSaveFailed(String),
     /// The file has edits to save before it reopens as root, by its name.
     SaveBeforeReopen(String),
     /// Sudo failed, with why.
@@ -277,7 +279,7 @@ impl From<HostNotice> for Notice {
             }
             NoFileForExternalApp => Notice::refusal("this tab shows no file on this machine"),
             NoFileToOpenWith => Notice::refusal("this tab shows no file"),
-            NoFileToReopen => Notice::refusal("this tab edits no file on this machine"),
+            NoLocalFileForRoot => Notice::refusal("this tab edits no file on this machine"),
             NoExternalApp(name) => {
                 Notice::refusal(format!("no app on this desktop is listed for {name}"))
             }
@@ -311,6 +313,7 @@ impl From<HostNotice> for Notice {
             }
             ShownAsBytes(why) => Notice::info(format!("{why}: shown as its bytes")),
             StillRunning => Notice::refusal("stop the run first (C-g in its tab)"),
+            RootSaveFailed(error) => Notice::error(format!("could not save as root: {error}")),
             SaveBeforeReopen(name) => {
                 Notice::refusal(format!("save {name} before reopening it as root"))
             }
@@ -359,8 +362,8 @@ impl HostNotice {
                 extension_source(&server.extension)
             }
             StillRunning => area("Output"),
-            NoFileToReopen | SaveBeforeReopen(_) | SudoFailed(_) | SudoRefused
-            | SudoUnavailable => area("Sudo"),
+            NoLocalFileForRoot | RootSaveFailed(_) | SaveBeforeReopen(_) | SudoFailed(_)
+            | SudoRefused | SudoUnavailable => area("Sudo"),
         }
     }
 }

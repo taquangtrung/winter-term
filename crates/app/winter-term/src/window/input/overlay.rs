@@ -154,6 +154,9 @@ pub(in crate::window) enum RootTarget {
     Edit(OpenTarget),
     /// The editor, on a `sudo://` file, in place of the tab that had it.
     Reopen(Reopen),
+    /// The tab's text written to the `sudo://` file, then that file
+    /// reopened in place of the tab, as [`RootTarget::Reopen`] does.
+    Save(Reopen),
 }
 
 /// A file to open as root, and the tab of its own that it replaces.

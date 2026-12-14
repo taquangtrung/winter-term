@@ -30,6 +30,7 @@ pub mod test_support;
 mod view;
 
 use std::any::Any;
+use std::io;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -1145,6 +1146,16 @@ pub trait Editor: Page {
     /// saying so. Editors of no file never implement it.
     fn is_missing_on_disk(&self) -> bool {
         false
+    }
+
+    /// Writes what the editor holds to `path`, another name for the file it
+    /// edits (its `sudo://` URI, for a save as root), and counts it saved.
+    /// Editors of no file refuse.
+    fn write_to(&mut self, _path: &Path) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "this tab holds no file to write",
+        ))
     }
 
     /// The file or folder on this machine whose being there the tab shows,

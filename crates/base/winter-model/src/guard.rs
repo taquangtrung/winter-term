@@ -10,6 +10,7 @@
 
 use std::any::Any;
 use std::cell::{OnceCell, RefCell};
+use std::io;
 use std::ops::RangeInclusive;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -684,6 +685,11 @@ impl Editor for Guarded<Box<dyn Editor>> {
 
     fn snapshot(&self) -> Option<OpenTarget> {
         self.read_editor(|editor| editor.snapshot())
+    }
+
+    fn write_to(&mut self, path: &Path) -> io::Result<()> {
+        let stopped = io::Error::other("the editor stopped before it could write");
+        self.write_editor_once(|editor| editor.write_to(path), Err(stopped))
     }
 
     fn holds_file(&self, path: &Path) -> bool {

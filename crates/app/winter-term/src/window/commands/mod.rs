@@ -14,7 +14,7 @@ use crate::window::runtime::diagnostics::Capture;
 use misty::picker::{MatchOn, PreviewKind, Row, RowKey};
 use winter_field::Field;
 use winter_lsp::servers::INSTALL_COMMAND_TITLE;
-use winter_model::editor::PaletteCommand;
+use winter_model::editor::{PaletteCommand, SAVE_AS_ROOT};
 use winter_model::input::{self, KeyContext, Keymap, WhenMap, format_key, window_action_by_name};
 use winter_model::layout::{BottomPanelKind, Direction, Edge, FocusDir, Panel, SidebarKind, TabId};
 
@@ -397,6 +397,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     ),
     window("reopen_as_root", "File: Reopen as Root", |app, _| {
         app.reopen_as_root()
+    }),
+    window(SAVE_AS_ROOT, "File: Save as Root", |app, _| {
+        app.save_as_root()
     }),
     window(
         "browse_docker_containers",

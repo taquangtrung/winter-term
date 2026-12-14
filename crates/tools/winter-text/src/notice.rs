@@ -24,6 +24,8 @@ pub(crate) enum TextConfirmation {
     AbortGitFile(GitFileKind),
     /// Reading the file again over unsaved edits.
     Revert,
+    /// Writing, through `sudo`, a file this user may not write.
+    SaveAsRoot,
 }
 
 /// What git handed the editor to write.
@@ -172,6 +174,11 @@ impl TextConfirmation {
                     "{name} has unsaved edits. Reverting drops them; an undo brings them back."
                 ),
                 "Revert",
+            ),
+            Self::SaveAsRoot => Confirmation::new(
+                "Save as Root?",
+                format!("You cannot write {name}. Save it as root, through sudo?"),
+                "Save as Root",
             ),
         }
     }
