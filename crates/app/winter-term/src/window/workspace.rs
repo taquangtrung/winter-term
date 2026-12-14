@@ -685,10 +685,13 @@ mod tests {
         /// closing it when `busy`.
         pub(in crate::window) fn shell(&mut self, busy: bool) {
             let id = self.app.layout().focused();
+            // In the scratch dir, never the home the test runs under.
+            let mut cat = winter_pty::CommandBuilder::new("cat");
+            cat.cwd(&self.dir);
             let mut terminal = winter_terminal::session::Terminal::with_command(
                 20,
                 4,
-                winter_pty::CommandBuilder::new("cat"),
+                cat,
                 winter_emulator::MAX_SCROLLBACK,
             )
             .expect("spawns cat");

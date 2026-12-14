@@ -63,11 +63,23 @@ impl App {
             }
         }
     }
+    /// The main area's tab worked in: the focused one, or while a panel's
+    /// view has the keyboard, the one focus goes back to, so a command run
+    /// from the Files view starts in the project rather than in Winter's
+    /// own folder.
+    fn worked_in_tab(&self) -> TabId {
+        let focused = self.layout().focused();
+        match self.layout().panel_of(focused) {
+            Some(_) => self.layout().main_return(),
+            None => focused,
+        }
+    }
+
     /// The working directory of the focused tab's shell, else of the shell
     /// shown most recently in the same pane, if available. Used to spawn a new
     /// pane or tab in the same directory.
     pub(in crate::window) fn focused_cwd(&self) -> Option<String> {
-        let focused = self.layout().focused();
+        let focused = self.worked_in_tab();
         self.layout().recent_in_pane(focused).iter().find_map(|id| {
             self.open_tabs
                 .terminal(id)
@@ -96,10 +108,10 @@ impl App {
     /// directory decide.
     pub(in crate::window) fn main_start_dir(&self) -> PathBuf {
         let focused = self.layout().focused();
-        let dir = self
-            .open_tabs
-            .page(&focused)
-            .and_then(|slot| slot.page.cwd())
+        let worked_in = self.worked_in_tab();
+        let dir = [focused, worked_in]
+            .iter()
+            .find_map(|tab| self.open_tabs.page(tab).and_then(|slot| slot.page.cwd()))
             .or_else(|| self.focused_cwd().map(PathBuf::from))
             .or_else(|| {
                 let cur = std::env::current_dir().ok()?;

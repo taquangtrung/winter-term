@@ -1383,4 +1383,24 @@ mod tests {
             Panel::Bottom.default_size()
         );
     }
+
+    #[test]
+    fn test_a_command_run_from_a_sidebar_view_starts_in_the_tab_worked_in() {
+        let mut app = App::new();
+        let main = app.layout().focused();
+        let mut terminal = crate::window::test_support::idle_terminal();
+        terminal.feed_program_output(b"\x1b]7;file://localhost/work/main\x1b\\");
+        app.open_tabs.insert_terminal(main, terminal);
+        app.open_sidebar_view(SidebarKind::Files);
+        assert_ne!(
+            app.layout().focused(),
+            main,
+            "the Files view has the keyboard"
+        );
+        assert_eq!(
+            app.focused_start_dir(),
+            std::path::PathBuf::from("/work/main"),
+            "the terminal's folder, not Winter's own"
+        );
+    }
 }
