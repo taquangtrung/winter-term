@@ -286,6 +286,12 @@ impl PictureView {
         self.zoom = Some(scale.clamp(MIN_ZOOM, MAX_ZOOM));
     }
 
+    /// Show the picture at `scale`, `1.0` its own size, within the zoom's
+    /// bounds.
+    pub fn zoom_to(&mut self, scale: f32) {
+        self.zoom = Some(scale.clamp(MIN_ZOOM, MAX_ZOOM));
+    }
+
     /// Show the picture at its own size.
     pub fn actual_size(&mut self) {
         self.zoom = Some(1.0);

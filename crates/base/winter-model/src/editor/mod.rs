@@ -220,6 +220,11 @@ pub enum EditorOutcome {
     /// The editor asks the host to open this file beside the editor rather
     /// than over it, so what it was opened from stays in sight.
     OpenBeside(OpenTarget),
+    /// The editor asks the host to show this file in the editor's place:
+    /// its tab gives way to the file's, as a viewer steps to the next
+    /// picture in its folder. Not a file opened on purpose, so it is not
+    /// counted among the recent ones.
+    OpenInPlace(OpenTarget),
     /// The editor wrote this file to disk, and acted on the key that asked
     /// it to: the host may follow a save up, rebuilding the document it
     /// belongs to.

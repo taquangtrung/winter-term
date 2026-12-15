@@ -938,3 +938,39 @@ fn test_quick_open_lists_a_floating_terminal_put_away_and_choosing_it_shows_it()
     assert_eq!(app.floating_terminal_shown(), Some(tab), "over the window");
     assert!(app.open_tabs.buried().is_empty(), "never buried");
 }
+
+#[test]
+fn test_a_picture_stepped_to_takes_the_tab_s_place_and_is_no_recent_file() {
+    let dir = std::env::temp_dir().join(format!("winter-step-in-place-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>";
+    let (first, second) = (dir.join("a.svg"), dir.join("b.svg"));
+    for path in [&first, &second] {
+        std::fs::write(path, svg).expect("svg");
+    }
+    let mut app = App::new();
+    app.open_path_editor(OpenTarget::file(first.clone()));
+    let tab = app.layout().focused();
+    let place = app.layout().members().iter().position(|at| *at == tab);
+    let tabs = app.layout().members().len();
+    let recent = app.recent.files.clone();
+    assert!(recent.contains(&first), "opened on purpose, it is recorded");
+
+    app.act_on_editor_outcome(
+        tab,
+        EditorOutcome::OpenInPlace(OpenTarget::file(second.clone())),
+    );
+    let shown = app.layout().focused();
+    let path = app
+        .open_tabs
+        .page(&shown)
+        .and_then(|slot| slot.page.header_path());
+    assert_eq!(path, Some(second), "the next picture shown");
+    assert_eq!(app.layout().members().len(), tabs, "no tab more");
+    assert_eq!(
+        app.layout().members().iter().position(|at| *at == shown),
+        place
+    );
+    assert_eq!(app.recent.files, recent, "browsing records nothing");
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -137,6 +137,8 @@ pub(crate) enum HexNotice {
 pub(crate) enum ImageNotice {
     /// The picture and where the view is, as the viewer describes them.
     Described(String),
+    /// No picture lies that way in the folder: `true` past the last.
+    FolderEnd(bool),
     /// The picture could not be read.
     Unreadable(FileFailure),
 }
@@ -309,6 +311,8 @@ impl ImageNotice {
     pub(crate) fn into_notice(self) -> Notice {
         match self {
             Self::Described(description) => Notice::info(description).until_input(),
+            Self::FolderEnd(true) => Notice::info("the last image in the folder"),
+            Self::FolderEnd(false) => Notice::info("the first image in the folder"),
             Self::Unreadable(FileFailure { error, path }) => {
                 Notice::error(format!("{}: {error}", path.display()))
             }

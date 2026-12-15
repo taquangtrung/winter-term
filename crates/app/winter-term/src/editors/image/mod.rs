@@ -4,7 +4,12 @@
 //! where it is scrolled to; the host decodes it and draws it on the GPU.
 //! Shown, it watches the file and reads it again when it changes; shown again
 //! after being out of sight or buried, it reads it again if it changed since.
+//!
+//! It steps to the next or previous picture in the file's folder, in the tab's
+//! place, as a desktop image viewer does; the folder is listed when the tab
+//! is shown and at each step, never on a timer.
 
+use std::cmp::Ordering as NameOrder;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -13,14 +18,16 @@ use std::time::{Instant, SystemTime};
 use super::notice::{FileFailure, ImageNotice};
 use winter_base::watch::FileWatch;
 use winter_model::editor::{
-    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice, OpenTarget, Page,
-    ScrollPosition, menu_groups, navigate_by_scroll, present,
+    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Header, HeaderPart, HeaderSegment, Nav,
+    Notice, OpenTarget, Page, PathPart, PickPlacement, PickRequest, PromptReply, ScrollPosition,
+    menu_groups, navigate_by_scroll, present,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
-use winter_model::input::{Key, KeyCode};
+use winter_model::input::{Key, KeyCode, format_key};
 use winter_model::paint::{Frame, IconKind};
-use winter_model::path::abbreviate_home;
+use winter_model::path::{abbreviate_home, path_part_label, path_parts};
 use winter_model::picture::{Content, Picture, PictureView};
+use winter_model::view::ToolbarTone;
 
 // ========================================================================
 // Constants
@@ -52,6 +59,35 @@ const HALF_SCREEN: f32 = 0.5;
 /// band at the edge stays in view.
 const FULL_SCREEN: f32 = 0.9;
 
+/// How far short of an edge, in pane pixels, still counts as at it, so a
+/// scroll rounded to the pixel does not leave the space bar a screen short.
+const EDGE_SLACK_PX: f32 = 0.5;
+
+/// The codicons of the header's stepper and zoom, by their stems, as the
+/// PDF viewer's header draws them.
+const PREVIOUS_ICON: &str = "chevron-left";
+const NEXT_ICON: &str = "chevron-right";
+const ZOOM_OUT_ICON: &str = "zoom-out";
+const ZOOM_IN_ICON: &str = "zoom-in";
+
+/// What a press on each of the header's buttons comes back as.
+const PREVIOUS_BUTTON: u16 = 0;
+const NEXT_BUTTON: u16 = 1;
+const ZOOM_OUT_BUTTON: u16 = 2;
+const ZOOM_BUTTON: u16 = 3;
+const ZOOM_IN_BUTTON: u16 = 4;
+
+/// How wide the zoom's part always is, in text units: room for `fit 100%`,
+/// so the buttons beside it hold still as the scale changes.
+const ZOOM_WIDTH: f32 = 8.0;
+
+/// The question the zoom's menu answers.
+const CHOOSE_ZOOM: &str = "zoom level";
+
+/// The zoom's menu's first choice, and the zooms after it, in percent.
+const FIT_CHOICE: &str = "Fit to Pane";
+const PERCENT_CHOICES: [u32; 8] = [25, 50, 75, 100, 150, 200, 300, 400];
+
 /// The viewer's keys: scrolling round an image zoomed past the pane, and the
 /// zoom itself.
 const KEYS: KeyTable<Act> = KeyTable {
@@ -82,15 +118,39 @@ const KEYS: KeyTable<Act> = KeyTable {
             label: "Scroll right",
         },
         Binding {
+            action: Act::Flip(1),
+            id: "scroll_down_screen_or_next_image",
+            keys: &["SPC"],
+            label: "Scroll down a screen, or the next image at the bottom",
+        },
+        Binding {
+            action: Act::Flip(-1),
+            id: "scroll_up_screen_or_previous_image",
+            keys: &["S-SPC"],
+            label: "Scroll up a screen, or the previous image at the top",
+        },
+        Binding {
+            action: Act::Step(1),
+            id: "next_image",
+            keys: &["]"],
+            label: "Next image in the folder",
+        },
+        Binding {
+            action: Act::Step(-1),
+            id: "previous_image",
+            keys: &["["],
+            label: "Previous image in the folder",
+        },
+        Binding {
             action: Act::Screens(FULL_SCREEN),
             id: "scroll_down_screen",
-            keys: &["SPC", "C-f"],
+            keys: &["C-f"],
             label: "Scroll down a screen",
         },
         Binding {
             action: Act::Screens(-FULL_SCREEN),
             id: "scroll_up_screen",
-            keys: &["b", "S-SPC", "C-b"],
+            keys: &["b", "C-b"],
             label: "Scroll up a screen",
         },
         Binding {
@@ -143,9 +203,13 @@ const KEYS: KeyTable<Act> = KeyTable {
 /// Every key table of this surface, for the Keys editor to list.
 pub(crate) const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
 
-/// The menu, a group at a time: the zoom, then what the image is. Each
-/// entry is named shorter than the help list names its key.
-const MENU: [&[(Act, &str)]; 2] = [
+/// The menu, a group at a time: the folder, the zoom, then what the image
+/// is. Each entry is named shorter than the help list names its key.
+const MENU: [&[(Act, &str)]; 3] = [
+    &[
+        (Act::Step(-1), "Previous Image"),
+        (Act::Step(1), "Next Image"),
+    ],
     &[
         (Act::Zoom(1), "Zoom In"),
         (Act::Zoom(-1), "Zoom Out"),
@@ -170,12 +234,18 @@ enum Act {
     ActualSize,
     /// Fit the image to the pane.
     Fit,
+    /// Scroll a screen down, or up for a negative count, or step to the
+    /// image beside this one where the image goes no further that way.
+    Flip(i32),
     /// Scroll by these many steps across and down.
     Pan(f32, f32),
     /// Say what the image is and how it is drawn.
     Position,
     /// Scroll down by this fraction of the pane.
     Screens(f32),
+    /// Show the image after this one in its folder, or before it for a
+    /// negative count.
+    Step(i32),
     /// Zoom by this many steps.
     Zoom(i32),
 }
@@ -200,6 +270,9 @@ pub struct ImageEditor {
     path: PathBuf,
     /// The file's contents, or `None` for one that could not be read.
     picture: Option<Picture>,
+    /// The pictures in the file's folder, in Dir's order, as listed when
+    /// the tab was last shown or stepped from.
+    siblings: Vec<PathBuf>,
     /// Whether the file is to be read again at the next tick.
     stale: bool,
     /// The watch on the file while the tab is shown.
@@ -238,6 +311,7 @@ impl ImageEditor {
             notice: None,
             path,
             picture: None,
+            siblings: Vec::new(),
             stale: false,
             watch: None,
         };
@@ -294,9 +368,15 @@ impl ImageEditor {
     }
 
     fn on_act(&mut self, act: Act) -> EditorOutcome {
-        if act == Act::Position {
-            self.notice = Some(ImageNotice::Described(self.description()));
-            return EditorOutcome::Consumed;
+        match act {
+            Act::Position => {
+                self.notice = Some(ImageNotice::Described(self.description()));
+                return EditorOutcome::Consumed;
+            }
+            Act::Step(by) => return self.step(by),
+            Act::Flip(by) if self.is_at_edge(by > 0) => return self.step(by),
+            Act::Flip(by) => return self.on_act(Act::Screens(by as f32 * FULL_SCREEN)),
+            _ => {}
         }
         let (Some(picture), Some(at)) = (self.picture.as_mut(), self.geometry) else {
             return EditorOutcome::Consumed;
@@ -316,9 +396,87 @@ impl ImageEditor {
                 view.pan((0.0, fraction * at.pane.1), at.natural, at.pane, vector)
             }
             Act::Zoom(steps) => view.zoom_by(steps, at.natural, at.pane, vector),
-            Act::Position => {}
+            Act::Flip(_) | Act::Position | Act::Step(_) => {}
         }
         EditorOutcome::Consumed
+    }
+
+    /// Whether the picture goes no further `down`, or up: it fits the pane
+    /// that way, or is scrolled to its end. So with nothing drawn yet.
+    fn is_at_edge(&self, down: bool) -> bool {
+        let Some((start, extent, room)) = self.picture_side(false) else {
+            return true;
+        };
+        match down {
+            true => start + extent <= room + EDGE_SLACK_PX,
+            false => start >= -EDGE_SLACK_PX,
+        }
+    }
+
+    /// List the pictures in the file's folder again.
+    fn list_siblings(&mut self) {
+        self.siblings = self.path.parent().map(pictures_in).unwrap_or_default();
+    }
+
+    /// Show the picture `by` steps after this one in its folder, before it
+    /// for a negative count, in this tab's place; at the folder's end, say
+    /// so. A file gone from the folder still steps from where it stood.
+    fn step(&mut self, by: i32) -> EditorOutcome {
+        self.list_siblings();
+        let order = |path: &PathBuf| name_order(path, &self.path);
+        let next = match by > 0 {
+            true => self.siblings.iter().find(|path| order(path).is_gt()),
+            false => self.siblings.iter().rev().find(|path| order(path).is_lt()),
+        };
+        match next {
+            Some(path) => EditorOutcome::OpenInPlace(OpenTarget::file(path.clone())),
+            None => {
+                self.notice = Some(ImageNotice::FolderEnd(by > 0));
+                EditorOutcome::Consumed
+            }
+        }
+    }
+
+    /// Where the picture stands among its folder's, from one, and how many
+    /// there are: `None` while it is the only one, or the folder is unread.
+    fn place_in_folder(&self) -> Option<(usize, usize)> {
+        let at = self.siblings.iter().position(|path| *path == self.path)?;
+        (self.siblings.len() > 1).then_some((at + 1, self.siblings.len()))
+    }
+
+    /// The zoom's menu, under the header's zoom.
+    fn choose_zoom(&self) -> EditorOutcome {
+        let percents = PERCENT_CHOICES.iter().map(|percent| format!("{percent}%"));
+        EditorOutcome::Pick(PickRequest {
+            icons: Vec::new(),
+            items: std::iter::once(FIT_CHOICE.to_string())
+                .chain(percents)
+                .collect(),
+            label: "Zoom".to_string(),
+            placeholder: String::new(),
+            placement: PickPlacement::HeaderPart,
+            tag: CHOOSE_ZOOM,
+        })
+    }
+
+    /// Zoom as `choice` on the zoom's menu says: the fit, or a percent.
+    fn on_zoom_choice(&mut self, choice: &str) -> EditorOutcome {
+        if choice == FIT_CHOICE {
+            return self.on_act(Act::Fit);
+        }
+        let percent = choice.trim_end_matches('%').parse::<f32>().ok();
+        if let (Some(percent), Some(picture)) = (percent, self.picture.as_mut()) {
+            picture.view.zoom_to(percent / 100.0);
+        }
+        EditorOutcome::Consumed
+    }
+
+    /// What a press on header button `act` does, and the key that does it.
+    fn button_tooltip(act: Act, said: &str) -> String {
+        match table::menu_entry(&KEYS, act) {
+            Some((key, _)) => format!("{said} ({})", format_key(&key)),
+            None => said.to_string(),
+        }
     }
 
     /// How far into the picture the pane shows, in pane pixels, `across`
@@ -440,7 +598,7 @@ impl Page for ImageEditor {
     fn status(&self) -> EditorStatus {
         EditorStatus {
             mode: None,
-            segments: [self.size(), self.scale()].into_iter().flatten().collect(),
+            segments: self.size().into_iter().collect(),
         }
     }
 
@@ -499,6 +657,7 @@ impl Page for ImageEditor {
     fn set_shown(&mut self, shown: bool) -> EditorOutcome {
         match (shown, self.hidden) {
             (true, true) => {
+                self.list_siblings();
                 self.watch = FileWatch::start(&self.path);
                 self.stale = self.kept_view.is_some() || self.modified_on_disk() != self.modified;
             }
@@ -527,6 +686,70 @@ impl Page for ImageEditor {
 
     fn header_path(&self) -> Option<PathBuf> {
         Some(self.path.clone())
+    }
+
+    /// The path, then the stepper through the folder's pictures:
+    /// `‹ 3 / 12 ›`, the place a label and each arrow a button.
+    fn header(&self) -> Header {
+        let path = path_parts(&self.path)
+            .iter()
+            .map(|part| PathPart::new(path_part_label(part)))
+            .collect();
+        let mut segments = vec![HeaderSegment::Path(path)];
+        if let Some((at, of)) = self.place_in_folder() {
+            let arrow = |name: &'static str, button: u16, act: Act, said: &str| {
+                let tooltip = Self::button_tooltip(act, said);
+                HeaderPart::icon_button(
+                    IconKind::Symbol { name },
+                    ToolbarTone::Strong,
+                    button,
+                    tooltip,
+                )
+            };
+            let width = format!("{of} / {of}").chars().count() as f32;
+            segments.push(HeaderSegment::Summary(vec![
+                arrow(
+                    PREVIOUS_ICON,
+                    PREVIOUS_BUTTON,
+                    Act::Step(-1),
+                    "Previous Image",
+                ),
+                HeaderPart::label(format!("{at} / {of}"), ToolbarTone::Normal).with_width(width),
+                arrow(NEXT_ICON, NEXT_BUTTON, Act::Step(1), "Next Image"),
+            ]));
+        }
+        if let Some(scale) = self.scale() {
+            let icon = |name: &'static str, button: u16, act: Act, said: &str| {
+                let tooltip = Self::button_tooltip(act, said);
+                let icon = IconKind::Symbol { name };
+                HeaderPart::icon_button(icon, ToolbarTone::Strong, button, tooltip)
+            };
+            segments.push(HeaderSegment::Controls(vec![
+                icon(ZOOM_OUT_ICON, ZOOM_OUT_BUTTON, Act::Zoom(-1), "Zoom Out"),
+                HeaderPart::button(scale, ToolbarTone::Normal, ZOOM_BUTTON, "Zoom Level")
+                    .with_width(ZOOM_WIDTH),
+                icon(ZOOM_IN_ICON, ZOOM_IN_BUTTON, Act::Zoom(1), "Zoom In"),
+            ]));
+        }
+        Header::new(segments)
+    }
+
+    fn on_header_part(&mut self, action: u16) -> EditorOutcome {
+        match action {
+            PREVIOUS_BUTTON => self.step(-1),
+            NEXT_BUTTON => self.step(1),
+            ZOOM_OUT_BUTTON => self.on_act(Act::Zoom(-1)),
+            ZOOM_BUTTON => self.choose_zoom(),
+            ZOOM_IN_BUTTON => self.on_act(Act::Zoom(1)),
+            _ => EditorOutcome::Ignored,
+        }
+    }
+
+    fn on_prompt(&mut self, reply: PromptReply) -> EditorOutcome {
+        match (reply.tag, reply.answer) {
+            (CHOOSE_ZOOM, Some(choice)) => self.on_zoom_choice(&choice),
+            _ => EditorOutcome::Consumed,
+        }
     }
 
     fn cwd(&self) -> Option<PathBuf> {
@@ -601,6 +824,34 @@ fn kind_of(path: &Path) -> Option<bool> {
         .map(|(_, vector)| *vector)
 }
 
+/// The pictures in `folder` the viewer draws, in Dir's order.
+fn pictures_in(folder: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut pictures: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| !kind.is_dir()))
+        .map(|entry| entry.path())
+        .filter(|path| kind_of(path).is_some())
+        .collect();
+    pictures.sort_by(name_order);
+    pictures
+}
+
+/// How file `a`'s name sorts against `b`'s, as Dir sorts names: ignoring
+/// case, then exactly, so `A.png` and `a.png` keep a fixed order.
+fn name_order(a: &PathBuf, b: &PathBuf) -> NameOrder {
+    let name = |path: &PathBuf| {
+        path.file_name()
+            .map(|name| name.to_string_lossy().to_string())
+    };
+    let (a, b) = (name(a).unwrap_or_default(), name(b).unwrap_or_default());
+    a.to_lowercase()
+        .cmp(&b.to_lowercase())
+        .then_with(|| a.cmp(&b))
+}
+
 /// The picture of the file at `path`, read as `bytes`, fitted to the pane.
 fn picture_of(path: &Path, bytes: Vec<u8>) -> Picture {
     let bytes: Arc<[u8]> = bytes.into();
@@ -660,6 +911,7 @@ mod tests {
             notice: None,
             path: PathBuf::from(path),
             picture: Some(picture_of(Path::new(path), b"pixels".to_vec())),
+            siblings: Vec::new(),
             stale: false,
             watch: None,
         }
@@ -810,14 +1062,55 @@ mod tests {
         assert_eq!(editor.scroll_position(), centred(600, 600, 1200));
     }
 
+    /// What the header's zoom says, and its tooltip, for none yet.
+    fn zoom_part(editor: &ImageEditor) -> Option<(String, Option<String>)> {
+        let header = editor.header();
+        let part = header.part(ZOOM_BUTTON)?;
+        Some((part.text.clone(), part.tooltip.clone()))
+    }
+
     #[test]
-    fn test_the_status_shows_the_size_and_scale() {
+    fn test_the_header_shows_the_scale_and_the_status_the_size() {
         let mut editor = editor_with("a.png");
         assert!(editor.status().segments.is_empty(), "nothing known yet");
+        assert_eq!(zoom_part(&editor), None, "no zoom before the first frame");
         editor.set_picture_geometry((1600.0, 1200.0), (800.0, 600.0));
-        assert_eq!(editor.status().segments, vec!["1600×1200", "fit 50%"]);
-        editor.on_key(&press(KeyCode::Char('1')));
-        assert_eq!(editor.status().segments, vec!["1600×1200", "100%"]);
+        assert_eq!(editor.status().segments, vec!["1600×1200"], "said once");
+        assert_eq!(
+            zoom_part(&editor).map(|(text, _)| text).as_deref(),
+            Some("fit 50%")
+        );
+        editor.on_header_part(ZOOM_IN_BUTTON);
+        assert_eq!(
+            zoom_part(&editor).map(|(text, _)| text).as_deref(),
+            Some("63%"),
+            "a step in"
+        );
+        let tooltip = editor
+            .header()
+            .part(ZOOM_IN_BUTTON)
+            .and_then(|part| part.tooltip.clone());
+        assert_eq!(tooltip.as_deref(), Some("Zoom In (+)"));
+    }
+
+    #[test]
+    fn test_the_zoom_s_menu_fits_or_zooms_to_a_percent() {
+        let mut editor = editor_with("a.png");
+        editor.set_picture_geometry((1600.0, 1200.0), (800.0, 600.0));
+        let EditorOutcome::Pick(menu) = editor.on_header_part(ZOOM_BUTTON) else {
+            panic!("the zoom opens its menu");
+        };
+        assert_eq!(menu.items.first().map(String::as_str), Some(FIT_CHOICE));
+        let choose = |editor: &mut ImageEditor, choice: &str| {
+            editor.on_prompt(PromptReply {
+                answer: Some(choice.to_string()),
+                tag: CHOOSE_ZOOM,
+            })
+        };
+        choose(&mut editor, "200%");
+        assert_eq!(editor.scale().as_deref(), Some("200%"));
+        choose(&mut editor, FIT_CHOICE);
+        assert_eq!(editor.scale().as_deref(), Some("fit 50%"));
     }
 
     #[test]
@@ -829,13 +1122,127 @@ mod tests {
         let first = editor.save_view().expect("a view to keep");
         editor.set_picture_geometry((1600.0, 1200.0), (400.0, 300.0));
         editor.on_key(&press(KeyCode::Char('1')));
-        assert_eq!(editor.status().segments, vec!["1600×1200", "100%"]);
+        assert_eq!(editor.scale().as_deref(), Some("100%"));
         editor.restore_view(first);
         assert_eq!(
-            editor.status().segments,
-            vec!["1600×1200", "fit 50%"],
+            editor.scale().as_deref(),
+            Some("fit 50%"),
             "fitted again, to its own pane"
         );
+    }
+
+    /// A scratch folder named for `test`, holding `files`, each a tiny SVG
+    /// so it reads, and a folder named like a picture.
+    fn folder_of(test: &str, files: &[&str]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("winter-image-{test}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("folder.png")).expect("a scratch directory");
+        for name in files {
+            std::fs::write(dir.join(name), "<svg/>").expect("a file");
+        }
+        dir
+    }
+
+    /// The file `outcome` asks to show in the tab's place, by name.
+    fn shown_in_place(outcome: EditorOutcome) -> Option<String> {
+        match outcome {
+            EditorOutcome::OpenInPlace(target) => target
+                .path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn test_it_steps_through_the_folder_s_pictures_in_dir_s_order_and_stops_at_the_ends() {
+        let files = ["b.svg", "A.svg", "c.svg", "notes.txt"];
+        let dir = folder_of("step", &files);
+        let mut editor = ImageEditor::new(dir.join("b.svg"));
+        editor.set_shown(true);
+        assert_eq!(
+            editor.place_in_folder(),
+            Some((2, 3)),
+            "text and folders left out"
+        );
+
+        let next = editor.on_key(&press(KeyCode::Char(']')));
+        assert_eq!(shown_in_place(next).as_deref(), Some("c.svg"));
+        let previous = editor.on_key(&press(KeyCode::Char('[')));
+        assert_eq!(
+            shown_in_place(previous).as_deref(),
+            Some("A.svg"),
+            "case ignored"
+        );
+
+        let mut last = ImageEditor::new(dir.join("c.svg"));
+        assert_eq!(
+            last.on_act(Act::Step(1)),
+            EditorOutcome::Consumed,
+            "no wrapping"
+        );
+        assert_eq!(last.notice, Some(ImageNotice::FolderEnd(true)));
+
+        std::fs::remove_file(dir.join("b.svg")).expect("removed");
+        assert_eq!(
+            shown_in_place(editor.on_act(Act::Step(1))).as_deref(),
+            Some("c.svg"),
+            "a file gone steps from where it stood"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_the_space_bar_scrolls_a_zoomed_picture_and_steps_at_its_end() {
+        let dir = folder_of("space", &["a.svg", "b.svg", "c.svg"]);
+        let mut editor = ImageEditor::new(dir.join("b.svg"));
+        let space = press(KeyCode::Char(' '));
+        let shift_space = Key {
+            shift: true,
+            ..press(KeyCode::Space)
+        };
+        editor.set_picture_geometry((800.0, 1200.0), (800.0, 600.0));
+        assert_eq!(
+            shown_in_place(editor.on_key(&space)).as_deref(),
+            Some("c.svg"),
+            "fitted, it steps at once"
+        );
+
+        editor.on_act(Act::ActualSize);
+        editor.scroll_to(0);
+        assert_eq!(
+            shown_in_place(editor.on_key(&shift_space)).as_deref(),
+            Some("a.svg"),
+            "at the top, back a picture"
+        );
+        assert_eq!(
+            editor.on_key(&space),
+            EditorOutcome::Consumed,
+            "scrolls first"
+        );
+        assert_eq!(editor.scroll_position().map(|at| at.offset), Some(540));
+        editor.scroll_to(600);
+        assert_eq!(
+            shown_in_place(editor.on_key(&space)).as_deref(),
+            Some("c.svg"),
+            "at the bottom, on a picture"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_the_header_steps_through_the_folder_and_names_the_keys() {
+        let dir = folder_of("header", &["a.svg", "b.svg"]);
+        let mut editor = ImageEditor::new(dir.join("a.svg"));
+        assert_eq!(editor.header().summary().count(), 0, "unread until shown");
+        editor.set_shown(true);
+        let header = editor.header();
+        let parts: Vec<&HeaderPart> = header.summary().collect();
+        assert_eq!(parts[1].text, "1 / 2");
+        assert_eq!(parts[2].tooltip.as_deref(), Some("Next Image (])"));
+        let pressed = editor.on_header_part(parts[2].action.expect("a button"));
+        assert_eq!(shown_in_place(pressed).as_deref(), Some("b.svg"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

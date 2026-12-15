@@ -384,6 +384,12 @@ impl App {
                 self.open_path_editor(target);
                 true
             }
+            EditorOutcome::OpenInPlace(target) => {
+                self.open_file_editor(target);
+                let shown = self.layout().focused();
+                self.take_place_of(shown, tab_id);
+                true
+            }
             EditorOutcome::Build(build) => {
                 if let Some(run) = self.open_tabs.buffer_of(&tab_id) {
                     self.on_build_start(run, build);

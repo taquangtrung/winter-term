@@ -1024,6 +1024,12 @@ impl App {
             return;
         }
         self.record_recent_file(&target.path);
+        self.open_file_editor(target);
+    }
+
+    /// Open `target`, a file, in the editor that shows its kind, or go to
+    /// the tab already showing it; recorded nowhere.
+    pub(in crate::window) fn open_file_editor(&mut self, target: OpenTarget) {
         // The viewers read from the local disk alone.
         let local = winter_base::remote::parse(&target.path).is_none();
         // Only a tab of the editor this opens is brought back: one chosen
