@@ -1,7 +1,8 @@
 //! The bottom panel's Sessions view: the agents and the terminals as tiles,
 //! to watch them work. One grid across the panel, the agents under their
 //! label first, then the terminals under theirs on a fresh row, each in pane
-//! and tab order, a tile in no pane after the rest. A tile is a gallery card:
+//! and tab order, a tile in no pane after the rest, and the Floating
+//! Terminal's going on in the same row under a label of their own. A tile is a gallery card:
 //! its name, its `pane:tab`, how it stands in one cell, and what it is doing.
 //! `Enter` or a double click shows it.
 //!
@@ -23,7 +24,7 @@ use winter_model::paint::{Frame, Row};
 
 use crate::window::App;
 use crate::window::agents::Agent;
-use crate::window::agents::overview::OpenTile;
+use crate::window::agents::overview::{OpenTile, SessionTiles};
 use crate::window::picker::WindowOutcome;
 
 // ========================================================================
@@ -36,6 +37,7 @@ const TITLE: &str = "Sessions";
 /// The labels over the two sections.
 const AGENTS: &str = "Agents";
 const TERMINALS: &str = "Terminals";
+const FLOATING: &str = "Floating";
 
 /// The id the grid is known by, for the keyboard.
 const GRID_ID: &str = "sessions";
@@ -60,6 +62,8 @@ struct Tiles {
     /// How many of `tiles`, from the first, are agents'.
     agents: usize,
     cursor: usize,
+    /// Where in `tiles` the Floating Terminal's start: the end with none.
+    floating: usize,
     /// The tiles on screen as last drawn: a page of the navigation keys.
     shown: Range<usize>,
     /// Each tile, with what opening it does.
@@ -89,11 +93,14 @@ pub(in crate::window) struct SessionTilesPage {
 // ========================================================================
 
 impl Tiles {
-    /// Show `agents` then `terminals` instead, the cursor held to them.
-    fn set(&mut self, agents: Vec<OpenTile>, terminals: Vec<OpenTile>) {
-        self.agents = agents.len();
-        self.tiles = agents;
-        self.tiles.extend(terminals);
+    /// Show `tiles` instead, the agents then the terminals then the
+    /// floating ones, the cursor held to them.
+    fn set(&mut self, tiles: SessionTiles) {
+        self.agents = tiles.agents.len();
+        self.floating = self.agents + tiles.terminals.len();
+        self.tiles = tiles.agents;
+        self.tiles.extend(tiles.terminals);
+        self.tiles.extend(tiles.floating);
         self.cursor = self.cursor.min(self.tiles.len().saturating_sub(1));
     }
 
@@ -115,13 +122,21 @@ impl TileSource for Tiles {
             .unwrap_or_else(|| Tile::new(""))
     }
 
-    /// Each section's label over its first tile.
+    /// Each section's label over its first tile: the floating terminals'
+    /// own when they are the only ones.
     fn section_before(&self, index: usize) -> Option<&str> {
         match index {
             0 if self.agents > 0 => Some(AGENTS),
+            at if at == self.agents && at == self.floating => Some(FLOATING),
             at if at == self.agents => Some(TERMINALS),
             _ => None,
         }
+    }
+
+    /// The floating terminals' label over their first, going on in the
+    /// docked terminals' row.
+    fn group_before(&self, index: usize) -> Option<&str> {
+        (index == self.floating && index > self.agents).then_some(FLOATING)
     }
 }
 
@@ -185,9 +200,9 @@ impl SessionTilesPage {
         self.view.state_mut().agents = Some(agents);
     }
 
-    /// Show `agents` then `terminals`.
-    pub(in crate::window) fn set_tiles(&mut self, agents: Vec<OpenTile>, terminals: Vec<OpenTile>) {
-        self.view.state_mut().tiles.set(agents, terminals);
+    /// Show `tiles`.
+    pub(in crate::window) fn set_tiles(&mut self, tiles: SessionTiles) {
+        self.view.state_mut().tiles.set(tiles);
     }
 
     /// What opening a tile asked, taken once.
@@ -313,8 +328,8 @@ impl App {
         let Some(agents) = agents else {
             return;
         };
-        let (agents, terminals) = self.session_tiles(agents);
-        self.with_session_tiles(|page| page.set_tiles(agents, terminals));
+        let tiles = self.session_tiles(agents);
+        self.with_session_tiles(|page| page.set_tiles(tiles));
         self.dirty = true;
     }
 
@@ -368,7 +383,11 @@ mod tests {
     fn page_with(agents: usize, terminals: usize) -> SessionTilesPage {
         let mut page = SessionTilesPage::new();
         page.set_shown(true);
-        page.set_tiles(tiles("agent", agents), tiles("terminal", terminals));
+        page.set_tiles(SessionTiles {
+            agents: tiles("agent", agents),
+            terminals: tiles("terminal", terminals),
+            ..SessionTiles::default()
+        });
         page
     }
 
@@ -405,6 +424,44 @@ mod tests {
                 "{names:?}"
             );
         }
+    }
+
+    #[test]
+    fn test_the_floating_terminals_go_on_in_the_terminals_row_under_their_own_label() {
+        let window = TestWindow::new(WINDOW_PX.0, WINDOW_PX.1);
+        let mut page = SessionTilesPage::new();
+        page.set_shown(true);
+        page.set_tiles(SessionTiles {
+            agents: tiles("agent", 1),
+            floating: tiles("floating", 1),
+            terminals: tiles("terminal", 1),
+        });
+        let frame = drawn(&mut page, &window);
+        let at = |name: &str| {
+            misty::testing::access_tree(&frame, "view")
+                .nodes
+                .iter()
+                .find(|(_, node)| node.label().is_some_and(|label| label.starts_with(name)))
+                .and_then(|(_, node)| node.bounds())
+                .unwrap_or_else(|| panic!("{name} is drawn"))
+        };
+        let (terminal, floating) = (at("terminal 0"), at("floating 0"));
+        assert_eq!(terminal.y0, floating.y0, "the same row");
+        assert!(terminal.x1 <= floating.x0, "after the docked terminal");
+        let names = misty::testing::drawn_text(&frame);
+        let said = |label: &str| names.iter().any(|line| line.eq_ignore_ascii_case(label));
+        assert!(said(TERMINALS) && said(FLOATING), "{names:?}");
+
+        page.set_tiles(SessionTiles {
+            floating: tiles("floating", 1),
+            ..SessionTiles::default()
+        });
+        let names = misty::testing::drawn_text(&drawn(&mut page, &window));
+        let said = |label: &str| names.iter().any(|line| line.eq_ignore_ascii_case(label));
+        assert!(
+            said(FLOATING) && !said(TERMINALS),
+            "alone, labelled as what they are"
+        );
     }
 
     #[test]

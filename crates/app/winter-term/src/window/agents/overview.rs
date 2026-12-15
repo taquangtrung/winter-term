@@ -90,6 +90,16 @@ type StateBadge = (&'static str, ThemeToken, &'static str);
 /// A tile, with what opening it does.
 pub(in crate::window) type OpenTile = (WindowOutcome, Tile);
 
+/// The Sessions view's tiles, by group, each in pane and tab order.
+#[derive(Default)]
+pub(in crate::window) struct SessionTiles {
+    pub(in crate::window) agents: Vec<OpenTile>,
+    /// The Floating Terminal's tabs, after the others.
+    pub(in crate::window) floating: Vec<OpenTile>,
+    /// The terminals in the main area, and those in no pane.
+    pub(in crate::window) terminals: Vec<OpenTile>,
+}
+
 /// Which tiles an overview gallery includes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::window) enum OverviewScope {
@@ -354,10 +364,7 @@ impl App {
     /// started by hand, then of every open terminal, shaped as icons
     /// ([`as_card`]): each with what opening it does, each group in pane and
     /// tab order, a tile in no pane after the rest.
-    pub(in crate::window) fn session_tiles(
-        &mut self,
-        agents: Vec<Agent>,
-    ) -> (Vec<OpenTile>, Vec<OpenTile>) {
+    pub(in crate::window) fn session_tiles(&mut self, agents: Vec<Agent>) -> SessionTiles {
         self.take_in_running_agents();
         let mut agents: Vec<OverviewTile> = self
             .agent_rows(agents)
@@ -395,11 +402,18 @@ impl App {
                 as_card(tile_of_terminal(entry, project), &about)
             })
             .collect();
+        let mut floating: Vec<OverviewTile> = terminals
+            .extract_if(.., |tile| tile.section == Section::Floating)
+            .collect();
         let ordered = |tiles: &mut Vec<OverviewTile>| {
             tiles.sort_by_key(|tile| by_place(tile.place));
             tiles.drain(..).map(|tile| (tile.open, tile.tile)).collect()
         };
-        (ordered(&mut agents), ordered(&mut terminals))
+        SessionTiles {
+            agents: ordered(&mut agents),
+            floating: ordered(&mut floating),
+            terminals: ordered(&mut terminals),
+        }
     }
 
     /// Open the tile shown at `place` of the open gallery, putting the

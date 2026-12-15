@@ -92,7 +92,7 @@ On a Background card, `Enter` attaches it in a tab and `x` ends it.
 
 ## The Sessions view
 
-`Bottom Panel: Sessions` shows agents and terminals as cards, to watch them while you work: **Agents** first, then **Terminals**, in tab order. Each card shows its name, its `pane:tab`, its state (a spinner while it works), and what it is doing; point at one for its project and folder.
+`Bottom Panel: Sessions` shows agents and terminals as cards, to watch them while you work: **Agents** first, then **Terminals**, in tab order, with the Floating Terminal's tabs after them in the same row under **Floating**. Each card shows its name, its `pane:tab`, its state (a spinner while it works), and what it is doing; point at one for its project and folder.
 
 | Key | Action |
 |---|---|
