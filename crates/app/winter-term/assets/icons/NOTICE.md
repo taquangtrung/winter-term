@@ -23,7 +23,7 @@ Most of these are from [vscode-icons](https://github.com/vscode-icons/vscode-ico
 
 ## `symbols/`: UI and code symbols
 
-49 monochrome SVG symbols used across the status bar, headers, panels, pickers, and notices. Winter's own work.
+50 monochrome SVG symbols used across the status bar, headers, panels, pickers, and notices. Winter's own work.
 
 ## `tabs/`: tab icons
 

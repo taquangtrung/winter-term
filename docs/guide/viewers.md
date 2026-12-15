@@ -13,7 +13,7 @@ PNG, JPEG, GIF, WebP, BMP, ICO, and SVG files open in the image viewer, fitted t
 | `Space` / `S-Space` | Scroll a screen down, up; at the image's end, the next or previous image |
 | `C-g` | Show the size and scale |
 
-The next image opens in the same tab, in Dir's order. The header's `‹ 3 / 12 ›` shows where you are in the folder, and its arrows step too. At its right, the zoom buttons and the scale; click the scale to fit the pane or choose a zoom. Stepping stops at the folder's first and last image.
+The next image opens in the same tab, in Dir's order. The header's `‹ 3 / 12 ›` shows where you are in the folder, and its arrows step too. At its right, the fit button, lit while the image fits the pane, then the zoom buttons and the scale; click the scale to choose a zoom. Stepping stops at the folder's first and last image.
 
 A GIF shows its first frame. An SVG stays sharp at any zoom. When the file changes on disk, the viewer shows the new picture, keeping its zoom.
 

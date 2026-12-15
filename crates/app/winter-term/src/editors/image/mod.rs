@@ -63,10 +63,11 @@ const FULL_SCREEN: f32 = 0.9;
 /// scroll rounded to the pixel does not leave the space bar a screen short.
 const EDGE_SLACK_PX: f32 = 0.5;
 
-/// The codicons of the header's stepper and zoom, by their stems, as the
+/// The symbols of the header's stepper and zoom, by their stems, as the
 /// PDF viewer's header draws them.
 const PREVIOUS_ICON: &str = "chevron-left";
 const NEXT_ICON: &str = "chevron-right";
+const FIT_ICON: &str = "fit";
 const ZOOM_OUT_ICON: &str = "zoom-out";
 const ZOOM_IN_ICON: &str = "zoom-in";
 
@@ -76,10 +77,15 @@ const NEXT_BUTTON: u16 = 1;
 const ZOOM_OUT_BUTTON: u16 = 2;
 const ZOOM_BUTTON: u16 = 3;
 const ZOOM_IN_BUTTON: u16 = 4;
+const FIT_BUTTON: u16 = 5;
 
-/// How wide the zoom's part always is, in text units: room for `fit 100%`,
-/// so the buttons beside it hold still as the scale changes.
-const ZOOM_WIDTH: f32 = 8.0;
+/// How wide the zoom's part always is, in text units: room for `6400%`, the
+/// zoom's most, so the buttons beside it hold still as the scale changes.
+const ZOOM_WIDTH: f32 = 5.0;
+
+/// What the fit button says while the picture is fitted, lit: the state
+/// in words, as its symbol stands for it.
+const FITTED: &str = "Fitted to the pane";
 
 /// The question the zoom's menu answers.
 const CHOOSE_ZOOM: &str = "zoom level";
@@ -537,18 +543,24 @@ impl ImageEditor {
         Some(format!("{}×{}", width.round(), height.round()))
     }
 
-    /// How the image is drawn: `fit 42%`, or `150%` once zoomed by hand.
+    /// How the image is drawn, in words: `fit 42%`, or `150%` once zoomed
+    /// by hand.
     fn scale(&self) -> Option<String> {
+        let percent = self.percent()?;
+        Some(match self.picture.as_ref()?.view.zoom {
+            None => format!("fit {percent}"),
+            Some(_) => percent,
+        })
+    }
+
+    /// The scale the image is drawn at: `42%`.
+    fn percent(&self) -> Option<String> {
         let picture = self.picture.as_ref()?;
         let at = self.geometry?;
         let scale = picture
             .view
             .scale(at.natural, at.pane, picture.content.is_vector());
-        let percent = (scale * 100.0).round();
-        Some(match picture.view.zoom {
-            None => format!("fit {percent}%"),
-            Some(_) => format!("{percent}%"),
-        })
+        Some(format!("{}%", (scale * 100.0).round()))
     }
 
     /// The file, its size, and its scale, as `C-g` says them.
@@ -718,15 +730,26 @@ impl Page for ImageEditor {
                 arrow(NEXT_ICON, NEXT_BUTTON, Act::Step(1), "Next Image"),
             ]));
         }
-        if let Some(scale) = self.scale() {
+        if let (Some(percent), Some(picture)) = (self.percent(), self.picture.as_ref()) {
             let icon = |name: &'static str, button: u16, act: Act, said: &str| {
                 let tooltip = Self::button_tooltip(act, said);
                 let icon = IconKind::Symbol { name };
                 HeaderPart::icon_button(icon, ToolbarTone::Strong, button, tooltip)
             };
+            // The fit is a state, so a lit symbol says it, not a word.
+            let fit = match picture.view.zoom {
+                None => HeaderPart::icon_button(
+                    IconKind::Symbol { name: FIT_ICON },
+                    ToolbarTone::Accent,
+                    FIT_BUTTON,
+                    FITTED,
+                ),
+                Some(_) => icon(FIT_ICON, FIT_BUTTON, Act::Fit, "Fit to Pane"),
+            };
             segments.push(HeaderSegment::Controls(vec![
+                fit,
                 icon(ZOOM_OUT_ICON, ZOOM_OUT_BUTTON, Act::Zoom(-1), "Zoom Out"),
-                HeaderPart::button(scale, ToolbarTone::Normal, ZOOM_BUTTON, "Zoom Level")
+                HeaderPart::button(percent, ToolbarTone::Normal, ZOOM_BUTTON, "Zoom Level")
                     .with_width(ZOOM_WIDTH),
                 icon(ZOOM_IN_ICON, ZOOM_IN_BUTTON, Act::Zoom(1), "Zoom In"),
             ]));
@@ -741,6 +764,7 @@ impl Page for ImageEditor {
             ZOOM_OUT_BUTTON => self.on_act(Act::Zoom(-1)),
             ZOOM_BUTTON => self.choose_zoom(),
             ZOOM_IN_BUTTON => self.on_act(Act::Zoom(1)),
+            FIT_BUTTON => self.on_act(Act::Fit),
             _ => EditorOutcome::Ignored,
         }
     }
@@ -1078,7 +1102,17 @@ mod tests {
         assert_eq!(editor.status().segments, vec!["1600×1200"], "said once");
         assert_eq!(
             zoom_part(&editor).map(|(text, _)| text).as_deref(),
-            Some("fit 50%")
+            Some("50%"),
+            "the fit is the lit symbol, not a word"
+        );
+        let fit = |editor: &ImageEditor| {
+            let header = editor.header();
+            let part = header.part(FIT_BUTTON).expect("a fit button");
+            (part.tone, part.tooltip.clone())
+        };
+        assert_eq!(
+            fit(&editor),
+            (ToolbarTone::Accent, Some(FITTED.to_string()))
         );
         editor.on_header_part(ZOOM_IN_BUTTON);
         assert_eq!(
@@ -1086,6 +1120,14 @@ mod tests {
             Some("63%"),
             "a step in"
         );
+        assert_eq!(
+            fit(&editor),
+            (ToolbarTone::Strong, Some("Fit to Pane (=)".to_string())),
+            "zoomed, it fits again"
+        );
+        editor.on_header_part(FIT_BUTTON);
+        assert_eq!(fit(&editor).0, ToolbarTone::Accent);
+        editor.on_header_part(ZOOM_IN_BUTTON);
         let tooltip = editor
             .header()
             .part(ZOOM_IN_BUTTON)
@@ -1243,6 +1285,23 @@ mod tests {
         let pressed = editor.on_header_part(parts[2].action.expect("a button"));
         assert_eq!(shown_in_place(pressed).as_deref(), Some("b.svg"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_every_symbol_the_header_names_is_bundled() {
+        let names = [
+            PREVIOUS_ICON,
+            NEXT_ICON,
+            FIT_ICON,
+            ZOOM_OUT_ICON,
+            ZOOM_IN_ICON,
+        ];
+        for name in names {
+            assert!(
+                crate::icons::name_for(&IconKind::Symbol { name }).is_some(),
+                "{name}"
+            );
+        }
     }
 
     #[test]
