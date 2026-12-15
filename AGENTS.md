@@ -24,8 +24,8 @@ Winter uses one set of words from the UI to the code to the docs. Use them in ev
 | Main area | The window's split tree of panes, where every tab lives. |
 | Panel | A sidebar or the bottom panel: outside the split tree, never split, showing views rather than tabs. |
 | Sidebar | The panel at the window's left or right, showing sidebar views (Files, Git, Outline, Todo, Extensions). |
-| Bottom panel | The panel under the main area, showing bottom panel views (Output, Problems, Search). |
-| View | What a panel shows, one at a time: a list drawn by misty, never on the cell grid, built for its panel. Never a tab. A view belongs to a tool and shares its data, not its layout. |
+| Bottom panel | The panel under the main area, showing bottom panel views (Output, Problems, Search, Sessions). |
+| View | What a panel shows, one at a time: a list or a tile grid drawn by misty, never on the cell grid, built for its panel. Never a tab. A view belongs to a tool and shares its data, not its layout. |
 | Workspace | A project the window switches to and back from. |
 | Picker | A list on the picker framework (the command palette, the file picker), fed by **sources**, made of **rows** (never "candidates"), each with **actions**. One opening of a picker is a **picker session**. |
 | Key hint | The dialog listing the keys that may follow a key half-typed (a prefix, a sequence's first keys) or an editor's menu, over the window. Never "which-key", the Emacs package's name. |

@@ -87,6 +87,9 @@ const SECTION_BACKGROUND: &str = "Background";
 /// A state badge: a bundled symbol's name, its color, and what it means.
 type StateBadge = (&'static str, ThemeToken, &'static str);
 
+/// A tile, with what opening it does.
+pub(in crate::window) type OpenTile = (WindowOutcome, Tile);
+
 /// Which tiles an overview gallery includes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::window) enum OverviewScope {
@@ -333,6 +336,38 @@ impl App {
         }
         let overview = Overview::new(found.scope, tiles);
         self.open_overlay(Overlay::Gallery(Box::new(overview)));
+    }
+
+    /// The tiles of `agents`, the managed agents found, and of the agents
+    /// started by hand, then of every open terminal, as the gallery draws
+    /// them: each with what opening it does, each group in pane and tab
+    /// order, a tile in no pane after the rest.
+    pub(in crate::window) fn session_tiles(
+        &mut self,
+        agents: Vec<Agent>,
+    ) -> (Vec<OpenTile>, Vec<OpenTile>) {
+        self.take_in_running_agents();
+        let mut agents: Vec<OverviewTile> = self
+            .agent_rows(agents)
+            .into_iter()
+            .map(tile_of_agent)
+            .collect();
+        let mut terminals: Vec<OverviewTile> = self
+            .terminal_entries()
+            .into_iter()
+            .map(|entry| {
+                let project = entry
+                    .folder
+                    .as_deref()
+                    .and_then(|folder| project::repository_name(&expand_home(folder)));
+                tile_of_terminal(entry, project)
+            })
+            .collect();
+        let ordered = |tiles: &mut Vec<OverviewTile>| {
+            tiles.sort_by_key(|tile| by_place(tile.place));
+            tiles.drain(..).map(|tile| (tile.open, tile.tile)).collect()
+        };
+        (ordered(&mut agents), ordered(&mut terminals))
     }
 
     /// Open the tile shown at `place` of the open gallery, putting the

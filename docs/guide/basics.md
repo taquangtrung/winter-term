@@ -24,7 +24,7 @@ A window is not opened on a folder. Each tab has a directory of its own, and its
 
 ## Panels
 
-Around the panes sit three panels: a left sidebar, a right sidebar, and a bottom panel. A panel shows views, one at a time, chosen from the switcher along its top. A view is a list built for its panel; it is no tab, and tabs stay among the panes.
+Around the panes sit three panels: a left sidebar, a right sidebar, and a bottom panel. A panel shows views, one at a time, chosen from the switcher along its top. A view is a list or a grid of tiles built for its panel; it is no tab, and tabs stay among the panes.
 
 | Key | Panel |
 |---|---|
@@ -61,6 +61,7 @@ Around the panes sit three panels: a left sidebar, a right sidebar, and a bottom
 | `Bottom Panel: Output` | The builds run, newest first, and the end of the one under the cursor; `l` reads the whole of it there, `h` goes back, and `]` and `[` read the next and previous build ([Compile](compile.md)) |
 | `Bottom Panel: Problems` | The errors and warnings the builds, the language servers, and extensions found in the project, by file; the row along its top narrows them to one of those, and `]` and `[` step through it |
 | `Bottom Panel: Search` | The latest project search or picker rows saved; a new one replaces it, and `t` keeps it as a saved list |
+| `Bottom Panel: Sessions` | The agents and the terminals as tiles, to watch them work: Agents beside Terminals, each in the order of their tabs; `h`/`j`/`k`/`l` move, `Tab` goes to the other group, `RET` shows one ([Agents](agents.md#the-sessions-view-in-the-bottom-panel)) |
 
 - Empty, the bottom panel opens with Output.
 - A shell has no place here: open one among the panes.

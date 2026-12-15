@@ -17,6 +17,7 @@ Winter runs AI coding agents (Claude Code, Codex, Gemini, or any other command-l
 | `Agent: Install Hooks` | Let Claude Code and Codex say how they stand ([below](#seeing-how-an-agent-stands)) |
 | `Agent: Manage` | Move an agent you started by hand onto a branch of its own |
 | `Sidebar: Sessions` | Keep the project's agents and open terminals in view, with how each stands |
+| `Bottom Panel: Sessions` | Watch the agents and terminals work, as tiles across the bottom panel ([below](#the-sessions-view-in-the-bottom-panel)) |
 
 `Review`, `Merge`, `Discard`, and `Stop` act on the agent in the tab you are in, or on its row in `Agent: List`.
 
@@ -115,6 +116,17 @@ A managed agent's card also says what it is doing, as its terminal's title says,
 | `m` | Merge it |
 | `x` | Discard it |
 | `s` | Stop it |
+
+## The Sessions view in the bottom panel
+
+`Bottom Panel: Sessions` shows the agents and the terminals as tiles across the bottom panel, to watch them work while you do something else. Two groups sit side by side, **Agents** on the left and **Terminals** on the right, each a grid of tiles in the order of their tabs, pane by pane; a tile with no tab in a pane, such as a Floating Terminal's, comes after the rest. A tile is the one `Sessions: Gallery` shows: how it stands as a symbol, what it is doing, and its folder with its pane and tab. Drag the panel's top edge up to see more rows.
+
+| Key | Action |
+|---|---|
+| `h` / `j` / `k` / `l` | Move over a group's tiles (the arrows too) |
+| `g g` / `G` | First and last tile of the group |
+| `Tab` | The other group |
+| `Enter` | Show the tile's terminal |
 
 ## The Agents page
 

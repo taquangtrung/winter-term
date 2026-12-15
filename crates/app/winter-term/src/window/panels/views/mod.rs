@@ -19,6 +19,7 @@ pub(in crate::window) mod outline;
 pub(in crate::window) mod output;
 pub(in crate::window) mod problems;
 pub(in crate::window) mod search;
+pub(in crate::window) mod session_tiles;
 pub(in crate::window) mod sessions;
 pub(in crate::window) mod todo;
 

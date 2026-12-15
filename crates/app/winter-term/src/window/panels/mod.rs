@@ -40,6 +40,7 @@ use views::outline::OutlineView;
 use views::output::{OutputView, Run};
 use views::problems::{ProblemsView, Source};
 use views::search::{ResultSet, SearchView};
+use views::session_tiles::SessionTilesPage;
 use views::sessions::{Background, Managed, SessionsView, Subagents, TabPlace};
 use views::todo::TodoView;
 use views::{PanelPage, PanelView};
@@ -62,10 +63,11 @@ const SIDEBAR_KINDS: [SidebarKind; 6] = [
 ];
 
 /// Every bottom panel view, in the order the bottom panel lists them.
-const BOTTOM_KINDS: [BottomPanelKind; 3] = [
+const BOTTOM_KINDS: [BottomPanelKind; 4] = [
     BottomPanelKind::Output,
     BottomPanelKind::Problems,
     BottomPanelKind::Search,
+    BottomPanelKind::Sessions,
 ];
 
 // ========================================================================
@@ -90,6 +92,7 @@ impl ViewKind {
             ViewKind::Bottom(BottomPanelKind::Output) => "output",
             ViewKind::Bottom(BottomPanelKind::Problems) => "problems",
             ViewKind::Bottom(BottomPanelKind::Search) => "search",
+            ViewKind::Bottom(BottomPanelKind::Sessions) => "sessions",
             ViewKind::Sidebar(SidebarKind::Files) => "files",
             ViewKind::Sidebar(SidebarKind::Git) => "git",
             ViewKind::Sidebar(SidebarKind::Outline) => "outline",
@@ -105,6 +108,7 @@ impl ViewKind {
             ViewKind::Bottom(BottomPanelKind::Output) => "output_panel",
             ViewKind::Bottom(BottomPanelKind::Problems) => "problems_panel",
             ViewKind::Bottom(BottomPanelKind::Search) => "search_panel",
+            ViewKind::Bottom(BottomPanelKind::Sessions) => "sessions_panel",
             ViewKind::Sidebar(SidebarKind::Files) => "files_sidebar",
             ViewKind::Sidebar(SidebarKind::Git) => "git_sidebar",
             ViewKind::Sidebar(SidebarKind::Outline) => "outline_sidebar",
@@ -120,6 +124,7 @@ impl ViewKind {
             ViewKind::Bottom(BottomPanelKind::Output) => "Output",
             ViewKind::Bottom(BottomPanelKind::Problems) => "Problems",
             ViewKind::Bottom(BottomPanelKind::Search) => "Search",
+            ViewKind::Bottom(BottomPanelKind::Sessions) => "Sessions",
             ViewKind::Sidebar(SidebarKind::Files) => "Files",
             ViewKind::Sidebar(SidebarKind::Git) => "Git",
             ViewKind::Sidebar(SidebarKind::Outline) => "Outline",
@@ -411,6 +416,7 @@ impl App {
             self.show_editor(EditorKind::List, Box::new(editor));
         }
         self.take_sessions_view_requests();
+        self.take_session_tiles_requests();
         self.take_extensions_view_requests();
     }
 
@@ -488,10 +494,11 @@ impl App {
         agents: Vec<Agent>,
         sessions: Vec<SessionInfo>,
     ) {
+        self.runtime.agents.set_sessions(sessions);
+        self.fill_session_tiles(&agents);
         let Some(tab) = self.sidebar_view(SidebarKind::Sessions) else {
             return;
         };
-        self.runtime.agents.set_sessions(sessions);
         let managed = self.managed_in_view(agents);
         self.take_in_running_agents();
         let detected = self.detected_agents();
@@ -511,6 +518,7 @@ impl App {
     /// retitled, ran something, opened, or closed.
     pub(in crate::window) fn sync_live_views(&mut self) {
         self.sync_sessions_view();
+        self.sync_session_tiles();
         self.sync_agents_page();
     }
 
@@ -522,10 +530,11 @@ impl App {
     /// background starting or ending, read in the same look, and a tab
     /// moved, which renumbers the cards, do the same. Called once a frame.
     pub(in crate::window) fn follow_terminal_programs(&mut self) {
-        let shown = self
+        let sidebar = self
             .sidebar_view(SidebarKind::Sessions)
             .and_then(|tab| self.view_mut(tab, |view: &mut SessionsView| view.is_shown()));
-        if shown != Some(true) {
+        let tiles = self.session_tiles_shown();
+        if sidebar != Some(true) && !tiles {
             self.runtime.seen_programs.clear();
             self.runtime.seen_panes.clear();
             return;
@@ -551,6 +560,7 @@ impl App {
         if programs != self.runtime.seen_programs || moved {
             self.runtime.seen_programs = programs;
             self.sync_sessions_view();
+            self.sync_session_tiles();
         }
     }
 
@@ -649,6 +659,7 @@ impl App {
         if let Some(tab) = self.sidebar_view(SidebarKind::Sessions) {
             self.view_mut(tab, SessionsView::mark_stale);
         }
+        self.refresh_session_tiles();
         self.refresh_agents_page();
     }
 
@@ -852,6 +863,7 @@ impl App {
             ViewKind::Bottom(BottomPanelKind::Search) => {
                 Box::new(PanelPage::new(SearchView::default()))
             }
+            ViewKind::Bottom(BottomPanelKind::Sessions) => Box::new(SessionTilesPage::new()),
             ViewKind::Sidebar(SidebarKind::Files) => Box::new(PanelPage::new(FilesView::new(root))),
             ViewKind::Sidebar(SidebarKind::Git) => Box::new(PanelPage::new(GitView::new(root))),
             ViewKind::Sidebar(SidebarKind::Outline) => {

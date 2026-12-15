@@ -24,8 +24,9 @@ use super::TabId;
 /// A sidebar's width, in logical pixels, until the user sets one.
 pub const SIDEBAR_WIDTH: f32 = 300.0;
 
-/// The bottom panel's height, in logical pixels, until the user sets one.
-pub const BOTTOM_HEIGHT: f32 = 220.0;
+/// The bottom panel's height, in logical pixels, until the user sets one:
+/// room for a few rows of the Sessions view's tiles.
+pub const BOTTOM_HEIGHT: f32 = 300.0;
 
 /// The narrowest a sidebar shrinks to, in logical pixels, before it is left
 /// out.
@@ -124,6 +125,8 @@ pub enum BottomPanelKind {
     Problems,
     /// Saved lists and project searches, one shown.
     Search,
+    /// The agents and terminals as tiles, to watch them work.
+    Sessions,
 }
 
 /// Which sidebar.
@@ -538,15 +541,16 @@ mod tests {
     fn test_the_sidebars_run_full_height_and_the_bottom_panel_spans_between() {
         let panels = shown(&[LEFT, RIGHT, Panel::Bottom]);
         let fitted = panels.fit(Rect::new(0.0, 0.0, 1600.0, 800.0), 1.0);
+        let top = 800.0 - BOTTOM_HEIGHT;
         assert_eq!(
             fitted.panels,
             [
                 (LEFT, Rect::new(0.0, 0.0, 300.0, 800.0)),
                 (RIGHT, Rect::new(1300.0, 0.0, 300.0, 800.0)),
-                (Panel::Bottom, Rect::new(300.0, 580.0, 1000.0, 220.0)),
+                (Panel::Bottom, Rect::new(300.0, top, 1000.0, BOTTOM_HEIGHT)),
             ]
         );
-        assert_eq!(fitted.main, Rect::new(300.0, 0.0, 1000.0, 580.0));
+        assert_eq!(fitted.main, Rect::new(300.0, 0.0, 1000.0, top));
     }
 
     #[test]

@@ -90,6 +90,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("search_panel", "Bottom Panel: Search", |app, _| {
         app.open_bottom_view(BottomPanelKind::Search, true);
     }),
+    window("sessions_panel", "Bottom Panel: Sessions", |app, _| {
+        app.open_bottom_view(BottomPanelKind::Sessions, true);
+    }),
     window(
         "move_view_to_other_sidebar",
         "View: Move View to the Other Sidebar",
