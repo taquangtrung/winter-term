@@ -53,7 +53,7 @@ The user guide lives in [`docs/guide/`](docs/guide/README.md), one page per tool
 ## UI rules
 
 - **Tooltips** explain what a reader can't decode (abbreviations, bare numbers, glyphs, color), name the key (`New Tab (C-S-t)`), and never hold the only copy of something. Tested by `misty::testing::unnamed_controls`. [More](docs/internals/conventions.md#tooltips).
-- **States** show as a symbol in the state's theme color, never a word; the words go in the tooltip and to screen readers. `App::tab_standing` decides an agent's state for every view. [More](docs/internals/conventions.md#states).
+- **States** show as a symbol in the state's theme color, never a word, or as a spinner while working, never both; the words go in the tooltip and to screen readers. `App::tab_standing` decides an agent's state for every view. [More](docs/internals/conventions.md#states).
 - **Colors** come from `Theme`, never from code; a new one is added to `winter-theme` and set in both `dark.darl` and `light.darl`. Tested by `colors_come_from_the_theme`. [More](docs/internals/conventions.md#colors).
 - **Hover** lights every clickable part through `theme.look` and `Frame::draw_look`; only links get the hand cursor. Tested by `misty::testing::unlit_controls`. [More](docs/internals/conventions.md#hover).
 
