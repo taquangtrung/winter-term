@@ -148,6 +148,7 @@ impl App {
     /// whether it has the keyboard or not. A sidebar left with no view, the
     /// other holding them all, says so.
     pub(in crate::window) fn toggle_panel(&mut self, panel: Panel) {
+        self.make_way_for_panels();
         self.ready_views();
         match self.layout().panel_state(panel) {
             PanelState::Empty => self.notify(WindowNotice::NoViewLeft),
@@ -162,6 +163,7 @@ impl App {
     /// Show the sidebar view `kind`, wherever it is, and give it the
     /// keyboard.
     pub(in crate::window) fn open_sidebar_view(&mut self, kind: SidebarKind) {
+        self.make_way_for_panels();
         self.ready_views();
         let tab = self.held_sidebar_view(kind);
         self.layout_mut().focus(tab);
@@ -179,6 +181,7 @@ impl App {
         let tab = self.held_bottom_view(kind);
         match focus {
             true => {
+                self.make_way_for_panels();
                 self.layout_mut().focus(tab);
             }
             false => {
@@ -192,6 +195,7 @@ impl App {
 
     /// Move the focused sidebar view to the other sidebar.
     pub(in crate::window) fn move_view_to_other_sidebar(&mut self) {
+        self.make_way_for_panels();
         let focused = self.layout().focused();
         let Some(Panel::Sidebar(edge)) = self.layout().panel_of(focused) else {
             self.notify(WindowNotice::NotInASidebar);
@@ -202,6 +206,15 @@ impl App {
         };
         self.layout_mut().move_sidebar_view(kind, other_edge(edge));
         self.after_panel_change();
+    }
+
+    /// Put the Floating Terminal away before a command changes the panels
+    /// under it, as a split does the panes, so nothing changes out of sight.
+    /// A view shown without the keyboard (a build's Output) leaves it up.
+    fn make_way_for_panels(&mut self) {
+        if self.floating_terminal_shown().is_some() {
+            self.hide_floating_terminal();
+        }
     }
 
     /// Give the keyboard to the main area, where a panel has it: to the main
@@ -1083,7 +1096,7 @@ mod tests {
 
     use super::*;
     use crate::icons;
-    use crate::window::test_support::app_with_tabs;
+    use crate::window::test_support::{app_with_tabs, idle_terminal};
 
     #[test]
     fn test_a_tab_s_place_is_its_pane_then_its_spot_on_the_strip() {
@@ -1148,6 +1161,17 @@ mod tests {
             "each terminal's program, once shown"
         );
         assert_eq!(app.runtime.seen_panes, [vec![tab]], "and each pane's tabs");
+    }
+
+    #[test]
+    fn test_a_panel_command_puts_the_floating_terminal_away_and_a_build_does_not() {
+        let mut app = app_with_tabs(1);
+        app.show_floating_terminal(idle_terminal());
+        app.open_bottom_view(BottomPanelKind::Output, false);
+        assert!(app.floating_terminal_shown().is_some(), "a build's output");
+        app.toggle_panel(Panel::Bottom);
+        assert_eq!(app.floating_terminal_shown(), None, "put away");
+        assert_eq!(app.layout().panel_state(Panel::Bottom), PanelState::Hidden);
     }
 
     #[test]
