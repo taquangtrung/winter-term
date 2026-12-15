@@ -62,7 +62,7 @@ const STABLE_SETS: [&str; 3] = ["apps", SYMBOL_SET, TAB_SET];
 
 /// Editor kind to the packed icon naming it. A kind not listed gets
 /// [`FALLBACK_EDITOR_ICON`].
-const EDITOR_ICONS: [(&str, &str); 35] = [
+const EDITOR_ICONS: [(&str, &str); 38] = [
     ("agents", "tabs/agents"),
     ("bib", "file/file_bibtex"),
     ("bibliography", "file/file_bibtex"),
@@ -86,11 +86,14 @@ const EDITOR_ICONS: [(&str, &str); 35] = [
     ("meetings", "tabs/meetings"),
     ("notifications", "tabs/notifications"),
     ("outline", "tabs/outline"),
+    ("output", "tabs/output"),
     ("pdf", "file/file_pdf"),
     ("ports", "tabs/ports"),
     ("preview", "file/file_markdown"),
+    ("problems", "tabs/problems"),
     ("proc", "tabs/process-monitor"),
     ("reading", "tabs/reading"),
+    ("search", "tabs/search"),
     ("sessions", "tabs/sessions"),
     ("settings", "tabs/settings"),
     ("startup", "tabs/startup"),
@@ -601,5 +604,22 @@ mod tests {
             with_text.is_empty(),
             "convert their text to paths: {with_text:?}"
         );
+    }
+
+    #[test]
+    fn test_every_bundled_symbol_parses() {
+        let mut count = 0;
+        for (name, _, _, _) in ICON_INDEX {
+            if !in_set(name, SYMBOL_SET) {
+                continue;
+            }
+            let bytes = svg(name).expect("symbol inflates");
+            assert!(
+                misty::Svg::parse(&bytes).is_ok(),
+                "{name} SVG failed to parse"
+            );
+            count += 1;
+        }
+        assert!(count > 0, "at least one bundled symbol");
     }
 }

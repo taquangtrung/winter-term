@@ -1076,9 +1076,14 @@ fn problem_of(path: &Path, diagnostic: &Diagnostic) -> Problem {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::window::test_support::app_with_tabs;
+    use misty::Svg;
+
     use winter_model::layout::Direction;
+    use winter_model::paint::IconKind;
+
+    use super::*;
+    use crate::icons;
+    use crate::window::test_support::app_with_tabs;
 
     #[test]
     fn test_a_tab_s_place_is_its_pane_then_its_spot_on_the_strip() {
@@ -1414,5 +1419,29 @@ mod tests {
             std::path::PathBuf::from("/work/main"),
             "the terminal's folder, not Winter's own"
         );
+    }
+
+    #[test]
+    fn test_every_panel_view_has_a_dedicated_icon() {
+        let fallback = icons::name_for(&IconKind::Editor {
+            kind: "no-such-view",
+        });
+        let views = BOTTOM_KINDS
+            .into_iter()
+            .map(ViewKind::Bottom)
+            .chain(SIDEBAR_KINDS.into_iter().map(ViewKind::Sidebar));
+        for kind in views {
+            let icon = IconKind::Editor { kind: kind.name() };
+            let name = icons::name_for(&icon);
+            assert!(
+                name.is_some() && name != fallback,
+                "{kind:?} falls back instead of carrying its own icon"
+            );
+            let bytes = icons::svg_of(&icon).expect("panel view icon is packed");
+            assert!(
+                Svg::parse(&bytes).is_ok(),
+                "{kind:?} icon SVG fails to parse"
+            );
+        }
     }
 }

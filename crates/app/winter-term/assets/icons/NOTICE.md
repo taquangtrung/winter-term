@@ -1,7 +1,10 @@
 # Bundled icon artwork
 
-Winter ships third-party icon artwork under `file/` and `git/`. `build.rs` packs
-it into the binary; nothing here is Winter's own work except where noted.
+Winter ships third-party icon artwork under `apps/` and `file/`. `build.rs` packs it into the binary; nothing here is Winter's own work except where noted.
+
+## `apps/`: third-party program logos
+
+`antigravity.svg`, `claude.svg`, `copilot.svg`, `gemini.svg`, and `pi-code.svg` identify the coding agent running in a terminal tab or status segment. These marks and logos are the trademarks and property of their respective owners (Google, Anthropic, GitHub, and Pi), are excluded from Winter's MIT license, and are used solely for identification with no affiliation or endorsement implied.
 
 ## `file/`: file and folder type icons
 
@@ -18,9 +21,9 @@ Most of these are from [vscode-icons](https://github.com/vscode-icons/vscode-ico
 
 `marked.svg`, drawn in a listing's gutter beside an entry marked for an operation, and `edited.svg`, beside a name changed in edit mode and not saved yet. Winter's own work.
 
-## `symbols/`: LSP and UI symbols
+## `symbols/`: UI and code symbols
 
-Codicons from `@vscode/codicons` by Microsoft Corporation, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `file-missing.svg`, worn by a tab whose file is gone, and `git-branch.svg` and `container.svg`, before the status bar's branch and container, are Winter's own work, drawn in their style.
+49 monochrome SVG symbols used across the status bar, headers, panels, pickers, and notices. Winter's own work.
 
 ## `tabs/`: tab icons
 

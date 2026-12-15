@@ -149,6 +149,8 @@ assets = [
     ["../../../clients/shell-integration/winter.fish", "usr/share/winter-term/shell-integration/winter.fish", "644"],
     ["../../../README.md", "usr/share/doc/winter-term/README.md", "644"],
     ["../../../LICENSE", "usr/share/doc/winter-term/LICENSE", "644"],
+    ["assets/icons/NOTICE.md", "usr/share/doc/winter-term/ICONS-NOTICE.md", "644"],
+    ["assets/icons/file/LICENSE", "usr/share/doc/winter-term/ICONS-FILE-LICENSE", "644"],
 ]
 
 [features]

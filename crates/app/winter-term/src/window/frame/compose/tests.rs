@@ -406,17 +406,28 @@ fn test_the_find_card_shows_a_search_stepped_through_until_it_ends() {
     );
     let target = app.find_target().expect("the search n and N step through");
     assert_eq!(
-        (target.label.as_str(), target.query.as_str(), target.tab, target.typing),
+        (
+            target.label.as_str(),
+            target.query.as_str(),
+            target.tab,
+            target.typing
+        ),
         ("/", "mod", searching, false),
         "shown, not typed: no caret"
     );
 
     app.parts.overlay = Some(Overlay::ThemeName("dracula".to_string()));
-    assert!(app.find_target().is_none(), "a dialog asking something else hides it");
+    assert!(
+        app.find_target().is_none(),
+        "a dialog asking something else hides it"
+    );
     app.parts.overlay = None;
 
     app.handle_action(winter_model::input::Action::SearchCancel, searching);
-    assert!(app.find_target().is_none(), "Esc ends the search and puts it away");
+    assert!(
+        app.find_target().is_none(),
+        "Esc ends the search and puts it away"
+    );
 }
 
 #[test]
