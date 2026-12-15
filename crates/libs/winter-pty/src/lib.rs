@@ -69,6 +69,19 @@ pub struct ExitStatus {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativePtySystem;
 
+/// How a terminal reads what is typed while it does not echo it, as a
+/// password is read.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HiddenInput {
+    /// A key at a time, as `sudo` reads a password, and as some line
+    /// editors (Python's REPL) read anything: a password only when the
+    /// program in front is known to ask for one.
+    Keys,
+    /// A line at a time, as `su`, `passwd`, `ssh`, and `read -s` read a
+    /// password: only a password is read so.
+    Lines,
+}
+
 // ========================================================================
 // Traits
 // ========================================================================
@@ -92,10 +105,11 @@ pub trait MasterPty: Send {
     #[cfg(unix)]
     fn as_raw_fd(&self) -> Option<std::os::fd::RawFd>;
 
-    /// Whether the terminal is waiting for a password: canonical line mode
-    /// with echo turned off, as `sudo` and `ssh` set it.
-    fn is_password_prompt(&self) -> bool {
-        false
+    /// How the terminal reads what is typed while it does not echo it, as
+    /// for a password; `None` while it echoes, or reads keys as a shell's
+    /// line editor or a full-screen program does.
+    fn hidden_input(&self) -> Option<HiddenInput> {
+        None
     }
 }
 

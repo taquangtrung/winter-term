@@ -19,7 +19,8 @@ use std::time::Duration;
 use anyhow::{Context, bail};
 
 use crate::{
-    Child, ChildKiller, CommandBuilder, ExitStatus, MasterPty, PtyPair, PtySize, SlavePty,
+    Child, ChildKiller, CommandBuilder, ExitStatus, HiddenInput, MasterPty, PtyPair, PtySize,
+    SlavePty,
 };
 
 // ========================================================================
@@ -125,14 +126,14 @@ impl MasterPty for UnixMaster {
         Some(self.fd.as_raw_fd())
     }
 
-    fn is_password_prompt(&self) -> bool {
+    fn hidden_input(&self) -> Option<HiddenInput> {
         // SAFETY: `termios` is plain data, zeroed before `tcgetattr` fills it.
         let mut settings: libc::termios = unsafe { std::mem::zeroed() };
         // SAFETY: `self.fd` is an open PTY master descriptor and `settings` outlives the call.
         if unsafe { libc::tcgetattr(self.fd.as_raw_fd(), &mut settings) } != 0 {
-            return false;
+            return None;
         }
-        (settings.c_lflag & libc::ICANON) != 0 && (settings.c_lflag & libc::ECHO) == 0
+        hidden_input(settings.c_lflag)
     }
 }
 
@@ -608,6 +609,20 @@ fn winsize(size: PtySize) -> libc::winsize {
     }
 }
 
+/// How a terminal whose local modes are `lflag` reads what it does not
+/// echo: line mode with echo off is a password's alone; keys unechoed with
+/// signals on and the extended characters off are how `sudo` reads one,
+/// where a shell's line editor keeps the extended characters on and a
+/// full-screen program turns signals off.
+fn hidden_input(lflag: libc::tcflag_t) -> Option<HiddenInput> {
+    let on = |flag: libc::tcflag_t| lflag & flag != 0;
+    match (on(libc::ECHO), on(libc::ICANON)) {
+        (true, _) => None,
+        (false, true) => Some(HiddenInput::Lines),
+        (false, false) => (on(libc::ISIG) && !on(libc::IEXTEN)).then_some(HiddenInput::Keys),
+    }
+}
+
 // ========================================================================
 // Tests
 // ========================================================================
@@ -722,30 +737,36 @@ mod tests {
     }
 
     #[test]
-    fn test_is_password_prompt_tracks_canonical_no_echo_mode() {
+    fn test_hidden_input_tells_a_password_from_a_line_editor() {
         let pair = NativePtySystem.openpty(PtySize::default()).expect("a pty");
         let fd = pair.master.as_raw_fd().expect("master fd");
-        assert!(
-            !pair.master.is_password_prompt(),
-            "default canonical+echo is not a password prompt"
+        assert_eq!(pair.master.hidden_input(), None, "echoing at first");
+        let set = |on: libc::tcflag_t, off: libc::tcflag_t| {
+            // SAFETY: `termios` is plain data and `fd` is an open PTY master.
+            let mut settings: libc::termios = unsafe { std::mem::zeroed() };
+            assert_eq!(unsafe { libc::tcgetattr(fd, &mut settings) }, 0);
+            settings.c_lflag |= on;
+            settings.c_lflag &= !off;
+            // SAFETY: `settings` was filled by `tcgetattr` for this open `fd`.
+            assert_eq!(unsafe { libc::tcsetattr(fd, libc::TCSANOW, &settings) }, 0);
+            pair.master.hidden_input()
+        };
+        let (canon, echo, isig, iexten) = (libc::ICANON, libc::ECHO, libc::ISIG, libc::IEXTEN);
+        assert_eq!(
+            set(canon | isig, echo),
+            Some(HiddenInput::Lines),
+            "su, passwd"
         );
-        // SAFETY: `termios` is plain data and `fd` is an open PTY master.
-        let mut settings: libc::termios = unsafe { std::mem::zeroed() };
-        assert_eq!(unsafe { libc::tcgetattr(fd, &mut settings) }, 0);
-        settings.c_lflag |= libc::ICANON;
-        settings.c_lflag &= !libc::ECHO;
-        // SAFETY: `settings` was filled by `tcgetattr` for this open `fd`.
-        assert_eq!(unsafe { libc::tcsetattr(fd, libc::TCSANOW, &settings) }, 0);
-        assert!(
-            pair.master.is_password_prompt(),
-            "canonical mode with echo off is a password prompt"
+        assert_eq!(
+            set(isig, canon | echo | iexten),
+            Some(HiddenInput::Keys),
+            "sudo"
         );
-        settings.c_lflag &= !libc::ICANON;
-        // SAFETY: `settings` is valid for this open `fd`.
-        assert_eq!(unsafe { libc::tcsetattr(fd, libc::TCSANOW, &settings) }, 0);
-        assert!(
-            !pair.master.is_password_prompt(),
-            "raw mode (non-canonical) is not a password prompt"
+        assert_eq!(
+            set(isig | iexten, canon | echo),
+            None,
+            "zsh's and bash's prompt"
         );
+        assert_eq!(set(0, canon | echo | isig | iexten), None, "vim, fzf");
     }
 }

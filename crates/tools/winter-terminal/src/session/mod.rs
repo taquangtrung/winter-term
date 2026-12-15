@@ -31,7 +31,7 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use winter_pty::{CommandBuilder, NativePtySystem, PtySize, PtySystem};
+use winter_pty::{CommandBuilder, HiddenInput, NativePtySystem, PtySize, PtySystem};
 
 #[cfg(test)]
 use winter_emulator::MAX_SCROLLBACK;
@@ -70,6 +70,10 @@ const READER_END_POLL: Duration = Duration::from_millis(2);
 /// The terminal type advertised to programs (`TERM`), whose terminfo entry
 /// is the contract for what this terminal implements.
 const TERM_NAME: &str = "xterm-256color";
+
+/// The programs that read a password a key at a time, unechoed, where a
+/// line editor reading anything else may set the terminal the same way.
+const PASSWORD_PROGRAMS: [&str; 3] = ["doas", "run0", "sudo"];
 
 /// How a synchronized frame begins in the byte stream: the parse stops just
 /// past it, so what follows can be held back.
@@ -1144,12 +1148,19 @@ impl Terminal {
         !self.is_at_prompt() || self.foreground_process_name().is_some()
     }
 
-    /// Whether the terminal is waiting for a password (canonical line mode
-    /// with echo disabled on the PTY, as `sudo` and `ssh` set it).
+    /// Whether the terminal is waiting for a password: reading a line it
+    /// does not echo, as `su`, `passwd`, and `ssh` do, or keys it does not
+    /// echo with a program that asks for one in front, as `sudo` does.
     pub fn is_waiting_for_password(&self) -> bool {
-        match &self.transport {
-            TerminalTransport::Local { master, .. } => master.is_password_prompt(),
-            TerminalTransport::Mux { .. } => false,
+        let TerminalTransport::Local { master, .. } = &self.transport else {
+            return false;
+        };
+        match master.hidden_input() {
+            Some(HiddenInput::Lines) => true,
+            Some(HiddenInput::Keys) => self
+                .foreground_process_name()
+                .is_some_and(|name| PASSWORD_PROGRAMS.contains(&name.as_str())),
+            None => false,
         }
     }
 
@@ -2682,6 +2693,46 @@ mod tests {
             detected,
             "a running `sleep` should count as a foreground process"
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_keys_read_unechoed_are_a_password_only_with_sudo_in_front() {
+        // The terminal as `sudo` 1.9 sets it for a password, which Python's
+        // REPL sets too: a stand-in named `sudo` asks, one named otherwise not.
+        let dir = std::env::temp_dir().join(format!("winter-password-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let waits_for = |name: &str| {
+            let path = dir.join(name);
+            std::fs::write(
+                &path,
+                "#!/bin/sh\nstty -echo -icanon -iexten isig\nsleep 5\n",
+            )
+            .expect("written");
+            let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+            std::fs::set_permissions(&path, mode).expect("made runnable");
+            let mut terminal = Terminal::with_command(40, 10, CommandBuilder::new("sh"), 100)
+                .expect("test pane spawn");
+            terminal.write(format!("{}\n", path.display()).as_bytes());
+            let mut hidden = false;
+            for _ in 0..150 {
+                terminal.drain_output();
+                hidden = matches!(
+                    &terminal.transport,
+                    TerminalTransport::Local { master, .. } if master.hidden_input().is_some()
+                );
+                if hidden && terminal.foreground_process_name().is_some() {
+                    break;
+                }
+                thread::sleep(std::time::Duration::from_millis(20));
+            }
+            assert!(hidden, "{name} turned echo off");
+            terminal.is_waiting_for_password()
+        };
+        assert!(waits_for("sudo"), "sudo asks for a password");
+        let repl = waits_for("python3");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!repl, "a REPL set the same way does not");
     }
 
     #[test]
