@@ -4,7 +4,7 @@
 //! filters the tiles; `Enter` or a double click opens or attaches one.
 
 use misty::view::{Overlay as Layer, gallery};
-use misty::widgets::{Badge, RowContent, RowIcon, Tile, TileSource};
+use misty::widgets::{RowContent, RowIcon, Tile, TileSource};
 use misty::{Span, StyledText, Svg, ThemeToken};
 
 use winter_base::project;
@@ -423,9 +423,9 @@ impl App {
 // Functions
 // ========================================================================
 
-/// The tile of an agent `row`: its icon, its name and then its project, a
-/// badge saying how it stands, what it is doing, its folder with `pane:tab`
-/// in the bottom right corner, and a spinner in its tab's color while one
+/// The tile of an agent `row`: its icon, its name and then its project with
+/// `pane:tab` at the title's end, a badge saying how it stands, what it is
+/// doing, its folder, and a spinner in its tab's color while one
 /// turns there (see [`Standing::spinner`]).
 fn tile_of_agent(row: AgentRow) -> OverviewTile {
     let badge = match (row.standing, row.unread) {
@@ -455,11 +455,13 @@ fn tile_of_agent(row: AgentRow) -> OverviewTile {
         tile = tile.with_icon(icon);
     }
     // The project is in the title, so the line it took stays empty, the
-    // folder kept on the bottom line beside `pane:tab`.
-    tile = tile
-        .with_line(row.columns[1].as_str())
-        .with_line("")
-        .with_content_line(bottom_line(row.columns[2].as_str(), row.place));
+    // folder kept on the bottom line.
+    tile = with_place(
+        tile.with_line(row.columns[1].as_str())
+            .with_line("")
+            .with_line(row.columns[2].as_str()),
+        row.place,
+    );
     let place_text = place_label(row.place).unwrap_or_default();
     let words = std::iter::once(row.name.as_str())
         .chain(row.columns.iter().map(String::as_str))
@@ -478,8 +480,8 @@ fn tile_of_agent(row: AgentRow) -> OverviewTile {
 
 /// The tile of an ordinary open terminal `entry` in `project`: its icon, its
 /// current task or shell and then its project, as an agent's, a badge for
-/// how its command went, its workspace (when parked), its last command, and
-/// its folder with `pane:tab` in the bottom right corner. A Floating
+/// how its command went, `pane:tab` at the title's end, its workspace (when
+/// parked), its last command, and its folder. A Floating
 /// Terminal's goes in a section of its own.
 fn tile_of_terminal(entry: TerminalEntry, project: Option<String>) -> OverviewTile {
     let (badge, name) = match entry.ran {
@@ -502,10 +504,12 @@ fn tile_of_terminal(entry: TerminalEntry, project: Option<String>) -> OverviewTi
     if let Some(icon) = terminal_tile_icon(entry.program.as_deref(), entry.ran) {
         tile = tile.with_icon(icon);
     }
-    tile = tile
-        .with_line(location.as_str())
-        .with_line(last.as_str())
-        .with_content_line(bottom_line(folder.as_str(), entry.place));
+    tile = with_place(
+        tile.with_line(location.as_str())
+            .with_line(last.as_str())
+            .with_line(folder.as_str()),
+        entry.place,
+    );
     let place_text = place_label(entry.place).unwrap_or_default();
     let words = [
         entry.task.as_str(),
@@ -577,13 +581,12 @@ fn project_title(name: &str, project: &str) -> StyledText {
     }
 }
 
-/// The bottom line of a tile: muted `text` on the left, and `pane:tab` at the
-/// right when the tab sits in the main area.
-fn bottom_line(text: &str, place: Option<TabPlace>) -> RowContent {
-    let line = RowContent::styled(StyledText::plain(text, ThemeToken::Muted.into()));
+/// `tile` with `pane:tab` at its title's end when the tab sits in the main
+/// area, as the bottom panel's card has it, read beside the name it goes to.
+fn with_place(tile: Tile, place: Option<TabPlace>) -> Tile {
     match place_label(place) {
-        Some(label) => line.with_badge(Badge::Text(Span::new(label, ThemeToken::Muted.into()))),
-        None => line,
+        Some(label) => tile.with_corner(label),
+        None => tile,
     }
 }
 
@@ -612,13 +615,13 @@ fn as_card(mut tile: OverviewTile, about: &Card<'_>) -> OverviewTile {
     tile
 }
 
-/// Short `pane:tab` notation for `place`, shown in the bottom right corner.
+/// Short `pane:tab` notation for `place`, shown at a tile's title's end.
 fn place_label(place: Option<TabPlace>) -> Option<String> {
     place.map(|place| format!("{}:{}", place.pane, place.tab))
 }
 
 /// Tooltip text for a tile: its folder and, when open in the main area, its
-/// pane and tab in words to explain the `pane:tab` corner badge.
+/// pane and tab in words to explain the `pane:tab` after its title.
 fn tile_tooltip(folder: &str, place: Option<TabPlace>) -> Option<String> {
     let lines: Vec<String> = [
         (!folder.is_empty()).then(|| folder.to_string()),
@@ -688,6 +691,7 @@ fn symbol_icon(symbol: &'static str, color: ThemeToken) -> Option<RowIcon> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use misty::widgets::Badge;
 
     use crate::window::editor::buffers::BufferId;
     use crate::window::frame::view_tree::test_support;
@@ -1166,7 +1170,7 @@ mod tests {
     }
 
     #[test]
-    fn test_tiles_display_pane_tab_in_bottom_right_and_explain_it_in_tooltip() {
+    fn test_tiles_show_pane_tab_at_the_title_s_end_and_explain_it_in_tooltip() {
         let placed_agent = agent_tile_at(
             "fix-login",
             "winter",
@@ -1177,8 +1181,17 @@ mod tests {
             placed_agent.tile.tooltip.as_deref(),
             Some("~/fix-login\nPane 2, tab 3")
         );
+        assert_eq!(
+            placed_agent.tile.corner.as_deref(),
+            Some("2:3"),
+            "in the title row"
+        );
         let unplaced_agent = agent_tile("stopped", "winter", Standing::Stopped);
         assert_eq!(unplaced_agent.tile.tooltip.as_deref(), Some("~/stopped"));
+        assert_eq!(
+            unplaced_agent.tile.corner, None,
+            "no place, nothing at the end"
+        );
 
         let placed_terminal = tile_of_terminal(terminal_entry("cargo build", Ran::Running), None);
         assert_eq!(
