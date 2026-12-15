@@ -208,23 +208,28 @@ pub(in crate::window) fn header_bar(
             width: None,
         });
     }
-    let right = header
-        .trailing()
-        .map(|part| ToolbarItem {
+    let mut right = Vec::new();
+    let mut right_groups = Vec::new();
+    for group in header.trailing_groups() {
+        if !right.is_empty() {
+            right_groups.push(right.len());
+        }
+        right.extend(group.iter().map(|part| ToolbarItem {
             button: part.action.and_then(part_button),
             icon: part.icon.clone(),
             shrinks: false,
             text: part.text.clone(),
             tone: part.tone,
             width: part.width,
-        })
-        .collect();
+        }));
+    }
     ToolbarView {
         columns,
         left,
         owner: owner.0,
         rect: (rect.x, rect.y, rect.width, rect.height),
         right,
+        right_groups,
         title: header.title().map(str::to_string),
     }
 }
@@ -536,5 +541,23 @@ mod tests {
             shown.content.width < bounds.width,
             "taken from the terminal"
         );
+    }
+
+    #[test]
+    fn test_header_bar_starts_a_group_at_each_segment_after_the_first() {
+        let part = |text: &str| HeaderPart::label(text, ToolbarTone::Normal);
+        let header = Header::new(vec![
+            HeaderSegment::Summary(vec![part("‹"), part("3 / 12"), part("›")]),
+            HeaderSegment::Controls(vec![part("fit"), part("42%")]),
+        ]);
+        let bar = header_bar(
+            TabId(1),
+            &header,
+            None,
+            Vec::new(),
+            Rect::new(0.0, 0.0, 400.0, 24.0),
+        );
+        assert_eq!(bar.right.len(), 5);
+        assert_eq!(bar.right_groups, [3], "the controls past a divider");
     }
 }

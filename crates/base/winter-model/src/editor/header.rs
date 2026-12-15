@@ -201,7 +201,23 @@ impl Header {
 
     /// What is at its right: its summary, then its controls, at the end.
     pub fn trailing(&self) -> impl Iterator<Item = &HeaderPart> {
-        self.summary().chain(self.controls())
+        self.trailing_groups().flatten()
+    }
+
+    /// What is at its right, a group to each summary or controls segment,
+    /// in the order [`Header::trailing`] lists them: the window sets each
+    /// group apart from the one before.
+    pub fn trailing_groups(&self) -> impl Iterator<Item = &[HeaderPart]> {
+        let of = |summary: bool| {
+            self.segments
+                .iter()
+                .filter_map(move |segment| match segment {
+                    HeaderSegment::Summary(parts) if summary => Some(parts.as_slice()),
+                    HeaderSegment::Controls(parts) if !summary => Some(parts.as_slice()),
+                    _ => None,
+                })
+        };
+        of(true).chain(of(false)).filter(|parts| !parts.is_empty())
     }
 
     /// The part of its summary or its controls a press tells back as
@@ -836,6 +852,26 @@ mod tests {
         assert!(
             tree_choice.x1 > 740.0,
             "the controls keep the right edge: {tree_choice:?}"
+        );
+    }
+
+    #[test]
+    fn test_each_summary_and_controls_segment_is_a_group_summaries_first() {
+        let part = |text: &str| HeaderPart::label(text, ToolbarTone::Normal);
+        let header = Header::new(vec![
+            HeaderSegment::Controls(vec![part("zoom")]),
+            HeaderSegment::Summary(vec![part("outline")]),
+            HeaderSegment::Summary(Vec::new()),
+            HeaderSegment::Summary(vec![part("‹"), part("3 / 12")]),
+        ]);
+        let groups: Vec<Vec<&str>> = header
+            .trailing_groups()
+            .map(|group| group.iter().map(|part| part.text.as_str()).collect())
+            .collect();
+        assert_eq!(
+            groups,
+            [vec!["outline"], vec!["‹", "3 / 12"], vec!["zoom"]],
+            "none empty"
         );
     }
 }

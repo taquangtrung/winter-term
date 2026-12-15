@@ -53,6 +53,10 @@ const ICON_HEIGHT_SHARE: f32 = 0.85;
 /// that two buttons' hover pills never touch.
 const ITEM_GAP: f32 = 8.0;
 
+/// Horizontal room on each side of the divider between two groups of right
+/// items, in logical pixels: wider than [`ITEM_GAP`], so a group reads as one.
+const GROUP_GAP: f32 = 12.0;
+
 /// Minimum room kept for left items before right items encroach, in logical
 /// pixels.
 const MIN_LEFT_WIDTH: f32 = 40.0;
@@ -89,6 +93,7 @@ pub(in crate::window) struct ToolbarHits {
 struct BandMetrics {
     edge_pad: f32,
     gap: f32,
+    group_gap: f32,
     hairline_h: f32,
     icon_gap: f32,
     icon_size: f32,
@@ -261,12 +266,16 @@ fn draw_toolbar(
 
     // The right items first: they stay whole, and the left ones fit into
     // what they leave.
+    // A group after the first stands past a divider, with a wider gap each
+    // side of it than between two items.
+    let group_extra = 2.0 * metrics.group_gap + metrics.hairline_h - metrics.gap;
     let right_total: f32 = bar
         .right
         .iter()
         .map(|item| slot_width(frame, theme, icons, item, &item.text, &metrics))
         .sum::<f32>()
-        + metrics.gap * bar.right.len().saturating_sub(1) as f32;
+        + metrics.gap * bar.right.len().saturating_sub(1) as f32
+        + group_extra * bar.right_groups.len() as f32;
     let right_edge_pad = match bar.right.last().is_some_and(|item| item.button.is_some()) {
         true => (metrics.edge_pad - metrics.pill_h_pad).max(metrics.gap),
         false => metrics.edge_pad,
@@ -274,7 +283,17 @@ fn draw_toolbar(
     let right_start =
         (width - right_edge_pad - right_total).max(metrics.edge_pad + metrics.min_left);
     let mut at = right_start;
-    for item in &bar.right {
+    for (index, item) in bar.right.iter().enumerate() {
+        if bar.right_groups.contains(&index) {
+            let divider = Rect::new(
+                x + at - metrics.gap + metrics.group_gap,
+                metrics.icon_top,
+                metrics.hairline_h,
+                metrics.icon_size,
+            );
+            fill(frame, divider, Rgba::from(theme.border), 0.0);
+            at += group_extra;
+        }
         at += draw_item(frame, item, &item.text, at, band) + metrics.gap;
     }
 
@@ -444,6 +463,7 @@ fn band_metrics(frame: &Frame, theme: &Theme, y: f32, height: f32) -> BandMetric
     BandMetrics {
         edge_pad: scale_px(EDGE_PAD, scale),
         gap: scale_px(ITEM_GAP, scale),
+        group_gap: scale_px(GROUP_GAP, scale),
         hairline_h,
         icon_gap: scale_px(ICON_GAP, scale),
         icon_size,

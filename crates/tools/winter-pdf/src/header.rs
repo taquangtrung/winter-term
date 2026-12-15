@@ -159,9 +159,14 @@ pub fn header(state: &State, path: Vec<PathPart>, tooltip: impl Fn(Button) -> St
     let icon = |button: Button, tone: ToolbarTone, name: &'static str| {
         HeaderPart::icon_button(symbol(name), tone, button.id(), tooltip(button))
     };
-    let mut summary = vec![outline_part(state, &part)];
+    // Each segment is a group of its own: the outline, the pages, the zoom,
+    // and the colors.
+    let mut segments = vec![
+        HeaderSegment::Path(path),
+        HeaderSegment::Summary(vec![outline_part(state, &part)]),
+    ];
     if let Some((page, pages)) = state.page {
-        summary.extend([
+        segments.push(HeaderSegment::Summary(vec![
             icon(Button::PreviousPage, ToolbarTone::Strong, PREVIOUS_ICON),
             part(
                 Button::Page,
@@ -170,27 +175,25 @@ pub fn header(state: &State, path: Vec<PathPart>, tooltip: impl Fn(Button) -> St
             )
             .with_width(page_width(pages)),
             icon(Button::NextPage, ToolbarTone::Strong, NEXT_ICON),
-        ]);
+        ]));
     }
     let invert_tone = match state.inverted {
         true => ToolbarTone::Accent,
         false => ToolbarTone::Strong,
     };
-    let controls = vec![
-        icon(Button::ZoomOut, ToolbarTone::Strong, ZOOM_OUT_ICON),
-        part(
-            Button::Zoom,
-            ToolbarTone::Normal,
-            format!("{}%", state.zoom),
-        ),
-        icon(Button::ZoomIn, ToolbarTone::Strong, ZOOM_IN_ICON),
-        icon(Button::Invert, invert_tone, INVERT_ICON),
-    ];
-    Header::new(vec![
-        HeaderSegment::Path(path),
-        HeaderSegment::Summary(summary),
-        HeaderSegment::Controls(controls),
-    ])
+    segments.extend([
+        HeaderSegment::Controls(vec![
+            icon(Button::ZoomOut, ToolbarTone::Strong, ZOOM_OUT_ICON),
+            part(
+                Button::Zoom,
+                ToolbarTone::Normal,
+                format!("{}%", state.zoom),
+            ),
+            icon(Button::ZoomIn, ToolbarTone::Strong, ZOOM_IN_ICON),
+        ]),
+        HeaderSegment::Controls(vec![icon(Button::Invert, invert_tone, INVERT_ICON)]),
+    ]);
+    Header::new(segments)
 }
 
 /// The outline's part: the section being read, a press away, or a word

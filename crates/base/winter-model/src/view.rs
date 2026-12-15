@@ -337,6 +337,9 @@ pub struct ToolbarView {
     pub rect: (f32, f32, f32, f32),
     /// The items against the right edge, in order from the left.
     pub right: Vec<ToolbarItem>,
+    /// Where in `right` each group after the first starts, set apart from
+    /// the one before by a wider gap and a divider: a header's segments.
+    pub right_groups: Vec<usize>,
     /// A big header's title, drawn large under the bar's items; `None` for
     /// a thin bar.
     pub title: Option<String>,
