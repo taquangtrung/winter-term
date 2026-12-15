@@ -36,7 +36,9 @@ use crate::render::PanePaint;
 use crate::window::App;
 use crate::window::editor::Closing;
 use crate::window::frame::view_tree::WindowPart;
-use crate::window::strip::view::TabMarks;
+use crate::window::strip::view::{
+    HARD_MIN_TAB_WIDTH, PREFERRED_MIN_TAB_WIDTH, TabMarks, min_tab_width,
+};
 use crate::window::tabbar::{CLOSE_TAB, NEW_TAB, NEXT_TAB, PREVIOUS_TAB, with_keys};
 
 // ========================================================================
@@ -642,6 +644,7 @@ impl App {
             .collect();
         let window_focused = self.input.focus.window;
         let strip = self.parts.floating.strip.get_mut();
+        strip.set_min_tab_width(min_tab_width(named.len()));
         for (id, title, marks) in named {
             strip.set_title(id, title);
             strip.set_attention(id, marks.attention);
@@ -800,12 +803,15 @@ impl App {
 // ========================================================================
 
 /// The Floating Terminal header's strip: underlined tabs of one width, the
-/// widest title's, as a pane's are, the close button on the tab in front and
-/// the one under the pointer, and the new-tab button after them.
+/// widest title's but no narrower than a pane's, so a title that changes
+/// with the command run rarely moves them; the close button on the tab in
+/// front and the one under the pointer, and the new-tab button after them.
 fn floating_strip() -> TabStrip {
     TabStrip::new()
         .with_tab_style(TabStyle::Underlined)
         .with_tab_width(TabWidth::Equal)
+        .with_min_tab_width(PREFERRED_MIN_TAB_WIDTH)
+        .with_shrink_min_width(HARD_MIN_TAB_WIDTH)
         .with_new_tab_button(true)
 }
 
