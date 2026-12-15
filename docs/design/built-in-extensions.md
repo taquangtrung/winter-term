@@ -17,7 +17,7 @@ Winter has no way to say "I do not use this". Today:
 - **The boundary is the switch.** An extension joins Winter only by registering, so one that is disabled is never registered: none of its commands, keys, views, tabs, segments, or work exist. There is no list of places to check, so there is no place to forget.
 - **Applied by a reload the user asks for.** Enabling or disabling an extension takes effect at the next `Window: Reload`, which keeps the terminals running and asks before losing anything. Winter offers the reload and never reloads on its own.
 - **Disabled is the exception.** Every extension starts enabled; the settings keep only what the user disabled, so a new one shows up on its own.
-- **Free when disabled.** An extension that is disabled is never built, watched, or ticked, as the [passive and lazy](../../AGENTS.md#passive-and-lazy) rules ask.
+- **Free when disabled.** An extension that is disabled is never built, watched, or ticked, as the [passive and lazy](../internals/conventions.md#passive-and-lazy) rules ask.
 
 ## Approach
 
