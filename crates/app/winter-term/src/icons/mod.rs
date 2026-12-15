@@ -108,13 +108,14 @@ const TERMINAL_ICON: &str = "app/winter-terminal";
 
 /// Program a terminal runs to the packed icon its tab is drawn with in place
 /// of the terminal's. A program not listed keeps the terminal's.
-const PROGRAM_ICONS: [(&str, &str); 6] = [
+const PROGRAM_ICONS: [(&str, &str); 7] = [
     ("agy", "apps/antigravity"),
     ("antigravity", "apps/antigravity"),
     ("claude", "apps/claude"),
     ("copilot", "apps/copilot"),
     ("gemini", "apps/gemini"),
     ("pi", "apps/pi-code"),
+    ("summer", "apps/summer"),
 ];
 
 /// The icon for an editor with no artwork of its own.
@@ -491,6 +492,7 @@ mod tests {
             })
         };
         assert_eq!(program("claude").as_deref(), Some("apps/claude"));
+        assert_eq!(program("summer").as_deref(), Some("apps/summer"));
         assert_eq!(program("pi").as_deref(), Some("apps/pi-code"));
         assert_eq!(program("agy").as_deref(), Some("apps/antigravity"));
         assert_eq!(program("antigravity").as_deref(), Some("apps/antigravity"));
