@@ -1,20 +1,18 @@
 //! The bottom panel's Sessions view: the agents and the terminals as tiles,
-//! to watch them work. Two groups side by side, Agents then Terminals, each
-//! a grid of tiles in pane and tab order, a tile in no pane after the rest.
-//! A tile is the gallery's (`Sessions: Gallery`): how it stands as a
-//! symbol, what it is doing, and where its tab is. `Enter` or a double click
-//! shows it.
+//! to watch them work. One grid across the panel, the agents under their
+//! label first, then the terminals under theirs on a fresh row, each in pane
+//! and tab order, a tile in no pane after the rest. A tile is a gallery card:
+//! its name, its `pane:tab`, how it stands in one cell, and what it is doing.
+//! `Enter` or a double click shows it.
 //!
-//! The grids take the keys themselves: `h`, `j`, `k`, `l`, the arrows, and
-//! `g g` and `G` move over a group's tiles, and `Tab` goes to the other
-//! group. The window fills the view from the same look the Sessions sidebar
-//! takes, and only while it is shown.
+//! The grid takes the keys itself: `h`, `j`, `k`, `l`, the arrows, and
+//! `g g` and `G`. The window fills the view from the same look the Sessions
+//! sidebar takes, and only while it is shown.
 
 use std::ops::Range;
 use std::time::Instant;
 
-use misty::layout::Align;
-use misty::view::{Space, column, row, text, tile_grid};
+use misty::view::{text, tile_grid};
 use misty::widgets::{Tile, TileSource};
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect, Theme};
 
@@ -35,41 +33,32 @@ use crate::window::picker::WindowOutcome;
 /// What the panel's switcher calls the view.
 const TITLE: &str = "Sessions";
 
-/// What each group is called, and the id its grid is known by.
+/// The labels over the two sections.
 const AGENTS: &str = "Agents";
 const TERMINALS: &str = "Terminals";
+
+/// The id the grid is known by, for the keyboard.
+const GRID_ID: &str = "sessions";
 
 /// What the view says with nothing to show.
 const NOTHING: &str = "No agents or terminals";
 
-/// The lines under each tile's title: what it is doing. Its `pane:tab`
-/// sits by its icon.
+/// The lines under each tile's title: what it is doing.
 const TILE_LINES: usize = 1;
 
-/// The side of each tile's icon, in logical pixels.
-const ICON_SIDE: f32 = 40.0;
-
-/// The space between a group's label and its tiles, in text lines.
-const LABEL_GAP: f32 = 0.25;
-
-/// The space between the two groups, in text lines.
-const GROUP_GAP: f32 = 2.0;
+/// The narrowest a tile is, in logical pixels: room for a name, its
+/// `pane:tab`, and its state on one line.
+const MIN_TILE_WIDTH: f32 = 220.0;
 
 // ========================================================================
 // Data Structures
 // ========================================================================
 
-/// Which of the view's two groups.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-enum Which {
-    #[default]
-    Agents,
-    Terminals,
-}
-
-/// One group's tiles, its cursor, and the tiles that showed last.
+/// The tiles, agents first, the cursor, and the tiles that showed last.
 #[derive(Default)]
-struct Group {
+struct Tiles {
+    /// How many of `tiles`, from the first, are agents'.
+    agents: usize,
     cursor: usize,
     /// The tiles on screen as last drawn: a page of the navigation keys.
     shown: Range<usize>,
@@ -77,20 +66,17 @@ struct Group {
     tiles: Vec<OpenTile>,
 }
 
-/// What the view shows: the state its grids are built from.
+/// What the view shows: the state its grid is built from.
 #[derive(Default)]
 struct Sessions {
-    /// The group the keyboard was last in.
-    active: Which,
     /// The managed agents, as the last look found them; `None` before it.
     agents: Option<Vec<Agent>>,
-    agent_tiles: Group,
     /// What opening a tile asked, until the window takes it.
     asked: Option<WindowOutcome>,
     shown: bool,
     /// Whether the window is to look for the agents again.
     stale: bool,
-    terminal_tiles: Group,
+    tiles: Tiles,
 }
 
 /// The Sessions view as a page the bottom panel holds.
@@ -99,13 +85,15 @@ pub(in crate::window) struct SessionTilesPage {
 }
 
 // ========================================================================
-// Group Implementations
+// Tiles Implementations
 // ========================================================================
 
-impl Group {
-    /// Show `tiles` instead, the cursor held to them.
-    fn set_tiles(&mut self, tiles: Vec<OpenTile>) {
-        self.tiles = tiles;
+impl Tiles {
+    /// Show `agents` then `terminals` instead, the cursor held to them.
+    fn set(&mut self, agents: Vec<OpenTile>, terminals: Vec<OpenTile>) {
+        self.agents = agents.len();
+        self.tiles = agents;
+        self.tiles.extend(terminals);
         self.cursor = self.cursor.min(self.tiles.len().saturating_sub(1));
     }
 
@@ -115,7 +103,7 @@ impl Group {
     }
 }
 
-impl TileSource for Group {
+impl TileSource for Tiles {
     fn tile_count(&self) -> usize {
         self.tiles.len()
     }
@@ -126,74 +114,34 @@ impl TileSource for Group {
             .map(|(_, tile)| tile.clone())
             .unwrap_or_else(|| Tile::new(""))
     }
+
+    /// Each section's label over its first tile.
+    fn section_before(&self, index: usize) -> Option<&str> {
+        match index {
+            0 if self.agents > 0 => Some(AGENTS),
+            at if at == self.agents => Some(TERMINALS),
+            _ => None,
+        }
+    }
 }
 
 // ========================================================================
 // Sessions Implementations
 // ========================================================================
 
-impl Sessions {
-    fn group(&self, which: Which) -> &Group {
-        match which {
-            Which::Agents => &self.agent_tiles,
-            Which::Terminals => &self.terminal_tiles,
-        }
-    }
-
-    fn group_mut(&mut self, which: Which) -> &mut Group {
-        match which {
-            Which::Agents => &mut self.agent_tiles,
-            Which::Terminals => &mut self.terminal_tiles,
-        }
-    }
-
-    /// The group `which` as a muted label over its square tiles; `None`
-    /// while empty.
-    fn group_view(&self, which: Which) -> Option<Element<'_, Self>> {
-        let group = self.group(which);
-        if group.tiles.is_empty() {
-            return None;
-        }
-        let name = match which {
-            Which::Agents => AGENTS,
-            Which::Terminals => TERMINALS,
-        };
-        let label = text(format!("{name} {}", group.tiles.len())).muted();
-        let grid = tile_grid(group, group.cursor)
-            .square_tiles(ICON_SIDE)
-            .lines(TILE_LINES)
-            .on_cursor_move(move |state: &mut Self, at| {
-                state.active = which;
-                state.group_mut(which).cursor = at;
-            })
-            .on_activate(move |state: &mut Self, at| {
-                state.active = which;
-                state.asked = state.group(which).open(at);
-            })
-            .on_shown(move |state: &mut Self, shown| state.group_mut(which).shown = shown);
-        Some(
-            column([label.into(), Element::from(grid).id(name)])
-                .gap(Space::Text(LABEL_GAP))
-                .grow(1.0),
-        )
-    }
-}
-
 impl HostedView for Sessions {
-    /// The groups side by side on one surface, space between them, or a
-    /// note while both are empty.
+    /// The tiles in one grid, or a note while there are none.
     fn view(&self) -> Element<'_, Self> {
-        let groups: Vec<Element<'_, Self>> = [Which::Agents, Which::Terminals]
-            .into_iter()
-            .filter_map(|which| self.group_view(which))
-            .collect();
-        if groups.is_empty() {
+        if self.tiles.tiles.is_empty() {
             return text(NOTHING).muted().into();
         }
-        // The groups as tall as the panel, each grid taking what its
-        // label leaves.
-        let groups = row(groups).gap(Space::Text(GROUP_GAP));
-        column([groups.align(Align::Stretch).grow(1.0)])
+        let grid = tile_grid(&self.tiles, self.tiles.cursor)
+            .lines(TILE_LINES)
+            .min_tile_width(MIN_TILE_WIDTH)
+            .on_cursor_move(|state: &mut Self, at| state.tiles.cursor = at)
+            .on_activate(|state: &mut Self, at| state.asked = state.tiles.open(at))
+            .on_shown(|state: &mut Self, shown| state.tiles.shown = shown);
+        Element::from(grid).id(GRID_ID).grow(1.0)
     }
 }
 
@@ -237,11 +185,9 @@ impl SessionTilesPage {
         self.view.state_mut().agents = Some(agents);
     }
 
-    /// Show `agents` and `terminals`, the two groups' tiles.
+    /// Show `agents` then `terminals`.
     pub(in crate::window) fn set_tiles(&mut self, agents: Vec<OpenTile>, terminals: Vec<OpenTile>) {
-        let state = self.view.state_mut();
-        state.agent_tiles.set_tiles(agents);
-        state.terminal_tiles.set_tiles(terminals);
+        self.view.state_mut().tiles.set(agents, terminals);
     }
 
     /// What opening a tile asked, taken once.
@@ -249,20 +195,18 @@ impl SessionTilesPage {
         self.view.state_mut().asked.take()
     }
 
-    /// The group the keyboard is in, and its cursor, for a test.
+    /// The cursor, for a test.
     #[cfg(test)]
-    fn cursor(&self) -> (Which, usize) {
-        let state = self.view.state();
-        (state.active, state.group(state.active).cursor)
+    fn cursor(&self) -> usize {
+        self.view.state().tiles.cursor
     }
 }
 
 impl Page for SessionTilesPage {
-    /// The ends and a screen of tiles, in the group the keyboard is in.
+    /// The ends and a screen of tiles.
     fn navigate(&mut self, nav: Nav) -> EditorOutcome {
-        let state = self.view.state_mut();
-        let group = state.group_mut(state.active);
-        group.cursor = nav.index(group.cursor, group.tiles.len(), group.shown.len());
+        let tiles = &mut self.view.state_mut().tiles;
+        tiles.cursor = nav.index(tiles.cursor, tiles.tiles.len(), tiles.shown.len());
         EditorOutcome::Consumed
     }
 
@@ -303,24 +247,19 @@ impl Page for SessionTilesPage {
         self.view.view_about_to_wait(cx)
     }
 
-    /// The grids take their keys before this hears them.
+    /// The grid takes its keys before this hears them.
     fn on_key(&mut self, _key: &Key) -> EditorOutcome {
         EditorOutcome::Ignored
     }
 
-    /// Shown, it catches up once and gives the keyboard to the group it
-    /// was last in; out of sight it reads nothing.
+    /// Shown, it catches up once and gives the grid the keyboard; out of
+    /// sight it reads nothing.
     fn set_shown(&mut self, shown: bool) -> EditorOutcome {
         let state = self.view.state_mut();
         state.shown = shown;
         state.stale |= shown;
-        let active = match state.active {
-            Which::Agents if state.agent_tiles.tiles.is_empty() => TERMINALS,
-            Which::Agents => AGENTS,
-            Which::Terminals => TERMINALS,
-        };
         if shown {
-            self.view.focus(active);
+            self.view.focus(GRID_ID);
         }
         EditorOutcome::Consumed
     }
@@ -445,34 +384,35 @@ mod tests {
     }
 
     #[test]
-    fn test_the_groups_sit_side_by_side_agents_first() {
+    fn test_the_agents_come_first_and_the_terminals_on_a_row_of_their_own() {
         let mut page = page_with(2, 3);
         let frame = drawn(&mut page, &TestWindow::new(WINDOW_PX.0, WINDOW_PX.1));
-        let left_of = |name: &str| {
+        let at = |name: &str| {
             misty::testing::access_tree(&frame, "view")
                 .nodes
                 .iter()
                 .find(|(_, node)| node.label().is_some_and(|label| label.starts_with(name)))
                 .and_then(|(_, node)| node.bounds())
-                .map(|bounds| bounds.x0)
                 .unwrap_or_else(|| panic!("{name} is drawn"))
         };
-        let (agent, terminal) = (left_of("agent 0"), left_of("terminal 0"));
-        assert!(
-            agent < terminal,
-            "agents at {agent}, terminals at {terminal}"
-        );
+        let (agent, terminal) = (at("agent 0"), at("terminal 0"));
+        assert_eq!(agent.x0, terminal.x0, "both from the left edge");
+        assert!(agent.y1 <= terminal.y0, "terminals under the agents");
+        let names = misty::testing::drawn_text(&frame);
+        for label in [AGENTS, TERMINALS] {
+            assert!(
+                names.iter().any(|line| line.eq_ignore_ascii_case(label)),
+                "{names:?}"
+            );
+        }
     }
 
     #[test]
-    fn test_an_empty_group_is_left_out_and_two_say_so() {
+    fn test_an_empty_section_is_left_out_and_none_says_so() {
         let mut page = page_with(0, 1);
         let window = TestWindow::new(WINDOW_PX.0, WINDOW_PX.1);
         let names = misty::testing::drawn_text(&drawn(&mut page, &window));
-        let said = |name: &str| {
-            let name = name.to_uppercase();
-            names.iter().any(|line| line.to_uppercase().contains(&name))
-        };
+        let said = |label: &str| names.iter().any(|line| line.eq_ignore_ascii_case(label));
         assert!(said(TERMINALS), "{names:?}");
         assert!(!said(AGENTS), "{names:?}");
         let mut empty = page_with(0, 0);
@@ -481,30 +421,22 @@ mod tests {
     }
 
     #[test]
-    fn test_the_window_s_navigation_moves_in_the_group_the_keyboard_is_in() {
-        let mut page = page_with(40, 2);
-        page.view.state_mut().agent_tiles.shown = 0..8;
+    fn test_the_window_s_navigation_moves_over_both_sections() {
+        let mut page = page_with(30, 12);
+        page.view.state_mut().tiles.shown = 0..8;
         page.navigate(Nav::PageDown);
-        assert_eq!(page.cursor(), (Which::Agents, 8), "a screen of tiles");
+        assert_eq!(page.cursor(), 8, "a screen of tiles");
         page.navigate(Nav::Bottom);
-        assert_eq!(page.cursor(), (Which::Agents, 39));
+        assert_eq!(page.cursor(), 41, "the last terminal");
         page.navigate(Nav::Top);
-        assert_eq!(page.cursor(), (Which::Agents, 0));
-        page.view.state_mut().active = Which::Terminals;
-        page.navigate(Nav::Bottom);
-        assert_eq!(
-            page.cursor(),
-            (Which::Terminals, 1),
-            "the other group's own"
-        );
+        assert_eq!(page.cursor(), 0);
     }
 
     #[test]
     fn test_opening_a_tile_asks_the_window_for_what_it_opens() {
         let mut page = page_with(1, 2);
         let state = page.view.state_mut();
-        state.active = Which::Terminals;
-        state.asked = state.group(Which::Terminals).open(1);
+        state.asked = state.tiles.open(2);
         assert!(matches!(
             page.take_request(),
             Some(WindowOutcome::Agent(AgentRequest::AttachSession(name))) if name == "1"

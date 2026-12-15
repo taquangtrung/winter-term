@@ -135,6 +135,18 @@ struct OverviewTile {
     words: String,
 }
 
+/// What a bottom panel card tells of an agent or a terminal.
+struct Card<'a> {
+    /// What it is doing: an agent's task, a terminal's last command.
+    doing: &'a str,
+    /// The folder it works in.
+    folder: &'a str,
+    /// Its name.
+    name: &'a str,
+    /// The git project it works in; empty outside one.
+    project: &'a str,
+}
+
 /// Which section a tile belongs to in `Sessions: Gallery`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Section {
@@ -340,7 +352,7 @@ impl App {
 
     /// The tiles of `agents`, the managed agents found, and of the agents
     /// started by hand, then of every open terminal, shaped as icons
-    /// ([`as_square`]): each with what opening it does, each group in pane and
+    /// ([`as_card`]): each with what opening it does, each group in pane and
     /// tab order, a tile in no pane after the rest.
     pub(in crate::window) fn session_tiles(
         &mut self,
@@ -352,8 +364,14 @@ impl App {
             .into_iter()
             .map(|row| {
                 let name = row.name.clone();
-                let [project, doing, _] = row.columns.clone();
-                as_square(tile_of_agent(row), &name, &doing, &project)
+                let [project, doing, folder] = row.columns.clone();
+                let about = Card {
+                    doing: &doing,
+                    folder: &folder,
+                    name: &name,
+                    project: &project,
+                };
+                as_card(tile_of_agent(row), &about)
             })
             .collect();
         let mut terminals: Vec<OverviewTile> = self
@@ -366,8 +384,15 @@ impl App {
                     .and_then(|folder| project::repository_name(&expand_home(folder)));
                 let name = entry.task.clone();
                 let last = entry.last.clone().unwrap_or_default();
+                let folder = entry.folder.clone().unwrap_or_default();
                 let known = project.clone().unwrap_or_default();
-                as_square(tile_of_terminal(entry, project), &name, &last, &known)
+                let about = Card {
+                    doing: &last,
+                    folder: &folder,
+                    name: &name,
+                    project: &known,
+                };
+                as_card(tile_of_terminal(entry, project), &about)
             })
             .collect();
         let ordered = |tiles: &mut Vec<OverviewTile>| {
@@ -562,20 +587,24 @@ fn bottom_line(text: &str, place: Option<TabPlace>) -> RowContent {
     }
 }
 
-/// `tile` shaped for a square tile: titled `name` alone, its `pane:tab`
-/// in the corner by its icon, what it is `doing` muted under the name, and
-/// its `project` leading its tooltip, before its folder and its place in
-/// words.
-fn as_square(mut tile: OverviewTile, name: &str, doing: &str, project: &str) -> OverviewTile {
+/// `tile` shaped as the bottom panel's card, as `about` says: titled with
+/// its name alone, its `pane:tab` at the title's end, what it is doing under
+/// it (its folder when that says nothing new), and its project leading its
+/// tooltip, before its folder and its place in words.
+fn as_card(mut tile: OverviewTile, about: &Card<'_>) -> OverviewTile {
     let card = &mut tile.tile;
-    card.title = StyledText::plain(name, ThemeToken::Foreground.into());
+    card.title = StyledText::plain(about.name, ThemeToken::Foreground.into());
+    let line = match about.doing.is_empty() || about.doing == about.name {
+        true => about.folder,
+        false => about.doing,
+    };
     card.lines = vec![RowContent::styled(StyledText::plain(
-        doing,
+        line,
         ThemeToken::Muted.into(),
     ))];
     card.corner = place_label(tile.place);
-    let tooltip: Vec<String> = (!project.is_empty())
-        .then(|| project.to_string())
+    let tooltip: Vec<String> = (!about.project.is_empty())
+        .then(|| about.project.to_string())
         .into_iter()
         .chain(card.tooltip.take())
         .collect();
@@ -770,34 +799,49 @@ mod tests {
     }
 
     #[test]
-    fn test_a_square_tile_shows_its_name_task_and_place_and_tips_the_rest() {
+    fn test_a_card_shows_its_name_place_and_task_and_tips_the_rest() {
         let entry = terminal_entry("cargo build", Ran::Running);
-        let card = tile_of_terminal(entry, Some("winter-term".to_string()));
+        let about = Card {
+            doing: "make test",
+            folder: "~/work",
+            name: "cargo build",
+            project: "winter-term",
+        };
+        let place = entry.place;
+        let card = tile_of_terminal(entry.clone(), Some("winter-term".to_string()));
         let state = card.tile.badge.clone();
-        let square = as_square(card, "cargo build", "make test", "winter-term").tile;
-        let title: String = square
+        let card = as_card(card, &about).tile;
+        let title: String = card
             .title
             .spans()
             .iter()
             .map(|span| span.text.as_str())
             .collect();
         assert_eq!(title, "cargo build", "no project beside the name");
-        let muted = RowContent::styled(StyledText::plain("make test", ThemeToken::Muted.into()));
-        assert_eq!(square.lines, [muted], "what it is doing under the name");
-        assert_eq!(
-            square.corner.as_deref(),
-            Some("1:2"),
-            "its place by the icon"
-        );
-        let tooltip = square.tooltip.expect("a tooltip");
+        let muted =
+            |text: &str| RowContent::styled(StyledText::plain(text, ThemeToken::Muted.into()));
+        assert_eq!(card.lines, [muted("make test")], "what it is doing");
+        assert_eq!(card.corner, place_label(place), "its place");
+        let tooltip = card.tooltip.expect("a tooltip");
         assert_eq!(
             tooltip.lines().next(),
             Some("winter-term"),
             "its project first"
         );
         assert!(tooltip.contains("Pane 1, tab 2"), "{tooltip}");
-        assert_eq!(square.badge, state, "its state kept");
-        assert!(square.busy);
+        assert_eq!(card.badge, state, "its state kept");
+        assert!(card.busy);
+        let shell = Card {
+            doing: "bash",
+            name: "bash",
+            ..about
+        };
+        let card = as_card(tile_of_terminal(entry, None), &shell).tile;
+        assert_eq!(
+            card.lines,
+            [muted("~/work")],
+            "the folder, not the name again"
+        );
     }
 
     #[test]
