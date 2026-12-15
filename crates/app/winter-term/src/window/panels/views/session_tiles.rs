@@ -42,15 +42,12 @@ const TERMINALS: &str = "Terminals";
 /// What the view says with nothing to show.
 const NOTHING: &str = "No agents or terminals";
 
-/// The lines under each tile's title: its `pane:tab`.
+/// The lines under each tile's title: what it is doing. Its `pane:tab`
+/// sits by its icon.
 const TILE_LINES: usize = 1;
 
 /// The side of each tile's icon, in logical pixels.
 const ICON_SIDE: f32 = 40.0;
-
-/// The narrowest a tile is, in logical pixels: room for a short name
-/// under its icon.
-const MIN_TILE_WIDTH: f32 = 104.0;
 
 /// The space between a group's label and its tiles, in text lines.
 const LABEL_GAP: f32 = 0.25;
@@ -150,7 +147,7 @@ impl Sessions {
         }
     }
 
-    /// The group `which` as a muted label over its grid of icons; `None`
+    /// The group `which` as a muted label over its square tiles; `None`
     /// while empty.
     fn group_view(&self, which: Which) -> Option<Element<'_, Self>> {
         let group = self.group(which);
@@ -163,9 +160,8 @@ impl Sessions {
         };
         let label = text(format!("{name} {}", group.tiles.len())).muted();
         let grid = tile_grid(group, group.cursor)
-            .icon_view(ICON_SIDE)
+            .square_tiles(ICON_SIDE)
             .lines(TILE_LINES)
-            .min_tile_width(MIN_TILE_WIDTH)
             .on_cursor_move(move |state: &mut Self, at| {
                 state.active = which;
                 state.group_mut(which).cursor = at;

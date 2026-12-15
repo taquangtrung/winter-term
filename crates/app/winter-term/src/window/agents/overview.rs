@@ -340,7 +340,7 @@ impl App {
 
     /// The tiles of `agents`, the managed agents found, and of the agents
     /// started by hand, then of every open terminal, shaped as icons
-    /// ([`as_icon`]): each with what opening it does, each group in pane and
+    /// ([`as_square`]): each with what opening it does, each group in pane and
     /// tab order, a tile in no pane after the rest.
     pub(in crate::window) fn session_tiles(
         &mut self,
@@ -353,7 +353,7 @@ impl App {
             .map(|row| {
                 let name = row.name.clone();
                 let [project, doing, _] = row.columns.clone();
-                as_icon(tile_of_agent(row), &name, &[&doing, &project])
+                as_square(tile_of_agent(row), &name, &doing, &project)
             })
             .collect();
         let mut terminals: Vec<OverviewTile> = self
@@ -367,7 +367,7 @@ impl App {
                 let name = entry.task.clone();
                 let last = entry.last.clone().unwrap_or_default();
                 let known = project.clone().unwrap_or_default();
-                as_icon(tile_of_terminal(entry, project), &name, &[&last, &known])
+                as_square(tile_of_terminal(entry, project), &name, &last, &known)
             })
             .collect();
         let ordered = |tiles: &mut Vec<OverviewTile>| {
@@ -562,20 +562,21 @@ fn bottom_line(text: &str, place: Option<TabPlace>) -> RowContent {
     }
 }
 
-/// `tile` shaped for an icon view: titled `name` alone, its one line its
-/// `pane:tab`, and its `details` (what it is doing, its project) leading
-/// its tooltip, before its folder and its place in words.
-fn as_icon(mut tile: OverviewTile, name: &str, details: &[&str]) -> OverviewTile {
+/// `tile` shaped for a square tile: titled `name` alone, its `pane:tab`
+/// in the corner by its icon, what it is `doing` muted under the name, and
+/// its `project` leading its tooltip, before its folder and its place in
+/// words.
+fn as_square(mut tile: OverviewTile, name: &str, doing: &str, project: &str) -> OverviewTile {
     let card = &mut tile.tile;
     card.title = StyledText::plain(name, ThemeToken::Foreground.into());
-    card.lines = place_label(tile.place)
-        .map(|label| RowContent::styled(StyledText::plain(label, ThemeToken::Muted.into())))
+    card.lines = vec![RowContent::styled(StyledText::plain(
+        doing,
+        ThemeToken::Muted.into(),
+    ))];
+    card.corner = place_label(tile.place);
+    let tooltip: Vec<String> = (!project.is_empty())
+        .then(|| project.to_string())
         .into_iter()
-        .collect();
-    let tooltip: Vec<String> = details
-        .iter()
-        .filter(|detail| !detail.is_empty())
-        .map(|detail| detail.to_string())
         .chain(card.tooltip.take())
         .collect();
     card.tooltip = (!tooltip.is_empty()).then(|| tooltip.join("\n"));
@@ -769,30 +770,34 @@ mod tests {
     }
 
     #[test]
-    fn test_an_icon_keeps_its_name_and_place_and_tells_the_rest_in_its_tooltip() {
+    fn test_a_square_tile_shows_its_name_task_and_place_and_tips_the_rest() {
         let entry = terminal_entry("cargo build", Ran::Running);
         let card = tile_of_terminal(entry, Some("winter-term".to_string()));
         let state = card.tile.badge.clone();
-        let icon = as_icon(card, "cargo build", &["make test", "", "winter-term"]).tile;
-        let title: String = icon
+        let square = as_square(card, "cargo build", "make test", "winter-term").tile;
+        let title: String = square
             .title
             .spans()
             .iter()
             .map(|span| span.text.as_str())
             .collect();
         assert_eq!(title, "cargo build", "no project beside the name");
-        let place = RowContent::styled(StyledText::plain("1:2", ThemeToken::Muted.into()));
-        assert_eq!(icon.lines, [place], "its pane:tab under it");
-        let tooltip = icon.tooltip.expect("a tooltip");
-        let first: Vec<&str> = tooltip.lines().take(2).collect();
+        let muted = RowContent::styled(StyledText::plain("make test", ThemeToken::Muted.into()));
+        assert_eq!(square.lines, [muted], "what it is doing under the name");
         assert_eq!(
-            first,
-            ["make test", "winter-term"],
-            "empty details left out"
+            square.corner.as_deref(),
+            Some("1:2"),
+            "its place by the icon"
+        );
+        let tooltip = square.tooltip.expect("a tooltip");
+        assert_eq!(
+            tooltip.lines().next(),
+            Some("winter-term"),
+            "its project first"
         );
         assert!(tooltip.contains("Pane 1, tab 2"), "{tooltip}");
-        assert_eq!(icon.badge, state, "its state kept, for the icon's corner");
-        assert!(icon.busy);
+        assert_eq!(square.badge, state, "its state kept");
+        assert!(square.busy);
     }
 
     #[test]
