@@ -53,6 +53,9 @@ pub(super) struct CellBgOverlays {
     pub(super) reversed: bool,
     /// The sentence band's alternating tone, when the cell sits inside one.
     pub(super) sentence_tone: Option<u8>,
+    /// The keys go elsewhere: the cursor's row washes dimmer, so a selected
+    /// row says its pane does not have the keyboard.
+    pub(super) unfocused: bool,
 }
 
 // ========================================================================
@@ -109,6 +112,8 @@ pub(super) fn cell_bg_color(
         resolve_fg_linear(fg, theme)
     } else if overlays.is_jump_target {
         theme.jump_target_bg.as_linear()
+    } else if overlays.is_cursor_line && overlays.unfocused {
+        theme.inactive_cursor_line_bg.as_linear()
     } else if overlays.is_cursor_line {
         theme.cursor_line_bg.as_linear()
     } else if let Some(tone) = overlays.sentence_tone {
@@ -182,6 +187,7 @@ mod tests {
             flash: None,
             is_current_match: false,
             is_cursor_line: false,
+            unfocused: false,
             is_jump_target: false,
             is_find_label: true,
             is_label: false,
@@ -198,6 +204,50 @@ mod tests {
             theme.background.as_linear(),
         );
         assert_eq!(color, theme.find_label_bg.as_linear());
+    }
+
+    #[test]
+    fn test_the_cursor_row_washes_dimmer_in_a_pane_without_the_keyboard() {
+        let theme = Theme::dark();
+        let focused = CellBgOverlays {
+            cursor_filled: false,
+            dim: false,
+            flash: None,
+            is_current_match: false,
+            is_cursor_line: true,
+            unfocused: false,
+            is_jump_target: false,
+            is_find_label: false,
+            is_label: false,
+            is_search_match: false,
+            is_selected: false,
+            reversed: false,
+            sentence_tone: None,
+        };
+        let color = |overlays| {
+            let background = theme.background.as_linear();
+            cell_bg_color(
+                overlays,
+                GridColor::Default,
+                GridColor::Default,
+                &theme,
+                background,
+            )
+        };
+        assert_eq!(color(focused), theme.cursor_line_bg.as_linear());
+        let unfocused = CellBgOverlays {
+            unfocused: true,
+            ..focused
+        };
+        assert_eq!(color(unfocused), theme.inactive_cursor_line_bg.as_linear());
+        assert_ne!(
+            theme.inactive_cursor_line_bg, theme.cursor_line_bg,
+            "dimmer"
+        );
+        assert_ne!(
+            theme.inactive_cursor_line_bg, theme.background,
+            "still in sight"
+        );
     }
 
     #[test]
@@ -223,6 +273,7 @@ mod tests {
             flash: None,
             is_current_match: false,
             is_cursor_line: false,
+            unfocused: false,
             is_jump_target: false,
             is_find_label: false,
             is_label: false,

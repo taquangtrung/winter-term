@@ -30,6 +30,19 @@ pub(crate) fn drawn(page: &mut dyn Page, window: &TestWindow) -> Frame {
 
 pub(crate) use winter_model::editor::test_support::assert_builds_only_what_shows;
 
+/// Whether `page`, drawn over `window` with something selected, draws its
+/// selection the same whether its view has the keyboard or not, which
+/// AGENTS.md asks each page with a selection to check is `false`: an
+/// unfocused page's selection dims.
+pub(crate) fn undimmed(page: &mut dyn Page, window: &TestWindow) -> bool {
+    misty::testing::undimmed_selection(&Theme::dark(), |theme| {
+        let mut frame = window.frame();
+        let bounds = frame.bounds();
+        page.draw_view(&mut frame, bounds, theme);
+        frame
+    })
+}
+
 /// The controls of `page` drawn over `window` that the pointer does not
 /// light, as AGENTS.md asks each page's test to check.
 pub(crate) fn unlit(page: &mut dyn Page, window: &mut TestWindow) -> Vec<String> {

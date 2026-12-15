@@ -53,6 +53,15 @@ Every clickable part lights under the pointer, so the user can see what a click 
 - **Opt out only for a field.** `Element::unlit()` is for a part that answers the pointer another way, as a text field does with its caret.
 - **Test it.** Each page's test asserts `misty::testing::unlit_controls` (through `view_tests::unlit` or `control_faults_in`) is empty, next to `unnamed_controls`.
 
+## Selection
+
+A selected row, card, or tile dims while its pane or panel does not have the keyboard, so it stays in sight but plainly not where the keys go.
+
+- **Draw it in the selection tokens.** A view's selected row is `ThemeToken::SelectedRow` and its selected outline `ThemeToken::SelectedBorder`, never the accent. The window draws a view without the keyboard in `Theme::unfocused()`, which dims both, so the view does nothing of its own.
+- **On the cell grid, the cursor's row.** A page drawn on the cell grid marks its selected row as the cursor's line, which washes in `inactive_cursor_line_bg` in a pane without the keyboard.
+- **Text selection stays.** Selected text keeps its color in an unfocused view.
+- **Test it.** A view with a selection asserts `misty::testing::undimmed_selection` is false (through `view_tests::undimmed`); `control_faults_in` asserts it for every panel view with a row selected.
+
 ## Keys
 
 A key runs its command only where that command works. Built-in keys live in `crates/base/winter-model/builtin/keybindings.darl`.

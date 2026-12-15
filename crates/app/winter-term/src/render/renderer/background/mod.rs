@@ -343,6 +343,7 @@ pub(super) fn build_bg_fills(grid: &Grid, params: BgParams) -> PaneFills {
                 is_current_match: lookups.current_matches.contains(&(row, col)),
                 flash,
                 is_cursor_line: in_cursor_line && plain_bg,
+                unfocused: params.cursor_unfocused,
                 is_jump_target: in_jump_line && plain_bg,
                 is_find_label: lookups.find_labels.contains(&(row, col)),
                 is_label: lookups.labels.contains(&(row, col)),

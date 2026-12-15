@@ -80,6 +80,10 @@ const MENU_HOVER_LIGHT: &str = "#d6e2f0";
 /// How much of the text color tints the cursor's row.
 const CURSOR_LINE_TINT: f32 = 0.06;
 
+/// The same wash in a pane without the keyboard: half as strong, so the
+/// selected row stays in sight but plainly not where the keys go.
+const INACTIVE_CURSOR_LINE_TINT: f32 = 0.03;
+
 /// How much of the active indicator tints the target row during jump preview.
 const JUMP_TARGET_TINT_DARK: f32 = 0.28;
 const JUMP_TARGET_TINT_LIGHT: f32 = 0.18;
@@ -164,6 +168,8 @@ pub struct Theme {
     /// Background of the row the Normal-mode cursor is on (Vim's `cursorline`).
     /// Only painted where a cell has no background color of its own.
     pub cursor_line_bg: Rgb,
+    /// [`Theme::cursor_line_bg`] in a pane without the keyboard, dimmer.
+    pub inactive_cursor_line_bg: Rgb,
     /// Background of the target row during jump preview (e.g. Buffer Jump, Outline, Skim).
     /// Only painted where a cell has no background color of its own.
     pub jump_target_bg: Rgb,
@@ -580,6 +586,7 @@ impl Theme {
             cursor_bg: none,
             cursor_fg: none,
             cursor_line_bg: none,
+            inactive_cursor_line_bg: none,
             jump_target_bg: none,
             divider: none,
             find_label_bg: none,
@@ -637,6 +644,9 @@ impl Theme {
             false => Rgb::parse_hex(MENU_HOVER_LIGHT).unwrap(),
         };
         self.cursor_line_bg = self.background.mix(self.foreground, CURSOR_LINE_TINT);
+        self.inactive_cursor_line_bg = self
+            .background
+            .mix(self.foreground, INACTIVE_CURSOR_LINE_TINT);
         let jump_tint = match dark {
             true => JUMP_TARGET_TINT_DARK,
             false => JUMP_TARGET_TINT_LIGHT,

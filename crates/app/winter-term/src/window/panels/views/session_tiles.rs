@@ -363,7 +363,7 @@ mod tests {
     use misty::testing::TestWindow;
 
     use super::*;
-    use crate::editors::view_tests::{drawn, unlit};
+    use crate::editors::view_tests::{drawn, undimmed, unlit};
     use crate::window::picker::AgentRequest;
 
     /// A window of the bottom panel's shape, wide and short.
@@ -511,5 +511,9 @@ mod tests {
             Vec::<String>::new()
         );
         assert_eq!(unlit(&mut page, &mut window), Vec::<String>::new());
+        assert!(
+            !undimmed(&mut page, &window),
+            "the cursor's tile dims unfocused"
+        );
     }
 }

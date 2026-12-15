@@ -373,7 +373,9 @@ mod tests {
             JumpTarget::new(9, "   10      Keys".to_string()).with_depth(2),
             JumpTarget::new(20, "   21  End".to_string()),
         ];
-        outline[1] = outline[1].clone().with_detail("\n  fn usage() -> u8\n".to_string());
+        outline[1] = outline[1]
+            .clone()
+            .with_detail("\n  fn usage() -> u8\n".to_string());
         view.set_outline(Some("notes.md".to_string()), outline, Some(2));
         assert_eq!(
             view.list.rows[1].description.as_deref(),
