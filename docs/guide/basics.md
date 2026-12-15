@@ -46,7 +46,7 @@ Around the panes sit three panels: a left sidebar, a right sidebar, and a bottom
 |---|---|
 | `Sidebar: Files` | The project's folders as a tree, each changed file and its folders marked with git's state; what git ignores is hidden until `.` shows it. See [Dir](dir.md) for the full listing |
 | `Sidebar: Git` | The branch and the changed files; `s` stages and `u` unstages the file under the cursor ([Git](git.md)) |
-| `Sidebar: Outline` | The headings and symbols of the file you work on, nested as they are, each line number at the right; `l` and `h` open and close one holding others |
+| `Sidebar: Outline` | The headings and symbols of the file you work on, nested as they are: each kind's icon, its name, its type dimmed after it where a language server gives one, and its line number at the right; `l` and `h` open and close one holding others |
 | `Sidebar: Todo` | The project's TODO comments, by file ([Todo](todo.md)) |
 | `Sidebar: Extensions` | Every extension, enabled or not; `RET` enables or disables one ([Extensions](extensions.md#disabling-one)) |
 | `Sidebar: Sessions` | The project's managed agents and every open terminal across workspaces, by what each runs or last ran ([Agents](agents.md)) |

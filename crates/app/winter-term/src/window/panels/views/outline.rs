@@ -288,9 +288,10 @@ impl HostedView for OutlineView {
 // Functions
 // ========================================================================
 
-/// The row of `entry`, the `key`th: its words set in as deep as it is
-/// nested, the line number leading its label at the right, and its type,
-/// where a language server gave one, under its words in the tooltip.
+/// The row of `entry`, the `key`th, laid out as an editor's outline is: its
+/// kind's icon, its words set in as deep as it is nested, its type, where a
+/// language server gave one, muted after them, and the line number leading
+/// its label at the right. The tooltip holds the type in full.
 fn entry_row(key: usize, entry: &JumpTarget) -> ListRow {
     let label = entry.label.trim_start();
     let numbered = label
@@ -302,6 +303,11 @@ fn entry_row(key: usize, entry: &JumpTarget) -> ListRow {
     };
     ListRow {
         depth: entry.depth,
+        description: entry
+            .detail
+            .as_deref()
+            .and_then(|detail| detail.lines().map(str::trim).find(|line| !line.is_empty()))
+            .map(str::to_string),
         detail: line,
         icon: entry.icon.clone().map(RowIcon::of_kind),
         key,
@@ -361,13 +367,19 @@ mod tests {
     #[test]
     fn test_an_entry_holding_others_closes_and_opens_and_the_cursor_climbs_out() {
         let mut view = OutlineView::default();
-        let outline = vec![
+        let mut outline = vec![
             JumpTarget::new(0, "    1  Intro".to_string()),
             JumpTarget::new(4, "    5    Usage".to_string()).with_depth(1),
             JumpTarget::new(9, "   10      Keys".to_string()).with_depth(2),
             JumpTarget::new(20, "   21  End".to_string()),
         ];
+        outline[1] = outline[1].clone().with_detail("\n  fn usage() -> u8\n".to_string());
         view.set_outline(Some("notes.md".to_string()), outline, Some(2));
+        assert_eq!(
+            view.list.rows[1].description.as_deref(),
+            Some("fn usage() -> u8"),
+            "the type's first line after the name"
+        );
         let rows = |view: &OutlineView| -> Vec<(usize, String, Option<String>)> {
             let rows = view.list.rows.iter();
             rows.map(|row| (row.depth, row.label.clone(), row.detail.clone()))

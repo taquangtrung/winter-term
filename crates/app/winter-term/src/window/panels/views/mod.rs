@@ -182,6 +182,10 @@ const SYMBOL_SET: &str = "symbols/";
 /// The widest a detail's column grows, in cells; a longer detail is cut.
 const MAX_DETAIL_CELLS: f32 = 30.0;
 
+/// How much faster a row's description gives up room than its label, so a
+/// narrow row cuts the description before the name.
+const DESCRIPTION_SHRINK: f32 = 8.0;
+
 /// The clicks on a row that open it.
 const DOUBLE_CLICK: u8 = 2;
 
@@ -234,6 +238,9 @@ pub(in crate::window) struct PanelList {
 pub(in crate::window) struct ListRow {
     /// How far it is set in: a folder's depth in a tree.
     pub(in crate::window) depth: usize,
+    /// What it says right after its label, muted, giving way first when the
+    /// row is narrow: a symbol's type, as an editor's outline shows it.
+    pub(in crate::window) description: Option<String>,
     /// What it says at its right, muted: a count, a line number.
     pub(in crate::window) detail: Option<String>,
     /// Whether it is a folder or group, open or not.
@@ -911,7 +918,14 @@ fn row_view<S: PanelView>(list: &PanelList, at: usize) -> Element<'_, S> {
     let mut first_line: Vec<Element<'_, S>> = Vec::new();
     first_line.extend(leading_fold);
     first_line.extend(leading_icon);
-    first_line.push(Element::from(label).grow(1.0));
+    match &shown.description {
+        Some(description) => {
+            first_line.push(Element::from(label));
+            let description = Element::from(text(description.as_str()).muted());
+            first_line.push(description.grow(1.0).shrink(DESCRIPTION_SHRINK));
+        }
+        None => first_line.push(Element::from(label).grow(1.0)),
+    }
     first_line.extend(trailing_mark);
     first_line.extend(trailing_detail);
     let body = match &shown.subtitle {
