@@ -60,7 +60,6 @@ const STOPPED: StateBadge = ("stop-circle", ThemeToken::Muted, "Stopped");
 const TERMINAL_RUNNING: StateBadge = ("play-circle", ThemeToken::Busy, "Running");
 const TERMINAL_WAITING: StateBadge = ("bell", ThemeToken::Warning, "Waiting for password");
 const TERMINAL_DONE: StateBadge = ("pass", ThemeToken::Muted, "Done");
-const TERMINAL_IDLE: StateBadge = ("circle-outline", ThemeToken::Muted, "Idle");
 const BACKGROUND_BADGE: StateBadge = ("server-process", ThemeToken::Muted, "Background");
 
 /// A failed command's badge symbol, color, and what its name opens with.
@@ -389,12 +388,13 @@ impl App {
                     .folder
                     .as_deref()
                     .and_then(|folder| project::repository_name(&expand_home(folder)));
+                // A running command is the title already; one that ended is
+                // not shown, so the line under it is the folder.
                 let name = entry.task.clone();
-                let last = entry.last.clone().unwrap_or_default();
                 let folder = entry.folder.clone().unwrap_or_default();
                 let known = project.clone().unwrap_or_default();
                 let about = Card {
-                    doing: &last,
+                    doing: "",
                     folder: &folder,
                     name: &name,
                     project: &known,
@@ -494,24 +494,28 @@ fn tile_of_agent(row: AgentRow) -> OverviewTile {
 
 /// The tile of an ordinary open terminal `entry` in `project`: its icon, its
 /// current task or shell and then its project, as an agent's, a badge for
-/// how its command went, `pane:tab` at the title's end, its workspace (when
+/// how its command went (none while idle: no symbol already says so),
+/// `pane:tab` at the title's end, its workspace (when
 /// parked), its last command, and its folder. A Floating
 /// Terminal's goes in a section of its own.
 fn tile_of_terminal(entry: TerminalEntry, project: Option<String>) -> OverviewTile {
-    let (badge, name) = match entry.ran {
-        Ran::Running => (TERMINAL_RUNNING, TERMINAL_RUNNING.2.to_string()),
-        Ran::Waiting => (TERMINAL_WAITING, TERMINAL_WAITING.2.to_string()),
-        Ran::Failed(code) => (TERMINAL_FAILED, format!("{} {code}", TERMINAL_FAILED.2)),
-        Ran::Finished => (TERMINAL_DONE, TERMINAL_DONE.2.to_string()),
-        Ran::Idle => (TERMINAL_IDLE, TERMINAL_IDLE.2.to_string()),
+    let state = match entry.ran {
+        Ran::Running => Some((TERMINAL_RUNNING, TERMINAL_RUNNING.2.to_string())),
+        Ran::Waiting => Some((TERMINAL_WAITING, TERMINAL_WAITING.2.to_string())),
+        Ran::Failed(code) => Some((TERMINAL_FAILED, format!("{} {code}", TERMINAL_FAILED.2))),
+        Ran::Finished => Some((TERMINAL_DONE, TERMINAL_DONE.2.to_string())),
+        Ran::Idle => None,
     };
     let location = entry.workspace.clone().unwrap_or_default();
     let last = entry.last.unwrap_or_default();
     let folder = entry.folder.unwrap_or_default();
     let project = project.unwrap_or_default();
     let title = project_title(entry.task.as_str(), project.as_str());
-    let mut tile =
-        with_state(Tile::styled(title), badge, name).with_busy(entry.ran == Ran::Running);
+    let tile = match state {
+        Some((badge, name)) => with_state(Tile::styled(title), badge, name),
+        None => Tile::styled(title),
+    };
+    let mut tile = tile.with_busy(entry.ran == Ran::Running);
     if let Some(tooltip) = tile_tooltip(folder.as_str(), entry.place) {
         tile = tile.with_tooltip(tooltip);
     }
@@ -605,12 +609,12 @@ fn with_place(tile: Tile, place: Option<TabPlace>) -> Tile {
 }
 
 /// `tile` shaped as the bottom panel's card, as `about` says: titled with
-/// its name alone, its `pane:tab` at the title's end, what it is doing under
-/// it (its folder when that says nothing new), and its project leading its
-/// tooltip, before its folder and its place in words.
+/// its name then its project muted, as a gallery tile is, its `pane:tab` at
+/// the title's end, what it is doing under it (its folder when that says
+/// nothing new), and its folder and its place in words in its tooltip.
 fn as_card(mut tile: OverviewTile, about: &Card<'_>) -> OverviewTile {
     let card = &mut tile.tile;
-    card.title = StyledText::plain(about.name, ThemeToken::Foreground.into());
+    card.title = project_title(about.name, about.project);
     let line = match about.doing.is_empty() || about.doing == about.name {
         true => about.folder,
         false => about.doing,
@@ -620,12 +624,6 @@ fn as_card(mut tile: OverviewTile, about: &Card<'_>) -> OverviewTile {
         ThemeToken::Muted.into(),
     ))];
     card.corner = place_label(tile.place);
-    let tooltip: Vec<String> = (!about.project.is_empty())
-        .then(|| about.project.to_string())
-        .into_iter()
-        .chain(card.tooltip.take())
-        .collect();
-    card.tooltip = (!tooltip.is_empty()).then(|| tooltip.join("\n"));
     tile
 }
 
@@ -817,7 +815,7 @@ mod tests {
     }
 
     #[test]
-    fn test_a_card_shows_its_name_place_and_task_and_tips_the_rest() {
+    fn test_a_card_shows_its_name_project_place_and_task_and_tips_the_rest() {
         let entry = terminal_entry("cargo build", Ran::Running);
         let about = Card {
             doing: "make test",
@@ -835,18 +833,19 @@ mod tests {
             .iter()
             .map(|span| span.text.as_str())
             .collect();
-        assert_eq!(title, "cargo build", "no project beside the name");
+        assert_eq!(
+            title, "cargo build · winter-term",
+            "the project beside the name"
+        );
         let muted =
             |text: &str| RowContent::styled(StyledText::plain(text, ThemeToken::Muted.into()));
         assert_eq!(card.lines, [muted("make test")], "what it is doing");
         assert_eq!(card.corner, place_label(place), "its place");
         let tooltip = card.tooltip.expect("a tooltip");
         assert_eq!(
-            tooltip.lines().next(),
-            Some("winter-term"),
-            "its project first"
+            tooltip, "~/proj\nPane 1, tab 2",
+            "the project shown, not tipped"
         );
-        assert!(tooltip.contains("Pane 1, tab 2"), "{tooltip}");
         assert_eq!(card.badge, state, "its state kept");
         assert!(card.busy);
         let shell = Card {
@@ -881,6 +880,10 @@ mod tests {
             ]
         );
         assert!(tile.words.contains("winter-term"), "found by its project");
+        assert!(
+            tile.tile.badge.is_none(),
+            "idle: no symbol, as nothing says it"
+        );
         let homeless = tile_of_terminal(terminal_entry("zsh", Ran::Idle), None);
         assert_eq!(homeless.tile.title.spans().len(), 1, "the shell alone");
     }
@@ -923,7 +926,6 @@ mod tests {
             TERMINAL_RUNNING,
             TERMINAL_WAITING,
             TERMINAL_DONE,
-            TERMINAL_IDLE,
             TERMINAL_FAILED,
             BACKGROUND_BADGE,
         ];
