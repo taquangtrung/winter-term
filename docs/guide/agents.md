@@ -119,7 +119,7 @@ A managed agent's card also says what it is doing, as its terminal's title says,
 
 ## The Sessions view in the bottom panel
 
-`Bottom Panel: Sessions` shows the agents and the terminals as tiles across the bottom panel, to watch them work while you do something else. Two groups sit side by side, **Agents** on the left and **Terminals** on the right, each a grid of tiles in the order of their tabs, pane by pane; a tile with no tab in a pane, such as a Floating Terminal's, comes after the rest. A tile is the one `Sessions: Gallery` shows: how it stands as a symbol, what it is doing, and its folder with its pane and tab. Drag the panel's top edge up to see more rows.
+`Bottom Panel: Sessions` shows the agents and the terminals as icons across the bottom panel, as a file manager shows files, to watch them work while you do something else. Two groups sit side by side, **Agents** on the left and **Terminals** on the right, each in the order of their tabs, pane by pane; one with no tab in a pane, such as a Floating Terminal's, comes after the rest. Each shows its agent's or program's icon, how it stands as a symbol on the icon's corner, a spinner while it works, and under it its name and its pane and tab (`1:2`). Rest the pointer on one to see what it is doing, its project, and its folder. Drag the panel's top edge up to see more rows.
 
 | Key | Action |
 |---|---|

@@ -14,7 +14,7 @@ use std::ops::Range;
 use std::time::Instant;
 
 use misty::layout::Align;
-use misty::view::{Space, column, row, section_header, text, tile_grid, vertical_divider};
+use misty::view::{Space, column, row, text, tile_grid};
 use misty::widgets::{Tile, TileSource};
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect, Theme};
 
@@ -42,14 +42,21 @@ const TERMINALS: &str = "Terminals";
 /// What the view says with nothing to show.
 const NOTHING: &str = "No agents or terminals";
 
-/// The lines under each tile's title, as the gallery's.
-const TILE_LINES: usize = 3;
+/// The lines under each tile's title: its `pane:tab`.
+const TILE_LINES: usize = 1;
 
-/// The narrowest a tile is, in logical pixels.
-const MIN_TILE_WIDTH: f32 = 240.0;
+/// The side of each tile's icon, in logical pixels.
+const ICON_SIDE: f32 = 40.0;
 
-/// The space between a group's header and its tiles, in text lines.
-const HEADER_GAP: f32 = 0.25;
+/// The narrowest a tile is, in logical pixels: room for a short name
+/// under its icon.
+const MIN_TILE_WIDTH: f32 = 104.0;
+
+/// The space between a group's label and its tiles, in text lines.
+const LABEL_GAP: f32 = 0.25;
+
+/// The space between the two groups, in text lines.
+const GROUP_GAP: f32 = 2.0;
 
 // ========================================================================
 // Data Structures
@@ -143,7 +150,8 @@ impl Sessions {
         }
     }
 
-    /// The group `which` as a header over its grid; `None` while empty.
+    /// The group `which` as a muted label over its grid of icons; `None`
+    /// while empty.
     fn group_view(&self, which: Which) -> Option<Element<'_, Self>> {
         let group = self.group(which);
         if group.tiles.is_empty() {
@@ -153,10 +161,9 @@ impl Sessions {
             Which::Agents => AGENTS,
             Which::Terminals => TERMINALS,
         };
-        let header = section_header(name)
-            .count(group.tiles.len().to_string())
-            .separated(false);
+        let label = text(format!("{name} {}", group.tiles.len())).muted();
         let grid = tile_grid(group, group.cursor)
+            .icon_view(ICON_SIDE)
             .lines(TILE_LINES)
             .min_tile_width(MIN_TILE_WIDTH)
             .on_cursor_move(move |state: &mut Self, at| {
@@ -169,16 +176,16 @@ impl Sessions {
             })
             .on_shown(move |state: &mut Self, shown| state.group_mut(which).shown = shown);
         Some(
-            column([header.into(), Element::from(grid).id(name)])
-                .gap(Space::Text(HEADER_GAP))
+            column([label.into(), Element::from(grid).id(name)])
+                .gap(Space::Text(LABEL_GAP))
                 .grow(1.0),
         )
     }
 }
 
 impl HostedView for Sessions {
-    /// The groups side by side, a line between them, or a note while both
-    /// are empty.
+    /// The groups side by side on one surface, space between them, or a
+    /// note while both are empty.
     fn view(&self) -> Element<'_, Self> {
         let groups: Vec<Element<'_, Self>> = [Which::Agents, Which::Terminals]
             .into_iter()
@@ -187,16 +194,10 @@ impl HostedView for Sessions {
         if groups.is_empty() {
             return text(NOTHING).muted().into();
         }
-        let mut parts = Vec::new();
-        for (at, group) in groups.into_iter().enumerate() {
-            if at > 0 {
-                parts.push(vertical_divider());
-            }
-            parts.push(group);
-        }
         // The groups as tall as the panel, each grid taking what its
-        // header leaves.
-        column([row(parts).align(Align::Stretch).grow(1.0)])
+        // label leaves.
+        let groups = row(groups).gap(Space::Text(GROUP_GAP));
+        column([groups.align(Align::Stretch).grow(1.0)])
     }
 }
 
