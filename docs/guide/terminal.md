@@ -31,9 +31,11 @@ The Floating Terminal (`C-j`, or `Terminal: Toggle Floating Terminal`) is a stri
 | `C-S-n` | Add a tab, after the one in front |
 | `C-S-w` | Close the tab in front |
 | `C-]` / `C-[` | The next or previous tab, stopping at the ends |
+| `C-1` … `C-9` | The tab of that number |
 
 - Its tabs belong to the window, not to a project. A new tab starts in the folder of the tab in the pane under it.
-- The strip's `+` adds a tab, and a tab's close button closes it. Drag a tab to move it; `C-]` and `C-[` follow the new order.
+- Each tab shows its number before its name, as a pane's tabs do.
+- The strip's `+` adds a tab, and a tab's close button closes it. Drag a tab to move it; its number, `C-]`, and `C-[` follow the new order.
 - Closing a tab with a program running asks first, as in a pane. Closing the last tab puts the Floating Terminal away.
 - `C-j` again, its close button, a click outside it, or `Esc` in Normal mode when no full-screen program runs in it, puts it away. Its programs keep running, and the next `C-j` brings back the tab that was in front.
 - It sits in no pane, so it never adds a tab to a pane's strip. Keys that arrange panes or their tabs (a split, a zoom) put it away and act on the pane under it.

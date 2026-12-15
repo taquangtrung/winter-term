@@ -462,8 +462,9 @@ impl App {
 
     /// `action` sent to `focused` and the tab it is for: while the Floating
     /// Terminal has the keyboard, a new terminal opens among its tabs, closing
-    /// a tab closes its tab in front, and the next and previous tab's keys
-    /// step through its tabs; one that arranges the panes or their tabs puts
+    /// a tab closes its tab in front, the next and previous tab's keys step
+    /// through its tabs, and a tab's number (`C-1`) brings that one to front,
+    /// none past the last; one that arranges the panes or their tabs puts
     /// it away and acts on the focused pane's tab. `None` when nothing is
     /// left to do.
     pub(in crate::window) fn floating_terminal_yields(
@@ -489,6 +490,13 @@ impl App {
             }
             Action::PrevTab => {
                 self.step_floating_terminal(-1);
+                None
+            }
+            Action::GotoTab(n) => {
+                let tab = self.parts.floating.tabs().get(n.saturating_sub(1)).copied();
+                if let Some(tab) = tab {
+                    self.show_floating_terminal_of(tab);
+                }
                 None
             }
             action if arranges_panes(action) => {
@@ -613,9 +621,10 @@ impl App {
         true
     }
 
-    /// Name each of the Floating Terminal's tabs as a pane's strip would, show
-    /// on it what every strip shows of a tab's standing ([`App::tab_marks`]),
-    /// and dim its accent while the window has lost the focus.
+    /// Name each of the Floating Terminal's tabs as a pane's strip would, led
+    /// by its number, the key that brings it to front (`C-1`); show on it
+    /// what every strip shows of a tab's standing ([`App::tab_marks`]), and
+    /// dim its accent while the window has lost the focus.
     pub(in crate::window) fn sync_floating_strip(&mut self) {
         if !self.parts.floating.shown {
             return;
@@ -625,7 +634,11 @@ impl App {
             .floating
             .tabs
             .iter()
-            .map(|&(tab, id)| (id, self.strip_title(tab), self.tab_marks(tab)))
+            .enumerate()
+            .map(|(at, &(tab, id))| {
+                let title = numbered(at, &self.strip_title(tab));
+                (id, title, self.tab_marks(tab))
+            })
             .collect();
         let window_focused = self.input.focus.window;
         let strip = self.parts.floating.strip.get_mut();
@@ -764,7 +777,12 @@ impl App {
             TabStripHit::Tab(id) => {
                 let tab = floating.tab_of(id)?;
                 let full = self.tab_full_name(tab);
-                let whole = strip.title(id) == Some(full.as_str()) && !strip.title_cut(id);
+                let at = floating
+                    .tabs
+                    .iter()
+                    .position(|(listed, _)| *listed == tab)?;
+                let whole =
+                    strip.title(id) == Some(numbered(at, &full).as_str()) && !strip.title_cut(id);
                 if whole {
                     return None;
                 }
@@ -789,6 +807,12 @@ fn floating_strip() -> TabStrip {
         .with_tab_style(TabStyle::Underlined)
         .with_tab_width(TabWidth::Equal)
         .with_new_tab_button(true)
+}
+
+/// `title` led by the number of the tab at place `at`, as a pane's strip
+/// numbers its tabs.
+fn numbered(at: usize, title: &str) -> String {
+    format!("{}: {title}", at + 1)
 }
 
 /// Whether `action` shows or puts away the Floating Terminal.
@@ -1003,6 +1027,43 @@ mod tests {
             app.parts.floating.tabs.get(1).map(|(_, id)| *id)
         );
     }
+    #[test]
+    fn test_its_tabs_are_numbered_and_a_number_s_key_brings_that_one_to_front() {
+        let (mut app, _) = app_pane_and_id();
+        let a = app.show_floating_terminal(idle_terminal());
+        let b = app.show_floating_terminal(idle_terminal());
+        app.sync_floating_strip();
+        {
+            let strip = app.parts.floating.strip.borrow();
+            let titles: Vec<String> = app
+                .parts
+                .floating
+                .tabs
+                .iter()
+                .filter_map(|(_, id)| strip.title(*id).map(str::to_string))
+                .collect();
+            assert!(titles[0].starts_with("1: "), "{titles:?}");
+            assert!(titles[1].starts_with("2: "), "{titles:?}");
+        }
+        app.handle_action(Action::GotoTab(1), b);
+        assert_eq!(
+            app.floating_terminal_shown(),
+            Some(a),
+            "still shown, a in front"
+        );
+        app.handle_action(Action::GotoTab(3), a);
+        assert_eq!(app.floating_terminal_shown(), Some(a), "none past the last");
+        let ctrl_2 = Key {
+            alt: false,
+            code: KeyCode::Char('2'),
+            ctrl: true,
+            shift: false,
+            sup: false,
+        };
+        app.route_key(true, ctrl_2);
+        assert_eq!(app.floating_terminal_shown(), Some(b), "C-2 pressed in it");
+    }
+
     #[test]
     fn test_closing_its_tab_in_front_brings_the_next_and_the_last_puts_it_away() {
         let (mut app, pane) = app_pane_and_id();
