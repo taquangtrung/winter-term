@@ -31,7 +31,7 @@ A remote file is named by a URI, which works wherever a path does: the browser, 
 
 `File: Toggle Open as Root` opens the file in front again as root, in place of its tab and at the same line; in a tab opened as root, it opens the file again as you. Save your changes first: a file with unsaved changes is not reopened.
 
-- A tab opened as root has a red line along its top, whether it is in front or not, and a `#` after its number: `1#: hosts`.
+- A tab opened as root has a red line along its top, dimmed when it is not in front, and a red shield on `sudo:` in its header.
 - Saving a file you can read but not write asks whether to save it as root (`File: Save as Root`). The tab then reopens as root, at the same line. When `sudo` wants a password, a dialog asks; the password is not kept.
 - SSH needs key authentication, since Winter does not prompt for passwords.
 - A remote file opens once it has been read, and Winter keeps working meanwhile. Changes made to it from elsewhere do not show until you revert.

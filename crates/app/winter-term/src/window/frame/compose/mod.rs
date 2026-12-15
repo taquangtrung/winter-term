@@ -11,6 +11,7 @@ use crate::render::{
 };
 use misty::Rect;
 use misty::widgets::Scrollbar;
+use winter_base::remote::{self, Method};
 use winter_emulator::{CursorShape, Grid};
 use winter_model::editor::{Header, HeaderSegment, PathPart, PickPlacement, ScrollPosition};
 use winter_model::input::PendingPrefix;
@@ -226,7 +227,14 @@ fn paint_editors(
                     text: name.text.clone(),
                 })
                 .collect();
-            header_bar(*id, &header, Some(slot.tab_icon()), columns, line)
+            let root = slot
+                .page
+                .as_editor()
+                .and_then(|editor| editor.snapshot())
+                .is_some_and(|target| {
+                    remote::remote_of(&target.path).is_some_and(|at| at.method == Method::Sudo)
+                });
+            header_bar(*id, &header, Some(slot.tab_icon()), root, columns, line)
         });
         paints.push(EditorPaint {
             caret_cell,
@@ -367,7 +375,7 @@ fn sticky_headers(
             let row = Rect::new(whole.x, top, whole.width, cell_height);
             let command = block.command.replace('\n', " ");
             let header = Header::new(vec![HeaderSegment::Path(vec![PathPart::new(command)])]);
-            Some((*id, header_bar(*id, &header, None, Vec::new(), row)))
+            Some((*id, header_bar(*id, &header, None, false, Vec::new(), row)))
         })
         .collect()
 }
@@ -1260,7 +1268,7 @@ impl App {
             .filter_map(|(id, bands)| {
                 let header = self.terminal_header(*id)?;
                 let line = App::layout_rect_to_pane(bands.header?);
-                Some(header_bar(*id, &header, None, Vec::new(), line))
+                Some(header_bar(*id, &header, None, false, Vec::new(), line))
             })
             .collect();
         // Painting loaded each pane's view in turn; what the status bar and

@@ -30,6 +30,9 @@ const PART_BUTTON_BASE: u16 = 0x4000;
 /// every part of its summary.
 const PATH_BUTTON_BASE: u16 = PART_BUTTON_BASE + HeaderPart::MAX_ACTION + 1;
 
+/// Symbol drawn before the leading `sudo:` segment in a root tab's header.
+const ROOT_HEADER_ICON: &str = "shield";
+
 // ========================================================================
 // Data Structures
 // ========================================================================
@@ -173,6 +176,7 @@ pub(in crate::window) fn header_bar(
     owner: TabId,
     header: &Header,
     icon: Option<IconKind>,
+    root: bool,
     columns: Vec<ToolbarColumn>,
     rect: Rect,
 ) -> ToolbarView {
@@ -191,19 +195,24 @@ pub(in crate::window) fn header_bar(
             });
         }
         let is_last = index == last;
+        let is_root = index == 0 && root;
         left.push(ToolbarItem {
             button: u16::try_from(index)
                 .ok()
                 .map(|index| PATH_BUTTON_BASE.saturating_add(index)),
-            icon: match is_last {
-                true => icon.clone(),
-                false => None,
+            icon: match (is_root, is_last) {
+                (true, _) => Some(IconKind::Symbol {
+                    name: ROOT_HEADER_ICON,
+                }),
+                (false, true) => icon.clone(),
+                (false, false) => None,
             },
             shrinks: true,
             text: part.name.clone(),
-            tone: match is_last {
-                true => ToolbarTone::Normal,
-                false => ToolbarTone::Dim,
+            tone: match (is_root, is_last) {
+                (true, _) => ToolbarTone::Danger,
+                (false, true) => ToolbarTone::Normal,
+                (false, false) => ToolbarTone::Dim,
             },
             width: None,
         });
@@ -438,6 +447,7 @@ mod tests {
             TabId(1),
             &header,
             None,
+            false,
             Vec::new(),
             Rect::new(0.0, 0.0, 400.0, 24.0),
         );
@@ -464,6 +474,7 @@ mod tests {
             TabId(1),
             &header,
             None,
+            false,
             Vec::new(),
             Rect::new(0.0, 0.0, 400.0, 24.0),
         );
@@ -489,6 +500,7 @@ mod tests {
             TabId(1),
             &header,
             Some(file_icon.clone()),
+            false,
             Vec::new(),
             Rect::new(0.0, 0.0, 400.0, 24.0),
         );
@@ -509,6 +521,43 @@ mod tests {
             .map(|item| item.icon.as_ref())
             .collect();
         assert_eq!(icons, [None, None, Some(&file_icon)]);
+    }
+
+    #[test]
+    fn test_header_bar_highlights_root_segment_with_shield_in_danger_tone() {
+        let path = ["sudo:", "etc", "hosts"].map(PathPart::new).to_vec();
+        let header = Header::new(vec![HeaderSegment::Path(path)]);
+        let file_icon = IconKind::File {
+            name: "hosts".to_string(),
+        };
+        let bar = header_bar(
+            TabId(1),
+            &header,
+            Some(file_icon.clone()),
+            true,
+            Vec::new(),
+            Rect::new(0.0, 0.0, 400.0, 24.0),
+        );
+        let tones: Vec<ToolbarTone> = bar
+            .left
+            .iter()
+            .filter(|item| item.button.is_some())
+            .map(|item| item.tone)
+            .collect();
+        assert_eq!(
+            tones,
+            [ToolbarTone::Danger, ToolbarTone::Dim, ToolbarTone::Normal]
+        );
+        let icons: Vec<Option<&IconKind>> = bar
+            .left
+            .iter()
+            .filter(|item| item.button.is_some())
+            .map(|item| item.icon.as_ref())
+            .collect();
+        let shield = IconKind::Symbol {
+            name: ROOT_HEADER_ICON,
+        };
+        assert_eq!(icons, [Some(&shield), None, Some(&file_icon)]);
     }
 
     #[test]
@@ -554,6 +603,7 @@ mod tests {
             TabId(1),
             &header,
             None,
+            false,
             Vec::new(),
             Rect::new(0.0, 0.0, 400.0, 24.0),
         );

@@ -59,10 +59,6 @@ const MISSING_NOTE: &str = "Not on disk";
 /// prompt is red.
 const ROOT_LINE: ThemeToken = ThemeToken::Danger;
 
-/// What follows the place of a tab opened as root, as a root prompt ends:
-/// `1#: hosts`, in words where its line is in color alone.
-const ROOT_MARK: &str = "#";
-
 /// Top corner radius for the active tab, matching `Shape::MODERN`.
 const ACTIVE_TAB_RADIUS: f32 = 6.0;
 
@@ -673,10 +669,7 @@ impl App {
             }),
             tab,
             title: match region {
-                Region::Main => {
-                    let mark = if root { ROOT_MARK } else { "" };
-                    format!("{}{mark}: {}", index + 1, self.strip_title(tab))
-                }
+                Region::Main => format!("{}: {}", index + 1, self.strip_title(tab)),
                 Region::Panel(_) => self.strip_title(tab),
             },
         }
@@ -1070,7 +1063,7 @@ mod tests {
             root.badge.is_none(),
             "the line alone, leaving room for the dot"
         );
-        assert!(root.title.starts_with("1#: "), "{}", root.title);
+        assert!(root.title.starts_with("1: "), "{}", root.title);
         let local = tab_on(&mut app, "/etc/hosts");
         assert_eq!(local.line, None, "a local file");
         assert!(local.title.starts_with("1: "), "{}", local.title);
