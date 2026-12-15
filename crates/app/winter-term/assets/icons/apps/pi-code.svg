@@ -1,22 +1,5 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800">
-  <!-- P shape: outer boundary clockwise, inner hole counter-clockwise -->
-  <path fill="#fff" fill-rule="evenodd" d="
-    M165.29 165.29
-    H517.36
-    V400
-    H400
-    V517.36
-    H282.65
-    V634.72
-    H165.29
-    Z
-    M282.65 282.65
-    V400
-    H400
-    V282.65
-    Z
-  "/>
-  <!-- i dot -->
-  <path fill="#fff" d="M517.36 400 H634.72 V634.72 H517.36 Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
+  <rect x="1.5" y="1.5" width="13" height="13" rx="2.5" fill="#1F2328" stroke="#57606A" stroke-width="1"/>
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M4 4H9.5V8H7.75V10H6V12H4V4ZM6 6V8H7.75V6H6Z"/>
+  <rect x="10" y="8" width="2" height="4" fill="#FFFFFF"/>
 </svg>

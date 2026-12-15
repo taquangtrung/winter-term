@@ -1,1 +1,10 @@
-<svg fill="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M16 8.016A8.522 8.522 0 008.016 16h-.032A8.521 8.521 0 000 8.016v-.032A8.521 8.521 0 007.984 0h.032A8.522 8.522 0 0016 7.984v.032z" fill="url(#prefix__paint0_radial_980_20147)"/><defs><radialGradient id="prefix__paint0_radial_980_20147" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="matrix(16.1326 5.4553 -43.70045 129.2322 1.588 6.503)"><stop offset=".067" stop-color="#9168C0"/><stop offset=".343" stop-color="#5684D1"/><stop offset=".672" stop-color="#1BA1E3"/></radialGradient></defs></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
+  <defs>
+    <radialGradient id="gm" cx="1.6" cy="6.5" r="15" gradientUnits="userSpaceOnUse">
+      <stop offset="0.07" stop-color="#9168C0"/>
+      <stop offset="0.35" stop-color="#5684D1"/>
+      <stop offset="0.7" stop-color="#1BA1E3"/>
+    </radialGradient>
+  </defs>
+  <path d="M8 1C8.35 4.9 11.1 7.65 15 8C11.1 8.35 8.35 11.1 8 15C7.65 11.1 4.9 8.35 1 8C4.9 7.65 7.65 4.9 8 1Z" fill="url(#gm)"/>
+</svg>

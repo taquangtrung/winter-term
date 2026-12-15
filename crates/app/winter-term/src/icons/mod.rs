@@ -607,19 +607,19 @@ mod tests {
     }
 
     #[test]
-    fn test_every_bundled_symbol_parses() {
+    fn test_every_bundled_stable_icon_parses() {
         let mut count = 0;
         for (name, _, _, _) in ICON_INDEX {
-            if !in_set(name, SYMBOL_SET) {
+            if !STABLE_SETS.iter().any(|set| in_set(name, set)) {
                 continue;
             }
-            let bytes = svg(name).expect("symbol inflates");
+            let bytes = svg(name).expect("icon inflates");
             assert!(
                 misty::Svg::parse(&bytes).is_ok(),
                 "{name} SVG failed to parse"
             );
             count += 1;
         }
-        assert!(count > 0, "at least one bundled symbol");
+        assert!(count > 0, "at least one bundled stable icon");
     }
 }
