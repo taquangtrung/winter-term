@@ -4,7 +4,7 @@
 //! and tab order, a tile in no pane after the rest, and the Floating
 //! Terminal's going on in the same row under a label of their own. A tile is a gallery card:
 //! its name, its `pane:tab`, how it stands in one cell, and what it is doing.
-//! `Enter` or a double click shows it.
+//! `Enter` or a click shows it.
 //!
 //! The grid takes the keys itself: `h`, `j`, `k`, `l`, the arrows, and
 //! `g g` and `G`. The window fills the view from the same look the Sessions
@@ -153,6 +153,7 @@ impl HostedView for Sessions {
         let grid = tile_grid(&self.tiles, self.tiles.cursor)
             .lines(TILE_LINES)
             .min_tile_width(MIN_TILE_WIDTH)
+            .click_activates()
             .on_cursor_move(|state: &mut Self, at| state.tiles.cursor = at)
             .on_activate(|state: &mut Self, at| state.asked = state.tiles.open(at))
             .on_shown(|state: &mut Self, shown| state.tiles.shown = shown);

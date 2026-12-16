@@ -98,7 +98,7 @@ On a Background card, `Enter` attaches it in a tab and `x` ends it.
 |---|---|
 | `h` / `j` / `k` / `l` | Move (the arrows too) |
 | `g g` / `G` | First or last |
-| `Enter` | Show its terminal |
+| `Enter`, or a click | Show its terminal |
 
 ## The Agents page
 
