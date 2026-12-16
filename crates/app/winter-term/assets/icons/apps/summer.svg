@@ -1,17 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
-  <defs>
-    <radialGradient id="face" cx="0.38" cy="0.32" r="0.75">
-      <stop offset="0" stop-color="#FFE58A"/>
-      <stop offset="1" stop-color="#F59E0B"/>
-    </radialGradient>
-  </defs>
-  <path d="M8.00 0.40L9.88 3.47L12.67 3.33L12.53 6.12L15.60 8.00L12.53 9.88L12.67 12.67L9.88 12.53L8.00 15.60L6.12 12.53L3.33 12.67L3.47 9.88L0.40 8.00L3.47 6.12L3.33 3.33L6.12 3.47Z" fill="#F97316" stroke="#F97316" stroke-width="0.6" stroke-linejoin="round"/>
-  <circle cx="8" cy="8" r="4.6" fill="url(#face)" stroke="#EA580C" stroke-width="0.6"/>
-  <g fill="#1F2328">
-    <path d="M4.4 6.4H7.5V7.4C7.5 8.4 6.85 9 5.95 9C5.05 9 4.4 8.4 4.4 7.4Z"/>
-    <path d="M8.5 6.4H11.6V7.4C11.6 8.4 10.95 9 10.05 9C9.15 9 8.5 8.4 8.5 7.4Z"/>
-    <rect x="7.3" y="6.4" width="1.4" height="0.7"/>
+  <path d="M8.00 1.55L8.00 0.25M10.47 2.04L10.76 1.35M12.56 3.44L13.48 2.52M13.96 5.53L14.65 5.24M14.45 8.00L15.75 8.00M13.96 10.47L14.65 10.76M12.56 12.56L13.48 13.48M10.47 13.96L10.76 14.65M8.00 14.45L8.00 15.75M5.53 13.96L5.24 14.65M3.44 12.56L2.52 13.48M2.04 10.47L1.35 10.76M1.55 8.00L0.25 8.00M2.04 5.53L1.35 5.24M3.44 3.44L2.52 2.52M5.53 2.04L5.24 1.35" stroke="#FFC933" stroke-width="0.75" stroke-linecap="round"/>
+  <circle cx="8" cy="8" r="5.6" fill="#F7B12B"/>
+  <g transform="translate(8 8) scale(1.14) translate(-8 -8)">
+    <ellipse cx="5.2" cy="9.7" rx="0.75" ry="0.5" fill="#FFF1C9"/>
+    <ellipse cx="10.8" cy="9.7" rx="0.75" ry="0.5" fill="#FFF1C9"/>
+    <g fill="#1A1A1A">
+      <path d="M2.3 6.2H13.7V6.9H2.3Z"/>
+      <path d="M2.7 6.4H7.4V7.3C7.4 8.4 6.7 9.1 5.4 9.1C3.9 9.1 3 8.3 2.8 7.2Z"/>
+      <path d="M8.6 6.4H13.3L13.2 7.2C13 8.3 12.1 9.1 10.6 9.1C9.3 9.1 8.6 8.4 8.6 7.3Z"/>
+    </g>
+    <path d="M4.6 8.3L5.8 7.1M5.6 8.5L6.6 7.5M10.5 8.3L11.7 7.1M11.5 8.5L12.5 7.5" stroke="#FFFFFF" stroke-width="0.35" stroke-linecap="round"/>
+    <path d="M7.1 10.3Q8 11.1 8.9 10.3" stroke="#1A1A1A" stroke-width="0.55" stroke-linecap="round"/>
   </g>
-  <path d="M5 6.95H6.1M9.1 6.95H10.2" stroke="#FFFFFF" stroke-width="0.5" stroke-linecap="round" stroke-opacity="0.7"/>
-  <path d="M6.4 10.4Q8 11.4 9.6 10.4" stroke="#92400E" stroke-width="0.8" stroke-linecap="round"/>
 </svg>

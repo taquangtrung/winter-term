@@ -4,7 +4,7 @@ Winter ships third-party icon artwork under `apps/` and `file/`. `build.rs` pack
 
 ## `apps/`: third-party program logos
 
-`antigravity.svg`, `claude.svg`, `copilot.svg`, `gemini.svg`, and `pi-code.svg` identify the coding agent running in a terminal tab or status segment. These marks and logos are the trademarks and property of their respective owners (Google, Anthropic, GitHub, and Pi), are excluded from Winter's MIT license, and are used solely for identification with no affiliation or endorsement implied. `summer.svg`, a sun in sunglasses, marks the Summer agent and is Winter's own work.
+`antigravity.svg`, `claude.svg`, `copilot.svg`, `gemini.svg`, and `pi-code.svg` identify the coding agent running in a terminal tab or status segment. These marks and logos are the trademarks and property of their respective owners (Google, Anthropic, GitHub, and Pi), are excluded from Winter's MIT license, and are used solely for identification with no affiliation or endorsement implied. `summer.svg`, a smiling sun in black sunglasses, marks the Summer agent and is Winter's own work.
 
 ## `file/`: file and folder type icons
 
