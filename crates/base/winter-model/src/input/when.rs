@@ -6,8 +6,9 @@
 //!
 //! A condition is terms joined by `&&`, each perhaps negated with `!`:
 //! `focus == git` (or the focus alone, `git`), `mode == insert` (or the mode
-//! alone, `insert`), `lang == rust`, `selection`, `lsp`, and `completion`
-//! (the completion menu open); `name != value` is the negation of
+//! alone, `insert`), `lang == rust`, `selection`, `lsp`, `floating` (the
+//! Floating Terminal has the keys), and `completion` (the completion menu
+//! open); `name != value` is the negation of
 //! `name == value`. A compared value may list names joined by `|`, any of
 //! which holds (`lang == latex|bibtex`); other either-or is two lines.
 
@@ -37,6 +38,7 @@ const LANG: &str = "lang";
 const SELECTION: &str = "selection";
 const LSP: &str = "lsp";
 const COMPLETION: &str = "completion";
+const FLOATING: &str = "floating";
 
 /// The modes a mode's name alone stands for.
 const MODES: [&str; 4] = ["insert", "normal", "replace", "visual"];
@@ -50,6 +52,8 @@ const MODES: [&str; 4] = ["insert", "normal", "replace", "visual"];
 pub struct KeyContext {
     /// Whether the completion menu is open.
     pub completion: bool,
+    /// Whether the Floating Terminal has the keys.
+    pub floating: bool,
     /// What has the keys: `terminal`, `picker`, or an editor's block
     /// (`editor`, `dir`, `git`, ...).
     pub focus: String,
@@ -81,6 +85,7 @@ struct Term {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Test {
     Completion,
+    Floating,
     Focus(Vec<String>),
     Lang(Vec<String>),
     Lsp,
@@ -128,6 +133,7 @@ impl Condition {
         self.terms.iter().all(|term| {
             let held = match &term.test {
                 Test::Completion => context.completion,
+                Test::Floating => context.floating,
                 Test::Focus(focuses) => focuses.contains(&context.focus),
                 Test::Lang(langs) => is_any(context.lang.as_deref(), langs),
                 Test::Lsp => context.lsp,
@@ -279,6 +285,7 @@ fn parse_term(text: &str) -> Result<Term, String> {
         SELECTION => Test::Selection,
         LSP => Test::Lsp,
         COMPLETION => Test::Completion,
+        FLOATING => Test::Floating,
         mode if MODES.contains(&mode) => Test::Mode(vec![mode.to_string()]),
         FOCUS | MODE | LANG => return Err(format!("`{name}` is compared: `{name} == …`")),
         focus if is_word(focus) => Test::Focus(vec![focus.to_string()]),
@@ -501,6 +508,29 @@ mod tests {
             None,
             "the window's open_path_at_cursor"
         );
+    }
+
+    #[test]
+    fn test_c_m_j_moves_a_pane_s_terminal_up_and_docks_the_floating_one() {
+        let map = WhenMap::new(default_when_bindings(), Vec::new());
+        let key = parse_chord_sequence("C-M-j").expect("a chord")[0];
+        let found = |context: &KeyContext| {
+            map.lookup(&key, context)
+                .map(|binding| binding.command.clone())
+        };
+        let floating = KeyContext {
+            floating: true,
+            ..context("terminal", "insert")
+        };
+        assert_eq!(
+            found(&context("terminal", "insert")).as_deref(),
+            Some("move_to_floating_terminal")
+        );
+        assert_eq!(
+            found(&floating).as_deref(),
+            Some("dock_floating_terminal")
+        );
+        assert_eq!(found(&context("editor", "normal")), None);
     }
 
     #[test]

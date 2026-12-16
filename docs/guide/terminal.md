@@ -32,6 +32,7 @@ The Floating Terminal (`C-j`, or `Terminal: Toggle Floating Terminal`) is a stri
 | `C-S-w` | Close the tab in front |
 | `C-]` / `C-[` | The next or previous tab, stopping at the ends |
 | `C-1` … `C-9` | The tab of that number |
+| `C-M-j` | In a pane's terminal, move it onto the strip; on the strip, dock the tab in front into the focused pane |
 
 - Its tabs belong to the window, not to a project. A new tab starts in the folder of the tab in the pane under it.
 - Each tab shows its number before its name, as a pane's tabs do.
@@ -41,7 +42,7 @@ The Floating Terminal (`C-j`, or `Terminal: Toggle Floating Terminal`) is a stri
 - It sits in no pane, so it never adds a tab to a pane's strip. Keys that arrange panes, their tabs, or the panels (a split, a zoom, a sidebar) put it away and act on the window under it. A build's Output shows under it without putting it away.
 - A picker about the panes, such as the file picker or the tab switcher, puts the Floating Terminal away while it is open; `Esc` brings it back. Skim, the clipboard ring, and the shell history work on the tab in front and open over it.
 - While it shows, a command you run starts in the folder of its tab in front: the file picker, project search, Compile, Dir, Git, and the rest work where you are working in it, not in the tab under it.
-- `Terminal: Dock Floating Terminal` moves the tab in front into the focused pane. `Terminal: Move to Floating Terminal` moves the focused pane's terminal onto the strip, though never the window's last tab. `Terminal: Kill Floating Terminal` ends the tab in front.
+- `C-M-j` runs `Terminal: Move to Floating Terminal` or `Terminal: Dock Floating Terminal`; it never moves the window's last tab. `Terminal: Kill Floating Terminal` ends the tab in front.
 - When a tab's shell exits, the tab goes.
 - `Sessions: Gallery` and `Sidebar: Sessions` list every Floating Terminal tab under **Floating**, with how its command went; choosing one shows it.
 - A reload keeps them running, in their order, the one in front showing again if it was. Quitting ends them, unless `mux-terminals` is on: then their programs run in mux sessions, keep running after you quit, and are back, put away, when Winter starts again.

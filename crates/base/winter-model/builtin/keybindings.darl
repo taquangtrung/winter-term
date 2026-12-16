@@ -113,6 +113,9 @@ bindings = [
   # One terminal over the middle of the window, put away and brought
   # back with the same key, its program running while out of sight.
   { command = toggle_floating_terminal, keys = "C-j" }
+  # One key moves a pane's terminal onto it and docks its own back.
+  { command = move_to_floating_terminal, keys = "C-M-j", when = "terminal && !floating" }
+  { command = dock_floating_terminal, keys = "C-M-j", when = "floating" }
   { command = reopen_closed_tab, keys = "C-S-t" }
   { command = new_window, keys = "C-M-S-n" }
   { command = new_window, keys = "s-n", platform = macos }
