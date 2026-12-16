@@ -63,9 +63,10 @@ const TOKENS_LIMIT: &str = "TOKENS_LIMIT";
 const FIVE_HOURS: (i64, i64) = (3, 5);
 const ONE_WEEK: (i64, i64) = (6, 1);
 
-/// What stands between two windows, and between a window's use and its
-/// reset: thin spaces, so the quota reads as one tight group.
-const WINDOW_SEPARATOR: &str = "\u{2009}|\u{2009}";
+/// What stands between two windows, a centered dot, and between a
+/// window's use and its reset, a thin space, so each window reads as one
+/// tight group.
+const WINDOW_SEPARATOR: &str = " \u{00b7} ";
 const THIN_SPACE: &str = "\u{2009}";
 
 /// Shown for a window whose reset time is not known.
@@ -367,7 +368,7 @@ mod tests {
         assert_eq!(
             describe(&windows, &two_hours_ahead).as_deref(),
             Some(
-                "42%\u{2009}16:05\u{2009}|\u{2009}10%\u{2009}Mon\u{2009}11:00\u{2009}|\u{2009}3%\u{2009}--"
+                "42%\u{2009}16:05 \u{00b7} 10%\u{2009}Mon\u{2009}11:00 \u{00b7} 3%\u{2009}--"
             )
         );
         assert_eq!(
