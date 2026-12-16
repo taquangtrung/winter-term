@@ -97,6 +97,7 @@ On a Background card, `Enter` attaches it in a tab and `x` ends it.
 | Key | Action |
 |---|---|
 | `h` / `j` / `k` / `l` | Move (the arrows too) |
+| `C-f` / `C-b` | The next or previous tile, on across rows |
 | `g g` / `G` | First or last |
 | `Enter`, or a click | Show its terminal |
 
