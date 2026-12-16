@@ -31,6 +31,7 @@ use winter_terminal::session::Host;
 use crate::window::App;
 use crate::window::notices::{BELL_ICON, BELL_UNREAD_ICON};
 use crate::window::panels::views::sessions::Standing;
+use crate::window::tabbar::with_keys;
 
 // ========================================================================
 // Constants
@@ -72,7 +73,10 @@ const ASKING: &str = "asking";
 const WORKING: &str = "working";
 const SHELLS: &str = "in the background";
 const WAITING: &str = "waiting";
-const AGENTS_CLICK_NOTE: &str = "Click to show them in Sidebar: Sessions";
+const AGENTS_CLICK_NOTE: &str = "Click to show them in Sessions: Gallery";
+/// The command a click on the agents segment runs, its key named in the
+/// tooltip.
+const AGENTS_CLICK_COMMAND: &str = "sessions_gallery";
 const COUNTS_SEPARATOR: &str = " \u{00b7} ";
 
 /// The id of the bell segment.
@@ -342,7 +346,7 @@ impl App {
             }
             line = line.with_segment(match SEGMENT_IDS.get(index) {
                 // An extension's segment is told of a click, and the
-                // agents segment opens the Sessions sidebar.
+                // agents segment opens the Sessions gallery.
                 Some(id)
                     if matches!(
                         kind,
@@ -392,7 +396,10 @@ impl App {
             StatusSegmentKind::Extension(id) => {
                 self.host.extensions.segment_tip(id).map(str::to_owned)
             }
-            StatusSegmentKind::Agents => Some(self.agent_summary().tooltip()),
+            StatusSegmentKind::Agents => {
+                let keys = self.keymap.chord_hint(AGENTS_CLICK_COMMAND);
+                Some(self.agent_summary().tooltip(&with_keys(AGENTS_CLICK_NOTE, &keys)))
+            }
         }
     }
 
@@ -401,9 +408,7 @@ impl App {
     pub(in crate::window) fn click_status_segment(&mut self, idx: usize) {
         match self.status_segment_at(idx) {
             Some((StatusSegmentKind::Extension(id), _)) => self.click_extension_segment(id),
-            Some((StatusSegmentKind::Agents, _)) => {
-                self.open_sidebar_view(winter_model::layout::SidebarKind::Sessions);
-            }
+            Some((StatusSegmentKind::Agents, _)) => self.open_sessions_overview(),
             Some((StatusSegmentKind::Editor, _)) | None => {}
         }
     }
@@ -511,12 +516,12 @@ impl AgentSummary {
     }
 
     /// What its segment says on hover: each kind by name with its counts,
-    /// a line each, and what a click does.
-    fn tooltip(&self) -> String {
+    /// a line each, then `click`: what a click does.
+    fn tooltip(&self, click: &str) -> String {
         self.kinds()
             .into_iter()
             .map(|(kind, counts)| format!("{kind}: {counts}"))
-            .chain([AGENTS_CLICK_NOTE.to_string()])
+            .chain([click.to_string()])
             .collect::<Vec<_>>()
             .join("\n")
     }
@@ -991,7 +996,7 @@ mod tests {
             "a count of none left out"
         );
         assert_eq!(
-            summary.tooltip(),
+            summary.tooltip(AGENTS_CLICK_NOTE),
             format!(
                 "claude: 2 working, 1 in the background, 1 waiting\ncodex: 1 waiting\n{AGENTS_CLICK_NOTE}"
             )
