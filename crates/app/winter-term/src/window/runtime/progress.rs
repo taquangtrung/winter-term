@@ -1,8 +1,9 @@
 //! Long work under way as the notifier's progress tasks: a program an editor
 //! runs long enough to mention, one task for each tab it runs for, and the
 //! language servers' work. The status bar names the oldest; a click on it
-//! shows them as cards, where Cancel stops a tab's programs as its stop key
-//! does. A task that ends leaves its last words on the status bar for an
+//! shows them as cards. Cancel on a card, or the status bar's stop button,
+//! stops a tab's programs as its stop key does, or asks a language server
+//! to cancel work it said may be. A task that ends leaves its last words on the status bar for an
 //! info notice's while, so they do not vanish with it.
 
 use std::collections::HashMap;
@@ -111,6 +112,10 @@ impl App {
             Some(task) => task,
             None => {
                 let progress = Progress::new(busy.work.title.clone()).from_source(busy.server);
+                let progress = match busy.work.cancel_token.is_some() {
+                    true => progress.cancellable(),
+                    false => progress,
+                };
                 let task = self.parts.notifier.start(progress, now);
                 self.progress.lsp = Some((task, busy.work.title.clone()));
                 changed = true;
@@ -160,6 +165,12 @@ impl App {
     }
 
     /// The step task `task` is on, as the notifier has it.
+    /// Whether task `task` stands for a tab's programs, which its stop key
+    /// stops.
+    pub(in crate::window) fn is_job_task(&self, task: ProgressId) -> bool {
+        self.progress.jobs.values().any(|job| *job == task)
+    }
+
     fn task_step(&self, task: ProgressId) -> Option<String> {
         self.parts
             .notifier
@@ -169,9 +180,14 @@ impl App {
             .and_then(|running| running.step().map(str::to_owned))
     }
 
-    /// Cancel was pressed on task `task`'s card: stop the programs of the
-    /// buffer or page it stands for.
+    /// Cancel was pressed on task `task`'s card, or the status bar's stop
+    /// button: ask the language server to cancel its work, or stop the
+    /// programs of the buffer or page it stands for.
     pub(in crate::window) fn cancel_task(&mut self, task: ProgressId) {
+        if self.progress.lsp.as_ref().is_some_and(|(lsp, _)| *lsp == task) {
+            self.host.lsp.cancel_busy();
+            return;
+        }
         let owner = self
             .progress
             .jobs

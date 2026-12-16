@@ -88,6 +88,11 @@ impl LspState {
     pub(in crate::window) fn busy(&self) -> Option<winter_lsp::Busy> {
         self.hub.busy()
     }
+
+    /// Ask the busiest server to cancel its work, where it said it may be.
+    pub(in crate::window) fn cancel_busy(&self) -> bool {
+        self.hub.cancel_busy()
+    }
 }
 
 // ========================================================================

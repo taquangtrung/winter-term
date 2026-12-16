@@ -79,6 +79,9 @@ const AGENTS_CLICK_NOTE: &str = "Click to show them in Sessions: Gallery";
 const AGENTS_CLICK_COMMAND: &str = "sessions_gallery";
 const COUNTS_SEPARATOR: &str = " \u{00b7} ";
 
+/// What the progress item's stop button's tooltip says before the task.
+const CANCEL_TASK_TIP: &str = "Stop";
+
 /// The id of the bell segment.
 pub(in crate::window) const BELL_ID: &str = "winter.status.bell";
 
@@ -290,6 +293,10 @@ impl App {
             self.status_progress_tooltip()
                 .map(|tip| (StatusSegment::PROGRESS_ID, tip)),
         );
+        tips.extend(
+            self.cancel_task_tooltip()
+                .map(|tip| (StatusSegment::CANCEL_TASK_ID, tip)),
+        );
         tips.push((BELL_ID, self.parts.bell_tooltip()));
         let mut marks = String::new();
         if self.term.broadcast {
@@ -376,6 +383,14 @@ impl App {
         }
         let task = self.parts.notifier.tasks().first()?;
         task.step().map(str::to_owned)
+    }
+
+    /// What the stop button after the progress item stops, while the
+    /// oldest task may be stopped: `Stop cargo build`.
+    fn cancel_task_tooltip(&self) -> Option<String> {
+        let task = self.parts.notifier.tasks().first()?;
+        task.is_cancellable()
+            .then(|| format!("{CANCEL_TASK_TIP} {}", task.title()))
     }
 
     /// What segment `segment`, said by `kind`, means, for its tooltip.

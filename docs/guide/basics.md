@@ -84,7 +84,7 @@ Closing a terminal's tab while a program runs in it (a build, a server, an edito
 
 ## The status bar
 
-The status bar runs along the bottom of the window: where commands run and the mode at its left, messages and running tasks in the middle, and the focused tab's details, agents, extensions, and the notification bell at its right. Point at a segment to read what it means. Click a running task, or run `Tasks: Show Running`, to see every task as a card.
+The status bar runs along the bottom of the window: where commands run and the mode at its left, messages and running tasks in the middle, and the focused tab's details, agents, extensions, and the notification bell at its right. Point at a segment to read what it means. Click a running task, or run `Tasks: Show Running`, to see every task as a card. A task that can be stopped has a `×` after it: click it to stop the task, as its card's Cancel does. That covers a tool's running command, and a language server's work when the server allows it.
 
 `status-bar { show = false }` hides it, `status-bar { show-mode = false }` hides the mode, and `status-bar { progress-details = false }` leaves out what a running program last said; rest the pointer on the progress to read it. The right side shows every segment that has something to say; when the bar is short of room, the leftmost go first, and `status-bar { priority = [tool, agents] }` names the ones to keep longest.
 

@@ -31,8 +31,8 @@ impl App {
     /// The status bar the last frame built, as a layer of the window's
     /// tree along its bottom, on the terminal's own background as part of
     /// the content above it. The bell opens the history, a clickable
-    /// segment tells what said it, and the progress item shows the tasks
-    /// as cards.
+    /// segment tells what said it, the progress item shows the tasks as
+    /// cards, and its stop button stops the oldest.
     pub(in crate::window) fn status_bar_layer(&self) -> Option<Layer<'_, App>> {
         let drawn = self.parts.drawn_status.as_ref()?;
         let mut bar = status_bar(drawn.line.clone())
@@ -40,6 +40,7 @@ impl App {
             .icons(&self.parts.status_icons)
             .notifier(&self.parts.notifier)
             .on_click(|app: &mut App, id| app.click_status_part(id))
+            .on_cancel_task(|app: &mut App, task| app.cancel_task(task))
             .on_progress(|app: &mut App| {
                 app.parts.notifier.show_task_cards();
                 app.dirty = true;

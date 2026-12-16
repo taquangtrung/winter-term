@@ -29,6 +29,9 @@ const INITIALIZE_ID: u64 = 0;
 /// The most a server's progress is, in percent.
 const FULL_PERCENT: u64 = 100;
 
+/// The notification asking a server to cancel work it reports progress on.
+const CANCEL_PROGRESS: &str = "window/workDoneProgress/cancel";
+
 /// How many of the last lines a server wrote to its error stream are kept,
 /// to say why it stopped.
 const STDERR_LINES: usize = 20;
@@ -72,6 +75,9 @@ type Progress = BTreeMap<String, Work>;
 /// A piece of work a server reports progress on, as it last said of it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Work {
+    /// The token to cancel it with, as the server gave it, while the
+    /// server says it may be cancelled; `None` while it may not.
+    pub cancel_token: Option<Value>,
     /// What it is on now (`3/9`), if the server said.
     pub message: Option<String>,
     /// How far it has come, 0 to 100, if the server said.
@@ -565,6 +571,22 @@ impl Hub {
         })
     }
 
+    /// Ask the server [`Hub::busy`] names to cancel that work, where it said
+    /// it may be cancelled. Says whether the request went.
+    pub fn cancel_busy(&self) -> bool {
+        let busy = self.servers.iter().find_map(|server| {
+            let work = self.progress.get(&server.port.id())?;
+            Some((&server.port, work))
+        });
+        let Some((port, work)) = busy else {
+            return false;
+        };
+        let Some(token) = &work.cancel_token else {
+            return false;
+        };
+        port.notify(CANCEL_PROGRESS, json!({ "token": token }))
+    }
+
     /// Drop what `port` said is wrong, and only what it said: another
     /// server's problems in the same files stay.
     fn forget_problems_of(&self, port: &Port) {
@@ -843,10 +865,12 @@ fn notification(method: &str, params: &Value, port: &Port, progress: &mut Progre
             }
         }
         "$/progress" => {
-            let token = match params.get("token") {
-                Some(Value::String(token)) => token.clone(),
-                Some(other) => other.to_string(),
-                None => return Vec::new(),
+            let Some(raw_token) = params.get("token") else {
+                return Vec::new();
+            };
+            let token = match raw_token {
+                Value::String(token) => token.clone(),
+                other => other.to_string(),
             };
             let value = params.get("value").cloned().unwrap_or(Value::Null);
             let kind = value
@@ -870,9 +894,19 @@ fn notification(method: &str, params: &Value, port: &Port, progress: &mut Progre
                     .get("percentage")
                     .and_then(Value::as_u64)
                     .map(|percent| percent.min(FULL_PERCENT) as u8);
+                // A report that leaves it out keeps what the last one said.
+                let cancellable = value
+                    .get("cancellable")
+                    .and_then(Value::as_bool)
+                    .unwrap_or_else(|| {
+                        progress
+                            .get(&token)
+                            .is_some_and(|work| work.cancel_token.is_some())
+                    });
                 progress.insert(
                     token,
                     Work {
+                        cancel_token: cancellable.then(|| raw_token.clone()),
                         message,
                         percentage,
                         title,
@@ -1182,6 +1216,7 @@ mod tests {
         };
         let begun = step(json!({"kind": "begin", "title": "Indexing"}), &mut progress);
         let work = |message: Option<&str>, percentage: Option<u8>| Work {
+            cancel_token: None,
             message: message.map(str::to_string),
             percentage,
             title: "Indexing".to_string(),
@@ -1199,6 +1234,37 @@ mod tests {
         assert_eq!(
             step(json!({"kind": "end"}), &mut progress),
             [Event::Progress(None)]
+        );
+    }
+
+    #[test]
+    fn test_work_the_server_may_cancel_keeps_its_token_as_given_until_it_says_otherwise() {
+        let (port, _sent) = port();
+        let to = port
+            .0
+            .to_server
+            .lock()
+            .expect("lock")
+            .clone()
+            .expect("open");
+        let mut progress = BTreeMap::new();
+        let mut token_after = |value: Value| {
+            let message = json!({"method": "$/progress", "params": {"token": 7, "value": value}});
+            match read(&message, &port, &to, &mut progress).as_slice() {
+                [Event::Progress(Some(work))] => work.cancel_token.clone(),
+                other => panic!("one piece of work: {other:?}"),
+            }
+        };
+        let begun = json!({"kind": "begin", "title": "Indexing", "cancellable": true});
+        assert_eq!(token_after(begun), Some(json!(7)), "a number stays a number");
+        assert_eq!(
+            token_after(json!({"kind": "report", "message": "3/9"})),
+            Some(json!(7)),
+            "kept while a report leaves it out"
+        );
+        assert_eq!(
+            token_after(json!({"kind": "report", "cancellable": false})),
+            None
         );
     }
 

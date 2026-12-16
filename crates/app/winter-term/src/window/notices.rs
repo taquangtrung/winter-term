@@ -281,7 +281,7 @@ impl App {
         if tasks.len() > 1 {
             line.push_str(&format!(" +{}", tasks.len() - 1));
         }
-        if task.is_cancellable() {
+        if task.is_cancellable() && self.is_job_task(task.id()) {
             let stop =
                 winter_model::input::format_key(&crate::window::runtime::jobs::STOP_TASKS_KEY);
             line.push_str(&format!(" ({stop} to stop)"));
@@ -732,10 +732,9 @@ mod tests {
         app.parts.notifier.set_step(build, Some("3/10".into()));
         let notice = app.status_notice().expect("the progress");
         assert_eq!(notice.kind, NoticeKind::Progress);
-        assert!(
-            notice.text.starts_with("cargo build \u{00b7} 3/10 ("),
-            "{}",
-            notice.text
+        assert_eq!(
+            notice.text, "cargo build \u{00b7} 3/10",
+            "the stop key only for a tab's programs, which it stops"
         );
     }
 
