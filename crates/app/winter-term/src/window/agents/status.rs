@@ -24,7 +24,7 @@ use super::super::notice::WindowNotice;
 use super::super::panels::views::sessions::{Background, Detected, Standing};
 use super::{record, subagents};
 use crate::config::AgentKind;
-use crate::control::{AgentReport, AgentState};
+use crate::control::{AgentReport, AgentState, AskKind};
 
 // ========================================================================
 // Constants
@@ -153,9 +153,18 @@ impl App {
     }
 
     /// `state`, as the hook of the agent in `terminal` reports it: through
-    /// `winter agent report`, or the mux server passing that on.
+    /// `winter agent report`, or the mux server passing that on. Claude Code
+    /// asks permission for the tool that asks a question or a plan, after
+    /// saying so: what it asks stays the question or the plan.
     pub(in crate::window) fn take_hook_state(&mut self, terminal: BufferId, state: AgentState) {
         self.tabs.agents.reporting.insert(terminal);
+        let asked = matches!(
+            self.tabs.agents.of(terminal),
+            Some(AgentState::Asking(AskKind::Question | AskKind::Plan))
+        );
+        if asked && state == AgentState::Asking(AskKind::Permission) {
+            return;
+        }
         self.set_agent_state(terminal, state);
     }
 

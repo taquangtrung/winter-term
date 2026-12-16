@@ -1095,6 +1095,25 @@ mod tests {
     }
 
     #[test]
+    fn test_a_question_stays_a_question_when_the_agent_asks_permission_to_ask_it() {
+        let mut app = App::new();
+        let tab = app.layout().focused();
+        let tab_buffer = crate::window::test_support::terminal_in(&mut app, tab);
+        for asked in [AskKind::Question, AskKind::Plan] {
+            app.take_hook_state(tab_buffer, AgentState::Asking(asked));
+            app.take_hook_state(tab_buffer, AgentState::Asking(AskKind::Permission));
+            assert_eq!(app.tab_standing(tab), Some(Standing::Asking(asked)));
+            app.take_hook_state(tab_buffer, AgentState::Working);
+        }
+        app.take_hook_state(tab_buffer, AgentState::Asking(AskKind::Permission));
+        assert_eq!(
+            app.tab_standing(tab),
+            Some(Standing::Asking(AskKind::Permission)),
+            "a permission alone is one"
+        );
+    }
+
+    #[test]
     fn test_an_unseen_agent_shows_its_running_shells_and_the_dot_only_once_they_end() {
         let mut app = App::new();
         let tab = app.layout().focused();
