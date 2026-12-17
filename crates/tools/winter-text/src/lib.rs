@@ -559,6 +559,8 @@ impl TextEditor {
             self.problems_seen = Some(generation);
             session::with(|session| session.refresh_problems(self.document));
         }
+        let look = self.draft_look(theme);
+        let theme = look.as_ref().unwrap_or(theme);
         let view = self.view_id();
         session::with(|session| {
             // The word under the cursor is not marked while it is typed.
@@ -573,6 +575,8 @@ impl TextEditor {
             view.set_font(Some(font.clone()));
             view.set_highlight_styles(styles);
             view.set_focused(focused);
+            // A draft is short, and its card's line is its edge.
+            view.set_scrollbar_hidden(look.is_some());
             session::with(|session| {
                 use misty::Widget;
                 view.lend(&mut session.editor).draw(frame, area, theme);

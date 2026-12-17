@@ -11,7 +11,8 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 
-use cherry::{DocumentId, Mode};
+use cherry::{DocumentId, Mode, ViewOptions};
+use misty::Theme;
 use winter_model::editor::EditorOutcome;
 
 use super::TextEditor;
@@ -40,6 +41,14 @@ const CHORD_MODES: [Mode; 5] = [
     Mode::VisualBlock,
     Mode::VisualLine,
 ];
+
+/// How a draft's view differs from a text tab's: no gutter, as a field
+/// has none, and long lines wrapped, as the card is narrow.
+const DRAFT_VIEW: ViewOptions = ViewOptions {
+    line_numbers: Some(false),
+    sign_column: Some(false),
+    wrap: Some(true),
+};
 
 /// Vim's `ZZ`, which sends a draft whether or not it was changed, where
 /// Cherry's would close an unchanged one unsent.
@@ -99,7 +108,11 @@ impl TextEditor {
         }
         let mut editor = Self::new(path, None)?;
         editor.draft = Some(None);
-        session::with(|session| session.bind_draft_keys(editor.document));
+        let view = editor.view_id();
+        session::with(|session| {
+            session.bind_draft_keys(editor.document);
+            session.editor.set_view_options(view, DRAFT_VIEW);
+        });
         editor.type_at_end();
         Ok(editor)
     }
@@ -117,6 +130,16 @@ impl TextEditor {
         if matches!(self.draft, Some(None)) {
             self.end_draft(DraftEnd::Kept);
         }
+    }
+
+    /// `theme` as a draft is drawn in: on the card's color, as a field is,
+    /// with no band along the cursor's line; `None` for any other file.
+    pub(super) fn draft_look(&self, theme: &Theme) -> Option<Theme> {
+        self.holds_draft().then(|| Theme {
+            background: theme.raised,
+            cursor_line: theme.raised,
+            ..theme.clone()
+        })
     }
 
     /// Whether the tab holds a draft.

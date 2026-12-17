@@ -44,6 +44,12 @@ const HEIGHT: f32 = 320.0;
 const MIN_WIDTH: f32 = 320.0;
 const MIN_HEIGHT: f32 = 160.0;
 
+/// The room between the card's line and the draft, in logical pixels: as
+/// a popup's title sits in from its line across, and a footer's buttons
+/// down.
+const TEXT_INSET_X: f32 = 10.0;
+const TEXT_INSET_Y: f32 = 8.0;
+
 /// The footer's buttons, each with its tooltip naming its keys.
 const KEEP_LABEL: &str = "Keep";
 const KEEP_TIP: &str = "Put away, keeping the text for next time (C-c C-k)";
@@ -152,7 +158,10 @@ impl App {
         let send = button(SEND_LABEL)
             .variant(ButtonVariant::Primary)
             .on_click(|app: &mut App| app.floating_editor_chord('c'));
-        let card = floating(&open.title, Element::from(body).id(TEXT_ID))
+        let body = Element::from(body)
+            .id(TEXT_ID)
+            .padding_px(TEXT_INSET_X, TEXT_INSET_Y);
+        let card = floating(&open.title, body)
             .place(open.place)
             .size(WIDTH, HEIGHT)
             .min_size(MIN_WIDTH, MIN_HEIGHT)
