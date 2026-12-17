@@ -118,11 +118,17 @@ impl CalendarStore {
 
 impl CalendarStore {
     /// Adds the event line `event` (`HH:MM-HH:MM Title`, `HH:MM Title`, or
-    /// a title for all day) under `date`'s heading in `<year>.md`: in the
-    /// empty `- ` a day's heading is made with, else after the day's last
-    /// line, its heading made at the file's end where it has none. Returns
-    /// the file and the line it went on, from one.
-    pub fn add_event(&self, date: Date, event: &str) -> Result<(PathBuf, usize), std::io::Error> {
+    /// a title for all day), its `notes` indented under it, under `date`'s
+    /// heading in `<year>.md`: in the empty `- ` a day's heading is made
+    /// with, else after the day's last line, its heading made at the file's
+    /// end where it has none. Returns the file and the line it went on,
+    /// from one.
+    pub fn add_event(
+        &self,
+        date: Date,
+        event: &str,
+        notes: &[&str],
+    ) -> Result<(PathBuf, usize), std::io::Error> {
         let file_path = self.base_dir.join(format!("{}.md", date.year()));
         fs::create_dir_all(&self.base_dir)?;
         let content = match file_path.exists() {
@@ -137,7 +143,8 @@ impl CalendarStore {
                 .strip_prefix("## ")
                 .is_some_and(|rest| rest.contains(&full_heading) || rest.contains(&iso_heading))
         });
-        let entry = format!("- {event}");
+        let entry = std::iter::once(format!("- {event}"))
+            .chain(notes.iter().map(|note| format!("    {note}")));
         let at = match heading {
             Some(heading) => {
                 let end = lines[heading + 1..]
@@ -147,7 +154,7 @@ impl CalendarStore {
                 let placeholder = (heading + 1..end).find(|at| lines[*at].trim() == "-");
                 match placeholder {
                     Some(at) => {
-                        lines[at] = entry;
+                        lines.splice(at..=at, entry);
                         at
                     }
                     None => {
@@ -155,7 +162,7 @@ impl CalendarStore {
                         while at > heading + 1 && lines[at - 1].trim().is_empty() {
                             at -= 1;
                         }
-                        lines.insert(at, entry);
+                        lines.splice(at..at, entry);
                         at
                     }
                 }
@@ -165,8 +172,9 @@ impl CalendarStore {
                     lines.push(String::new());
                 }
                 lines.push(format!("## {full_heading}"));
-                lines.push(entry);
-                lines.len() - 1
+                let at = lines.len();
+                lines.extend(entry);
+                at
             }
         };
         let mut updated = lines.join("\n");
@@ -182,12 +190,24 @@ impl CalendarStore {
 
 /// Parses calendar events from `<year>.md` content.
 pub fn parse_calendar_markdown(content: &str, file_path: &Path) -> Vec<CalendarEvent> {
-    let mut events = Vec::new();
+    let mut events: Vec<CalendarEvent> = Vec::new();
     let mut current_date: Option<String> = None;
 
+    // Whether the lines indented under the last event are its notes: from
+    // its line until one that is not indented.
+    let mut in_notes = false;
     for (index, line) in content.lines().enumerate() {
         let line_num = index + 1;
         let trimmed = line.trim();
+        let indented = line.starts_with([' ', '\t']) && !trimmed.is_empty();
+        if in_notes
+            && indented
+            && let Some(event) = events.last_mut()
+        {
+            event.notes.push(trimmed.to_string());
+            continue;
+        }
+        in_notes = false;
 
         if let Some(stripped) = trimmed.strip_prefix("## ") {
             // E.g. "## 2026-11-02" or "## Saturday, August 08, 2026"
@@ -198,6 +218,7 @@ pub fn parse_calendar_markdown(content: &str, file_path: &Path) -> Vec<CalendarE
             && let Some(event) = parse_event_line(stripped, date, file_path, line_num)
         {
             events.push(event);
+            in_notes = true;
         }
     }
 
@@ -252,6 +273,7 @@ fn parse_event_line(
             end_time: Some(end),
             file_path: file_path.to_path_buf(),
             line_number: line_num,
+            notes: Vec::new(),
             start_time: Some(start),
             title,
         });
@@ -266,6 +288,7 @@ fn parse_event_line(
             end_time: None,
             file_path: file_path.to_path_buf(),
             line_number: line_num,
+            notes: Vec::new(),
             start_time: Some(start),
             title,
         });
@@ -277,6 +300,7 @@ fn parse_event_line(
         end_time: None,
         file_path: file_path.to_path_buf(),
         line_number: line_num,
+        notes: Vec::new(),
         start_time: None,
         title: trimmed.to_string(),
     })
@@ -314,18 +338,28 @@ mod tests {
         let day = |d| Date::new(2026, 12, d).expect("a date");
 
         assert_eq!(
-            store.add_event(day(1), "14:00 Review").expect("add"),
+            store.add_event(day(1), "14:00 Review", &[]).expect("add"),
             (file.clone(), 5)
         );
-        store.add_event(day(2), "Lunch").expect("add");
-        store.add_event(day(3), "10:00-11:00 Dentist").expect("add");
+        store
+            .add_event(day(2), "Lunch", &["Bring the menu"])
+            .expect("add");
+        store
+            .add_event(day(3), "10:00-11:00 Dentist", &[])
+            .expect("add");
 
+        let content = fs::read_to_string(&file).expect("read");
         assert_eq!(
-            fs::read_to_string(&file).expect("read"),
+            content,
             "# 2026\n\n## Tuesday, December 01, 2026\n- 09:00 Standup\n- 14:00 Review\n\n\
-             ## 2026-12-02\n- Lunch\n\n## Thursday, December 03, 2026\n- 10:00-11:00 Dentist\n",
+             ## 2026-12-02\n- Lunch\n    Bring the menu\n\n\
+             ## Thursday, December 03, 2026\n- 10:00-11:00 Dentist\n",
             "after the day's last event, in its empty line, and under a new day"
         );
+        let events = parse_calendar_markdown(&content, &file);
+        let titles: Vec<&str> = events.iter().map(|event| event.title.as_str()).collect();
+        assert_eq!(titles, ["Standup", "Review", "Lunch", "Dentist"]);
+        assert_eq!(events[2].notes, ["Bring the menu"], "its notes, no event");
         let _ = fs::remove_dir_all(&dir);
     }
 

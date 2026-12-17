@@ -1,6 +1,6 @@
 # Calendar
 
-Calendar (`Agenda: Calendar`) shows the events you keep in Markdown files, from a week to a year at a time, with the selected day's events and due tasks in the footer. It is part of Agenda, an extension Winter ships, with [GTD](gtd.md). `Agenda: Edit Today's Events` opens this year's file at today's heading, adding the heading if it is missing. `Agenda: New Calendar Event` adds one from a single line: a day (`today`, `tomorrow`, a weekday, or `2026-12-24`) and a time (`9:30` or `14:00-15:00`), both optional, then its title, as in `tomorrow 14:00-15:00 Dentist`; the picker shows how it read the line before `Enter` adds it under that day. `Agenda: Today` lists what the day holds: tasks past their due date, then today's events, then the tasks due today; `Enter` opens one where it is written.
+Calendar (`Agenda: Calendar`) shows the events you keep in Markdown files, from a week to a year at a time, with the selected day's events and due tasks in the footer. It is part of Agenda, an extension Winter ships, with [GTD](gtd.md). `Agenda: Edit Today's Events` opens this year's file at today's heading, adding the heading if it is missing. `Agenda: New Calendar Event` opens the [Floating Editor](basics.md#the-floating-editor): its first line is a day (`today`, `tomorrow`, a weekday, or `2026-12-24`) and a time (`9:30` or `14:00-15:00`), both optional, then the title, as in `tomorrow 14:00-15:00 Dentist`; the lines under it are the event's notes. `C-c C-c` adds it under that day. `Agenda: Today` lists what the day holds: tasks past their due date, then today's events, then the tasks due today; `Enter` opens one where it is written.
 
 | Key | Action |
 |---|---|
@@ -22,7 +22,7 @@ Events live in one file a year, `<year>.md`, with a `## ` heading a day and a `-
 - Pay rent
 ```
 
-A heading may also be an ISO date (`## 2026-11-02`). A line with no time is an all-day event.
+A heading may also be an ISO date (`## 2026-11-02`). A line with no time is an all-day event. Indented lines under an event are its notes, shown after it in the footer.
 
 The first time you use Agenda, Winter asks where to keep its files in the file browser, open in `~/.local/share/winter-term` with `agenda` typed in: `Enter` makes that folder and keeps it, or go anywhere and choose `./`, or type a new folder's name. The events go in its `Calendar` folder, the [GTD tasks](gtd.md) in its `GTD` folder. To move them, change `folder` in the `agenda` block of `settings.darl`:
 

@@ -1,9 +1,10 @@
-//! Adding an event from anywhere ("New Calendar Event"): Winter's picker
-//! reads what is typed as a day, a time, and a title (`tomorrow 14:00-15:00
-//! Dentist`), shows how it read it, and `Enter` adds it under that day.
+//! Adding an event from anywhere ("New Calendar Event"): Winter's Floating
+//! Editor takes it, its first line read as a day, a time, and a title
+//! (`tomorrow 14:00-15:00 Dentist`), the lines under it as its notes, and
+//! sending adds it under that day.
 
 use winter_date::{Date, Weekday};
-use winter_ext_api::{Host, PickerEvent, PickerRow, PickerSpec, open_picker};
+use winter_ext_api::{Host, ask_text};
 
 use super::store::CalendarStore;
 
@@ -11,8 +12,11 @@ use super::store::CalendarStore;
 // Constants
 // ========================================================================
 
-/// What the picker asking for the event is headed by.
-const PICKER_TITLE: &str = "New Calendar Event";
+/// What the Floating Editor taking the event is headed by.
+const EDITOR_TITLE: &str = "New Calendar Event";
+
+/// What the card is headed by when its first line had no title.
+const RETRY_TITLE: &str = "New Calendar Event: the first line needs a title";
 
 /// What stands between the parts of the event read back.
 const PART_SEPARATOR: &str = " \u{00b7} ";
@@ -79,8 +83,8 @@ impl Draft {
         }
     }
 
-    /// How it was read, for the picker's row: `Tue, Dec 1 · 14:00-15:00 ·
-    /// Dentist`.
+    /// How it was read, for the notice it was added with: `Tue, Dec 1 ·
+    /// 14:00-15:00 · Dentist`.
     fn preview(&self) -> String {
         [
             self.date.format("%a, %b %-d"),
@@ -95,39 +99,33 @@ impl Draft {
 // Functions
 // ========================================================================
 
-/// Ask for an event in Winter's picker, read from `today`, then add it to
-/// `store`'s calendar under its day.
+/// Ask for an event in Winter's Floating Editor, read from `today`, then
+/// add it to `store`'s calendar under its day.
 pub fn new_event(host: &mut dyn Host, store: CalendarStore, today: Date) {
-    let spec = PickerSpec::new(PICKER_TITLE).hearing_query();
-    let mut draft: Option<Draft> = None;
-    open_picker(
-        host,
-        spec,
-        Box::new(move |host, picker, event| match event {
-            PickerEvent::Query(query) => {
-                draft = Draft::read(&query, today);
-                host.push_rows(picker, rows_for(draft.as_ref()), true);
-            }
-            PickerEvent::Chosen(_) => {
-                let Some(draft) = draft.as_ref() else {
-                    return;
-                };
-                match store.add_event(draft.date, &draft.line()) {
-                    Ok(_) => host.notify(&format!("Added: {}", draft.preview())),
-                    Err(err) => host.notify(&format!("Failed to add the event: {err}")),
-                }
-            }
-            _ => {}
-        }),
-    );
+    ask_event(host, EDITOR_TITLE, "", store, today);
 }
 
-/// The one row offered for `draft`, read back; none without one.
-fn rows_for(draft: Option<&Draft>) -> Vec<PickerRow> {
-    draft
-        .map(|draft| PickerRow::new(draft.preview()).with_description("Enter: add to the calendar"))
-        .into_iter()
-        .collect()
+/// Open the card titled `title` on `initial`, and add the event sent; one
+/// whose first line has no title opens the card again on what was sent.
+fn ask_event(host: &mut dyn Host, title: &str, initial: &str, store: CalendarStore, today: Date) {
+    ask_text(host, title, initial, move |host, text| {
+        if text.trim().is_empty() {
+            return;
+        }
+        let mut lines = text.lines();
+        let first = lines.next().unwrap_or_default();
+        let Some(draft) = Draft::read(first, today) else {
+            return ask_event(host, RETRY_TITLE, &text, store, today);
+        };
+        let notes: Vec<&str> = lines
+            .map(str::trim_end)
+            .filter(|line| !line.trim().is_empty())
+            .collect();
+        match store.add_event(draft.date, &draft.line(), &notes) {
+            Ok(_) => host.notify(&format!("Added: {}", draft.preview())),
+            Err(err) => host.notify(&format!("Failed to add the event: {err}")),
+        }
+    });
 }
 
 /// The day `word` names, from `today`: `today`, `tomorrow`, the next of a
@@ -189,6 +187,11 @@ fn clock_of(word: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
+    use winter_ext_api::testing::Recorder;
+
+    use super::super::model::AgendaItem;
     use super::*;
 
     /// A Tuesday.
@@ -240,6 +243,26 @@ mod tests {
             draft.title, "25:00 Call",
             "no such hour, so it is the title"
         );
-        assert!(rows_for(None).is_empty());
+    }
+
+    #[test]
+    fn test_an_event_written_in_the_card_is_added_with_its_notes() {
+        let dir = std::env::temp_dir().join(format!("calendar-capture-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut host = Recorder::default().writing("tomorrow 9:30 Dentist\nBring the card\n");
+        new_event(&mut host, CalendarStore::new(dir.clone(), None), today());
+        let store = CalendarStore::new(dir.clone(), None);
+        assert_eq!(host.texts, [(EDITOR_TITLE.to_string(), String::new())]);
+        let events = store.load_agenda_for_date("2026-12-02", 2026);
+        let [AgendaItem::Event(event)] = events.as_slice() else {
+            panic!("one event: {events:?}");
+        };
+        assert_eq!(event.title, "Dentist");
+        assert_eq!(event.notes, ["Bring the card"]);
+        assert_eq!(
+            host.said,
+            ["Added: Wed, Dec 2 \u{00b7} 09:30 \u{00b7} Dentist"]
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }

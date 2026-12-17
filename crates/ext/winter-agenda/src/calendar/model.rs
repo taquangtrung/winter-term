@@ -13,6 +13,8 @@ pub struct CalendarEvent {
     pub end_time: Option<String>,
     pub file_path: PathBuf,
     pub line_number: usize,
+    /// The indented lines written under it, trimmed.
+    pub notes: Vec<String>,
     pub start_time: Option<String>,
     pub title: String,
 }

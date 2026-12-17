@@ -64,6 +64,7 @@ body { box-sizing: border-box; height: 100vh; overflow: hidden; display: flex;
 .when { display: inline-block; min-width: 104px; color: var(--muted); }
 .task.done { color: var(--muted); text-decoration: line-through; }
 .prio { color: var(--warning); }
+.note { margin-left: 10px; color: var(--muted); }
 .none { color: var(--muted); }
 </style>";
 
@@ -563,9 +564,17 @@ fn agenda_item(html: &mut String, item: &AgendaItem) {
                 (Some(start), None) => start.clone(),
                 _ => "All day".to_string(),
             };
+            // Its notes after it, dimmed, as far as the column goes.
+            let notes = match event.notes.is_empty() {
+                true => String::new(),
+                false => format!(
+                    "<span class=\"note\">{}</span>",
+                    escape(&event.notes.join(" \u{00b7} "))
+                ),
+            };
             let _ = write!(
                 html,
-                "<div class=\"item\"><span class=\"when\">{}</span>{}</div>",
+                "<div class=\"item\"><span class=\"when\">{}</span>{}{notes}</div>",
                 escape(&when),
                 escape(&event.title)
             );
@@ -823,6 +832,24 @@ mod tests {
         assert!(page.contains("+8 more"), "two of ten fit a day of a month");
         assert!(page.contains("+3 more"), "seven of ten fit the footer");
         assert!(page.contains("10 events"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_the_footer_shows_an_event_s_notes_after_it() {
+        let dir = scratch("notes");
+        fs::create_dir_all(&dir).expect("made");
+        fs::write(
+            dir.join("2026.md"),
+            "## 2026-03-18\n- 09:00 Dentist\n    Bring the card\n    Room 4\n",
+        )
+        .expect("written");
+        let page = spanning_in(dir.clone(), Span::Month).calendar_page();
+        assert!(
+            page.contains("Dentist<span class=\"note\">Bring the card \u{00b7} Room 4</span>"),
+            "{page}"
+        );
+        assert!(page.contains("1 event<"), "notes are not events");
         let _ = fs::remove_dir_all(&dir);
     }
 
