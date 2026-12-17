@@ -338,6 +338,28 @@ interface types {
         query(string),
     }
 
+    /// What a field of the Floating Editor asks for: one of its options,
+    /// the one at `chosen` first, or a line of text, starting as given.
+    @since(version = 0.1.2)
+    variant field-kind {
+        choice(field-choice),
+        text(string),
+    }
+
+    /// A field's options, and the place of the one it starts on.
+    @since(version = 0.1.2)
+    record field-choice {
+        chosen: u32,
+        options: list<string>,
+    }
+
+    /// A field the Floating Editor shows under its text, by its label.
+    @since(version = 0.1.2)
+    record field {
+        kind: field-kind,
+        label: string,
+    }
+
     /// An inline source: its name, and what it is called.
     record titled {
         name: string,
@@ -423,7 +445,7 @@ interface types {
 
 /// What an extension may ask of Winter.
 interface host {
-    use types.{diagnostic, document, inline-answer, inline-offer, picker-row, picker-spec, request, status, view-header};
+    use types.{diagnostic, document, field, inline-answer, inline-offer, picker-row, picker-spec, request, status, view-header};
 
     notify: func(message: string);
     open-file: func(path: string, line: option<u32>);
@@ -476,11 +498,12 @@ interface host {
     open-date-picker: func(picker: u64, title: string, initial: option<string>);
     /// Open the Floating Editor the guest numbers `picker`: a card titled
     /// `title` editing text with every key of Winter's text editor, holding
-    /// `initial` unless text kept from the last card of that title waits.
-    /// The text sent comes back through the guest's `tell-picker` as a
-    /// choice whose action is the text, and its closing as a picker's does.
+    /// `initial` unless text kept from the last card of that title waits,
+    /// `fields` under it. What is sent comes back through the guest's
+    /// `tell-picker` as a choice whose action is each field's value, ended
+    /// by U+001F, then the text; and its closing as a picker's does.
     @since(version = 0.1.2)
-    open-text-editor: func(picker: u64, title: string, initial: string);
+    open-text-editor: func(picker: u64, title: string, initial: string, fields: list<field>);
     /// Say the header of the view being drawn, while its `render` or `page`
     /// runs; one not said has none.
     @since(version = 0.1.1)

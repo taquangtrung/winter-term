@@ -1,10 +1,11 @@
 //! Adding an event from anywhere ("New Calendar Event"): Winter's Floating
-//! Editor takes it, its first line read as a day, a time, and a title
-//! (`tomorrow 14:00-15:00 Dentist`), the lines under it as its notes, and
-//! sending adds it under that day.
+//! Editor takes it, its first line read as a title, the lines under it as
+//! its notes, and its Day and Time fields when it is, and sending adds it
+//! under that day. A day or a time typed before the title
+//! (`tomorrow 14:00-15:00 Dentist`) stands over the fields'.
 
 use winter_date::{Date, Weekday};
-use winter_ext_api::{Host, ask_text};
+use winter_ext_api::{Field, Host, ask_form};
 
 use super::store::CalendarStore;
 
@@ -18,6 +19,14 @@ const EDITOR_TITLE: &str = "New Calendar Event";
 /// What the card is headed by when its first line had no title.
 const RETRY_TITLE: &str = "New Calendar Event: the first line needs a title";
 
+/// What the card is headed by when its Day or Time field could not be read.
+const RETRY_FIELDS_TITLE: &str = "New Calendar Event: the day or the time is not one";
+
+/// The card's fields, and what the Day field starts as.
+const DAY_FIELD: &str = "Day";
+const TIME_FIELD: &str = "Time";
+const FIRST_DAY: &str = "today";
+
 /// What stands between the parts of the event read back.
 const PART_SEPARATOR: &str = " \u{00b7} ";
 
@@ -30,6 +39,14 @@ const WEEK_DAYS: i64 = 7;
 // ========================================================================
 // Data Structures
 // ========================================================================
+
+/// When an event is, as the card's fields hold it: its day, and its time
+/// (empty for all day), each as typed.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct When {
+    day: String,
+    time: String,
+}
 
 /// An event as typed: its day, its time if any, and its title.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -48,8 +65,10 @@ impl Draft {
     /// `text` read as an event, from `today`: a day first or a time first,
     /// each optional (`today`, `tomorrow`, a weekday's name or its first
     /// three letters for the next one, or `YYYY-MM-DD`; `9:30` or
-    /// `14:00-15:00`), then the title. `None` with no title left.
-    fn read(text: &str, today: Date) -> Option<Self> {
+    /// `14:00-15:00`), else `day` and `time`, then the title. `None` with
+    /// no title left.
+    fn read(text: &str, today: Date, day: Date, time: Option<String>) -> Option<Self> {
+        let read_time = time;
         let mut words = text.split_whitespace().peekable();
         let mut date = None;
         let mut time = None;
@@ -69,8 +88,8 @@ impl Draft {
         }
         let title = words.collect::<Vec<_>>().join(" ");
         (!title.is_empty()).then(|| Self {
-            date: date.unwrap_or(today),
-            time,
+            date: date.unwrap_or(day),
+            time: time.or(read_time),
             title,
         })
     }
@@ -102,20 +121,51 @@ impl Draft {
 /// Ask for an event in Winter's Floating Editor, read from `today`, then
 /// add it to `store`'s calendar under its day.
 pub fn new_event(host: &mut dyn Host, store: CalendarStore, today: Date) {
-    ask_event(host, EDITOR_TITLE, "", store, today);
+    let when = When {
+        day: FIRST_DAY.to_string(),
+        time: String::new(),
+    };
+    ask_event(host, EDITOR_TITLE, "", when, store, today);
 }
 
-/// Open the card titled `title` on `initial`, and add the event sent; one
-/// whose first line has no title opens the card again on what was sent.
-fn ask_event(host: &mut dyn Host, title: &str, initial: &str, store: CalendarStore, today: Date) {
-    ask_text(host, title, initial, move |host, text| {
+/// Open the card titled `title` on `initial`, its fields holding `when`,
+/// and add the event sent; one whose first line has no title, or whose
+/// fields cannot be read, opens the card again on what was sent.
+fn ask_event(
+    host: &mut dyn Host,
+    title: &str,
+    initial: &str,
+    when: When,
+    store: CalendarStore,
+    today: Date,
+) {
+    let fields = vec![
+        Field::text(DAY_FIELD, when.day),
+        Field::text(TIME_FIELD, when.time),
+    ];
+    ask_form(host, title, initial, fields, move |host, text, values| {
         if text.trim().is_empty() {
             return;
         }
+        let when = When {
+            day: values.first().cloned().unwrap_or_default(),
+            time: values.get(1).cloned().unwrap_or_default(),
+        };
+        let day = match when.day.trim() {
+            "" => Some(today),
+            typed => day_of(typed, today),
+        };
+        let time = match when.time.trim() {
+            "" => Some(None),
+            typed => time_of(typed).map(Some),
+        };
+        let (Some(day), Some(time)) = (day, time) else {
+            return ask_event(host, RETRY_FIELDS_TITLE, &text, when, store, today);
+        };
         let mut lines = text.lines();
         let first = lines.next().unwrap_or_default();
-        let Some(draft) = Draft::read(first, today) else {
-            return ask_event(host, RETRY_TITLE, &text, store, today);
+        let Some(draft) = Draft::read(first, today, day, time) else {
+            return ask_event(host, RETRY_TITLE, &text, when, store, today);
         };
         let notes: Vec<&str> = lines
             .map(str::trim_end)
@@ -200,7 +250,7 @@ mod tests {
     }
 
     fn read(text: &str) -> Option<Draft> {
-        Draft::read(text, today())
+        Draft::read(text, today(), today(), None)
     }
 
     #[test]
@@ -264,5 +314,36 @@ mod tests {
             ["Added: Wed, Dec 2 \u{00b7} 09:30 \u{00b7} Dentist"]
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_the_card_s_day_and_time_place_an_event_the_line_does_not() {
+        let dir = std::env::temp_dir().join(format!("calendar-fields-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut host = Recorder::default()
+            .writing("Dentist")
+            .with_values(&["fri", "9:30"]);
+        new_event(&mut host, CalendarStore::new(dir.clone(), None), today());
+        assert_eq!(
+            host.fields,
+            [vec![
+                Field::text(DAY_FIELD, FIRST_DAY),
+                Field::text(TIME_FIELD, "")
+            ]]
+        );
+        assert_eq!(
+            host.said,
+            ["Added: Fri, Dec 4 \u{00b7} 09:30 \u{00b7} Dentist"]
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_day_typed_before_the_title_stands_over_the_card_s() {
+        let fri = Date::new(2026, 12, 4).expect("a date");
+        let draft = Draft::read("tomorrow Dentist", today(), fri, Some("09:30".into()));
+        let draft = draft.expect("an event");
+        assert_eq!(draft.date, today().add_days(1).expect("a date"));
+        assert_eq!(draft.line(), "09:30 Dentist", "the card's time kept");
     }
 }

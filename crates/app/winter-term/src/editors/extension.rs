@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use winter_ext_api::{
-    Diagnostic, Document, HeaderItem, Host, Icon, InlineAnswer, InlineOffer, Line, NAV_BOTTOM,
+    Diagnostic, Document, Field, HeaderItem, Host, Icon, InlineAnswer, InlineOffer, Line, NAV_BOTTOM,
     NAV_PAGE_DOWN, NAV_PAGE_UP, NAV_TOP, PickerEvents, PickerId, PickerRow, PickerSpec, Repaint,
     Reply, Request, Status, Tone, View, ViewHeader, ViewKind, Work,
 };
@@ -600,9 +600,16 @@ impl Host for Deferred {
         self.later(move |host| host.open_date_picker(id, &title, initial.as_deref(), events));
     }
 
-    fn open_text_editor(&mut self, id: PickerId, title: &str, initial: &str, events: PickerEvents) {
-        let (title, initial) = (title.to_string(), initial.to_string());
-        self.later(move |host| host.open_text_editor(id, &title, &initial, events));
+    fn open_text_editor(
+        &mut self,
+        id: PickerId,
+        title: &str,
+        initial: &str,
+        fields: &[Field],
+        events: PickerEvents,
+    ) {
+        let (title, initial, fields) = (title.to_string(), initial.to_string(), fields.to_vec());
+        self.later(move |host| host.open_text_editor(id, &title, &initial, &fields, events));
     }
 
     fn repaint(&self) -> Repaint {

@@ -1,13 +1,13 @@
 //! Adding a task from anywhere ("New GTD Task"): Winter's Floating Editor
-//! takes its title, and the lines under it (a due date, steps, notes), then
-//! a picker asks which project it goes to, the inbox first.
+//! takes its title, and the lines under it (a due date, steps, notes), and
+//! its Project field which project it goes to, the inbox unless changed.
 //! [`choose_project`] picks among the projects alone, as the GTD view moves
 //! a task.
 
 use std::path::{Path, PathBuf};
 
 use winter_ext_api::{
-    Host, PickItem, PickerEvent, PickerRow, PickerSpec, ask_text, open_picker, pick,
+    Field, Host, PickItem, PickerEvent, PickerRow, PickerSpec, ask_form, open_picker, pick,
 };
 
 use super::store::GtdStore;
@@ -22,6 +22,9 @@ const EDITOR_TITLE: &str = "New GTD Task";
 /// What the picker asking for a new project's name is headed by.
 const NEW_PROJECT_TITLE: &str = "New GTD Project";
 
+/// What the card's field choosing the project is called.
+const PROJECT_FIELD: &str = "Project";
+
 /// What the picker of projects is headed by.
 const PROJECT_PICKER_TITLE: &str = "Add to a Project";
 
@@ -33,13 +36,27 @@ const INBOX: &str = "Inbox";
 // ========================================================================
 
 /// Ask for a task in Winter's Floating Editor, its title on the first
-/// line and what goes under it after, then which project under `gtd_dir`
-/// it goes to, the inbox first, and add it there as a `TODO`.
+/// line and what goes under it after, and the project under `gtd_dir` it
+/// goes to, the inbox first, then add it there as a `TODO`.
 pub fn new_task(host: &mut dyn Host, gtd_dir: PathBuf) {
-    ask_text(host, EDITOR_TITLE, "", move |host, text| {
-        if !text.trim().is_empty() {
-            choose_place(host, &gtd_dir, text);
+    let store = GtdStore::new(gtd_dir);
+    let projects = store.projects();
+    let places = std::iter::once(INBOX.to_string())
+        .chain(projects.iter().map(|(name, _)| name.clone()))
+        .collect();
+    let fields = vec![Field::choice(PROJECT_FIELD, places, 0)];
+    ask_form(host, EDITOR_TITLE, "", fields, move |host, text, values| {
+        if text.trim().is_empty() {
+            return;
         }
+        let chosen = values.first().map(String::as_str).unwrap_or(INBOX);
+        let project = projects.into_iter().find(|(name, _)| name == chosen);
+        let (place, added) = match project {
+            Some((name, file)) => (name, store.append_task(&file, &text)),
+            None => (INBOX.to_string(), store.append_inbox_task(&text)),
+        };
+        let title = text.lines().next().unwrap_or_default().trim();
+        tell(host, added, &place, title);
     });
 }
 
@@ -80,28 +97,6 @@ fn project_rows_for(name: &str) -> Vec<PickerRow> {
         true => Vec::new(),
         false => vec![PickerRow::new(name).with_description("Enter: make the project")],
     }
-}
-
-/// Ask where the new task `text` (its title, then its lines) goes, the
-/// inbox under `gtd_dir` first, then its projects, and add it there.
-fn choose_place(host: &mut dyn Host, gtd_dir: &Path, text: String) {
-    let store = GtdStore::new(gtd_dir.to_path_buf());
-    let choices = std::iter::once((PickItem::new(INBOX), None))
-        .chain(
-            store
-                .projects()
-                .into_iter()
-                .map(|(name, file)| (PickItem::new(name.clone()), Some((name, file)))),
-        )
-        .collect();
-    pick(host, PROJECT_PICKER_TITLE, choices, move |host, place| {
-        let (place, added) = match place {
-            Some((project, file)) => (project, store.append_task(&file, &text)),
-            None => (INBOX.to_string(), store.append_inbox_task(&text)),
-        };
-        let title = text.lines().next().unwrap_or_default().trim();
-        tell(host, added, &place, title);
-    });
 }
 
 /// Ask which of the projects under `gtd_dir` in a picker of their own,
@@ -159,15 +154,37 @@ mod tests {
         let (file, _) = store.create_project("web").expect("make the project");
         let mut host = Recorder::default()
             .writing("Call Bob\n+ Due: 2026-12-20")
-            .choosing("open");
+            .with_values(&["web"]);
         new_task(&mut host, dir.clone());
         assert_eq!(host.texts, [(EDITOR_TITLE.to_string(), String::new())]);
+        let places = vec![INBOX.to_string(), "web".to_string()];
+        assert_eq!(
+            host.fields,
+            [vec![Field::choice(PROJECT_FIELD, places, 0)]],
+            "the inbox first, chosen"
+        );
         let content = fs::read_to_string(&file).expect("read the project");
         assert!(
             content.ends_with("- [ ] TODO Call Bob\n    + Due: 2026-12-20\n"),
             "{content}"
         );
         assert_eq!(host.said, ["Added to web: Call Bob"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_new_task_left_on_the_first_place_goes_to_the_inbox() {
+        let dir = std::env::temp_dir().join(format!("gtd-inbox-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = GtdStore::new(dir.clone());
+        let (file, _) = store.create_project("web").expect("make the project");
+        let mut host = Recorder::default()
+            .writing("Call Ann")
+            .with_values(&[INBOX]);
+        new_task(&mut host, dir.clone());
+        let project = fs::read_to_string(&file).expect("read the project");
+        assert!(!project.contains("Call Ann"), "{project}");
+        assert_eq!(host.said, ["Added to Inbox: Call Ann"]);
         let _ = fs::remove_dir_all(&dir);
     }
 }

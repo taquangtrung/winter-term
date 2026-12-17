@@ -26,7 +26,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use winter_ext_api::{
-    Command, Diagnostic, Document, Event, Fetched, Host, InlineAnswer, InlineOffer, MIN_TIMER,
+    Command, Diagnostic, Document, Event, Fetched, Field, Host, InlineAnswer, InlineOffer, MIN_TIMER,
     PickerChoice, PickerEvent, PickerEvents, PickerId, PickerRow, PickerSpec, ProgramOutput, Ran,
     Repaint, Reply, Request, RunError, Settings, Severity, Status, Work,
 };
@@ -890,7 +890,14 @@ impl Host for ExtensionHost<'_> {
         self.app.open_overlay(Overlay::DatePicker(Box::new(open)));
     }
 
-    fn open_text_editor(&mut self, id: PickerId, title: &str, initial: &str, events: PickerEvents) {
+    fn open_text_editor(
+        &mut self,
+        id: PickerId,
+        title: &str,
+        initial: &str,
+        fields: &[Field],
+        events: PickerEvents,
+    ) {
         let link = PickerLink::new(Vec::new(), false);
         self.app.host.extensions.pickers.insert(
             id,
@@ -908,7 +915,7 @@ impl Host for ExtensionHost<'_> {
             picker: id,
         };
         self.app
-            .open_floating_editor(title, initial, &draft, purpose);
+            .open_floating_editor(title, initial, &draft, purpose, fields.to_vec());
     }
 
     fn push_rows(&mut self, picker: PickerId, rows: Vec<PickerRow>, done: bool) {
@@ -997,7 +1004,7 @@ mod tests {
     use crate::config::StatusSegmentKind;
     use crate::extensions::tests::{
         ASK, ASKED, BOARD, CHOICES, CHOOSE, CHOSE, CLICKED, DATED, LOUD, OPENED, PONG, PRESSED,
-        RUN_TAG, SAVED, SHOWN, SHOWN_ABOUT, SHOWN_SHORT, TIMER, WROTE, heard,
+        FORMED, RUN_TAG, SAVED, SHOWN, SHOWN_ABOUT, SHOWN_SHORT, TIMER, WROTE, heard,
     };
     use crate::window::commands::{command_label, window_commands};
     use crate::window::editor::EditorKind;
@@ -1623,6 +1630,26 @@ mod tests {
             app.parts.notice_text(),
             Some(format!("{WROTE} Dear").as_str()),
             "a sent draft is gone"
+        );
+    }
+
+    #[test]
+    fn test_an_extension_s_card_sends_its_fields_reached_by_c_tab() {
+        let mut app = App::new();
+        let focused = app.layout().focused();
+        let mut window = misty::testing::TestWindow::new(800, 600);
+        let mut press = |app: &mut App, keys: &[&str]| {
+            crate::window::frame::view_tree::test_support::press(app, &mut window, keys)
+        };
+        app.run_command("probe.form", focused);
+        press(&mut app, &["h", "i", "C-TAB", "TAB", "y", "ESC", "!"]);
+        assert!(app.parts.floating_editor().is_some(), "Esc left the field only");
+        press(&mut app, &["C-c", "C-c"]);
+        assert!(app.parts.overlay.is_none(), "put away once sent");
+        assert_eq!(
+            app.parts.notice_text(),
+            Some(format!("{FORMED} hi!|Here,xy").as_str()),
+            "the text, then each field's value"
         );
     }
 

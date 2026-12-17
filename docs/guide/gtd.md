@@ -17,7 +17,7 @@ GTD (`Agenda: GTD Tasks`) lists the tasks you keep in Markdown files, sorted int
 
 | Command | Action |
 |---|---|
-| `Agenda: New GTD Task` | Write the task in the [Floating Editor](basics.md#the-floating-editor): its title, then lines to go under it (`+ Due: 2026-12-20`, `+ [ ] A step`); `C-c C-c` asks its project, Inbox first |
+| `Agenda: New GTD Task` | Write the task in the [Floating Editor](basics.md#the-floating-editor): its title, then lines to go under it (`+ Due: 2026-12-20`, `+ [ ] A step`); its Project field says where it goes, Inbox unless changed; `C-c C-c` adds it |
 | `Agenda: New GTD Project` | Type a name to make a project under `Projects/`, and open it |
 | `Agenda: Open GTD Inbox` | Open `Inbox.md` |
 | `Agenda: Archive Done GTD Tasks` | Move done and cancelled tasks into `Archive/` |

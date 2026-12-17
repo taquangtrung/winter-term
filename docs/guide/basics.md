@@ -93,8 +93,11 @@ Some commands ask for text in a card over the window, the Floating Editor: `Agen
 | `C-c C-c`, `C-S-c`, or `ZZ` | Send the text |
 | `C-c C-k` or `:q` | Put the card away, keeping the text for next time |
 | `ZQ` or `:q!` | Throw the text away |
+| `C-TAB` | Go to the card's fields, where it has some |
+| `TAB` / `S-TAB` | In a field, go to the next or previous one |
+| `Esc` | In a field, go back to the text |
 
-`Esc` leaves Insert mode, never the card. Drag its header to move it, and its edges to size it.
+Some cards have fields under the text, such as a GTD task's Project; they are sent with it. In the text, `Esc` leaves Insert mode, never the card. Drag its header to move it, and its edges to size it.
 
 ## The status bar
 

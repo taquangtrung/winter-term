@@ -356,11 +356,11 @@ pub(crate) mod tests {
     use std::time::Duration;
 
     use winter_ext_api::{
-        CompletionItem, Completions, Diagnostic, Event, HeaderItem, HeaderPlace, Host, Icon,
+        CompletionItem, Completions, Diagnostic, Event, Field, HeaderItem, HeaderPlace, Host, Icon,
         InlineAnswer, InlineEdit, InlineOffer, InlineProvider, InlineRequest, Line, PathStep,
         PickItem, PickerEvent, PickerEvents, PickerRow, PickerSpec, ServerSpec, SettingValue,
-        Severity, Status, Styled, TextRange, Tone, View, ViewHeader, ViewKey, ask_date, ask_text,
-        open_picker, pick, spawn,
+        Severity, Status, Styled, TextRange, Tone, View, ViewHeader, ViewKey, ask_date, ask_form,
+        ask_text, open_picker, pick, spawn,
     };
 
     use super::*;
@@ -488,6 +488,11 @@ pub(crate) mod tests {
     /// text sent.
     pub(crate) const WRITE: &str = "Probe: Write";
     pub(crate) const WROTE: &str = "probe wrote";
+
+    /// What `probe.form` titles its Floating Editor with fields, and says
+    /// before the text and the values sent.
+    pub(crate) const FORM: &str = "Probe: Form";
+    pub(crate) const FORMED: &str = "probe formed";
 
     /// What `probe.ask` titles its picker, and says before what was chosen.
     pub(crate) const ASK: &str = "Probe: Ask";
@@ -668,6 +673,13 @@ pub(crate) mod tests {
             registry.command("write", WRITE, |host: &mut dyn Host| {
                 ask_text(host, WRITE, "Dear", |host, text| {
                     host.notify(&format!("{WROTE} {}", text.replace('\n', "|")))
+                });
+            });
+            registry.command("form", FORM, |host: &mut dyn Host| {
+                let places = vec!["Here".to_string(), "There".to_string()];
+                let fields = vec![Field::choice("Place", places, 0), Field::text("Note", "x")];
+                ask_form(host, FORM, "", fields, |host, text, values| {
+                    host.notify(&format!("{FORMED} {text}|{}", values.join(",")))
                 });
             });
             registry.command("ask", ASK, |host: &mut dyn Host| {

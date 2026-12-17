@@ -109,6 +109,11 @@ pub const NAV_PAGE_DOWN: &str = "page_down";
 /// The [`ViewKey`] id PageUp runs; see [`NAV_TOP`].
 pub const NAV_PAGE_UP: &str = "page_up";
 
+/// What ends each field's value in the text a Floating Editor with fields
+/// sends ([`encode_form`]): the unit separator, which typed text never
+/// holds.
+const FIELD_END: char = '\u{1f}';
+
 /// The shortest wait a [`Host::set_timer`] gets: a timer is for figures
 /// that change far away, not for looking again and again.
 pub const MIN_TIMER: Duration = Duration::from_secs(30);
@@ -778,6 +783,33 @@ pub struct HeaderItem {
     pub tooltip: Option<String>,
 }
 
+/// One field the Floating Editor shows under its text ([`ask_form`]), by
+/// its `label`: the card sends each one's value with the text.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct Field {
+    /// What it asks for, and how.
+    pub kind: FieldKind,
+    /// What it is called beside its control: `Project`.
+    pub label: String,
+}
+
+/// What a [`Field`] asks for.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum FieldKind {
+    /// One of `options`, `chosen` the one it starts on; its value is the
+    /// option chosen.
+    Choice {
+        /// The one it starts on, by place.
+        chosen: usize,
+        /// What may be chosen, in order.
+        options: Vec<String>,
+    },
+    /// A line of text, starting as this; its value is the line.
+    Text(String),
+}
+
 /// One item of a list offered with [`Host::pick_from`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -1177,11 +1209,19 @@ pub trait Host {
     /// Open the Floating Editor `id`, of the extension's own: a card over
     /// the window titled `title`, editing text with every key of Winter's
     /// text editor, holding `initial` unless text kept from the last card
-    /// of the same title is waiting. The text sent (`C-c C-c`) is told to
-    /// `events` as [`PickerEvent::Chosen`], the text as the choice's
-    /// action, and [`PickerEvent::Closed`] follows when the card goes,
-    /// sent or not. [`ask_text`] is the typed way to call this.
-    fn open_text_editor(&mut self, id: PickerId, title: &str, initial: &str, events: PickerEvents);
+    /// of the same title is waiting, `fields` under it. What is sent
+    /// (`C-c C-c`) is told to `events` as [`PickerEvent::Chosen`], its
+    /// action the text with each field's value before it ([`encode_form`]),
+    /// and [`PickerEvent::Closed`] follows when the card goes, sent or not.
+    /// [`ask_text`] and [`ask_form`] are the typed ways to call this.
+    fn open_text_editor(
+        &mut self,
+        id: PickerId,
+        title: &str,
+        initial: &str,
+        fields: &[Field],
+        events: PickerEvents,
+    );
 
     /// Offer `items` in Winter's picker, titled `title`, and do `picked`
     /// with the place of the one chosen. Put away without a choice, or
@@ -1555,6 +1595,29 @@ impl PickerChoice {
         Self {
             action: action.into(),
             row,
+        }
+    }
+}
+
+// ========================================================================
+// Field
+// ========================================================================
+
+impl Field {
+    /// A field labelled `label` choosing one of `options`, starting on the
+    /// one at `chosen`.
+    pub fn choice(label: impl Into<String>, options: Vec<String>, chosen: usize) -> Self {
+        Self {
+            kind: FieldKind::Choice { chosen, options },
+            label: label.into(),
+        }
+    }
+
+    /// A field labelled `label` taking a line of text, starting as `value`.
+    pub fn text(label: impl Into<String>, value: impl Into<String>) -> Self {
+        Self {
+            kind: FieldKind::Text(value.into()),
+            label: label.into(),
         }
     }
 }
@@ -2429,13 +2492,65 @@ pub fn ask_text(
     initial: &str,
     done: impl FnOnce(&mut dyn Host, String) + Send + 'static,
 ) {
+    ask_form(host, title, initial, Vec::new(), |host, text, _| {
+        done(host, text);
+    });
+}
+
+/// Ask for text in Winter's Floating Editor as [`ask_text`] does, with
+/// `fields` under it, then `done` with the text sent and each field's
+/// value, in the order given: a choice's option chosen, a text field's
+/// line.
+///
+/// ```
+/// use winter_ext_api::{ask_form, Field, Host};
+///
+/// fn new_task(host: &mut dyn Host) {
+///     let projects = vec!["Inbox".to_string(), "Garden".to_string()];
+///     let fields = vec![Field::choice("Project", projects, 0)];
+///     ask_form(host, "New Task", "", fields, |host, text, values| {
+///         host.notify(&format!("{text} in {}", values[0]));
+///     });
+/// }
+/// ```
+pub fn ask_form(
+    host: &mut dyn Host,
+    title: &str,
+    initial: &str,
+    fields: Vec<Field>,
+    done: impl FnOnce(&mut dyn Host, String, Vec<String>) + Send + 'static,
+) {
+    let count = fields.len();
     let mut done = Some(done);
     let events: PickerEvents = Box::new(move |host, _, event| {
         if let (PickerEvent::Chosen(choice), Some(done)) = (event, done.take()) {
-            done(host, choice.action);
+            let (text, values) = decode_form(&choice.action, count);
+            done(host, text, values);
         }
     });
-    host.open_text_editor(PickerId::fresh(), title, initial, events);
+    host.open_text_editor(PickerId::fresh(), title, initial, &fields, events);
+}
+
+/// What a Floating Editor with fields sends: each of `values` ended by
+/// [`FIELD_END`], then `text`; with no fields, the text alone.
+pub fn encode_form(text: &str, values: &[String]) -> String {
+    let mut sent = String::new();
+    for value in values {
+        sent.extend(value.chars().filter(|c| *c != FIELD_END));
+        sent.push(FIELD_END);
+    }
+    sent.push_str(text);
+    sent
+}
+
+/// `sent` read back as its text, always its last part, and the values of
+/// its `count` fields; a value missing reads as empty.
+fn decode_form(sent: &str, count: usize) -> (String, Vec<String>) {
+    let mut parts = sent.splitn(count + 1, FIELD_END).collect::<Vec<_>>();
+    let text = parts.pop().unwrap_or_default().to_string();
+    let mut values: Vec<String> = parts.into_iter().map(str::to_string).collect();
+    values.resize(count, String::new());
+    (text, values)
 }
 
 // ========================================================================
@@ -2461,6 +2576,21 @@ mod tests {
             registry.status_segment(self.1);
             registry.completion(self.1, |_| None);
         }
+    }
+
+    #[test]
+    fn test_a_form_s_values_and_text_read_back_as_sent() {
+        let values = vec!["Garden".to_string(), "a\u{1f}b".to_string()];
+        let sent = encode_form("Water\nthe roses", &values);
+        let (text, read) = decode_form(&sent, 2);
+        assert_eq!(text, "Water\nthe roses");
+        assert_eq!(read, ["Garden", "ab"], "a separator typed is left out");
+        assert_eq!(encode_form("Plain", &[]), "Plain", "no fields, the text alone");
+        assert_eq!(
+            decode_form("Plain", 1),
+            ("Plain".to_string(), vec![String::new()]),
+            "no values sent, the text kept"
+        );
     }
 
     #[test]

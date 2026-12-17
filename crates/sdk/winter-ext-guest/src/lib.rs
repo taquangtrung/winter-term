@@ -25,7 +25,7 @@ use std::time::Duration;
 
 use winter_ext_api::{
     CompletionRequest, Completions, Diagnostic, Document, Event, Extension, FetchError, Fetched,
-    Host, ID_SEPARATOR, Icon, InlineAnswer, InlineEdit, InlineKind, InlineOffer, InlineRequest,
+    Field, FieldKind, Host, ID_SEPARATOR, Icon, InlineAnswer, InlineEdit, InlineKind, InlineOffer, InlineRequest,
     Line, PickerChoice, PickerEvent, PickerEvents, PickerId, PickerRow, PickerSpec, Platform,
     ProgramOutput, Ran, Registry, Repaint, Reply, Request, Response, RunError, ServerAnswer,
     ServerEvent, ServerSaid, ServerSpec, ServerStatus, SettingValue, Settings, Severity, Status,
@@ -526,9 +526,17 @@ impl Host for GuestHost {
         host::open_date_picker(id.number(), title, initial);
     }
 
-    fn open_text_editor(&mut self, id: PickerId, title: &str, initial: &str, events: PickerEvents) {
+    fn open_text_editor(
+        &mut self,
+        id: PickerId,
+        title: &str,
+        initial: &str,
+        fields: &[Field],
+        events: PickerEvents,
+    ) {
         PICKERS.with(|open| open.borrow_mut().insert(id.number(), events));
-        host::open_text_editor(id.number(), title, initial);
+        let fields: Vec<types::Field> = fields.iter().map(to_wit_field).collect();
+        host::open_text_editor(id.number(), title, initial, &fields);
     }
 
     fn repaint(&self) -> Repaint {
@@ -805,6 +813,20 @@ fn to_wit_line(line: Line) -> types::Line {
             text: styled.text,
         })
         .collect()
+}
+
+fn to_wit_field(field: &Field) -> types::Field {
+    types::Field {
+        kind: match &field.kind {
+            FieldKind::Choice { chosen, options } => types::FieldKind::Choice(types::FieldChoice {
+                chosen: u32::try_from(*chosen).unwrap_or(u32::MAX),
+                options: options.clone(),
+            }),
+            FieldKind::Text(value) => types::FieldKind::Text(value.clone()),
+            _ => types::FieldKind::Text(String::new()),
+        },
+        label: field.label.clone(),
+    }
 }
 
 fn to_wit_picker_row(row: PickerRow) -> types::PickerRow {

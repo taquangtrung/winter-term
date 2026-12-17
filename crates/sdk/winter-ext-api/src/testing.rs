@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::{
-    Diagnostic, Document, Host, InlineAnswer, InlineOffer, PickerChoice, PickerEvent, PickerEvents,
+    Diagnostic, Document, Field, Host, InlineAnswer, InlineOffer, PickerChoice, PickerEvent, PickerEvents,
     PickerId, PickerRow, PickerSpec, Repaint, Request, Status, Work,
 };
 
@@ -66,6 +66,8 @@ pub struct Recorder {
     pub texts: Vec<(String, String)>,
     /// The web requests made, each under its tag.
     pub fetched: Vec<(u64, Request)>,
+    /// The fields each Floating Editor opened with, in the order opened.
+    pub fields: Vec<Vec<Field>>,
     /// The servers fetched, by name.
     pub installed: Vec<String>,
     /// What each inline source said it offers, by name.
@@ -97,6 +99,8 @@ pub struct Recorder {
     pub timers: BTreeMap<String, Duration>,
     /// The web pages opened.
     pub urls: Vec<String>,
+    /// The values the fields of each Floating Editor are sent with.
+    values: Vec<String>,
     /// The views opened, by name.
     pub views: Vec<String>,
     /// The files watched.
@@ -153,6 +157,13 @@ impl Recorder {
     /// the user would write it.
     pub fn writing(mut self, text: impl Into<String>) -> Self {
         self.text = Some(text.into());
+        self
+    }
+
+    /// The same, its fields sent holding `values` in order, as the user
+    /// would set them.
+    pub fn with_values(mut self, values: &[&str]) -> Self {
+        self.values = values.iter().map(|value| value.to_string()).collect();
         self
     }
 }
@@ -285,11 +296,15 @@ impl Host for Recorder {
         id: PickerId,
         title: &str,
         initial: &str,
+        fields: &[Field],
         mut events: PickerEvents,
     ) {
         self.texts.push((title.to_string(), initial.to_string()));
+        self.fields.push(fields.to_vec());
         if let Some(text) = self.text.clone() {
-            events(self, id, PickerEvent::Chosen(PickerChoice::new(text, 0)));
+            let values = self.values.clone();
+            let sent = crate::encode_form(&text, &values);
+            events(self, id, PickerEvent::Chosen(PickerChoice::new(sent, 0)));
         }
     }
 

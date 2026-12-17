@@ -1,6 +1,6 @@
 # Extension API
 
-This document is the promise Winter makes to extension authors, and the rules a change to the extension API follows to keep it. It covers four things released together: the `winter-ext-api` crate (an extension's Rust API), the `winter-ext-guest` crate (what builds one as a WebAssembly component), the WIT package `winter:extension` in `crates/sdk/winter-ext-api/wit/winter.wit` (the contract a component is held to), and the `package.darl` format. The crates are at 0.1.0, the WIT at `winter:extension@0.1.1` (its 0.1.1 additions, view headers, not yet released), and the package format at `api=1`.
+This document is the promise Winter makes to extension authors, and the rules a change to the extension API follows to keep it. It covers four things released together: the `winter-ext-api` crate (an extension's Rust API), the `winter-ext-guest` crate (what builds one as a WebAssembly component), the WIT package `winter:extension` in `crates/sdk/winter-ext-api/wit/winter.wit` (the contract a component is held to), and the `package.darl` format. The crates are at 0.1.0, the WIT at `winter:extension@0.1.2` (its 0.1.1 and 0.1.2 additions, view headers and the Floating Editor, not yet released), and the package format at `api=1`.
 
 Versions follow semver, which names a release line by its first number that is not 0: 0.1.x is one line, 0.2.x the next, and from 1.0, 1.x. Within a line the API only grows; a change that breaks starts the next line. [architecture.md](../internals/architecture.md#extensions) describes how extensions run.
 

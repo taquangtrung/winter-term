@@ -225,8 +225,9 @@ struct OpenDatePicker {
 }
 
 /// A Floating Editor to open, known to the guest by `number`: its title,
-/// and the text it opens with.
+/// the text it opens with, and the fields under it.
 struct OpenTextEditor {
+    fields: Vec<types::Field>,
     initial: String,
     number: u64,
     title: String,
@@ -534,7 +535,8 @@ impl Plugin {
                 }
                 Action::OpenTextEditor(open) => {
                     let (id, events) = self.picker_events(open.number);
-                    host.open_text_editor(id, &open.title, &open.initial, events);
+                    let fields: Vec<_> = open.fields.into_iter().map(convert::to_field).collect();
+                    host.open_text_editor(id, &open.title, &open.initial, &fields, events);
                 }
                 Action::PushRows(push) => {
                     let pickers = self.pickers.lock().unwrap_or_else(|e| e.into_inner());
@@ -920,8 +922,15 @@ impl host::Host for State {
         }));
     }
 
-    fn open_text_editor(&mut self, picker: u64, title: String, initial: String) {
+    fn open_text_editor(
+        &mut self,
+        picker: u64,
+        title: String,
+        initial: String,
+        fields: Vec<types::Field>,
+    ) {
         self.actions.push(Action::OpenTextEditor(OpenTextEditor {
+            fields,
             initial,
             number: picker,
             title,

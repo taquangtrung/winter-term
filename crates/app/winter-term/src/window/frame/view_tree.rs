@@ -488,6 +488,10 @@ impl App {
             return false;
         };
         let used = tree.handle(self, input, cx);
+        // A focus asked for by what the input ran, while the tree was out.
+        if let Some(id) = self.parts.tree_focus.take() {
+            tree.focus(id);
+        }
         self.parts.view_tree = Some(tree);
         for copied in cx.clipboard().take_copied() {
             self.input.remember_copy(&copied);

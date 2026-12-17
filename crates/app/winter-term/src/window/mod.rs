@@ -425,6 +425,9 @@ pub(in crate::window) struct WindowParts {
     /// `frame::view_tree`); out of its place only while it draws or takes
     /// an input.
     pub(in crate::window) view_tree: Option<misty::ViewHost<App>>,
+    /// The element of the tree asked to take the keyboard while the tree
+    /// was out of its place, handed to it once back.
+    pub(in crate::window) tree_focus: Option<String>,
     /// The card the tree's dialog opens on, as the last frame placed it.
     pub(in crate::window) tree_dialog_card: Option<misty::Rect>,
     /// The token inspector's card the last frame worked out, for misty to

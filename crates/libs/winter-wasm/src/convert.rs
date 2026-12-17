@@ -2,7 +2,7 @@
 
 use winter_ext_api::{
     CompletionItem, CompletionRequest, Completions, Diagnostic, Document, Event, FetchError,
-    Fetched, HeaderItem, HeaderPlace, Icon, InlineAnswer, InlineEdit, InlineKind, InlineOffer,
+    Fetched, Field, HeaderItem, HeaderPlace, Icon, InlineAnswer, InlineEdit, InlineKind, InlineOffer,
     InlineRequest, Install, Line, PathStep, PickerEvent, PickerRow, PickerSpec, Platform, Ran,
     Request, RunError, ServerSaid, ServerSpec, SettingValue, Severity, Status, Styled,
     TextPosition, TextRange, Tone, ViewHeader, ViewKey,
@@ -94,6 +94,17 @@ pub(super) fn to_picker_spec(spec: types::PickerSpec) -> PickerSpec {
     match spec.hears_query {
         true => made.hearing_query(),
         false => made,
+    }
+}
+
+pub(super) fn to_field(field: types::Field) -> Field {
+    match field.kind {
+        types::FieldKind::Choice(choice) => Field::choice(
+            field.label,
+            choice.options,
+            usize::try_from(choice.chosen).unwrap_or(usize::MAX),
+        ),
+        types::FieldKind::Text(value) => Field::text(field.label, value),
     }
 }
 

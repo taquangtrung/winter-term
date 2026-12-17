@@ -9,10 +9,13 @@
 use std::cell::RefCell;
 use std::time::Instant;
 
-use misty::view::{Overlay as Layer, button, canvas, floating, overlay};
+use misty::view::{
+    Dismissal, Overlay as Layer, Space, button, canvas, floating, overlay, row, select_owned,
+    text, text_field,
+};
 use misty::widgets::ButtonVariant;
-use misty::{Element, Key as MistyKey, Rect};
-use winter_ext_api::PickerId;
+use misty::{Element, Key as MistyKey, KeyCode as MistyCode, Mods, Rect};
+use winter_ext_api::{Field, FieldKind, PickerId, encode_form};
 use winter_field::winter_key;
 use winter_model::editor::{Editor as _, EditorOutcome, Page as _};
 use winter_model::input::{Key, KeyCode};
@@ -59,6 +62,18 @@ const SEND_TIP: &str = "Send (C-c C-c)";
 /// What screen readers call the card's text.
 const TEXT_NAME: &str = "Text";
 
+/// What a field's tooltip says of the keys that reach it and leave it.
+const FIELD_KEYS: &str = "C-TAB from the text, Esc back";
+
+/// The room between one field and the next, and a field's label and its
+/// control, in logical pixels.
+const FIELD_GAP: f32 = 12.0;
+const LABEL_GAP: f32 = 6.0;
+
+/// The id of the card's field at a place among its fields, to give it the
+/// keyboard.
+const FIELD_ID: &str = "floating-editor-field-";
+
 /// The id the card's text is known by in the view tree, to give it the
 /// keyboard as the card opens.
 const TEXT_ID: &str = "floating-editor-text";
@@ -69,6 +84,8 @@ const TEXT_ID: &str = "floating-editor-text";
 
 /// The Floating Editor while it shows.
 pub(in crate::window) struct FloatingEditor {
+    /// What it asks for under its text, each holding its value so far.
+    fields: Vec<Field>,
     /// Where the user moved or sized the card, if they did.
     place: Option<Rect>,
     /// What the text is for, told it once sent.
@@ -79,6 +96,14 @@ pub(in crate::window) struct FloatingEditor {
     tick_at: Option<Instant>,
     /// What the card is headed by.
     title: String,
+}
+
+/// A field's new value, as its control reports it.
+enum FieldValue {
+    /// A choice's option, by its place.
+    Chosen(usize),
+    /// A text field's line.
+    Typed(String),
 }
 
 /// What the Floating Editor's text is for.
@@ -100,8 +125,6 @@ pub(in crate::window) enum Purpose {
 // ========================================================================
 
 impl App {
-    /// Open the Floating Editor titled `title` for `purpose`, on the draft
-    /// named `draft`: holding the text kept there, else `initial`.
     /// Open the card for a prompt to the agent in the terminal tab `tab`,
     /// titled with the tab; says so when no agent runs there.
     pub(in crate::window) fn write_agent_prompt(&mut self, tab: TabId) {
@@ -109,15 +132,20 @@ impl App {
             return self.notify(WindowNotice::NotAnAgent);
         }
         let title = format!("Prompt for {}", self.tab_title(tab));
-        self.open_floating_editor(&title, "", AGENT_PROMPT_DRAFT, Purpose::AgentPrompt(tab));
+        let purpose = Purpose::AgentPrompt(tab);
+        self.open_floating_editor(&title, "", AGENT_PROMPT_DRAFT, purpose, Vec::new());
     }
 
+    /// Open the Floating Editor titled `title` for `purpose`, on the draft
+    /// named `draft`: holding the text kept there, else `initial`, with
+    /// `fields` under it.
     pub(in crate::window) fn open_floating_editor(
         &mut self,
         title: &str,
         initial: &str,
         draft: &str,
         purpose: Purpose,
+        fields: Vec<Field>,
     ) {
         let Some(path) = crate::config::state_file(&format!("{DRAFTS}/{draft}.md")) else {
             return;
@@ -133,6 +161,7 @@ impl App {
         text.set_shown(true);
         let tick_at = text.next_tick();
         self.open_overlay(Overlay::FloatingEditor(Box::new(FloatingEditor {
+            fields,
             place: None,
             purpose,
             text: RefCell::new(text),
@@ -161,7 +190,11 @@ impl App {
         let body = Element::from(body)
             .id(TEXT_ID)
             .padding_px(TEXT_INSET_X, TEXT_INSET_Y);
-        let card = floating(&open.title, body)
+        let mut card = floating(&open.title, body);
+        if !open.fields.is_empty() {
+            card = card.footer(fields_row(&open.fields));
+        }
+        let card = card
             .place(open.place)
             .size(WIDTH, HEIGHT)
             .min_size(MIN_WIDTH, MIN_HEIGHT)
@@ -172,7 +205,44 @@ impl App {
             })
             .action(Element::from(keep).tooltip(KEEP_TIP))
             .action(Element::from(send).tooltip(SEND_TIP));
-        Some(overlay(Element::from(card)).modal())
+        // Esc a field leaves goes back to the text; nothing else puts the
+        // card away.
+        let layer = overlay(Element::from(card))
+            .modal()
+            .on_dismiss(|app: &mut App, how| {
+                if how == Dismissal::Escape {
+                    app.focus_floating_editor(TEXT_ID.to_string());
+                }
+            });
+        Some(layer)
+    }
+
+    /// Give the keyboard to the card's part `id`, its text or a field,
+    /// once the tree is back from handling the key that asked.
+    fn focus_floating_editor(&mut self, id: String) {
+        match self.parts.view_tree.as_mut() {
+            Some(tree) => tree.focus(id),
+            None => self.parts.tree_focus = Some(id),
+        }
+        self.dirty = true;
+    }
+
+    /// Set the field at `place` to `value`: a choice's option by its place,
+    /// a text field's line.
+    fn set_floating_field(&mut self, place: usize, value: FieldValue) {
+        let Some(field) = self
+            .parts
+            .floating_editor_mut()
+            .and_then(|open| open.fields.get_mut(place))
+        else {
+            return;
+        };
+        match (&mut field.kind, value) {
+            (FieldKind::Choice { chosen, .. }, FieldValue::Chosen(option)) => *chosen = option,
+            (FieldKind::Text(line), FieldValue::Typed(typed)) => *line = typed,
+            _ => {}
+        }
+        self.dirty = true;
     }
 
     /// Draw the draft in `area`, the card's body.
@@ -188,8 +258,16 @@ impl App {
             .draw(frame, area, renderer.misty_theme(), &font, styles, focused);
     }
 
-    /// Hand `key` to the draft.
+    /// Hand `key` to the draft; `C-TAB` takes the keyboard to the first
+    /// field, where there is one.
     fn floating_editor_key(&mut self, key: MistyKey) {
+        let has_fields = self
+            .parts
+            .floating_editor()
+            .is_some_and(|open| !open.fields.is_empty());
+        if has_fields && key == MistyKey::new(MistyCode::Tab, Mods::CTRL) {
+            return self.focus_floating_editor(format!("{FIELD_ID}0"));
+        }
         if let Some(key) = winter_key(key) {
             self.floating_editor_winter_key(&key);
         }
@@ -237,7 +315,12 @@ impl App {
         let Some(Overlay::FloatingEditor(open)) = self.parts.overlay.take() else {
             return;
         };
-        let FloatingEditor { purpose, text, .. } = *open;
+        let FloatingEditor {
+            fields,
+            purpose,
+            text,
+            ..
+        } = *open;
         let mut text = text.into_inner();
         let end = text.take_draft_end();
         text.on_closed();
@@ -251,8 +334,9 @@ impl App {
             }
             Purpose::Extension { picker, .. } => {
                 let focused = self.layout().focused();
+                let values: Vec<String> = fields.iter().map(field_value).collect();
                 let choice = ExtensionChoice {
-                    action: sent,
+                    action: encode_form(&sent, &values),
                     picker,
                     row: 0,
                 };
@@ -286,6 +370,52 @@ impl App {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// The card's fields in a row, each its label and its control, the
+/// keyboard reaching each by its place.
+fn fields_row(fields: &[Field]) -> Element<'_, App> {
+    let parts = fields.iter().enumerate().map(|(place, field)| {
+        let control: Element<'_, App> = match &field.kind {
+            FieldKind::Choice { chosen, options } => {
+                let options = options
+                    .iter()
+                    .enumerate()
+                    .map(|(at, option)| (at, option.as_str()))
+                    .collect();
+                select_owned(options, chosen)
+                    .on_change(move |app: &mut App, option| {
+                        app.set_floating_field(place, FieldValue::Chosen(option));
+                    })
+                    .into()
+            }
+            FieldKind::Text(line) => text_field(line)
+                .on_change(move |app: &mut App, typed| {
+                    app.set_floating_field(place, FieldValue::Typed(typed));
+                })
+                .into(),
+            _ => Element::from(text("")),
+        };
+        let control = control
+            .id(format!("{FIELD_ID}{place}"))
+            .access_name(&field.label)
+            .tooltip(format!("{} ({FIELD_KEYS})", field.label));
+        row([
+            Element::from(text(&field.label).muted()),
+            control,
+        ])
+        .gap(Space::Px(LABEL_GAP))
+    });
+    row(parts).gap(Space::Px(FIELD_GAP))
+}
+
+/// What `field` holds: a choice's option chosen, a text field's line.
+fn field_value(field: &Field) -> String {
+    match &field.kind {
+        FieldKind::Choice { chosen, options } => options.get(*chosen).cloned().unwrap_or_default(),
+        FieldKind::Text(line) => line.clone(),
+        _ => String::new(),
+    }
+}
 
 /// `c` with Ctrl held.
 fn control(c: char) -> Key {

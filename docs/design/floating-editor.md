@@ -47,12 +47,14 @@ pub fn ask_text(
 
 `Host::open_text_editor` carries it, through the WASM host and guest, and the test `Recorder` answers it with the text it is given. The draft's purpose is the extension and the title, so each capture keeps its own draft.
 
+`ask_form` adds fields under the text: each a `Field`, a choice among options or a line of text, labelled. The card draws them in its footer with misty's `select` and `text_field`; `C-TAB` takes the keyboard from the text to them, `Esc` back. What is sent carries each field's value before the text, ended by U+001F, which `ask_form` reads back for the extension.
+
 ### The uses
 
 | Command | First line | Lines under it | Then |
 |---|---|---|---|
-| `Agenda: New GTD Task` (S-F10 in your keys) | The title, with `+project`, `@context` | Written under the task: `due:`, steps | The project picker, Inbox first |
-| `Agenda: New Calendar Event` | `tomorrow 14:00 Dentist`, read as now | Notes, written under the event and shown in its footer | Added under its day |
+| `Agenda: New GTD Task` (S-F10 in your keys) | The title, with `+project`, `@context` | Written under the task: `due:`, steps | Added to its Project field's place, Inbox first |
+| `Agenda: New Calendar Event` | The title, or `tomorrow 14:00 Dentist` | Notes, written under the event and shown in its footer | Added under its Day field's day, at its Time |
 | `Agent: Write Prompt` (`C-S-e` in an agent's terminal) | The prompt | The prompt | Pasted into the agent's terminal and sent |
 
 ## Order of work
