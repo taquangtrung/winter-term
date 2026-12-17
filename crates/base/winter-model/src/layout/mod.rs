@@ -501,10 +501,14 @@ impl Layout {
     /// [`NewTabPlace::Smart`] and `arrange`, a tab starting to run one moves
     /// to the end of the agent tabs at the front of its strip; one there
     /// already stays. Without `arrange` it stays where it is: an agent that
-    /// ran before a reload keeps its place.
+    /// ran before a reload keeps its place. With [`NewTabPlace::Smart`], a
+    /// tab among them whose agent ended moves to just after them, so the
+    /// agents stay one group at the front.
     pub fn set_agent(&mut self, tab: TabId, agent: bool, arrange: bool) {
         if !agent {
-            self.agents.remove(&tab);
+            if self.agents.remove(&tab) && self.new_tabs == NewTabPlace::Smart {
+                self.move_after_agents(tab);
+            }
             return;
         }
         if !self.agents.insert(tab) || !arrange || self.new_tabs != NewTabPlace::Smart {
@@ -518,6 +522,25 @@ impl Layout {
                 let moved = pane.members.remove(from);
                 pane.members.insert(front, moved);
             }
+        }
+    }
+
+    /// Move `tab`, whose agent ended, from among the agent tabs at the
+    /// front of its strip to just after them. One outside them stays.
+    fn move_after_agents(&mut self, tab: TabId) {
+        let agents = &self.agents;
+        let Some(pane) = find_pane_mut(&mut self.root, tab) else {
+            return;
+        };
+        let from = pane.position(tab);
+        let group = pane
+            .members
+            .iter()
+            .take_while(|member| **member == tab || agents.contains(member))
+            .count();
+        if from < group {
+            let moved = pane.members.remove(from);
+            pane.members.insert(group - 1, moved);
         }
     }
 
@@ -1295,6 +1318,36 @@ mod tests {
             strip_after_adding(NewTabPlace::Next, &[2], 1),
             [0, 1, 9, 2],
             "only smart moves an agent"
+        );
+    }
+
+    #[test]
+    fn test_a_tab_whose_agent_ended_moves_after_the_agents_still_running() {
+        // Left among them, it split the group: the agents behind it no
+        // longer counted, and new tabs went in before them.
+        let mut layout = Layout::with_root(TabId(0));
+        for tab in 1..4 {
+            layout.add_tab(TabId(tab));
+        }
+        layout.set_new_tabs(NewTabPlace::Smart);
+        for agent in [2, 3, 1] {
+            layout.set_agent(TabId(agent), true, true);
+        }
+        let strip = |layout: &Layout| -> Vec<u64> {
+            layout.members().into_iter().map(|tab| tab.0).collect()
+        };
+        assert_eq!(strip(&layout), [2, 3, 1, 0]);
+
+        layout.set_agent(TabId(2), false, true);
+        assert_eq!(strip(&layout), [3, 1, 2, 0], "just after the agents");
+        layout.set_agent(TabId(0), false, true);
+        assert_eq!(strip(&layout), [3, 1, 2, 0], "never an agent: stays");
+        layout.focus(TabId(1));
+        layout.add_tab(TabId(9));
+        assert_eq!(
+            strip(&layout),
+            [3, 1, 9, 2, 0],
+            "a new tab after both agents"
         );
     }
 
