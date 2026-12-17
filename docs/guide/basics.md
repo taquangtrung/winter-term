@@ -91,7 +91,7 @@ Some commands ask for text in a card over the window, the Floating Editor: `Agen
 | Key | Action |
 |---|---|
 | `C-c C-c`, `C-S-c`, or `ZZ` | Send the text |
-| `C-c C-k` or `:q` | Put the card away, keeping the text for next time |
+| `C-c C-k`, `:q`, `C-S-q`, or `×` | Put the card away, keeping the text for next time |
 | `ZQ` or `:q!` | Throw the text away |
 | `C-TAB` | Go to the card's fields, where it has some |
 | `TAB` / `S-TAB` | In a field, go to the next or previous one |

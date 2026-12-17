@@ -59,6 +59,10 @@ const KEEP_TIP: &str = "Put away, keeping the text for next time (C-c C-k)";
 const SEND_LABEL: &str = "Send";
 const SEND_TIP: &str = "Send (C-c C-c)";
 
+/// The header's close button's tooltip; closed, the card keeps its text,
+/// as Keep does.
+const CLOSE_TIP: &str = "Close, keeping the text for next time (C-S-q)";
+
 /// What screen readers call the card's text.
 const TEXT_NAME: &str = "Text";
 
@@ -195,6 +199,8 @@ impl App {
             card = card.footer(fields_row(&open.fields));
         }
         let card = card
+            .on_close(|app: &mut App| app.dismiss_overlay())
+            .close_tip(CLOSE_TIP)
             .place(open.place)
             .size(WIDTH, HEIGHT)
             .min_size(MIN_WIDTH, MIN_HEIGHT)
@@ -215,6 +221,13 @@ impl App {
                 }
             });
         Some(layer)
+    }
+
+    /// Whether `key` closes the card while it shows, before its text or a
+    /// field sees it: `C-S-q`, as it closes a tab.
+    pub(in crate::window) fn floating_editor_closes_on(&self, key: &MistyKey) -> bool {
+        let close = MistyKey::new(MistyCode::Char('q'), Mods::CTRL | Mods::SHIFT);
+        self.parts.floating_editor().is_some() && *key == close
     }
 
     /// Give the keyboard to the card's part `id`, its text or a field,

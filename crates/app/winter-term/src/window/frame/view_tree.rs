@@ -454,6 +454,12 @@ impl App {
         cx: &mut EventCx<'_>,
     ) -> bool {
         self.sync_tree_dialog();
+        if let Input::Key(key) = input
+            && self.floating_editor_closes_on(key)
+        {
+            self.dismiss_overlay();
+            return true;
+        }
         // The find card and the notifier's cards are not modal: they take a
         // press on them, and leave the rest to the window.
         let modal_up = self.shows_popup();

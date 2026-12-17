@@ -1634,6 +1634,30 @@ mod tests {
     }
 
     #[test]
+    fn test_c_s_q_closes_the_card_from_its_text_or_a_field_keeping_the_text() {
+        let mut app = App::new();
+        let focused = app.layout().focused();
+        let mut window = misty::testing::TestWindow::new(800, 600);
+        let mut press = |app: &mut App, keys: &[&str]| {
+            crate::window::frame::view_tree::test_support::press(app, &mut window, keys)
+        };
+        app.run_command("probe.write", focused);
+        press(&mut app, &["SPC", "h", "i", "C-S-q"]);
+        assert!(app.parts.overlay.is_none(), "closed from the text");
+        assert_eq!(app.parts.notice_text(), None, "nothing sent");
+        app.run_command("probe.form", focused);
+        press(&mut app, &["C-TAB", "C-S-q"]);
+        assert!(app.parts.overlay.is_none(), "closed from a field");
+        app.run_command("probe.write", focused);
+        press(&mut app, &["C-c", "C-c"]);
+        assert_eq!(
+            app.parts.notice_text(),
+            Some(format!("{WROTE} Dear hi").as_str()),
+            "the text kept"
+        );
+    }
+
+    #[test]
     fn test_an_extension_s_card_sends_its_fields_reached_by_c_tab() {
         let mut app = App::new();
         let focused = app.layout().focused();
