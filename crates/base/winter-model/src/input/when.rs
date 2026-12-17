@@ -7,8 +7,8 @@
 //! A condition is terms joined by `&&`, each perhaps negated with `!`:
 //! `focus == git` (or the focus alone, `git`), `mode == insert` (or the mode
 //! alone, `insert`), `lang == rust`, `selection`, `lsp`, `floating` (the
-//! Floating Terminal has the keys), and `completion` (the completion menu
-//! open); `name != value` is the negation of
+//! Floating Terminal has the keys), `agent` (the terminal with the keys runs
+//! an agent), and `completion` (the completion menu open); `name != value` is the negation of
 //! `name == value`. A compared value may list names joined by `|`, any of
 //! which holds (`lang == latex|bibtex`); other either-or is two lines.
 
@@ -39,6 +39,7 @@ const SELECTION: &str = "selection";
 const LSP: &str = "lsp";
 const COMPLETION: &str = "completion";
 const FLOATING: &str = "floating";
+const AGENT: &str = "agent";
 
 /// The modes a mode's name alone stands for.
 const MODES: [&str; 4] = ["insert", "normal", "replace", "visual"];
@@ -50,6 +51,8 @@ const MODES: [&str; 4] = ["insert", "normal", "replace", "visual"];
 /// What a key is pressed in, as conditions read it.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct KeyContext {
+    /// Whether the terminal with the keys runs an agent.
+    pub agent: bool,
     /// Whether the completion menu is open.
     pub completion: bool,
     /// Whether the Floating Terminal has the keys.
@@ -84,6 +87,7 @@ struct Term {
 /// What a term tests. A compared name holds where any of its values does.
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Test {
+    Agent,
     Completion,
     Floating,
     Focus(Vec<String>),
@@ -134,6 +138,7 @@ impl Condition {
             let held = match &term.test {
                 Test::Completion => context.completion,
                 Test::Floating => context.floating,
+                Test::Agent => context.agent,
                 Test::Focus(focuses) => focuses.contains(&context.focus),
                 Test::Lang(langs) => is_any(context.lang.as_deref(), langs),
                 Test::Lsp => context.lsp,
@@ -286,6 +291,7 @@ fn parse_term(text: &str) -> Result<Term, String> {
         LSP => Test::Lsp,
         COMPLETION => Test::Completion,
         FLOATING => Test::Floating,
+        AGENT => Test::Agent,
         mode if MODES.contains(&mode) => Test::Mode(vec![mode.to_string()]),
         FOCUS | MODE | LANG => return Err(format!("`{name}` is compared: `{name} == …`")),
         focus if is_word(focus) => Test::Focus(vec![focus.to_string()]),
@@ -526,11 +532,24 @@ mod tests {
             found(&context("terminal", "insert")).as_deref(),
             Some("move_to_floating_terminal")
         );
-        assert_eq!(
-            found(&floating).as_deref(),
-            Some("dock_floating_terminal")
-        );
+        assert_eq!(found(&floating).as_deref(), Some("dock_floating_terminal"));
         assert_eq!(found(&context("editor", "normal")), None);
+    }
+
+    #[test]
+    fn test_c_s_e_writes_a_prompt_only_in_an_agent_s_terminal() {
+        let map = WhenMap::new(default_when_bindings(), Vec::new());
+        let key = parse_chord_sequence("C-S-e").expect("a chord")[0];
+        let found = |context: &KeyContext| {
+            map.lookup(&key, context)
+                .map(|binding| binding.command.clone())
+        };
+        let agent = KeyContext {
+            agent: true,
+            ..context("terminal", "insert")
+        };
+        assert_eq!(found(&agent).as_deref(), Some("write_agent_prompt"));
+        assert_eq!(found(&context("terminal", "insert")), None, "a shell's own");
     }
 
     #[test]

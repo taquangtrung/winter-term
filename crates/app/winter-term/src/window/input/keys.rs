@@ -531,12 +531,13 @@ impl App {
     }
 
     /// What the `when` conditions read of tab `focused`: an editor's block
-    /// and mode, and what it says of itself; a terminal's mode, and whether
-    /// it is the Floating Terminal's.
+    /// and mode, and what it says of itself; a terminal's mode, whether it
+    /// is the Floating Terminal's, and whether it runs an agent.
     pub(in crate::window) fn key_context(&self, focused: TabId) -> KeyContext {
         let Some(slot) = self.open_tabs.page(&focused) else {
             let mode = self.open_tabs.mode(&focused).unwrap_or_default();
             return KeyContext {
+                agent: self.tab_standing(focused).is_some(),
                 floating: self.is_floating_terminal(focused),
                 focus: TERMINAL_FOCUS.to_string(),
                 mode: Some(terminal_mode_name(mode).to_string()),

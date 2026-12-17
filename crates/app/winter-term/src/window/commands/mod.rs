@@ -570,6 +570,11 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     }),
     window("new_agent", "Agent: New", |app, _| app.open_agent_new()),
     window("list_agents", "Agent: List", |app, _| app.open_agent_list()),
+    window(
+        "write_agent_prompt",
+        "Agent: Write Prompt",
+        |app, focused| app.write_agent_prompt(focused),
+    ),
     window("agent_gallery", "Agent: Gallery", |app, _| {
         app.open_agent_overview()
     }),

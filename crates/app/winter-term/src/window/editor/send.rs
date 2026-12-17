@@ -27,15 +27,22 @@ impl App {
             return;
         };
         self.term.sent_to = Some(target);
-        // Pasted, so a REPL taking pastes takes the lines whole; then the
-        // key that runs them, typed, since a pasted one is only text.
-        if !self.paste_into_terminal(target, text) {
-            return;
+        self.run_in_terminal(target, text);
+    }
+
+    /// Paste `text` into the terminal tab `tab` and run it; whether `tab`
+    /// is a terminal. Pasted, so a REPL or an agent taking pastes takes the
+    /// lines whole; then the key that runs them, typed, since a pasted one
+    /// is only text.
+    pub(in crate::window) fn run_in_terminal(&mut self, tab: TabId, text: &str) -> bool {
+        if !self.paste_into_terminal(tab, text) {
+            return false;
         }
-        if let Some(terminal) = self.open_tabs.terminal_mut(&target) {
+        if let Some(terminal) = self.open_tabs.terminal_mut(&tab) {
             terminal.write(RUN.as_bytes());
         }
         self.dirty = true;
+        true
     }
 
     /// The terminal the next sending from `from` goes to, opening one where

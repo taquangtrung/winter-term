@@ -61,6 +61,8 @@ pub(in crate::window) enum WindowNotice {
     ConfigProblem(String),
     /// `Agent: Gallery` or `Sessions: Gallery` found nothing to show.
     NoAgents,
+    /// `Agent: Write Prompt` ran where no agent has the keys.
+    NotAnAgent,
     /// `Tab: Bury Hidden Tools` found no hidden tool tab to bury.
     NoHiddenTools,
     /// A configuration file applied, but for something in it not
@@ -470,6 +472,7 @@ impl From<WindowNotice> for Notice {
             ConfigProblem(problem) => Notice::error(problem),
             ConfigSlip(slip) => Notice::warning(slip),
             NoAgents => Notice::info("no agent is running: start one with Agent: New"),
+            NotAnAgent => Notice::info("no agent runs here: focus an agent's terminal first"),
             NoHiddenTools => Notice::info("no hidden tool tab to bury"),
             CreateFailed(FileFailure { error, path }) => {
                 Notice::error(format!("{}: {error}", abbreviate_home(&path)))
@@ -704,7 +707,7 @@ impl WindowNotice {
         let extension = |id: &str| Some(extension_source(id));
         match self {
             AgentDone(_) | AgentFailed(_) | AgentMoved(_) | AgentStarted(_) | NoAgents
-            | HooksInstalled(_) | HooksNotInstalled(_) => area("Agent"),
+            | NotAnAgent | HooksInstalled(_) | HooksNotInstalled(_) => area("Agent"),
             AttachFailed(_)
             | AttachedMux(_)
             | AttachedRemote(_)

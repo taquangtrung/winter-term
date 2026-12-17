@@ -19,6 +19,7 @@ use winter_model::input::{Key, KeyCode};
 use winter_text::{DraftEnd, TextEditor};
 
 use crate::window::App;
+use crate::window::TabId;
 use crate::window::frame::text_editors::highlight_styles;
 use crate::window::input::overlay::Overlay;
 use crate::window::notice::WindowNotice;
@@ -30,6 +31,10 @@ use crate::window::picker::sources::{ExtensionChoice, PickerLink};
 
 /// The folder of the state directory the drafts are kept in.
 const DRAFTS: &str = "drafts";
+
+/// The draft every agent's prompt is written in: one, since a prompt kept
+/// half-written is as likely meant for the next agent.
+const AGENT_PROMPT_DRAFT: &str = "agent-prompt";
 
 /// The card's size, in logical pixels, until the user moves or sizes it.
 const WIDTH: f32 = 640.0;
@@ -72,6 +77,8 @@ pub(in crate::window) struct FloatingEditor {
 
 /// What the Floating Editor's text is for.
 pub(in crate::window) enum Purpose {
+    /// A prompt for the agent in this terminal tab, pasted and run there.
+    AgentPrompt(TabId),
     /// An extension's `ask_text`, answered as its picker's choice.
     Extension {
         /// What it was asked through, held so it is not closed while the
@@ -89,6 +96,16 @@ pub(in crate::window) enum Purpose {
 impl App {
     /// Open the Floating Editor titled `title` for `purpose`, on the draft
     /// named `draft`: holding the text kept there, else `initial`.
+    /// Open the card for a prompt to the agent in the terminal tab `tab`,
+    /// titled with the tab; says so when no agent runs there.
+    pub(in crate::window) fn write_agent_prompt(&mut self, tab: TabId) {
+        if self.tab_standing(tab).is_none() {
+            return self.notify(WindowNotice::NotAnAgent);
+        }
+        let title = format!("Prompt for {}", self.tab_title(tab));
+        self.open_floating_editor(&title, "", AGENT_PROMPT_DRAFT, Purpose::AgentPrompt(tab));
+    }
+
     pub(in crate::window) fn open_floating_editor(
         &mut self,
         title: &str,
@@ -220,6 +237,9 @@ impl App {
             return;
         };
         match purpose {
+            Purpose::AgentPrompt(tab) => {
+                self.run_in_terminal(tab, &sent);
+            }
             Purpose::Extension { picker, .. } => {
                 let focused = self.layout().focused();
                 let choice = ExtensionChoice {
@@ -266,5 +286,40 @@ fn control(c: char) -> Key {
         ctrl: true,
         shift: false,
         sup: false,
+    }
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use misty::testing::TestWindow;
+
+    use super::*;
+    use crate::control::AgentState;
+    use crate::window::frame::view_tree::test_support::press;
+    use crate::window::test_support::terminal_in;
+
+    #[test]
+    fn test_a_prompt_is_written_for_an_agent_s_terminal_only() {
+        let mut app = App::new();
+        let tab = app.layout().focused();
+        let terminal = terminal_in(&mut app, tab);
+        let mut window = TestWindow::new(800, 600);
+        app.write_agent_prompt(tab);
+        assert!(app.parts.floating_editor().is_none(), "a shell is no agent");
+        assert!(
+            app.parts
+                .notice_text()
+                .is_some_and(|text| text.contains("no agent"))
+        );
+        app.set_agent_state(terminal, AgentState::Working);
+        app.write_agent_prompt(tab);
+        let open = app.parts.floating_editor().expect("the card");
+        assert!(open.title.starts_with("Prompt for "), "{}", open.title);
+        press(&mut app, &mut window, &["S-h", "i", "C-c", "C-c"]);
+        assert!(app.parts.overlay.is_none(), "put away once sent");
     }
 }

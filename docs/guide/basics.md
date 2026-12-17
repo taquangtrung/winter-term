@@ -86,7 +86,7 @@ Closing a terminal's tab while a program runs in it (a build, a server, an edito
 
 ## The Floating Editor
 
-Some commands ask for text in a card over the window, the Floating Editor: `Agenda: New GTD Task`, `Agenda: New Calendar Event`, and extensions' own. It edits as the text editor does, with Vim's modes, and opens in Insert mode.
+Some commands ask for text in a card over the window, the Floating Editor: `Agenda: New GTD Task`, `Agenda: New Calendar Event`, `Agent: Write Prompt`, and extensions' own. It edits as the text editor does, with Vim's modes, and opens in Insert mode.
 
 | Key | Action |
 |---|---|

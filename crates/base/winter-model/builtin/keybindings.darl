@@ -115,6 +115,8 @@ bindings = [
   { command = toggle_floating_terminal, keys = "C-j" }
   # One key moves a pane's terminal onto it and docks its own back.
   { command = move_to_floating_terminal, keys = "C-M-j", when = "terminal && !floating" }
+  # Write a prompt for the agent in the Floating Editor, sent to it whole.
+  { command = write_agent_prompt, keys = "C-S-e", when = "agent" }
   { command = dock_floating_terminal, keys = "C-M-j", when = "floating" }
   { command = reopen_closed_tab, keys = "C-S-t" }
   { command = new_window, keys = "C-M-S-n" }
