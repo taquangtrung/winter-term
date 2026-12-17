@@ -4,11 +4,14 @@
 //! are shared by every Dir tab in the program, so a tab opened after another
 //! closed shows the totals it walked. A total is walked again only when
 //! something says it changed (the watch, or a reload), and shows its old
-//! value meanwhile.
+//! value meanwhile. The program's totals are kept in a file across restarts
+//! (see [`keep_sizes_in`]), read back when sizes are first shown, and walked
+//! again, since anything may have changed while Winter was not running.
 
 use std::collections::HashMap;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, PoisonError};
 use std::time::Instant;
 
 use winter_model::editor::{DirTotal, EditorOutcome, JobRequest};
@@ -22,6 +25,20 @@ use super::tree::Row;
 
 /// How many totals are kept before a root change drops those away from it.
 pub(super) const MAX_KEPT_SIZES: usize = 10_000;
+
+/// Between a total's bytes and its directory, on a line of the kept file.
+const KEPT_SEPARATOR: char = '\t';
+
+// ========================================================================
+// Statics
+// ========================================================================
+
+/// The file the program's totals are kept in across restarts, which only the
+/// program sets: a test never reads or writes the user's.
+static KEPT_FILE: OnceLock<PathBuf> = OnceLock::new();
+
+/// Read the kept totals once, when sizes are first shown.
+static KEPT_READ: Once = Once::new();
 
 // ========================================================================
 // Data Structures
@@ -63,6 +80,70 @@ impl SharedSizes {
     pub(super) fn lock(&self) -> MutexGuard<'_, HashMap<PathBuf, SizeEntry>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    /// Add the totals kept from the last run, the first time sizes are shown,
+    /// each marked changed: it shows at once and is walked again. A total
+    /// already walked in this run is newer, and stays.
+    pub(super) fn read_kept(&self) {
+        KEPT_READ.call_once(|| {
+            let Some(text) = KEPT_FILE
+                .get()
+                .and_then(|path| std::fs::read_to_string(path).ok())
+            else {
+                return;
+            };
+            let now = Instant::now();
+            let mut sizes = self.lock();
+            for (path, bytes) in text.lines().filter_map(parse_kept_line) {
+                sizes.entry(path).or_insert(SizeEntry {
+                    bytes,
+                    changed_at: Some(now),
+                });
+            }
+        });
+    }
+}
+
+// ========================================================================
+// Functions
+// ========================================================================
+
+/// Keep the program's totals in `path` across restarts. Called once, by the
+/// program alone.
+pub fn keep_sizes_in(path: PathBuf) {
+    let _ = KEPT_FILE.set(path);
+}
+
+/// Write the program's totals to the kept file, for the next run. Nothing is
+/// written when sizes were never shown this run: the file still holds the
+/// last run's totals, which an empty write would lose.
+pub fn save_kept_sizes() -> io::Result<()> {
+    let Some(path) = KEPT_FILE.get() else {
+        return Ok(());
+    };
+    if !KEPT_READ.is_completed() {
+        return Ok(());
+    }
+    let sizes = SharedSizes::program();
+    let text: String = sizes
+        .lock()
+        .iter()
+        .filter_map(|(dir, entry)| kept_line(dir, entry.bytes))
+        .collect();
+    winter_base::persist::write_atomic(path, text)
+}
+
+/// A total as the kept file holds it: one line, bytes then directory. A
+/// directory whose name is not text, or holds a line break, is not kept.
+pub(super) fn kept_line(dir: &Path, bytes: u64) -> Option<String> {
+    let dir = dir.to_str().filter(|dir| !dir.contains('\n'))?;
+    Some(format!("{bytes}{KEPT_SEPARATOR}{dir}\n"))
+}
+
+/// The directory and total a line of the kept file holds.
+pub(super) fn parse_kept_line(line: &str) -> Option<(PathBuf, u64)> {
+    let (bytes, dir) = line.split_once(KEPT_SEPARATOR)?;
+    Some((PathBuf::from(dir), bytes.parse().ok()?))
 }
 
 // ========================================================================
@@ -99,6 +180,7 @@ impl DirEditor {
             self.sizing = None;
             return EditorOutcome::Consumed;
         }
+        self.sizes.read_kept();
         self.request_next_size()
     }
 

@@ -1119,6 +1119,17 @@ pub trait Editor: Page {
         None
     }
 
+    /// How the editor was set to show what it shows (columns, sorting), for
+    /// the session to keep with [`Self::snapshot`] and hand back to
+    /// [`Self::restore_session_state`] after a restart. `None` while every
+    /// setting is its default.
+    fn session_state(&self) -> Option<String> {
+        None
+    }
+
+    /// Show things as [`Self::session_state`] said they were shown.
+    fn restore_session_state(&mut self, _state: &str) {}
+
     /// Whether the editor has the file at `path` open, shown or not: an editor
     /// holds every buffer it has open, a viewer the one file it shows.
     fn holds_file(&self, path: &Path) -> bool {

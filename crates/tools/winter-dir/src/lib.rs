@@ -13,7 +13,8 @@
 //!
 //! The listing itself is split by what it does: `keys` (a key press),
 //! `transfer` (the operations on entries and the questions they ask), `edit`
-//! (renaming in place), and `sizes` (directory totals).
+//! (renaming in place), `sizes` (directory totals), and `view_state` (the
+//! settings a restart keeps).
 
 mod archive;
 mod edit;
@@ -30,9 +31,11 @@ mod transfer;
 pub mod trash;
 pub mod tree;
 pub mod vcs;
+mod view_state;
 mod watch;
 
 pub use keys::KEY_TABLES;
+pub use sizes::{keep_sizes_in, save_kept_sizes};
 pub use watch::DirWatch;
 
 use notice::{DirConfirmation, DirNotice};
@@ -72,6 +75,7 @@ use sizes::SharedSizes;
 use source::{Listing, Opening, ReadPlan};
 use tree::{Folds, Row};
 use vcs::GitMarks;
+use view_state::ViewState;
 
 // ========================================================================
 // Constants
@@ -1586,6 +1590,35 @@ impl Editor for DirEditor {
 
     fn snapshot(&self) -> Option<OpenTarget> {
         Some(OpenTarget::file(self.root.clone()))
+    }
+
+    fn session_state(&self) -> Option<String> {
+        ViewState {
+            show_details: self.show_details,
+            show_hidden: self.show_hidden,
+            show_sizes: self.show_sizes,
+            sort: self.sort,
+        }
+        .to_words()
+    }
+
+    /// The listing read when the tab was made is read again only when it
+    /// lists other entries or orders them otherwise; sizes are asked for on
+    /// the next tick.
+    fn restore_session_state(&mut self, state: &str) {
+        let state = ViewState::from_words(state);
+        let relist = state.show_hidden != self.show_hidden || state.sort != self.sort;
+        self.show_details = state.show_details;
+        self.show_hidden = state.show_hidden;
+        self.sort = state.sort;
+        if state.show_sizes && !self.show_sizes {
+            self.show_sizes = true;
+            self.sizes.read_kept();
+            self.sizes_due = true;
+        }
+        if relist {
+            self.reload();
+        }
     }
 
     fn root_dir(&self) -> Option<PathBuf> {

@@ -351,6 +351,7 @@ fn list_session(id: TabId, slot: PageRef<'_>, buried: bool) -> Option<EditorSess
         line: None,
         list: Some(list),
         path: String::new(),
+        state: None,
     })
 }
 
@@ -1296,7 +1297,8 @@ impl App {
                 if !slot.kind.info().is_some_and(|info| info.kept_buried) {
                     return None;
                 }
-                let at = slot.page.as_editor().and_then(|editor| editor.snapshot())?;
+                let editor = slot.page.as_editor()?;
+                let at = editor.snapshot()?;
                 Some(EditorSession {
                     buried: true,
                     id: id.0 as usize,
@@ -1304,6 +1306,7 @@ impl App {
                     line: at.line,
                     list: None,
                     path: at.path.to_string_lossy().to_string(),
+                    state: editor.session_state(),
                 })
             })
             .collect()
@@ -1324,12 +1327,14 @@ impl App {
                         line: None,
                         list: None,
                         path: String::new(),
+                        state: None,
                     });
                 }
                 if slot.kind == EditorKind::List {
                     return list_session(*id, slot, false);
                 }
-                let at = slot.page.as_editor().and_then(|editor| editor.snapshot())?;
+                let editor = slot.page.as_editor()?;
+                let at = editor.snapshot()?;
                 Some(EditorSession {
                     buried: false,
                     id: id.0 as usize,
@@ -1337,6 +1342,7 @@ impl App {
                     line: at.line,
                     list: None,
                     path: at.path.to_string_lossy().to_string(),
+                    state: editor.session_state(),
                 })
             })
             .collect()
@@ -1359,11 +1365,14 @@ impl App {
             return true;
         }
         let reopen = kind.info().and_then(|info| info.reopen);
-        let Some(editor) =
+        let Some(mut editor) =
             reopen.and_then(|reopen| reopen(PathBuf::from(&saved.path), saved.line, &self.config))
         else {
             return false;
         };
+        if let Some(state) = &saved.state {
+            editor.restore_session_state(state);
+        }
         // A view that knows nothing until git answers has to ask, as it does
         // when opened; restored without the request it would wait for ever.
         let first = editor.with_kind(GitEditor::initial_request);

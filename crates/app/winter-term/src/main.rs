@@ -39,6 +39,9 @@ const VERSION: &str = env!("WINTER_BUILD_VERSION");
 /// and most command-line tools use it.
 const USAGE_ERROR: u8 = 2;
 
+/// The state file Dir keeps its walked directory sizes in across restarts.
+const DIR_SIZES_FILE_NAME: &str = "dir-sizes.tsv";
+
 // ============================================================================
 // Entry point
 // ============================================================================
@@ -211,6 +214,9 @@ fn run_window(profiling: bool) -> ExitCode {
     // misty reports through `log`; without a logger its warnings are lost.
     winter_app::logging::init();
     winter_base::crash_log::enable();
+    if let Some(path) = winter_base::paths::state_file(DIR_SIZES_FILE_NAME) {
+        winter_dir::keep_sizes_in(path);
+    }
     winter_app::watchdog::start();
     winter_app::diagnose::set_profiling(profiling);
     // Claude Code's process files, which link a session in its daemon to

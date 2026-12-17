@@ -643,6 +643,7 @@ fn test_a_restored_git_tab_asks_git_for_its_repository() {
         kind: EditorKind::Git.name().to_string(),
         line: None,
         path: dir.to_string_lossy().to_string(),
+        state: None,
     };
     let mut app = App::new();
     assert!(app.host.jobs.busy_owners().is_empty());
@@ -662,5 +663,30 @@ fn test_a_restored_git_tab_asks_git_for_its_repository() {
         app.host.jobs.busy_owners().is_empty(),
         "a listing reads on its own"
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_a_restored_dir_tab_shows_what_it_showed_before_the_restart() {
+    // A reload came back with the sizes and details turned off again.
+    let dir = std::env::temp_dir().join(format!("winter-restore-dir-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let saved = EditorSession {
+        buried: false,
+        list: None,
+        id: 9,
+        kind: EditorKind::Dir.name().to_string(),
+        line: None,
+        path: dir.to_string_lossy().to_string(),
+        state: Some("details sizes".to_string()),
+    };
+    let mut app = App::new();
+    assert!(app.restore_editor(TabId(9), &saved));
+
+    let state = app
+        .open_tabs
+        .page(&TabId(9))
+        .and_then(|slot| slot.page.as_editor().and_then(|editor| editor.session_state()));
+    assert_eq!(state, saved.state);
     let _ = std::fs::remove_dir_all(&dir);
 }

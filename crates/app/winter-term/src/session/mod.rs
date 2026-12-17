@@ -175,6 +175,11 @@ pub struct EditorSession {
     /// editor, and from files written before saved lists were kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list: Option<SavedListSession>,
+    /// How the editor was set to show things (see
+    /// [`winter_model::editor::Editor::session_state`]). Absent while every
+    /// setting is its default, and from files written before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
 }
 
 /// A saved list as the session keeps it: what it is called, and its lines.
@@ -796,6 +801,7 @@ mod tests {
                 kind: "editor".into(),
                 line: Some(40),
                 path: "/home/user/notes.md".into(),
+                state: None,
             }],
             workspace: Some("notes".into()),
         };
@@ -869,6 +875,7 @@ mod tests {
                 kind: "dir".into(),
                 line: None,
                 path: "/p".into(),
+                state: None,
             }],
             focused: 2,
             layout: SessionTree::Split {

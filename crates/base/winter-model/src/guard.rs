@@ -691,6 +691,14 @@ impl Editor for Guarded<Box<dyn Editor>> {
         self.read_editor(|editor| editor.snapshot())
     }
 
+    fn session_state(&self) -> Option<String> {
+        self.read_editor(|editor| editor.session_state())
+    }
+
+    fn restore_session_state(&mut self, state: &str) {
+        self.write_editor(|editor| editor.restore_session_state(state));
+    }
+
     fn write_to(&mut self, path: &Path) -> io::Result<()> {
         let stopped = io::Error::other("the editor stopped before it could write");
         self.write_editor_once(|editor| editor.write_to(path), Err(stopped))

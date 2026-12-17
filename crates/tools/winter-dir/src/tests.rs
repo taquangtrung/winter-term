@@ -1307,6 +1307,38 @@ fn test_a_walk_landing_after_a_delete_keeps_its_folder_marked_changed() {
 }
 
 #[test]
+fn test_a_restored_tab_asks_for_its_sizes_on_the_next_tick() {
+    // Restored with sizes shown but nothing asked for, the column stayed
+    // blank until a key was pressed.
+    let tree = TempTree::new("sizes-restored");
+    let child = tree.dir("child");
+    let mut editor = DirEditor::new(tree.0.clone());
+    editor.restore_session_state("sizes");
+
+    assert!(editor.next_tick().is_some());
+    let asked: Vec<EditorOutcome> = (0..2).map(|_| editor.on_tick(Instant::now())).collect();
+    assert!(
+        asked.contains(&EditorOutcome::Job(JobRequest::DirSize(child))),
+        "{asked:?}"
+    );
+}
+
+#[test]
+fn test_a_kept_total_reads_back_as_written() {
+    let dir = Path::new("/home/me/a\tb");
+    let line = sizes::kept_line(dir, 42).expect("kept");
+    assert_eq!(
+        sizes::parse_kept_line(line.trim_end_matches('\n')),
+        Some((dir.to_path_buf(), 42))
+    );
+    assert_eq!(
+        sizes::kept_line(Path::new("/a\nb"), 1),
+        None,
+        "a line break"
+    );
+}
+
+#[test]
 fn test_a_listing_longer_than_the_pane_scrolls_with_the_cursor() {
     // Without a window the rows past the pane's last line are painted and
     // clipped, so the cursor walks off into content nobody can see.

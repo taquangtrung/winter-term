@@ -317,6 +317,10 @@ impl App {
     /// Save the window's geometry.
     pub(in crate::window) fn save_app_state(&mut self) {
         self.update_app_state(|_| {});
+        // Dir's walked totals, so the next start shows them at once.
+        if let Err(e) = winter_dir::save_kept_sizes() {
+            eprintln!("winter: could not keep the directory sizes: {e}");
+        }
     }
 
     /// Save the window's geometry over the state on disk, after `update` has
