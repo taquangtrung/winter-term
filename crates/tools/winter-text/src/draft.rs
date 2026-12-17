@@ -42,10 +42,11 @@ const CHORD_MODES: [Mode; 5] = [
     Mode::VisualLine,
 ];
 
-/// How a draft's view differs from a text tab's: no gutter, as a field
-/// has none, and long lines wrapped, as the card is narrow.
+/// How a draft's view differs from a text tab's: its line numbers with no
+/// sign column beside them, as a draft carries no signs, and long lines
+/// wrapped, as the card is narrow.
 const DRAFT_VIEW: ViewOptions = ViewOptions {
-    line_numbers: Some(false),
+    line_numbers: None,
     sign_column: Some(false),
     wrap: Some(true),
 };
