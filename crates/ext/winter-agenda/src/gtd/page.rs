@@ -21,6 +21,8 @@ const LIST_STYLE: &str = "<style>
   border: 1px solid transparent; white-space: nowrap; overflow: hidden; }
 .row.selected { background: var(--tint); border-color: var(--accent); }
 .row > * { flex-shrink: 0; }
+.group { color: var(--muted); font-size: 0.85em; padding: 10px 10px 2px; }
+.group:first-child { padding-top: 0; }
 .badge { padding: 0 7px; border-radius: 9px; font-size: 0.8em; background: var(--tint); }
 .muted { color: var(--muted); }
 .accent { color: var(--accent); }
@@ -88,10 +90,23 @@ impl ListPage {
     /// line, the one at `selected` lit and kept in view as the page
     /// scrolls; `empty` said when there are none.
     pub fn rows<T>(
+        self,
+        items: &[T],
+        selected: usize,
+        empty: &str,
+        row: impl Fn(&T) -> String,
+    ) -> Self {
+        self.grouped_rows(items, selected, empty, |_| None, row)
+    }
+
+    /// The same as `rows`, with a heading over each run of items `group`
+    /// names alike; an item it names nothing gets none.
+    pub fn grouped_rows<T>(
         mut self,
         items: &[T],
         selected: usize,
         empty: &str,
+        group: impl Fn(&T) -> Option<&str>,
         row: impl Fn(&T) -> String,
     ) -> Self {
         if items.is_empty() {
@@ -99,7 +114,13 @@ impl ListPage {
             return self;
         }
         self.html.push_str("<div class=\"rows\">");
+        let mut last = None;
         for (at, item) in items.iter().enumerate() {
+            let name = group(item);
+            if let Some(heading) = name.filter(|_| name != last) {
+                let _ = write!(self.html, "<div class=\"group\">{}</div>", escape(heading));
+            }
+            last = name;
             let attributes = match at == selected {
                 true => "class=\"row selected\" data-current",
                 false => "class=\"row\"",
@@ -221,6 +242,17 @@ mod tests {
             page.contains("data-action=\"b\""),
             "a column's title chooses it"
         );
+    }
+
+    #[test]
+    fn test_grouped_rows_head_each_run_once() {
+        let items = [("a", 1), ("a", 2), ("b", 3)];
+        let page = ListPage::new()
+            .grouped_rows(&items, 0, "none", |item| Some(item.0), |item| item.1.to_string())
+            .finish();
+        assert_eq!(page.matches("class=\"group\"").count(), 2);
+        let (a, b) = (page.find(">a<"), page.find(">b<"));
+        assert!(a < page.find(">2<") && page.find(">2<") < b && b < page.find(">3<"));
     }
 
     #[test]

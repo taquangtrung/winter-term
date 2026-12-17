@@ -153,12 +153,22 @@ impl GtdView {
         self.project.lock().ok().and_then(|project| project.clone())
     }
 
-    /// The tasks of the list shown, in the project shown.
+    /// The tasks of the list shown, in the project shown; the Projects
+    /// list's sorted by project, each project's in their files' order.
     fn current_tasks(&self) -> Vec<&GtdTask> {
         let project = self.project();
         let mut tasks = self.store.tasks_for_list(&self.tasks, self.active_list());
         tasks.retain(|task| in_project(task, project.as_deref()));
+        if self.by_project() {
+            tasks.sort_by(|a, b| a.project.cmp(&b.project));
+        }
         tasks
+    }
+
+    /// Whether the list shown is grouped by project: the Projects list,
+    /// while every project is shown.
+    fn by_project(&self) -> bool {
+        self.active_list() == GtdList::Projects && self.project().is_none()
     }
 
     /// The board's columns: every task not archived, in the project shown.
@@ -385,11 +395,14 @@ impl View for GtdView {
             .collect();
         let current = self.current_tasks();
         let selected = self.selection.selected;
-        let page = ListPage::new().tabs(&tabs).rows(
+        // Grouped, a row's project is said once, in its group's heading.
+        let grouped = self.by_project();
+        let page = ListPage::new().tabs(&tabs).grouped_rows(
             &current,
             selected,
             "No tasks in this list.",
-            |task| task_html(task),
+            |task| task.project.as_deref().filter(|_| grouped),
+            |task| task_html(task, !grouped),
         );
         Some(page.finish())
     }
@@ -583,8 +596,9 @@ fn card_html(task: &GtdTask, named: bool) -> String {
     title
 }
 
-/// `task` as the inside of a row of the view's list.
-fn task_html(task: &GtdTask) -> String {
+/// `task` as the inside of a row of the view's list, its project only when
+/// `named`.
+fn task_html(task: &GtdTask, named: bool) -> String {
     let mut row = span("muted", if task.checked { "☑" } else { "☐" });
     let keyword = match task.keyword {
         GtdKeyword::Next => "accent",
@@ -606,7 +620,7 @@ fn task_html(task: &GtdTask) -> String {
     for context in &task.contexts {
         row.push_str(&span("muted", &format!("@{context}")));
     }
-    if let Some(project) = &task.project {
+    if let Some(project) = task.project.as_ref().filter(|_| named) {
         row.push_str(&span("info", &format!("+{project}")));
     }
     if let Some(due) = &task.due {
@@ -730,6 +744,27 @@ mod tests {
         assert!(page.contains("Write it") && !page.contains("Ship it"));
         let header = view.header().expect("a header");
         assert_eq!(header.controls[0].text, "app");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_the_projects_list_groups_its_tasks_by_project() {
+        let dir = folder("grouped");
+        fs::write(
+            dir.join("Inbox.md"),
+            "- [ ] TODO Plan it +web\n- [ ] TODO Test it +app\n",
+        )
+        .expect("write the inbox");
+        let mut view = GtdView::new(dir.clone());
+        view.on_action(&mut Recorder::default(), "list_projects");
+        view.load();
+        let titles: Vec<&str> = view.current_tasks().iter().map(|t| t.title.as_str()).collect();
+        let app = titles.iter().position(|title| *title != "Plan it");
+        assert_eq!(app, Some(0), "app's tasks before web's: {titles:?}");
+        assert_eq!(titles.last(), Some(&"Plan it"));
+        let page = view.page().expect("a page");
+        assert_eq!(page.matches("class=\"group\"").count(), 2);
+        assert!(!page.contains("+app"), "the heading names the project");
         let _ = fs::remove_dir_all(&dir);
     }
 
