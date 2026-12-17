@@ -76,6 +76,10 @@ Built-in keys live in `crates/base/winter-model/builtin/keybindings.darl`. [More
 
 Each has a test helper in `winter_model`'s `test_support`; a page that has the feature calls it.
 
+## Builds
+
+**Build through `make`** (`make check`, `make test`), never bare `cargo` with other flags: each new mix of packages, features, or `--config` makes Cargo keep another full copy of the build. `make test` sweeps copies unused for 3 days (`make sweep`).
+
 ## Passive and lazy
 
 Winter does no work nobody can see. [More](docs/internals/conventions.md#passive-and-lazy).

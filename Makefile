@@ -15,8 +15,8 @@ else
 	PLATFORM := linux
 endif
 
-.PHONY: help build release package install uninstall desktop dev test rust-test \
-        py-test lint rust-lint py-lint fmt demo clean macos-icon extensions \
+.PHONY: help build release package install uninstall desktop dev check test rust-test \
+        py-test lint rust-lint py-lint fmt demo clean sweep macos-icon extensions \
         extensions-release local-crates
 
 help:
@@ -33,7 +33,8 @@ help:
 	@echo "  make uninstall           Remove the installed package"
 	@echo "  make desktop             Install a dev app-menu launcher pointing at the debug build"
 	@echo "  make dev                 Build (debug) and run winter directly"
-	@echo "  make test                Run every test (Rust + Python)"
+	@echo "  make check               Type-check every crate and its tests"
+	@echo "  make test                Run every test (Rust + Python), then sweep"
 	@echo "  make rust-test           Run Rust workspace tests"
 	@echo "  make py-test             Run the Python client tests"
 	@echo "  make lint                everything: rust-lint + py-lint"
@@ -42,6 +43,7 @@ help:
 	@echo "  make fmt                 Format Rust"
 	@echo "  make demo CMD='ls -la'   Run the integrated winter pipeline on a command"
 	@echo "  make clean               Remove build artifacts"
+	@echo "  make sweep               Remove builds unused for SWEEP_DAYS days (default 3)"
 	@echo ""
 	@echo "build, dev, test, lint, and demo use the local misty, Cherry, and syntactic checkouts"
 	@echo "when .cargo/local.toml patches them in; release, package, and install use"
@@ -269,6 +271,9 @@ endif
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
 
+check: local-crates
+	cargo check $(CRATE_FLAGS) --workspace --all-targets
+
 rust-test: local-crates
 	cargo test $(CRATE_FLAGS) --workspace
 
@@ -276,6 +281,7 @@ py-test:
 	cd clients/client-py && uv run --with pytest python -m pytest -q
 
 test: rust-test py-test
+	@$(MAKE) --no-print-directory sweep
 
 rust-lint: local-crates
 	cargo clippy $(CRATE_FLAGS) --workspace --all-targets -- -D warnings
@@ -297,3 +303,17 @@ demo: local-crates
 clean:
 	cargo clean
 	rm -rf clients/client-py/.venv
+
+# Cargo keeps a full copy of a build for each mix of packages, features, and
+# flags, and never removes one. Remove each copy (a hashed folder under
+# `build/<package>/`) and incremental cache none of whose files was read in
+# SWEEP_DAYS days; the mount's relatime marks a file read at least daily.
+SWEEP_DAYS ?= 3
+sweep:
+	@for dir in target/*/build/*/*/ target/*/incremental/*/; do \
+		[ -d "$$dir" ] || continue; \
+		if [ -z "$$(find "$$dir" -type f -atime -$(SWEEP_DAYS) -print -quit)" ]; then \
+			rm -rf "$$dir"; \
+		fi; \
+	done
+	@du -sh target 2>/dev/null || true
