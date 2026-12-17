@@ -239,6 +239,10 @@ pub struct DirEditor {
     /// chain beside the one its answer continues.
     sizing: Option<PathBuf>,
     sort: SortKey,
+    /// When the latest size walk started: a total marked changed since then
+    /// stays marked when the walk lands, since the walk may have read what
+    /// the change removed.
+    walk_started: Option<Instant>,
     /// The filesystem watcher keeping this directory listing up to date.
     watch: Option<DirWatch>,
     /// How many columns the pane last showed, which the size and detail
@@ -300,6 +304,7 @@ impl DirEditor {
             sizes_due: false,
             sizing: None,
             sort: SortKey::default(),
+            walk_started: None,
             watch: None,
             width: 0,
         };

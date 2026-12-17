@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Instant;
 
 use winter_model::editor::{DirTotal, EditorOutcome, JobRequest};
 
@@ -31,9 +32,9 @@ pub(super) const MAX_KEPT_SIZES: usize = 10_000;
 pub(super) struct SizeEntry {
     /// Bytes under the directory.
     pub(super) bytes: u64,
-    /// Whether something said it changed since it was walked, so it is to be
+    /// When something said it changed since it was walked, so it is to be
     /// walked again.
-    pub(super) changed: bool,
+    pub(super) changed_at: Option<Instant>,
 }
 
 /// Walked totals, by directory, shared by every Dir tab holding the same
@@ -113,6 +114,7 @@ impl DirEditor {
         match self.next_unsized() {
             Some(path) => {
                 self.sizing = Some(path.clone());
+                self.walk_started = Some(Instant::now());
                 EditorOutcome::Job(JobRequest::DirSize(path))
             }
             None => EditorOutcome::Consumed,
@@ -134,26 +136,30 @@ impl DirEditor {
                     self.sizes
                         .lock()
                         .get(*path)
-                        .is_some_and(|entry| entry.changed)
+                        .is_some_and(|entry| entry.changed_at.is_some())
                 })
             })
             .cloned()
     }
 
     /// Keep the total a walk of `path` found, and those of the directories
-    /// under it it summed on its way.
+    /// under it it summed on its way. A total marked changed after the walk
+    /// started stays marked: the walk may have counted what a delete removed
+    /// as it ran.
     pub(super) fn record_sizes(&mut self, path: PathBuf, bytes: u64, inner: Vec<DirTotal>) {
-        let entry = SizeEntry {
-            bytes,
-            changed: false,
-        };
-        self.sizes.lock().insert(path, entry);
-        for total in inner {
+        let started = self.walk_started;
+        let mut sizes = self.sizes.lock();
+        let totals = std::iter::once(DirTotal { bytes, path }).chain(inner);
+        for total in totals {
+            let changed_at = sizes
+                .get(&total.path)
+                .and_then(|entry| entry.changed_at)
+                .filter(|at| started.is_some_and(|started| *at >= started));
             let entry = SizeEntry {
                 bytes: total.bytes,
-                changed: false,
+                changed_at,
             };
-            self.sizes.lock().insert(total.path, entry);
+            sizes.insert(total.path, entry);
         }
     }
 
@@ -161,13 +167,14 @@ impl DirEditor {
     /// directories holding it at any depth, and ask for walks: the rows keep
     /// their old totals until the new ones land.
     pub(super) fn mark_sizes_changed(&mut self, paths: &[PathBuf]) {
-        for path in paths {
-            for dir in path.ancestors() {
-                if let Some(entry) = self.sizes.lock().get_mut(dir) {
-                    entry.changed = true;
-                }
+        let now = Instant::now();
+        let mut sizes = self.sizes.lock();
+        for dir in paths.iter().flat_map(|path| path.ancestors()) {
+            if let Some(entry) = sizes.get_mut(dir) {
+                entry.changed_at = Some(now);
             }
         }
+        drop(sizes);
         self.sizes_due = self.show_sizes;
     }
 
@@ -175,12 +182,14 @@ impl DirEditor {
     /// walks, for a reload: what changed in a folder shown closed reaches no
     /// watch, so asking again is how its total catches up.
     pub(super) fn mark_listed_sizes_changed(&mut self) {
-        let listed: Vec<PathBuf> = self.entries().map(|row| row.entry.path.clone()).collect();
-        for path in listed {
-            if let Some(entry) = self.sizes.lock().get_mut(&path) {
-                entry.changed = true;
+        let now = Instant::now();
+        let mut sizes = self.sizes.lock();
+        for row in self.entries() {
+            if let Some(entry) = sizes.get_mut(&row.entry.path) {
+                entry.changed_at = Some(now);
             }
         }
+        drop(sizes);
         self.sizes_due = self.show_sizes;
     }
 

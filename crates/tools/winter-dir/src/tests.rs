@@ -1028,11 +1028,15 @@ fn test_a_walked_total_survives_a_reload_and_a_round_trip_through_another_root()
     );
     // A reload is how a folder shown closed, which no watch reaches, catches up.
     assert_eq!(editor.next_unsized(), Some(nested.clone()), "walked again");
-    editor.on_job(JobReply::DirSize {
-        bytes: 65,
-        inner: Vec::new(),
-        path: nested.clone(),
-    });
+    // The first answer is to the walk started before the reload, so the
+    // total stays marked until the walk it asks for lands.
+    for _ in 0..2 {
+        editor.on_job(JobReply::DirSize {
+            bytes: 65,
+            inner: Vec::new(),
+            path: nested.clone(),
+        });
+    }
 
     editor.on_key(&press(KeyCode::Backspace));
     editor.go_back();
@@ -1111,7 +1115,7 @@ fn test_a_changed_total_is_walked_again_after_the_unwalked_ones() {
         old.clone(),
         SizeEntry {
             bytes: 5,
-            changed: true,
+            changed_at: Some(Instant::now()),
         },
     );
 
@@ -1137,9 +1141,9 @@ fn test_files_winter_deleted_re_walk_the_folders_over_them_at_once() {
 
     editor.paths_changed(&[gone.join("deep").join("old.bin")]);
 
-    assert!(editor.sizes.lock()[&gone].changed);
+    assert!(editor.sizes.lock()[&gone].changed_at.is_some());
     assert!(
-        editor.sizes.lock()[&tree.0].changed,
+        editor.sizes.lock()[&tree.0].changed_at.is_some(),
         "and every folder above"
     );
     assert!(editor.sizes_due, "walked again at once");
@@ -1160,12 +1164,12 @@ fn test_a_settled_change_re_walks_only_the_directories_holding_it() {
     editor.sizing = None;
 
     editor.mark_sizes_changed(&[changed.join("inner").join("file.txt")]);
-    assert!(editor.sizes.lock()[&changed].changed);
+    assert!(editor.sizes.lock()[&changed].changed_at.is_some());
     assert!(
-        editor.sizes.lock()[&tree.0].changed,
+        editor.sizes.lock()[&tree.0].changed_at.is_some(),
         "the root holds it too"
     );
-    assert!(!editor.sizes.lock()[&untouched].changed);
+    assert!(editor.sizes.lock()[&untouched].changed_at.is_none());
     assert_eq!(editor.next_unsized(), Some(changed.clone()));
     assert_eq!(
         editor.request_next_size(),
@@ -1268,6 +1272,38 @@ fn test_a_new_root_asks_for_its_own_sizes_once_listed() {
         .expect("the parent has an unsized dir");
     assert_eq!(outcome, EditorOutcome::Job(JobRequest::DirSize(first)));
     assert_eq!(editor.root, tree.0);
+}
+
+#[test]
+fn test_a_walk_landing_after_a_delete_keeps_its_folder_marked_changed() {
+    // A big folder's walk was still running when something in it was
+    // deleted: its answer, counting what was deleted, cleared the mark, and
+    // the folder kept the old total for good.
+    let tree = TempTree::new("sizes-walk-race");
+    let outer = tree.dir("outer");
+    let gone = tree.dir("outer/gone");
+    let mut editor = DirEditor::new(tree.0.clone());
+    editor.on_key(&alt_shift(KeyCode::Char('s')));
+    editor.sizing = None;
+    editor.record_sizes(outer.clone(), 10, Vec::new());
+    editor.mark_sizes_changed(std::slice::from_ref(&gone));
+    assert_eq!(
+        editor.request_next_size(),
+        EditorOutcome::Job(JobRequest::DirSize(outer.clone()))
+    );
+
+    editor.paths_changed(std::slice::from_ref(&gone));
+    editor.on_job(JobReply::DirSize {
+        bytes: 10,
+        inner: vec![DirTotal {
+            bytes: 5,
+            path: gone.clone(),
+        }],
+        path: outer.clone(),
+    });
+
+    assert!(editor.sizes.lock()[&outer].changed_at.is_some());
+    assert_eq!(editor.sizing, Some(outer), "walked again");
 }
 
 #[test]
