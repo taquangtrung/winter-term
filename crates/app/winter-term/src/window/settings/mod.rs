@@ -12,6 +12,7 @@ use crate::config::{
     TerminalHeader, TitleBarStyle,
 };
 use crate::render::{ControlsSide, MenuStyle};
+use winter_model::layout::NewTabPlace;
 use winter_model::paint::{GutterSide, HideMarkup, MarkLook, WrapIndent};
 use winter_model::settings_page::{ChoiceOption, SettingsField, SettingsPage};
 
@@ -221,6 +222,25 @@ impl App {
                 0,
             )
             .with_note("Git, Dir, Diff, and Compile tabs out of sight; 0 never"),
+            {
+                let choices = [
+                    (NewTabPlace::Smart, "Next, agents first"),
+                    (NewTabPlace::Next, "Next to the tab shown"),
+                    (NewTabPlace::End, "At the end"),
+                ];
+                let idx = choices
+                    .iter()
+                    .position(|(choice, _)| *choice == self.config.tabs.new_tab)
+                    .unwrap_or(0);
+                let options = choices
+                    .map(|(choice, label)| ChoiceOption {
+                        label: label.into(),
+                        value: choice.as_value().into(),
+                    })
+                    .to_vec();
+                SettingsField::choice("tabs.new_tab", "Open new tabs", options, idx)
+                    .with_note("Agents first keeps the tabs running an agent at the front")
+            },
             SettingsField::text(
                 "font_family",
                 "Font family",
@@ -749,6 +769,12 @@ impl App {
             "notifications.toasts" => {
                 self.config.notifications.toasts = value == "true";
                 self.dirty = true;
+            }
+            "tabs.new_tab" => {
+                let Some(place) = NewTabPlace::from_value(value) else {
+                    return false;
+                };
+                self.config.tabs.new_tab = place;
             }
             "tabs.bury_after" => match value.parse::<f32>() {
                 Ok(minutes) if minutes >= 0.0 => {

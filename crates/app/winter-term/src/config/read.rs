@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use crate::render::{ColorOverrides, MenuStyle};
 
+use winter_model::layout::NewTabPlace;
 use winter_model::paint::{GutterSide, HideMarkup, MarkLook, WrapIndent};
 
 use super::agents::{merge_agents, read_agents};
@@ -373,6 +374,12 @@ fn read_settings(
                 bury_after: block.bury_after.map_or(base.tabs.bury_after, |minutes| {
                     (minutes > 0).then(|| Duration::from_secs(minutes * SECS_PER_MINUTE))
                 }),
+                // A word it does not know keeps the base's place.
+                new_tab: block
+                    .new_tab
+                    .as_deref()
+                    .and_then(NewTabPlace::from_value)
+                    .unwrap_or(base.tabs.new_tab),
             },
         ),
         notifications: file.notifications.map_or_else(

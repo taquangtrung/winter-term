@@ -90,6 +90,7 @@ use crate::render::{ControlsSide, MenuStyle};
 
 use winter_emulator::CursorShape;
 
+use winter_model::layout::NewTabPlace;
 use winter_model::paint::GutterSide;
 
 use winter_lsp::servers::Server;
@@ -200,6 +201,9 @@ pub struct TabsConfig {
     /// How long a tool's tab (Git, Dir, Diff, Compile) stays in its strip
     /// out of sight before it is buried, its buffer kept; `None` for never.
     pub bury_after: Option<std::time::Duration>,
+    /// Where a new tab goes in its pane's strip. Default: next to the tab
+    /// shown, the agent tabs kept first.
+    pub new_tab: NewTabPlace,
 }
 
 /// How notices are shown. With `toasts`, warnings and errors are cards in the

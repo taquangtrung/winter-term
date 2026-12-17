@@ -197,6 +197,7 @@ pub(super) struct NotificationsBlock {
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub(super) struct TabsBlock {
     pub(crate) bury_after: Option<u64>,
+    pub(crate) new_tab: Option<String>,
 }
 /// A list of names that is there even when it holds none: `true` for an
 /// empty one, one name on its own, or a list of them.

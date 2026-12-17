@@ -10,6 +10,8 @@ A window is split into panes, and each pane holds a strip of tabs. A tab is one 
 
 Some tabs have a header along the top. An editor showing a file or a folder shows its path there; click a folder to list it in [Dir](dir.md). A monitor shows a summary there instead.
 
+A new tab opens next to the tab shown, but the tabs running an agent stay first in the strip, each moving there when its agent starts; one still running after a reload keeps its place. `tabs { new-tab = "next" }` in `settings.darl` opens it next to the tab shown wherever that is, and `"end"` at the end of the strip. The Settings page has the same choice.
+
 Splitting a pane (`M-S--` or `M-S-\`) opens a launcher in the new pane: `RET` or `t` for a terminal, `f` for a file, `d` for a directory, `g` for git, or click a choice.
 
 All window keys work from any tab: split, zoom, close, and `M-h/j/k/l` to move between panes, even while you type in an editor whose own keys use the same chord. See [Keys](keys.md#window-pane-and-tab-keys).

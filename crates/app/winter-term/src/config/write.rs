@@ -244,13 +244,17 @@ impl Config {
         )
     }
 
-    /// The `tabs` block, in minutes, 0 for never burying a tab.
+    /// The `tabs` block: its bury-after in minutes, 0 for never burying a
+    /// tab, and where a new tab goes.
     fn tabs_darl(&self) -> String {
         let minutes = self
             .tabs
             .bury_after
             .map_or(0, |after| after.as_secs() / SECS_PER_MINUTE);
-        format!("tabs {{\n  bury-after = {minutes}\n}}\n")
+        format!(
+            "tabs {{\n  bury-after = {minutes}\n  new-tab = {}\n}}\n",
+            darl_string(self.tabs.new_tab.as_value())
+        )
     }
 
     /// The `open` block, always emitted so every placement round-trips.

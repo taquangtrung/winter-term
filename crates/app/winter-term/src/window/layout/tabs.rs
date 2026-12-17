@@ -150,8 +150,12 @@ impl App {
         &self.tabs.layout
     }
 
-    /// The window's layout, mutably.
+    /// The window's layout, mutably, placing new tabs as `tabs { new-tab }`
+    /// says.
     pub(in crate::window) fn layout_mut(&mut self) -> &mut Layout {
+        // Set here, every layout a workspace or a restore puts in place
+        // follows the setting as it stands.
+        self.tabs.layout.set_new_tabs(self.config.tabs.new_tab);
         &mut self.tabs.layout
     }
 

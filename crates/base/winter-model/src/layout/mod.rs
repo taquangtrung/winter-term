@@ -3,6 +3,8 @@
 //! panels around it, each showing views rather than tabs (see [`panels`]).
 //! Pure geometry and tree surgery, independent of any renderer.
 
+use std::collections::HashSet;
+
 use misty::Rect;
 
 pub mod panels;
@@ -46,6 +48,9 @@ const DEFAULT_SCALE: f32 = 1.0;
 /// in their pane's strip.
 #[derive(Clone, Debug)]
 pub struct Layout {
+    /// The tabs running an agent, which [`NewTabPlace::Smart`] keeps at the
+    /// front of their strips.
+    agents: HashSet<TabId>,
     /// The shown tab of the focused pane, or the shown view of the focused
     /// panel.
     focused: TabId,
@@ -56,6 +61,8 @@ pub struct Layout {
     panels: Panels,
     /// The main area's split tree.
     root: Node,
+    /// Where a new tab goes in its strip.
+    new_tabs: NewTabPlace,
     /// Physical pixels to a logical one, which panels are measured in.
     scale: f32,
     /// When true, `rects()` returns only the focused pane at the full viewport;
@@ -96,6 +103,20 @@ pub enum FocusDir {
     Right,
     /// Toward the top of the screen.
     Up,
+}
+
+/// Where a new tab goes in its pane's strip: the `tabs { new-tab }`
+/// setting.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum NewTabPlace {
+    /// At the end of the strip.
+    End,
+    /// Right after the tab shown.
+    Next,
+    /// Right after the tab shown, but after the agent tabs, which keep to
+    /// the front of the strip.
+    #[default]
+    Smart,
 }
 
 /// Identifies one tab: a terminal or an editor.
@@ -149,10 +170,12 @@ impl Layout {
     /// its panels empty.
     pub fn with_root(root: TabId) -> Self {
         Self {
+            agents: HashSet::new(),
             focused: root,
             main_return: root,
             panels: Panels::new(),
             root: Node::Leaf(Pane::new(root)),
+            new_tabs: NewTabPlace::default(),
             scale: DEFAULT_SCALE,
             zoomed: false,
         }
@@ -167,10 +190,12 @@ impl Layout {
         collect_pane_refs(&root, &mut first);
         let first = first[0].active;
         let mut layout = Self {
+            agents: HashSet::new(),
             focused: first,
             main_return: first,
             panels: Panels::new(),
             root,
+            new_tabs: NewTabPlace::default(),
             scale: DEFAULT_SCALE,
             zoomed: false,
         };
@@ -467,7 +492,46 @@ impl Layout {
     // Tabs
     // --------------------------------------------------------------------
 
-    /// Add `new_id` to the focused pane, right after the tab it is showing,
+    /// Where new tabs go from now on.
+    pub fn set_new_tabs(&mut self, place: NewTabPlace) {
+        self.new_tabs = place;
+    }
+
+    /// Mark `tab` as running an agent, or not. With
+    /// [`NewTabPlace::Smart`] and `arrange`, a tab starting to run one moves
+    /// to the end of the agent tabs at the front of its strip; one there
+    /// already stays. Without `arrange` it stays where it is: an agent that
+    /// ran before a reload keeps its place.
+    pub fn set_agent(&mut self, tab: TabId, agent: bool, arrange: bool) {
+        if !agent {
+            self.agents.remove(&tab);
+            return;
+        }
+        if !self.agents.insert(tab) || !arrange || self.new_tabs != NewTabPlace::Smart {
+            return;
+        }
+        let agents = &self.agents;
+        if let Some(pane) = find_pane_mut(&mut self.root, tab) {
+            let from = pane.position(tab);
+            let front = leading_agents(&pane.members, agents);
+            if from >= front {
+                let moved = pane.members.remove(from);
+                pane.members.insert(front, moved);
+            }
+        }
+    }
+
+    /// Where a new tab goes in `pane`'s strip.
+    fn new_tab_at(&self, pane: &Pane) -> usize {
+        let next = pane.position(pane.active) + 1;
+        match self.new_tabs {
+            NewTabPlace::End => pane.members.len(),
+            NewTabPlace::Next => next,
+            NewTabPlace::Smart => next.max(leading_agents(&pane.members, &self.agents)),
+        }
+    }
+
+    /// Add `new_id` to the focused pane, where [`NewTabPlace`] puts it,
     /// and show and focus it. With a panel focused, it goes to the main pane
     /// that last had focus.
     ///
@@ -482,24 +546,24 @@ impl Layout {
             Some(_) => self.main_return(),
             None => self.focused,
         };
-        if let Some(pane) = self.pane_of_mut(target) {
-            let at = pane.position(pane.active) + 1;
+        let at = self.pane_of(target).map(|pane| self.new_tab_at(pane));
+        if let (Some(at), Some(pane)) = (at, self.pane_of_mut(target)) {
             pane.members.insert(at, new_id);
             pane.show(new_id);
         }
         self.set_focus(new_id);
     }
 
-    /// Add `new_id` to the pane holding `beside`, after the tab it shows,
-    /// without showing it or moving the focus: a tab started in the
+    /// Add `new_id` to the pane holding `beside`, where [`NewTabPlace`] puts
+    /// it, without showing it or moving the focus: a tab started in the
     /// background, there in the strip to go to. A tab already placed stays
     /// where it is.
     pub fn add_background_tab(&mut self, beside: TabId, new_id: TabId) {
         if self.contains(new_id) {
             return;
         }
-        if let Some(pane) = self.pane_of_mut(beside) {
-            let at = pane.position(pane.active) + 1;
+        let at = self.pane_of(beside).map(|pane| self.new_tab_at(pane));
+        if let (Some(at), Some(pane)) = (at, self.pane_of_mut(beside)) {
             pane.members.insert(at, new_id);
             pane.recent.push(new_id);
         }
@@ -563,8 +627,8 @@ impl Layout {
             }
             return;
         }
-        if let Some(pane) = self.pane_of_mut(beside) {
-            let at = pane.position(pane.active) + 1;
+        let at = self.pane_of(beside).map(|pane| self.new_tab_at(pane));
+        if let (Some(at), Some(pane)) = (at, self.pane_of_mut(beside)) {
             pane.members.insert(at, new_id);
             if show {
                 pane.show(new_id);
@@ -1071,6 +1135,41 @@ impl LayoutTree {
 }
 
 // ========================================================================
+// NewTabPlace
+// ========================================================================
+
+impl NewTabPlace {
+    /// The place `settings.darl` names, or `None` for a word it does not
+    /// know.
+    pub fn from_value(value: &str) -> Option<Self> {
+        match value {
+            "end" => Some(Self::End),
+            "next" => Some(Self::Next),
+            "smart" => Some(Self::Smart),
+            _ => None,
+        }
+    }
+
+    /// The word `settings.darl` names this place by.
+    pub fn as_value(self) -> &'static str {
+        match self {
+            Self::End => "end",
+            Self::Next => "next",
+            Self::Smart => "smart",
+        }
+    }
+}
+
+// ========================================================================
+// Functions
+// ========================================================================
+
+/// How many tabs at the front of `members` run an agent, one after another.
+fn leading_agents(members: &[TabId], agents: &HashSet<TabId>) -> usize {
+    members.iter().take_while(|tab| agents.contains(tab)).count()
+}
+
+// ========================================================================
 // Rect helpers
 // ========================================================================
 
@@ -1145,6 +1244,69 @@ mod tests {
         x: 0.0,
         y: 0.0,
     };
+
+    /// The strip of a layout of tabs 0, 1, and 2 under `place`, `agents`
+    /// running an agent, after `9` is added with `shown` shown.
+    fn strip_after_adding(place: NewTabPlace, agents: &[u64], shown: u64) -> Vec<u64> {
+        let mut layout = Layout::with_root(TabId(0));
+        layout.add_tab(TabId(1));
+        layout.add_tab(TabId(2));
+        layout.set_new_tabs(place);
+        for agent in agents {
+            layout.set_agent(TabId(*agent), true, true);
+        }
+        layout.focus(TabId(shown));
+        layout.add_tab(TabId(9));
+        layout.members().into_iter().map(|tab| tab.0).collect()
+    }
+
+    #[test]
+    fn test_a_new_tab_goes_where_its_setting_puts_it() {
+        assert_eq!(strip_after_adding(NewTabPlace::Next, &[], 1), [0, 1, 9, 2]);
+        assert_eq!(strip_after_adding(NewTabPlace::End, &[], 1), [0, 1, 2, 9]);
+        assert_eq!(
+            strip_after_adding(NewTabPlace::Smart, &[], 1),
+            [0, 1, 9, 2],
+            "next, with no agent"
+        );
+    }
+
+    #[test]
+    fn test_smart_keeps_the_agent_tabs_at_the_front() {
+        assert_eq!(
+            strip_after_adding(NewTabPlace::Smart, &[2], 0),
+            [2, 0, 9, 1],
+            "a tab running an agent moves to the front, a new one goes next"
+        );
+        assert_eq!(
+            strip_after_adding(NewTabPlace::Smart, &[2], 2),
+            [2, 9, 0, 1],
+            "a new tab never goes among the agents, though one is shown"
+        );
+        assert_eq!(
+            strip_after_adding(NewTabPlace::Smart, &[2, 1], 0),
+            [2, 1, 0, 9],
+            "a second agent joins the end of the group"
+        );
+        assert_eq!(
+            strip_after_adding(NewTabPlace::Next, &[2], 1),
+            [0, 1, 9, 2],
+            "only smart moves an agent"
+        );
+    }
+
+    #[test]
+    fn test_an_agent_not_to_be_arranged_keeps_its_place_but_still_counts() {
+        let mut layout = Layout::with_root(TabId(0));
+        layout.add_tab(TabId(1));
+        layout.set_new_tabs(NewTabPlace::Smart);
+        layout.set_agent(TabId(0), true, false);
+        layout.set_agent(TabId(1), true, false);
+        layout.focus(TabId(0));
+        layout.add_tab(TabId(9));
+        let strip: Vec<u64> = layout.members().into_iter().map(|tab| tab.0).collect();
+        assert_eq!(strip, [0, 1, 9], "the agents keep their order, a new tab after them");
+    }
 
     #[test]
     fn test_a_tab_already_placed_is_gone_to_never_added_twice() {

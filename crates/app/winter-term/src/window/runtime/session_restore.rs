@@ -141,6 +141,9 @@ impl App {
                         terminal.set_presentation(terminal_presentation(renderer));
                     }
                     self.open_tabs.insert_terminal(*id, terminal);
+                    if let Some(buffer) = self.open_tabs.buffer_of(id) {
+                        self.settle_restored_terminal(buffer);
+                    }
                 }
                 None => failed_ids.push(*id),
             }
@@ -307,6 +310,9 @@ impl App {
                 terminal.set_presentation(terminal_presentation(renderer));
             }
             self.open_tabs.insert_terminal(id, terminal);
+            if let Some(buffer) = self.open_tabs.buffer_of(&id) {
+                self.settle_restored_terminal(buffer);
+            }
             match place {
                 TerminalPlace::Buried => {
                     self.open_tabs.bury(id);

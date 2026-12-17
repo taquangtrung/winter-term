@@ -67,6 +67,10 @@ pub(in crate::window) struct AgentStates {
     /// The terminals whose agents report through their hooks, which the
     /// title then never overrules.
     reporting: HashSet<BufferId>,
+    /// The terminals a restore brought back, their programs running, until
+    /// the first word of what runs in them: an agent found then is one that
+    /// ran before the reload, and keeps its tab's place.
+    settled: HashSet<BufferId>,
     states: HashMap<BufferId, AgentState>,
     /// The terminals whose agents started waiting out of sight and have not
     /// been seen since, which carry the attention dot.
@@ -201,7 +205,12 @@ impl App {
         let spinning = screen_spinning(term.grid());
         let before = self.tabs.agents.of(terminal);
         let state = match (known, before) {
-            (false, None | Some(AgentState::Stopped)) => return,
+            (false, None | Some(AgentState::Stopped)) => {
+                // No agent ran here through the reload: one started later
+                // is new, and takes its place among the agents.
+                self.tabs.agents.settled.remove(&terminal);
+                return;
+            }
             (false, Some(_)) => AgentState::Stopped,
             (true, _) if spinning => AgentState::Working,
             (true, _) => title_state(title),
@@ -216,6 +225,7 @@ impl App {
     /// a title first seen is: without a notice.
     fn take_in_agent(&mut self, terminal: BufferId, state: AgentState) {
         self.tabs.agents.states.insert(terminal, state);
+        self.mark_agent_tab(terminal, true);
         self.dirty = true;
         self.sync_live_views();
     }
@@ -240,8 +250,25 @@ impl App {
             .collect();
         for (terminal, state) in unknown {
             self.tabs.agents.states.insert(terminal, state);
+            self.mark_agent_tab(terminal, true);
             self.dirty = true;
         }
+    }
+
+    /// Tell the layout whether `terminal`'s tab runs an agent, for
+    /// `tabs { new-tab = "smart" }` to keep it at the front of its strip;
+    /// one that ran through a reload keeps its place.
+    fn mark_agent_tab(&mut self, terminal: BufferId, agent: bool) {
+        let arrange = !self.tabs.agents.settled.remove(&terminal);
+        if let Some(tab) = self.open_tabs.tab_of(terminal) {
+            self.layout_mut().set_agent(tab, agent, arrange);
+        }
+    }
+
+    /// Note that a restore brought `terminal` back with its program
+    /// running, so an agent found in it keeps its tab's place.
+    pub(in crate::window) fn settle_restored_terminal(&mut self, terminal: BufferId) {
+        self.tabs.agents.settled.insert(terminal);
     }
 
     /// What the agent in `terminal` is doing, as its title says.
@@ -446,6 +473,7 @@ impl App {
     /// it.
     pub(in crate::window) fn set_agent_state(&mut self, terminal: BufferId, state: AgentState) {
         let before = self.tabs.agents.states.insert(terminal, state);
+        self.mark_agent_tab(terminal, state != AgentState::Stopped);
         if before == Some(state) {
             return;
         }
@@ -567,12 +595,43 @@ fn title_state(title: &str) -> AgentState {
 
 #[cfg(test)]
 mod tests {
+    use winter_model::layout::NewTabPlace;
+
     use super::*;
 
     /// The focused tab's terminal, started idle where it has none.
     fn focused_terminal(app: &mut App) -> BufferId {
         let tab = app.layout().focused();
         crate::window::test_support::terminal_in(app, tab)
+    }
+
+    #[test]
+    fn test_with_smart_new_tabs_a_terminal_running_an_agent_goes_to_the_front() {
+        let mut app = crate::window::test_support::app_with_tabs(3);
+        app.config.tabs.new_tab = NewTabPlace::Smart;
+        let tab = TabId(2);
+        app.layout_mut().focus(tab);
+        let terminal = focused_terminal(&mut app);
+        assert_eq!(app.layout().members().last(), Some(&tab), "last, at first");
+        app.set_agent_state(terminal, AgentState::Working);
+        assert_eq!(app.layout().members()[0], tab);
+        app.layout_mut().add_tab(TabId(9));
+        assert_eq!(app.layout().members()[1], TabId(9), "next to it, not before it");
+    }
+
+    #[test]
+    fn test_an_agent_running_through_a_reload_keeps_its_tab_s_place() {
+        let mut app = crate::window::test_support::app_with_tabs(3);
+        app.config.tabs.new_tab = NewTabPlace::Smart;
+        let tab = TabId(2);
+        app.layout_mut().focus(tab);
+        let terminal = focused_terminal(&mut app);
+        app.settle_restored_terminal(terminal);
+        app.set_agent_state(terminal, AgentState::Working);
+        assert_eq!(app.layout().members().last(), Some(&tab), "where it was");
+        app.set_agent_state(terminal, AgentState::Stopped);
+        app.set_agent_state(terminal, AgentState::Working);
+        assert_eq!(app.layout().members()[0], tab, "an agent started again is new");
     }
 
     #[test]
