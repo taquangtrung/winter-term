@@ -34,7 +34,6 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use crate::config::{Config, Placement};
-use crate::control::AgentState;
 use crate::editors::hex::HexEditor;
 use crate::editors::image::ImageEditor;
 use crate::editors::keys::KeysEditor;
@@ -624,14 +623,10 @@ impl App {
                 false => Fit::Tool,
             };
         }
-        let state = self
+        let agent = self
             .open_tabs
             .buffer_of(&tab)
-            .and_then(|terminal| self.tabs.agents.of(terminal));
-        let agent = matches!(
-            state,
-            Some(AgentState::Asking(_) | AgentState::Working | AgentState::Waiting)
-        );
+            .is_some_and(|terminal| self.runs_agent(terminal));
         let at_work = self.open_tabs.terminal(&tab).is_some_and(|terminal| {
             terminal.command_running() || terminal.title_facts().program.is_some()
         });

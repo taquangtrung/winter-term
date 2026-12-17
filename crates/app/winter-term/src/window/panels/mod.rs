@@ -513,7 +513,7 @@ impl App {
             return;
         };
         let managed = self.managed_in_view(agents);
-        self.take_in_running_agents();
+        self.note_every_agent_presence();
         let detected = self.detected_agents();
         let entries = self.terminal_entries();
         let background = self.background_entries();
@@ -586,7 +586,7 @@ impl App {
         if shown != Some(true) {
             return;
         }
-        self.take_in_running_agents();
+        self.note_every_agent_presence();
         let agents = self
             .view_mut(tab, |view: &mut SessionsView| view.managed_agents())
             .flatten();

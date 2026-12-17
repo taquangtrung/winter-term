@@ -537,7 +537,10 @@ impl App {
         let Some(slot) = self.open_tabs.page(&focused) else {
             let mode = self.open_tabs.mode(&focused).unwrap_or_default();
             return KeyContext {
-                agent: self.tab_standing(focused).is_some(),
+                agent: self
+                    .open_tabs
+                    .buffer_of(&focused)
+                    .is_some_and(|shown| self.runs_agent(shown)),
                 floating: self.is_floating_terminal(focused),
                 focus: TERMINAL_FOCUS.to_string(),
                 mode: Some(terminal_mode_name(mode).to_string()),
@@ -656,12 +659,10 @@ impl App {
             let terminal = self.open_tabs.terminal(&focused);
             let running = terminal.is_some_and(|p| p.has_foreground_process());
             let full_screen = terminal.is_some_and(|p| p.grid().is_alt_screen());
-            // A tab known to hold an agent, or one whose program (or what it
-            // started under it, as an agent a `make dev` runs) is one.
-            let shown = self.open_tabs.buffer_of(&focused);
-            let agent = shown.is_some_and(|shown| self.tabs.agents.of(shown).is_some())
-                || terminal
-                    .is_some_and(|p| self.agent_kind_in(&p.title_facts().programs).is_some());
+            let agent = self
+                .open_tabs
+                .buffer_of(&focused)
+                .is_some_and(|shown| self.runs_agent(shown));
             let pending_tab_completion = self
                 .open_tabs
                 .terminal_buffer_mut(&focused)
@@ -1180,6 +1181,34 @@ mod tests {
         assert!(
             !echoed_escape(&mut app, id, Duration::from_millis(300)),
             "the agent was sent nothing"
+        );
+    }
+
+    #[test]
+    fn test_escape_reaches_a_full_screen_program_after_the_agent_exits() {
+        // `cat` stands in for a full-screen program run in the tab once its
+        // agent has exited: the tab is a plain terminal again.
+        let (mut app, id) = app_pane_and_id();
+        app.config.status_bar.enabled = false;
+        let terminal = app.open_tabs.buffer_of(&id).expect("a terminal");
+        app.set_agent_state(terminal, crate::control::AgentState::Working);
+        app.set_agent_state(terminal, crate::control::AgentState::Stopped);
+        app.open_tabs
+            .terminal_mut(&id)
+            .unwrap()
+            .grid_mut()
+            .enter_alt_screen();
+
+        app.route_key(true, esc());
+
+        assert_eq!(
+            app.open_tabs.mode(&id).unwrap(),
+            Mode::Insert,
+            "still Insert"
+        );
+        assert!(
+            echoed_escape(&mut app, id, Duration::from_secs(2)),
+            "the program had the Escape"
         );
     }
 

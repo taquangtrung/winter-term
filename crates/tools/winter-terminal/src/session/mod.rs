@@ -1475,6 +1475,21 @@ impl Terminal {
         }
     }
 
+    /// Whether this machine can read what runs in this terminal, so that
+    /// [`Self::foreground_programs`] being empty means only the shell runs:
+    /// not for a mux terminal whose server runs elsewhere, nor for any mux
+    /// terminal off Linux.
+    pub fn reads_processes(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            self.child_pid().is_some()
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            matches!(self.transport, TerminalTransport::Local { .. })
+        }
+    }
+
     /// The program in this terminal's foreground and what it started under
     /// it, nearest first, by name: `make`, `cargo`, then the agent a
     /// `make dev` runs. Empty at the prompt, and for a mux terminal whose

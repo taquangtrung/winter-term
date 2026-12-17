@@ -331,7 +331,7 @@ impl App {
         self.runtime.agents.set_sessions(found.sessions);
         // An agent nothing has said of yet, waiting at its prompt since a
         // reload, is an agent here as in the Sessions view.
-        self.take_in_running_agents();
+        self.note_every_agent_presence();
         let mut tiles: Vec<OverviewTile> = self
             .agent_rows(found.agents)
             .into_iter()
@@ -364,7 +364,7 @@ impl App {
     /// ([`as_card`]): each with what opening it does, each group in pane and
     /// tab order, a tile in no pane after the rest.
     pub(in crate::window) fn session_tiles(&mut self, agents: Vec<Agent>) -> SessionTiles {
-        self.take_in_running_agents();
+        self.note_every_agent_presence();
         let mut agents: Vec<OverviewTile> = self
             .agent_rows(agents)
             .into_iter()

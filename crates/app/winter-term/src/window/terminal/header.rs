@@ -16,7 +16,6 @@ use winter_model::view::ToolbarTone;
 use winter_terminal::session::Host;
 
 use crate::config::TerminalHeader;
-use crate::control::AgentState;
 use crate::window::App;
 use crate::window::status::{BRANCH_SYMBOL, PLACE_FOR, discover_project_and_branch};
 
@@ -79,14 +78,9 @@ impl App {
             return false;
         };
         let agent = || {
-            let state = self
-                .open_tabs
+            self.open_tabs
                 .buffer_of(&tab)
-                .and_then(|terminal| self.tabs.agents.of(terminal));
-            matches!(
-                state,
-                Some(AgentState::Asking(_) | AgentState::Working | AgentState::Waiting)
-            )
+                .is_some_and(|terminal| self.runs_agent(terminal))
         };
         let shown = match self.config.terminal_header {
             TerminalHeader::Never => false,
@@ -170,6 +164,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::control::AgentState;
     use winter_terminal::session::Terminal;
 
     /// What a full-screen program writes on starting: the alternate screen.

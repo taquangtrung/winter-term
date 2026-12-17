@@ -19,7 +19,6 @@ use super::super::editor::buffers::BufferId;
 use super::super::notice::WindowNotice;
 use super::super::panels::views::sessions::{BackgroundEntry, Ran, Standing, TerminalEntry};
 use super::record;
-use crate::control::AgentState;
 
 // ========================================================================
 // Constants
@@ -150,11 +149,7 @@ impl App {
         if terminal
             .mux_session()
             .is_some_and(|session| record::branch_of_session(session).is_some())
-            || self
-                .tabs
-                .agents
-                .of(buffer)
-                .is_some_and(|state| state != AgentState::Stopped)
+            || self.runs_agent(buffer)
         {
             return None;
         }

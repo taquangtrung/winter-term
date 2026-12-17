@@ -48,6 +48,8 @@ If the running mux server is from another Winter version, Winter asks to restart
 
 Without hooks, Winter guesses from the terminal: a spinner in the title or on screen means working.
 
+Winter knows an agent runs from the terminal's processes, with or without hooks. Once the agent exits, even by crashing, its tab is a plain terminal again.
+
 Hooks are more accurate. Run `Agent: Install Hooks` once (or `winter agent install-hooks`), then restart running agents. It adds them to Claude Code's and Codex's settings and keeps your own hooks. Any agent can report itself with `winter agent report working`, `waiting`, `stopped`, or `asking permission|question|plan|input`; outside Winter the command does nothing. To add Claude Code's by hand, in `~/.claude/settings.json`:
 
 ```json

@@ -2,10 +2,13 @@
 //! status"): working, waiting for you, or stopped. The agent's own hook says
 //! so best, through `winter agent report`; a bell or a desktop-notification
 //! sequence from a terminal already known to run an agent says it waits.
-//! Without hooks, the terminal's title tells: an agent is known by the
-//! program in its terminal's foreground (one `settings.darl` names) or by its
-//! mux session (`agent-…`), and a title led by a spinner glyph says it is
-//! working, any other that it waits.
+//! Whether an agent runs at all, its terminal's processes say, on every
+//! output (`App::note_agent_presence`): an agent is known by the program in
+//! its terminal's foreground (one `settings.darl` names), by the tab's own
+//! program, or by its mux session (`agent-…`), and one seen gone stops
+//! whatever its hooks said. `App::runs_agent` is the one answer every check
+//! reads. Without hooks, the title tells how it stands: one led by a spinner
+//! glyph says it is working, any other that it waits.
 //! A working agent's tab spins, and one that starts waiting out of sight
 //! (its tab not shown, or the window in the background) carries the attention
 //! dot until its tab is seen.
@@ -186,38 +189,99 @@ impl App {
         });
     }
 
-    /// What `terminal`'s new `title` says of the agent in it, where its
-    /// hooks do not report: a spinner leading it says it works, any other
-    /// title that it waits, and a program no longer an agent's that it
-    /// stopped. An agent first seen is taken in without a notice.
+    /// What `terminal`'s new `title` says of the agent running in it,
+    /// where its hooks do not report: a spinner leading it says it works,
+    /// any other title that it waits. Whether one runs at all is
+    /// [`Self::note_agent_presence`]'s to say.
     pub(in crate::window) fn note_agent_title(&mut self, terminal: BufferId, title: &str) {
-        if self.tabs.agents.reporting.contains(&terminal) {
+        if self.tabs.agents.reporting.contains(&terminal) || !self.runs_agent(terminal) {
             return;
         }
         let Some(term) = self.open_tabs.terminal_of(terminal) else {
             return;
         };
+        let state = match screen_spinning(term.grid()) {
+            true => AgentState::Working,
+            false => title_state(title),
+        };
+        self.set_agent_state(terminal, state);
+    }
+
+    /// Whether an agent runs in `terminal`, the one answer every check
+    /// reads: one taken in and not stopped since.
+    pub(in crate::window) fn runs_agent(&self, terminal: BufferId) -> bool {
+        self.tabs
+            .agents
+            .of(terminal)
+            .is_some_and(|state| state != AgentState::Stopped)
+    }
+
+    /// Whether an agent runs in `terminal`, as the terminal itself can say:
+    /// its own program is one (a managed agent's mux session, or a tab
+    /// started on an agent), or the program in its foreground or one that
+    /// started under it is one `settings.darl` offers. `None` where the
+    /// processes cannot be read, which leaves it to the hooks.
+    fn agent_seen(&self, terminal: BufferId) -> Option<bool> {
+        let term = self.open_tabs.terminal_of(terminal)?;
         let managed = term
             .mux_session()
             .is_some_and(|session| session.starts_with(record::SESSION_PREFIX));
-        let programs = term.title_facts().programs;
-        let known = managed || self.agent_kind_in(&programs).is_some();
-        let spinning = screen_spinning(term.grid());
-        let before = self.tabs.agents.of(terminal);
-        let state = match (known, before) {
-            (false, None | Some(AgentState::Stopped)) => {
-                // No agent ran here through the reload: one started later
-                // is new, and takes its place among the agents.
-                self.tabs.agents.settled.remove(&terminal);
-                return;
-            }
-            (false, Some(_)) => AgentState::Stopped,
-            (true, _) if spinning => AgentState::Working,
-            (true, _) => title_state(title),
+        let own = Path::new(term.shell_command())
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| self.agent_kind_of_program(name).is_some());
+        if managed || own {
+            return Some(true);
+        }
+        if !term.reads_processes() {
+            return None;
+        }
+        Some(self.agent_kind_in(&term.title_facts().programs).is_some())
+    }
+
+    /// Keep what Winter knows of `terminal` true to what runs in it: an
+    /// agent seen to start is taken in, without a notice, as its screen
+    /// and title say it stands; one seen gone stops, whatever its hooks
+    /// last said, as one that crashed says nothing. Called on every
+    /// output, and so on every program starting or ending.
+    pub(in crate::window) fn note_agent_presence(&mut self, terminal: BufferId) {
+        let Some(seen) = self.agent_seen(terminal) else {
+            return;
         };
-        match before {
-            Some(_) => self.set_agent_state(terminal, state),
-            None => self.take_in_agent(terminal, state),
+        match (seen, self.tabs.agents.of(terminal)) {
+            (true, None | Some(AgentState::Stopped)) => {
+                let state = self.screen_state(terminal);
+                match self.tabs.agents.of(terminal) {
+                    Some(_) => self.set_agent_state(terminal, state),
+                    None => self.take_in_agent(terminal, state),
+                }
+            }
+            (false, Some(state)) if state != AgentState::Stopped => {
+                self.set_agent_state(terminal, AgentState::Stopped);
+            }
+            // No agent ran here through the reload: one started later is
+            // new, and takes its place among the agents.
+            (false, None) => {
+                self.tabs.agents.settled.remove(&terminal);
+            }
+            _ => {}
+        }
+    }
+
+    /// How the agent in `terminal` stands as its screen and title say:
+    /// working while a line is led by a spinner, else as its title says.
+    fn screen_state(&self, terminal: BufferId) -> AgentState {
+        let spinning = self
+            .open_tabs
+            .terminal_of(terminal)
+            .is_some_and(|term| screen_spinning(term.grid()));
+        match spinning {
+            true => AgentState::Working,
+            false => title_state(
+                self.tabs
+                    .program_title(Owner::Buffer(terminal))
+                    .unwrap_or_default(),
+            ),
         }
     }
 
@@ -230,28 +294,14 @@ impl App {
         self.sync_live_views();
     }
 
-    /// Take in the agents running in the window's terminals that nothing
-    /// has said of yet: one waiting at its prompt sets no new title, and
-    /// after a reload the window knows of none. Each is taken in as its
-    /// terminal's title says, without a notice, as one first seen is.
-    pub(in crate::window) fn take_in_running_agents(&mut self) {
-        let unknown: Vec<(BufferId, AgentState)> = self
-            .open_tabs
-            .terminals()
-            .filter(|(terminal, _)| self.tabs.agents.of(*terminal).is_none())
-            .filter(|(_, term)| self.agent_kind_in(&term.title_facts().programs).is_some())
-            .map(|(terminal, _)| {
-                let title = self
-                    .tabs
-                    .program_title(Owner::Buffer(terminal))
-                    .unwrap_or_default();
-                (terminal, title_state(title))
-            })
-            .collect();
-        for (terminal, state) in unknown {
-            self.tabs.agents.states.insert(terminal, state);
-            self.mark_agent_tab(terminal, true);
-            self.dirty = true;
+    /// Note what runs in each of the window's terminals (see
+    /// [`Self::note_agent_presence`]) where no output may have said it yet:
+    /// an agent waiting at its prompt prints nothing, and after a reload
+    /// the window knows of none.
+    pub(in crate::window) fn note_every_agent_presence(&mut self) {
+        let terminals: Vec<BufferId> = self.open_tabs.terminals().map(|(id, _)| id).collect();
+        for terminal in terminals {
+            self.note_agent_presence(terminal);
         }
     }
 
@@ -405,38 +455,18 @@ impl App {
         detected
     }
 
-    /// What `terminal`'s screen, new output on it, says of the agent in it,
-    /// where its hooks do not report: working while a line is led by a
-    /// spinner, as an agent that sets no title (Antigravity) draws one, else
-    /// as its title says. A terminal known to run no agent is left alone.
+    /// What `terminal`'s screen, new output on it, says of the agent in it:
+    /// whether one runs (see [`Self::note_agent_presence`]), and where its
+    /// hooks do not report, working while a line is led by a spinner, as an
+    /// agent that sets no title (Antigravity) draws one, else as its title
+    /// says.
     pub(in crate::window) fn note_agent_screen(&mut self, terminal: BufferId) {
-        if self.tabs.agents.reporting.contains(&terminal) {
+        self.note_agent_presence(terminal);
+        if self.tabs.agents.reporting.contains(&terminal) || !self.runs_agent(terminal) {
             return;
         }
-        let Some(term) = self.open_tabs.terminal_of(terminal) else {
-            return;
-        };
-        let known = self
-            .tabs
-            .agents
-            .of(terminal)
-            .is_some_and(|state| state != AgentState::Stopped)
-            || self.agent_kind_in(&term.title_facts().programs).is_some();
-        if !known {
-            return;
-        }
-        let state = match screen_spinning(term.grid()) {
-            true => AgentState::Working,
-            false => title_state(
-                self.tabs
-                    .program_title(Owner::Buffer(terminal))
-                    .unwrap_or_default(),
-            ),
-        };
-        match self.tabs.agents.of(terminal) {
-            Some(_) => self.set_agent_state(terminal, state),
-            None => self.take_in_agent(terminal, state),
-        }
+        let state = self.screen_state(terminal);
+        self.set_agent_state(terminal, state);
     }
 
     /// The first of `programs`, a terminal's foreground program and what it
@@ -462,9 +492,11 @@ impl App {
     /// you something, which says more. A terminal not known to run one is
     /// left alone, since any program rings the bell.
     pub(in crate::window) fn note_agent_attention(&mut self, terminal: BufferId) {
-        match self.tabs.agents.of(terminal) {
-            None | Some(AgentState::Asking(_)) => {}
-            Some(_) => self.set_agent_state(terminal, AgentState::Waiting),
+        if matches!(
+            self.tabs.agents.of(terminal),
+            Some(AgentState::Working | AgentState::Waiting)
+        ) {
+            self.set_agent_state(terminal, AgentState::Waiting);
         }
     }
 
@@ -473,6 +505,9 @@ impl App {
     /// it.
     pub(in crate::window) fn set_agent_state(&mut self, terminal: BufferId, state: AgentState) {
         let before = self.tabs.agents.states.insert(terminal, state);
+        if state == AgentState::Stopped {
+            self.tabs.agents.reporting.remove(&terminal);
+        }
         self.mark_agent_tab(terminal, state != AgentState::Stopped);
         if before == Some(state) {
             return;
@@ -766,6 +801,77 @@ mod tests {
         assert_eq!(under_make.as_deref(), Some("summer"), "a `make dev`");
         assert_eq!(found(&["claude", "node"]).as_deref(), Some("claude"));
         assert_eq!(found(&["make", "cc"]), None, "a build runs no agent");
+    }
+
+    /// A terminal whose shell runs `sleep`, counted as an agent, and the
+    /// app it is open in: `None` where its processes cannot be read.
+    fn sleeping_agent() -> Option<(App, BufferId)> {
+        use winter_pty::CommandBuilder;
+        use winter_terminal::session::Terminal;
+
+        let (mut app, _) = crate::window::test_support::app_pane_and_id();
+        app.config.agents.agents = vec![AgentKind {
+            command: "sleep".to_string(),
+            name: "sleep".to_string(),
+            resume: None,
+        }];
+        let mut shell = CommandBuilder::new("bash");
+        shell.args(["--norc", "--noprofile", "-i"]);
+        let mut terminal =
+            Terminal::with_command(40, 10, shell, 1000).expect("test terminal spawn");
+        if !terminal.reads_processes() {
+            return None;
+        }
+        terminal.write(b"sleep 30\n");
+        let tab = app.alloc_tab_id();
+        app.open_tabs.insert_terminal(tab, terminal);
+        let buffer = app.open_tabs.buffer_of(&tab).expect("a terminal");
+        assert!(wait_for_agent(&app, buffer, true), "the agent never started");
+        Some((app, buffer))
+    }
+
+    /// Wait until `terminal`'s processes say an agent runs, or `running`
+    /// false, none does: whether they did within a few seconds.
+    fn wait_for_agent(app: &App, terminal: BufferId, running: bool) -> bool {
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        while Instant::now() < deadline {
+            let programs = app
+                .open_tabs
+                .terminal_of(terminal)
+                .map(|term| term.title_facts().programs)
+                .unwrap_or_default();
+            if programs.contains(&"sleep".to_string()) == running {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        false
+    }
+
+    #[test]
+    fn test_an_agent_seen_gone_stops_whatever_its_hooks_last_said() {
+        // One that crashed sends no stop report: its processes say it.
+        let Some((mut app, terminal)) = sleeping_agent() else {
+            return;
+        };
+        app.note_agent_presence(terminal);
+        assert!(app.runs_agent(terminal), "seen to start");
+        app.take_hook_state(terminal, AgentState::Working);
+
+        app.open_tabs
+            .terminal_of_mut(terminal)
+            .expect("a terminal")
+            .write(b"\x03");
+        assert!(wait_for_agent(&app, terminal, false), "the agent never ended");
+        app.note_agent_screen(terminal);
+
+        assert_eq!(app.tabs.agents.of(terminal), Some(AgentState::Stopped));
+        app.note_agent_attention(terminal);
+        assert!(!app.runs_agent(terminal), "a bell in the shell wakes none");
+        assert!(
+            !app.tabs.agents.reporting.contains(&terminal),
+            "its hooks speak for it no more"
+        );
     }
 
     #[test]
