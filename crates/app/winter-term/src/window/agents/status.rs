@@ -260,9 +260,12 @@ impl App {
                 self.set_agent_state(terminal, AgentState::Stopped);
             }
             // No agent ran here through the reload: one started later is
-            // new, and takes its place among the agents.
+            // new, and takes its place among the agents. A tab the session
+            // kept as an agent's stops counting as one.
             (false, None) => {
-                self.tabs.agents.settled.remove(&terminal);
+                if self.tabs.agents.settled.remove(&terminal) {
+                    self.mark_agent_tab(terminal, false);
+                }
             }
             _ => {}
         }
@@ -656,6 +659,17 @@ mod tests {
             TabId(9),
             "next to it, not before it"
         );
+    }
+
+    #[test]
+    fn test_the_session_keeps_which_tabs_run_an_agent() {
+        // Without it, an agent started before agent tabs went first stayed
+        // among the others through every reload.
+        let mut app = crate::window::test_support::app_with_tabs(3);
+        app.layout_mut().focus(TabId(2));
+        let terminal = focused_terminal(&mut app);
+        app.set_agent_state(terminal, AgentState::Working);
+        assert_eq!(app.capture_session().agents, [2]);
     }
 
     #[test]

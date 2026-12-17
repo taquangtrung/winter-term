@@ -39,6 +39,10 @@ impl App {
         let editors = session.take_editors();
         let (docks, legacy_tabs) = session.take_docks();
         let views = session.views.take();
+        let agents: Vec<TabId> = std::mem::take(&mut session.agents)
+            .into_iter()
+            .map(|id| TabId(id as u64))
+            .collect();
         let (tree, focused, terminal_map) = session.into_parts();
 
         let (cols, rows) = if let Some(r) = &self.renderer {
@@ -229,6 +233,9 @@ impl App {
         let panels = self.layout_mut().take_panels();
         self.tabs.layout = layout;
         self.put_window_panels(panels);
+        // The agents that ran before the restart go first, as the setting
+        // puts them, and the ones still running there keep their order.
+        self.layout_mut().restore_agents(&agents);
         let size = (cols.max(1), want_rows.max(1));
         let placed = self.restore_placed_terminals(placed, &mut handovers, size, max_scrollback);
         // The Floating Terminal that showed before the reload shows again.

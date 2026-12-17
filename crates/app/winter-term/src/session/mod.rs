@@ -61,6 +61,10 @@ pub struct Session {
     /// before it was recorded.
     #[serde(default)]
     pub version: u32,
+    /// The terminal tabs running an agent, which a restore puts first in
+    /// their strips. Absent from files written before it was kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agents: Vec<usize>,
     /// Every editor tab in the snapshot. Absent from files written before editors
     /// were saved, which restore with terminals only.
     #[serde(default, rename = "extensions")]
@@ -413,8 +417,15 @@ impl Session {
                 place: None,
             })
             .collect();
+        let mut agents: Vec<usize> = layout
+            .agent_tabs()
+            .filter(|id| terminals.contains_key(id))
+            .map(|id| id.0 as usize)
+            .collect();
+        agents.sort_unstable();
         Session {
             version: SESSION_VERSION,
+            agents,
             editors,
             focused: layout.focused().0 as usize,
             docks: None,
@@ -762,6 +773,7 @@ mod tests {
     fn test_session_round_trip() {
         let session = Session {
             version: SESSION_VERSION,
+            agents: Vec::new(),
             docks: None,
             views: None,
             panels: Vec::new(),
@@ -822,6 +834,7 @@ mod tests {
     fn test_a_floating_terminal_in_a_mux_session_is_written_with_its_place() {
         let session = Session {
             version: SESSION_VERSION,
+            agents: Vec::new(),
             docks: None,
             views: None,
             panels: Vec::new(),
@@ -865,6 +878,7 @@ mod tests {
     fn test_renumbering_moves_every_tab_to_its_new_id_alike() {
         let mut session = Session {
             version: SESSION_VERSION,
+            agents: Vec::new(),
             docks: None,
             views: None,
             panels: Vec::new(),

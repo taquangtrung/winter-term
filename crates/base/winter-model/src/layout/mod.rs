@@ -525,6 +525,33 @@ impl Layout {
         }
     }
 
+    /// The tabs running an agent, for a session to keep.
+    pub fn agent_tabs(&self) -> impl Iterator<Item = TabId> + '_ {
+        self.agents.iter().copied()
+    }
+
+    /// Mark `tabs` as running an agent, as a session kept them, and with
+    /// [`NewTabPlace::Smart`] put them at the front of their strips: the
+    /// agent tabs and the others each keep their order. An agent started
+    /// before the agents were kept first moves there too.
+    pub fn restore_agents(&mut self, tabs: &[TabId]) {
+        self.agents.extend(tabs.iter().copied());
+        if self.new_tabs != NewTabPlace::Smart {
+            return;
+        }
+        let agents = &self.agents;
+        for tab in tabs {
+            if let Some(pane) = find_pane_mut(&mut self.root, *tab) {
+                let (mut members, others): (Vec<TabId>, Vec<TabId>) = pane
+                    .members
+                    .iter()
+                    .partition(|member| agents.contains(member));
+                members.extend(others);
+                pane.members = members;
+            }
+        }
+    }
+
     /// Move `tab`, whose agent ended, from among the agent tabs at the
     /// front of its strip to just after them. One outside them stays.
     fn move_after_agents(&mut self, tab: TabId) {
@@ -1349,6 +1376,23 @@ mod tests {
             [3, 1, 9, 2, 0],
             "a new tab after both agents"
         );
+    }
+
+    #[test]
+    fn test_restored_agents_go_first_each_group_keeping_its_order() {
+        // An agent started before agent tabs were kept first stayed among
+        // the others through every reload.
+        let mut layout = Layout::with_root(TabId(0));
+        for tab in 1..5 {
+            layout.add_tab(TabId(tab));
+        }
+        layout.set_new_tabs(NewTabPlace::Smart);
+        layout.restore_agents(&[TabId(3), TabId(1)]);
+        let strip: Vec<u64> = layout.members().into_iter().map(|tab| tab.0).collect();
+        assert_eq!(strip, [1, 3, 0, 2, 4]);
+        let mut kept: Vec<u64> = layout.agent_tabs().map(|tab| tab.0).collect();
+        kept.sort_unstable();
+        assert_eq!(kept, [1, 3], "and they count as agents");
     }
 
     #[test]
