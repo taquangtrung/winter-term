@@ -616,7 +616,11 @@ mod tests {
         app.set_agent_state(terminal, AgentState::Working);
         assert_eq!(app.layout().members()[0], tab);
         app.layout_mut().add_tab(TabId(9));
-        assert_eq!(app.layout().members()[1], TabId(9), "next to it, not before it");
+        assert_eq!(
+            app.layout().members()[1],
+            TabId(9),
+            "next to it, not before it"
+        );
     }
 
     #[test]
@@ -631,7 +635,11 @@ mod tests {
         assert_eq!(app.layout().members().last(), Some(&tab), "where it was");
         app.set_agent_state(terminal, AgentState::Stopped);
         app.set_agent_state(terminal, AgentState::Working);
-        assert_eq!(app.layout().members()[0], tab, "an agent started again is new");
+        assert_eq!(
+            app.layout().members()[0],
+            tab,
+            "an agent started again is new"
+        );
     }
 
     #[test]

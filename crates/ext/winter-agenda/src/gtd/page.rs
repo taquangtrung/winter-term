@@ -248,7 +248,13 @@ mod tests {
     fn test_grouped_rows_head_each_run_once() {
         let items = [("a", 1), ("a", 2), ("b", 3)];
         let page = ListPage::new()
-            .grouped_rows(&items, 0, "none", |item| Some(item.0), |item| item.1.to_string())
+            .grouped_rows(
+                &items,
+                0,
+                "none",
+                |item| Some(item.0),
+                |item| item.1.to_string(),
+            )
             .finish();
         assert_eq!(page.matches("class=\"group\"").count(), 2);
         let (a, b) = (page.find(">a<"), page.find(">b<"));

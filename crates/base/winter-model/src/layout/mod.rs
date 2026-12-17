@@ -1166,7 +1166,10 @@ impl NewTabPlace {
 
 /// How many tabs at the front of `members` run an agent, one after another.
 fn leading_agents(members: &[TabId], agents: &HashSet<TabId>) -> usize {
-    members.iter().take_while(|tab| agents.contains(tab)).count()
+    members
+        .iter()
+        .take_while(|tab| agents.contains(tab))
+        .count()
 }
 
 // ========================================================================
@@ -1305,7 +1308,11 @@ mod tests {
         layout.focus(TabId(0));
         layout.add_tab(TabId(9));
         let strip: Vec<u64> = layout.members().into_iter().map(|tab| tab.0).collect();
-        assert_eq!(strip, [0, 1, 9], "the agents keep their order, a new tab after them");
+        assert_eq!(
+            strip,
+            [0, 1, 9],
+            "the agents keep their order, a new tab after them"
+        );
     }
 
     #[test]

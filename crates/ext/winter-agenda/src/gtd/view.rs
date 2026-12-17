@@ -758,7 +758,11 @@ mod tests {
         let mut view = GtdView::new(dir.clone());
         view.on_action(&mut Recorder::default(), "list_projects");
         view.load();
-        let titles: Vec<&str> = view.current_tasks().iter().map(|t| t.title.as_str()).collect();
+        let titles: Vec<&str> = view
+            .current_tasks()
+            .iter()
+            .map(|t| t.title.as_str())
+            .collect();
         let app = titles.iter().position(|title| *title != "Plan it");
         assert_eq!(app, Some(0), "app's tasks before web's: {titles:?}");
         assert_eq!(titles.last(), Some(&"Plan it"));
