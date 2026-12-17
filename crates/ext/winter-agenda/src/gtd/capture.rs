@@ -1,8 +1,8 @@
 //! Adding a task from anywhere ("New GTD Task"): Winter's picker asks for
-//! its title, and `Enter` puts it in the inbox, as capturing goes in GTD;
-//! the row's other action, "Add to a Project…", asks which project in a
-//! picker of its own. [`choose_project`] is that picker, which the GTD view
-//! moves a task with too.
+//! its title, and `Enter` asks which project in a picker of its own, the
+//! inbox first; the row's other action, "Add to the Inbox", skips the
+//! asking. [`choose_project`] picks among the projects alone, as the GTD
+//! view moves a task.
 
 use std::path::{Path, PathBuf};
 
@@ -23,7 +23,10 @@ const NEW_PROJECT_TITLE: &str = "New GTD Project";
 /// What the picker of projects is headed by.
 const PROJECT_PICKER_TITLE: &str = "Add to a Project";
 
-/// The row's actions: into the inbox (`Enter`), or into a project chosen.
+/// What the inbox is called, first among the places a new task can go.
+const INBOX: &str = "Inbox";
+
+/// The row's actions: into a project chosen (`Enter`), or into the inbox.
 const TO_INBOX: &str = "inbox";
 const TO_PROJECT: &str = "project";
 
@@ -31,9 +34,9 @@ const TO_PROJECT: &str = "project";
 // Functions
 // ========================================================================
 
-/// Ask for a task's title in Winter's picker, then add it as a `TODO` to
-/// the inbox under `gtd_dir`, or to a project the row's other action asks
-/// for.
+/// Ask for a task's title in Winter's picker, then which project under
+/// `gtd_dir` it goes to, the inbox first, and add it there as a `TODO`;
+/// the row's other action adds it to the inbox without asking.
 pub fn new_task(host: &mut dyn Host, gtd_dir: PathBuf) {
     let spec = PickerSpec::new(PICKER_TITLE).hearing_query();
     let mut title = String::new();
@@ -46,18 +49,11 @@ pub fn new_task(host: &mut dyn Host, gtd_dir: PathBuf) {
                 host.push_rows(picker, rows_for(&title), true);
             }
             PickerEvent::Chosen(_) if title.is_empty() => {}
-            PickerEvent::Chosen(choice) if choice.action == TO_PROJECT => {
-                let title = title.clone();
-                let store = GtdStore::new(gtd_dir.clone());
-                choose_project(host, &gtd_dir, move |host, project, file| {
-                    let added = store.append_task(&file, &title);
-                    tell(host, added, &project, &title);
-                });
-            }
-            PickerEvent::Chosen(_) => {
+            PickerEvent::Chosen(choice) if choice.action == TO_INBOX => {
                 let added = GtdStore::new(gtd_dir.clone()).append_inbox_task(&title);
-                tell(host, added, "Inbox", &title);
+                tell(host, added, INBOX, &title);
             }
+            PickerEvent::Chosen(_) => choose_place(host, &gtd_dir, title.clone()),
             _ => {}
         }),
     );
@@ -102,18 +98,39 @@ fn project_rows_for(name: &str) -> Vec<PickerRow> {
     }
 }
 
-/// The one row offered for `title`: `Enter` adds it to the inbox, and the
-/// action menu offers a project instead; none while nothing is typed.
+/// The one row offered for `title`: `Enter` asks for its project, and the
+/// action menu offers the inbox instead; none while nothing is typed.
 fn rows_for(title: &str) -> Vec<PickerRow> {
     match title.is_empty() {
         true => Vec::new(),
         false => vec![
             PickerRow::new(title)
-                .with_description("Enter: to the Inbox")
-                .with_action(TO_INBOX, "Add to the Inbox")
-                .with_action(TO_PROJECT, "Add to a Project…"),
+                .with_description("Enter: choose its project")
+                .with_action(TO_PROJECT, "Add to a Project…")
+                .with_action(TO_INBOX, "Add to the Inbox"),
         ],
     }
+}
+
+/// Ask where a new task titled `title` goes, the inbox under `gtd_dir`
+/// first, then its projects, and add it there.
+fn choose_place(host: &mut dyn Host, gtd_dir: &Path, title: String) {
+    let store = GtdStore::new(gtd_dir.to_path_buf());
+    let choices = std::iter::once((PickItem::new(INBOX), None))
+        .chain(
+            store
+                .projects()
+                .into_iter()
+                .map(|(name, file)| (PickItem::new(name.clone()), Some((name, file)))),
+        )
+        .collect();
+    pick(host, PROJECT_PICKER_TITLE, choices, move |host, place| {
+        let (place, added) = match place {
+            Some((project, file)) => (project, store.append_task(&file, &title)),
+            None => (INBOX.to_string(), store.append_inbox_task(&title)),
+        };
+        tell(host, added, &place, &title);
+    });
 }
 
 /// Ask which of the projects under `gtd_dir` in a picker of their own,
@@ -157,10 +174,28 @@ fn tell(host: &mut dyn Host, added: std::io::Result<()>, place: &str, title: &st
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
+    use winter_ext_api::testing::Recorder;
+
     use super::*;
 
     #[test]
-    fn test_a_typed_title_is_one_row_that_goes_to_the_inbox_or_a_project() {
+    fn test_the_project_chosen_for_a_new_task_gets_it() {
+        let dir = std::env::temp_dir().join(format!("gtd-capture-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = GtdStore::new(dir.clone());
+        let (file, _) = store.create_project("web").expect("make the project");
+        let mut host = Recorder::default().choosing("open");
+        choose_place(&mut host, &dir, "Call Bob".to_string());
+        let content = fs::read_to_string(&file).expect("read the project");
+        assert!(content.contains("TODO Call Bob"), "{content}");
+        assert_eq!(host.said, ["Added to web: Call Bob"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_typed_title_is_one_row_that_asks_for_a_project_or_goes_to_the_inbox() {
         assert!(rows_for("").is_empty(), "nothing typed");
         let rows = rows_for("Call Bob");
         assert_eq!(rows.len(), 1, "one row, however many projects");
@@ -170,6 +205,6 @@ mod tests {
             .iter()
             .map(|action| action.id.as_str())
             .collect();
-        assert_eq!(actions, [TO_INBOX, TO_PROJECT], "the inbox on Enter");
+        assert_eq!(actions, [TO_PROJECT, TO_INBOX], "the project picker on Enter");
     }
 }
