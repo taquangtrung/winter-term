@@ -705,7 +705,9 @@ impl App {
 
     /// Put back the panels `docks`, as a session kept them, in place of
     /// empty ones: each view in the sidebar it was in, and those the session
-    /// left out in the panel they start in.
+    /// left out in the panel they start in. The bottom panel lists its views
+    /// in [`BOTTOM_KINDS`] order whatever the session kept: nothing reorders
+    /// them, so a kept order is only an older Winter's.
     pub(in crate::window) fn restore_docks(&mut self, docks: &DocksSession) {
         for (edge, dock) in [(Edge::Left, &docks.left), (Edge::Right, &docks.right)] {
             for name in &dock.views {
@@ -714,11 +716,6 @@ impl App {
                 {
                     self.new_sidebar_view(edge, kind);
                 }
-            }
-        }
-        for name in &docks.bottom.views {
-            if let Some(kind) = bottom_kind(name) {
-                self.held_bottom_view(kind);
             }
         }
         self.ready_views();
@@ -1326,6 +1323,26 @@ mod tests {
         assert_eq!(
             restored.layout().bottom_panel().active_kind(),
             Some(BottomPanelKind::Problems)
+        );
+    }
+
+    #[test]
+    fn test_a_session_from_an_older_winter_lists_the_bottom_views_in_today_s_order() {
+        // Sessions moved first in the bottom panel, but a reload kept it last
+        // where the session saved it last.
+        let app = app_with_tabs(1);
+        let mut docks = app.docks_session();
+        docks.bottom.views = ["output", "problems", "search", "sessions"]
+            .map(String::from)
+            .to_vec();
+        docks.bottom.active = Some("problems".to_string());
+        let mut restored = app_with_tabs(1);
+        restored.restore_docks(&docks);
+        assert_eq!(restored.layout().bottom_panel().kinds(), BOTTOM_KINDS);
+        assert_eq!(
+            restored.layout().bottom_panel().active_kind(),
+            Some(BottomPanelKind::Problems),
+            "the view shown still comes back"
         );
     }
 
