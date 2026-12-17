@@ -284,7 +284,12 @@ impl App {
             self.hand_to_tree(&Input::PointerLeft, cx);
         }
         parts.into_iter().any(|part| match part {
-            WindowPart::FloatingTerminal => self.offer_to_floating_terminal(input, cx),
+            // Its close button is the tree's, its strip and cells the
+            // window's; a move lights or darkens each.
+            WindowPart::FloatingTerminal => {
+                let tree = self.hand_to_tree(input, cx);
+                self.offer_to_floating_terminal(input, cx) || tree
+            }
             WindowPart::Menus => self.offer_to_menus(input, cx),
             WindowPart::PageViews => self.offer_to_page_views(input, cx),
             WindowPart::StatusBar => {

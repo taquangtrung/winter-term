@@ -14,18 +14,15 @@
 //! the focused pane, and `Terminal: Move to Floating Terminal` moves a pane's
 //! terminal into the strip.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::time::Instant;
 
-use misty::view::{Overlay as Layer, canvas, overlay};
+use misty::view::{Overlay as Layer, canvas, floating as floating_panel, overlay};
 use misty::widgets::{
-    FrameHeader, PopupFrame, TabId as MistyTab, TabStrip, TabStripHit, TabStripResponse, TabStyle,
-    TabWidth, draw_frame_header, frame_header_height,
+    TabId as MistyTab, TabStrip, TabStripHit, TabStripResponse, TabStyle, TabWidth,
+    frame_header_height,
 };
-use misty::{
-    CellMetrics, Element, EventCx, FocusId, Frame, Input, MeasureCx, Paragraph, Point,
-    PointerButton, Rect, Widget,
-};
+use misty::{CellMetrics, Element, EventCx, FocusId, Frame, Input, MeasureCx, Point, Rect, Widget};
 
 use winter_model::input::Action;
 use winter_model::layout::{Region, TabId};
@@ -73,10 +70,9 @@ const FLOATING_NAME: &str = "Floating Terminal";
 /// The window's Floating Terminals: its terminal tabs in a strip of their
 /// own, in no pane, the one in front shown while the strip shows.
 pub(in crate::window) struct FloatingTerminals {
-    /// Where the header's close button was drawn last, once it was.
-    pub(in crate::window) close: Cell<Option<Rect>>,
-    /// Whether the pointer is over the close button.
-    pub(in crate::window) close_hovered: bool,
+    /// What the header's close button says under the pointer: what it
+    /// does, and its key.
+    close_tip: String,
     /// The tab in front, if any is open.
     front: Option<TabId>,
     /// Whether the strip is over the window now.
@@ -105,8 +101,7 @@ impl Default for FloatingTerminals {
         let mut strip = floating_strip();
         icons::add_to(strip.icons_mut(), &[TERMINAL_SYMBOL.to_string()]);
         Self {
-            close: Cell::new(None),
-            close_hovered: false,
+            close_tip: HIDE_LABEL.to_string(),
             front: None,
             shown: false,
             strip: RefCell::new(strip),
@@ -215,6 +210,7 @@ impl App {
         match self.parts.floating.front() {
             Some(_) => {
                 self.parts.floating.shown = true;
+                self.leave_floating_header();
                 self.resize_floating_terminal();
                 self.sync_focus_reports();
                 self.dirty = true;
@@ -260,11 +256,21 @@ impl App {
     /// Show the strip, fitting the tab in front to it.
     fn show_floating_front(&mut self) {
         self.parts.floating.shown = true;
+        self.leave_floating_header();
         self.parts.drawn_floating = None;
         self.input.pointer.hovered_url = None;
         self.resize_floating_terminal();
         self.sync_focus_reports();
         self.dirty = true;
+    }
+
+    /// Take the keyboard from the panel's close button, as a click on it
+    /// last left it: the keys are the terminal's, and a button holding the
+    /// keyboard shows lit.
+    fn leave_floating_header(&mut self) {
+        if let Some(tree) = self.parts.view_tree.as_mut() {
+            tree.blur();
+        }
     }
 
     /// `C-]` or `C-[` while the Floating Terminal shows: bring the next or
@@ -407,21 +413,22 @@ impl App {
         )
     }
 
-    /// Where the Floating Terminal's text goes: its frame under its header,
-    /// less the inset above and below.
+    /// Where the Floating Terminal's text goes: its panel's body, inside the
+    /// box's border and under its header, less the inset above and below.
     pub(in crate::window) fn floating_terminal_text(&self) -> Rect {
         let frame = self.floating_terminal_frame();
-        let inset = self
-            .renderer
-            .as_ref()
-            .map_or(INSET, |renderer| INSET * renderer.scale_factor() as f32)
-            .round();
-        let top = self.floating_header_height() + inset;
+        let (inset, border) = self.renderer.as_ref().map_or((INSET, 0.0), |renderer| {
+            let scale = renderer.scale_factor();
+            let border = renderer.misty_theme().shape.border(scale);
+            (INSET * scale as f32, border)
+        });
+        let inset = inset.round();
+        let top = border + self.floating_header_height() + inset;
         Rect::new(
-            frame.x,
+            frame.x + border,
             frame.y + top,
-            frame.width.max(1.0),
-            (frame.height - top - inset).max(1.0),
+            (frame.width - 2.0 * border).max(1.0),
+            (frame.height - top - inset - border).max(1.0),
         )
     }
 
@@ -511,11 +518,11 @@ impl App {
     }
 
     /// Hand `input` to a shown Floating Terminal as a stacking window: its
-    /// header's tabs and close button take chrome events, pointer events
-    /// over its text area pass through to the terminal mouse handler, and
-    /// moves and wheel turns over the header or outside are absorbed so
-    /// nothing reaches the tiled panes underneath. A press outside never
-    /// gets here: [`App::offer_to_layers`] put it away first.
+    /// header's tabs take chrome events, pointer events over its text area
+    /// pass through to the terminal mouse handler, and moves and wheel
+    /// turns over the header or outside are absorbed so nothing reaches the
+    /// tiled panes underneath. The close button is the tree's. A press
+    /// outside never gets here: [`App::offer_to_layers`] put it away first.
     pub(in crate::window) fn offer_to_floating_terminal(
         &mut self,
         input: &Input,
@@ -524,23 +531,11 @@ impl App {
         if self.floating_terminal_shown().is_none() {
             return false;
         }
-        let close = self.parts.floating.close.get();
-        let on_close = |at: Point| close.is_some_and(|close| close.contains(at));
         let frame = self.floating_terminal_frame();
         let text = self.floating_terminal_text();
-        let close_lit = match input {
-            Input::PointerMoved(at) => Some(on_close(*at)),
-            Input::PointerLeft => Some(false),
-            _ => None,
-        };
-        if let Some(lit) = close_lit {
-            self.light_floating_close(lit);
-        }
-        let pressed_close = matches!(input, Input::PointerButton(press)
-            if press.pressed && press.button == PointerButton::Left && on_close(press.position));
         let continuing_gesture =
             self.input.pointer.mouse_down || self.input.pointer.forwarded_button.is_some();
-        if !pressed_close && !continuing_gesture {
+        if !continuing_gesture {
             let response = self.parts.floating.strip.get_mut().handle(input, cx);
             if response != TabStripResponse::Ignored {
                 self.answer_floating_strip(response);
@@ -549,13 +544,6 @@ impl App {
             }
         }
         match input {
-            Input::PointerButton(press) if press.pressed && press.button == PointerButton::Left => {
-                if pressed_close {
-                    self.hide_floating_terminal();
-                    return true;
-                }
-                !text.contains(press.position)
-            }
             Input::PointerButton(press) => {
                 if !press.pressed {
                     return false;
@@ -603,15 +591,6 @@ impl App {
         }
     }
 
-    /// Light the Floating Terminal's close button, or not, as the pointer is
-    /// over it.
-    fn light_floating_close(&mut self, hovered: bool) {
-        if self.parts.floating.close_hovered != hovered {
-            self.parts.floating.close_hovered = hovered;
-            self.dirty = true;
-        }
-    }
-
     /// End the Floating Terminal tab `tab`, its shell having exited, if it is
     /// one; whether it was.
     pub(in crate::window) fn reap_floating_terminal(&mut self, tab: TabId) -> bool {
@@ -643,6 +622,8 @@ impl App {
             })
             .collect();
         let window_focused = self.input.focus.window;
+        self.parts.floating.close_tip =
+            with_keys(HIDE_LABEL, &self.keymap.chord_hint(TOGGLE_COMMAND));
         let strip = self.parts.floating.strip.get_mut();
         strip.set_min_tab_width(min_tab_width(named.len()));
         for (id, title, marks) in named {
@@ -667,94 +648,71 @@ impl App {
     }
 
     /// The shown Floating Terminal the last frame resolved, as a layer of the
-    /// window's tree: a floating box in the terminal's background, headed by
-    /// its tab strip and close button. It only paints; the window hands it
-    /// the pointer.
+    /// window's tree: misty's floating panel where the window put it, its
+    /// header the tab strip beside the close button, its body the cells on
+    /// the terminal's background. The tree takes the close button; the
+    /// window hands the strip and the cells the pointer.
     pub(in crate::window) fn floating_terminal_layer(&self) -> Option<Layer<'_, App>> {
-        self.parts.drawn_floating.as_ref()?;
-        let header_height = self.floating_header_height();
+        let drawn = self.parts.drawn_floating.as_ref()?;
+        let scale = self
+            .renderer
+            .as_ref()
+            .map_or(1.0, |renderer| renderer.scale_factor() as f32);
         let floating = &self.parts.floating;
-        let close_lit = floating.close_hovered;
-        let box_ = canvas(move |frame, _, _| {
+        let strip = canvas(move |frame, room, theme| {
             let mut strip = floating.strip.borrow_mut();
-            let close = self.draw_floating_box(frame, header_height, close_lit, &mut strip);
-            if let Some(close) = close {
-                floating.close.set(Some(close));
-            }
-        })
-        .name(FLOATING_NAME);
+            // The tabs as tall as the header, their line its own.
+            let cell = frame.cell_metrics().height;
+            strip.set_height_ratio((cell > 0.0).then(|| room.height / cell));
+            strip.draw(frame, room, theme);
+            strip.access(frame, FocusId::new(STRIP_ACCESS_ID));
+        });
+        let body =
+            canvas(move |frame, room, _| self.draw_floating_cells(frame, room)).name(FLOATING_NAME);
+        let frame = drawn.frame;
+        // The panel's place is in logical pixels, the frame's physical.
+        let place = Rect::new(
+            frame.x / scale,
+            frame.y / scale,
+            frame.width / scale,
+            frame.height / scale,
+        );
+        let panel = floating_panel("", body)
+            .header(strip)
+            .close_tip(&floating.close_tip)
+            .place(Some(place))
+            .on_close(|app: &mut App| app.hide_floating_terminal());
         let part = WindowPart::FloatingTerminal.key();
-        Some(overlay(Element::from(box_).app_region(part)))
+        Some(overlay(Element::from(panel).app_region(part)))
     }
 
-    /// Draw the Floating Terminal the last frame resolved, its cells and its
-    /// header with `strip`'s tabs inside one box, so nothing inside covers
-    /// the box's border or shows past its rounded corners; returns where the
-    /// close button went, or `None` when nothing was drawn.
-    fn draw_floating_box(
-        &self,
-        frame: &mut Frame,
-        header_height: f32,
-        close_lit: bool,
-        strip: &mut TabStrip,
-    ) -> Option<Rect> {
+    /// Draw the cells the last frame resolved for the Floating Terminal on
+    /// its background, filling `room`, its panel's body.
+    fn draw_floating_cells(&self, frame: &mut Frame, room: Rect) {
         let (Some(floating), Some(renderer)) = (&self.parts.drawn_floating, &self.renderer) else {
-            return None;
+            return;
         };
         let theme = renderer.misty_theme();
         let background = renderer.theme().background;
-        let scale_factor = renderer.scale_factor();
-        let style = theme.shape.floating_box(
+        frame.fill_rect(
+            room,
             misty::Rgb::new(background.r, background.g, background.b),
-            theme.border,
-            scale_factor,
         );
-        let parts =
-            PopupFrame::default().parts(floating.frame, &theme.shape, scale_factor, header_height);
-        let bar = parts.strip;
-        let close = parts.close.unwrap_or_default();
-        let room = Rect::new(bar.x, bar.y, (close.x - bar.x).max(0.0), bar.height);
         let paint = &floating.paint;
         let origin = Point::new(paint.origin.0, paint.origin.1);
-        frame.overlay(|frame| {
-            frame.boxed(floating.frame, &style, |frame| {
-                frame.draw_cells_in(paint, origin, &renderer.grid_font(), theme);
-                for fill in &paint.fills {
-                    frame.fill_rect(fill.rect, fill.color);
-                }
-                if let Some(scrollbar) = paint.scrollbar {
-                    scrollbar.draw(frame, theme, std::time::Instant::now());
-                }
-                let untitled = Paragraph::new();
-                let mut header = FrameHeader::new(frame, theme, &untitled);
-                header.close_lit = close_lit;
-                header.fill = Some(theme.surface);
-                // The strip and the stretch under the close button draw the
-                // header's bottom line, the active tab's underline over it.
-                header.line = false;
-                draw_frame_header(frame, theme, &parts, &header);
-                // The tabs as tall as the header, their line its own.
-                let cell = frame.cell_metrics().height;
-                strip.set_height_ratio((cell > 0.0).then(|| room.height / cell));
-                strip.draw(frame, room, theme);
-                strip.access(frame, FocusId::new(STRIP_ACCESS_ID));
-                let stroke = scale_factor.round().max(1.0) as f32;
-                let after_x = room.x + room.width;
-                let after = Rect::new(
-                    after_x,
-                    bar.y + bar.height - stroke,
-                    (bar.x + bar.width - after_x).max(0.0),
-                    stroke,
-                );
-                frame.fill_rect_over_text(after, theme.border);
-            });
-        });
-        Some(close)
+        frame.draw_cells_in(paint, origin, &renderer.grid_font(), theme);
+        for fill in &paint.fills {
+            frame.fill_rect(fill.rect, fill.color);
+        }
+        if let Some(scrollbar) = paint.scrollbar {
+            scrollbar.draw(frame, theme, std::time::Instant::now());
+        }
     }
 
-    /// What the pointer over the shown Floating Terminal's header says, and
-    /// where that part was drawn: the close button's command and key, a
-    /// strip button's, or a tab's full name where its title leaves it out.
+    /// What the pointer over the shown Floating Terminal's strip says, and
+    /// where that part was drawn: a strip button's command and key, or a
+    /// tab's full name where its title leaves it out. The close button's
+    /// tooltip is the panel's own.
     pub(in crate::window) fn floating_name_tooltip(&self) -> Option<(String, Rect)> {
         if !self.parts.floating.shown {
             return None;
@@ -762,12 +720,6 @@ impl App {
         let floating = &self.parts.floating;
         let (x, y) = self.input.pointer.cursor_pos;
         let point = Point::new(x, y);
-        if let Some(close) = floating.close.get()
-            && close.contains(point)
-        {
-            let tip = with_keys(HIDE_LABEL, &self.keymap.chord_hint(TOGGLE_COMMAND));
-            return Some((tip, close));
-        }
         let strip = floating.strip.borrow();
         let hit = strip.hit_test(point)?;
         let rect = strip.part_rect(point)?;
@@ -861,7 +813,8 @@ mod tests {
     use crate::window::input::overlay::Owner;
     use std::path::PathBuf;
 
-    use misty::{ButtonInput, Mods};
+    use misty::testing::TestWindow;
+    use misty::{ButtonInput, Mods, PointerButton};
     use winter_model::input::{Key, KeyCode};
     use winter_model::mode::Mode;
     use winter_pty::CommandBuilder;
@@ -1268,12 +1221,8 @@ mod tests {
     fn test_close_button_tooltip_names_command_and_key() {
         let (mut app, _) = app_pane_and_id();
         app.show_floating_terminal(idle_terminal());
-        let frame = app.floating_terminal_frame();
-        let close = Rect::new(frame.x + frame.width - 30.0, frame.y + 4.0, 20.0, 20.0);
-        app.parts.floating.close.set(Some(close));
-        app.input.pointer.cursor_pos = (close.x + 10.0, close.y + 10.0);
-        let (tip, rect) = app.floating_name_tooltip().expect("close tooltip");
-        assert_eq!(rect, close);
+        app.sync_floating_strip();
+        let tip = &app.parts.floating.close_tip;
         assert!(tip.starts_with(HIDE_LABEL), "unexpected tooltip: {tip}");
         assert!(tip.contains("C-j"), "tooltip should name toggle key: {tip}");
     }
@@ -1312,29 +1261,64 @@ mod tests {
         assert!(app.stale_records().is_empty(), "nothing left behind");
     }
 
+    /// Where the shown Floating Terminal's close button was drawn, its
+    /// panel drawn at `frame` in `window`, as a frame draws the tree.
+    fn drawn_close(app: &mut App, window: &TestWindow, frame: Rect) -> Point {
+        app.parts.drawn_floating = Some(FloatingPaint {
+            frame,
+            paint: PanePaint {
+                blinks: false,
+                cells: Vec::new(),
+                cols: 0,
+                fills: Vec::new(),
+                highlights: Vec::new(),
+                origin: (frame.x, frame.y),
+                rows: 0,
+                scrollbar: None,
+                scrollbar_across: None,
+            },
+        });
+        let mut drawn = window.frame();
+        app.dress_tree(&drawn);
+        app.draw_view_tree(&mut drawn);
+        let words = misty::testing::drawn_text(&drawn).join("\n");
+        assert!(
+            words.contains("1: "),
+            "the strip's tab in the header: {words}"
+        );
+        let id = misty::testing::node_named(&drawn, "Close").expect("a close button");
+        let tree = misty::testing::access_tree(&drawn, "t");
+        let node = misty::testing::access_node(&tree, id).expect("its node");
+        let bounds = node.bounds().expect("drawn somewhere");
+        Point::new(
+            ((bounds.x0 + bounds.x1) / 2.0) as f32,
+            ((bounds.y0 + bounds.y1) / 2.0) as f32,
+        )
+    }
+
     #[test]
-    fn test_the_header_s_close_button_lights_under_the_pointer_and_puts_it_away() {
+    fn test_the_header_s_close_button_is_misty_s_and_puts_it_away() {
         let (mut app, _) = app_pane_and_id();
         app.show_floating_terminal(idle_terminal());
-        let frame = app.floating_terminal_frame();
-        let close = Rect::new(frame.x + frame.width - 30.0, frame.y + 4.0, 20.0, 20.0);
-        app.parts.floating.close.set(Some(close));
-        let lit = |app: &App| app.parts.floating.close_hovered;
-
-        let over = Point::new(close.x + 10.0, close.y + 10.0);
-        assert!(offer(&mut app, &Input::PointerMoved(over)));
-        assert!(lit(&app), "lit under the pointer");
-        let away = Point::new(frame.x + 10.0, frame.y + frame.height / 2.0);
-        offer(&mut app, &Input::PointerMoved(away));
-        assert!(!lit(&app), "dark again off it");
-
-        let press = Input::PointerButton(ButtonInput {
-            button: PointerButton::Left,
-            mods: Mods::NONE,
-            position: over,
-            pressed: true,
-        });
-        assert!(offer(&mut app, &press));
+        let mut window = TestWindow::new(800, 600);
+        let frame = Rect::new(100.0, 100.0, 400.0, 300.0);
+        let close = drawn_close(&mut app, &window, frame);
+        assert!(
+            close.x > frame.x + frame.width / 2.0 && close.y < frame.y + 60.0,
+            "at the header's right: {close:?}"
+        );
+        let press = |pressed| {
+            Input::PointerButton(ButtonInput {
+                button: PointerButton::Left,
+                mods: Mods::NONE,
+                position: close,
+                pressed,
+            })
+        };
+        let mut cx = window.cx();
+        app.offer_to_window_parts(&Input::PointerMoved(close), &mut cx);
+        assert!(app.offer_to_window_parts(&press(true), &mut cx));
+        app.offer_to_window_parts(&press(false), &mut cx);
         assert_eq!(
             app.floating_terminal_shown(),
             None,
