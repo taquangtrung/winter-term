@@ -113,6 +113,8 @@ impl TextEditor {
         session::with(|session| {
             session.bind_draft_keys(editor.document);
             session.editor.set_view_options(view, DRAFT_VIEW);
+            // `:q` keeps the text, as Keep does, however it changed.
+            session.editor.set_autowrite(editor.document, true);
         });
         editor.type_at_end();
         Ok(editor)
