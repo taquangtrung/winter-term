@@ -64,10 +64,10 @@ const SIDEBAR_KINDS: [SidebarKind; 6] = [
 
 /// Every bottom panel view, in the order the bottom panel lists them.
 const BOTTOM_KINDS: [BottomPanelKind; 4] = [
+    BottomPanelKind::Sessions,
     BottomPanelKind::Output,
     BottomPanelKind::Problems,
     BottomPanelKind::Search,
-    BottomPanelKind::Sessions,
 ];
 
 // ========================================================================
@@ -1175,14 +1175,14 @@ mod tests {
     }
 
     #[test]
-    fn test_the_bottom_panel_opens_with_output_hides_and_comes_back() {
+    fn test_the_bottom_panel_opens_with_sessions_hides_and_comes_back() {
         let mut app = app_with_tabs(1);
         let main = app.layout().focused();
         app.toggle_panel(Panel::Bottom);
         let view = app.layout().focused();
         assert_eq!(
             app.layout().bottom_panel().kind_of(view),
-            Some(BottomPanelKind::Output)
+            Some(BottomPanelKind::Sessions)
         );
         app.toggle_panel(Panel::Bottom);
         assert_eq!(app.layout().panel_state(Panel::Bottom), PanelState::Hidden);

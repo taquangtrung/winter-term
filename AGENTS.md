@@ -24,7 +24,7 @@ Use these words in code, comments, docs, commit messages, and replies. When some
 | Main area | The window's split tree of panes. |
 | Panel | A sidebar or the bottom panel: outside the split tree, showing views, not tabs. |
 | Sidebar | The panel at the left or right (Files, Git, Outline, Todo, Extensions). |
-| Bottom panel | The panel under the main area (Output, Problems, Search, Sessions). |
+| Bottom panel | The panel under the main area (Sessions, Output, Problems, Search). |
 | View | What a panel shows: a list or a tile grid drawn by misty. Never a tab. |
 | Workspace | A project the window switches to and back from. |
 | Picker | A list fed by **sources**, made of **rows** (never "candidates"), each with **actions**. One opening is a **picker session**. |

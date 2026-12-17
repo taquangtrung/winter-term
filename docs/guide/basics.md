@@ -58,12 +58,12 @@ Around the panes sit three panels: a left sidebar, a right sidebar, and a bottom
 
 | Command | View |
 |---|---|
+| `Bottom Panel: Sessions` | Agents and terminals as cards, to watch them work ([Agents](agents.md#the-sessions-view)) |
 | `Bottom Panel: Output` | The builds run, newest first, and the end of the one under the cursor; `l` reads the whole of it there, `h` goes back, and `]` and `[` read the next and previous build ([Compile](compile.md)) |
 | `Bottom Panel: Problems` | The errors and warnings the builds, the language servers, and extensions found in the project, by file; the row along its top narrows them to one of those, and `]` and `[` step through it |
 | `Bottom Panel: Search` | The latest project search or picker rows saved; a new one replaces it, and `t` keeps it as a saved list |
-| `Bottom Panel: Sessions` | Agents and terminals as cards, to watch them work ([Agents](agents.md#the-sessions-view)) |
 
-- Empty, the bottom panel opens with Output.
+- Empty, the bottom panel opens with Sessions, its first view.
 - A shell has no place here: open one among the panes.
 
 ## Buffers
