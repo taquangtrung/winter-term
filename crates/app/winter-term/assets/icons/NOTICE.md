@@ -31,7 +31,7 @@ The icons worn by the tabs of Winter's pages and tools (Settings, Keys, the Syst
 
 ## `winter-terminal.svg`
 
-Winter's own icon, also packed as `app/winter-terminal` and drawn on every terminal tab.
+Winter's own app icon.
 
 ## Regenerating the lookup tables
 

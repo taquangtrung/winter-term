@@ -103,8 +103,8 @@ const EDITOR_ICONS: [(&str, &str); 38] = [
     ("writing", "file/file_markdown"),
 ];
 
-/// The icon for a terminal tab: the app's own.
-const TERMINAL_ICON: &str = "app/winter-terminal";
+/// The icon for a terminal tab.
+const TERMINAL_ICON: &str = "tabs/terminal";
 
 /// Program a terminal runs to the packed icon its tab is drawn with in place
 /// of the terminal's. A program not listed keeps the terminal's.

@@ -24,11 +24,6 @@ const ICON_PATH: &str = "assets/icons/winter-terminal.ico";
 /// `assets/icons/`. A name is the file's stem, prefixed by its set.
 const ICON_SETS: [&str; 6] = ["apps", "file", "git", "gutter", "symbols", "tabs"];
 
-/// Icons packed from a single file under `assets/icons/` rather than a set's
-/// directory, as `(packed name, file)`: the app's own icon, which the
-/// installers ship from where it stands.
-const LOOSE_ICONS: [(&str, &str); 1] = [("app/winter-terminal", "winter-terminal.svg")];
-
 /// Name of the packed icon payload written into `OUT_DIR`.
 const BLOB_NAME: &str = "icons.blob";
 
@@ -139,12 +134,6 @@ fn pack_icons() {
             files.push((format!("{set}/{stem}"), path));
         }
     }
-    for (name, file) in LOOSE_ICONS {
-        let path = assets.join(file);
-        println!("cargo:rerun-if-changed={}", path.display());
-        files.push((name.to_string(), path));
-    }
-
     write_pack(&files, BLOB_NAME, INDEX_NAME, "ICON_INDEX");
 }
 
