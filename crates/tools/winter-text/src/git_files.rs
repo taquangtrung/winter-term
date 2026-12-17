@@ -473,7 +473,7 @@ fn git_file_kind(path: &Path) -> GitFileKind {
 }
 
 /// Binds `keys` to the host command `id` in `mode` in `document` alone.
-fn bind(editor: &mut Editor, document: DocumentId, mode: Mode, keys: &[&str], id: &str) {
+pub(super) fn bind(editor: &mut Editor, document: DocumentId, mode: Mode, keys: &[&str], id: &str) {
     let bound = editor.bind_in_document(document, mode, keys, id);
     debug_assert!(bound.is_ok(), "{id} takes {keys:?}: {bound:?}");
 }

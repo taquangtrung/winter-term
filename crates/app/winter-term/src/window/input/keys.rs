@@ -446,6 +446,7 @@ impl App {
             Some(Overlay::Password(_) | Overlay::Secret(_) | Overlay::ThemeName(_)) => {}
             Some(
                 Overlay::DatePicker(_)
+                | Overlay::FloatingEditor(_)
                 | Overlay::Gallery(_)
                 | Overlay::Picker(_)
                 | Overlay::Rename(_),

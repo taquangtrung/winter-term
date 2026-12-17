@@ -1,12 +1,14 @@
-//! Adding a task from anywhere ("New GTD Task"): Winter's picker asks for
-//! its title, and `Enter` asks which project in a picker of its own, the
-//! inbox first; the row's other action, "Add to the Inbox", skips the
-//! asking. [`choose_project`] picks among the projects alone, as the GTD
-//! view moves a task.
+//! Adding a task from anywhere ("New GTD Task"): Winter's Floating Editor
+//! takes its title, and the lines under it (a due date, steps, notes), then
+//! a picker asks which project it goes to, the inbox first.
+//! [`choose_project`] picks among the projects alone, as the GTD view moves
+//! a task.
 
 use std::path::{Path, PathBuf};
 
-use winter_ext_api::{Host, PickItem, PickerEvent, PickerRow, PickerSpec, open_picker, pick};
+use winter_ext_api::{
+    Host, PickItem, PickerEvent, PickerRow, PickerSpec, ask_text, open_picker, pick,
+};
 
 use super::store::GtdStore;
 
@@ -14,8 +16,8 @@ use super::store::GtdStore;
 // Constants
 // ========================================================================
 
-/// What the picker asking for the title is headed by.
-const PICKER_TITLE: &str = "New GTD Task";
+/// What the Floating Editor taking the task is headed by.
+const EDITOR_TITLE: &str = "New GTD Task";
 
 /// What the picker asking for a new project's name is headed by.
 const NEW_PROJECT_TITLE: &str = "New GTD Project";
@@ -26,37 +28,19 @@ const PROJECT_PICKER_TITLE: &str = "Add to a Project";
 /// What the inbox is called, first among the places a new task can go.
 const INBOX: &str = "Inbox";
 
-/// The row's actions: into a project chosen (`Enter`), or into the inbox.
-const TO_INBOX: &str = "inbox";
-const TO_PROJECT: &str = "project";
-
 // ========================================================================
 // Functions
 // ========================================================================
 
-/// Ask for a task's title in Winter's picker, then which project under
-/// `gtd_dir` it goes to, the inbox first, and add it there as a `TODO`;
-/// the row's other action adds it to the inbox without asking.
+/// Ask for a task in Winter's Floating Editor, its title on the first
+/// line and what goes under it after, then which project under `gtd_dir`
+/// it goes to, the inbox first, and add it there as a `TODO`.
 pub fn new_task(host: &mut dyn Host, gtd_dir: PathBuf) {
-    let spec = PickerSpec::new(PICKER_TITLE).hearing_query();
-    let mut title = String::new();
-    open_picker(
-        host,
-        spec,
-        Box::new(move |host, picker, event| match event {
-            PickerEvent::Query(query) => {
-                title = query.trim().to_string();
-                host.push_rows(picker, rows_for(&title), true);
-            }
-            PickerEvent::Chosen(_) if title.is_empty() => {}
-            PickerEvent::Chosen(choice) if choice.action == TO_INBOX => {
-                let added = GtdStore::new(gtd_dir.clone()).append_inbox_task(&title);
-                tell(host, added, INBOX, &title);
-            }
-            PickerEvent::Chosen(_) => choose_place(host, &gtd_dir, title.clone()),
-            _ => {}
-        }),
-    );
+    ask_text(host, EDITOR_TITLE, "", move |host, text| {
+        if !text.trim().is_empty() {
+            choose_place(host, &gtd_dir, text);
+        }
+    });
 }
 
 /// Ask for a new project's name in Winter's picker, then make its file
@@ -98,23 +82,9 @@ fn project_rows_for(name: &str) -> Vec<PickerRow> {
     }
 }
 
-/// The one row offered for `title`: `Enter` asks for its project, and the
-/// action menu offers the inbox instead; none while nothing is typed.
-fn rows_for(title: &str) -> Vec<PickerRow> {
-    match title.is_empty() {
-        true => Vec::new(),
-        false => vec![
-            PickerRow::new(title)
-                .with_description("Enter: choose its project")
-                .with_action(TO_PROJECT, "Add to a Project…")
-                .with_action(TO_INBOX, "Add to the Inbox"),
-        ],
-    }
-}
-
-/// Ask where a new task titled `title` goes, the inbox under `gtd_dir`
-/// first, then its projects, and add it there.
-fn choose_place(host: &mut dyn Host, gtd_dir: &Path, title: String) {
+/// Ask where the new task `text` (its title, then its lines) goes, the
+/// inbox under `gtd_dir` first, then its projects, and add it there.
+fn choose_place(host: &mut dyn Host, gtd_dir: &Path, text: String) {
     let store = GtdStore::new(gtd_dir.to_path_buf());
     let choices = std::iter::once((PickItem::new(INBOX), None))
         .chain(
@@ -126,10 +96,11 @@ fn choose_place(host: &mut dyn Host, gtd_dir: &Path, title: String) {
         .collect();
     pick(host, PROJECT_PICKER_TITLE, choices, move |host, place| {
         let (place, added) = match place {
-            Some((project, file)) => (project, store.append_task(&file, &title)),
-            None => (INBOX.to_string(), store.append_inbox_task(&title)),
+            Some((project, file)) => (project, store.append_task(&file, &text)),
+            None => (INBOX.to_string(), store.append_inbox_task(&text)),
         };
-        tell(host, added, &place, &title);
+        let title = text.lines().next().unwrap_or_default().trim();
+        tell(host, added, &place, title);
     });
 }
 
@@ -181,30 +152,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_the_project_chosen_for_a_new_task_gets_it() {
+    fn test_a_new_task_written_in_the_card_goes_to_the_project_chosen() {
         let dir = std::env::temp_dir().join(format!("gtd-capture-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let store = GtdStore::new(dir.clone());
         let (file, _) = store.create_project("web").expect("make the project");
-        let mut host = Recorder::default().choosing("open");
-        choose_place(&mut host, &dir, "Call Bob".to_string());
+        let mut host = Recorder::default()
+            .writing("Call Bob\n+ Due: 2026-12-20")
+            .choosing("open");
+        new_task(&mut host, dir.clone());
+        assert_eq!(host.texts, [(EDITOR_TITLE.to_string(), String::new())]);
         let content = fs::read_to_string(&file).expect("read the project");
-        assert!(content.contains("TODO Call Bob"), "{content}");
+        assert!(
+            content.ends_with("- [ ] TODO Call Bob\n    + Due: 2026-12-20\n"),
+            "{content}"
+        );
         assert_eq!(host.said, ["Added to web: Call Bob"]);
         let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn test_a_typed_title_is_one_row_that_asks_for_a_project_or_goes_to_the_inbox() {
-        assert!(rows_for("").is_empty(), "nothing typed");
-        let rows = rows_for("Call Bob");
-        assert_eq!(rows.len(), 1, "one row, however many projects");
-        assert_eq!(rows[0].label, "Call Bob", "the title alone");
-        let actions: Vec<&str> = rows[0]
-            .actions
-            .iter()
-            .map(|action| action.id.as_str())
-            .collect();
-        assert_eq!(actions, [TO_PROJECT, TO_INBOX], "the project picker on Enter");
     }
 }

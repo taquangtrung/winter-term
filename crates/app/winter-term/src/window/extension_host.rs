@@ -48,6 +48,7 @@ use super::App;
 use super::editor::EditorKind;
 use super::extension_folder::FolderQuestion;
 use super::frame::date_picker::DateOverlay;
+use super::frame::floating_editor::Purpose;
 use super::input::overlay::{Overlay, SecretInput};
 use super::picker::sources::{ExtensionChoice, ExtensionSource, PickerLink};
 use crate::window::notice::{
@@ -889,6 +890,27 @@ impl Host for ExtensionHost<'_> {
         self.app.open_overlay(Overlay::DatePicker(Box::new(open)));
     }
 
+    fn open_text_editor(&mut self, id: PickerId, title: &str, initial: &str, events: PickerEvents) {
+        let link = PickerLink::new(Vec::new(), false);
+        self.app.host.extensions.pickers.insert(
+            id,
+            ExtensionPicker {
+                events: Some(events),
+                extension: self.extension,
+                link: link.clone(),
+            },
+        );
+        // A draft of its own for each of the extension's titles, so each
+        // capture keeps its own text.
+        let draft = draft_name(self.extension, title);
+        let purpose = Purpose::Extension {
+            _link: link,
+            picker: id,
+        };
+        self.app
+            .open_floating_editor(title, initial, &draft, purpose);
+    }
+
     fn push_rows(&mut self, picker: PickerId, rows: Vec<PickerRow>, done: bool) {
         if let Some(open) = self.app.host.extensions.pickers.get(&picker) {
             open.link.push(rows, done);
@@ -918,6 +940,18 @@ impl Host for ExtensionHost<'_> {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// The draft file the extension `extension` keeps a card titled `title` in:
+/// both, lowercase, anything but letters and digits a dash.
+fn draft_name(extension: &str, title: &str) -> String {
+    format!("{extension}-{title}")
+        .chars()
+        .map(|c| match c.is_alphanumeric() {
+            true => c.to_ascii_lowercase(),
+            false => '-',
+        })
+        .collect()
+}
 
 /// Where an extension's programs run: the home directory, else wherever
 /// Winter is.
@@ -963,7 +997,7 @@ mod tests {
     use crate::config::StatusSegmentKind;
     use crate::extensions::tests::{
         ASK, ASKED, BOARD, CHOICES, CHOOSE, CHOSE, CLICKED, DATED, LOUD, OPENED, PONG, PRESSED,
-        RUN_TAG, SAVED, SHOWN, SHOWN_ABOUT, SHOWN_SHORT, TIMER, heard,
+        RUN_TAG, SAVED, SHOWN, SHOWN_ABOUT, SHOWN_SHORT, TIMER, WROTE, heard,
     };
     use crate::window::commands::{command_label, window_commands};
     use crate::window::editor::EditorKind;
@@ -1551,6 +1585,44 @@ mod tests {
             app.parts.notice_text(),
             Some(format!("{DATED} ").as_str()),
             "none"
+        );
+    }
+
+    #[test]
+    fn test_an_extension_s_floating_editor_sends_what_was_written_and_keeps_a_draft() {
+        let mut app = App::new();
+        let focused = app.layout().focused();
+        let mut window = misty::testing::TestWindow::new(800, 600);
+        let mut press = |app: &mut App, keys: &[&str]| {
+            crate::window::frame::view_tree::test_support::press(app, &mut window, keys)
+        };
+        app.run_command("probe.write", focused);
+        assert!(matches!(
+            app.parts.overlay,
+            Some(Overlay::FloatingEditor(_))
+        ));
+        press(&mut app, &["SPC", "S-b", "o", "b", "RET", "h", "i", "ESC"]);
+        assert!(
+            app.parts.floating_editor().is_some(),
+            "Esc is Vim's, not the card's"
+        );
+        press(&mut app, &["C-c", "C-k"]);
+        assert!(app.parts.overlay.is_none(), "put away");
+        assert_eq!(app.parts.notice_text(), None, "nothing sent");
+        app.run_command("probe.write", focused);
+        press(&mut app, &["C-c", "C-c"]);
+        assert!(app.parts.overlay.is_none(), "put away once sent");
+        assert_eq!(
+            app.parts.notice_text(),
+            Some(format!("{WROTE} Dear Bob|hi").as_str()),
+            "the kept draft came back"
+        );
+        app.run_command("probe.write", focused);
+        press(&mut app, &["C-c", "C-c"]);
+        assert_eq!(
+            app.parts.notice_text(),
+            Some(format!("{WROTE} Dear").as_str()),
+            "a sent draft is gone"
         );
     }
 

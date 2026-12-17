@@ -234,6 +234,9 @@ impl App {
         if let Some(open) = self.parts.date_picker() {
             return Some(open.layer());
         }
+        if let Some(layer) = self.floating_editor_layer() {
+            return Some(layer);
+        }
         if let Some(picker) = self.picker_layer() {
             return Some(picker);
         }
@@ -324,6 +327,7 @@ impl App {
     fn shows_tree_popup(&self) -> bool {
         self.parts.overview().is_some()
             || self.parts.date_picker().is_some()
+            || self.parts.floating_editor().is_some()
             || self.parts.quick_cell().is_some()
             || self.tree_dialog().is_some()
     }
@@ -331,7 +335,9 @@ impl App {
     /// Whether the popup up takes every key, leaving none for the window's
     /// dialog keys: the gallery and the date picker do.
     fn takes_every_key(&self) -> bool {
-        self.parts.overview().is_some() || self.parts.date_picker().is_some()
+        self.parts.overview().is_some()
+            || self.parts.date_picker().is_some()
+            || self.parts.floating_editor().is_some()
     }
 
     /// Whether the keys skip the tree, going on to the window's keymap: but

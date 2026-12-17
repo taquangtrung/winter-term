@@ -359,7 +359,7 @@ pub(crate) mod tests {
         CompletionItem, Completions, Diagnostic, Event, HeaderItem, HeaderPlace, Host, Icon,
         InlineAnswer, InlineEdit, InlineOffer, InlineProvider, InlineRequest, Line, PathStep,
         PickItem, PickerEvent, PickerEvents, PickerRow, PickerSpec, ServerSpec, SettingValue,
-        Severity, Status, Styled, TextRange, Tone, View, ViewHeader, ViewKey, ask_date,
+        Severity, Status, Styled, TextRange, Tone, View, ViewHeader, ViewKey, ask_date, ask_text,
         open_picker, pick, spawn,
     };
 
@@ -483,6 +483,11 @@ pub(crate) mod tests {
     /// chosen.
     pub(crate) const WHEN: &str = "Probe: When";
     pub(crate) const DATED: &str = "probe dated";
+
+    /// What `probe.write` titles its Floating Editor, and says before the
+    /// text sent.
+    pub(crate) const WRITE: &str = "Probe: Write";
+    pub(crate) const WROTE: &str = "probe wrote";
 
     /// What `probe.ask` titles its picker, and says before what was chosen.
     pub(crate) const ASK: &str = "Probe: Ask";
@@ -658,6 +663,11 @@ pub(crate) mod tests {
             registry.command("date", WHEN, |host: &mut dyn Host| {
                 ask_date(host, WHEN, Some("2026-12-08"), |host, day| {
                     host.notify(&format!("{DATED} {}", day.unwrap_or_default()))
+                });
+            });
+            registry.command("write", WRITE, |host: &mut dyn Host| {
+                ask_text(host, WRITE, "Dear", |host, text| {
+                    host.notify(&format!("{WROTE} {}", text.replace('\n', "|")))
                 });
             });
             registry.command("ask", ASK, |host: &mut dyn Host| {

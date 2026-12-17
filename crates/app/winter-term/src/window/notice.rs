@@ -229,6 +229,8 @@ pub(in crate::window) enum WindowNotice {
     Replaced(Replaced),
     /// Restoring a pane failed, the default shell tried instead.
     RestoreFailed(String),
+    /// The Floating Editor's draft could not be opened.
+    DraftFailed(String),
     /// The clipboard ring was cleared.
     RingCleared,
     /// An extension's secret could not be kept, with why.
@@ -641,6 +643,7 @@ impl From<WindowNotice> for Notice {
             RestoreFailed(error) => Notice::error(format!(
                 "restoring a pane failed ({error}), trying the default shell"
             )),
+            DraftFailed(error) => Notice::error(format!("the draft could not be opened: {error}")),
             RingCleared => Notice::info("clipboard ring cleared"),
             SecretFailed(reason) => Notice::error(reason),
             SecretForgotten(SecretKey { key, .. }) => Notice::info(format!("{key} forgotten")),
@@ -754,6 +757,7 @@ impl WindowNotice {
             CannotDraw(_) | NewWindowFailed(_) | NewWindowNoBinary | ReloadNoBinary
             | ReloadSaveFailed(_) | ReloadStartFailed(_) | ReloadWontRun(_) | RestoreFailed(_)
             | LastShellExited | NotInASidebar | NoViewLeft => area("Window"),
+            DraftFailed(_) => area("Floating Editor"),
             NoOtherWorkspace
             | NoWorkspaceStore
             | NoWorkspaces

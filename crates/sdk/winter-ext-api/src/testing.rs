@@ -58,6 +58,12 @@ pub struct Recorder {
     pub dates: Vec<(String, Option<String>)>,
     /// The file in front, as [`Host::document`] answers.
     document: Option<Document>,
+    /// The text each Floating Editor is sent with as it opens, as the user
+    /// would write it; `None` to leave it open.
+    text: Option<String>,
+    /// The Floating Editors opened: each one's title and the text it
+    /// opened with.
+    pub texts: Vec<(String, String)>,
     /// The web requests made, each under its tag.
     pub fetched: Vec<(u64, Request)>,
     /// The servers fetched, by name.
@@ -140,6 +146,13 @@ impl Recorder {
     /// date picker as it opens, as the user would.
     pub fn choosing_date(mut self, day: impl Into<String>) -> Self {
         self.date = Some(day.into());
+        self
+    }
+
+    /// A recorder sending `text` from each Floating Editor as it opens, as
+    /// the user would write it.
+    pub fn writing(mut self, text: impl Into<String>) -> Self {
+        self.text = Some(text.into());
         self
     }
 }
@@ -264,6 +277,19 @@ impl Host for Recorder {
             .push((title.to_string(), initial.map(str::to_string)));
         if let Some(day) = self.date.clone() {
             events(self, id, PickerEvent::Chosen(PickerChoice::new(day, 0)));
+        }
+    }
+
+    fn open_text_editor(
+        &mut self,
+        id: PickerId,
+        title: &str,
+        initial: &str,
+        mut events: PickerEvents,
+    ) {
+        self.texts.push((title.to_string(), initial.to_string()));
+        if let Some(text) = self.text.clone() {
+            events(self, id, PickerEvent::Chosen(PickerChoice::new(text, 0)));
         }
     }
 

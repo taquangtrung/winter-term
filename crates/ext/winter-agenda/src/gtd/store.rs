@@ -254,8 +254,8 @@ impl GtdStore {
         Ok((inbox_path, line_count))
     }
 
-    /// Appends a quick task entry to `Inbox.md`.
-    pub fn append_inbox_task(&self, title: &str) -> Result<(), std::io::Error> {
+    /// Appends a task to `Inbox.md`, as [`Self::append_task`] does.
+    pub fn append_inbox_task(&self, text: &str) -> Result<(), std::io::Error> {
         if !self.base_dir.exists() {
             fs::create_dir_all(&self.base_dir)?;
         }
@@ -263,17 +263,23 @@ impl GtdStore {
         if !inbox_path.exists() {
             fs::write(&inbox_path, "# Inbox\n\n")?;
         }
-        self.append_task(&inbox_path, title)
+        self.append_task(&inbox_path, text)
     }
 
-    /// Appends a `TODO` titled `title` to the end of the list or project
-    /// file `file`.
-    pub fn append_task(&self, file: &Path, title: &str) -> Result<(), std::io::Error> {
+    /// Appends a `TODO` to the end of the list or project file `file`: its
+    /// title the first line of `text`, and each line after it indented
+    /// under it (a due date, steps, notes), blank ones left out.
+    pub fn append_task(&self, file: &Path, text: &str) -> Result<(), std::io::Error> {
         let mut content = fs::read_to_string(file)?;
         if !content.ends_with('\n') && !content.is_empty() {
             content.push('\n');
         }
+        let mut lines = text.lines();
+        let title = lines.next().unwrap_or_default().trim();
         content.push_str(&format!("- [ ] TODO {title}\n"));
+        for line in lines.filter(|line| !line.trim().is_empty()) {
+            content.push_str(&format!("    {}\n", line.trim_end()));
+        }
         fs::write(file, content)
     }
 
@@ -587,6 +593,15 @@ mod tests {
             fs::read_to_string(&garden).expect("read"),
             "- [ ] TODO Dig\n- [ ] TODO Plant\n",
             "on a line of its own"
+        );
+        store
+            .append_task(&garden, "Water\n+ Due: 2026-12-20\n\n  + [ ] Fill the can")
+            .expect("append");
+        assert!(
+            fs::read_to_string(&garden)
+                .expect("read")
+                .ends_with("- [ ] TODO Water\n    + Due: 2026-12-20\n      + [ ] Fill the can\n"),
+            "the lines under the title under the task, blank ones left out"
         );
 
         let _ = fs::remove_dir_all(&temp_dir);

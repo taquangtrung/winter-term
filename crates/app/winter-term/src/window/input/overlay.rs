@@ -23,6 +23,7 @@ use crate::window::WindowParts;
 use crate::window::agents::overview::Overview;
 use crate::window::editor::{ActivePick, ActivePrompt, PendingClose};
 use crate::window::frame::date_picker::DateOverlay;
+use crate::window::frame::floating_editor::FloatingEditor;
 use crate::window::picker::Preview;
 use crate::window::picker::WindowOutcome;
 
@@ -74,6 +75,8 @@ pub(in crate::window) enum Overlay {
     Gallery(Box<Overview>),
     /// A month's calendar an extension asked a day of.
     DatePicker(Box<DateOverlay>),
+    /// Text being written for one purpose, in a card over the window.
+    FloatingEditor(Box<FloatingEditor>),
 }
 
 /// An error the window reports in a dialog rather than a toast, so it is read
@@ -265,7 +268,8 @@ impl Overlay {
             | Self::Error(_)
             | Self::Password(_)
             | Self::Secret(_)
-            | Self::ThemeName(_) => true,
+            | Self::ThemeName(_)
+            | Self::FloatingEditor(_) => true,
             Self::DatePicker(_) | Self::Gallery(_) | Self::Picker(_) | Self::Rename(_) => false,
         }
     }
@@ -295,6 +299,7 @@ impl Overlay {
             Self::EditorPrompt(prompt) => Some(prompt.tab),
             Self::Error(_)
             | Self::DatePicker(_)
+            | Self::FloatingEditor(_)
             | Self::Gallery(_)
             | Self::Password(_)
             | Self::Secret(_)
@@ -325,6 +330,7 @@ impl Overlay {
             Self::Confirm(_)
             | Self::Error(_)
             | Self::DatePicker(_)
+            | Self::FloatingEditor(_)
             | Self::Gallery(_)
             | Self::Password(_)
             | Self::Rename(_)
@@ -554,8 +560,10 @@ impl App {
             self.host.prompts.debounce = None;
         }
         self.answer_unasked(&overlay);
-        if let Overlay::Picker(picker) = overlay {
-            self.picker_dismissed(*picker);
+        match overlay {
+            Overlay::Picker(picker) => self.picker_dismissed(*picker),
+            Overlay::FloatingEditor(open) => self.floating_editor_closed(*open),
+            _ => {}
         }
     }
 
@@ -729,6 +737,22 @@ impl WindowParts {
             return None;
         };
         Some(overview)
+    }
+
+    /// The Floating Editor over the window.
+    pub(in crate::window) fn floating_editor(&self) -> Option<&FloatingEditor> {
+        let Some(Overlay::FloatingEditor(open)) = &self.overlay else {
+            return None;
+        };
+        Some(open)
+    }
+
+    /// The Floating Editor over the window, to change.
+    pub(in crate::window) fn floating_editor_mut(&mut self) -> Option<&mut FloatingEditor> {
+        let Some(Overlay::FloatingEditor(open)) = &mut self.overlay else {
+            return None;
+        };
+        Some(open)
     }
 
     /// The date picker an extension opened over the window.

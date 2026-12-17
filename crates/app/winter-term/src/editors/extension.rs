@@ -600,6 +600,11 @@ impl Host for Deferred {
         self.later(move |host| host.open_date_picker(id, &title, initial.as_deref(), events));
     }
 
+    fn open_text_editor(&mut self, id: PickerId, title: &str, initial: &str, events: PickerEvents) {
+        let (title, initial) = (title.to_string(), initial.to_string());
+        self.later(move |host| host.open_text_editor(id, &title, &initial, events));
+    }
+
     fn repaint(&self) -> Repaint {
         crate::extensions::repaint()
     }

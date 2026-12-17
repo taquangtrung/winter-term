@@ -10,6 +10,7 @@ pub(crate) mod compose;
 pub(in crate::window) mod date_picker;
 pub(in crate::window) mod dialog;
 pub(in crate::window) mod find;
+pub(in crate::window) mod floating_editor;
 pub(in crate::window) mod frame_grid;
 pub(in crate::window) mod inspect;
 pub(in crate::window) mod key_hint;

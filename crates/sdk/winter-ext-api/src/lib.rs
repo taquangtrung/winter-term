@@ -1174,6 +1174,15 @@ pub trait Host {
         events: PickerEvents,
     );
 
+    /// Open the Floating Editor `id`, of the extension's own: a card over
+    /// the window titled `title`, editing text with every key of Winter's
+    /// text editor, holding `initial` unless text kept from the last card
+    /// of the same title is waiting. The text sent (`C-c C-c`) is told to
+    /// `events` as [`PickerEvent::Chosen`], the text as the choice's
+    /// action, and [`PickerEvent::Closed`] follows when the card goes,
+    /// sent or not. [`ask_text`] is the typed way to call this.
+    fn open_text_editor(&mut self, id: PickerId, title: &str, initial: &str, events: PickerEvents);
+
     /// Offer `items` in Winter's picker, titled `title`, and do `picked`
     /// with the place of the one chosen. Put away without a choice, or
     /// replaced by another list, nothing is done. [`pick`] is the typed way
@@ -2397,6 +2406,36 @@ pub fn ask_date(
         }
     });
     host.open_date_picker(PickerId::fresh(), title, initial, events);
+}
+
+/// Ask for text in Winter's Floating Editor, titled `title`, holding
+/// `initial` unless text kept from the last card of the same title is
+/// waiting, then `done` with the text sent, its trailing blank lines left
+/// out. Put away without sending (the text then kept for the next card,
+/// or thrown away), nothing is done.
+///
+/// ```
+/// use winter_ext_api::{ask_text, Host};
+///
+/// fn new_note(host: &mut dyn Host) {
+///     ask_text(host, "New Note", "", |host, text| {
+///         host.notify(&format!("Noted: {}", text.lines().next().unwrap_or_default()));
+///     });
+/// }
+/// ```
+pub fn ask_text(
+    host: &mut dyn Host,
+    title: &str,
+    initial: &str,
+    done: impl FnOnce(&mut dyn Host, String) + Send + 'static,
+) {
+    let mut done = Some(done);
+    let events: PickerEvents = Box::new(move |host, _, event| {
+        if let (PickerEvent::Chosen(choice), Some(done)) = (event, done.take()) {
+            done(host, choice.action);
+        }
+    });
+    host.open_text_editor(PickerId::fresh(), title, initial, events);
 }
 
 // ========================================================================

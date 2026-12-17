@@ -13,6 +13,7 @@ Use these words in code, comments, docs, commit messages, and replies. When some
 | Tab | One entry in a pane's strip: a terminal, a page, or an editor. |
 | Terminal | A tab running a program on a PTY. |
 | Floating Terminal | The window's strip of terminal tabs over the middle of the window, toggled with `C-j`. |
+| Floating Editor | A card over the window where text is written for one purpose (a task, a prompt), sent with `C-c C-c`. Holds no buffer. |
 | Page | A tab showing Winter's own state (Settings, Notifications, System). One of each per window. |
 | Editor | A page whose contents are a buffer. The one that edits files is the **text editor**. |
 | Buffer | What a tab shows that outlives the tab: an editor's contents, or a terminal's program and screen. Never a kind of tab. |

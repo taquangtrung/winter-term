@@ -526,6 +526,11 @@ impl Host for GuestHost {
         host::open_date_picker(id.number(), title, initial);
     }
 
+    fn open_text_editor(&mut self, id: PickerId, title: &str, initial: &str, events: PickerEvents) {
+        PICKERS.with(|open| open.borrow_mut().insert(id.number(), events));
+        host::open_text_editor(id.number(), title, initial);
+    }
+
     fn repaint(&self) -> Repaint {
         Repaint::new(host::request_repaint)
     }

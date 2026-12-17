@@ -129,6 +129,7 @@ enum Action {
     Notify(String),
     OfferInline(OfferInline),
     OpenDatePicker(OpenDatePicker),
+    OpenTextEditor(OpenTextEditor),
     OpenFile(OpenFile),
     OpenPicker(OpenPicker),
     OpenTerminal(RunProgram),
@@ -219,6 +220,14 @@ struct OpenFile {
 /// the day it opens on.
 struct OpenDatePicker {
     initial: Option<String>,
+    number: u64,
+    title: String,
+}
+
+/// A Floating Editor to open, known to the guest by `number`: its title,
+/// and the text it opens with.
+struct OpenTextEditor {
+    initial: String,
     number: u64,
     title: String,
 }
@@ -522,6 +531,10 @@ impl Plugin {
                 Action::OpenDatePicker(open) => {
                     let (id, events) = self.picker_events(open.number);
                     host.open_date_picker(id, &open.title, open.initial.as_deref(), events);
+                }
+                Action::OpenTextEditor(open) => {
+                    let (id, events) = self.picker_events(open.number);
+                    host.open_text_editor(id, &open.title, &open.initial, events);
                 }
                 Action::PushRows(push) => {
                     let pickers = self.pickers.lock().unwrap_or_else(|e| e.into_inner());
@@ -901,6 +914,14 @@ impl host::Host for State {
 
     fn open_date_picker(&mut self, picker: u64, title: String, initial: Option<String>) {
         self.actions.push(Action::OpenDatePicker(OpenDatePicker {
+            initial,
+            number: picker,
+            title,
+        }));
+    }
+
+    fn open_text_editor(&mut self, picker: u64, title: String, initial: String) {
+        self.actions.push(Action::OpenTextEditor(OpenTextEditor {
             initial,
             number: picker,
             title,

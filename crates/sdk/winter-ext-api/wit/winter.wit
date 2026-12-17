@@ -12,7 +12,7 @@
 // within a line, so a component built against any 0.1.x runs on every
 // later 0.1.x Winter.
 
-package winter:extension@0.1.1;
+package winter:extension@0.1.2;
 
 interface types {
     /// How a run of text is colored, picked from the theme.
@@ -474,6 +474,13 @@ interface host {
     /// and its closing as a picker's does.
     @since(version = 0.1.1)
     open-date-picker: func(picker: u64, title: string, initial: option<string>);
+    /// Open the Floating Editor the guest numbers `picker`: a card titled
+    /// `title` editing text with every key of Winter's text editor, holding
+    /// `initial` unless text kept from the last card of that title waits.
+    /// The text sent comes back through the guest's `tell-picker` as a
+    /// choice whose action is the text, and its closing as a picker's does.
+    @since(version = 0.1.2)
+    open-text-editor: func(picker: u64, title: string, initial: string);
     /// Say the header of the view being drawn, while its `render` or `page`
     /// runs; one not said has none.
     @since(version = 0.1.1)

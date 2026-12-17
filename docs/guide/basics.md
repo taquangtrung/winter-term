@@ -84,6 +84,18 @@ What a tab shows is a buffer, kept apart from the tab: an editor's contents, or 
 
 Closing a terminal's tab while a program runs in it (a build, a server, an editor) asks first, and `y` ends the program with the tab. A shell at its prompt just closes. An [agent](agents.md) runs in a mux session of its own, so closing its tab asks nothing: the agent keeps working, and `Buffer: Switch to` or `C-S-t` brings its tab back. A program running when you switch [workspaces](workspaces.md) keeps running too. `Buffer: Kill` ends a terminal, buried or shown, asking first when a program is running. Quitting Winter ends buried programs too, so it asks first, unless `mux-terminals` runs them in mux sessions: those keep running and come back buried. Reloading keeps them running, as it keeps the programs in your tabs. To keep a shell alive after Winter quits, run it in a [mux session](terminal.md#multiplexer).
 
+## The Floating Editor
+
+Some commands ask for text in a card over the window, the Floating Editor: `Agenda: New GTD Task`, and extensions' own. It edits as the text editor does, with Vim's modes, and opens in Insert mode.
+
+| Key | Action |
+|---|---|
+| `C-c C-c`, `C-S-c`, or `ZZ` | Send the text |
+| `C-c C-k` or `:q` | Put the card away, keeping the text for next time |
+| `ZQ` or `:q!` | Throw the text away |
+
+`Esc` leaves Insert mode, never the card. Drag its header to move it, and its edges to size it.
+
 ## The status bar
 
 The status bar runs along the bottom of the window: where commands run and the mode at its left, messages and running tasks in the middle, and the focused tab's details, agents, extensions, and the notification bell at its right. Point at a segment to read what it means. Click a running task, or run `Tasks: Show Running`, to see every task as a card. A task that can be stopped has a `×` after it: click it to stop the task, as its card's Cancel does. That covers a tool's running command, and a language server's work when the server allows it.

@@ -634,6 +634,7 @@ impl App {
                 | Overlay::DatePicker(_)
                 | Overlay::EditorPrompt(_)
                 | Overlay::Error(_)
+                | Overlay::FloatingEditor(_)
                 | Overlay::Password(_)
                 | Overlay::Picker(_)
                 | Overlay::Rename(_)

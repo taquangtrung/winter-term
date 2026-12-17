@@ -1008,7 +1008,8 @@ impl App {
                 slot.tick_at
             })
             .min();
-        earlier(pages, editors)
+        let floating = self.tick_floating_editor(now);
+        earlier(earlier(pages, editors), floating)
     }
 
     /// Open `target`'s file in a tab beside the focused one, in whichever

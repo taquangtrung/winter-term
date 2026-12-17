@@ -51,6 +51,7 @@ mod compare;
 mod completing;
 mod conflict;
 pub mod diff;
+mod draft;
 mod git_changes;
 mod git_files;
 mod glyphs;
@@ -76,6 +77,7 @@ mod symbols;
 pub mod syntax;
 
 pub use cherry::misty::HighlightStyle;
+pub use draft::DraftEnd;
 pub use inline::{InlineAsk, InlineCall, InlineTold};
 pub use keys::{KEY_TABLES, is_cherry_block, set_user_keys};
 pub use language::known_languages;
@@ -133,6 +135,9 @@ pub struct TextEditor {
     disk_watch: Option<FileWatch>,
     /// The document shown, the file's.
     document: DocumentId,
+    /// For a draft (see [`draft`]), how it ended, once it has; `None` for
+    /// any other file.
+    draft: Option<Option<DraftEnd>>,
     /// Whether the tab was closed by finishing what git handed it (`C-c
     /// C-c`, `ZZ`), rather than by the window: an unfinished plan aborts
     /// its rebase.
@@ -260,6 +265,7 @@ impl TextEditor {
             disk_due: false,
             disk_watch: None,
             document,
+            draft: None,
             citations: Vec::new(),
             compare: compare::Waiting::default(),
             counted: RefCell::default(),
@@ -683,6 +689,9 @@ impl TextEditor {
     /// to do, the last request's that asks anything of it.
     fn carry_out(&mut self, requests: Vec<HostRequest>) -> EditorOutcome {
         let mut outcome = EditorOutcome::Consumed;
+        // Whether these keys saved first, as `:wq` does: a draft quit
+        // after it is sent.
+        let mut saved = false;
         for request in requests {
             match request {
                 HostRequest::Notice(notice) => {
@@ -701,11 +710,17 @@ impl TextEditor {
                 HostRequest::Command(command) => {
                     let id = command.command.as_str();
                     let done = self
-                        .run_git_command(id)
+                        .run_draft_command(id)
+                        .or_else(|| self.run_git_command(id))
                         .or_else(|| self.run_conflict_command(id));
                     if let Some(done) = done {
                         outcome = done;
                     }
+                }
+                HostRequest::Quit(quit) if self.holds_draft() => {
+                    outcome = self
+                        .quit_draft(quit.force, saved)
+                        .unwrap_or(EditorOutcome::Close);
                 }
                 HostRequest::Quit(quit) if quit.force && self.holds_message() => {
                     outcome = self.cancel_message().unwrap_or(EditorOutcome::Close);
@@ -722,6 +737,7 @@ impl TextEditor {
                 }
                 HostRequest::ReadInto(read) => self.read_into(read.line, read.path),
                 HostRequest::Save(_) => {
+                    saved = true;
                     self.leave_insert();
                     outcome = self.format_before_save().unwrap_or_else(|| self.write());
                 }

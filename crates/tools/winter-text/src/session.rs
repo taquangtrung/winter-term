@@ -23,6 +23,7 @@ use winter_model::text_file::{self, FileShape, FileStamp, LoadedFile};
 
 use super::completing::Asks;
 use super::conflict::{self, Conflicts};
+use super::draft;
 use super::git_changes::GitBase;
 use super::git_files;
 use super::keys;
@@ -161,6 +162,7 @@ impl Session {
         for id in git_files::host_commands()
             .into_iter()
             .chain(conflict::host_commands())
+            .chain(draft::host_commands())
         {
             let registered = editor.register_host_command(id.as_str());
             debug_assert!(registered.is_ok(), "{id}: {registered:?}");
