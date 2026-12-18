@@ -359,9 +359,17 @@ impl App {
         if let Some((text, rect)) = self.floating_name_tooltip() {
             return Some(above(text, Some(rect)));
         }
+        // The Floating Terminal covers the main area, whose hover marks stop
+        // following the pointer while it shows: what they last held (a tab
+        // clicked before `C-j`) would speak up from under it.
+        let main_area = self.floating_terminal_shown().is_none();
         let strip = || self.strip_part_rect(cx, cy);
         let keyed = |label: &str, command: &str| with_keys(label, &self.keymap.chord_hint(command));
-        match self.tabs.strip_hover {
+        let strip_hover = match main_area {
+            true => self.tabs.strip_hover,
+            false => StripHit::None,
+        };
+        match strip_hover {
             StripHit::Close(_) => return Some(above(keyed(CLOSE_TAB, "close_tab"), strip())),
             StripHit::NewTab(_) => return Some(above(keyed(NEW_TAB, "new_terminal"), strip())),
             StripHit::NextTab => return Some(above(keyed(NEXT_TAB, "next_tab"), strip())),
@@ -405,6 +413,9 @@ impl App {
         };
         if let Some((label, rect)) = title_bar {
             return Some(below(label.to_string(), rect));
+        }
+        if !main_area {
+            return None;
         }
         if let Some((owner, button)) = self.input.pointer.hovered_toolbar_button
             && let Some(tip) = self.toolbar_button_tooltip(owner, button)

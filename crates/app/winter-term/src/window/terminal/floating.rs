@@ -811,6 +811,7 @@ pub(in crate::window) fn arranges_panes(action: &Action) -> bool {
 mod tests {
     use super::*;
     use crate::window::input::overlay::Owner;
+    use crate::window::strip::StripHit;
     use std::path::PathBuf;
 
     use misty::testing::TestWindow;
@@ -1194,6 +1195,19 @@ mod tests {
             misty::CursorIcon::Default,
             "arrow over the dimmed backdrop, never leaking panes underneath"
         );
+    }
+
+    #[test]
+    fn test_a_main_area_tab_says_nothing_from_under_the_floating_terminal() {
+        // Regression: the strips' hover froze when the Floating Terminal
+        // showed, so a tab pointed at before `C-j` named itself over the
+        // Floating Terminal once the pointer left a link there.
+        let (mut app, tab) = app_pane_and_id();
+        app.tabs.strip_hover = StripHit::Tab(tab);
+        app.show_floating_terminal(idle_terminal());
+        let text = app.floating_terminal_text();
+        app.input.pointer.cursor_pos = (text.x + text.width / 2.0, text.y + text.height / 2.0);
+        assert_eq!(app.hover_tooltip().map(|tip| tip.text), None);
     }
 
     #[test]
