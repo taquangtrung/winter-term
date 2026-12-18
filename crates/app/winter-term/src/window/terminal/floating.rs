@@ -258,7 +258,7 @@ impl App {
         self.parts.floating.shown = true;
         self.leave_floating_header();
         self.parts.drawn_floating = None;
-        self.input.pointer.hovered_url = None;
+        self.input.pointer.hovered_link = None;
         self.resize_floating_terminal();
         self.sync_focus_reports();
         self.dirty = true;
@@ -313,7 +313,7 @@ impl App {
             if let Some(bar) = self.parts.scrollbars.get_mut(&tab) {
                 bar.clear();
             }
-            self.input.pointer.hovered_url = None;
+            self.input.pointer.hovered_link = None;
         }
         self.sync_focus_reports();
         self.dirty = true;
@@ -554,7 +554,7 @@ impl App {
                 if text.contains(*at) || continuing_gesture {
                     return false;
                 }
-                if self.input.pointer.hovered_url.take().is_some() {
+                if self.input.pointer.hovered_link.take().is_some() {
                     self.dirty = true;
                 }
                 // Off the terminal, its bar is no longer under the pointer.

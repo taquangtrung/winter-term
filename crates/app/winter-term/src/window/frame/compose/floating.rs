@@ -9,7 +9,7 @@ use winter_model::mode::Mode;
 
 use super::{PaneCursor, PaneFocus, cursor_line_row, effective_cursor_shape, pane_cursor};
 use crate::config::Config;
-use crate::render::renderer::PaneView;
+use crate::render::renderer::{LinkRun, PaneView};
 use crate::window::Selection;
 use crate::window::layout::open_tabs::OpenTabs;
 
@@ -24,8 +24,8 @@ pub(super) struct FloatingMarks<'a> {
     pub(super) bracket_colors: &'a [(usize, usize, (u8, u8, u8))],
     /// The `f`/`t` jump labels.
     pub(super) find_labels: &'a [(usize, usize, char)],
-    /// The URL currently under the pointer, if any.
-    pub(super) hovered_url: Option<&'a str>,
+    /// The cells of the link under the pointer.
+    pub(super) hovered_link: &'a [LinkRun],
     /// The quick-select labels.
     pub(super) quick_labels: &'a [(usize, usize, char)],
     /// The search's current match, and every match.
@@ -80,10 +80,6 @@ pub(super) fn floating_pane_view<'a>(
         &config.cursor,
         blinks.cursor,
     );
-    let hovered_link = marks
-        .hovered_url
-        .map(|url| grid.find_link_id(url))
-        .unwrap_or(0);
     Some(PaneView {
         area: rect,
         blink_visible: blinks.text,
@@ -103,7 +99,7 @@ pub(super) fn floating_pane_view<'a>(
         focused: true,
         grid,
         gutter: Vec::new(),
-        hovered_link,
+        hovered_link: marks.hovered_link,
         jump_target_row: None,
         labels: (!marks.quick_labels.is_empty()).then_some(marks.quick_labels),
         line_flash: None,
@@ -158,7 +154,7 @@ mod tests {
             let marks = FloatingMarks {
                 bracket_colors: &[],
                 find_labels: &labels,
-                hovered_url: None,
+                hovered_link: &[],
                 quick_labels: &labels,
                 search_current: &found[..1],
                 search_matches: &found,

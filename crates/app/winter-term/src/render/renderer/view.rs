@@ -12,6 +12,16 @@ use winter_model::view::ToolbarView;
 // Data Structures
 // ========================================================================
 
+/// One row's stretch of a link: cells `start..end` of the absolute row
+/// `row` (see [`Grid::to_absolute_row`]), so it stays on its text while the
+/// view scrolls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinkRun {
+    pub end: usize,
+    pub row: usize,
+    pub start: usize,
+}
+
 /// One pane's rendering input: where to draw and what grid to draw.
 #[derive(Clone)]
 pub struct PaneView<'a> {
@@ -51,9 +61,9 @@ pub struct PaneView<'a> {
     /// [`Self::rect`] rather than in its grid, so the lanes can stand off the
     /// text and off each other by a fraction of a column.
     pub gutter: Vec<GridStrip<'a>>,
-    /// Link ID currently under the mouse pointer. Cells sharing this link get
-    /// a highlighted underline color. 0 means no link is hovered.
-    pub hovered_link: u16,
+    /// The cells of the link under the pointer, underlined in the cursor
+    /// color so it shows what a click opens. Empty when none is.
+    pub hovered_link: &'a [LinkRun],
     /// Quick-select block labels as `(row, col, label)`, or `None` when
     /// quick-select is not active.
     pub labels: Option<&'a [(usize, usize, char)]>,

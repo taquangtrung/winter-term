@@ -21,6 +21,8 @@ Without it Winter still works, but the whole session is one block: no per-comman
 
 While a full-screen program (Vim, `htop`, `less`) or an agent such as Claude Code runs in a terminal, a header across its top shows its folder and git branch. Click a folder in it to list it in [Dir](dir.md). `terminal { show-header }` chooses when: `"full-screen-and-agents"` (the default), `"agents-only"`, `"always"`, or `"never"`.
 
+The pointer over a link, printed or OSC 8, underlines all of it in the cursor color, in full-screen programs too. `C-click` opens it.
+
 ## Floating Terminal
 
 The Floating Terminal (`C-j`, or `Terminal: Toggle Floating Terminal`) is a strip of terminal tabs over the middle of the window, for commands such as `make install` run beside your work without a tab in a pane.

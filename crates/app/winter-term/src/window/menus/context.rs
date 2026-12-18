@@ -310,9 +310,9 @@ impl App {
             actions.push(ContextAction::Copy);
         }
         actions.push(ContextAction::Paste);
-        if let Some(url) = &self.input.pointer.hovered_url {
-            actions.push(ContextAction::OpenLink(url.clone()));
-            actions.push(ContextAction::copy("Copy Link", url.clone()));
+        if let Some(link) = &self.input.pointer.hovered_link {
+            actions.push(ContextAction::OpenLink(link.url.clone()));
+            actions.push(ContextAction::copy("Copy Link", link.url.clone()));
         }
         actions
     }

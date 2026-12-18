@@ -186,10 +186,10 @@ impl App {
             }
             // A `file://` link was the file above, if it is a local one; the
             // OS is handed only the schemes safe to hand it.
-            if let Some(url) = &self.input.pointer.hovered_url
-                && winter_terminal::session::is_os_openable(url)
+            if let Some(link) = &self.input.pointer.hovered_link
+                && winter_terminal::session::is_os_openable(&link.url)
             {
-                let _ = winter_base::process::open_externally(url);
+                let _ = winter_base::process::open_externally(&link.url);
                 return;
             }
         }
@@ -587,8 +587,11 @@ impl App {
         }
 
         // The link under the pointer, which lights and takes the hand.
-        let new_url = self.hovered_link_at(x, y);
-        self.input.pointer.hovered_url = new_url;
+        let link = self.hovered_link_at(x, y);
+        if link != self.input.pointer.hovered_link {
+            self.input.pointer.hovered_link = link;
+            self.dirty = true;
+        }
     }
 
     /// A press while a dialog is up that the dialog left: one on the
@@ -646,7 +649,7 @@ impl App {
             if self.scrollbar_at(x, y).is_some() {
                 return CursorIcon::Default;
             }
-            if self.input.pointer.hovered_url.is_some() {
+            if self.input.pointer.hovered_link.is_some() {
                 return CursorIcon::Pointer;
             }
             return match self.is_text_cursor_at(x, y) {
@@ -673,7 +676,7 @@ impl App {
                     // The desktop's shapes, as misty's widgets keep: the
                     // hand over a link only; tabs and buttons keep the arrow,
                     // their hover light saying they can be clicked.
-                    if self.input.pointer.hovered_url.is_some() {
+                    if self.input.pointer.hovered_link.is_some() {
                         CursorIcon::Pointer
                     } else if let Some(icon) = self.page_cursor_at(x, y) {
                         icon

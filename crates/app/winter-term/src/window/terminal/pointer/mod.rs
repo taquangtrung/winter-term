@@ -13,7 +13,7 @@ use winter_model::input::VisualKind;
 use winter_model::layout::{Panel, TabId};
 
 use crate::render::cell_at;
-use crate::window::terminal::navigation::open::find_url_at;
+use crate::window::terminal::navigation::open::{HoveredLink, find_link_at};
 use crate::window::{App, LastVisual, Selection};
 
 // ========================================================================
@@ -42,9 +42,9 @@ pub(in crate::window) struct PointerState {
     /// while its editor answers the press: a list it asks for hangs under
     /// it ([`PickPlacement::HeaderPart`](winter_model::editor::PickPlacement::HeaderPart)).
     pub(in crate::window) pressed_header_part: Option<(f32, f32, f32)>,
-    /// The URL of the hyperlinked cell currently under the pointer, if any.
-    /// Drives the pointer-cursor icon and Ctrl+click to open.
-    pub(in crate::window) hovered_url: Option<String>,
+    /// The link under the pointer, if any: lit by the renderer, and what
+    /// the hand cursor and a click to open act on.
+    pub(in crate::window) hovered_link: Option<HoveredLink>,
     pub(in crate::window) last_click: Option<(Instant, f32, f32)>,
     /// The button the mouse-tracking program was last handed a press of and
     /// not yet its release: the one its motion reports name as held.
@@ -121,7 +121,7 @@ impl Default for PointerState {
             hovered_editor: None,
             hovered_pane: None,
             hovered_toolbar_button: None,
-            hovered_url: None,
+            hovered_link: None,
             pressed_header_part: None,
             last_click: None,
             forwarded_button: None,
@@ -270,12 +270,12 @@ impl App {
         Some((tab, row.min(last_row), col.min(last_col)))
     }
 
-    /// The hyperlink URL of the cell currently under the pointer, if any.
-    pub(in crate::window) fn hovered_link_at(&self, x: f32, y: f32) -> Option<String> {
+    /// The link of the terminal cell under the pointer, if any.
+    pub(in crate::window) fn hovered_link_at(&self, x: f32, y: f32) -> Option<HoveredLink> {
         let (tab_id, pane_rect) = self.pane_at_pixel(x, y)?;
         let terminal = self.open_tabs.terminal(&tab_id)?;
         let (row, col) = self.pixel_to_cell(x, y, pane_rect);
-        find_url_at(terminal.grid(), row, col)
+        find_link_at(terminal.grid(), row, col)
     }
 }
 

@@ -22,6 +22,7 @@ use winter_terminal::session::{Terminal, is_os_openable};
 
 use super::App;
 use super::vim::line_chars;
+use crate::render::LinkRun;
 use crate::window::terminal::notice::{Failure, TerminalNotice};
 
 /// The URL pattern, deliberately narrower than a full URL grammar: it only has
@@ -32,6 +33,14 @@ const URL_REGEX: &str = r#"\b(?:https?|file)://[^\s<>"'`|(){}\[\]]+"#;
 // ========================================================================
 // Data Structures
 // ========================================================================
+
+/// The link under the pointer: what a click opens, and the cells it covers,
+/// which the renderer lights.
+#[derive(Debug, PartialEq)]
+pub(in crate::window) struct HoveredLink {
+    pub(in crate::window) runs: Vec<LinkRun>,
+    pub(in crate::window) url: String,
+}
 
 /// What `gx` resolved to under the cursor, and how to open it: URLs go to the
 /// system opener, files to the editor over the pane they were named in.
@@ -105,26 +114,68 @@ pub(in crate::window) fn resolve_open_target(
     None
 }
 
-/// Find a URL under viewport `(row, col)`: an OSC 8 hyperlink or a printed URL.
-pub(in crate::window) fn find_url_at(grid: &Grid, row: usize, col: usize) -> Option<String> {
-    if let Some(link) = grid.cell_link(row, col) {
-        return Some(link.to_string());
+/// The link under viewport `(row, col)`: an OSC 8 hyperlink or a printed URL.
+pub(in crate::window) fn find_link_at(grid: &Grid, row: usize, col: usize) -> Option<HoveredLink> {
+    if let Some(url) = grid.cell_link(row, col) {
+        let id = grid.visible_cell(row, col)?.style.link;
+        return Some(HoveredLink {
+            runs: link_id_runs(grid, id),
+            url: url.to_string(),
+        });
+    }
+    // The pointer can sit below the last row, in the slice of a row left
+    // over at the pane's foot.
+    if row >= grid.rows() {
+        return None;
     }
     let (first, last) = grid.wrapped_row_span(row);
-    let mut line: Vec<char> = Vec::new();
-    for r in first..=last {
-        line.extend(line_chars(grid, r));
+    let rows: Vec<Vec<char>> = (first..=last).map(|r| line_chars(grid, r)).collect();
+    let line = rows.concat();
+    let idx = rows[..row - first].iter().map(Vec::len).sum::<usize>() + col;
+    let (start, len, url) = find_urls(&line)
+        .into_iter()
+        .find(|&(start, len, _)| span_covers(&line, start, len, idx))?;
+    let mut runs = Vec::new();
+    let mut offset = 0;
+    for (r, chars) in (first..).zip(&rows) {
+        let (lo, hi) = (start.max(offset), (start + len).min(offset + chars.len()));
+        if lo < hi {
+            runs.push(LinkRun {
+                end: hi - offset,
+                row: grid.to_absolute_row(r),
+                start: lo - offset,
+            });
+        }
+        offset += chars.len();
     }
-    let idx = (first..row)
-        .map(|r| line_chars(grid, r).len())
-        .sum::<usize>()
-        + col;
-    for (start, len, url) in find_urls(&line) {
-        if span_covers(&line, start, len, idx) {
-            return Some(url);
+    Some(HoveredLink { runs, url })
+}
+
+/// Every shown stretch of cells carrying the link `id`: an OSC 8 link may be
+/// printed in pieces, and all of them light together.
+fn link_id_runs(grid: &Grid, id: u16) -> Vec<LinkRun> {
+    let mut runs = Vec::new();
+    for row in 0..grid.rows() {
+        let mut start = None;
+        for col in 0..=grid.cols() {
+            let linked = grid
+                .visible_cell(row, col)
+                .is_some_and(|cell| cell.style.link == id);
+            match (linked, start) {
+                (true, None) => start = Some(col),
+                (false, Some(from)) => {
+                    runs.push(LinkRun {
+                        end: col,
+                        row: grid.to_absolute_row(row),
+                        start: from,
+                    });
+                    start = None;
+                }
+                _ => {}
+            }
         }
     }
-    None
+    runs
 }
 
 /// Trim the sentence punctuation that surrounds a printed URL far more often
@@ -917,19 +968,88 @@ mod tests {
     }
 
     #[test]
-    fn test_find_url_at_identifies_plain_and_file_urls() {
+    fn test_find_link_at_identifies_plain_and_file_urls() {
         let grid = grid_from_lines(&[
             "visit https://example.com/page now",
             "open file:///tmp/test.rs#L10 here",
         ]);
+        let url_at = |row, col| find_link_at(&grid, row, col).map(|link| link.url);
+        assert_eq!(url_at(0, 10), Some("https://example.com/page".to_string()));
+        assert_eq!(url_at(1, 10), Some("file:///tmp/test.rs#L10".to_string()));
+        assert_eq!(url_at(0, 0), None);
+    }
+
+    #[test]
+    fn test_a_printed_url_lights_exactly_its_own_cells() {
+        // The hovered URL is underlined cell by cell, so its runs must
+        // cover the URL and stop short of the sentence's trailing comma.
+        let grid = grid_from_lines(&["see https://a.io/x, then"]);
+        let link = find_link_at(&grid, 0, 8).expect("a link");
+        let row = grid.to_absolute_row(0);
         assert_eq!(
-            find_url_at(&grid, 0, 10),
-            Some("https://example.com/page".to_string())
+            link.runs,
+            vec![LinkRun {
+                end: 18,
+                row,
+                start: 4
+            }]
         );
+    }
+
+    #[test]
+    fn test_a_wrapped_url_lights_on_both_rows() {
+        let mut grid = Grid::new(12, 3);
+        for ch in "go https://a.io/abcdef".chars() {
+            grid.print(ch);
+        }
+        let link = find_link_at(&grid, 1, 2).expect("a link");
+        assert_eq!(link.url, "https://a.io/abcdef");
+        let (top, bottom) = (grid.to_absolute_row(0), grid.to_absolute_row(1));
         assert_eq!(
-            find_url_at(&grid, 1, 10),
-            Some("file:///tmp/test.rs#L10".to_string())
+            link.runs,
+            vec![
+                LinkRun {
+                    end: 12,
+                    row: top,
+                    start: 3
+                },
+                LinkRun {
+                    end: 10,
+                    row: bottom,
+                    start: 0
+                },
+            ]
         );
-        assert_eq!(find_url_at(&grid, 0, 0), None);
+    }
+
+    #[test]
+    fn test_an_osc8_link_lights_every_piece_of_it() {
+        let mut grid = Grid::new(20, 2);
+        grid.set_active_link(Some("https://a.io"));
+        grid.print('a');
+        grid.print('b');
+        grid.set_active_link(None);
+        grid.print(' ');
+        grid.set_active_link(Some("https://a.io"));
+        grid.print('c');
+        grid.set_active_link(None);
+        let link = find_link_at(&grid, 0, 0).expect("a link");
+        assert_eq!(link.url, "https://a.io");
+        let row = grid.to_absolute_row(0);
+        assert_eq!(
+            link.runs,
+            vec![
+                LinkRun {
+                    end: 2,
+                    row,
+                    start: 0
+                },
+                LinkRun {
+                    end: 4,
+                    row,
+                    start: 3
+                }
+            ]
+        );
     }
 }

@@ -18,6 +18,7 @@ pub(super) use divider::{
 
 use std::collections::HashSet;
 
+use super::LinkRun;
 use super::display::{CellOverlay, ScreenPresentation, shown_cell};
 use cell_color::{CellBgOverlays, FLASH_PEAK_ALPHA, cell_bg_color, lerp_to_bg};
 use decoration::{DecorationStyle, push_decorations};
@@ -61,7 +62,9 @@ pub(super) struct BgParams<'a> {
     /// When `true`, lerp all drawn colors toward the background to dim this pane.
     pub(super) dim: bool,
     pub(super) hide_cursor: bool,
-    pub(super) hovered_link: u16,
+    /// The hovered link's cells. See
+    /// [`PaneView::hovered_link`](crate::render::renderer::PaneView::hovered_link).
+    pub(super) hovered_link: &'a [LinkRun],
     pub(super) labels: Option<&'a [(usize, usize, char)]>,
     /// How many columns and rows of cells the pane has room for. A grid not
     /// yet reflowed to a smaller pane is larger, and painting all of it bled
@@ -274,7 +277,6 @@ pub(super) fn build_bg_fills(grid: &Grid, params: BgParams) -> PaneFills {
     let decoration = DecorationStyle {
         bg_lin,
         dim: params.dim,
-        hovered_link: params.hovered_link,
         theme,
         url_underline: params.url_underline,
     };
@@ -301,6 +303,7 @@ pub(super) fn build_bg_fills(grid: &Grid, params: BgParams) -> PaneFills {
             grid.cols().saturating_sub(1),
             grid.visible_line_content_end(row),
         );
+        let absolute_row = grid.to_absolute_row(row);
         row_sentence_spans.clear();
         row_sentence_spans.extend(
             params
@@ -389,7 +392,11 @@ pub(super) fn build_bg_fills(grid: &Grid, params: BgParams) -> PaneFills {
                 push_cursor_outline(&mut over, (x0, y0, cw, ch), &decoration);
             }
             if let Some(cell) = cell {
-                push_decorations(&mut over, cell, (x0, y0, cw, ch), &decoration);
+                let hovered = params
+                    .hovered_link
+                    .iter()
+                    .any(|run| run.row == absolute_row && (run.start..run.end).contains(&col));
+                push_decorations(&mut over, cell, (x0, y0, cw, ch), hovered, &decoration);
             }
         }
     }
@@ -542,7 +549,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: false,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -580,7 +587,7 @@ mod tests {
                     cw: TEST_CELL_W,
                     dim: false,
                     hide_cursor: true,
-                    hovered_link: 0,
+                    hovered_link: &[],
                     labels: None,
                     room: (usize::MAX, usize::MAX),
                     find_labels: &[],
@@ -643,7 +650,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: false,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -692,7 +699,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: false,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -740,7 +747,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: true,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -795,7 +802,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: true,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -843,7 +850,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: false,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -896,7 +903,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: true,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -936,7 +943,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: true,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -982,7 +989,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: true,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -1037,7 +1044,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: true,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -1085,7 +1092,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: true,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels,
@@ -1127,7 +1134,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: false,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -1158,7 +1165,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: false,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -1288,7 +1295,7 @@ mod tests {
             cw: 10.0,
             dim: false,
             hide_cursor: false,
-            hovered_link: 0,
+            hovered_link: &[],
             labels: None,
             room: (usize::MAX, usize::MAX),
             find_labels: &[],
@@ -1334,7 +1341,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: false,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -1365,7 +1372,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: false,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -1408,7 +1415,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: false,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: Some(labels),
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -1454,7 +1461,7 @@ mod tests {
                 cw: 10.0,
                 dim: false,
                 hide_cursor: true,
-                hovered_link: 0,
+                hovered_link: &[],
                 labels: None,
                 room: (usize::MAX, usize::MAX),
                 find_labels: &[],
@@ -1574,7 +1581,7 @@ mod tests {
             cw: TEST_CELL_W,
             dim: false,
             hide_cursor: true,
-            hovered_link: 0,
+            hovered_link: &[],
             labels: None,
             room: (usize::MAX, usize::MAX),
             find_labels: &[],

@@ -46,9 +46,6 @@ pub(super) struct DecorationStyle<'a> {
     /// The pane background in linear space, faded toward when `dim`.
     pub(super) bg_lin: (f32, f32, f32),
     pub(super) dim: bool,
-    /// The link under the pointer (0 for none), whose underline takes the
-    /// cursor color.
-    pub(super) hovered_link: u16,
     pub(super) theme: &'a Theme,
     /// Underline cells carrying a link even without SGR 4.
     pub(super) url_underline: bool,
@@ -60,11 +57,14 @@ pub(super) struct DecorationStyle<'a> {
 
 /// Append `cell`'s underline (SGR 4 and its `4:n` styles, or a link cell's
 /// plain underline when enabled), overline (SGR 53), and strikethrough
-/// (SGR 9) quads for the cell whose top-left is `(x0, row_top)`.
+/// (SGR 9) quads for the cell whose top-left is `(x0, row_top)`. A cell of
+/// the link under the pointer (`hovered`) is always underlined, in the
+/// cursor color, so the link stands out from the text around it.
 pub(super) fn push_decorations(
     out: &mut Vec<SolidFill>,
     cell: &Cell,
     (x0, row_top, cw, ch): (f32, f32, f32, f32),
+    hovered: bool,
     style: &DecorationStyle,
 ) {
     let fade = |color: (f32, f32, f32)| match style.dim {
@@ -72,14 +72,14 @@ pub(super) fn push_decorations(
         false => color,
     };
     let underline = match cell.style.underline {
-        UnderlineStyle::None if cell.style.link != 0 && style.url_underline => {
+        UnderlineStyle::None if hovered || (cell.style.link != 0 && style.url_underline) => {
             UnderlineStyle::Single
         }
         underline => underline,
     };
     if underline.is_drawn() || cell.style.overline {
         // Both draw in the underline color (SGR 58) if one is set.
-        let line_color = match style.hovered_link != 0 && cell.style.link == style.hovered_link {
+        let line_color = match hovered {
             true => style.theme.cursor_bg.as_linear(),
             false => decoration_color(cell, style.theme),
         };
@@ -225,7 +225,6 @@ mod tests {
         let style = DecorationStyle {
             bg_lin: (0.0, 0.0, 0.0),
             dim: false,
-            hovered_link: 0,
             theme: &theme,
             url_underline: false,
         };
@@ -234,7 +233,7 @@ mod tests {
             ..Cell::default()
         };
         let mut out = Vec::new();
-        push_decorations(&mut out, &cell, (10.0, 20.0, 9.0, 18.0), &style);
+        push_decorations(&mut out, &cell, (10.0, 20.0, 9.0, 18.0), false, &style);
         assert_eq!(out.len(), 1, "one rectangle");
         let rect = out[0].rect;
         let (left, width) = (rect.x, rect.width);
@@ -254,8 +253,34 @@ mod tests {
 
         let plain = Cell::default();
         let mut none = Vec::new();
-        push_decorations(&mut none, &plain, (10.0, 20.0, 9.0, 18.0), &style);
+        push_decorations(&mut none, &plain, (10.0, 20.0, 9.0, 18.0), false, &style);
         assert!(none.is_empty(), "a plain cell draws no line");
+    }
+
+    #[test]
+    fn test_a_hovered_link_is_underlined_in_the_cursor_color_without_url_underline() {
+        // Regression: hovering only recolored an underline already drawn, so
+        // with `url-underline` off (the default) a hovered URL looked like
+        // any other text.
+        let theme = Theme::default();
+        let style = DecorationStyle {
+            bg_lin: (0.0, 0.0, 0.0),
+            dim: false,
+            theme: &theme,
+            url_underline: false,
+        };
+        let cell = Cell {
+            ch: 'h',
+            ..Cell::default()
+        };
+        let mut plain = Vec::new();
+        push_decorations(&mut plain, &cell, (10.0, 20.0, 9.0, 18.0), false, &style);
+        assert!(plain.is_empty(), "not hovered, no line");
+        let mut hovered = Vec::new();
+        push_decorations(&mut hovered, &cell, (10.0, 20.0, 9.0, 18.0), true, &style);
+        assert_eq!(hovered.len(), 1, "one underline");
+        let expected = quad_fill(0.0, 0.0, 1.0, 1.0, theme.cursor_bg.as_linear());
+        assert_eq!(hovered[0].color, expected.color, "in the cursor color");
     }
 
     #[test]

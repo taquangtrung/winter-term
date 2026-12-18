@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
-use crate::render::renderer::{GpuRenderer, GridStrip, PaneView};
+use crate::render::renderer::{GpuRenderer, GridStrip, LinkRun, PaneView};
 use crate::render::{
     CellOverlay, CompletionRow, CompletionView, DropListView, FindView, InfoView, KeyHintView,
     PickerView, StatusSearch, ToolbarColumn, ToolbarView, cell_box, grid_area,
@@ -416,7 +416,8 @@ struct PaneViewInput<'a> {
     focused_bands: &'a [(usize, usize)],
     hovered_pane: Option<TabId>,
     hovered_scrollbar_pane: Option<TabId>,
-    hovered_url: Option<&'a str>,
+    /// The cells of the link under the pointer, in `hovered_pane`.
+    hovered_link: &'a [LinkRun],
     /// The editor the keyboard last scrolled or moved the cursor of, lit as
     /// though its scrollbar were hovered.
     keyed_scrollbar_pane: Option<TabId>,
@@ -607,7 +608,7 @@ fn build_pane_views<'a>(input: PaneViewInput<'a>) -> Vec<PaneView<'a>> {
         focused_bands,
         hovered_pane,
         hovered_scrollbar_pane,
-        hovered_url,
+        hovered_link,
         keyed_scrollbar_pane,
         overlays,
         editor_cursors,
@@ -738,12 +739,9 @@ fn build_pane_views<'a>(input: PaneViewInput<'a>) -> Vec<PaneView<'a>> {
                 terminal.grid().reported_cursor_shape(),
                 config_shape,
             );
-            let hovered_link = if hovered_pane == Some(*id) {
-                hovered_url
-                    .map(|url| terminal.grid().find_link_id(url))
-                    .unwrap_or(0)
-            } else {
-                0
+            let hovered_link = match hovered_pane == Some(*id) {
+                true => hovered_link,
+                false => &[],
             };
             // Text being composed in an input method sits where the cursor
             // is, and stands in for it until it is committed.
@@ -897,7 +895,7 @@ fn editor_pane_view<'a>(
         focused,
         grid,
         gutter,
-        hovered_link: 0,
+        hovered_link: &[],
         labels: None,
         find_labels: &[],
         // Out of bounds when there is no text cursor, which suppresses it: a
@@ -1460,7 +1458,12 @@ impl App {
             focused_bands: &focused_bands,
             hovered_pane,
             hovered_scrollbar_pane,
-            hovered_url: self.input.pointer.hovered_url.as_deref(),
+            hovered_link: self
+                .input
+                .pointer
+                .hovered_link
+                .as_ref()
+                .map_or(&[], |link| link.runs.as_slice()),
             keyed_scrollbar_pane: self.input.pointer.scrollbar_keyed,
             overlays: &overlays,
             editor_cursors: &editor_cursors,
@@ -1512,7 +1515,12 @@ impl App {
             let marks = floating::FloatingMarks {
                 bracket_colors: &overlays.bracket_colors[floating_marks],
                 find_labels: &overlays.find_labels,
-                hovered_url: self.input.pointer.hovered_url.as_deref(),
+                hovered_link: self
+                    .input
+                    .pointer
+                    .hovered_link
+                    .as_ref()
+                    .map_or(&[], |link| link.runs.as_slice()),
                 quick_labels: &overlays.quick_select,
                 search_current: &overlays.search_current[floating_marks],
                 search_matches: &overlays.search_matches[floating_marks],

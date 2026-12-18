@@ -353,8 +353,8 @@ impl App {
             placement: TooltipPlacement::CenteredAbove,
             text,
         };
-        if let Some(url) = &self.input.pointer.hovered_url {
-            return Some(below(url.clone(), None));
+        if let Some(link) = &self.input.pointer.hovered_link {
+            return Some(below(link.url.clone(), None));
         }
         if let Some((text, rect)) = self.floating_name_tooltip() {
             return Some(above(text, Some(rect)));
@@ -573,6 +573,7 @@ impl App {
 mod tests {
     use super::*;
     use crate::editors::keys::KeysEditor;
+    use crate::window::terminal::navigation::open::HoveredLink;
     use winter_model::editor::Nav;
     use winter_model::editor::{Editor, EditorOutcome, Page};
     use winter_model::input::{Key, Keymap};
@@ -983,7 +984,10 @@ mod tests {
         app.tabs.strip_hover = StripHit::None;
 
         // A link takes priority, and hangs off the pointer.
-        app.input.pointer.hovered_url = Some("https://example.com".to_string());
+        app.input.pointer.hovered_link = Some(HoveredLink {
+            runs: Vec::new(),
+            url: "https://example.com".to_string(),
+        });
         let tip = app.hover_tooltip().expect("the link's");
         assert_eq!(tip.text, "https://example.com");
         assert_eq!(tip.anchor, None);

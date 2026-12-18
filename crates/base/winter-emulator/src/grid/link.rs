@@ -112,12 +112,6 @@ impl Grid {
         let cell = self.visible_cell(row, col)?;
         self.link_url(cell.style.link)
     }
-    /// Return the link ID (non-zero) for the given URL, or 0 if it has never
-    /// been interned. Used to resolve a URL string back to its rendering ID so
-    /// the renderer can highlight all cells belonging to the hovered link.
-    pub fn find_link_id(&self, url: &str) -> u16 {
-        self.link_ids.get(url).copied().unwrap_or(0)
-    }
     /// Scan the live cell buffer for plain-text `http://` / `https://` patterns
     /// and stamp matching cells with auto-detected link IDs. Cells that already
     /// carry an OSC 8 link are left untouched. Only the live (non-scrollback)
@@ -341,19 +335,6 @@ mod tests {
         for cell in grid.cells.iter().take(19) {
             assert_eq!(cell.style.link, 0);
         }
-    }
-
-    /// Id 0 means "no hyperlink", so an interned URL must never receive it.
-    #[test]
-    fn test_find_link_id_is_zero_until_the_url_is_interned() {
-        let mut grid = Grid::new(8, 2);
-        assert_eq!(grid.find_link_id("https://example.com"), 0);
-
-        grid.set_active_link(Some("https://example.com"));
-        grid.print('x');
-        let id = grid.find_link_id("https://example.com");
-        assert_ne!(id, 0, "0 is reserved for cells with no link");
-        assert_eq!(grid.link_url(id), Some("https://example.com"));
     }
 
     #[test]

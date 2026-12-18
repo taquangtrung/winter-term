@@ -274,7 +274,7 @@ fn strip_pane<'a>(pane: &PaneView<'a>, strip: GridStrip<'a>) -> PaneView<'a> {
         focused: false,
         grid: strip.grid,
         gutter: Vec::new(),
-        hovered_link: 0,
+        hovered_link: &[],
         jump_target_row: None,
         labels: None,
         line_flash: None,
