@@ -508,7 +508,7 @@ impl App {
         }
         match self.target_at_point(focused) {
             Some(OpenTarget::File { path, .. }) => path,
-            Some(OpenTarget::Url(_)) | None => self.focused_start_dir(),
+            Some(OpenTarget::Url(_)) | None => self.working_dir(),
         }
     }
 
@@ -670,7 +670,7 @@ impl App {
                     .map(|c| winter_model::path::format_file_reference(&c))
             })
             .unwrap_or_else(|| {
-                let start_dir = self.focused_start_dir();
+                let start_dir = self.working_dir();
                 winter_model::path::abbreviate_home(&start_dir)
             });
 

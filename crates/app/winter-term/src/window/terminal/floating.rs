@@ -232,7 +232,7 @@ impl App {
             .config
             .scrollback_lines
             .unwrap_or(winter_emulator::MAX_SCROLLBACK);
-        let cwd = self.main_start_dir().to_str().map(str::to_string);
+        let cwd = self.main_working_dir().to_str().map(str::to_string);
         if let Some(terminal) = self.spawn_terminal_or_notify(
             cols.max(1),
             rows.max(1),
@@ -1373,9 +1373,9 @@ mod tests {
         app.show_floating_terminal(floating);
 
         let floating = PathBuf::from("/work/floating");
-        assert_eq!(app.focused_start_dir(), floating, "where it is worked in");
+        assert_eq!(app.working_dir(), floating, "where it is worked in");
         assert_eq!(
-            app.main_start_dir(),
+            app.main_working_dir(),
             PathBuf::from("/work/main"),
             "the tab under it, where a new Floating Terminal tab starts"
         );
@@ -1385,17 +1385,9 @@ mod tests {
         pane_picker(&mut app, "test_panes");
         assert_eq!(app.floating_terminal_shown(), None, "away while picking");
         app.parts.floating_made_way = shown;
-        assert_eq!(
-            app.focused_start_dir(),
-            floating,
-            "the row chosen starts there"
-        );
+        assert_eq!(app.working_dir(), floating, "the row chosen starts there");
         app.parts.floating_made_way = None;
-        assert_eq!(
-            app.focused_start_dir(),
-            PathBuf::from("/work/main"),
-            "put away"
-        );
+        assert_eq!(app.working_dir(), PathBuf::from("/work/main"), "put away");
     }
 
     #[test]

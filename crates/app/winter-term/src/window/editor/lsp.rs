@@ -259,7 +259,7 @@ impl App {
         let dir = self
             .lsp_subject()
             .and_then(|(_, path)| path.parent().map(Path::to_path_buf))
-            .unwrap_or_else(|| self.focused_start_dir());
+            .unwrap_or_else(|| self.working_dir());
         let (program, args) = command
             .split_first()
             .expect("an install command has a program");

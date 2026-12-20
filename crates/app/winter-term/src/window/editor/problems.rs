@@ -87,7 +87,7 @@ impl App {
     /// project, saying which of how many it is; at either end, says so and
     /// stays.
     pub(in crate::window) fn step_problem(&mut self, _: TabId, kind: ProblemKind, step: Step) {
-        let root = project::root(&self.focused_start_dir());
+        let root = project::root(&self.working_dir());
         let mut places: Vec<Place> = diagnostics::under(&root)
             .into_iter()
             .filter(|found| kind.holds(found))

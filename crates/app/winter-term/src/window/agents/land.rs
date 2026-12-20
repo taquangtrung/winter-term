@@ -87,7 +87,7 @@ impl App {
             ));
             return;
         };
-        let dir = self.focused_start_dir();
+        let dir = self.working_dir();
         self.on_agent_thread(move |_| {
             let sessions = mux_sessions().unwrap_or_default();
             let agent = super::list_agents(&dir, &sessions)?

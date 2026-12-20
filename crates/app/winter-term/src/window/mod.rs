@@ -457,7 +457,7 @@ pub(in crate::window) struct WindowParts {
     /// The Floating Terminal put away for the command being carried out (a
     /// pane's command, a picker's row), which starts in its folder as it
     /// would have with the terminal still shown (see
-    /// [`App::focused_start_dir`]).
+    /// [`App::working_dir`]).
     pub(in crate::window) floating_made_way: Option<TabId>,
     /// The shown Floating Terminal as the last frame resolved it, for misty to
     /// draw.

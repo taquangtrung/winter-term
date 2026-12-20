@@ -782,7 +782,7 @@ impl App {
     /// Point the views that show a project at the one the window works in
     /// now: after a workspace switch.
     pub(in crate::window) fn retarget_views(&mut self) {
-        let root = project::root(&self.focused_start_dir());
+        let root = project::root(&self.working_dir());
         let files = self.sidebar_view(SidebarKind::Files);
         let git = self.sidebar_view(SidebarKind::Git);
         let todo = self.sidebar_view(SidebarKind::Todo);
@@ -862,7 +862,7 @@ impl App {
     /// A new view of `kind`, on the project the focused tab works in for
     /// those that show one.
     fn build_view(&self, kind: ViewKind) -> Box<dyn Page> {
-        let root = project::root(&self.focused_start_dir());
+        let root = project::root(&self.working_dir());
         match kind {
             ViewKind::Bottom(BottomPanelKind::Output) => {
                 Box::new(PanelPage::new(OutputView::default()))
@@ -907,7 +907,7 @@ impl App {
     /// checkers left out, named for the user: a language server by its
     /// program, an extension's by the extension.
     fn checkers_found(&self) -> Vec<(Backend, String, Vec<Problem>)> {
-        let root = project::root(&self.focused_start_dir());
+        let root = project::root(&self.working_dir());
         let mut found: Vec<(Backend, String, Vec<Problem>)> = Vec::new();
         for each in diagnostics::under(&root) {
             if each.backend.is_writing() {
@@ -1249,7 +1249,7 @@ mod tests {
         let mut app = app_with_tabs(1);
         app.open_sidebar_view(SidebarKind::Files);
         app.open_bottom_view(BottomPanelKind::Search, false);
-        let root = project::root(&app.focused_start_dir());
+        let root = project::root(&app.working_dir());
         let lines: Vec<String> = (0..MAX_SEARCH_LINES + 5)
             .map(|n| format!("line {n}"))
             .collect();
@@ -1276,7 +1276,7 @@ mod tests {
     fn test_problems_lists_a_checker_s_finds_by_its_name_and_never_spelling() {
         use winter_lsp::protocol::{Position, Range};
         let mut app = app_with_tabs(1);
-        let root = project::root(&app.focused_start_dir());
+        let root = project::root(&app.working_dir());
         let file = root.join(format!("winter-problems-{}.rs", std::process::id()));
         let at = |line| Diagnostic {
             code: None,
@@ -1456,7 +1456,7 @@ mod tests {
             "the Files view has the keyboard"
         );
         assert_eq!(
-            app.focused_start_dir(),
+            app.working_dir(),
             std::path::PathBuf::from("/work/main"),
             "the terminal's folder, not Winter's own"
         );

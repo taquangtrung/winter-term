@@ -309,7 +309,7 @@ impl App {
 
     /// Gather agents and mux sessions on the agent thread for `scope`.
     fn open_overview(&mut self, scope: OverviewScope) {
-        let dir = self.focused_start_dir();
+        let dir = self.working_dir();
         self.on_agent_thread(move |inbox| {
             ensure_mux_server(inbox)?;
             let sessions = mux_session_infos().unwrap_or_default();

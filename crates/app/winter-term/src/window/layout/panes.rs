@@ -78,7 +78,7 @@ impl App {
     /// The working directory of the focused tab's shell, else of the shell
     /// shown most recently in the same pane, if available. Used to spawn a new
     /// pane or tab in the same directory.
-    pub(in crate::window) fn focused_cwd(&self) -> Option<String> {
+    pub(in crate::window) fn terminal_working_dir(&self) -> Option<String> {
         let focused = self.worked_in_tab();
         self.layout().recent_in_pane(focused).iter().find_map(|id| {
             self.open_tabs
@@ -89,8 +89,8 @@ impl App {
     /// Where an action launched now starts: the Floating Terminal's folder
     /// while one shows, since it is what is worked in then, or while a
     /// command it made way for is carried out; else the focused tab's
-    /// ([`App::main_start_dir`]).
-    pub(in crate::window) fn focused_start_dir(&self) -> PathBuf {
+    /// ([`App::main_working_dir`]).
+    pub(in crate::window) fn working_dir(&self) -> PathBuf {
         let floating = self
             .floating_terminal_shown()
             .or(self.parts.floating_made_way)
@@ -98,7 +98,7 @@ impl App {
             .and_then(|terminal| terminal.cwd());
         match floating {
             Some(dir) => winter_model::path::normalize_path(PathBuf::from(dir)),
-            None => self.main_start_dir(),
+            None => self.main_working_dir(),
         }
     }
 
@@ -106,13 +106,13 @@ impl App {
     /// starts, a Floating Terminal or not: an editor tab knows what is being
     /// looked at and answers first, and only without one does a shell's own
     /// directory decide.
-    pub(in crate::window) fn main_start_dir(&self) -> PathBuf {
+    pub(in crate::window) fn main_working_dir(&self) -> PathBuf {
         let focused = self.layout().focused();
         let worked_in = self.worked_in_tab();
         let dir = [focused, worked_in]
             .iter()
             .find_map(|tab| self.open_tabs.page(tab).and_then(|slot| slot.page.cwd()))
-            .or_else(|| self.focused_cwd().map(PathBuf::from))
+            .or_else(|| self.terminal_working_dir().map(PathBuf::from))
             .or_else(|| {
                 let cur = std::env::current_dir().ok()?;
                 #[cfg(windows)]
@@ -131,7 +131,7 @@ impl App {
     /// The same directory as a shell's working directory, dropped when the
     /// path cannot be spelled as one.
     pub(in crate::window) fn focused_start_cwd(&self) -> Option<String> {
-        self.focused_start_dir().to_str().map(str::to_string)
+        self.working_dir().to_str().map(str::to_string)
     }
     /// Split the focused pane, holding the new one with a launcher for
     /// whatever is chosen to go there, in the directory the focused tab is
@@ -139,7 +139,7 @@ impl App {
     pub(in crate::window) fn split_pane(&mut self, direction: Direction) {
         // Captured before the layout split, while the focus is still on the
         // pane split from.
-        let dir = self.focused_start_dir();
+        let dir = self.working_dir();
         let new_id = self.alloc_tab_id();
         self.layout_mut().split(direction, SPLIT_RATIO, new_id);
         self.layout_mut().balance();
@@ -931,7 +931,7 @@ mod tests {
             EditorKind::Dir,
             Box::new(DirEditor::new(std::env::temp_dir())),
         );
-        let dir = app.focused_start_dir();
+        let dir = app.working_dir();
         app.split_pane(Direction::Vertical);
         let launcher = app.layout().focused();
         assert_eq!(app.layout().shown_tabs().len(), 2);

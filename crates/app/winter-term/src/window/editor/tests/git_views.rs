@@ -331,7 +331,7 @@ fn test_git_status_prefers_visible_status_over_background_git_tab() {
 
     // Add a background git tab in first pane
     let git_first = app.alloc_tab_id();
-    let editor = winter_git::GitEditor::new(app.focused_start_dir(), git_editor_command());
+    let editor = winter_git::GitEditor::new(app.working_dir(), git_editor_command());
     app.open_tabs
         .insert_editor(git_first, EditorKind::Git, Box::new(editor));
     let focused = app.layout().focused();
@@ -421,7 +421,7 @@ fn test_the_commit_editor_opens_in_the_other_pane() {
 fn test_git_status_goes_to_the_status_not_a_commit_read_beside_it() {
     let mut app = App::new();
     let work = app.layout().focused();
-    let root = app.focused_start_dir();
+    let root = app.working_dir();
     app.open_git_editor();
     let status = app.layout().focused();
     app.open_git_view(GitViewRequest {

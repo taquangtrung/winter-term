@@ -393,7 +393,7 @@ impl App {
         {
             return;
         }
-        let dir = self.focused_start_dir();
+        let dir = self.working_dir();
         self.show_dir_editor(dir);
     }
 
@@ -429,7 +429,7 @@ impl App {
     /// repository containing where that tab is looking. If a view for this
     /// repository is already open, it is reused.
     pub(in crate::window) fn open_git_editor(&mut self) {
-        let start = self.focused_start_dir();
+        let start = self.working_dir();
         // A view matches when it is of the repository holding `start`, not merely
         // of one above or below it: the home directory's repository is not the
         // project's inside it. A view git has not answered yet knows only where
@@ -920,7 +920,7 @@ impl App {
     /// each copies and moves to the other's directory by default, and `=`
     /// with nothing marked compares the two.
     pub(in crate::window) fn open_commander(&mut self) {
-        let start = self.focused_start_dir();
+        let start = self.working_dir();
         self.show_editor(EditorKind::Dir, Box::new(DirEditor::new(start.clone())));
         self.show_editor_split(EditorKind::Dir, Box::new(DirEditor::new(start)));
     }
@@ -1226,7 +1226,7 @@ impl App {
     /// goes. Never joins an editor already up, since closing that one is not
     /// the end of this edit.
     pub(in crate::window) fn open_waited_editor(&mut self, path: PathBuf, waiter: EditWaiter) {
-        let start = self.focused_start_dir();
+        let start = self.working_dir();
         let spot = self.spot_for(self.config.open.commit_message, Some(EditorKind::Text));
         match TextEditor::new(path, None) {
             Ok(text) => {
@@ -1430,9 +1430,7 @@ impl App {
     /// extension can build.
     pub(in crate::window) fn built_page(&self, kind: EditorKind) -> Option<Box<dyn Page>> {
         let page: Box<dyn Page> = match kind {
-            EditorKind::Agents => {
-                Box::new(AgentsPage::new(project::root(&self.focused_start_dir())))
-            }
+            EditorKind::Agents => Box::new(AgentsPage::new(project::root(&self.working_dir()))),
             #[cfg(feature = "wasm-extensions")]
             EditorKind::Extensions => Box::new(crate::editors::extensions::ExtensionsPage::new(
                 crate::extensions::manage::Places::user()?,
@@ -1454,7 +1452,7 @@ impl App {
             EditorKind::Startup => Box::new(StartupEditor::new()),
             EditorKind::Sys => Box::new(SysEditor::new()),
             EditorKind::Todo => Box::new(TodoPage::new(
-                project::root(&self.focused_start_dir()),
+                project::root(&self.working_dir()),
                 &self.config.todo_keywords,
             )),
             EditorKind::Compile

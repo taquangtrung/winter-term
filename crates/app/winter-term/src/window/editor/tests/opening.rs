@@ -10,7 +10,7 @@ fn test_an_editor_opens_where_the_editor_is_looking_not_where_the_shell_is() {
     let mut app = App::new();
     let looking_at = PathBuf::from("/tmp/winter-test-somewhere-else");
     app.show_editor(EditorKind::Dir, Box::new(LocatedEditor(looking_at.clone())));
-    assert_eq!(app.focused_start_dir(), looking_at);
+    assert_eq!(app.working_dir(), looking_at);
 }
 
 #[test]
@@ -19,9 +19,9 @@ fn test_an_editor_tab_with_no_place_of_its_own_starts_where_its_shell_is() {
     // terminal it was opened from, so a tab opened from it does not land
     // in the process's own directory.
     let mut app = App::new();
-    let from_shell = app.focused_start_dir();
+    let from_shell = app.working_dir();
     app.show_editor(EditorKind::List, Box::new(CountingEditor::default()));
-    assert_eq!(app.focused_start_dir(), from_shell);
+    assert_eq!(app.working_dir(), from_shell);
 }
 
 #[test]
@@ -397,7 +397,7 @@ fn test_another_editor_opens_beside_the_first_instead_of_toggling() {
 fn test_a_listing_rooted_elsewhere_does_not_stand_in_for_a_new_one() {
     let mut app = App::new();
     let work = app.layout().focused();
-    let start = app.focused_start_dir();
+    let start = app.working_dir();
     app.open_dir_editor_at(PathBuf::from("/"));
     app.show_tab(work);
 

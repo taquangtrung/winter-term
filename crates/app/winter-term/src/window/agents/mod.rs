@@ -276,7 +276,7 @@ impl App {
     /// `Agent: List`: every agent of the repository the focused tab is in,
     /// once git and the mux server have said.
     pub(in crate::window) fn open_agent_list(&mut self) {
-        let dir = self.focused_start_dir();
+        let dir = self.working_dir();
         self.on_agent_thread(move |inbox| {
             ensure_mux_server(inbox)?;
             let sessions = mux_sessions().unwrap_or_default();
@@ -293,7 +293,7 @@ impl App {
                 let Some(kind) = self.agent_kind(&name) else {
                     return;
                 };
-                let dir = self.focused_start_dir();
+                let dir = self.working_dir();
                 let template = self.worktrees_template();
                 self.on_agent_thread(move |inbox| {
                     ensure_mux_server(inbox)?;
@@ -359,7 +359,7 @@ impl App {
     /// Look for the agents of the project the window works in, for the
     /// Agents view.
     pub(in crate::window) fn look_for_agents_view(&mut self) {
-        let dir = self.focused_start_dir();
+        let dir = self.working_dir();
         self.on_agent_thread(move |_| {
             let sessions = mux_session_infos().unwrap_or_default();
             let names: Vec<String> = sessions.iter().map(|info| info.name.clone()).collect();

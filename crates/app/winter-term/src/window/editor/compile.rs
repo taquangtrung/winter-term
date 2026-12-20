@@ -292,7 +292,7 @@ impl App {
     /// Trust the focused project's `.winter/tasks.darl`, as it reads now, to
     /// run its `on-save` tasks on its own.
     pub(in crate::window) fn trust_project_tasks(&mut self) {
-        let root = project::root(&self.focused_start_dir());
+        let root = project::root(&self.working_dir());
         match std::fs::read_to_string(root.join(task::PROJECT_TASKS)) {
             Ok(tasks) => {
                 trust_tasks(&root, &tasks);
@@ -514,7 +514,7 @@ impl App {
         let start = file
             .as_deref()
             .and_then(Path::parent)
-            .map_or_else(|| self.focused_start_dir(), Path::to_path_buf);
+            .map_or_else(|| self.working_dir(), Path::to_path_buf);
         (project::root(&start), file)
     }
 

@@ -62,7 +62,7 @@ impl App {
     /// says: ask whether to restart it. Only the user can tell whether an
     /// agent under it is at work, since this window cannot ask the server.
     pub(in crate::window) fn ask_to_restart_server(&mut self, why: String) {
-        self.runtime.agents.asked = Some(Asked::Restart(self.focused_start_dir()));
+        self.runtime.agents.asked = Some(Asked::Restart(self.working_dir()));
         let question = format!(
             "The mux server is from another version of Winter ({why}), so no agent can run \
              under it. Restart it? Every mux session ends, an agent at work too, and this \

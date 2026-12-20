@@ -321,7 +321,7 @@ impl App {
     /// Make the focused tab's project a workspace, asking what to call it.
     /// A project already in one says which, and the window goes on in it.
     pub(in crate::window) fn mark_workspace(&mut self) {
-        let root = project::root(&self.focused_start_dir());
+        let root = project::root(&self.working_dir());
         let saved = match &self.workspace.store {
             Some(store) => store.list(),
             None => return self.notify(WindowNotice::NoWorkspaceStore),
@@ -369,7 +369,7 @@ impl App {
     /// Add the focused tab's project to the window's workspace, as another
     /// of its roots.
     pub(in crate::window) fn add_workspace_folder(&mut self) {
-        let dir = self.focused_start_dir();
+        let dir = self.working_dir();
         let done = self.add_workspace_folder_at(&dir);
         self.report(done);
     }
@@ -745,7 +745,7 @@ mod tests {
     #[test]
     fn test_marking_offers_the_project_s_name_and_makes_it_the_window_s() {
         let mut scratch = Scratch::new("mark");
-        let root = project::root(&scratch.app.focused_start_dir());
+        let root = project::root(&scratch.app.working_dir());
         let before = scratch.app.layout().members();
 
         scratch.app.mark_workspace();
@@ -772,7 +772,7 @@ mod tests {
     #[test]
     fn test_marking_a_project_already_in_a_workspace_names_that_one() {
         let mut scratch = Scratch::new("mark-again");
-        let root = project::root(&scratch.app.focused_start_dir());
+        let root = project::root(&scratch.app.working_dir());
         scratch.add("mine", root);
 
         scratch.app.mark_workspace();
@@ -811,7 +811,7 @@ mod tests {
         let mut scratch = Scratch::new("add");
         scratch.add("w", scratch.folder("w"));
         scratch.app.workspace.active = Some("w".to_string());
-        let here = project::root(&scratch.app.focused_start_dir());
+        let here = project::root(&scratch.app.working_dir());
 
         scratch.app.add_workspace_folder();
         scratch.app.add_workspace_folder();
@@ -1047,7 +1047,7 @@ mod tests {
         scratch
             .app
             .open_bottom_view(winter_model::layout::BottomPanelKind::Search, false);
-        let root = winter_base::project::root(&scratch.app.focused_start_dir());
+        let root = winter_base::project::root(&scratch.app.working_dir());
         let kept = ViewsSession {
             folds: vec![root.join("src")],
             search: Some(crate::session::SearchSession {
