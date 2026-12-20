@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
 
-use crate::config::document;
+use winter_model::darl_file;
 
 use super::tex::latex_command;
 use winter_model::editor::BuildStart;
@@ -244,7 +244,7 @@ pub fn project_tasks(root: &Path) -> Result<Vec<Task>, String> {
     let Ok(text) = fs::read_to_string(&path) else {
         return Ok(Vec::new());
     };
-    let said = |problem: crate::config::diagnostics::ConfigProblem| {
+    let said = |problem: darl_file::ConfigProblem| {
         format!(
             "{}: line {}: {}",
             path.display(),
@@ -252,8 +252,8 @@ pub fn project_tasks(root: &Path) -> Result<Vec<Task>, String> {
             problem.message
         )
     };
-    let root_value = document::read(&text).map_err(said)?;
-    let file: TaskFile = document::deserialize(&root_value, &text).map_err(said)?;
+    let root_value = darl_file::read(&text).map_err(said)?;
+    let file: TaskFile = darl_file::deserialize(&root_value, &text).map_err(said)?;
     Ok(file
         .tasks
         .into_iter()

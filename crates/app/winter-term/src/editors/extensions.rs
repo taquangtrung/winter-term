@@ -669,8 +669,8 @@ mod tests {
     use winter_model::input::KeyCode;
 
     use super::*;
-    use crate::editors::view_tests::{click, drawn, middle_of, text_of};
     use crate::extensions::manage::module_with;
+    use winter_model::editor::test_support::{click, drawn, middle_of, text_of};
 
     /// Places of their own for one test, removed when it is done.
     struct Scratch(PathBuf);
@@ -874,7 +874,7 @@ mod tests {
         let unnamed = misty::testing::unnamed_controls(&frame);
         assert!(unnamed.is_empty(), "{unnamed:?}");
         let mut window = TestWindow::new(1000, 800);
-        let unlit = crate::editors::view_tests::unlit(&mut page, &mut window);
+        let unlit = winter_model::editor::test_support::unlit(&mut page, &mut window);
         assert!(unlit.is_empty(), "unlit under the pointer: {unlit:?}");
     }
 }

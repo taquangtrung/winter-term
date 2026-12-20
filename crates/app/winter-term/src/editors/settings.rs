@@ -641,11 +641,11 @@ mod tests {
     fn press(editor: &mut SettingsEditor, codes: &[KeyCode]) {
         let mut window = TestWindow::new(1200, 800);
         for code in codes {
-            crate::editors::view_tests::drawn(editor, &window);
+            winter_model::editor::test_support::drawn(editor, &window);
             let key = Key::new(*code, Mods::NONE);
             editor.handle(&Input::Key(key), &mut window.cx());
         }
-        crate::editors::view_tests::drawn(editor, &window);
+        winter_model::editor::test_support::drawn(editor, &window);
     }
 
     /// The keys that type `text`.
@@ -655,7 +655,9 @@ mod tests {
 
     fn shown(editor: &mut SettingsEditor) -> String {
         let window = TestWindow::new(1200, 800);
-        crate::editors::view_tests::text_of(&crate::editors::view_tests::drawn(editor, &window))
+        winter_model::editor::test_support::text_of(&winter_model::editor::test_support::drawn(
+            editor, &window,
+        ))
     }
 
     #[test]
@@ -723,7 +725,7 @@ mod tests {
 
     #[test]
     fn test_a_click_into_a_text_field_types_and_a_click_elsewhere_does_not() {
-        use crate::editors::view_tests::{click, drawn, middle_of};
+        use winter_model::editor::test_support::{click, drawn, middle_of};
         let mut editor = page();
         let mut window = TestWindow::new(1200, 800);
         let frame = drawn(&mut editor, &window);
@@ -802,7 +804,8 @@ mod tests {
     #[test]
     fn test_a_screen_reader_s_click_on_a_toggle_queues_the_setting() {
         let mut editor = page();
-        let frame = crate::editors::view_tests::drawn(&mut editor, &TestWindow::new(1200, 800));
+        let frame =
+            winter_model::editor::test_support::drawn(&mut editor, &TestWindow::new(1200, 800));
         let toggle = misty::testing::node_named(&frame, "Ligatures").expect("described");
         let used = editor.view_access_action(AccessAction::Click(toggle));
         assert_eq!(used, Some(EditorOutcome::Consumed));
@@ -816,11 +819,12 @@ mod tests {
     #[test]
     fn test_every_control_says_what_it_is_and_lights_under_the_pointer() {
         let mut editor = page();
-        let frame = crate::editors::view_tests::drawn(&mut editor, &TestWindow::new(1200, 800));
+        let frame =
+            winter_model::editor::test_support::drawn(&mut editor, &TestWindow::new(1200, 800));
         let unnamed = misty::testing::unnamed_controls(&frame);
         assert!(unnamed.is_empty(), "{unnamed:?}");
         let mut window = TestWindow::new(1200, 800);
-        let unlit = crate::editors::view_tests::unlit(&mut editor, &mut window);
+        let unlit = winter_model::editor::test_support::unlit(&mut editor, &mut window);
         assert!(unlit.is_empty(), "unlit under the pointer: {unlit:?}");
     }
 }

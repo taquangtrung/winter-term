@@ -7,9 +7,9 @@
 use darl::value::Value;
 use serde::Deserialize;
 
-use super::document::{deserialize, member, members};
 use super::schema::{darl_key, darl_string};
 use super::{AgentKind, AgentSetting};
+use winter_model::darl_file::{deserialize, member, members};
 
 // ========================================================================
 // Constants
@@ -154,7 +154,7 @@ mod tests {
 
     /// The agents `text` writes, and what is said of those it cannot.
     fn read(text: &str) -> (Vec<AgentSetting>, Vec<String>) {
-        let root = super::super::document::read(text).expect("the text parses");
+        let root = winter_model::darl_file::read(text).expect("the text parses");
         read_agents(&root, text)
     }
 

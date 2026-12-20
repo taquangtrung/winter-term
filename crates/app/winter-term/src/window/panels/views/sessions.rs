@@ -2198,11 +2198,11 @@ mod tests {
         view.set_terminals(vec![terminal(3, "sleep 4", Ran::Running, None)]);
         let mut page = super::super::PanelPage::new(view);
         let window = misty::testing::TestWindow::new(320, 600);
-        crate::editors::view_tests::drawn(&mut page, &window);
+        winter_model::editor::test_support::drawn(&mut page, &window);
         let mut done = terminal(3, "zsh", Ran::Finished, None);
         done.last = Some("sleep 4".to_string());
         page.state_mut().set_terminals(vec![done]);
-        let drawn = crate::editors::view_tests::drawn(&mut page, &window);
+        let drawn = winter_model::editor::test_support::drawn(&mut page, &window);
         assert!(
             misty::testing::drawn_text(&drawn).contains(&"sleep 4".to_string()),
             "drawn again, with what it ran"
@@ -2312,16 +2312,16 @@ mod tests {
         let mut page = super::super::PanelPage::new(SessionsView::default());
         let window = misty::testing::TestWindow::new(400, 600);
         page.state_mut().set_shown(true);
-        crate::editors::view_tests::drawn(&mut page, &window);
+        winter_model::editor::test_support::drawn(&mut page, &window);
         page.state_mut().set_agents(vec![
             managed("agent/claude-1", Standing::Working),
             managed("agent/codex-1", Standing::Waiting),
         ]);
         page.state_mut()
             .set_terminals(vec![terminal(7, "cargo test", Ran::Running, None)]);
-        crate::editors::view_tests::drawn(&mut page, &window);
+        winter_model::editor::test_support::drawn(&mut page, &window);
         page.state_mut().set_terminals(Vec::new());
-        crate::editors::view_tests::drawn(&mut page, &window);
+        winter_model::editor::test_support::drawn(&mut page, &window);
     }
 
     #[test]

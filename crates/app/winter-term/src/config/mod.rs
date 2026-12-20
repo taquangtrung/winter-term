@@ -53,8 +53,6 @@
 
 mod agents;
 mod bindings;
-pub(crate) mod diagnostics;
-pub(crate) mod document;
 pub(crate) mod extensions;
 mod read;
 pub(crate) mod schema;

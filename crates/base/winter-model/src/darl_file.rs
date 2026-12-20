@@ -6,14 +6,25 @@ use darl::syntax::{SyntaxError, parse};
 use darl::value::{Format, Member, Object, Source, SourceMap, Value, ValueKind};
 use serde::Deserialize;
 
-use super::diagnostics::{ConfigProblem, line_number};
+// ========================================================================
+// Data Structures
+// ========================================================================
+
+/// One problem found in a config file: its 1-based `line` and a human `message`.
+#[derive(Debug)]
+pub struct ConfigProblem {
+    /// The line it is on, counted from one.
+    pub line: usize,
+    /// What is wrong, for a person.
+    pub message: String,
+}
 
 // ========================================================================
 // Functions
 // ========================================================================
 
 /// `text` parsed as a Darl document; an empty file is an empty object.
-pub(crate) fn read(text: &str) -> Result<Value, ConfigProblem> {
+pub fn read(text: &str) -> Result<Value, ConfigProblem> {
     let mut sources = SourceMap::new();
     let id = sources.add(Source::new("settings", Format::Darl, text));
     parse(id, text)
@@ -22,7 +33,7 @@ pub(crate) fn read(text: &str) -> Result<Value, ConfigProblem> {
 }
 
 /// `value` read as a `T`, the problem at the line of the node it is about.
-pub(crate) fn deserialize<'de, T: Deserialize<'de>>(
+pub fn deserialize<'de, T: Deserialize<'de>>(
     value: &'de Value,
     text: &str,
 ) -> Result<T, ConfigProblem> {
@@ -36,7 +47,7 @@ pub(crate) fn deserialize<'de, T: Deserialize<'de>>(
 
 /// The members of the object `value`, in their order; none when it is not
 /// an object.
-pub(crate) fn members(value: &Value) -> Vec<(&str, &Member)> {
+pub fn members(value: &Value) -> Vec<(&str, &Member)> {
     match &value.kind {
         ValueKind::Object(object) => object.iter().collect(),
         _ => Vec::new(),
@@ -44,7 +55,7 @@ pub(crate) fn members(value: &Value) -> Vec<(&str, &Member)> {
 }
 
 /// The member `key` of the object `value`, if it has one.
-pub(crate) fn member<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
+pub fn member<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     match &value.kind {
         ValueKind::Object(object) => object.get(key).map(|member| &member.value),
         _ => None,
@@ -52,7 +63,7 @@ pub(crate) fn member<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
 }
 
 /// The object `value` with only the members `keep` keeps.
-pub(crate) fn filtered(value: &Value, keep: impl Fn(&str) -> bool) -> Value {
+pub fn filtered(value: &Value, keep: impl Fn(&str) -> bool) -> Value {
     let object: Object = members(value)
         .into_iter()
         .filter(|(key, _)| keep(key))
@@ -63,7 +74,7 @@ pub(crate) fn filtered(value: &Value, keep: impl Fn(&str) -> bool) -> Value {
 
 /// The text of the entry `member` is, from its key to the end of its
 /// value, as `text` writes it.
-pub(crate) fn entry_text<'a>(text: &'a str, member: &Member) -> &'a str {
+pub fn entry_text<'a>(text: &'a str, member: &Member) -> &'a str {
     &text[member.key_provenance.span.start..member.value.provenance.span.end]
 }
 
@@ -73,4 +84,14 @@ fn syntax_problem(error: &SyntaxError, text: &str) -> ConfigProblem {
         line: line_number(text, error.span.start),
         message: error.to_string(),
     }
+}
+
+/// The 1-based line number containing byte `offset` within `text`.
+pub fn line_number(text: &str, offset: usize) -> usize {
+    let end = offset.min(text.len());
+    text.as_bytes()[..end]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
+        + 1
 }

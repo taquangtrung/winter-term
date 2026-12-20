@@ -727,8 +727,8 @@ mod tests {
     use misty::testing::TestWindow;
 
     use super::*;
-    use crate::editors::view_tests::{drawn, text_of};
     use winter_model::editor::test_support::assert_navigates;
+    use winter_model::editor::test_support::{drawn, text_of};
 
     fn keywords() -> Vec<String> {
         ["TODO", "FIXME"].map(String::from).to_vec()
@@ -784,7 +784,7 @@ mod tests {
 
     #[test]
     fn test_the_page_builds_only_the_comments_that_show() {
-        crate::editors::view_tests::assert_builds_only_what_shows(|comments| {
+        winter_model::editor::test_support::assert_builds_only_what_shows(|comments| {
             found(
                 (1..=comments)
                     .map(|line| hit("src/a.rs", line, "// TODO: step"))
@@ -982,7 +982,7 @@ mod tests {
         let unnamed = misty::testing::unnamed_controls(&frame);
         assert!(unnamed.is_empty(), "unnamed: {unnamed:?}");
         let mut window = TestWindow::new(1000, 800);
-        let unlit = crate::editors::view_tests::unlit(&mut page, &mut window);
+        let unlit = winter_model::editor::test_support::unlit(&mut page, &mut window);
         assert!(unlit.is_empty(), "unlit under the pointer: {unlit:?}");
     }
 }

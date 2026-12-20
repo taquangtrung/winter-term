@@ -45,9 +45,8 @@ use std::collections::HashMap;
 use std::fmt;
 use std::str::FromStr;
 
-use crate::config::diagnostics::ConfigProblem;
-use crate::config::document;
 use crate::config::schema::present_list;
+use winter_model::darl_file::{self, ConfigProblem};
 
 // ========================================================================
 // Constants
@@ -179,8 +178,8 @@ impl Package {
             ),
         };
         let read = |text: &str| -> Result<PackageFile, ConfigProblem> {
-            let root = document::read(text)?;
-            document::deserialize(&root, text)
+            let root = darl_file::read(text)?;
+            darl_file::deserialize(&root, text)
         };
         let file = read(text).map_err(said)?;
         let package = file.package;

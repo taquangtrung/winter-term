@@ -14,8 +14,8 @@ use darl::value::{Member, Value, ValueKind};
 use serde::de::{self, Deserialize, Visitor};
 use winter_ext_api::{Registry, SettingValue, Settings};
 
-use super::document::{entry_text, filtered, member, members};
 use super::schema::{SettingsFile, darl_bool, darl_key, darl_string};
+use winter_model::darl_file::{entry_text, filtered, member, members};
 
 // ========================================================================
 // Constants
@@ -257,7 +257,7 @@ pub(super) fn switches_in(root: &Value) -> (Option<Vec<(String, bool)>>, Vec<Str
 /// The extensions `text`, a `settings.darl`, disables; none when it does
 /// not parse.
 pub(crate) fn disabled_in(text: &str) -> Vec<String> {
-    let Ok(root) = super::document::read(text) else {
+    let Ok(root) = winter_model::darl_file::read(text) else {
         return Vec::new();
     };
     switches_in(&root)
@@ -341,14 +341,14 @@ mod tests {
 
     /// What `text`'s extension blocks set, and what is said of them.
     fn read_text(text: &str, off: &HashSet<String>) -> (ExtensionSettings, Option<String>) {
-        let root = super::super::document::read(text).expect("the text parses");
+        let root = winter_model::darl_file::read(text).expect("the text parses");
         read(&split(&root).blocks, text, &registry(), off)
     }
 
     #[test]
     fn test_an_extension_s_block_is_set_apart_from_winter_s_own() {
         let text = "font-size = 13\npilot {\n  enable = false\n}\ntheme = dark\n";
-        let root = super::super::document::read(text).expect("parses");
+        let root = winter_model::darl_file::read(text).expect("parses");
         let split = split(&root);
         let names: Vec<&str> = split.blocks.iter().map(|(name, _)| *name).collect();
         assert_eq!(names, ["pilot"]);
@@ -401,7 +401,8 @@ mod tests {
             disabled_in("extensions {\n  a = false\n  b = true\n  c = false\n}\n"),
             ["a", "c"]
         );
-        let root = super::super::document::read("extensions {\n  a = \"no\"\n}\n").expect("parses");
+        let root =
+            winter_model::darl_file::read("extensions {\n  a = \"no\"\n}\n").expect("parses");
         let (_, slips) = switches_in(&root);
         assert_eq!(slips, ["extensions: a takes true or false"]);
     }

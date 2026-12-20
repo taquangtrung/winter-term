@@ -48,8 +48,6 @@ mod preferences;
 pub mod preview;
 pub mod settings;
 pub mod todo;
-#[cfg(test)]
-pub(crate) mod view_tests;
 mod web_page;
 
 use std::collections::{HashMap, HashSet};

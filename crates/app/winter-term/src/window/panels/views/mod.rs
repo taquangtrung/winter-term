@@ -1195,7 +1195,7 @@ fn cells_of(words: &str) -> f32 {
 mod tests {
     use misty::testing::{TestWindow, access_tree};
 
-    use crate::editors::view_tests::drawn;
+    use winter_model::editor::test_support::drawn;
 
     use super::*;
 
@@ -1214,20 +1214,20 @@ mod tests {
     /// asks each page's test to find none of.
     ///
     /// A view with a row selected must also dim it without the keyboard (see
-    /// [`crate::editors::view_tests::undimmed`]), which this asserts.
+    /// [`winter_model::editor::test_support::undimmed`]), which this asserts.
     pub(super) fn control_faults_in<S: PanelView>(view: S) -> (Vec<String>, Vec<String>) {
         let selects = view.list().selected_row().is_some();
         let mut page = PanelPage::new(view);
         let mut window = TestWindow::new(WINDOW_PX.0, WINDOW_PX.1);
         let unnamed = misty::testing::unnamed_controls(&drawn(&mut page, &window));
         if selects {
-            let undimmed = crate::editors::view_tests::undimmed(&mut page, &window);
+            let undimmed = winter_model::editor::test_support::undimmed(&mut page, &window);
             assert!(
                 !undimmed,
                 "the selected row does not dim without the keyboard"
             );
         }
-        let unlit = crate::editors::view_tests::unlit(&mut page, &mut window);
+        let unlit = winter_model::editor::test_support::unlit(&mut page, &mut window);
         (unnamed, unlit)
     }
 

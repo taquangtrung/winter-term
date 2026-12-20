@@ -13,7 +13,6 @@ use winter_model::paint::{GutterSide, HideMarkup, MarkLook, WrapIndent};
 use super::agents::{merge_agents, read_agents};
 use super::bindings::KEYBINDINGS_FILE;
 use super::config_dir;
-use super::document;
 use super::extensions;
 use super::schema::{
     SettingsFile, controls_side_from_value, cursor_config_from_file, parse_keys, parse_when_keys,
@@ -25,6 +24,7 @@ use super::{
     ServerSetting, StatusBarConfig, StatusSegmentKind, TabsConfig, TerminalHeader, ThemeSetting,
     TitleBarStyle,
 };
+use winter_model::darl_file;
 
 // ========================================================================
 // Constants
@@ -51,9 +51,9 @@ pub(super) const SECS_PER_MINUTE: u64 = 60;
 /// extensions' blocks too, as the extensions installed declare them.
 static BUILTIN: LazyLock<Config> = LazyLock::new(|| {
     let text = BUILTIN_SETTINGS;
-    let root = document::read(text).expect("the built-in settings parse");
+    let root = darl_file::read(text).expect("the built-in settings parse");
     let split = extensions::split(&root);
-    let file = document::deserialize(&split.own, text).expect("the built-in settings read");
+    let file = darl_file::deserialize(&split.own, text).expect("the built-in settings read");
     let (servers, _) = read_servers(&root, text);
     let (agents, _) = read_agents(&root, text);
     let mut config = read_settings(file, servers, agents, &Config::unset()).0;
@@ -138,9 +138,9 @@ impl Config {
     /// sees their settings silently not applying. The caller surfaces this in
     /// the status bar instead.
     pub fn parse_checked(text: &str) -> (Self, Option<String>) {
-        let read = document::read(text).and_then(|root| {
+        let read = darl_file::read(text).and_then(|root| {
             let split = extensions::split(&root);
-            let file: SettingsFile = document::deserialize(&split.own, text)?;
+            let file: SettingsFile = darl_file::deserialize(&split.own, text)?;
             Ok((root, file))
         });
         let (root, file) = match read {

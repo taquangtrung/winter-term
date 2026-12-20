@@ -1552,7 +1552,7 @@ mod tests {
     use misty::testing::TestWindow;
 
     use super::*;
-    use crate::editors::view_tests::{drawn, text_of};
+    use winter_model::editor::test_support::{drawn, text_of};
 
     /// The page showing `keys`, lent for `run` and handed back after.
     fn as_page<R>(keys: &mut Keys, run: impl FnOnce(&mut KeysEditor) -> R) -> R {
@@ -2314,7 +2314,7 @@ mod tests {
 
     #[test]
     fn test_the_page_builds_only_the_commands_that_show() {
-        crate::editors::view_tests::assert_builds_only_what_shows(|commands| {
+        winter_model::editor::test_support::assert_builds_only_what_shows(|commands| {
             KeysEditor::of(Keys::from_rows(
                 (0..commands)
                     .map(|at| row(&format!("act_{at:04}"), "", &format!("Act {at:04}")))
@@ -2399,7 +2399,7 @@ mod tests {
         });
         assert!(unnamed.is_empty(), "{unnamed:?}");
         let unlit = as_page(&mut keys, |page| {
-            crate::editors::view_tests::unlit(page, &mut TestWindow::new(1400, 900))
+            winter_model::editor::test_support::unlit(page, &mut TestWindow::new(1400, 900))
         });
         assert!(unlit.is_empty(), "unlit under the pointer: {unlit:?}");
     }

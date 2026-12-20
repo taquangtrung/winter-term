@@ -635,8 +635,8 @@ mod tests {
     use winter_model::input::KeyCode;
 
     use super::*;
-    use crate::editors::view_tests::{drawn, text_of, unlit};
     use crate::window::editor::EditorKind;
+    use winter_model::editor::test_support::{drawn, text_of, unlit};
 
     fn agent(branch: &str) -> Agent {
         Agent {

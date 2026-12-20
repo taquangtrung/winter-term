@@ -1498,8 +1498,8 @@ mod tests {
     use misty::testing::TestWindow;
 
     use super::*;
-    use crate::editors::view_tests::{drawn, text_of};
     use winter_model::editor::test_support::{assert_navigates, assert_shows_search};
+    use winter_model::editor::test_support::{drawn, text_of};
 
     fn press(editor: &mut HexEditor, code: KeyCode, ctrl: bool) {
         editor.on_key(&Key {
@@ -1783,7 +1783,7 @@ mod tests {
 
     #[test]
     fn test_the_page_builds_only_the_lines_that_show() {
-        crate::editors::view_tests::assert_builds_only_what_shows(|lines| {
+        winter_model::editor::test_support::assert_builds_only_what_shows(|lines| {
             let (mut editor, _) = viewer(&format!("lazy-{lines}"), &vec![0x41; lines * 16]);
             editor.set_shown(true);
             editor.on_tick(Instant::now());
@@ -2020,11 +2020,12 @@ mod tests {
     #[test]
     fn test_every_control_says_what_it_is_and_lights_under_the_pointer() {
         let (mut editor, _) = viewer("named", b"\x00\x01\x02");
-        let frame = crate::editors::view_tests::drawn(&mut editor, &TestWindow::new(1200, 800));
+        let frame =
+            winter_model::editor::test_support::drawn(&mut editor, &TestWindow::new(1200, 800));
         let unnamed = misty::testing::unnamed_controls(&frame);
         assert!(unnamed.is_empty(), "{unnamed:?}");
         let mut window = TestWindow::new(1200, 800);
-        let unlit = crate::editors::view_tests::unlit(&mut editor, &mut window);
+        let unlit = winter_model::editor::test_support::unlit(&mut editor, &mut window);
         assert!(unlit.is_empty(), "unlit under the pointer: {unlit:?}");
     }
 }

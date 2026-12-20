@@ -21,8 +21,8 @@ use std::path::Path;
 use serde::Deserialize;
 
 use super::package::{GrantKind, Grants};
-use crate::config::document::{deserialize, member, members, read};
 use crate::config::schema::{darl_key, darl_string};
+use winter_model::darl_file::{deserialize, member, members, read};
 
 // ========================================================================
 // Constants
@@ -109,7 +109,7 @@ impl Approvals {
     }
 
     fn parse(text: &str) -> Result<Self, String> {
-        let said = |problem: crate::config::diagnostics::ConfigProblem| {
+        let said = |problem: winter_model::darl_file::ConfigProblem| {
             format!("line {}: {}", problem.line, problem.message)
         };
         let root = read(text).map_err(said)?;

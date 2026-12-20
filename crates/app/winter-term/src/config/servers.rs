@@ -10,10 +10,10 @@ use darl::value::Value;
 use serde::Deserialize;
 use winter_lsp::servers::Server;
 
-use super::document::{deserialize, member, members};
 use super::read::builtin_settings;
 use super::schema::{darl_bool, darl_key, darl_string};
 use super::{LspConfig, ServerSetting};
+use winter_model::darl_file::{deserialize, member, members};
 
 // ========================================================================
 // Constants
@@ -340,7 +340,7 @@ mod tests {
 
     /// The servers `text` writes, and what is said of those it cannot.
     fn read(text: &str) -> (Vec<ServerSetting>, Vec<String>) {
-        let root = super::super::document::read(text).expect("the text parses");
+        let root = winter_model::darl_file::read(text).expect("the text parses");
         read_servers(&root, text)
     }
 

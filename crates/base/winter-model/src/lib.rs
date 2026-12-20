@@ -16,6 +16,7 @@
 
 pub mod background;
 pub mod button;
+pub mod darl_file;
 pub mod editor;
 pub mod guard;
 pub mod history;

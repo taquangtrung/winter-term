@@ -490,8 +490,8 @@ mod tests {
     use winter_model::input::KeyCode;
 
     use super::*;
-    use crate::editors::view_tests::{click, drawn, middle_of, text_of, unlit};
     use winter_model::editor::test_support::assert_navigates;
+    use winter_model::editor::test_support::{click, drawn, middle_of, text_of, unlit};
 
     #[test]
     fn test_every_key_spec_parses() {

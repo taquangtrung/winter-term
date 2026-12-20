@@ -364,8 +364,8 @@ mod tests {
     use misty::testing::TestWindow;
 
     use super::*;
-    use crate::editors::view_tests::{drawn, undimmed, unlit};
     use crate::window::picker::AgentRequest;
+    use winter_model::editor::test_support::{drawn, undimmed, unlit};
 
     /// A window of the bottom panel's shape, wide and short.
     const WINDOW_PX: (u32, u32) = (1200, 300);
