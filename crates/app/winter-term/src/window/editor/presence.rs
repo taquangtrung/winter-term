@@ -80,10 +80,10 @@ impl App {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use crate::editors::hex::HexEditor;
     use crate::editors::launcher::LauncherEditor;
     use crate::window::App;
     use crate::window::editor::EditorKind;
+    use winter_hex::HexEditor;
 
     #[test]
     fn test_a_tab_behind_another_wears_the_badge_once_its_file_goes() {

@@ -1,0 +1,18 @@
+[package]
+name = "winter-hex"
+description = "Winter's hex viewer: a file's bytes as offsets, hex, and characters, edited in place."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["hex-editor", "terminal", "editor"]
+categories = ["development-tools"]
+rust-version.workspace = true
+
+[dependencies]
+misty.workspace = true
+winter-model.workspace = true
+
+[dev-dependencies]
+winter-model = { workspace = true, features = ["test-support"] }

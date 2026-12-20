@@ -34,7 +34,6 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use crate::config::{Config, Placement};
-use crate::editors::hex::HexEditor;
 use crate::editors::keys::KeysEditor;
 use crate::editors::launcher::LauncherEditor;
 use crate::editors::list::ListEditor;
@@ -47,6 +46,7 @@ use winter_base::edit_wait::EditWaiter;
 use winter_base::project;
 use winter_dir::DirEditor;
 use winter_git::GitEditor;
+use winter_hex::HexEditor;
 use winter_image::ImageEditor;
 use winter_model::editor::{
     CompareRequest, Editor, GitViewRequest, Notice, OpenTarget, Page, PdfMark,

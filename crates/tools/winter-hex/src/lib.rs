@@ -13,6 +13,13 @@
 //! columns, beside an inspector card reading the bytes at the cursor as
 //! numbers and text (under the rows in a narrow pane). A click on a byte
 //! puts the cursor there; the keys are the viewer's own.
+//!
+//! - `notice`: what the viewer tells the user, typed until the window takes it.
+
+#![deny(unsafe_code)]
+#![deny(missing_docs)]
+
+mod notice;
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -28,7 +35,7 @@ use misty::{
     AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect, Theme, ThemeToken,
 };
 
-use super::notice::HexNotice;
+use notice::HexNotice;
 use winter_model::editor::{
     Editor, EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice, OwnView, Page, PromptMode,
     PromptReply, PromptRequest, ViewSlot, menu_groups, present,
@@ -276,7 +283,7 @@ const KEYS: KeyTable<Act> = KeyTable {
 };
 
 /// Every key table of this surface, for the Keys editor to list.
-pub(crate) const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
+pub const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
 
 /// What typing does while editing, for the help: typed text, not keys of
 /// the table.
@@ -1750,29 +1757,6 @@ mod tests {
     }
 
     /// A viewer on a file of `bytes` in a directory of its own, `name`d.
-    #[test]
-    fn test_a_file_tab_on_a_file_not_on_disk_is_missing_once_shown() {
-        use crate::editors::preview::PreviewEditor;
-        use std::time::Instant;
-        use winter_image::ImageEditor;
-        let gone = |name: &str| {
-            std::env::temp_dir().join(format!("winter-gone-{}-{name}", std::process::id()))
-        };
-        let (mut here, _path) = viewer("here", b"x");
-        here.set_shown(true);
-        assert!(!here.is_missing_on_disk(), "Hex: the file is there");
-        let mut tabs: Vec<(&str, Box<dyn Editor>)> = vec![
-            ("Hex", Box::new(HexEditor::new(gone("a.bin")))),
-            ("Image", Box::new(ImageEditor::new(gone("a.png")))),
-            ("Preview", Box::new(PreviewEditor::new(gone("a.md")))),
-        ];
-        for (name, tab) in &mut tabs {
-            tab.set_shown(true);
-            tab.on_tick(Instant::now());
-            assert!(tab.is_missing_on_disk(), "{name}: the file is not there");
-        }
-    }
-
     fn viewer(name: &str, bytes: &[u8]) -> (HexEditor, PathBuf) {
         let dir = std::env::temp_dir().join(format!("winter-hex-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");

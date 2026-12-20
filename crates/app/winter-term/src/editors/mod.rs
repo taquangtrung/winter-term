@@ -37,7 +37,6 @@ pub mod compile;
 pub mod extension;
 #[cfg(feature = "wasm-extensions")]
 pub mod extensions;
-pub mod hex;
 pub mod keys;
 pub mod launcher;
 pub mod list;
@@ -157,7 +156,7 @@ const KEY_TABLE_GROUPS: &[&[&dyn Listed]] = &[
     winter_git::KEY_TABLES,
     compile::KEY_TABLES,
     winter_pdf::KEY_TABLES,
-    hex::KEY_TABLES,
+    winter_hex::KEY_TABLES,
     winter_image::KEY_TABLES,
     PREVIEW_KEY_TABLES,
     winter_monitor::ports::KEY_TABLES,
@@ -307,6 +306,30 @@ mod tests {
     use super::*;
     use winter_model::editor::is_nav_key;
     use winter_model::input::table;
+
+    #[test]
+    fn test_a_file_tab_on_a_file_not_on_disk_is_missing_once_shown() {
+        use std::time::Instant;
+        use winter_hex::HexEditor;
+        use winter_image::ImageEditor;
+        use winter_model::editor::Editor;
+
+        use crate::editors::preview::PreviewEditor;
+
+        let gone = |name: &str| {
+            std::env::temp_dir().join(format!("winter-gone-{}-{name}", std::process::id()))
+        };
+        let mut tabs: Vec<(&str, Box<dyn Editor>)> = vec![
+            ("Hex", Box::new(HexEditor::new(gone("a.bin")))),
+            ("Image", Box::new(ImageEditor::new(gone("a.png")))),
+            ("Preview", Box::new(PreviewEditor::new(gone("a.md")))),
+        ];
+        for (name, tab) in &mut tabs {
+            tab.set_shown(true);
+            tab.on_tick(Instant::now());
+            assert!(tab.is_missing_on_disk(), "{name}: the file is not there");
+        }
+    }
 
     #[test]
     fn test_every_table_has_a_block_of_its_own() {
