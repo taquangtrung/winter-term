@@ -49,10 +49,10 @@ const SUBTASKS_ON_LIGHT: Rgb = Rgb::new(0x17, 0x92, 0x99);
 const SECTION_HEADING_ON_DARK: Rgb = Rgb::new(0xda, 0x85, 0x48);
 const SECTION_HEADING_ON_LIGHT: Rgb = Rgb::new(0x98, 0x68, 0x01);
 
-/// The magenta of an entry marked for an operation, where a theme names no
+/// The amber of an entry marked for an operation, where a theme names no
 /// color for it: for a dark background, then a light one.
-const MARKED_ON_DARK: Rgb = Rgb::new(0xc6, 0x78, 0xdd);
-const MARKED_ON_LIGHT: Rgb = Rgb::new(0xa6, 0x26, 0xa4);
+const MARKED_ON_DARK: Rgb = Rgb::new(0xec, 0xbe, 0x7b);
+const MARKED_ON_LIGHT: Rgb = Rgb::new(0xc1, 0x84, 0x01);
 
 /// How far a detail column the user turned on (a file's size, mode, and
 /// date, a commit's author and age) is blended from the foreground toward
@@ -214,9 +214,8 @@ pub struct Theme {
     /// The heading over a section of a picker's rows (Quick Open's Tabs and
     /// Files), or `None` for orange: see [`Self::section_heading`].
     pub section_heading: Option<Rgb>,
-    /// An entry marked for an operation (a Dir row): its name, and the
-    /// faint band behind its row, or `None` for magenta: see
-    /// [`Self::marked`].
+    /// The faint band behind an entry marked for an operation (a Dir row),
+    /// or `None` for amber: see [`Self::marked`].
     pub marked: Option<Rgb>,
     /// How strongly the pointer lights a control, as the foreground's alpha
     /// out of 255 laid over it, or `None` for the toolkit's own for the
@@ -719,7 +718,7 @@ impl Theme {
             })
     }
 
-    /// An entry marked for an operation: the theme's own, else magenta,
+    /// An entry marked for an operation: the theme's own, else amber,
     /// deeper on a light background.
     pub fn marked(&self) -> Rgb {
         self.marked

@@ -426,8 +426,9 @@ pub enum Style {
     IndentGuide,
     /// The number of the line the cursor is on.
     LineNumberActive,
-    /// An entry marked for an operation: its name in the marked color, in
-    /// bold, on a faint band of that color running the row's width.
+    /// An entry marked for an operation: a faint band of the marked color
+    /// running the row's width, under the row's own colors. Empty text
+    /// suffices.
     Marked,
     /// A name changed in place, not yet saved: in the renamed color, its
     /// gutter wearing a pencil, with no background of its own.

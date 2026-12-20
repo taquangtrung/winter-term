@@ -181,8 +181,9 @@ pub struct RowStyle {
 /// One entry: its fold glyph, indented name, and the detail columns when they
 /// are on, with the icon the host should draw over the columns kept for it;
 /// and its gutter's one mark: a pencil while its name is changed, else its
-/// git state, blank where it is clean. A marked entry's name is
-/// [`Style::Marked`], whose band runs the row.
+/// git state, blank where it is clean. A marked entry's row opens with an
+/// empty [`Style::Marked`] span, whose band runs the row under the name's
+/// own colors.
 ///
 /// The icon's columns are left blank here: the host draws the artwork over
 /// them.
@@ -197,12 +198,11 @@ pub fn entry_row(
         Some(edited) => edited.text.clone(),
         None => kind_decorated_name(&row.entry),
     };
-    // A rename about to be saved, then a mark for an operation, over the
-    // kind's own look: what the user is about to do comes first.
-    let name_style = match (edited, style.marked) {
-        (true, _) => Style::Edited,
-        (false, true) => Style::Marked,
-        (false, false) => name_style(row.entry.kind),
+    // A rename about to be saved stands over a mark for an operation: what
+    // the user is about to do comes first.
+    let name_style = match edited {
+        true => Style::Edited,
+        false => name_style(row.entry.kind),
     };
     let (prefix, icon_col) = name_prefix(row);
     let icon = Icon {
@@ -210,7 +210,11 @@ pub fn entry_row(
         kind: icon_kind(row),
         row: 0,
     };
-    let mut spans = vec![Span::new(name_style, format!("{prefix}{name}"))];
+    let mut spans = Vec::new();
+    if style.marked && !edited {
+        spans.push(Span::new(Style::Marked, ""));
+    }
+    spans.push(Span::new(name_style, format!("{prefix}{name}")));
     let label_len = prefix.chars().count() + name.chars().count();
     let trailing = if row.is_nav() {
         None
@@ -532,7 +536,8 @@ mod tests {
             },
             SystemTime::UNIX_EPOCH,
         );
-        assert_eq!(spans[0].style, Style::Marked, "the name, on the band");
+        assert_eq!(spans[0].style, Style::Marked, "the band");
+        assert_eq!(spans[1].style, Style::Normal, "the name in its own colors");
         assert_eq!(
             marks,
             [Some(GutterMark::Icon(IconKind::Git {
@@ -749,6 +754,10 @@ mod tests {
         };
         let (spans, _, marks) = entry_row(&file, Some(&same), marked, SystemTime::UNIX_EPOCH);
         assert_eq!(spans[0].style, Style::Marked, "got {spans:?}");
+        assert!(
+            spans.iter().all(|span| span.style != Style::Edited),
+            "got {spans:?}"
+        );
         assert_eq!(marks, [None]);
     }
 

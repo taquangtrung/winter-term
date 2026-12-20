@@ -32,8 +32,7 @@ const INDENT_GUIDE_MIX: f32 = 0.4;
 const PAGE_HUNK_MIX: f32 = 0.22;
 
 /// How far a marked entry's band is blended toward the marked color: as
-/// faint as an added diff line, so the name in that color stays readable on
-/// it.
+/// faint as an added diff line, so the name's own colors read on it.
 const PAGE_MARKED_MIX: f32 = 0.15;
 
 /// How far a file's band is blended toward the theme's cyan.
@@ -508,12 +507,10 @@ pub(in crate::window) fn span_style(style: paint::Style, theme: &Theme) -> Style
             foreground: color_or(theme, theme.git.renamed, theme.ansi[ANSI_YELLOW]),
             ..Style::default()
         },
-        // A marked entry: its name in the marked color, in bold, on a faint
-        // band of that color the row's other cells take too.
+        // A marked entry: a faint band of the marked color, which the row's
+        // other cells take, their own colors kept over it.
         paint::Style::Marked => Style {
             background: mix_rgb(theme.background, theme.marked(), PAGE_MARKED_MIX),
-            bold: true,
-            foreground: theme_rgb(theme.marked()),
             ..Style::default()
         },
         paint::Style::Operation => heading_style(theme, theme.git.unmerged, ANSI_MAGENTA),
@@ -888,13 +885,15 @@ mod tests {
     fn test_a_marked_entry_s_band_runs_under_its_details_to_the_right_edge() {
         let theme = Theme::dark();
         let content = Frame::new(vec![vec![
-            Span::new(paint::Style::Marked, "notes.txt"),
+            Span::new(paint::Style::Marked, ""),
+            Span::new(paint::Style::Normal, "notes.txt"),
             Span::new(paint::Style::Detail, "  4.2K"),
         ]]);
         let grid = build_frame_grid(&content, &theme, 30, 1, false);
         let band = span_style(paint::Style::Marked, &theme).background;
         assert_ne!(band, Color::Default, "a band of its own");
         let background = |col| grid.cell(0, col).map(|cell| cell.style.background);
+        assert_eq!(background(0), Some(band), "under the name");
         assert_eq!(background(12), Some(band), "under the size");
         assert_eq!(background(29), Some(band), "to the edge");
     }

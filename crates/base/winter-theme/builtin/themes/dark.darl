@@ -13,7 +13,7 @@ colors {
     processes = "#89b4fa"
     subtasks = "#94e2d5"
     section-heading = "#da8548"
-    marked = "#c678dd"
+    marked = "#ecbe7b"
     active-indicator = "#1a75e8"
     active-pane-border = "#b8641e"
     foreground = "#bbc2cf"
