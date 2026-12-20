@@ -211,6 +211,46 @@ impl Page for LocatedEditor {
 
 impl Editor for LocatedEditor {}
 
+/// A listing of `.0` whose cursor sits on the folder `.0/inner`, as a Dir
+/// tab answers: its place is the row, its snapshot the listing.
+struct ListingEditor(PathBuf);
+
+impl Page for ListingEditor {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
+    fn title(&self) -> String {
+        "Listing".to_string()
+    }
+
+    fn content(&mut self, _rows: usize, _cols: usize, _wrap: bool) -> Frame {
+        Frame::new(vec![vec![Span::plain("listing")]])
+    }
+
+    fn on_key(&mut self, _key: &Key) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
+    fn cwd(&self) -> Option<PathBuf> {
+        Some(self.0.join("inner"))
+    }
+}
+
+impl Editor for ListingEditor {
+    fn snapshot(&self) -> Option<OpenTarget> {
+        Some(OpenTarget::file(self.0.clone()))
+    }
+}
+
+#[test]
+fn test_browsing_from_a_dir_tab_starts_at_its_listing_not_its_cursor() {
+    let root = PathBuf::from("/listed");
+    let mut app = App::new();
+    app.show_editor(EditorKind::Dir, Box::new(ListingEditor(root.clone())));
+    assert_eq!(app.browser_place_at_point(), root);
+}
+
 fn press(code: KeyCode) -> Key {
     Key {
         alt: false,

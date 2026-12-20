@@ -95,9 +95,10 @@ impl App {
         self.toggle_picker("buffers", |app| Some(Box::new(app.buffer_listing())));
     }
 
-    /// The file browser, at `dir`.
-    pub(in crate::window) fn open_browser_at(&mut self, dir: PathBuf) {
-        self.open_picker(Box::new(BrowserSource::new(dir)));
+    /// The file browser at `place`: in it when it is a directory, else
+    /// started on it in the directory holding it.
+    pub(in crate::window) fn open_browser_at(&mut self, place: PathBuf) {
+        self.open_picker(Box::new(BrowserSource::at(place)));
     }
 
     /// The running mux sessions, to attach one.

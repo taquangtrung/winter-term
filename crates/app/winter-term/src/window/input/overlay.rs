@@ -213,7 +213,7 @@ pub(in crate::window) struct PasswordInput {
 /// What the sudo password opens once taken.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::window) enum RootTarget {
-    /// The file browser, at this `sudo://` directory.
+    /// The file browser, at this `sudo://` directory or on this file.
     Browse(PathBuf),
     /// The editor, on this `sudo://` file.
     Edit(OpenTarget),

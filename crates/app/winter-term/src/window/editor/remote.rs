@@ -52,10 +52,11 @@ pub(in crate::window) struct RemoteRead {
 // ========================================================================
 
 impl App {
-    /// The file browser as root, over the focused pane's directory. Where
-    /// sudo wants a password first, it is asked for before anything lists.
+    /// The file browser as root, where the plain one would open (see
+    /// [`Self::browser_place_at_point`]). Where sudo wants a password
+    /// first, it is asked for before anything lists.
     pub(in crate::window) fn open_root_browser(&mut self) {
-        let start = Remote::sudo(&self.focused_start_dir()).to_path();
+        let start = Remote::sudo(&self.browser_place_at_point()).to_path();
         self.open_as_root(RootTarget::Browse(start));
     }
 
