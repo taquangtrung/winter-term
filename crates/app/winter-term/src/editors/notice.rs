@@ -120,17 +120,6 @@ pub(crate) enum ListNotice {
     Search(SearchMiss),
 }
 
-/// What the Markdown preview says.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum PreviewNotice {
-    /// Following the source was turned on (`true`) or off.
-    Following(bool),
-    /// A search found no match, by the query.
-    NoMatch(String),
-    /// A link names no file beside this one.
-    NoSuchFile(String),
-}
-
 // ========================================================================
 // CompileNotice
 // ========================================================================
@@ -246,24 +235,6 @@ impl ListNotice {
 }
 
 // ========================================================================
-// PreviewNotice
-// ========================================================================
-
-impl PreviewNotice {
-    /// The notice the status bar shows.
-    pub(crate) fn into_notice(self) -> Notice {
-        match self {
-            Self::Following(on) => {
-                let state = if on { "on" } else { "off" };
-                Notice::info(format!("following the source {state}")).unlogged()
-            }
-            Self::NoMatch(query) => Notice::info(format!("no match for {query}")).unlogged(),
-            Self::NoSuchFile(local) => Notice::warning(format!("no such file: {local}")),
-        }
-    }
-}
-
-// ========================================================================
 // Tests
 // ========================================================================
 
@@ -306,15 +277,9 @@ mod tests {
             KeysNotice::NoKeysPressed,
             KeysNotice::RunsIn("text editor".to_string()),
         ];
-        let preview = [
-            PreviewNotice::Following(true),
-            PreviewNotice::NoMatch("x".to_string()),
-            PreviewNotice::NoSuchFile("b.md".to_string()),
-        ];
         let mut every: Vec<Notice> = Vec::new();
         every.extend(compile.into_iter().map(CompileNotice::into_notice));
         every.extend(keys.into_iter().map(KeysNotice::into_notice));
-        every.extend(preview.into_iter().map(PreviewNotice::into_notice));
         every.push(ExtensionViewNotice::Stopped("docker".to_string()).into_notice());
         every.push(ExtensionsNotice::Changed("installed docker".to_string()).into_notice());
         every.push(ListNotice::NoPath.into_notice());

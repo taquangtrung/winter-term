@@ -235,7 +235,7 @@ fn read_names(path: &Path) -> Vec<DefinedName> {
     let Ok(text) = fs::read_to_string(path) else {
         return Vec::new();
     };
-    crate::syntax::grammars()
+    winter_syntax::grammars()
         .names(path, &text)
         .unwrap_or_default()
 }

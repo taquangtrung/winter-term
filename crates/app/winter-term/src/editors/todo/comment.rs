@@ -115,7 +115,7 @@ fn is_todo(text: &str, comments: &[Range<usize>], at: usize, word: &str) -> bool
 /// The comments of `text`, the file at `path`, as its grammar reads them:
 /// each line's, as byte ranges of the line. None for a text with no grammar.
 fn comments_by_line(path: &Path, text: &str) -> Vec<Vec<Range<usize>>> {
-    let Some(comments) = winter_text::syntax::grammars().comments(path, text) else {
+    let Some(comments) = winter_syntax::grammars().comments(path, text) else {
         return Vec::new();
     };
     let starts: Vec<usize> = std::iter::once(0)

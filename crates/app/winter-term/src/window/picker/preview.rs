@@ -259,7 +259,7 @@ fn read_panel(
 /// a string or comment open across them is coloured as it is.
 fn colour_lines(path: &Path, text: &str, first: usize, shown: &[String]) -> Vec<Vec<Style>> {
     let first_line = text.lines().next().unwrap_or_default();
-    let Some(mut highlighter) = winter_text::syntax::lines_of(path, first_line) else {
+    let Some(mut highlighter) = winter_syntax::lines_of(path, first_line) else {
         return Vec::new();
     };
     for line in text.lines().take(first) {
@@ -267,7 +267,7 @@ fn colour_lines(path: &Path, text: &str, first: usize, shown: &[String]) -> Vec<
     }
     shown
         .iter()
-        .map(|line| winter_text::syntax::line_styles(&mut highlighter, line))
+        .map(|line| winter_syntax::line_styles(&mut highlighter, line))
         .collect()
 }
 

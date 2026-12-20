@@ -1112,10 +1112,10 @@ impl DiffEditor {
             }
             let lines = self.session.lines(side);
             let first = lines.first().map_or("", String::as_str);
-            let colors = match path.and_then(|path| crate::syntax::lines_of(&path, first)) {
+            let colors = match path.and_then(|path| winter_syntax::lines_of(&path, first)) {
                 Some(mut highlighter) => lines
                     .iter()
-                    .map(|line| crate::syntax::line_styles(&mut highlighter, line))
+                    .map(|line| winter_syntax::line_styles(&mut highlighter, line))
                     .collect(),
                 None => Vec::new(),
             };

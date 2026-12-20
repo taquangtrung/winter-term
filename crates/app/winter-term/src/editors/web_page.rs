@@ -20,7 +20,7 @@ use winter_model::paint::Point;
 use winter_model::picture::{Blend, Content, Tile};
 use winter_model::vim::motion::CursorMove;
 
-use super::preview::WebPage;
+use winter_preview::WebPage;
 
 // ========================================================================
 // Constants

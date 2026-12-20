@@ -1,0 +1,42 @@
+[package]
+name = "winter-preview"
+description = "Winter's Markdown preview, drawn by a web engine beside the file being written, and that engine for other pages."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["markdown", "preview", "terminal", "editor"]
+categories = ["text-processing"]
+rust-version.workspace = true
+
+[dependencies]
+# Winter's web engine, which the Markdown preview and extensions' views are
+# drawn with: Blitz lays the HTML out and paints it as
+# a Vello scene, which the renderer draws on the window's own GPU device.
+# Pinned exactly while Blitz is in beta, since each beta breaks its API.
+anyrender = "0.14"
+anyrender_vello = "0.15"
+blitz-dom = { version = "=0.3.0-beta.4", default-features = false, features = ["svg", "system-fonts", "woff", "floats"] }
+blitz-html = { version = "=0.3.0-beta.4", default-features = false }
+blitz-paint = { version = "=0.3.0-beta.4", default-features = false, features = ["svg"] }
+blitz-traits = "=0.3.0-beta.4"
+parley = "0.12"
+# The preview's math, typeset in Rust as SVG drawn in the text's color, so a
+# page needs no script engine. Pinned exactly: young, and kept behind one
+# function in `page.rs` should another take its place.
+mathra = "=1.7.0"
+# The preview's Mermaid diagrams, laid out and drawn in Rust as SVG (its own
+# command line and PNG export left out). Its labels are SVG text, which the
+# engine draws; merman's are HTML inside the SVG, which it does not.
+mermaid-rs-renderer = { version = "0.3.1", default-features = false }
+pulldown-cmark = { workspace = true, features = ["html"] }
+url = "2"
+vello.workspace = true
+winter-base.workspace = true
+winter-model.workspace = true
+winter-syntax.workspace = true
+winter-theme.workspace = true
+
+[dev-dependencies]
+image = { workspace = true, features = ["png"] }

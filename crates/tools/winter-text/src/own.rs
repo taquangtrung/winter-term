@@ -15,7 +15,7 @@ use winter_model::paint::{Row, Span, Style};
 use winter_vcs::exec::{self, Pathspec};
 
 use crate::notice::TextNotice;
-use crate::{TextEditor, compare, glyphs, session, syntax};
+use crate::{TextEditor, compare, glyphs, session};
 
 // ========================================================================
 // Constants
@@ -252,13 +252,13 @@ fn copy_rich_text(editor: &mut TextEditor) -> EditorOutcome {
     };
     let mut highlighter = lines
         .first()
-        .and_then(|first| syntax::lines_of(&editor.path, first));
+        .and_then(|first| winter_syntax::lines_of(&editor.path, first));
     let rows: Vec<Row> = lines
         .iter()
         .take(covered.end)
         .map(|line| {
             let styles = match highlighter.as_mut() {
-                Some(highlighter) => syntax::line_styles(highlighter, line),
+                Some(highlighter) => winter_syntax::line_styles(highlighter, line),
                 None => vec![Style::Normal; line.chars().count()],
             };
             runs(line, &styles)

@@ -1,0 +1,17 @@
+[package]
+name = "winter-syntax"
+description = "Winter's colors for text: Cherry's grammars styled by the theme's scope table."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["syntax", "highlighting", "textmate", "terminal"]
+categories = ["text-processing"]
+rust-version.workspace = true
+
+[dependencies]
+cherry = { workspace = true, features = ["syntax-textmate"] }
+syntactic.workspace = true
+winter-model.workspace = true
+winter-theme.workspace = true

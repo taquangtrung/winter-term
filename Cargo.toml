@@ -10,12 +10,14 @@ members = [
     "crates/tools/winter-image",
     "crates/tools/winter-monitor",
     "crates/tools/winter-pdf",
+    "crates/tools/winter-preview",
     "crates/tools/winter-terminal",
     "crates/tools/winter-text",
     "crates/libs/winter-field",
     "crates/libs/winter-mux",
     "crates/libs/winter-pty",
     "crates/libs/winter-synctex",
+    "crates/libs/winter-syntax",
     "crates/libs/winter-vcs",
     "crates/base/winter-emulator",
     "crates/base/winter-proto",
@@ -87,12 +89,14 @@ winter-hex = { version = "0.1.0", path = "crates/tools/winter-hex" }
 winter-image = { version = "0.1.0", path = "crates/tools/winter-image" }
 winter-monitor = { version = "0.1.0", path = "crates/tools/winter-monitor" }
 winter-pdf = { version = "0.1.0", path = "crates/tools/winter-pdf" }
+winter-preview = { version = "0.1.0", path = "crates/tools/winter-preview" }
 winter-terminal = { version = "0.1.0", path = "crates/tools/winter-terminal" }
 winter-text = { version = "0.1.0", path = "crates/tools/winter-text" }
 winter-field = { version = "0.1.0", path = "crates/libs/winter-field" }
 winter-mux = { version = "0.1.0", path = "crates/libs/winter-mux" }
 winter-pty = { version = "0.1.0", path = "crates/libs/winter-pty" }
 winter-synctex = { version = "0.1.0", path = "crates/libs/winter-synctex" }
+winter-syntax = { version = "0.1.0", path = "crates/libs/winter-syntax" }
 winter-vcs = { version = "0.1.0", path = "crates/libs/winter-vcs" }
 winter-proto = { version = "0.1.0", path = "crates/base/winter-proto" }
 winter-theme = { version = "0.1.0", path = "crates/base/winter-theme" }

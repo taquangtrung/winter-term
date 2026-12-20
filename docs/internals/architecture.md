@@ -37,11 +37,13 @@ crates/ext       extensions shipped with Winter, on the sdk alone
 | `tools` | `winter-image` | The image viewer: one picture fitted or zoomed, stepping through its folder. |
 | `tools` | `winter-monitor` | The system pages: process, resource, and port monitors, and startup programs. |
 | `tools` | `winter-pdf` | The PDF viewer, drawn with hayro, with selection and SyncTeX. |
+| `tools` | `winter-preview` | The Markdown preview, and the web engine (Blitz) it and extensions' views are drawn with. |
 | `tools` | `winter-terminal` | The terminal runtime: PTY sessions, the parser, blocks, charts, image protocols. |
-| `tools` | `winter-text` | The text editor, diff and merge, and syntax colors from the theme's scope table. |
+| `tools` | `winter-text` | The text editor, diff and merge. |
 | `libs` | `winter-field` | Text fields (prompts, search boxes, renames in place) as Cherry documents. |
 | `libs` | `winter-lsp` | Language servers, and the problems they report. |
 | `libs` | `winter-spell` | Hunspell dictionaries and spelling suggestions. |
+| `libs` | `winter-syntax` | Colors for text: Cherry's grammars styled by the theme's scope table. |
 | `libs` | `winter-synctex` | SyncTeX both ways, between a PDF page and its LaTeX. |
 | `libs` | `winter-mux` | Sessions that outlive the window, over a local socket or SSH. |
 | `libs` | `winter-vcs` | Git as the tools share it: commands, their output read, a tree watched. |

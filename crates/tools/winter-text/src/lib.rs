@@ -74,7 +74,6 @@ mod sources;
 mod spelling;
 mod swatch;
 mod symbols;
-pub mod syntax;
 
 pub use cherry::misty::HighlightStyle;
 pub use draft::DraftEnd;
@@ -457,7 +456,7 @@ impl TextEditor {
                 session.editor.set_options(session::options(&options));
             }
         });
-        syntax::set_todo_keywords(&settings.todo_keywords);
+        winter_syntax::set_todo_keywords(&settings.todo_keywords);
         self.languages.clone_from(&settings.languages);
         let sources = sources::Sources::for_language(
             &self.language(),
@@ -1186,7 +1185,7 @@ impl Page for TextEditor {
             (Some(served), _) => (served.outline, served.details),
             (None, Some(format)) => (cherry::markup::outline(format, &text), HashMap::new()),
             (None, None) => (
-                syntax::grammars().definitions(&self.path, &text)?,
+                winter_syntax::grammars().definitions(&self.path, &text)?,
                 HashMap::new(),
             ),
         };

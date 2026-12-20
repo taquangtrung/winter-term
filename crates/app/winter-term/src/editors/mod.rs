@@ -31,7 +31,7 @@
 //! its own needs too live in `winter_model`):
 //!
 //! - highlight: coloring source, through Cherry's TextMate highlighting and
-//!   the theme's scope table, in `winter_text::syntax`.
+//!   the theme's scope table, in `winter_syntax`.
 
 pub mod compile;
 pub mod extension;
@@ -43,7 +43,6 @@ pub mod list;
 mod notice;
 pub mod notifications;
 mod preferences;
-pub mod preview;
 pub mod settings;
 pub mod todo;
 mod web_page;
@@ -135,7 +134,7 @@ static TEXT_COMMANDS: LazyLock<Vec<EditorCommand>> = LazyLock::new(|| {
 pub const UNBOUND: &str = "none";
 
 /// The Markdown preview's keys.
-const PREVIEW_KEY_TABLES: &[&dyn Listed] = preview::KEY_TABLES;
+const PREVIEW_KEY_TABLES: &[&dyn Listed] = winter_preview::KEY_TABLES;
 
 /// The Extensions page's keys, when extensions installed as files are built in.
 #[cfg(feature = "wasm-extensions")]
@@ -314,7 +313,7 @@ mod tests {
         use winter_image::ImageEditor;
         use winter_model::editor::Editor;
 
-        use crate::editors::preview::PreviewEditor;
+        use winter_preview::PreviewEditor;
 
         let gone = |name: &str| {
             std::env::temp_dir().join(format!("winter-gone-{}-{name}", std::process::id()))

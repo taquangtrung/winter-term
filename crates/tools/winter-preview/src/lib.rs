@@ -9,15 +9,20 @@
 //! - [`page`]: the document as HTML, each block naming its source line.
 //! - [`engine`]: the web engine that lays the page out and paints it, also
 //!   what an extension's view laid out as a page is drawn with.
+//! - `notice`: what the preview tells the user, typed until the window takes it.
+
+#![deny(unsafe_code)]
+#![deny(missing_docs)]
 
 mod engine;
+mod notice;
 mod page;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
-use super::notice::PreviewNotice;
+use notice::PreviewNotice;
 use winter_base::watch::FileWatch;
 use winter_model::editor::{
     Appearance, Editor, EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice, OpenTarget, Page,
@@ -30,7 +35,7 @@ use winter_model::picture::{Blend, Content, SizedScene, Tile};
 use winter_model::vim::motion::CursorMove;
 use winter_model::vim::nav::{VimKey, VimNav};
 
-pub(crate) use engine::WebPage;
+pub use engine::WebPage;
 
 // ========================================================================
 // Constants
@@ -108,7 +113,7 @@ const KEYS: KeyTable<Act> = KeyTable {
 };
 
 /// Every key table of this surface, for the Keys editor to list.
-pub(crate) const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
+pub const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
 
 // ========================================================================
 // Data Structures
@@ -498,7 +503,7 @@ impl PreviewEditor {
 impl PreviewEditor {
     /// The file a view follows the text of, as another editor edits it, and
     /// the revision of that text it last took.
-    pub(crate) fn follows_text(&self) -> Option<(PathBuf, Option<usize>)> {
+    pub fn follows_text(&self) -> Option<(PathBuf, Option<usize>)> {
         Some((self.path.clone(), self.revision))
     }
 
@@ -506,7 +511,7 @@ impl PreviewEditor {
     /// changed what shows: new text, or the source's cursor moved. The
     /// editor offers it on every turn, and a frame for each would be a
     /// frame each turn, which itself makes the next turn.
-    pub(crate) fn take_shared_text(&mut self, text: SharedText) -> bool {
+    pub fn take_shared_text(&mut self, text: SharedText) -> bool {
         self.fed = true;
         let moved = self.source_cursor != Some(text.cursor);
         self.source_cursor = Some(text.cursor);
@@ -858,7 +863,7 @@ mod tests {
     /// Lay `preview` out in a 400 by 300 pane, the way a frame does.
     fn draw(preview: &mut PreviewEditor) {
         let plain = |rows: &[Row]| format!("<pre>{}</pre>", rows.len());
-        let theme = crate::render::Theme::dark();
+        let theme = winter_theme::Theme::dark();
         preview.set_appearance(&Appearance {
             scale: 1.0,
             styled_html: &plain,

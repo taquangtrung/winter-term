@@ -462,7 +462,7 @@ impl Session {
         // and given the comment markers `gc` writes and the pairs typing
         // closes. A file in no language with a grammar takes its comment
         // markers from its extension.
-        if !crate::syntax::grammars().configure(&mut self.editor, document, path) {
+        if !winter_syntax::grammars().configure(&mut self.editor, document, path) {
             let extension = path.extension().map(|ext| ext.to_string_lossy());
             let extension = extension.as_deref().unwrap_or_default();
             self.editor

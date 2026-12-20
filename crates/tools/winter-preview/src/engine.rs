@@ -47,7 +47,7 @@ const MAX_LOCAL_FILE_BYTES: u64 = 32 * 1024 * 1024;
 
 /// A page laid out at a size: what it paints, where its links go, and where
 /// each source line's block landed.
-pub(crate) struct WebPage {
+pub struct WebPage {
     document: HtmlDocument,
     /// Each block's source line and the top of its box, by line.
     lines: Vec<(usize, f32)>,
@@ -92,7 +92,7 @@ impl WebPage {
     /// `html` laid out `size` screen pixels big at `scale`, in a dark color
     /// scheme when `dark`, sealed: whatever it names, a file or a site, is
     /// answered empty. What an extension's view lays out is opened so.
-    pub(crate) fn sealed(html: &str, size: (u32, u32), scale: f32, dark: bool) -> Self {
+    pub fn sealed(html: &str, size: (u32, u32), scale: f32, dark: bool) -> Self {
         Self::open(html, None, Arc::new(NoFiles), (size, scale, dark))
     }
 
@@ -122,14 +122,14 @@ impl WebPage {
     }
 
     /// Lay the page out again `size` screen pixels big at `scale`.
-    pub(crate) fn resize(&mut self, size: (u32, u32), scale: f32, dark: bool) {
+    pub fn resize(&mut self, size: (u32, u32), scale: f32, dark: bool) {
         self.scale = scale;
         self.document.set_viewport(viewport(size, scale, dark));
         self.lay_out();
     }
 
     /// How tall the laid-out page is.
-    pub(crate) fn height(&self) -> f32 {
+    pub fn height(&self) -> f32 {
         self.document
             .try_root_element()
             .map_or(0.0, |root| root.final_layout().size.height * self.scale)
@@ -137,12 +137,7 @@ impl WebPage {
 
     /// The `size` stretch of the page starting `top` pixels down, painted
     /// from its top-left, a text selection filled in `selection`.
-    pub(crate) fn paint(
-        &mut self,
-        top: f32,
-        size: (u32, u32),
-        selection: (u8, u8, u8),
-    ) -> SizedScene {
+    pub fn paint(&mut self, top: f32, size: (u32, u32), selection: (u8, u8, u8)) -> SizedScene {
         let mut painted = SizedScene {
             height: size.1,
             width: size.0,
@@ -180,7 +175,7 @@ impl WebPage {
 
     /// The action the element at `(x, y)`, or the nearest one around it,
     /// names in its `data-action` attribute.
-    pub(crate) fn action_at(&self, x: f32, y: f32) -> Option<String> {
+    pub fn action_at(&self, x: f32, y: f32) -> Option<String> {
         let name = LocalName::from("data-action");
         let hit = self.document.hit(x / self.scale, y / self.scale)?;
         let mut at = Some(hit.node_id);
@@ -196,7 +191,7 @@ impl WebPage {
 
     /// Light what is under `(x, y)`, or nothing for `None`, as the pointer
     /// does, the page styled again; whether that changed what it lights.
-    pub(crate) fn hover_at(&mut self, at: Option<(f32, f32)>) -> bool {
+    pub fn hover_at(&mut self, at: Option<(f32, f32)>) -> bool {
         // Read from the page's top, as `action_at` reads.
         self.document
             .set_viewport_scroll(blitz_dom::Point { x: 0.0, y: 0.0 });
@@ -212,7 +207,7 @@ impl WebPage {
 
     /// The top and bottom of the first element marked `marker`, an
     /// attribute's name, if there is one.
-    pub(crate) fn span_of(&self, marker: &str) -> Option<(f32, f32)> {
+    pub fn span_of(&self, marker: &str) -> Option<(f32, f32)> {
         let id = self
             .document
             .query_selector(&format!("[{marker}]"))

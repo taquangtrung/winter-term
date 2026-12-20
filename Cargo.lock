@@ -7166,6 +7166,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "winter-preview"
+version = "0.1.0"
+dependencies = [
+ "anyrender",
+ "anyrender_vello",
+ "blitz-dom",
+ "blitz-html",
+ "blitz-paint",
+ "blitz-traits",
+ "image",
+ "mathra",
+ "mermaid-rs-renderer",
+ "parley",
+ "pulldown-cmark",
+ "url",
+ "vello",
+ "winter-base",
+ "winter-model",
+ "winter-syntax",
+ "winter-theme",
+]
+
+[[package]]
 name = "winter-proto"
 version = "0.1.0"
 dependencies = [
@@ -7208,28 +7231,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "winter-syntax"
+version = "0.1.0"
+dependencies = [
+ "cherry",
+ "syntactic",
+ "winter-model",
+ "winter-theme",
+]
+
+[[package]]
 name = "winter-term"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "anyrender",
- "anyrender_vello",
  "base64 0.22.1",
- "blitz-dom",
- "blitz-html",
- "blitz-paint",
- "blitz-traits",
  "darl",
  "flate2",
  "html5ever",
  "image",
  "libc",
  "log",
- "mathra",
- "mermaid-rs-renderer",
  "misty",
  "notify",
- "parley",
  "pulldown-cmark",
  "regex",
  "resvg",
@@ -7258,11 +7282,13 @@ dependencies = [
  "winter-monitor",
  "winter-mux",
  "winter-pdf",
+ "winter-preview",
  "winter-proto",
  "winter-pty",
  "winter-simple-ext",
  "winter-spell",
  "winter-synctex",
+ "winter-syntax",
  "winter-terminal",
  "winter-text",
  "winter-theme",
@@ -7298,7 +7324,6 @@ dependencies = [
  "cherry",
  "misty",
  "serde_json",
- "syntactic",
  "unicode-width 0.1.14",
  "winter-base",
  "winter-ext-api",
@@ -7306,6 +7331,7 @@ dependencies = [
  "winter-lsp",
  "winter-model",
  "winter-spell",
+ "winter-syntax",
  "winter-theme",
  "winter-vcs",
 ]

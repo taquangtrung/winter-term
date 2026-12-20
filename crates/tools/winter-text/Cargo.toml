@@ -11,7 +11,6 @@ categories = ["text-editors"]
 rust-version.workspace = true
 
 [dependencies]
-syntactic.workspace = true
 serde_json.workspace = true
 misty.workspace = true
 cherry = { workspace = true, features = ["misty", "syntax-textmate"] }
@@ -22,6 +21,7 @@ winter-lsp.workspace = true
 winter-model.workspace = true
 winter-ext-api.workspace = true
 winter-spell.workspace = true
+winter-syntax.workspace = true
 winter-theme.workspace = true
 winter-vcs.workspace = true
 

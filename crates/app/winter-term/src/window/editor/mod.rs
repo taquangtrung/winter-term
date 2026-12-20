@@ -38,7 +38,6 @@ use crate::editors::keys::KeysEditor;
 use crate::editors::launcher::LauncherEditor;
 use crate::editors::list::ListEditor;
 use crate::editors::notifications::NotificationsEditor;
-use crate::editors::preview::PreviewEditor;
 use crate::editors::settings::SettingsEditor;
 use crate::editors::todo::TodoPage;
 use crate::session::EditorSession;
@@ -58,6 +57,7 @@ use winter_monitor::proc::ProcEditor;
 use winter_monitor::startup::StartupEditor;
 use winter_monitor::sys::SysEditor;
 use winter_pdf::PdfEditor;
+use winter_preview::PreviewEditor;
 use winter_terminal::session::git_editor_command;
 use winter_text::TextEditor;
 

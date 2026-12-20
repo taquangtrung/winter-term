@@ -93,14 +93,14 @@ fn heading_numbers(lines: &[String], text: &str) -> Vec<Inlay> {
         .filter_map(|heading| {
             let offset = starts.get(heading.line)? + heading.level + 1;
             let level = format!("heading.{}.markdown", heading.level);
-            let style = crate::syntax::scoped(&[
+            let style = winter_syntax::scoped(&[
                 "text.html.markdown",
                 "markup.heading.markdown",
                 &level,
                 "entity.name.section.markdown",
             ]);
             let inlay = Inlay::new(offset, format!("{} ", heading.number));
-            Some(inlay.with_highlight(crate::syntax::highlight_id(style)))
+            Some(inlay.with_highlight(winter_syntax::highlight_id(style)))
         })
         .collect()
 }

@@ -2,12 +2,12 @@
 //! block wrapped in an element naming the source line it starts on, and a
 //! stylesheet in the window's theme.
 
-use crate::render::Theme;
 use mermaid_rs_renderer::RenderOptions;
 use pulldown_cmark::{CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd, html};
+use winter_theme::Theme;
 
 use winter_model::paint::{Row, Span, styled_runs};
-use winter_text::syntax::{line_styles, lines_named, scoped};
+use winter_syntax::{line_styles, lines_named, scoped};
 
 // ========================================================================
 // Constants

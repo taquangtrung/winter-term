@@ -195,7 +195,7 @@ impl App {
 /// How each style the highlighter numbered is drawn under `theme`, by its
 /// number: its colors and weight as the window colors a run of source.
 pub(in crate::window) fn highlight_styles(theme: &Theme) -> Vec<HighlightStyle> {
-    winter_text::syntax::highlight_styles()
+    winter_syntax::highlight_styles()
         .into_iter()
         .map(|style| highlight_style(&span_style(style, theme), theme))
         .collect()

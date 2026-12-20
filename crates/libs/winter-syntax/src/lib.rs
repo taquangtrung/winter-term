@@ -9,6 +9,9 @@
 //! [`LineHighlighter`] from [`lines_of`] or [`lines_named`], one style a
 //! char ([`line_styles`]).
 
+#![deny(unsafe_code)]
+#![deny(missing_docs)]
+
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock, PoisonError};

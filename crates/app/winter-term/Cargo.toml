@@ -33,25 +33,6 @@ notify = "8"
 # The Markdown preview, read with the parser the renderer already carries
 # and written out as HTML.
 pulldown-cmark = { workspace = true, features = ["html"] }
-# Winter's web engine, which the Markdown preview, the Settings and Keys pages,
-# and extensions' views are drawn with: Blitz lays the HTML out and paints it as
-# a Vello scene, which the renderer draws on the window's own GPU device.
-# Pinned exactly while Blitz is in beta, since each beta breaks its API.
-anyrender = "0.14"
-anyrender_vello = "0.15"
-blitz-dom = { version = "=0.3.0-beta.4", default-features = false, features = ["svg", "system-fonts", "woff", "floats"] }
-blitz-html = { version = "=0.3.0-beta.4", default-features = false }
-blitz-paint = { version = "=0.3.0-beta.4", default-features = false, features = ["svg"] }
-blitz-traits = "=0.3.0-beta.4"
-parley = "0.12"
-# The preview's math, typeset in Rust as SVG drawn in the text's color, so a
-# page needs no script engine. Pinned exactly: young, and kept behind one
-# function in `editors/preview/page.rs` should another take its place.
-mathra = "=1.7.0"
-# The preview's Mermaid diagrams, laid out and drawn in Rust as SVG (its own
-# command line and PNG export left out). Its labels are SVG text, which the
-# engine draws; merman's are HTML inside the SVG, which it does not.
-mermaid-rs-renderer = { version = "0.3.1", default-features = false }
 url = "2"
 regex.workspace = true
 winter-base.workspace = true
@@ -61,6 +42,7 @@ log.workspace = true
 winter-field.workspace = true
 winter-dir.workspace = true
 winter-git.workspace = true
+winter-preview.workspace = true
 winter-hex.workspace = true
 winter-image.workspace = true
 winter-monitor.workspace = true
@@ -69,6 +51,7 @@ winter-terminal.workspace = true
 winter-text.workspace = true
 winter-mux.workspace = true
 winter-synctex.workspace = true
+winter-syntax.workspace = true
 winter-vcs.workspace = true
 winter-proto.workspace = true
 

@@ -9,7 +9,7 @@ use cherry::syntax::LineStart;
 use winter_model::editor::{JumpTarget, TargetStyle, TargetStyles};
 use winter_model::paint::{Style, StyleRun};
 
-use crate::syntax::{line_styles, lines_of};
+use winter_syntax::{line_styles, lines_of};
 
 // ========================================================================
 // Functions

@@ -132,7 +132,7 @@ pub(super) fn is_commit_message(path: &Path) -> bool {
 /// message and rebase files by theirs) or its extension; `None` for one
 /// syntactic knows nothing of.
 pub(super) fn language_id(path: &Path) -> Option<String> {
-    crate::syntax::grammars()
+    winter_syntax::grammars()
         .language_id(path, "")
         .map(str::to_string)
 }
