@@ -183,16 +183,16 @@ pub(crate) fn named_svg(name: &str) -> Option<Arc<[u8]>> {
 }
 
 /// The icon naming a file, chosen by exact name first and extension second, so
-/// that `Makefile` and `Cargo.toml` beat what their extensions would say.
+/// that `Makefile` and `Cargo.toml` beat what their extensions would say;
+/// failing both, by the name's first word, so `LICENSE-MIT` and
+/// `Dockerfile.prod` take the icons their families do.
 fn file_icon(file_name: &str) -> String {
     let lowercase = file_name.to_ascii_lowercase();
-    if let Some(stem) = lookup(map::FILE_NAMES, &lowercase) {
-        return qualified(FILE_SET, stem);
-    }
-    match extension_stem(map::FILE_EXTENSIONS, &lowercase) {
-        Some(stem) => qualified(FILE_SET, stem),
-        None => qualified(FILE_SET, map::DEFAULT_FILE),
-    }
+    let stem = lookup(map::FILE_NAMES, &lowercase)
+        .or_else(|| extension_stem(map::FILE_EXTENSIONS, &lowercase))
+        .or_else(|| lead_word_stem(&lowercase))
+        .unwrap_or(map::DEFAULT_FILE);
+    qualified(FILE_SET, stem)
 }
 
 /// The icon naming a directory, which differs by whether it is expanded.
@@ -366,6 +366,17 @@ fn extension_stem<'t>(table: &'t [(&'t str, &'t str)], lowercase: &str) -> Optio
     None
 }
 
+/// The icon of a known file name that `lowercase` starts with as its first
+/// word, up to its first `-`, `_`, or `.`: a variant of that file, such as
+/// `license-apache` or `dockerfile.prod`. A dotfile has no first word.
+fn lead_word_stem(lowercase: &str) -> Option<&'static str> {
+    let (word, _) = lowercase.split_once(['-', '_', '.'])?;
+    match word.is_empty() {
+        true => None,
+        false => lookup(map::FILE_NAMES, word),
+    }
+}
+
 /// Binary search one of the generated tables.
 fn lookup(table: &'static [(&'static str, &'static str)], key: &str) -> Option<&'static str> {
     let position = table
@@ -435,6 +446,19 @@ mod tests {
         // is not spelled out in the name table.
         let table: &[(&str, &str)] = &[("bashrc", "shell")];
         assert_eq!(extension_stem(table, ".bashrc"), Some("shell"));
+    }
+
+    #[test]
+    fn test_a_variant_of_a_known_file_takes_its_family_s_icon() {
+        let license = file_icon("LICENSE");
+        assert_eq!(file_icon("LICENSE-APACHE"), license);
+        assert_eq!(file_icon("LICENSE-MIT"), license);
+        assert_eq!(file_icon("license_bsd"), license);
+        assert_eq!(
+            file_icon("LICENSE.txt"),
+            file_icon("notes.txt"),
+            "a known extension still wins"
+        );
     }
 
     #[test]
