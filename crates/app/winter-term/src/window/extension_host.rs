@@ -26,9 +26,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use winter_ext_api::{
-    Command, Diagnostic, Document, Event, Fetched, Field, Host, InlineAnswer, InlineOffer, MIN_TIMER,
-    PickerChoice, PickerEvent, PickerEvents, PickerId, PickerRow, PickerSpec, ProgramOutput, Ran,
-    Repaint, Reply, Request, RunError, Settings, Severity, Status, Work,
+    Command, Diagnostic, Document, Event, Fetched, Field, Host, InlineAnswer, InlineOffer,
+    MIN_TIMER, PickerChoice, PickerEvent, PickerEvents, PickerId, PickerRow, PickerSpec,
+    ProgramOutput, Ran, Repaint, Reply, Request, RunError, Settings, Severity, Status, Work,
 };
 
 use crate::editors::extension::ExtensionEditor;
@@ -1003,8 +1003,8 @@ mod tests {
     use crate::config::Config;
     use crate::config::StatusSegmentKind;
     use crate::extensions::tests::{
-        ASK, ASKED, BOARD, CHOICES, CHOOSE, CHOSE, CLICKED, DATED, LOUD, OPENED, PONG, PRESSED,
-        FORMED, RUN_TAG, SAVED, SHOWN, SHOWN_ABOUT, SHOWN_SHORT, TIMER, WROTE, heard,
+        ASK, ASKED, BOARD, CHOICES, CHOOSE, CHOSE, CLICKED, DATED, FORMED, LOUD, OPENED, PONG,
+        PRESSED, RUN_TAG, SAVED, SHOWN, SHOWN_ABOUT, SHOWN_SHORT, TIMER, WROTE, heard,
     };
     use crate::window::commands::{command_label, window_commands};
     use crate::window::editor::EditorKind;
@@ -1595,8 +1595,18 @@ mod tests {
         );
     }
 
+    /// Held by each test that writes in `probe.write`'s card: they share
+    /// its draft file, so two at once would read each other's text.
+    fn probe_draft() -> std::sync::MutexGuard<'static, ()> {
+        static DRAFT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        DRAFT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     #[test]
     fn test_an_extension_s_floating_editor_sends_what_was_written_and_keeps_a_draft() {
+        let _draft = probe_draft();
         let mut app = App::new();
         let focused = app.layout().focused();
         let mut window = misty::testing::TestWindow::new(800, 600);
@@ -1635,6 +1645,7 @@ mod tests {
 
     #[test]
     fn test_colon_q_closes_a_changed_card_keeping_its_text() {
+        let _draft = probe_draft();
         let mut app = App::new();
         let focused = app.layout().focused();
         let mut window = misty::testing::TestWindow::new(800, 600);
@@ -1655,6 +1666,7 @@ mod tests {
 
     #[test]
     fn test_c_s_q_closes_the_card_from_its_text_or_a_field_keeping_the_text() {
+        let _draft = probe_draft();
         let mut app = App::new();
         let focused = app.layout().focused();
         let mut window = misty::testing::TestWindow::new(800, 600);
@@ -1687,7 +1699,10 @@ mod tests {
         };
         app.run_command("probe.form", focused);
         press(&mut app, &["h", "i", "C-TAB", "TAB", "y", "ESC", "!"]);
-        assert!(app.parts.floating_editor().is_some(), "Esc left the field only");
+        assert!(
+            app.parts.floating_editor().is_some(),
+            "Esc left the field only"
+        );
         press(&mut app, &["C-c", "C-c"]);
         assert!(app.parts.overlay.is_none(), "put away once sent");
         assert_eq!(
