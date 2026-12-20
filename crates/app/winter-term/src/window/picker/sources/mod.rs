@@ -33,7 +33,7 @@ pub(in crate::window) mod subject;
 mod symbols;
 pub(in crate::window) mod typed;
 
-pub(in crate::window) use browser::{BrowserSource, create_file};
+pub(in crate::window) use browser::{BrowserPlace, BrowserSource, create_file};
 pub(in crate::window) use browser::{Chooser, Choosing};
 pub(in crate::window) use extension::{ExtensionChoice, ExtensionSource, PickerLink};
 pub(in crate::window) use files::FileSource;

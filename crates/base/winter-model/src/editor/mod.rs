@@ -1043,9 +1043,14 @@ pub trait Page: AsAny {
     fn on_jump(&mut self, _step: JumpStep) {}
 
     /// Where an editor or shell opened from this editor starts: the directory it
-    /// is looking at, following the cursor rather than its root. Editors tied
-    /// to nowhere on disk never implement it.
+    /// is looking at. Editors tied to nowhere on disk never implement it.
     fn cwd(&self) -> Option<PathBuf> {
+        None
+    }
+
+    /// The file or folder under the cursor, for the file browser opened from
+    /// here to start on. Only a listing of entries implements it.
+    fn cursor_entry(&self) -> Option<PathBuf> {
         None
     }
 }

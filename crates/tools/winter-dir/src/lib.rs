@@ -1567,18 +1567,16 @@ impl Page for DirEditor {
         })
     }
 
+    /// The directory listed, wherever the cursor is: a terminal, a split,
+    /// or the file browser opened from here starts where the user is
+    /// looking, not in a folder the tree happens to have open.
     fn cwd(&self) -> Option<PathBuf> {
-        // A directory row is itself the answer; any other row means the
-        // directory holding it. With the tree folded open the cursor can sit
-        // well below the listing's root, which is the whole point of asking
-        // the cursor rather than the root.
-        let Some(row) = self.selected() else {
-            return Some(self.root.clone());
-        };
-        match row.entry.is_dir() {
-            true => Some(row.entry.path.clone()),
-            false => row.entry.path.parent().map(PathBuf::from),
-        }
+        Some(self.root.clone())
+    }
+
+    fn cursor_entry(&self) -> Option<PathBuf> {
+        let row = self.selected().filter(|row| !row.is_nav())?;
+        Some(row.entry.path.clone())
     }
 }
 

@@ -123,6 +123,14 @@ pub(in crate::window) struct BrowserSource {
     select: Option<PathBuf>,
 }
 
+/// Where the file browser opens: a directory, and the entry in it to start
+/// on.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(in crate::window) struct BrowserPlace {
+    pub(in crate::window) dir: PathBuf,
+    pub(in crate::window) select: Option<PathBuf>,
+}
+
 /// What a browser opened to choose does with the choice, whether it
 /// chooses a file or a folder, and what it is headed by.
 pub(in crate::window) struct Chooser {
@@ -170,6 +178,50 @@ impl DirItem {
 }
 
 // ========================================================================
+// BrowserPlace
+// ========================================================================
+
+impl BrowserPlace {
+    /// In `dir`, on no entry in particular.
+    pub(in crate::window) fn dir(dir: PathBuf) -> Self {
+        Self { dir, select: None }
+    }
+
+    /// At `place`: in it when it is a directory, else in the directory
+    /// holding it, started on it.
+    pub(in crate::window) fn at(place: PathBuf) -> Self {
+        if is_dir(&place) {
+            return Self::dir(place);
+        }
+        match parent_of(&place) {
+            Some(dir) => Self {
+                dir,
+                select: Some(place),
+            },
+            None => Self::dir(place),
+        }
+    }
+
+    /// In `dir`, started on `entry`, or on the entry of `dir` holding it
+    /// where it lies deeper; on nothing where it lies outside.
+    pub(in crate::window) fn on(dir: PathBuf, entry: &Path) -> Self {
+        let select = entry
+            .ancestors()
+            .find(|path| path.parent() == Some(dir.as_path()))
+            .map(Path::to_path_buf);
+        Self { dir, select }
+    }
+
+    /// The same place with `wrap` applied to each path: as root, say.
+    pub(in crate::window) fn map(self, wrap: impl Fn(PathBuf) -> PathBuf) -> Self {
+        Self {
+            dir: wrap(self.dir),
+            select: self.select.map(wrap),
+        }
+    }
+}
+
+// ========================================================================
 // BrowserSource
 // ========================================================================
 
@@ -184,18 +236,11 @@ impl BrowserSource {
         }
     }
 
-    /// The browser at `place`: in it when it is a directory, else in the
-    /// directory holding it, started on it.
-    pub(in crate::window) fn at(place: PathBuf) -> Self {
-        if is_dir(&place) {
-            return Self::new(place);
-        }
-        let Some(dir) = parent_of(&place) else {
-            return Self::new(place);
-        };
+    /// The browser at `place`, started on its entry.
+    pub(in crate::window) fn at(place: BrowserPlace) -> Self {
         Self {
-            select: Some(place),
-            ..Self::new(dir)
+            select: place.select,
+            ..Self::new(place.dir)
         }
     }
 
@@ -742,7 +787,7 @@ mod tests {
     #[test]
     fn test_the_browser_opened_at_a_file_starts_on_it() {
         let root = tree();
-        let mut browser = BrowserSource::at(root.join("b.rs"));
+        let mut browser = BrowserSource::at(BrowserPlace::at(root.join("b.rs")));
         assert_eq!(browser.dir, root);
         let Feed::Stream(batches) = browser.feed("") else {
             panic!("read on a thread");
@@ -750,6 +795,20 @@ mod tests {
         let batch = batches.recv().expect("the listing");
         let start = batch.select.expect("a row to start on");
         assert_eq!(batch.rows[start.0 as usize].label, "b.rs");
+    }
+
+    #[test]
+    fn test_a_place_on_an_entry_starts_on_it_or_on_the_folder_holding_it() {
+        let dir = PathBuf::from("/listed");
+        let on = |entry: &str| BrowserPlace::on(dir.clone(), Path::new(entry)).select;
+        assert_eq!(
+            on("/listed/src"),
+            Some(dir.join("src")),
+            "a folder, not entered"
+        );
+        assert_eq!(on("/listed/src/lib.rs"), Some(dir.join("src")), "deeper");
+        assert_eq!(on("/elsewhere/a.rs"), None, "outside");
+        assert_eq!(on("/listed"), None, "the listing itself");
     }
 
     #[test]

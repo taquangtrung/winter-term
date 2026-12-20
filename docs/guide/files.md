@@ -2,7 +2,7 @@
 
 ## The file browser
 
-The file browser (`C-S-f`, or `File: Browse Files`) walks directories in a picker to open a file quickly. It starts on the path under the terminal's cursor when there is one, else in the working directory.
+The file browser (`C-S-f`, or `File: Browse Files`) walks directories in a picker to open a file quickly. It starts on the path under the terminal's cursor when there is one, else in the working directory. From a Dir tab that is the directory listed, started on the row under the cursor.
 
 | Key | Action |
 |---|---|

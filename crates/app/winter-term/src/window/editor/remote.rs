@@ -20,6 +20,7 @@ use crate::window::App;
 use crate::window::editor::EditorKind;
 use crate::window::editor::notice::HostNotice;
 use crate::window::input::overlay::{Overlay, PasswordInput, Reopen, RootTarget};
+use crate::window::picker::sources::BrowserPlace;
 
 // ========================================================================
 // Constants
@@ -56,7 +57,9 @@ impl App {
     /// [`Self::browser_place_at_point`]). Where sudo wants a password
     /// first, it is asked for before anything lists.
     pub(in crate::window) fn open_root_browser(&mut self) {
-        let start = Remote::sudo(&self.browser_place_at_point()).to_path();
+        let start = self
+            .browser_place_at_point()
+            .map(|path| Remote::sudo(&path).to_path());
         self.open_as_root(RootTarget::Browse(start));
     }
 
@@ -135,7 +138,7 @@ impl App {
     /// Open `target` now that sudo is ready.
     fn open_root_target(&mut self, target: RootTarget) {
         match target {
-            RootTarget::Browse(dir) => self.open_browser_at(dir),
+            RootTarget::Browse(place) => self.open_browser_at(place),
             RootTarget::Edit(file) => self.open_path_editor(file),
             RootTarget::Reopen(Reopen { file, replaces }) => {
                 self.record_recent_file(&file.path);
@@ -227,7 +230,7 @@ impl App {
             });
             return;
         }
-        self.open_browser_at(remote::targets_path(kind));
+        self.open_browser_at(BrowserPlace::dir(remote::targets_path(kind)));
     }
 
     /// Hand `input`'s password, answered in its dialog, to sudo and, once
@@ -315,7 +318,7 @@ mod tests {
         let mut window = misty::testing::TestWindow::new(1000, 700);
         app.open_overlay(Overlay::Password(PasswordInput {
             text: String::new(),
-            then: RootTarget::Browse(PathBuf::from("sudo:///etc")),
+            then: RootTarget::Browse(BrowserPlace::dir(PathBuf::from("sudo:///etc"))),
         }));
         test_support::type_text(&mut app, &mut window, "pw");
         let view = app.input_view().expect("a dialog");

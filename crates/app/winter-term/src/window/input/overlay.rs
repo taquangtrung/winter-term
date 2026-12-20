@@ -4,7 +4,6 @@
 //! unseen under another waiting for an answer it cannot get.
 
 use std::cell::{Ref, RefCell, RefMut};
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use misty::Confirmation;
@@ -26,6 +25,7 @@ use crate::window::frame::date_picker::DateOverlay;
 use crate::window::frame::floating_editor::FloatingEditor;
 use crate::window::picker::Preview;
 use crate::window::picker::WindowOutcome;
+use crate::window::picker::sources::BrowserPlace;
 
 // ========================================================================
 // Constants
@@ -213,8 +213,8 @@ pub(in crate::window) struct PasswordInput {
 /// What the sudo password opens once taken.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::window) enum RootTarget {
-    /// The file browser, at this `sudo://` directory or on this file.
-    Browse(PathBuf),
+    /// The file browser, at this `sudo://` place.
+    Browse(BrowserPlace),
     /// The editor, on this `sudo://` file.
     Edit(OpenTarget),
     /// The editor, on a `sudo://` file, in place of the tab that had it.

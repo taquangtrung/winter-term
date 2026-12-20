@@ -265,7 +265,7 @@ fn test_browsing_into_a_directory_keeps_the_palette_up_rooted_there() {
     let tree = TempTree::new("step", &["src/", "README.md"]);
     std::fs::write(tree.0.join("src").join("lib.rs"), "fn main() {}\n").expect("nested file");
     let mut app = App::new();
-    app.open_browser_at(tree.0.clone());
+    app.open_browser_at(BrowserPlace::dir(tree.0.clone()));
 
     browse_to(&mut app, "src/");
     browse_key(&mut app, "TAB");
@@ -307,7 +307,7 @@ fn test_browsing_into_a_directory_keeps_the_palette_up_rooted_there() {
 fn test_browsing_onto_a_directory_opens_it_in_dir_editor_tab() {
     let tree = TempTree::new("open-dir", &["src/", "README.md"]);
     let mut app = App::new();
-    app.open_browser_at(tree.0.clone());
+    app.open_browser_at(BrowserPlace::dir(tree.0.clone()));
 
     browse_to(&mut app, "src/");
     browse_key(&mut app, "RET");
@@ -366,7 +366,7 @@ fn test_a_file_opened_from_a_text_tab_gets_a_tab_of_its_own() {
 fn test_browsing_onto_a_file_opens_it_in_an_editor_tab() {
     let tree = TempTree::new("open", &["README.md"]);
     let mut app = App::new();
-    app.open_browser_at(tree.0.clone());
+    app.open_browser_at(BrowserPlace::dir(tree.0.clone()));
 
     browse_to(&mut app, "README.md");
     browse_key(&mut app, "RET");

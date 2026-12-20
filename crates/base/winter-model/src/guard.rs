@@ -302,6 +302,10 @@ impl<H: Held> Page for Guarded<H> {
         self.read(|page| page.cwd())
     }
 
+    fn cursor_entry(&self) -> Option<PathBuf> {
+        self.read(|page| page.cursor_entry())
+    }
+
     fn title(&self) -> String {
         self.read(|editor| editor.title())
     }

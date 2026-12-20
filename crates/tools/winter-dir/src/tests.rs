@@ -226,6 +226,30 @@ fn test_opening_a_directory_scrolls_its_children_into_a_short_pane() {
 }
 
 #[test]
+fn test_the_working_dir_is_the_listing_wherever_the_cursor_is() {
+    // A terminal, a split, or the file browser opened from a Dir tab starts
+    // in the directory it lists, not in a folder the tree has open.
+    let tree = TempTree::new("working-dir");
+    tree.dir("sub");
+    tree.touch("sub/inner.txt");
+    let mut editor = DirEditor::new(tree.0.clone());
+    editor.content(10, 80, false);
+    while selected_name(&editor) != "sub" {
+        editor.on_key(&press(KeyCode::Char('j')));
+    }
+    assert_eq!(editor.cwd(), Some(tree.0.clone()), "on a folder");
+    editor.on_key(&press(KeyCode::Tab));
+    editor.on_key(&press(KeyCode::Char('j')));
+    assert_eq!(selected_name(&editor), "inner.txt");
+    assert_eq!(editor.cwd(), Some(tree.0.clone()), "inside an open folder");
+    assert_eq!(
+        editor.cursor_entry(),
+        Some(tree.path("sub/inner.txt")),
+        "the row, for the file browser to start on"
+    );
+}
+
+#[test]
 fn test_cursor_stays_inside_the_listing() {
     let tree = TempTree::new("clamp");
     tree.touch("a.txt");

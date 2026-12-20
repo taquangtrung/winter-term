@@ -1,7 +1,6 @@
 //! The ways into the pickers the window offers, each opened by its chord or
 //! command and closed by it again, and saving a search's rows to a buffer.
 
-use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use misty::picker::{Row, RowKey, SavedLines};
@@ -10,8 +9,8 @@ use winter_base::project;
 use super::WindowOutcome;
 use super::outcome::{MuxNew, MuxRemote, MuxRequest, SaveHits, WorkspaceRequest};
 use super::sources::{
-    BrowserSource, Entry, FileSource, Listing, LocateSource, PdfSearch, ProjectSearch,
-    SYMBOLS_PICKER, SymbolSource, TodoSearch, Typed,
+    BrowserPlace, BrowserSource, Entry, FileSource, Listing, LocateSource, PdfSearch,
+    ProjectSearch, SYMBOLS_PICKER, SymbolSource, TodoSearch, Typed,
 };
 use crate::editors::list::place_line;
 use crate::window::App;
@@ -95,9 +94,8 @@ impl App {
         self.toggle_picker("buffers", |app| Some(Box::new(app.buffer_listing())));
     }
 
-    /// The file browser at `place`: in it when it is a directory, else
-    /// started on it in the directory holding it.
-    pub(in crate::window) fn open_browser_at(&mut self, place: PathBuf) {
+    /// The file browser at `place`, started on its entry.
+    pub(in crate::window) fn open_browser_at(&mut self, place: BrowserPlace) {
         self.open_picker(Box::new(BrowserSource::at(place)));
     }
 

@@ -23,7 +23,7 @@ use winter_terminal::session::{Terminal, is_os_openable};
 use super::App;
 use super::vim::line_chars;
 use crate::render::LinkRun;
-use crate::window::editor::EditorKind;
+use crate::window::picker::sources::BrowserPlace;
 use crate::window::terminal::notice::{Failure, TerminalNotice};
 
 /// The URL pattern, deliberately narrower than a full URL grammar: it only has
@@ -493,22 +493,21 @@ impl App {
 
     /// Where the file browser opens: the place the focused terminal points
     /// at (see [`Self::target_at_point`]), a directory or a file to start
-    /// on, else the working directory (an editor's own, when the focused tab
-    /// is an editor). A Dir tab answers with the directory it lists, never
-    /// the row under its cursor.
-    pub(in crate::window) fn browser_place_at_point(&self) -> PathBuf {
+    /// on, else the working directory, started on the entry under the
+    /// focused tab's cursor (a Dir tab's row).
+    pub(in crate::window) fn browser_place_at_point(&self) -> BrowserPlace {
         let focused = self.input_tab();
-        let listed = self
+        if let Some(OpenTarget::File { path, .. }) = self.target_at_point(focused) {
+            return BrowserPlace::at(path);
+        }
+        let dir = self.working_dir();
+        let entry = self
             .open_tabs
             .page(&focused)
-            .filter(|slot| slot.kind == EditorKind::Dir)
-            .and_then(|slot| slot.page.as_editor()?.snapshot());
-        if let Some(listed) = listed {
-            return listed.path;
-        }
-        match self.target_at_point(focused) {
-            Some(OpenTarget::File { path, .. }) => path,
-            Some(OpenTarget::Url(_)) | None => self.working_dir(),
+            .and_then(|slot| slot.page.cursor_entry());
+        match entry {
+            Some(entry) => BrowserPlace::on(dir, &entry),
+            None => BrowserPlace::dir(dir),
         }
     }
 

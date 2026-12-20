@@ -351,7 +351,7 @@ fn test_browsing_onto_parent_dir_item_changes_path_instead_of_opening_dir_view()
     let tree = TempTree::new("parent-dir", &["child/sub/"]);
     let mut app = App::new();
     let child_dir = tree.0.join("child");
-    app.open_browser_at(child_dir.clone());
+    app.open_browser_at(BrowserPlace::dir(child_dir.clone()));
 
     // Press Enter on "../"
     browse_to(&mut app, "../");

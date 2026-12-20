@@ -778,7 +778,9 @@ mod tests {
         app.open_overlay(Overlay::Password(
             crate::window::input::overlay::PasswordInput {
                 text: String::new(),
-                then: crate::window::input::overlay::RootTarget::Browse("/".into()),
+                then: crate::window::input::overlay::RootTarget::Browse(
+                    crate::window::picker::sources::BrowserPlace::dir("/".into()),
+                ),
             },
         ));
         test_support::type_text(&mut app, &mut window, "hunter2");

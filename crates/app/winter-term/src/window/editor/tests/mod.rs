@@ -23,7 +23,7 @@ use super::prompt::input_dialog;
 use super::*;
 use crate::window::frame::view_tree::test_support;
 use crate::window::picker::WindowOutcome;
-use crate::window::picker::sources::Listing;
+use crate::window::picker::sources::{BrowserPlace, Listing};
 use misty::picker::Source;
 use winter_model::editor::Nav;
 
@@ -211,9 +211,8 @@ impl Page for LocatedEditor {
 
 impl Editor for LocatedEditor {}
 
-/// A listing of `.0` whose cursor sits on the folder `.0/inner`, as a Dir
-/// tab answers: its place is the row, its snapshot the listing.
-struct ListingEditor(PathBuf);
+/// A listing of `.0` with its cursor on the entry `.1`, as a Dir tab is.
+struct ListingEditor(PathBuf, PathBuf);
 
 impl Page for ListingEditor {
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
@@ -233,22 +232,25 @@ impl Page for ListingEditor {
     }
 
     fn cwd(&self) -> Option<PathBuf> {
-        Some(self.0.join("inner"))
+        Some(self.0.clone())
+    }
+
+    fn cursor_entry(&self) -> Option<PathBuf> {
+        Some(self.1.clone())
     }
 }
 
-impl Editor for ListingEditor {
-    fn snapshot(&self) -> Option<OpenTarget> {
-        Some(OpenTarget::file(self.0.clone()))
-    }
-}
+impl Editor for ListingEditor {}
 
 #[test]
-fn test_browsing_from_a_dir_tab_starts_at_its_listing_not_its_cursor() {
+fn test_browsing_from_a_listing_starts_in_it_on_the_cursor_s_entry() {
     let root = PathBuf::from("/listed");
     let mut app = App::new();
-    app.show_editor(EditorKind::Dir, Box::new(ListingEditor(root.clone())));
-    assert_eq!(app.browser_place_at_point(), root);
+    let listing = ListingEditor(root.clone(), root.join("src/lib.rs"));
+    app.show_editor(EditorKind::Dir, Box::new(listing));
+    let place = app.browser_place_at_point();
+    assert_eq!(place.dir, root, "the listing, not the cursor's folder");
+    assert_eq!(place.select, Some(root.join("src")), "on the row's folder");
 }
 
 fn press(code: KeyCode) -> Key {
