@@ -7,7 +7,6 @@ use winter_model::editor::{CommandOutput, EditorOutcome, JobRequest};
 
 use super::commit::CommitContent;
 use super::notice::{GitFailure, GitNotice};
-use super::popup::Popup;
 use super::progress::Operation;
 use super::requests::{Asked, DiffAsked, SpinOffAsked};
 use super::{COMMIT_TITLE_HASH_LEN, GitEditor, NO_DIFFERENCES, REFS_TITLE, now_unix};
@@ -28,16 +27,23 @@ const ABORTED_IN_EDITOR: [(&str, &str); 4] = [
     ("fatal: no tag message?", "tag"),
 ];
 
+/// What a failed rebase whose plan left a merge out says before git's own
+/// words, which name only the conflict.
+const MERGES_LEFT_OUT: &str = "The commits include a merge, which this rebase left out: it replays \
+    the merged commits one at a time, so conflicts the merge settled come back. Abort, turn on \
+    -r (Keep merges in the plan), and rebase again.";
+
 // ========================================================================
 // GitEditor: replies
 // ========================================================================
 
 impl GitEditor {
-    /// The report of the failed `output`: the command that changed the
-    /// repository named as it failed (`git rebase main failed`), what git
-    /// said under it, and, where it left git stopped part-way (a rebase on
-    /// a conflict), the button that gives that up.
-    fn failure(&mut self, output: &CommandOutput) -> GitNotice {
+    /// The report of the failed `output`, asked as `asked` says: the command
+    /// that changed the repository named as it failed (`git rebase main
+    /// failed`), what git said under it, and, where it left git stopped
+    /// part-way (a rebase on a conflict), the button that gives that up. A
+    /// rebase whose plan left a merge out says so first, since git does not.
+    fn failure(&mut self, output: &CommandOutput, asked: Option<&Asked>) -> GitNotice {
         let change = exec::CHANGE_TAGS.contains(&output.tag);
         let abort = self
             .repo
@@ -47,10 +53,12 @@ impl GitEditor {
             .and_then(progress::stopped_in)
             .and_then(Operation::abort)
             .map(|(_, label)| label);
+        let hint = matches!(asked, Some(Asked::RebaseDroppingMerges)).then_some(MERGES_LEFT_OUT);
         GitNotice::Failed(GitFailure {
             abort,
             command: self.announced.take().filter(|_| change),
             detail: output.failure_detail(),
+            hint,
         })
     }
 
@@ -98,7 +106,7 @@ impl GitEditor {
                     self.announced = None;
                     GitNotice::Aborted(what)
                 }
-                None => self.failure(&output),
+                None => self.failure(&output, asked.as_ref()),
             });
             // A change that can stop part-way can fail having changed the
             // repository: a rebase whose plan was cancelled has let go of its
@@ -361,12 +369,15 @@ impl GitEditor {
                 EditorOutcome::Consumed
             }
             exec::TAG_REBASE_FROM => match self.repo.root.clone() {
-                Some(root) => {
-                    let flags = self.menus.flags_for(Popup::Rebase);
-                    let args = exec::interactive_rebase_args(&output.stdout, &flags);
-                    self.interactive_rebase(&root, args)
-                }
+                Some(root) => self.interactive_rebase(&root, exec::rebase_start(&output.stdout)),
                 None => EditorOutcome::Consumed,
+            },
+            exec::TAG_REBASE_MERGES => match (self.repo.root.clone(), asked) {
+                (Some(root), Some(Asked::RebaseMerges(start))) => {
+                    let drops_merges = !output.stdout.trim().is_empty();
+                    self.start_interactive_rebase(&root, &start, drops_merges)
+                }
+                _ => EditorOutcome::Consumed,
             },
             exec::TAG_REWORD_FROM => {
                 let Some(root) = self.repo.root.clone() else {

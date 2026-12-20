@@ -84,6 +84,7 @@ fn answer_job(editor: &mut GitEditor, tag: &'static str, stdout: &str) -> Editor
         exec::TAG_SHOW_HEAD => matches!(asked, Asked::Head(_)),
         exec::TAG_SPIN_OFF => matches!(asked, Asked::SpinOff(_)),
         exec::TAG_INSTANT_FIXUP => matches!(asked, Asked::Squash(_)),
+        exec::TAG_REBASE_MERGES => matches!(asked, Asked::RebaseMerges(_)),
         other => panic!("{other} keeps nothing in flight"),
     };
     let id = editor

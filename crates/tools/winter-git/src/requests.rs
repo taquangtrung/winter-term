@@ -32,6 +32,12 @@ pub(super) enum Asked {
     /// A branch spun off from `from`, which the answer puts back where
     /// `upstream` is.
     SpinOff(SpinOffAsked),
+    /// The lookup of a merge among the commits an interactive rebase from
+    /// this start replays, whose answer starts the rebase.
+    RebaseMerges(String),
+    /// An interactive rebase whose plan leaves a merge out, which its
+    /// failure names.
+    RebaseDroppingMerges,
     /// A fixup of this commit, which the answer folds in.
     Squash(Rev),
 }

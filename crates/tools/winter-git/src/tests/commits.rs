@@ -354,7 +354,13 @@ fn rebase_onto_picked(editor: &mut GitEditor) -> EditorOutcome {
 #[test]
 fn test_an_interactive_rebase_runs_as_a_job_planned_in_winter() {
     let mut editor = loaded_editor();
-    let outcome = rebase_onto_picked(&mut editor);
+    let lookup = rebase_onto_picked(&mut editor);
+    assert_eq!(
+        command_of(&lookup).tag,
+        exec::TAG_REBASE_MERGES,
+        "merges asked for first"
+    );
+    let outcome = answer_job(&mut editor, exec::TAG_REBASE_MERGES, "");
     let request = command_of(&outcome);
     assert!(
         request
@@ -385,6 +391,50 @@ fn test_an_interactive_rebase_without_winter_as_the_editor_goes_to_a_pane() {
 }
 
 #[test]
+fn test_a_failed_rebase_whose_plan_left_a_merge_out_says_so_and_names_the_switch() {
+    let mut editor = loaded_editor();
+    rebase_onto_picked(&mut editor);
+    answer_job(&mut editor, exec::TAG_REBASE_MERGES, "ff35bfd949969dc9\n");
+    let id = editor
+        .in_flight
+        .oldest(|asked| *asked == Asked::RebaseDroppingMerges)
+        .expect("the rebase, known to leave a merge out");
+    git_notice(&mut editor);
+    editor.on_job(JobReply::Command(CommandOutput {
+        id,
+        code: Some(1),
+        stderr: "CONFLICT (content): Merge conflict in Cargo.toml\n".to_string(),
+        stdout: String::new(),
+        tag: exec::TAG_CHANGED,
+    }));
+    let Some(notice @ GitNotice::Failed(_)) = git_notice(&mut editor) else {
+        panic!("the failure is reported");
+    };
+    let detail = notice.into_notice().detail.unwrap_or_default();
+    assert!(detail.contains("-r (Keep merges in the plan)"), "{detail}");
+    assert!(
+        detail.ends_with("Merge conflict in Cargo.toml"),
+        "git's words kept: {detail}"
+    );
+}
+
+#[test]
+fn test_an_interactive_rebase_keeping_merges_starts_without_asking_for_them() {
+    let mut editor = loaded_editor();
+    editor.on_key(&menu_key('r'));
+    editor.on_key(&press_char('-'));
+    editor.on_key(&press_char('r'));
+    let outcome = editor.on_key(&press_char('r'));
+    assert!(
+        command_of(&outcome).args.ends_with(
+            &["rebase", "--interactive", "--rebase-merges", "--root"].map(str::to_string)
+        ),
+        "{:?}",
+        command_of(&outcome).args
+    );
+}
+
+#[test]
 fn test_a_rebase_from_the_root_takes_the_last_of_the_two_date_switches() {
     let mut editor = loaded_editor();
     editor.on_key(&menu_key('r'));
@@ -392,7 +442,8 @@ fn test_a_rebase_from_the_root_takes_the_last_of_the_two_date_switches() {
         editor.on_key(&press_char('-'));
         editor.on_key(&press_char(switch));
     }
-    let outcome = editor.on_key(&press_char('r'));
+    editor.on_key(&press_char('r'));
+    let outcome = answer_job(&mut editor, exec::TAG_REBASE_MERGES, "");
     assert!(
         command_of(&outcome).args.ends_with(
             &["rebase", "--interactive", "--reset-author-date", "--root"].map(str::to_string)
@@ -458,6 +509,7 @@ fn test_a_failed_rebase_is_named_and_reports_git_s_whole_error() {
         abort,
         command,
         detail,
+        hint,
     })) = git_notice(&mut editor)
     else {
         panic!("the failure is reported");
@@ -473,6 +525,10 @@ fn test_a_failed_rebase_is_named_and_reports_git_s_whole_error() {
         "error: cannot rebase: You have unstaged changes.\nerror: Please commit or stash them."
     );
     assert_eq!(abort, None, "nothing was left part-way to abort");
+    assert_eq!(
+        hint, None,
+        "a rebase onto the upstream has no plan to leave merges out of"
+    );
 }
 
 #[test]

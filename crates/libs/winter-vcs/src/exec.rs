@@ -176,6 +176,10 @@ pub const TAG_PUSH_REMOTE_SET: &str = "push-remote-set";
 /// from that commit starts with.
 pub const TAG_REBASE_FROM: &str = "rebase-from";
 
+/// Tag naming the lookup of a merge among the commits an interactive rebase
+/// would replay, which a plain one leaves out of its plan.
+pub const TAG_REBASE_MERGES: &str = "rebase-merges";
+
 /// Tag naming the lookup of a commit's full name and parents that a reword
 /// of that commit starts with.
 pub const TAG_REWORD_FROM: &str = "reword-from";
@@ -1275,14 +1279,34 @@ pub fn rebase_from(root: &Path, commit: &Rev) -> JobRequest {
 /// [`rebase_from`] answer names, and every commit after it, in its plan,
 /// with `flags` (the rebase menu's switches).
 pub fn interactive_rebase_args(parents: &str, flags: &[&str]) -> Vec<String> {
-    let start = parents.split_whitespace().nth(1).unwrap_or(FROM_ROOT);
-    interactive_rebase_of(start, flags)
+    interactive_rebase_of(rebase_start(parents), flags)
 }
 
-/// The arguments of an interactive rebase of the whole branch, the root
-/// commit and all, with `flags`: the way to rewrite every commit's dates.
-pub fn interactive_rebase_from_root(flags: &[&str]) -> Vec<String> {
-    interactive_rebase_of(FROM_ROOT, flags)
+/// Where an interactive rebase that keeps the commit a [`rebase_from`]
+/// answer names starts: its first parent, or the root.
+pub fn rebase_start(parents: &str) -> &str {
+    parents.split_whitespace().nth(1).unwrap_or(FROM_ROOT)
+}
+
+/// Where an interactive rebase of the whole branch starts, the root commit
+/// and all: the way to rewrite every commit's dates.
+pub fn rebase_start_from_root() -> &'static str {
+    FROM_ROOT
+}
+
+/// The newest merge among the commits an interactive rebase from `start`
+/// (a commit, or the root) replays: a plain one leaves it out of its plan
+/// and replays what it merged one commit at a time. Empty when there is
+/// none, and `None` for a `start` that names no revision.
+pub fn rebase_merges(root: &Path, start: &str) -> Option<JobRequest> {
+    let range = match start {
+        FROM_ROOT => Rev::parse("HEAD"),
+        commit => Rev::parse(&format!("{commit}..HEAD")),
+    };
+    let job = Git::new(["rev-list", "--merges", "--max-count=1"])
+        .rev(&range.ok()?)
+        .job(root, TAG_REBASE_MERGES);
+    Some(job)
 }
 
 /// The arguments of an interactive rebase of what comes after `start` (a

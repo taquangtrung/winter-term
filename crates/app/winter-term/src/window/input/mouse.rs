@@ -1056,8 +1056,9 @@ mod tests {
                 ("-d", crate::render::SwitchKind::Radio),
                 ("-a", crate::render::SwitchKind::Checkbox),
                 ("-A", crate::render::SwitchKind::Checkbox),
+                ("-r", crate::render::SwitchKind::Checkbox),
             ],
-            "the dates switches are a pair, the author and stash ones stand alone"
+            "the dates switches are a pair, the author, stash, and merges ones stand alone"
         );
 
         // Dismiss rebase popup

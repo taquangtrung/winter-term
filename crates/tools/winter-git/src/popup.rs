@@ -143,6 +143,10 @@ const MERGE_SWITCHES: &[Switch] = &[
 pub const REBASE_RESET_AUTHOR: &str =
     "--exec=git commit --amend --no-edit --no-verify --reset-author";
 
+/// Keeps merges in an interactive rebase's plan, where git otherwise leaves
+/// them out and replays what they merged one commit at a time.
+pub const REBASE_MERGES: &str = "--rebase-merges";
+
 /// The rebase menu's switches. The two dates ones are each other's opposite,
 /// so turning one on turns the other off (see [`Popup::exclusive_switches`]).
 const REBASE_SWITCHES: &[Switch] = &[
@@ -165,6 +169,11 @@ const REBASE_SWITCHES: &[Switch] = &[
         flag: "--autostash",
         key: 'A',
         label: "Stash uncommitted changes around it",
+    },
+    Switch {
+        flag: REBASE_MERGES,
+        key: 'r',
+        label: "Keep merges in the plan",
     },
 ];
 

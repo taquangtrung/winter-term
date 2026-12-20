@@ -146,6 +146,8 @@ pub(crate) struct GitFailure {
     pub(crate) command: Option<String>,
     /// What git said, cut to fit.
     pub(crate) detail: String,
+    /// What Winter knows that git did not say, shown above git's words.
+    pub(crate) hint: Option<&'static str>,
 }
 
 // ========================================================================
@@ -287,7 +289,11 @@ impl GitFailure {
             Some(command) => format!("{command} failed"),
             None => GIT_FAILED.to_string(),
         };
-        let notice = Notice::error(summary).with_detail(self.detail);
+        let detail = match self.hint {
+            Some(hint) => format!("{hint}\n\n{}", self.detail),
+            None => self.detail,
+        };
+        let notice = Notice::error(summary).with_detail(detail);
         match self.abort {
             Some(label) => notice.with_action(ACTION_ABORT, label),
             None => notice,
@@ -311,6 +317,7 @@ mod tests {
             abort: Some("Abort Rebase"),
             command: Some("git rebase main".to_string()),
             detail: "CONFLICT".to_string(),
+            hint: None,
         };
         vec![
             GitNotice::Announced("git push".to_string()),
@@ -369,6 +376,7 @@ mod tests {
             abort: Some("Abort Rebase"),
             command: Some("git rebase main".to_string()),
             detail: "CONFLICT".to_string(),
+            hint: None,
         };
         let notice = GitNotice::Failed(failure).into_notice();
         assert_eq!(notice.severity, Severity::Error);
@@ -391,6 +399,7 @@ mod tests {
             abort: None,
             command: None,
             detail: String::new(),
+            hint: None,
         };
         assert_eq!(GitNotice::Failed(failure).into_notice().text, GIT_FAILED);
     }

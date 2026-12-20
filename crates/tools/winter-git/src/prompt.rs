@@ -213,11 +213,7 @@ impl GitEditor {
                 Err(_) => return EditorOutcome::Consumed,
             },
             ASK_SHOW_COMMIT => exec::show_commit(root, rev),
-            ASK_REBASE => {
-                let flags = self.menus.flags_for(Popup::Rebase);
-                let args = exec::interactive_rebase_of(rev.as_str(), &flags);
-                return self.interactive_rebase(root, args);
-            }
+            ASK_REBASE => return self.interactive_rebase(root, rev.as_str()),
             ASK_FIXUP => return self.fixup_of(root, rev, false),
             ASK_LOG_OTHER => return self.log_of(root, LogScope::Other(rev.clone()), &[]),
             ASK_INSTANT_FIXUP => return self.fixup_of(root, rev, true),

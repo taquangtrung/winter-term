@@ -11,7 +11,7 @@ use winter_model::paint::row_text;
 use winter_model::text_file;
 
 use super::notice::GitNotice;
-use super::popup::{Popup, PopupState};
+use super::popup::{Popup, PopupState, REBASE_MERGES};
 use super::requests::Asked;
 use super::rows::{FileRow, HunkRow, Item};
 use super::{
@@ -239,17 +239,45 @@ impl GitEditor {
         }
     }
 
-    /// Rebase interactively as `args` say (see `exec::interactive_rebase_args`):
-    /// a job whose plan opens in a tab of this window, so a rebase that cannot
-    /// start is reported rather than left in a terminal. Without Winter as
-    /// git's editor, git's own needs a terminal, so it runs in a pane of its own.
-    pub(super) fn interactive_rebase(&self, root: &Path, args: Vec<String>) -> EditorOutcome {
-        match self.git_editor.clone() {
-            Some(editor) => EditorOutcome::Job(exec::interactive_rebase(root, args, editor)),
-            None => {
-                let args: Vec<&str> = args.iter().map(String::as_str).collect();
-                self.spawn_git(root, &args)
+    /// Rebase interactively from `start` (a commit, or the root). Without
+    /// `-r`, git leaves merges out of the plan and replays what they merged
+    /// one commit at a time, so the range is first asked for a merge, which a
+    /// failure then names (see [`Self::start_interactive_rebase`]).
+    pub(super) fn interactive_rebase(&mut self, root: &Path, start: &str) -> EditorOutcome {
+        let keeps_merges = self.menus.flags_for(Popup::Rebase).contains(&REBASE_MERGES);
+        if self.git_editor.is_none() || keeps_merges {
+            return self.start_interactive_rebase(root, start, false);
+        }
+        match exec::rebase_merges(root, start) {
+            Some(job) => {
+                let asked = Asked::RebaseMerges(start.to_string());
+                EditorOutcome::Job(self.in_flight.ask(job, asked))
             }
+            None => self.start_interactive_rebase(root, start, false),
+        }
+    }
+
+    /// Start the interactive rebase from `start`: a job whose plan opens in a
+    /// tab of this window, so a rebase that cannot start is reported rather
+    /// than left in a terminal. `drops_merges` when its plan leaves a merge
+    /// out, which its failure then names. Without Winter as git's editor,
+    /// git's own needs a terminal, so it runs in a pane of its own.
+    pub(super) fn start_interactive_rebase(
+        &mut self,
+        root: &Path,
+        start: &str,
+        drops_merges: bool,
+    ) -> EditorOutcome {
+        let flags = self.menus.flags_for(Popup::Rebase);
+        let args = exec::interactive_rebase_of(start, &flags);
+        let Some(editor) = self.git_editor.clone() else {
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            return self.spawn_git(root, &args);
+        };
+        let job = exec::interactive_rebase(root, args, editor);
+        match drops_merges {
+            true => EditorOutcome::Job(self.in_flight.ask(job, Asked::RebaseDroppingMerges)),
+            false => EditorOutcome::Job(job),
         }
     }
 

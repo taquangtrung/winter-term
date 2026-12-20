@@ -1119,10 +1119,7 @@ impl GitEditor {
             // Interactive rebase runs as a job, git waiting on the plan it
             // opens in a tab of this window.
             (Popup::Rebase, 'i') => self.rebase_interactively(&root),
-            (Popup::Rebase, 'r') => {
-                let flags = self.menus.flags_for(Popup::Rebase);
-                self.interactive_rebase(&root, exec::interactive_rebase_from_root(&flags))
-            }
+            (Popup::Rebase, 'r') => self.interactive_rebase(&root, exec::rebase_start_from_root()),
             (Popup::Rebase, 'u') => match Rev::parse(UPSTREAM) {
                 Ok(upstream) => {
                     let flags = self.menus.flags_for(Popup::Rebase);
