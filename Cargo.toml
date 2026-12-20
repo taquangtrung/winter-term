@@ -6,6 +6,7 @@ members = [
     "crates/base/winter-model",
     "crates/tools/winter-dir",
     "crates/tools/winter-git",
+    "crates/tools/winter-image",
     "crates/tools/winter-monitor",
     "crates/tools/winter-pdf",
     "crates/tools/winter-terminal",
@@ -81,6 +82,7 @@ syntactic = { version = "0.2.1", features = ["grammars"] }
 darl = { version = "0.1.0", default-features = false, features = ["serde"] }
 winter-dir = { version = "0.1.0", path = "crates/tools/winter-dir" }
 winter-git = { version = "0.1.0", path = "crates/tools/winter-git" }
+winter-image = { version = "0.1.0", path = "crates/tools/winter-image" }
 winter-monitor = { version = "0.1.0", path = "crates/tools/winter-monitor" }
 winter-pdf = { version = "0.1.0", path = "crates/tools/winter-pdf" }
 winter-terminal = { version = "0.1.0", path = "crates/tools/winter-terminal" }

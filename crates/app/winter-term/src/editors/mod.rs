@@ -38,7 +38,6 @@ pub mod extension;
 #[cfg(feature = "wasm-extensions")]
 pub mod extensions;
 pub mod hex;
-pub mod image;
 pub mod keys;
 pub mod launcher;
 pub mod list;
@@ -159,7 +158,7 @@ const KEY_TABLE_GROUPS: &[&[&dyn Listed]] = &[
     compile::KEY_TABLES,
     winter_pdf::KEY_TABLES,
     hex::KEY_TABLES,
-    image::KEY_TABLES,
+    winter_image::KEY_TABLES,
     PREVIEW_KEY_TABLES,
     winter_monitor::ports::KEY_TABLES,
     winter_monitor::proc::KEY_TABLES,
@@ -572,10 +571,10 @@ mod tests {
     /// a file here may not match more keys than it does now. Paths under
     /// `crates/`.
     const KEY_TABLE_DEBT: &[(&str, usize)] = &[
-        ("app/winter-term/src/editors/image/mod.rs", 1),
         ("tools/winter-dir/src/edit.rs", 1),
         ("tools/winter-git/src/keys.rs", 7),
         ("tools/winter-git/src/push.rs", 2),
+        ("tools/winter-image/src/lib.rs", 1),
         ("tools/winter-pdf/src/controls.rs", 8),
         ("tools/winter-pdf/src/editor.rs", 4),
         ("tools/winter-pdf/src/keys.rs", 1),

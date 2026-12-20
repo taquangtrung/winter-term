@@ -1,0 +1,15 @@
+[package]
+name = "winter-image"
+description = "Winter's image viewer: one picture fitted or zoomed in a pane, stepping through the pictures of its folder."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["image-viewer", "terminal", "editor"]
+categories = ["multimedia::images"]
+rust-version.workspace = true
+
+[dependencies]
+winter-base.workspace = true
+winter-model.workspace = true

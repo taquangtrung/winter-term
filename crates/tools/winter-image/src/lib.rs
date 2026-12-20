@@ -8,6 +8,13 @@
 //! It steps to the next or previous picture in the file's folder, in the tab's
 //! place, as a desktop image viewer does; the folder is listed when the tab
 //! is shown and at each step, never on a timer.
+//!
+//! - `notice`: what the viewer tells the user, typed until the window takes it.
+
+#![deny(unsafe_code)]
+#![deny(missing_docs)]
+
+mod notice;
 
 use std::cmp::Ordering as NameOrder;
 use std::path::{Path, PathBuf};
@@ -15,7 +22,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Instant, SystemTime};
 
-use super::notice::{FileFailure, ImageNotice};
+use notice::{FileFailure, ImageNotice};
 use winter_base::watch::FileWatch;
 use winter_model::editor::{
     Editor, EditorMenuItem, EditorOutcome, EditorStatus, Header, HeaderPart, HeaderSegment, Nav,
@@ -70,6 +77,15 @@ const NEXT_ICON: &str = "chevron-right";
 const FIT_ICON: &str = "fit";
 const ZOOM_OUT_ICON: &str = "zoom-out";
 const ZOOM_IN_ICON: &str = "zoom-in";
+
+/// Every symbol the header names, which the host's icon set must bundle.
+pub const HEADER_ICONS: [&str; 5] = [
+    PREVIOUS_ICON,
+    NEXT_ICON,
+    FIT_ICON,
+    ZOOM_OUT_ICON,
+    ZOOM_IN_ICON,
+];
 
 /// What a press on each of the header's buttons comes back as.
 const PREVIOUS_BUTTON: u16 = 0;
@@ -207,7 +223,7 @@ const KEYS: KeyTable<Act> = KeyTable {
 };
 
 /// Every key table of this surface, for the Keys editor to list.
-pub(crate) const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
+pub const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
 
 /// The menu, a group at a time: the folder, the zoom, then what the image
 /// is. Each entry is named shorter than the help list names its key.
@@ -1285,23 +1301,6 @@ mod tests {
         let pressed = editor.on_header_part(parts[2].action.expect("a button"));
         assert_eq!(shown_in_place(pressed).as_deref(), Some("b.svg"));
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn test_every_symbol_the_header_names_is_bundled() {
-        let names = [
-            PREVIOUS_ICON,
-            NEXT_ICON,
-            FIT_ICON,
-            ZOOM_OUT_ICON,
-            ZOOM_IN_ICON,
-        ];
-        for name in names {
-            assert!(
-                crate::icons::name_for(&IconKind::Symbol { name }).is_some(),
-                "{name}"
-            );
-        }
     }
 
     #[test]

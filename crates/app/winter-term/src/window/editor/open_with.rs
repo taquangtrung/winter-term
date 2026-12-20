@@ -6,11 +6,11 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::editors::image::ImageEditor;
 use crate::window::picker::sources::IconRow;
 use misty::picker::{Resume, Row, RowKey};
 use winter_base::desktop_apps::{self, DesktopApp};
 use winter_base::remote;
+use winter_image::ImageEditor;
 use winter_model::editor::{Editor, EditorOutcome, OpenTarget};
 use winter_model::layout::TabId;
 use winter_model::paint::IconKind;

@@ -61,6 +61,7 @@ log.workspace = true
 winter-field.workspace = true
 winter-dir.workspace = true
 winter-git.workspace = true
+winter-image.workspace = true
 winter-monitor.workspace = true
 winter-pdf.workspace = true
 winter-terminal.workspace = true

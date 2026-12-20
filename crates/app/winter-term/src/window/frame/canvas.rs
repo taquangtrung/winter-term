@@ -404,8 +404,8 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::editors::image::ImageEditor;
     use crate::window::editor::EditorKind;
+    use winter_image::ImageEditor;
 
     /// A texture held for `tab`, as one drawn earlier would be.
     fn hold_texture(app: &mut App, tab: TabId) {

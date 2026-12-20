@@ -608,6 +608,13 @@ mod tests {
     }
 
     #[test]
+    fn test_every_symbol_a_tool_s_header_names_is_bundled() {
+        for name in winter_image::HEADER_ICONS {
+            assert!(name_for(&IconKind::Symbol { name }).is_some(), "{name}");
+        }
+    }
+
+    #[test]
     fn test_the_gutter_mark_is_packed() {
         // A name the set does not hold draws nothing at all in the gutter.
         let mark = IconKind::Gutter { mark: "edited" };

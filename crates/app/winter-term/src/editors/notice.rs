@@ -132,26 +132,6 @@ pub(crate) enum HexNotice {
     Wrote(usize),
 }
 
-/// What the image viewer says.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum ImageNotice {
-    /// The picture and where the view is, as the viewer describes them.
-    Described(String),
-    /// No picture lies that way in the folder: `true` past the last.
-    FolderEnd(bool),
-    /// The picture could not be read.
-    Unreadable(FileFailure),
-}
-
-/// A file that could not be read.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct FileFailure {
-    /// The system's error.
-    pub(crate) error: String,
-    /// The file.
-    pub(crate) path: PathBuf,
-}
-
 /// What the Keys page says.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum KeysNotice {
@@ -298,24 +278,6 @@ impl HexNotice {
             Self::NotFound(query) => Notice::info(format!("not found: {query}")).unlogged(),
             Self::TooLarge => Notice::refusal("hex: the file is too large to show"),
             Self::Wrote(bytes) => Notice::info(format!("wrote {bytes} bytes")),
-        }
-    }
-}
-
-// ========================================================================
-// ImageNotice
-// ========================================================================
-
-impl ImageNotice {
-    /// The notice the status bar shows.
-    pub(crate) fn into_notice(self) -> Notice {
-        match self {
-            Self::Described(description) => Notice::info(description).until_input(),
-            Self::FolderEnd(true) => Notice::info("the last image in the folder"),
-            Self::FolderEnd(false) => Notice::info("the first image in the folder"),
-            Self::Unreadable(FileFailure { error, path }) => {
-                Notice::error(format!("{}: {error}", path.display()))
-            }
         }
     }
 }

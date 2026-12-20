@@ -7087,6 +7087,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "winter-image"
+version = "0.1.0"
+dependencies = [
+ "winter-base",
+ "winter-model",
+]
+
+[[package]]
 name = "winter-keys"
 version = "0.1.0"
 
@@ -7235,6 +7243,7 @@ dependencies = [
  "winter-ext-api",
  "winter-field",
  "winter-git",
+ "winter-image",
  "winter-lsp",
  "winter-model",
  "winter-monitor",

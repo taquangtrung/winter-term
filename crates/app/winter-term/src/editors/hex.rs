@@ -1752,9 +1752,9 @@ mod tests {
     /// A viewer on a file of `bytes` in a directory of its own, `name`d.
     #[test]
     fn test_a_file_tab_on_a_file_not_on_disk_is_missing_once_shown() {
-        use crate::editors::image::ImageEditor;
         use crate::editors::preview::PreviewEditor;
         use std::time::Instant;
+        use winter_image::ImageEditor;
         let gone = |name: &str| {
             std::env::temp_dir().join(format!("winter-gone-{}-{name}", std::process::id()))
         };
