@@ -586,8 +586,8 @@ mod tests {
     #[test]
     fn test_the_gutter_mark_is_packed() {
         // A name the set does not hold draws nothing at all in the gutter.
-        let mark = IconKind::Gutter { mark: "marked" };
-        assert_eq!(name_for(&mark).as_deref(), Some("gutter/marked"));
+        let mark = IconKind::Gutter { mark: "edited" };
+        assert_eq!(name_for(&mark).as_deref(), Some("gutter/edited"));
     }
 
     #[test]

@@ -31,6 +31,11 @@ const INDENT_GUIDE_MIX: f32 = 0.4;
 /// than a file's band, so the hunk reads as sitting under its file.
 const PAGE_HUNK_MIX: f32 = 0.22;
 
+/// How far a marked entry's band is blended toward the marked color: as
+/// faint as an added diff line, so the name in that color stays readable on
+/// it.
+const PAGE_MARKED_MIX: f32 = 0.15;
+
 /// How far a file's band is blended toward the theme's cyan.
 ///
 /// Kept well short of the cyan itself: the change's name is painted on this
@@ -118,11 +123,11 @@ pub(in crate::window) fn build_outlined_grid(
         // room its leading span gives the diff marker.
         let indent = wrap_start(content.wrap_indents.get(index).copied().unwrap_or(0), cols);
         let lead = spans.first().map(|span| span_style(span.style, theme));
-        // A header's band runs the pane's width: every cell of its row with
-        // no background of its own takes the band, to the right edge.
+        // A band runs the pane's width: every cell of its row with no
+        // background of its own takes it, to the right edge.
         let band = spans
             .iter()
-            .find(|span| is_header_band(span.style))
+            .find(|span| is_row_band(span.style))
             .map(|span| span_style(span.style, theme).background);
         // The row flattened across its spans, each char carrying its own
         // style: wrapping works on words, which straddle spans, so the fold
@@ -503,6 +508,14 @@ pub(in crate::window) fn span_style(style: paint::Style, theme: &Theme) -> Style
             foreground: color_or(theme, theme.git.renamed, theme.ansi[ANSI_YELLOW]),
             ..Style::default()
         },
+        // A marked entry: its name in the marked color, in bold, on a faint
+        // band of that color the row's other cells take too.
+        paint::Style::Marked => Style {
+            background: mix_rgb(theme.background, theme.marked(), PAGE_MARKED_MIX),
+            bold: true,
+            foreground: theme_rgb(theme.marked()),
+            ..Style::default()
+        },
         paint::Style::Operation => heading_style(theme, theme.git.unmerged, ANSI_MAGENTA),
         paint::Style::Failed => heading_style(theme, None, ANSI_RED),
         paint::Style::Passed => heading_style(theme, None, ANSI_GREEN),
@@ -673,12 +686,15 @@ fn section_band(theme: &Theme) -> Color {
     git_band(theme, theme.git.file_band, ANSI_CYAN, PAGE_SECTION_MIX)
 }
 
-/// Whether `style` paints a header's band, which runs the pane's width: a
-/// file's row in a diff, folded or not, and a hunk's header.
-fn is_header_band(style: paint::Style) -> bool {
+/// Whether `style` paints a band that runs the pane's width: a file's row in
+/// a diff, folded or not, a hunk's header, and a marked entry.
+fn is_row_band(style: paint::Style) -> bool {
     matches!(
         style,
-        paint::Style::Section | paint::Style::SectionFolded | paint::Style::Hunk
+        paint::Style::Section
+            | paint::Style::SectionFolded
+            | paint::Style::Hunk
+            | paint::Style::Marked
     )
 }
 
@@ -866,6 +882,21 @@ mod tests {
             Some(band),
             "and only on its own row"
         );
+    }
+
+    #[test]
+    fn test_a_marked_entry_s_band_runs_under_its_details_to_the_right_edge() {
+        let theme = Theme::dark();
+        let content = Frame::new(vec![vec![
+            Span::new(paint::Style::Marked, "notes.txt"),
+            Span::new(paint::Style::Detail, "  4.2K"),
+        ]]);
+        let grid = build_frame_grid(&content, &theme, 30, 1, false);
+        let band = span_style(paint::Style::Marked, &theme).background;
+        assert_ne!(band, Color::Default, "a band of its own");
+        let background = |col| grid.cell(0, col).map(|cell| cell.style.background);
+        assert_eq!(background(12), Some(band), "under the size");
+        assert_eq!(background(29), Some(band), "to the edge");
     }
 
     #[test]

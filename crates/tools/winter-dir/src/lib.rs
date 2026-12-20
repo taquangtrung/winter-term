@@ -1250,7 +1250,8 @@ impl Page for DirEditor {
         EditorOutcome::Consumed
     }
 
-    /// A marked row's mark says so; otherwise the mark is its git state.
+    /// The row's git state, and whether it is marked, which its band shows
+    /// by color alone.
     fn gutter_tooltip(&self, row: usize) -> Option<String> {
         let index = self.list.view().scroll() + row;
         let shown = self.rows.get(index)?;
@@ -1260,11 +1261,15 @@ impl Page for DirEditor {
         {
             return Some(format!("Renamed from {}, not saved yet", shown.entry.name));
         }
-        if self.marks.contains(&shown.entry.path) {
-            return Some(MARKED_ABOUT.to_string());
+        let git = self
+            .git_marks
+            .get(&shown.entry.path)
+            .map(|status| status.name());
+        match (self.marks.contains(&shown.entry.path), git) {
+            (true, Some(git)) => Some(format!("{MARKED_ABOUT}. {git}")),
+            (true, None) => Some(MARKED_ABOUT.to_string()),
+            (false, git) => git.map(str::to_string),
         }
-        let status = self.git_marks.get(&shown.entry.path)?;
-        Some(status.name().to_string())
     }
 
     fn on_double_click(&mut self, at: Point) -> EditorOutcome {

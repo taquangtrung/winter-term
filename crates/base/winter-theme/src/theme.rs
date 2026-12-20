@@ -49,6 +49,11 @@ const SUBTASKS_ON_LIGHT: Rgb = Rgb::new(0x17, 0x92, 0x99);
 const SECTION_HEADING_ON_DARK: Rgb = Rgb::new(0xda, 0x85, 0x48);
 const SECTION_HEADING_ON_LIGHT: Rgb = Rgb::new(0x98, 0x68, 0x01);
 
+/// The magenta of an entry marked for an operation, where a theme names no
+/// color for it: for a dark background, then a light one.
+const MARKED_ON_DARK: Rgb = Rgb::new(0xc6, 0x78, 0xdd);
+const MARKED_ON_LIGHT: Rgb = Rgb::new(0xa6, 0x26, 0xa4);
+
 /// How far a detail column the user turned on (a file's size, mode, and
 /// date, a commit's author and age) is blended from the foreground toward
 /// the background: easy to read, a step behind the names beside it.
@@ -209,6 +214,10 @@ pub struct Theme {
     /// The heading over a section of a picker's rows (Quick Open's Tabs and
     /// Files), or `None` for orange: see [`Self::section_heading`].
     pub section_heading: Option<Rgb>,
+    /// An entry marked for an operation (a Dir row): its name, and the
+    /// faint band behind its row, or `None` for magenta: see
+    /// [`Self::marked`].
+    pub marked: Option<Rgb>,
     /// How strongly the pointer lights a control, as the foreground's alpha
     /// out of 255 laid over it, or `None` for the toolkit's own for the
     /// background's brightness: a theme file's `states { hover … }`.
@@ -601,6 +610,7 @@ impl Theme {
             processes: None,
             subtasks: None,
             section_heading: None,
+            marked: None,
             hover_layer: None,
             press_layer: None,
             scrollbar: none,
@@ -706,6 +716,16 @@ impl Theme {
             .unwrap_or(match self.background.luminance() < DARK_LUMINANCE {
                 true => SECTION_HEADING_ON_DARK,
                 false => SECTION_HEADING_ON_LIGHT,
+            })
+    }
+
+    /// An entry marked for an operation: the theme's own, else magenta,
+    /// deeper on a light background.
+    pub fn marked(&self) -> Rgb {
+        self.marked
+            .unwrap_or(match self.background.luminance() < DARK_LUMINANCE {
+                true => MARKED_ON_DARK,
+                false => MARKED_ON_LIGHT,
             })
     }
 

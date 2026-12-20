@@ -29,9 +29,6 @@ const GLYPH_NONE: &str = "  ";
 /// Columns one level of nesting indents by.
 const INDENT: usize = 2;
 
-/// The icon of an entry marked for an operation, in the gutter's mark lane.
-const MARKED: IconKind = IconKind::Gutter { mark: "marked" };
-
 /// The icon of an entry whose name is changed in edit mode, not yet saved.
 const EDITED: IconKind = IconKind::Gutter { mark: "edited" };
 
@@ -183,8 +180,9 @@ pub struct RowStyle {
 
 /// One entry: its fold glyph, indented name, and the detail columns when they
 /// are on, with the icon the host should draw over the columns kept for it;
-/// and its gutter's one mark: its mark for an operation where it is marked,
-/// else its git state, blank where it is clean.
+/// and its gutter's one mark: a pencil while its name is changed, else its
+/// git state, blank where it is clean. A marked entry's name is
+/// [`Style::Marked`], whose band runs the row.
 ///
 /// The icon's columns are left blank here: the host draws the artwork over
 /// them.
@@ -194,16 +192,17 @@ pub fn entry_row(
     style: RowStyle,
     now: SystemTime,
 ) -> (paint::Row, Vec<Icon>, Vec<Option<GutterMark>>) {
-    let (name, name_style) = match edit {
-        Some(edited) => (
-            edited.text.clone(),
-            if edited.changed {
-                Style::Edited
-            } else {
-                name_style(row.entry.kind)
-            },
-        ),
-        None => (kind_decorated_name(&row.entry), name_style(row.entry.kind)),
+    let edited = edit.is_some_and(|edited| edited.changed);
+    let name = match edit {
+        Some(edited) => edited.text.clone(),
+        None => kind_decorated_name(&row.entry),
+    };
+    // A rename about to be saved, then a mark for an operation, over the
+    // kind's own look: what the user is about to do comes first.
+    let name_style = match (edited, style.marked) {
+        (true, _) => Style::Edited,
+        (false, true) => Style::Marked,
+        (false, false) => name_style(row.entry.kind),
     };
     let (prefix, icon_col) = name_prefix(row);
     let icon = Icon {
@@ -238,18 +237,15 @@ pub fn entry_row(
             format!("{}{}", " ".repeat(gap), trailing),
         ));
     }
-    // A rename about to be saved, then a mark for an operation, over the git
-    // state: what the user is about to do comes first.
-    let git = style.git.map(|status| {
-        GutterMark::Icon(IconKind::Git {
-            status: status.icon_stem().to_string(),
-        })
-    });
-    let edited = edit.is_some_and(|edited| edited.changed);
-    let mark = match (edited, style.marked) {
-        (true, _) => Some(GutterMark::Icon(EDITED)),
-        (false, true) => Some(GutterMark::Icon(MARKED)),
-        (false, false) => git,
+    // A rename about to be saved over the git state; a mark for an
+    // operation is the row's band, so the git state still shows beside it.
+    let mark = match edited {
+        true => Some(GutterMark::Icon(EDITED)),
+        false => style.git.map(|status| {
+            GutterMark::Icon(IconKind::Git {
+                status: status.icon_stem().to_string(),
+            })
+        }),
     };
     let marks = vec![mark];
     (spans, icons, marks)
@@ -525,8 +521,8 @@ mod tests {
     }
 
     #[test]
-    fn test_a_marked_row_wears_the_mark_in_the_lane_over_its_git_state() {
-        let (_, _, marks) = entry_row(
+    fn test_a_marked_row_wears_the_marked_band_and_keeps_its_git_state() {
+        let (spans, _, marks) = entry_row(
             &row("notes.txt", EntryKind::File, 0, false),
             None,
             RowStyle {
@@ -536,10 +532,13 @@ mod tests {
             },
             SystemTime::UNIX_EPOCH,
         );
+        assert_eq!(spans[0].style, Style::Marked, "the name, on the band");
         assert_eq!(
             marks,
-            [Some(GutterMark::Icon(MARKED))],
-            "the mark, not the git state"
+            [Some(GutterMark::Icon(IconKind::Git {
+                status: "git-modified".to_string()
+            }))],
+            "the git state, still shown"
         );
     }
 
@@ -725,9 +724,9 @@ mod tests {
 
     #[test]
     fn test_an_edited_name_wears_its_color_and_a_pencil_until_it_matches_again() {
-        // A pending rename is what the user is about to do, so its pencil
-        // stands over a mark for an operation; matching again puts the
-        // kind's own style and the mark back.
+        // A pending rename is what the user is about to do, so its color
+        // and pencil stand over a mark for an operation; matching again
+        // puts the mark's band back.
         let file = row("notes.txt", EntryKind::File, 0, false);
         let marked = RowStyle {
             marked: true,
@@ -749,11 +748,8 @@ mod tests {
             changed: false,
         };
         let (spans, _, marks) = entry_row(&file, Some(&same), marked, SystemTime::UNIX_EPOCH);
-        assert!(
-            spans.iter().all(|span| span.style != Style::Edited),
-            "got {spans:?}"
-        );
-        assert_eq!(marks, [Some(GutterMark::Icon(MARKED))]);
+        assert_eq!(spans[0].style, Style::Marked, "got {spans:?}");
+        assert_eq!(marks, [None]);
     }
 
     #[test]

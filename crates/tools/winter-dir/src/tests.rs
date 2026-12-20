@@ -10,7 +10,7 @@ use winter_model::editor::{DirTotal, FileOps, JumpPreview, Nav};
 use winter_model::input::KeyCode;
 use winter_model::input::table;
 use winter_model::modal::EditMode;
-use winter_model::paint::{GutterLane, GutterMark, IconKind};
+use winter_model::paint::{GutterLane, IconKind};
 
 /// A temporary tree that removes itself on drop.
 struct TempTree(PathBuf);
@@ -318,12 +318,11 @@ fn test_the_gutter_is_one_lane_whatever_is_marked_or_changed() {
     );
     let frame = editor.content(10, 40, false);
     let marked = frame
-        .gutter
+        .rows
         .iter()
         .flatten()
-        .flatten()
-        .any(|mark| *mark == GutterMark::Icon(IconKind::Gutter { mark: "marked" }));
-    assert!(marked, "the mark in the lane laid out for it");
+        .any(|span| span.style == Style::Marked);
+    assert!(marked, "the marked row on its band");
 }
 
 #[test]

@@ -40,7 +40,7 @@ Dir (`C-S-d`, or `Dir: Open Working Directory`) lists a directory as a foldable 
 
 - An operation acts on the marked entries, or on the entry under the cursor when nothing is marked.
 - Copying or moving one entry asks for its new path, the directory shown in another pane typed in. Several entries go into a folder chosen in the file browser, which opens there.
-- The gutter shows a check on a marked entry, else its git state.
+- A marked entry's row is tinted in the theme's `marked` color. The gutter shows its git state.
 - Click **Size** or **Age** over the columns to sort by it; click it again to sort by name. An arrow marks the column the listing is sorted by.
 - Directory sizes are kept once walked, in every Dir tab, so a tab opened later shows them at once. `M-S-r` walks the ones shown again.
 - A restart keeps each Dir tab's columns, sorting, and hidden entries, and the sizes walked so far, which show at once and are walked again.

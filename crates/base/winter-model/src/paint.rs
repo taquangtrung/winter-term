@@ -426,6 +426,9 @@ pub enum Style {
     IndentGuide,
     /// The number of the line the cursor is on.
     LineNumberActive,
+    /// An entry marked for an operation: its name in the marked color, in
+    /// bold, on a faint band of that color running the row's width.
+    Marked,
     /// A name changed in place, not yet saved: in the renamed color, its
     /// gutter wearing a pencil, with no background of its own.
     Edited,
@@ -1698,7 +1701,7 @@ mod tests {
     fn test_each_lane_paints_its_own_marks_half_a_column_after_the_last() {
         // Marks for different purposes stay in their own lanes, so a row
         // with one and a row with the other still line their text up.
-        let marked = GutterMark::Icon(IconKind::Gutter { mark: "marked" });
+        let marked = GutterMark::Icon(IconKind::Gutter { mark: "edited" });
         let gutter = two_lanes(GutterSide::Left);
         let frames = gutter.lane_frames(&one_row("x", vec![None, Some(marked)]), 10, false);
         assert_eq!(frames.len(), 2);

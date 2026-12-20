@@ -183,6 +183,8 @@ scalar_colors! {
         read: |t| t.subtasks(), write: |t, c| t.subtasks = Some(c);
     section_heading: "section-heading",
         read: |t| t.section_heading(), write: |t, c| t.section_heading = Some(c);
+    marked: "marked",
+        read: |t| t.marked(), write: |t, c| t.marked = Some(c);
     scrollbar: "scrollbar",
         read: |t| t.scrollbar, write: |t, c| t.scrollbar = c;
     scrollbar_hover: "scrollbar-hover",
