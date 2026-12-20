@@ -838,7 +838,7 @@ impl HexEditor {
         }
         let digits: String = query.chars().filter(|c| !c.is_whitespace()).collect();
         let is_hex = !digits.is_empty()
-            && digits.len() % 2 == 0
+            && digits.len().is_multiple_of(2)
             && digits.chars().all(|c| c.is_ascii_hexdigit());
         match is_hex {
             true => (0..digits.len())
@@ -1476,7 +1476,7 @@ fn find(bytes: &[u8], pattern: &[u8], from: usize, forward: bool) -> Option<usiz
         false => starts()
             .take_while(|at| *at < from)
             .last()
-            .or_else(|| starts().last()),
+            .or_else(|| starts().next_back()),
     }
 }
 
