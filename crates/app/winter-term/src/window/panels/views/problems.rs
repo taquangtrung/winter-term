@@ -19,8 +19,8 @@ use winter_model::input::table::{self, Binding, KeyTable};
 use winter_model::paint::{DiagnosticLevel, IconKind};
 
 use super::{ListAct, ListRow, PanelList, PanelView, RowIcon, list_view};
-use crate::editors::compile::Problem;
 use crate::window::editor::buffers::BufferId;
+use winter_compile::Problem;
 
 // ========================================================================
 // Constants

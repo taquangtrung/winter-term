@@ -40,6 +40,7 @@ winter-emulator.workspace = true
 winter-model.workspace = true
 log.workspace = true
 winter-field.workspace = true
+winter-compile.workspace = true
 winter-dir.workspace = true
 winter-git.workspace = true
 winter-preview.workspace = true
@@ -70,7 +71,6 @@ serde.workspace = true
 serde_json.workspace = true
 sha2 = { workspace = true, optional = true }
 unicode-width.workspace = true
-vte.workspace = true
 vello.workspace = true
 wgpu.workspace = true
 winter-date.workspace = true

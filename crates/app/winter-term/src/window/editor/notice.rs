@@ -12,8 +12,8 @@ use winter_model::editor::Notice;
 
 use super::compile::TRUST_TASKS_TITLE;
 use super::extension_servers::undeclared;
-use crate::editors::compile::task::PROJECT_TASKS;
 use crate::window::notice::{extension_source, sourced};
+use winter_compile::task::PROJECT_TASKS;
 
 // ========================================================================
 // Data Structures

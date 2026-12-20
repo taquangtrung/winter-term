@@ -25,7 +25,6 @@ use winter_model::paint::DiagnosticLevel;
 use winter_mux::protocol::SessionInfo;
 
 use crate::config::PanelSizes;
-use crate::editors::compile::{CompileEditor, Problem};
 use crate::editors::list::ListEditor;
 use crate::session::{DockSession, DocksSession, MAX_SEARCH_LINES, SearchSession, ViewsSession};
 use crate::window::App;
@@ -44,6 +43,7 @@ use views::session_tiles::SessionTilesPage;
 use views::sessions::{Background, Managed, SessionsView, Subagents, TabPlace};
 use views::todo::TodoView;
 use views::{PanelPage, PanelView};
+use winter_compile::{CompileEditor, Problem};
 
 // ========================================================================
 // Constants

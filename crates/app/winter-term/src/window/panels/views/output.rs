@@ -19,8 +19,8 @@ use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyTable};
 
 use super::{ListAct, ListRow, Mark, PanelList, PanelView, list_view};
-use crate::editors::compile::RunState;
 use crate::window::editor::buffers::BufferId;
+use winter_compile::RunState;
 
 // ========================================================================
 // Constants

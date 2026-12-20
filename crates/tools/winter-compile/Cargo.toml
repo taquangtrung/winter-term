@@ -1,0 +1,28 @@
+[package]
+name = "winter-compile"
+description = "Winter's build tab: a project's tasks run under a pty, the output read for the places it points at."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["compile", "build", "terminal", "editor"]
+categories = ["development-tools::build-utils"]
+rust-version.workspace = true
+
+[dependencies]
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+vte.workspace = true
+winter-base.workspace = true
+winter-emulator.workspace = true
+winter-model.workspace = true
+winter-pty.workspace = true
+winter-synctex.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+winter-model = { workspace = true, features = ["test-support"] }

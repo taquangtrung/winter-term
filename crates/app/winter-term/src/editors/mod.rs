@@ -8,14 +8,15 @@
 //!
 //! The editors, one module per kind of tab Winter paints itself:
 //!
-//! - [`compile`]: a build, its output, and the places it points at.
+//! - compile: a build, its output, and the places it points at, in the
+//!   `winter_compile` crate.
 //! - diff: texts compared and merged region by region, as Emacs' ediff
 //!   does it, in the `winter_text` crate.
 //! - dir: a directory listing, in the `winter_dir` crate.
 //! - [`extension`]: a tab an extension draws.
 //! - git: the working tree's state, in the `winter_git` crate.
-//! - [`hex`]: a file's bytes, sixteen to a row, read and written.
-//! - [`image`]: one picture, drawn by Winter itself.
+//! - hex: a file's bytes, read and written, in the `winter_hex` crate.
+//! - image: one picture, drawn by Winter itself, in the `winter_image` crate.
 //! - [`keys`]: the command list and the chord bound to each command.
 //! - [`launcher`]: what a split opens, holding the place for what goes there.
 //! - [`list`]: a picker's rows, saved as a buffer of their own.
@@ -23,7 +24,8 @@
 //! - pdf: one PDF document, drawn by Winter itself, in the `winter_pdf` crate.
 //! - processes and system: the machine's monitors, in the `winter_monitor`
 //!   crate.
-//! - [`preview`]: a Markdown document as it reads rendered.
+//! - preview: a Markdown document as it reads rendered, in the
+//!   `winter_preview` crate.
 //! - text: one file as editable text, in the `winter_text` crate.
 //! - [`todo`](mod@todo): the comments across a project holding a todo keyword.
 //!
@@ -33,7 +35,6 @@
 //! - highlight: coloring source, through Cherry's TextMate highlighting and
 //!   the theme's scope table, in `winter_syntax`.
 
-pub mod compile;
 pub mod extension;
 #[cfg(feature = "wasm-extensions")]
 pub mod extensions;
@@ -153,7 +154,7 @@ const KEY_TABLE_GROUPS: &[&[&dyn Listed]] = &[
     winter_dir::KEY_TABLES,
     winter_text::diff::KEY_TABLES,
     winter_git::KEY_TABLES,
-    compile::KEY_TABLES,
+    winter_compile::KEY_TABLES,
     winter_pdf::KEY_TABLES,
     winter_hex::KEY_TABLES,
     winter_image::KEY_TABLES,

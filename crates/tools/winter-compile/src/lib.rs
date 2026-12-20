@@ -15,8 +15,13 @@
 //! [`task`] says what can be built in a project and how. The tab runs one
 //! task; the host decides which tab a build goes to, saves the files being
 //! edited before one starts, and walks the newest build's places with `F8`.
+//! What the tab tells the user is typed in `notice` until the window takes it.
+
+#![deny(unsafe_code)]
+#![deny(missing_docs)]
 
 pub mod locate;
+mod notice;
 pub mod runner;
 pub mod task;
 pub mod tex;
@@ -42,11 +47,11 @@ use winter_model::paint::{
 use winter_model::vim::nav::{VimKey, VimNav};
 
 use self::locate::{Location, Locator};
+use self::notice::{BuildEnd, CompileNotice, Walked};
 use self::runner::{Event, ExitStatus, Runner};
 use self::task::Task;
 use self::tex::{TEX_ENVIRONMENT, TexMessage};
 use self::transcript::Transcript;
-use super::notice::{BuildEnd, CompileNotice, Walked};
 
 // ========================================================================
 // Constants
@@ -189,7 +194,7 @@ const KEYS: KeyTable<Act> = KeyTable {
 };
 
 /// Every key table of this surface, for the Keys editor to list.
-pub(crate) const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
+pub const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
 
 // ========================================================================
 // Data Structures

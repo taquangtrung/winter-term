@@ -31,6 +31,7 @@ crates/ext       extensions shipped with Winter, on the sdk alone
 | Folder | Crate | Owns |
 |---|---|---|
 | `app` | `winter-term` | The window: panes, tabs, the terminal tab, the bars, popups, and renderer, the pickers' sources, config, and the editors not yet in crates of their own. |
+| `tools` | `winter-compile` | The build tab: a project's tasks run, their output read for the places it points at. |
 | `tools` | `winter-dir` | The directory listing, and the file moves, copies, and deletes it runs. |
 | `tools` | `winter-git` | The Git view. |
 | `tools` | `winter-hex` | The hex viewer: a file's bytes, edited in place without changing its size. |

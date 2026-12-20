@@ -14,12 +14,12 @@ use std::path::{Path, PathBuf};
 use crate::config::{
     are_tasks_trusted, remember_compile_command, remembered_compile_command, trust_tasks,
 };
-use crate::editors::compile::task::{self, Task};
-use crate::editors::compile::{
-    CompileEditor, NEXT_PLACE_COMMAND, PREVIOUS_PLACE_COMMAND, RERUN_COMMAND, RunState,
-};
 use misty::picker::{Resume, Row, RowKey};
 use winter_base::project;
+use winter_compile::task::{self, Task};
+use winter_compile::{
+    CompileEditor, NEXT_PLACE_COMMAND, PREVIOUS_PLACE_COMMAND, RERUN_COMMAND, RunState,
+};
 use winter_model::editor::{BuildStart, OpenTarget, SAVE_ALL};
 
 use crate::window::editor::buffers::{BufferId, Owner};
