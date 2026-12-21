@@ -9,8 +9,8 @@ use std::time::Instant;
 use winter_base::watch::FileWatch;
 use winter_model::editor::{
     Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorStatus, Freshness, Header, JobReply,
-    JumpStep, JumpTarget, Nav, Notice, OpenTarget, Page, PathPart, PdfMark, Popups, PromptReply,
-    ScrollPosition, SearchReport, menu_groups,
+    JumpStep, JumpTarget, Nav, Notice, OpenTarget, Page, PaletteCommand, PathPart, PdfMark, Popups,
+    PromptReply, ScrollPosition, SearchReport, menu_groups,
 };
 use winter_model::input::table::{KeyHelp, TableMatch};
 use winter_model::input::{Key, KeyCode, Mods, table};
@@ -706,8 +706,12 @@ impl Page for PdfEditor {
     fn run_command(&mut self, name: &str) -> Option<EditorOutcome> {
         match name {
             winter_model::editor::SYNCTEX_BACKWARD => Some(self.sync_back(None)),
-            _ => None,
+            _ => self.run_entry(name),
         }
+    }
+
+    fn palette_commands(&self) -> Vec<PaletteCommand> {
+        self.palette()
     }
 
     fn cwd(&self) -> Option<PathBuf> {

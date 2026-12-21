@@ -1,7 +1,7 @@
 //! The PDF viewer's keys: what each one is bound to in each mode, and
 //! carrying out what a key, a count, or the menu asks.
 
-use winter_model::editor::{EditorOutcome, Page, PromptMode, PromptRequest};
+use winter_model::editor::{EditorOutcome, Page, PaletteCommand, PromptMode, PromptRequest};
 use winter_model::input::table::{Binding, KeyTable, Listed, TableMatch};
 use winter_model::input::{Key, KeyCode, Mods, format_key, table};
 use winter_model::modal::EditMode;
@@ -31,6 +31,34 @@ pub(super) const SENTENCE_TOGGLE: &str = "toggle_sentence_highlight";
 /// document is read in, so these are answered before the mode says what a
 /// key means. A search finds text, and text is where the cursor lives, so
 /// the surface puts one there.
+/// The entries of [`COMMON_KEYS`] the palette lists, by id, under their
+/// titles. The motions and the search stay keys alone, and Winter's own PDF
+/// commands cover searching and SyncTeX.
+pub(super) const COMMON_PALETTE: [(&str, &str); 6] = [
+    ("save", "PDF: Save Annotations"),
+    ("show_links", "PDF: Toggle Link Outlines"),
+    ("sentences", "PDF: Toggle Sentence Colors"),
+    ("spelling", "PDF: Toggle Spelling"),
+    ("position", "PDF: Say Where You Are"),
+    ("count", "PDF: Count Words"),
+];
+
+/// The entries of [`WINDOW_KEYS`] the palette lists, by id, under their
+/// titles.
+pub(super) const VIEW_PALETTE: [(&str, &str); 11] = [
+    ("ask_page", "PDF: Go to Page…"),
+    ("outline", "PDF: Toggle Outline"),
+    ("thumbnails", "PDF: Toggle Thumbnails"),
+    ("zoom", "PDF: Zoom In"),
+    ("zoom_out", "PDF: Zoom Out"),
+    ("fit_width", "PDF: Fit Width"),
+    ("fit_page", "PDF: Fit Page"),
+    ("fit_content", "PDF: Fit Text Width"),
+    ("crop", "PDF: Toggle Crop to Text"),
+    ("center", "PDF: Center Pages"),
+    ("invert", "PDF: Invert Colors"),
+];
+
 pub(super) const COMMON_KEYS: KeyTable<Act> = KeyTable {
     block: "pdf.search",
     bindings: &[
@@ -956,6 +984,23 @@ impl PdfEditor {
             }
             Act::Zoom(steps) => self.act(Command::Zoom(steps)),
         }
+    }
+
+    /// The commands the palette lists: those of the tables in force in
+    /// every mode.
+    pub(super) fn palette(&self) -> Vec<PaletteCommand> {
+        let mut commands = PaletteCommand::from_table(&COMMON_KEYS, &COMMON_PALETTE);
+        commands.extend(PaletteCommand::from_table(&WINDOW_KEYS, &VIEW_PALETTE));
+        commands
+    }
+
+    /// Run the entry named `id` of a table in force, as the palette does, as
+    /// its key would. `None` for an id none of them holds.
+    pub(super) fn run_entry(&mut self, id: &str) -> Option<EditorOutcome> {
+        let act = std::iter::once(&COMMON_KEYS)
+            .chain(self.mode_tables())
+            .find_map(|keys| table::action_by_id(keys, id))?;
+        Some(self.on_key_act(act, None))
     }
 
     /// The tables a key is looked up in, in order, for the mode the

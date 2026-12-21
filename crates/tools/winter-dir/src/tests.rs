@@ -2544,9 +2544,37 @@ fn test_every_key_of_the_listing_is_spelled_right() {
 }
 
 #[test]
+fn test_the_palette_lists_the_listing_s_commands_and_each_runs() {
+    use keys::{EDIT_PALETTE, PALETTE};
+    use winter_model::editor::test_support::assert_palette_commands_run;
+    assert_eq!(table::unknown_ids(&KEYS, &PALETTE), Vec::<&str>::new());
+    assert_eq!(
+        table::unknown_ids(&EDIT_KEYS, &EDIT_PALETTE),
+        Vec::<&str>::new()
+    );
+    let tree = TempTree::new("dir-palette");
+    tree.touch("notes.txt");
+    let listing = || DirEditor::new(tree.0.clone());
+    assert_eq!(listing().palette_commands().len(), PALETTE.len());
+    assert_palette_commands_run(listing);
+    let editing = || {
+        let mut editor = listing();
+        let _ = editor.toggle_edit();
+        editor
+    };
+    let titles: Vec<_> = editing()
+        .palette_commands()
+        .iter()
+        .map(|c| c.title)
+        .collect();
+    assert_eq!(titles, ["Dir: Save Renames", "Dir: Throw Renames Away"]);
+    assert_palette_commands_run(editing);
+}
+
+#[test]
 fn test_the_key_list_groups_the_listing_s_own_keys_first_in_sections() {
     assert_eq!(
-        table::unknown_sections(&KEYS, &SECTIONS),
+        table::unknown_ids(&KEYS, &SECTIONS),
         Vec::<&str>::new(),
         "each section starts at an entry"
     );

@@ -49,8 +49,8 @@ use winter_model::editor::Nav;
 use winter_model::editor::{
     ARCHIVE_COMPRESS, ARCHIVE_EXTRACT, DiffRequest, DiffText, Editor, EditorCommand,
     EditorMenuItem, EditorOutcome, EditorStatus, Freshness, HIDE_SCOPES, Header, HeaderSegment,
-    JobReply, JobRequest, JumpStep, JumpTarget, Notice, OpenTarget, Page, PathPart, PromptMode,
-    PromptReply, PromptRequest, SHOW_SCOPES, ScrollPosition, SearchReport, ShownWatch,
+    JobReply, JobRequest, JumpStep, JumpTarget, Notice, OpenTarget, Page, PaletteCommand, PathPart,
+    PromptMode, PromptReply, PromptRequest, SHOW_SCOPES, ScrollPosition, SearchReport, ShownWatch,
     TOGGLE_EXECUTABLE, TOGGLE_HIDDEN, TokenInspectData,
 };
 use winter_model::input::CursorMove;
@@ -1471,8 +1471,12 @@ impl Page for DirEditor {
             }
             ARCHIVE_EXTRACT => Some(self.toggle_archive()),
             ARCHIVE_COMPRESS => Some(self.ask_compress()),
-            _ => None,
+            _ => self.run_entry(name),
         }
+    }
+
+    fn palette_commands(&self) -> Vec<PaletteCommand> {
+        self.palette()
     }
 
     fn context_items(&self) -> Vec<EditorMenuItem> {

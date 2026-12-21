@@ -6,7 +6,8 @@ use std::path::PathBuf;
 
 use winter_model::background::Background;
 use winter_model::editor::{
-    CompareRequest, DiffText, EditorMenuItem, EditorOutcome, JobRequest, menu_groups, present,
+    CompareRequest, DiffText, EditorMenuItem, EditorOutcome, JobRequest, PaletteCommand,
+    menu_groups, present,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, TableMatch};
 use winter_model::input::{ActionMenuKey, Key, action_menu_key};
@@ -37,6 +38,44 @@ pub(super) const SECTIONS: [(&str, &str); 7] = [
 ];
 
 /// The listing's own keys, ahead of the shared motions.
+/// The listing's entries the palette lists, by id, under their titles: those
+/// that act on the entries or the listing. The motions and the folds stay
+/// keys alone, and Winter's own Dir commands cover the hidden files, the
+/// archives, and the executable bit.
+pub(super) const PALETTE: [(&str, &str); 25] = [
+    ("new_file", "Dir: New File…"),
+    ("new_dir", "Dir: New Directory…"),
+    ("rename", "Dir: Rename…"),
+    ("copy", "Dir: Copy…"),
+    ("move", "Dir: Move…"),
+    ("trash", "Dir: Move to Trash…"),
+    ("delete", "Dir: Delete for Good…"),
+    ("mode", "Dir: Set Permissions…"),
+    ("actions_menu", "Dir: Actions…"),
+    ("edit", "Dir: Edit Names as Text"),
+    ("compare", "Dir: Compare Marked Files"),
+    ("open_in_editor", "Dir: Open in $EDITOR"),
+    ("open_external", "Dir: Open with System Handler"),
+    ("open_in_hex", "Dir: Open in Hex Editor"),
+    ("mark_all", "Dir: Mark Everything"),
+    ("unmark_all", "Dir: Unmark Everything"),
+    ("sort", "Dir: Cycle Sort Order"),
+    ("details", "Dir: Toggle Details Columns"),
+    ("sizes", "Dir: Show Directory Sizes"),
+    ("collapse_all", "Dir: Close Everything"),
+    ("expand_subtree", "Dir: Open Whole Subtree"),
+    ("collapse_subtree", "Dir: Close Whole Subtree"),
+    ("ascend", "Dir: Go to Parent Directory"),
+    ("back", "Dir: Back"),
+    ("forward", "Dir: Forward"),
+];
+
+/// The edit mode's entries the palette lists while the names are text.
+pub(super) const EDIT_PALETTE: [(&str, &str); 2] = [
+    ("edit", "Dir: Save Renames"),
+    ("throw_away", "Dir: Throw Renames Away"),
+];
+
 pub(super) const KEYS: KeyTable<Act> = KeyTable {
     block: "dir",
     bindings: &[
@@ -632,6 +671,30 @@ impl DirEditor {
             VimKey::Pending => EditorOutcome::Consumed,
             VimKey::Unhandled => EditorOutcome::Ignored,
         }
+    }
+
+    /// The commands the palette lists in the state the listing is in.
+    pub(super) fn palette(&self) -> Vec<PaletteCommand> {
+        match self.edit {
+            Some(_) => PaletteCommand::from_table(&EDIT_KEYS, &EDIT_PALETTE),
+            None => PaletteCommand::from_table(&KEYS, &PALETTE),
+        }
+    }
+
+    /// Run the entry named `id` of the table in force, as the palette does,
+    /// as its key would. `None` for an id that table does not hold.
+    pub(super) fn run_entry(&mut self, id: &str) -> Option<EditorOutcome> {
+        if self.edit.is_some() {
+            return match table::action_by_id(&EDIT_KEYS, id)? {
+                Act::Edit => Some(self.apply_edits()),
+                _ => {
+                    self.discard_edit();
+                    Some(EditorOutcome::Consumed)
+                }
+            };
+        }
+        let act = table::action_by_id(&KEYS, id)?;
+        Some(self.on_act(act).unwrap_or(EditorOutcome::Consumed))
     }
 
     /// Every key the listing answers in the state it is in.

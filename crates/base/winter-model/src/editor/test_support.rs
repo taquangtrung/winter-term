@@ -220,3 +220,21 @@ pub fn assert_catches_up_when_shown<P: Page + ?Sized>(
         "shown again, the page reads what changed out of sight"
     );
 }
+
+/// Assert that every command the page `page()` lists in the palette runs:
+/// each is run by its id in a page made afresh, and a page that answers
+/// "no such command" (`None`) for one fails. A palette row whose entry was
+/// renamed, or that the page never wired up, would otherwise do nothing
+/// when chosen.
+pub fn assert_palette_commands_run<P: Page>(page: impl Fn() -> P) {
+    let listed = page().palette_commands();
+    assert!(!listed.is_empty(), "the page lists commands to check");
+    for command in listed {
+        assert!(
+            page().run_command(command.id).is_some(),
+            "the palette's `{}` ({}) runs",
+            command.id,
+            command.title
+        );
+    }
+}

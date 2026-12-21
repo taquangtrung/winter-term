@@ -20,6 +20,7 @@ pub(crate) fn palette(language: &str) -> Vec<PaletteCommand> {
             .filter(|info| !info.keys_only && info.works_in(language))
             .map(|info| PaletteCommand {
                 id: info.id,
+                keys: None,
                 keywords: info.keywords,
                 title: info.title,
             })

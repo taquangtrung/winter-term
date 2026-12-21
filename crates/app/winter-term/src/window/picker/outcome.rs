@@ -99,6 +99,9 @@ pub(in crate::window) enum WindowOutcome {
     Paste(usize),
     /// Run a command by its id.
     RunCommand(String),
+    /// Run a command of the page in front by its id, ahead of any of
+    /// Winter's that shares it.
+    RunPageCommand(String),
     /// Run a build task, by the row the task list gave it.
     RunTask(String),
     /// Ask what to replace a search's pattern with in the lines it found.
@@ -204,9 +207,13 @@ impl App {
             WindowOutcome::Paste(at) => self.paste_from_history(at),
             WindowOutcome::RunCommand(id) => {
                 if id != REPEAT_LAST_COMMAND {
-                    self.recent.last_palette_command = Some(id.clone());
+                    self.recent.last_palette_command = Some(WindowOutcome::RunCommand(id.clone()));
                 }
                 self.run_command(&id, focused);
+            }
+            WindowOutcome::RunPageCommand(id) => {
+                self.recent.last_palette_command = Some(WindowOutcome::RunPageCommand(id.clone()));
+                self.run_editor_command(focused, &id);
             }
             WindowOutcome::RunTask(row) => self.choose_task(&row),
             WindowOutcome::AskReplace(replace) => self.ask_replace(replace),

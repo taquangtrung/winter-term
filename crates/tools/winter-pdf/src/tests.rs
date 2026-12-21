@@ -786,6 +786,25 @@ fn test_misspelled_words_are_underlined_and_stepped_through_round_the_end() {
 }
 
 #[test]
+fn test_the_palette_lists_the_viewer_s_commands_and_each_runs() {
+    use super::keys::{COMMON_PALETTE, VIEW_PALETTE};
+    use winter_model::editor::test_support::assert_palette_commands_run;
+    assert_eq!(
+        table::unknown_ids(&COMMON_KEYS, &COMMON_PALETTE),
+        Vec::<&str>::new()
+    );
+    assert_eq!(
+        table::unknown_ids(&WINDOW_KEYS, &VIEW_PALETTE),
+        Vec::<&str>::new()
+    );
+    assert_eq!(
+        long_reader().palette_commands().len(),
+        COMMON_PALETTE.len() + VIEW_PALETTE.len()
+    );
+    assert_palette_commands_run(long_reader);
+}
+
+#[test]
 fn test_every_key_of_the_viewer_is_spelled_right() {
     for keys in [&COMMON_KEYS, &NORMAL_KEYS, &WINDOW_KEYS, &CURSOR_KEYS] {
         assert_eq!(table::invalid_specs(keys), Vec::<&str>::new());

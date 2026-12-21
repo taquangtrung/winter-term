@@ -38,6 +38,10 @@ pub(crate) const COMMANDS_PICKER: &str = "commands";
 /// What the command palette is headed by.
 const COMMANDS_TITLE: &str = "Commands";
 
+/// What the palette heads Winter's own commands and the extensions' with,
+/// below the page's own.
+const GENERAL_SECTION: &str = "General";
+
 /// Every built-in command, in the order the palette lists them.
 pub(crate) const BUILTIN: &[Builtin] = &[
     window(
@@ -343,8 +347,8 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "repeat_last_command",
         "Palette: Repeat Last Command",
         |app, focused| {
-            if let Some(cmd) = app.recent.last_palette_command.clone() {
-                app.run_command(&cmd, focused);
+            if let Some(last) = app.recent.last_palette_command.clone() {
+                app.carry_out(last, focused);
             } else {
                 app.notify(WindowNotice::NoPreviousCommand);
             }
@@ -1066,49 +1070,73 @@ pub(crate) fn window_commands(keymap: &Keymap) -> Vec<crate::editors::keys::Wind
     builtin.chain(extensions).collect()
 }
 
-/// The command palette: every built-in command, then those of the page in
-/// front (`page`, Cherry's in a text tab), then the extensions', each under
-/// its title with the chord that runs it in `context` at its right, matched
-/// on the title, the chord (`C-S-n` finds what it runs), and its search
-/// words (`transpose` finds Swap Words), ranked by use. A page's command
-/// takes the place of Winter's of the same id. No row has an icon: a
-/// title's category (`Terminal:`, `Git:`) already says what it acts on.
+/// The command palette: the commands of the page in front (`page`, under
+/// its title: Cherry's in a text tab, Git's in the status view), then every
+/// built-in command and the extensions' under [`GENERAL_SECTION`], each
+/// under its title with the chord that runs it in `context` at its right,
+/// matched on the title, the chord (`C-S-n` finds what it runs), and its
+/// search words (`transpose` finds Swap Words), ranked by use within its
+/// section. A page with no commands of its own leaves the palette one
+/// list. A page's command takes the place of Winter's of the same id and
+/// runs in the page. No row has an icon: a title's category (`Terminal:`,
+/// `Git:`) already says what it acts on.
 fn command_listing(
     keymap: &Keymap,
     when_keys: &WhenMap,
     context: &KeyContext,
-    page: &[PaletteCommand],
+    page: &PageCommands,
 ) -> Listing {
     let mut listing = Listing::new(COMMANDS_PICKER, COMMANDS_TITLE)
         .placeholder("Command name")
         .match_on(MatchOn::LABEL | MatchOn::HINT | MatchOn::KEYWORDS)
         .ranks_recent()
         .preview(PreviewKind::None);
-    let in_page = |id: &str| page.iter().any(|command| command.id == id);
+    let sectioned = !page.commands.is_empty();
+    let in_section = |row: Row, section: &str| match sectioned {
+        true => row.with_section(section),
+        false => row,
+    };
+    for command in &page.commands {
+        let hint = command
+            .keys
+            .clone()
+            .unwrap_or_else(|| palette_hint(keymap, when_keys, context, command.id));
+        let row = Row::new(RowKey(0), command.title)
+            .with_hint(hint)
+            .with_keywords(command.keywords);
+        let run = WindowOutcome::RunPageCommand(command.id.to_string());
+        let row = in_section(row, page.title);
+        listing.push(Entry::new(row, run).with_recency(command.id));
+    }
+    let in_page = |id: &str| page.commands.iter().any(|command| command.id == id);
     for builtin in BUILTIN.iter().filter(|builtin| !in_page(builtin.id)) {
         let shortcut = match builtin.hint {
             "" => palette_hint(keymap, when_keys, context, builtin.id),
             hint => hint.to_string(),
         };
-        let row = Row::new(RowKey(0), builtin.title).with_hint(shortcut);
+        let row = in_section(
+            Row::new(RowKey(0), builtin.title).with_hint(shortcut),
+            GENERAL_SECTION,
+        );
         let run = WindowOutcome::RunCommand(builtin.id.to_string());
         listing.push(Entry::new(row, run).with_recency(builtin.id));
-    }
-    for command in page {
-        let hint = palette_hint(keymap, when_keys, context, command.id);
-        let row = Row::new(RowKey(0), command.title)
-            .with_hint(hint)
-            .with_keywords(command.keywords);
-        let run = WindowOutcome::RunCommand(command.id.to_string());
-        listing.push(Entry::new(row, run).with_recency(command.id));
     }
     for command in crate::extensions::registry().commands() {
         let hint = palette_hint(keymap, when_keys, context, &command.id);
         let row = Row::new(RowKey(0), command.title.as_str()).with_hint(hint);
         let run = WindowOutcome::RunCommand(command.id.clone());
+        let row = in_section(row, GENERAL_SECTION);
         listing.push(Entry::new(row, run).with_recency(command.id.as_str()));
     }
     listing
+}
+
+/// The commands of the page in front, for the palette, under the title its
+/// section is headed by.
+#[derive(Default)]
+struct PageCommands {
+    commands: Vec<PaletteCommand>,
+    title: &'static str,
 }
 
 impl App {
@@ -1120,7 +1148,10 @@ impl App {
         let page = self
             .open_tabs
             .page(&focused)
-            .map(|slot| slot.page.palette_commands())
+            .map(|slot| PageCommands {
+                commands: slot.page.palette_commands(),
+                title: slot.kind().title(),
+            })
             .unwrap_or_default();
         command_listing(&self.keymap, &self.when_keys, &context, &page)
     }

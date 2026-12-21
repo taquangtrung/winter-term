@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::window::App;
+use crate::window::picker::WindowOutcome;
 
 // ========================================================================
 // Constants
@@ -34,7 +35,7 @@ pub(in crate::window) struct RecentLists {
     /// Files opened in an editor or handed to `$EDITOR`, most recent first.
     pub(in crate::window) files: Vec<PathBuf>,
     /// The last command run from the palette, for running it again.
-    pub(in crate::window) last_palette_command: Option<String>,
+    pub(in crate::window) last_palette_command: Option<WindowOutcome>,
 }
 
 // ========================================================================

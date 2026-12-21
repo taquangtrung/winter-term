@@ -42,7 +42,7 @@ pub use misty::Confirmation;
 use super::guard::Guarded;
 use super::path::{path_part_label, path_parts};
 
-use super::input::table::KeyHelp;
+use super::input::table::{self, KeyHelp, KeyTable};
 use super::input::{Key, KeyContext, MacroStep};
 use super::list::Viewport;
 pub use super::modal::EditorStatus;
@@ -88,15 +88,40 @@ pub struct EditorCommand {
 
 /// A command of an editor's own that the palette lists while the editor is
 /// in front, run through [`Page::run_command`] by its id.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PaletteCommand {
     /// The id a binding gives it and the palette runs it by: `swap_words`.
     pub id: &'static str,
+    /// The keys the editor answers it by, from its own key table; `None`
+    /// leaves the palette to find them in the keymap.
+    pub keys: Option<String>,
     /// More words the palette finds it by, such as another editor's name
     /// for it: `transpose`.
     pub keywords: &'static [&'static str],
     /// What the palette calls it, in `Group: What It Does` form.
     pub title: &'static str,
+}
+
+impl PaletteCommand {
+    /// The entries of `table` that `titled` names, as `(id, title)` pairs,
+    /// in that order, each with the keys in force for it. An id the table
+    /// does not hold is left out; `table::unknown_ids` lets a test insist on
+    /// none.
+    pub fn from_table<A>(
+        table: &KeyTable<A>,
+        titled: &[(&'static str, &'static str)],
+    ) -> Vec<Self> {
+        titled
+            .iter()
+            .filter(|(id, _)| table.iter().any(|binding| binding.id == *id))
+            .map(|(id, title)| Self {
+                id,
+                keys: table::first_keys_by_id(table, id),
+                keywords: &[],
+                title,
+            })
+            .collect()
+    }
 }
 
 /// What an editor waiting on the second key of a command offers: what the

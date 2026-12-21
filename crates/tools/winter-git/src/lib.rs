@@ -62,8 +62,8 @@ use winter_model::editor::Nav;
 use winter_model::editor::{
     CommandRequest, CompareRequest, Editor, EditorCommand, EditorHint, EditorMenuItem,
     EditorOutcome, Freshness, GitViewRequest, HIDE_SCOPES, JobReply, JobRequest, JumpStep,
-    JumpTarget, Notice, OpenTarget, Page, PickQuestion, PromptReply, SHOW_SCOPES, ScrollPosition,
-    SearchReport, ShownWatch, TokenInspectData, menu_groups,
+    JumpTarget, Notice, OpenTarget, Page, PaletteCommand, PickQuestion, PromptReply, SHOW_SCOPES,
+    ScrollPosition, SearchReport, ShownWatch, TokenInspectData, menu_groups,
 };
 use winter_model::input::table::KeyHelp;
 use winter_model::input::{CursorMove, Key, KeyCode, Mods};
@@ -1646,9 +1646,14 @@ impl Page for GitEditor {
             self.inspect_scopes = name == SHOW_SCOPES && !self.inspect_scopes;
             return Some(EditorOutcome::Consumed);
         }
-        match GitCommand::from_name(name)? {
-            GitCommand::OpenRemote => Some(self.open_in_remote()),
+        match GitCommand::from_name(name) {
+            Some(GitCommand::OpenRemote) => Some(self.open_in_remote()),
+            None => self.run_status_entry(name),
         }
+    }
+
+    fn palette_commands(&self) -> Vec<PaletteCommand> {
+        self.palette()
     }
 
     fn on_key(&mut self, key: &Key) -> EditorOutcome {

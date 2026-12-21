@@ -156,6 +156,7 @@ pub(crate) fn palette(language: &str) -> impl Iterator<Item = PaletteCommand> {
         .filter(move |info| info.works_in(language))
         .map(|info| PaletteCommand {
             id: info.id,
+            keys: None,
             keywords: info.keywords,
             title: info.title,
         })

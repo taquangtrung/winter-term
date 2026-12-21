@@ -5,8 +5,9 @@
 use winter_model::input::{Action, KeyContext};
 
 use crate::window::App;
-use crate::window::commands::{BUILTIN, COMMANDS_PICKER, palette_hint};
+use crate::window::commands::{BUILTIN, COMMANDS_PICKER, GENERAL_SECTION, palette_hint};
 use crate::window::editor::EditorKind;
+use crate::window::picker::WindowOutcome;
 
 fn palette() -> App {
     let mut app = App::new();
@@ -64,8 +65,8 @@ fn test_choosing_a_command_runs_it_and_remembers_it_for_the_palette_alone() {
     assert!(app.parts.picker().is_none());
     assert_eq!(app.layout().members().len(), before + 1, "the tab opened");
     assert_eq!(
-        app.recent.last_palette_command.as_deref(),
-        Some("new_terminal")
+        app.recent.last_palette_command,
+        Some(WindowOutcome::RunCommand("new_terminal".to_string()))
     );
     assert_eq!(app.pickers.history.of(COMMANDS_PICKER), ["new tab"]);
     assert!(
@@ -155,6 +156,41 @@ fn palette_over_markdown(text: &str) -> (App, std::path::PathBuf) {
 fn labels(app: &App) -> Vec<String> {
     let view = app.parts.picker().expect("the palette is open").view();
     view.rows.iter().map(|row| row.row.label.clone()).collect()
+}
+
+/// The sections of every row the palette lists, in order, each once.
+fn sections(app: &App) -> Vec<Option<String>> {
+    use misty::picker::{Feed, Source};
+    let Feed::Fixed(rows) = app.command_palette().feed("") else {
+        panic!("the palette lists its rows at once");
+    };
+    let mut sections: Vec<_> = rows.into_iter().map(|row| row.section).collect();
+    sections.dedup();
+    sections
+}
+
+#[test]
+fn test_a_page_s_commands_come_first_under_its_name_then_the_general_ones() {
+    let (mut app, dir) = palette_over_markdown("one two\n");
+    let page = app.layout().focused();
+    let title = app.open_tabs.page(&page).expect("the page").kind().title();
+    assert_eq!(
+        sections(&app),
+        [Some(title.to_string()), Some(GENERAL_SECTION.to_string())]
+    );
+    app.press_in_picker("s w a p SPC w o r d s RET");
+    assert_eq!(
+        app.recent.last_palette_command,
+        Some(WindowOutcome::RunPageCommand("swap_words".to_string())),
+        "a page's row runs in the page"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_with_no_commands_of_the_page_s_own_the_palette_is_one_list() {
+    let app = palette();
+    assert_eq!(sections(&app), [None]);
 }
 
 #[test]

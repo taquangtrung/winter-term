@@ -51,7 +51,7 @@ They have no shortcut keys until you bind some in `keybindings.darl`, with `cont
 | `C-'` | The file's headings, definitions, or a PDF's sections (see [Text editor](text-editor.md#outline)) |
 | `C-M-o` | The functions, types, and sections the project defines |
 
-The **command palette** (`M-x`) finds a command by its name or by its shortcut key: typing `C-S-n` lists what that shortcut key runs. It lists the commands of the tab in front too, only those that work there: Markdown's in a Markdown file. Another editor's name finds a command as well: `transpose` finds `Edit: Swap Words`.
+The **command palette** (`M-x`) finds a command by its name or by its shortcut key: typing `C-S-n` lists what that shortcut key runs. The commands of the tab in front come first, under its name, and only those that work there: Markdown's in a Markdown file, staging and pushing in Git. Winter's own commands follow under General. Another editor's name finds a command as well: `transpose` finds `Edit: Swap Words`.
 
 A **project** is the nearest folder at or above the tab's directory that holds a `.winter` folder or a repository of any version control tool: git, Mercurial, Jujutsu, Sapling, Subversion, Bazaar, Pijul, Darcs, or Fossil. In a git repository its files are the ones git lists, minus ignored ones; elsewhere, those ripgrep lists.
 

@@ -409,3 +409,12 @@ fn test_the_place_last_opened_is_marked_in_the_output() {
     assert_eq!(marked, ["a.c:2"]);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_the_palette_lists_the_build_s_commands_and_each_runs() {
+    use winter_model::editor::test_support::assert_palette_commands_run;
+    assert_eq!(table::unknown_ids(&KEYS, &PALETTE), Vec::<&str>::new());
+    let dir = scratch("palette");
+    assert_palette_commands_run(|| tab(&dir, "true"));
+    let _ = fs::remove_dir_all(&dir);
+}

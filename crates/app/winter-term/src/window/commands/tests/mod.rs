@@ -97,7 +97,8 @@ fn test_repeat_last_command_replays_previous_action() {
     app.run_command("repeat_last_command", tab);
 
     // Record a command into palette history and repeat it
-    app.recent.last_palette_command = Some("uppercase_word".to_string());
+    app.recent.last_palette_command =
+        Some(WindowOutcome::RunPageCommand("uppercase_word".to_string()));
     app.run_command("repeat_last_command", tab);
 
     let text = app

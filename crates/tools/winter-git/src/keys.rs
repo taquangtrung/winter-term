@@ -24,7 +24,7 @@
 use crate::exec::{
     self, ApplyTarget, CommitMode, LogScope, Pathspec, ResetMode, Rev, SequenceStep,
 };
-use winter_model::editor::{EditorMenuItem, EditorOutcome, JobRequest};
+use winter_model::editor::{EditorMenuItem, EditorOutcome, JobRequest, PaletteCommand};
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::input::{CursorMove, Key, KeyCode, Mods};
 use winter_model::vim::nav::{VimKey, VimNav};
@@ -61,6 +61,49 @@ pub(super) const STATUS_SECTIONS: [(&str, &str); 7] = [
     ("next_section", "Git: Move"),
     ("menu_log", "Git: Menus"),
     ("reset_here", "Git: Other"),
+];
+
+/// The status view's entries the palette lists, by id, under their titles:
+/// those that act on the repository or the row in front, and the menus. The
+/// motions, the folds, and the jumps stay keys alone.
+pub(super) const STATUS_PALETTE: [(&str, &str); 37] = [
+    ("stage_target", "Git: Stage"),
+    ("stage_everything", "Git: Stage Everything"),
+    ("unstage_target", "Git: Unstage"),
+    ("unstage_everything", "Git: Unstage Everything"),
+    ("stage_all", "Git: Stage All Changed and Untracked Files"),
+    ("stage_untracked", "Git: Stage Untracked Files"),
+    ("discard", "Git: Discard"),
+    ("apply_index", "Git: Apply Changes"),
+    ("apply_index_reverse", "Git: Reverse Changes"),
+    ("commit_in_editor", "Git: Commit Staged"),
+    ("quick_push", "Git: Quick Push"),
+    ("quick_pull", "Git: Quick Pull"),
+    ("push", "Git: Push…"),
+    ("pull", "Git: Pull…"),
+    ("fetch", "Git: Fetch…"),
+    ("custom", "Git: Run a Git Command"),
+    ("open_external", "Git: Open File in $EDITOR"),
+    ("blame", "Git: Blame File"),
+    ("diff_tool", "Git: Compare File with HEAD"),
+    ("reset_here", "Git: Reset HEAD to Cursor"),
+    ("more_commits", "Git: Show More Commits"),
+    ("menu_yank", "Git: Copy…"),
+    ("menu_log", "Git: Log…"),
+    ("menu_branch", "Git: Branch…"),
+    ("menu_commit", "Git: Commit…"),
+    ("menu_diff", "Git: Diff…"),
+    ("menu_ignore", "Git: Ignore…"),
+    ("menu_merge", "Git: Merge…"),
+    ("menu_rebase", "Git: Rebase…"),
+    ("menu_tag", "Git: Tag…"),
+    ("menu_stash", "Git: Stash…"),
+    ("menu_cherry_pick", "Git: Cherry-pick…"),
+    ("menu_bisect", "Git: Bisect…"),
+    ("menu_remote", "Git: Remote…"),
+    ("menu_reset", "Git: Reset…"),
+    ("menu_revert", "Git: Revert…"),
+    ("menu_worktree", "Git: Worktree…"),
 ];
 
 pub(super) const STATUS_KEYS: KeyTable<Act> = KeyTable {
@@ -616,6 +659,26 @@ impl GitEditor {
             rows.extend(VimNav::help());
         }
         rows
+    }
+
+    /// The status view's commands the palette lists, while the status is
+    /// up: an output in its place answers none of them.
+    pub(super) fn palette(&self) -> Vec<PaletteCommand> {
+        match self.output {
+            Some(_) => Vec::new(),
+            None => PaletteCommand::from_table(&STATUS_KEYS, &STATUS_PALETTE),
+        }
+    }
+
+    /// Run the status view's entry named `id`, as the palette does, as its
+    /// key would. `None` for an id the status view does not hold, or while
+    /// an output is up in its place.
+    pub(super) fn run_status_entry(&mut self, id: &str) -> Option<EditorOutcome> {
+        if self.output.is_some() {
+            return None;
+        }
+        let act = table::action_by_id(&STATUS_KEYS, id)?;
+        Some(self.on_status_act(act).unwrap_or(EditorOutcome::Consumed))
     }
 
     /// Do what a key of the status view's own asks. `None` for a key with

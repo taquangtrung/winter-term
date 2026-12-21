@@ -35,8 +35,9 @@ use std::time::{Duration, Instant};
 
 use winter_model::background::Background;
 use winter_model::editor::{
-    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice, OpenTarget, Page, PromptMode,
-    PromptReply, PromptRequest, ScrollPosition, SearchReport, menu_groups, present,
+    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice, OpenTarget, Page,
+    PaletteCommand, PromptMode, PromptReply, PromptRequest, ScrollPosition, SearchReport,
+    menu_groups, present,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, TableMatch};
 use winter_model::input::{CursorMove, Key};
@@ -95,6 +96,19 @@ const LOG_SEARCH_LINES: usize = 400;
 const ENTER: &[u8] = b"\r";
 
 /// The editor's own keys, ahead of the motions every list shares.
+/// The build's entries the palette lists, by id, under their titles. The
+/// steps between places and the search stay keys alone, and Winter's own
+/// Compile commands cover running the build again.
+const PALETTE: [(&str, &str); 7] = [
+    ("stop", "Compile: Stop the Build"),
+    ("ask_command", "Compile: Run Another Command Here…"),
+    ("input", "Compile: Type a Line to the Build…"),
+    ("errors_only", "Compile: Toggle Errors Only"),
+    ("yank", "Compile: Copy Path and Line"),
+    ("open_external", "Compile: Open Place in $EDITOR"),
+    ("show_pdf", "Compile: Open the PDF"),
+];
+
 const KEYS: KeyTable<Act> = KeyTable {
     block: "compile",
     bindings: &[
@@ -1366,8 +1380,12 @@ impl Page for CompileEditor {
             NEXT_PLACE_COMMAND => Some(self.step_place(true)),
             PREVIOUS_PLACE_COMMAND => Some(self.step_place(false)),
             RERUN_COMMAND => Some(self.request_start()),
-            _ => None,
+            _ => table::action_by_id(&KEYS, name).map(|act| self.run(act)),
         }
+    }
+
+    fn palette_commands(&self) -> Vec<PaletteCommand> {
+        PaletteCommand::from_table(&KEYS, &PALETTE)
     }
 
     fn keys(&self) -> Vec<KeyHelp> {

@@ -202,6 +202,22 @@ pub fn find<A: Copy>(table: &KeyTable<A>, key: &Key) -> Option<A> {
     }
 }
 
+/// The action of the entry named `id`, for running it by name as the
+/// palette does. `None` for an id the table does not hold.
+pub fn action_by_id<A: Copy>(table: &KeyTable<A>, id: &str) -> Option<A> {
+    table
+        .iter()
+        .find(|binding| binding.id == id)
+        .map(|binding| binding.action)
+}
+
+/// The first keys in force for the entry named `id`, as a palette row names
+/// them. `None` for an id the table does not hold or the user unbound.
+pub fn first_keys_by_id<A>(table: &KeyTable<A>, id: &str) -> Option<String> {
+    let binding = table.iter().find(|binding| binding.id == id)?;
+    specs_of(table, binding).into_iter().next()
+}
+
 /// What `typed` amounts to: a whole entry, the start of a sequence, or
 /// nothing. A whole entry wins over a longer sequence that shares its keys.
 pub fn lookup<A: Copy>(table: &KeyTable<A>, typed: &[Key]) -> TableMatch<A> {
@@ -327,10 +343,11 @@ pub fn help_in_sections<A>(table: &KeyTable<A>, sections: &[(&str, &str)]) -> Ve
         .collect()
 }
 
-/// The ids of `sections` that name no entry of `table`, for a test to
-/// insist on none: a section whose entry was renamed would quietly vanish.
-pub fn unknown_sections<'a, A>(table: &KeyTable<A>, sections: &[(&'a str, &str)]) -> Vec<&'a str> {
-    sections
+/// The ids of `named`, pairs of an entry's id and a title for it (a help
+/// section's, a palette row's), that name no entry of `table`, for a test to
+/// insist on none: a title whose entry was renamed would quietly vanish.
+pub fn unknown_ids<'a, A>(table: &KeyTable<A>, named: &[(&'a str, &str)]) -> Vec<&'a str> {
+    named
         .iter()
         .map(|(id, _)| *id)
         .filter(|id| !table.iter().any(|binding| binding.id == *id))
@@ -571,6 +588,17 @@ mod tests {
             find(&TABLE, &key(KeyCode::Char('n'), false)),
             Some(Act::Next)
         );
+        set_overrides(HashMap::new());
+    }
+
+    #[test]
+    fn test_an_entry_runs_by_its_id_under_the_users_keys() {
+        assert_eq!(action_by_id(&TABLE, "next"), Some(Act::Next));
+        assert_eq!(action_by_id(&TABLE, "nowhere"), None);
+        user_keys("test", "next", &["C-n"]);
+        assert_eq!(first_keys_by_id(&TABLE, "next").as_deref(), Some("C-n"));
+        user_keys("test", "next", &[]);
+        assert_eq!(first_keys_by_id(&TABLE, "next"), None, "unbound");
         set_overrides(HashMap::new());
     }
 

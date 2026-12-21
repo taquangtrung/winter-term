@@ -548,10 +548,44 @@ fn test_every_key_of_the_view_is_spelled_right() {
 }
 
 #[test]
+fn test_the_palette_lists_the_status_view_s_commands_and_each_runs() {
+    use winter_model::editor::test_support::assert_palette_commands_run;
+    use winter_model::input::table;
+    assert_eq!(
+        table::unknown_ids(&keys::STATUS_KEYS, &keys::STATUS_PALETTE),
+        Vec::<&str>::new(),
+        "each title names an entry"
+    );
+    assert_eq!(
+        loaded_editor().palette_commands().len(),
+        keys::STATUS_PALETTE.len()
+    );
+    assert_palette_commands_run(loaded_editor);
+}
+
+#[test]
+fn test_the_palette_shows_a_command_s_key_as_the_user_bound_it() {
+    use std::collections::HashMap;
+    use winter_model::input::table;
+    let stage = |editor: &GitEditor| {
+        editor
+            .palette_commands()
+            .into_iter()
+            .find(|command| command.id == "stage_target")
+            .and_then(|command| command.keys)
+    };
+    assert_eq!(stage(&loaded_editor()).as_deref(), Some("s"));
+    let ids = HashMap::from([("stage_target".to_string(), vec!["C-s".to_string()])]);
+    table::set_overrides(HashMap::from([("git".to_string(), ids)]));
+    assert_eq!(stage(&loaded_editor()).as_deref(), Some("C-s"));
+    table::set_overrides(HashMap::new());
+}
+
+#[test]
 fn test_the_key_list_groups_the_view_s_own_keys_first_in_sections() {
     use winter_model::input::table;
     assert_eq!(
-        table::unknown_sections(&keys::STATUS_KEYS, &keys::STATUS_SECTIONS),
+        table::unknown_ids(&keys::STATUS_KEYS, &keys::STATUS_SECTIONS),
         Vec::<&str>::new(),
         "each section starts at an entry"
     );
