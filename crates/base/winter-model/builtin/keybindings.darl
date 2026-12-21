@@ -293,7 +293,7 @@ bindings = [
   # The focused tab's file in an app outside Winter: the desktop's own
   # choice, or one picked from the apps it offers.
   { command = open_in_external_app, keys = "C-M-S-o" }
-  { command = open_with_external_app, keys = "C-M-S-a" }
+  { command = open_with, keys = "C-M-S-a" }
 
   # Keyboard macros, on Emacs's function keys: F3 starts recording, F4
   # stops it, or replays the last macro when none is being recorded. A

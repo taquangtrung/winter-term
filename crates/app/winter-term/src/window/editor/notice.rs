@@ -78,13 +78,12 @@ pub(in crate::window) enum HostNotice {
     /// The tab in front is not a text editor on a file on this machine,
     /// to reopen as root.
     NoLocalFileForRoot,
-    /// No app on this desktop is listed for the file, by its name.
-    NoExternalApp(String),
     /// No SSH hosts are configured to browse.
     NoHosts,
     /// Markdown preview wants a Markdown file in front.
     NoMarkdown,
-    /// No other editor shows the file, by its name.
+    /// No other editor, nor any app on this desktop, opens the file, by
+    /// its name.
     NoOtherEditor(String),
     /// No fixer is known for the project, by its root.
     NoFixer(PathBuf),
@@ -284,14 +283,11 @@ impl From<HostNotice> for Notice {
             NoFileForExternalApp => Notice::refusal("this tab shows no file on this machine"),
             NoFileToOpenWith => Notice::refusal("this tab shows no file"),
             NoLocalFileForRoot => Notice::refusal("this tab edits no file on this machine"),
-            NoExternalApp(name) => {
-                Notice::refusal(format!("no app on this desktop is listed for {name}"))
-            }
             NoHosts => Notice::refusal("no hosts in ~/.ssh/config"),
             NoMarkdown => {
                 Notice::refusal("Markdown: Preview needs a Markdown file on this machine in front")
             }
-            NoOtherEditor(name) => Notice::refusal(format!("no other editor shows {name}")),
+            NoOtherEditor(name) => Notice::refusal(format!("no other editor or app opens {name}")),
             NoFixer(root) => Notice::refusal(format!(
                 "no fixer known for {}: Cargo, Go, and Ruff projects have one",
                 root.display()
@@ -357,9 +353,7 @@ impl HostNotice {
             | LspStartFailed(_) | LspStarting(_) | LspStatus(_) | LspStopped(_) | LspStoppedAll
             | NotLocalFile => area("LSP"),
             NoContainers => area("Containers"),
-            NoExternalApp(_) | NoFileForExternalApp | NoFileToOpenWith | NoOtherEditor(_) => {
-                area("Open With")
-            }
+            NoFileForExternalApp | NoFileToOpenWith | NoOtherEditor(_) => area("Open With"),
             NoHosts => area("SSH"),
             NoMarkdown => area("Markdown"),
             NoFixer(_) => area("Problems"),

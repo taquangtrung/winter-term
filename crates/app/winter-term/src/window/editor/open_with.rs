@@ -1,8 +1,8 @@
 //! "Open With": the focused tab's file, opened again in another editor that
 //! can show it, beside the tab it was showing in: an SVG read as markup in
 //! the editor, then drawn as a picture by the image viewer. Or handed to an
-//! app outside Winter: the one the desktop opens it with, or one chosen
-//! from those the desktop offers for it.
+//! app outside Winter, chosen from the same list, or the one the desktop
+//! opens it with, at once.
 
 use std::path::{Path, PathBuf};
 
@@ -42,17 +42,18 @@ const DEFAULT_HINT: &str = "Default";
 // ========================================================================
 
 impl App {
-    /// List the editors able to show the file in tab `focused`, other than the
-    /// one showing it, to pick where to open it.
+    /// `File: Open With`: list where the file in tab `focused` can open,
+    /// Winter's editors able to show it other than the one showing it, then
+    /// the apps the desktop offers for it, the one it opens the file with by
+    /// itself first. A file on another machine lists Winter's alone.
     pub(in crate::window) fn open_with_list(&mut self, focused: TabId) {
         let Some((path, showing)) = self.shown_file(focused) else {
             self.notify(HostNotice::NoFileToOpenWith);
             return;
         };
         let name = file_name(&path);
-        let title = format!("Open {name} with");
-        let mut listing = crate::window::picker::sources::Listing::new("open_with", title)
-            .placeholder("Editor name")
+        let mut listing = Listing::new("open_with", format!("Open {name} with"))
+            .placeholder("Editor or app name")
             .resume(Resume::Never);
         for kind in file_editors(&path)
             .into_iter()
@@ -60,8 +61,17 @@ impl App {
         {
             let row = Row::new(RowKey(0), kind.title())
                 .with_icon_kind(IconKind::Editor { kind: kind.name() });
-            let open = crate::window::picker::WindowOutcome::OpenWith(kind.name().to_string());
-            listing.push(crate::window::picker::sources::Entry::new(row, open));
+            listing.push(Entry::new(
+                row,
+                WindowOutcome::OpenWith(kind.name().to_string()),
+            ));
+        }
+        let apps = match self.file_for_external_app(focused) {
+            Ok(path) => desktop_apps::apps_for(&path),
+            Err(_) => Vec::new(),
+        };
+        for app in apps {
+            listing.push(app_entry(app));
         }
         if listing.is_empty() {
             self.notify(HostNotice::NoOtherEditor(name));
@@ -101,42 +111,6 @@ impl App {
             }
             Err(refusal) => self.notify(refusal),
         }
-    }
-
-    /// List the apps the desktop offers for the file in tab `focused`, the
-    /// one it opens the file with by itself first, to open it in one.
-    pub(in crate::window) fn open_with_external_app_list(&mut self, focused: TabId) {
-        let path = match self.file_for_external_app(focused) {
-            Ok(path) => path,
-            Err(refusal) => {
-                self.notify(refusal);
-                return;
-            }
-        };
-        let name = file_name(&path);
-        let apps = desktop_apps::apps_for(&path);
-        if apps.is_empty() {
-            self.notify(HostNotice::NoExternalApp(name));
-            return;
-        }
-        let mut listing = Listing::new("open_with_external_app", format!("Open {name} in"))
-            .placeholder("App name")
-            .resume(Resume::Never);
-        for app in apps {
-            let fallback = IconKind::Symbol {
-                name: match app.in_terminal {
-                    true => TERMINAL_APP_ICON,
-                    false => EXTERNAL_APP_ICON,
-                },
-            };
-            let icon = crate::icons::desktop_app_icon(app.icon.as_deref(), fallback);
-            let mut row = Row::new(RowKey(0), app.name.clone()).with_icon_kind(icon);
-            if app.is_default {
-                row = row.with_hint(DEFAULT_HINT);
-            }
-            listing.push(Entry::new(row, WindowOutcome::OpenInApp(app)));
-        }
-        self.open_picker(Box::new(listing));
     }
 
     /// Open the file in tab `focused` in `app`, saying so, or why not: one
@@ -301,6 +275,23 @@ fn file_editors(path: &Path) -> Vec<EditorKind> {
     .into_iter()
     .filter_map(|(kind, shows)| shows.then_some(kind))
     .collect()
+}
+
+/// The row opening a file in the desktop's `app`, marked where it is the
+/// one the desktop opens the file with by itself.
+fn app_entry(app: DesktopApp) -> Entry {
+    let fallback = IconKind::Symbol {
+        name: match app.in_terminal {
+            true => TERMINAL_APP_ICON,
+            false => EXTERNAL_APP_ICON,
+        },
+    };
+    let icon = crate::icons::desktop_app_icon(app.icon.as_deref(), fallback);
+    let mut row = Row::new(RowKey(0), app.name.clone()).with_icon_kind(icon);
+    if app.is_default {
+        row = row.with_hint(DEFAULT_HINT);
+    }
+    Entry::new(row, WindowOutcome::OpenInApp(app))
 }
 
 /// The last component of `path`, for the picker's title.

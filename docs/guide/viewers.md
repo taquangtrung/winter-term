@@ -56,8 +56,6 @@ Nothing is fetched from the network, so remote images are left out.
 
 ## Open With
 
-`File: Open With` opens the focused tab's file in another viewer or editor that can show it, such as an SVG as an image or as markup. The text editor is offered for every file, a PDF or a picture included; a file that turns out not to be text opens as its bytes.
+`File: Open With` (`C-M-S-a`) lists where the focused tab's file can open: first Winter's other viewers and editors that can show it, such as an SVG as an image or as markup, then the apps your desktop offers for it, the one it opens by itself marked Default. The text editor is offered for every file, a PDF or a picture included; a file that turns out not to be text opens as its bytes. An app that runs in a terminal, such as Vim, opens the file in a new terminal tab. Desktop apps are listed for files on this machine, on Linux only for now.
 
 `File: Open in External App` (`C-M-S-o`) opens the focused tab's file outside Winter, in the app your desktop opens that kind of file with. It works for files on this machine only.
-
-`File: Open With External App` (`C-M-S-a`) lists the apps your desktop offers for the file, the one it opens by itself marked Default, and opens the file in the one you pick. An app that runs in a terminal, such as Vim, opens the file in a new terminal tab. The list is filled on Linux only for now.
