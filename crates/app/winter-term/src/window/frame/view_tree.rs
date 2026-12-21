@@ -4,6 +4,7 @@
 //! `docs/design/window-view-tree.md`: the dialogs are the first popups on
 //! it, a question's field among them.
 
+use std::panic::{self, AssertUnwindSafe};
 use std::time::Instant;
 
 use misty::view::{Overlay as Layer, canvas, column, confirm, dialog, overlay};
@@ -422,15 +423,13 @@ impl App {
 
     /// Draw the window's tree over `frame`.
     pub(in crate::window) fn draw_view_tree(&mut self, frame: &mut Frame) {
-        let Some(mut tree) = self.parts.view_tree.take() else {
-            return;
-        };
-        self.parts.tree_dialog_card = self
-            .tree_dialog()
-            .and_then(|view| card_of(view, frame.cell_metrics()));
-        let theme = ui_theme(self.renderer.as_ref()).clone();
-        tree.draw_over(self, frame, frame.bounds(), &theme);
-        self.parts.view_tree = Some(tree);
+        self.lend_view_tree(|tree, app| {
+            app.parts.tree_dialog_card = app
+                .tree_dialog()
+                .and_then(|view| card_of(view, frame.cell_metrics()));
+            let theme = ui_theme(app.renderer.as_ref()).clone();
+            tree.draw_over(app, frame, frame.bounds(), &theme);
+        });
     }
 
     /// When the tree's animations (a button's light fading) next need a
@@ -439,10 +438,25 @@ impl App {
         &mut self,
         cx: &mut EventCx<'_>,
     ) -> Option<Instant> {
+        self.lend_view_tree(|tree, app| tree.about_to_wait(app, cx))
+            .flatten()
+    }
+
+    /// Lend the window's tree to `use_tree` with the window, putting it back
+    /// however `use_tree` ends: a panic in it, which the window's guard
+    /// survives, must not lose the tree, which draws the whole window.
+    /// `None` while the tree is lent already.
+    fn lend_view_tree<R>(
+        &mut self,
+        use_tree: impl FnOnce(&mut ViewHost<App>, &mut Self) -> R,
+    ) -> Option<R> {
         let mut tree = self.parts.view_tree.take()?;
-        let deadline = tree.about_to_wait(self, cx);
+        let used = panic::catch_unwind(AssertUnwindSafe(|| use_tree(&mut tree, self)));
         self.parts.view_tree = Some(tree);
-        deadline
+        match used {
+            Ok(value) => Some(value),
+            Err(payload) => panic::resume_unwind(payload),
+        }
     }
 
     /// Offer `input` to the window's tree, ahead of the rest of the window
@@ -490,15 +504,17 @@ impl App {
     /// Hand `input` to the element of the window's tree it is for, as the
     /// last frame placed them: whether one took it.
     fn hand_to_tree(&mut self, input: &Input, cx: &mut EventCx<'_>) -> bool {
-        let Some(mut tree) = self.parts.view_tree.take() else {
+        let used = self.lend_view_tree(|tree, app| {
+            let used = tree.handle(app, input, cx);
+            // A focus asked for by what the input ran, while the tree was out.
+            if let Some(id) = app.parts.tree_focus.take() {
+                tree.focus(id);
+            }
+            used
+        });
+        let Some(used) = used else {
             return false;
         };
-        let used = tree.handle(self, input, cx);
-        // A focus asked for by what the input ran, while the tree was out.
-        if let Some(id) = self.parts.tree_focus.take() {
-            tree.focus(id);
-        }
-        self.parts.view_tree = Some(tree);
         for copied in cx.clipboard().take_copied() {
             self.input.remember_copy(&copied);
         }
@@ -807,6 +823,25 @@ mod tests {
         let esc = Input::Key(misty::Key::new(misty::KeyCode::Esc, misty::Mods::NONE));
         assert!(app.offer_to_view_tree(&esc, &mut window.cx()));
         assert!(app.parts.error_dialog().is_none(), "Esc pressed its OK");
+    }
+
+    #[test]
+    fn test_a_panic_while_the_tree_is_lent_puts_it_back() {
+        // The tree was taken out to step its timers and a panic in it was
+        // survived, but the tree was never put back: the tree draws the whole
+        // window, which stayed black from then on.
+        let mut app = App::new();
+        let window = TestWindow::new(SIZE.0, SIZE.1);
+        let lent = panic::catch_unwind(AssertUnwindSafe(|| {
+            app.lend_view_tree(|_, _| panic!("a widget's bug"));
+        }));
+        assert!(lent.is_err(), "the panic goes on to the window's guard");
+        assert!(app.parts.view_tree.is_some(), "the tree is back");
+        let drawn = erring(&mut app, &window);
+        assert!(
+            drawn.iter().any(|text| text.contains("Error in Sudo")),
+            "it draws again: {drawn:?}"
+        );
     }
 
     #[test]

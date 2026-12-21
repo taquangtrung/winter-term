@@ -155,24 +155,28 @@ impl Application for App {
         let mut wakeup = None;
         self.survive(|app| wakeup = app.prepare_wait(cx));
         let window = self.window.as_ref().map(|window| window.id());
+        // The window's parts step under the guard too: a panic in one is
+        // told and drawn past, and the turn still ends below.
         if let Some(window) = window {
-            let tooltip = self
-                .parts
-                .tooltip
-                .get_mut()
-                .about_to_wait(&mut cx.event_cx(window));
-            let strips = self.strips_deadline(&mut cx.event_cx(window));
-            let floating = self.floating_strip_deadline(&mut cx.event_cx(window));
-            let pages = self.page_views_deadline(&mut cx.event_cx(window));
-            let texts = self.text_editors_deadline(&mut cx.event_cx(window));
-            let scrollbars = self.scrollbars_deadline(&mut cx.event_cx(window));
-            let tree = self.view_tree_deadline(&mut cx.event_cx(window));
-            wakeup = [
-                wakeup, tooltip, strips, floating, pages, texts, scrollbars, tree,
-            ]
-            .into_iter()
-            .flatten()
-            .min();
+            self.survive(|app| {
+                let tooltip = app
+                    .parts
+                    .tooltip
+                    .get_mut()
+                    .about_to_wait(&mut cx.event_cx(window));
+                let strips = app.strips_deadline(&mut cx.event_cx(window));
+                let floating = app.floating_strip_deadline(&mut cx.event_cx(window));
+                let pages = app.page_views_deadline(&mut cx.event_cx(window));
+                let texts = app.text_editors_deadline(&mut cx.event_cx(window));
+                let scrollbars = app.scrollbars_deadline(&mut cx.event_cx(window));
+                let tree = app.view_tree_deadline(&mut cx.event_cx(window));
+                wakeup = [
+                    wakeup, tooltip, strips, floating, pages, texts, scrollbars, tree,
+                ]
+                .into_iter()
+                .flatten()
+                .min();
+            });
         }
         self.flush_window(cx);
         // The window waits next: the turn is over.
