@@ -12,6 +12,7 @@ use winter_model::mode::{Mode, ModeEvent};
 
 use crate::window::editor::Closing;
 use crate::window::input::overlay::Overlay;
+use crate::window::notice::WindowNotice;
 use crate::window::terminal::prompt_edit::PromptShadow;
 use crate::window::{App, CURSOR_BLINK_PERIOD};
 
@@ -750,6 +751,13 @@ impl App {
             ),
         };
         let action = input::apply_cursor_key_mode(action, app_cursor_keys, kitty_flags);
+        // A page sends nothing on to a program, so a key neither it nor the
+        // window binds did nothing: say so, as a key sequence that ends
+        // unbound does, rather than leave the press unanswered.
+        if press.editor_focused && action == Action::Ignore {
+            self.notify(WindowNotice::Undefined(input::format_key(key)));
+            return KeyRoute::Handled;
+        }
         if forwarded_to_pty(&action) {
             let code = key.code; // key-exact: the physical key whose release follows
             self.input.keys.forwarded.insert(code, focused);
@@ -882,6 +890,30 @@ mod tests {
             "typed"
         );
         assert!(!app.moves_palette_selection(&key(KeyCode::Backspace, false)));
+    }
+
+    #[test]
+    fn test_a_key_nothing_binds_on_a_page_says_so_and_on_a_terminal_is_sent() {
+        let unbound = input::Key {
+            alt: true,
+            code: KeyCode::F(11),
+            ctrl: true,
+            shift: true,
+            sup: false,
+        };
+        let (mut terminal, _) = app_pane_and_id();
+        terminal.route_key(true, unbound);
+        assert_eq!(terminal.parts.notice_text(), None, "the program's to read");
+        let mut app = App::new();
+        app.show_page(
+            crate::window::editor::EditorKind::Notifications,
+            Box::new(crate::editors::notifications::NotificationsEditor::new(
+                Vec::new(),
+                0,
+            )),
+        );
+        app.route_key(true, unbound);
+        assert_eq!(app.parts.notice_text(), Some("C-M-S-F11 is undefined"));
     }
 
     #[test]
