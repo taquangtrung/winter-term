@@ -225,7 +225,7 @@ impl Session {
         }
         for (letter, action) in ACTIONS {
             let id = format!("{REBASE_SET}{action}");
-            let chord = format!("C-c {letter}");
+            let chord = action_chord(letter);
             for mode in CHORD_MODES {
                 bind(&mut self.editor, document, mode, &[&chord], &id);
             }
@@ -279,6 +279,24 @@ impl TextEditor {
     /// aborts the rebase.
     pub(super) fn holds_plan(&self) -> bool {
         git_file(&self.path) == Some(GitFile::Plan)
+    }
+
+    /// The chords the tab's git file binds in its document alone, in key
+    /// notation; none for any other file.
+    pub(super) fn git_chords(&self) -> Vec<String> {
+        let (chords, letters): (&[(&str, &[&str])], bool) = match git_file(&self.path) {
+            Some(GitFile::Message) => (&MESSAGE_KEYS, false),
+            Some(GitFile::Plan) => (&REBASE_KEYS, true),
+            None => return Vec::new(),
+        };
+        let bound = chords
+            .iter()
+            .flat_map(|(_, keys)| keys.iter().map(|key| key.to_string()));
+        let actions = ACTIONS
+            .iter()
+            .filter(|_| letters)
+            .map(|(letter, _)| action_chord(*letter));
+        bound.chain(actions).collect()
     }
 
     /// Whether the tab holds a message, which opens ready to type.
@@ -470,6 +488,11 @@ fn git_file_kind(path: &Path) -> GitFileKind {
         Some(TAG_MESSAGE) => GitFileKind::Tag,
         _ => GitFileKind::Commit,
     }
+}
+
+/// The chord setting the plan action typed by `letter` (`C-c s`).
+fn action_chord(letter: char) -> String {
+    format!("C-c {letter}")
 }
 
 /// Binds `keys` to the host command `id` in `mode` in `document` alone.

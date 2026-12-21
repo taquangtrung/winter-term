@@ -145,6 +145,18 @@ impl TextEditor {
         })
     }
 
+    /// The chords a draft binds in its document alone, in key notation;
+    /// none for any other tab.
+    pub(super) fn draft_chords(&self) -> Vec<String> {
+        let chords = DRAFT_CHORDS
+            .iter()
+            .flat_map(|(_, keys)| keys.iter().map(|key| key.to_string()));
+        match self.holds_draft() {
+            true => chords.collect(),
+            false => Vec::new(),
+        }
+    }
+
     /// Whether the tab holds a draft.
     pub(super) fn holds_draft(&self) -> bool {
         self.draft.is_some()

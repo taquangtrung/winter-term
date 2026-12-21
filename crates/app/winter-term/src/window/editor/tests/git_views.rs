@@ -690,3 +690,49 @@ fn test_a_restored_dir_tab_shows_what_it_showed_before_the_restart() {
     assert_eq!(state, saved.state);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_a_plan_s_own_c_c_chords_reach_it_over_the_window_s_sequences() {
+    // `C-c` opens the window's editor sequences (`C-c C-r`), which held
+    // the key: a plan's `C-c C-k` said it was undefined, and `C-c C-c`
+    // could not carry out a squash.
+    use std::os::unix::net::UnixStream;
+    use winter_base::edit_wait::EditWaiter;
+    use winter_model::input::KeyCode;
+
+    let tree = TempTree::new("plan-chords", &["git-rebase-todo"]);
+    let plan = tree.0.join("git-rebase-todo");
+    std::fs::write(&plan, "pick aaa one\npick bbb two\n# Commands:\n").expect("written");
+    let mut app = App::new();
+    let (stream, _client) = UnixStream::pair().expect("socket pair");
+    app.open_waited_editor(plan.clone(), EditWaiter::new(stream));
+    let ctrl = |c| Key {
+        ctrl: true,
+        ..press(KeyCode::Char(c))
+    };
+    let chord = |app: &mut App, c, ctrl_too: bool| {
+        app.route_key(true, ctrl('c'));
+        let second = match ctrl_too {
+            true => ctrl(c),
+            false => press(KeyCode::Char(c)),
+        };
+        app.route_key(true, second);
+    };
+
+    chord(&mut app, 'k', true);
+    assert!(
+        matches!(
+            app.parts.overlay,
+            Some(crate::window::input::overlay::Overlay::Confirm(_))
+        ),
+        "C-c C-k asks before aborting: {:?}",
+        app.parts.notice_text()
+    );
+    app.press_confirm_button(1);
+
+    app.route_key(true, press(KeyCode::Char('j')));
+    chord(&mut app, 's', false);
+    chord(&mut app, 'c', true);
+    let written = std::fs::read_to_string(&plan).expect("read");
+    assert!(written.contains("squash bbb two"), "{written}");
+}

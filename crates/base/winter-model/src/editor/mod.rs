@@ -1038,6 +1038,14 @@ pub trait Page: AsAny {
     /// and whether the completion menu is open. Nothing, by default.
     fn key_context(&self, _context: &mut KeyContext) {}
 
+    /// Whether the editor binds, in this tab alone, a key sequence that
+    /// `typed` is or begins, as a commit message's `C-c C-c`: such keys are
+    /// the editor's, ahead of the window's sequences for its kind.
+    /// Nothing, by default.
+    fn binds_keys(&self, _typed: &[Key]) -> bool {
+        false
+    }
+
     /// Take one step through the jump list or the outline: show a target,
     /// settle on it, or go back to where the jump started.
     fn on_jump(&mut self, _step: JumpStep) {}

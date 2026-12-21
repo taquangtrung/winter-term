@@ -21,7 +21,7 @@ use crate::editor::Nav;
 pub use crate::vim::grammar::MacroStep;
 pub use actions::window_action_by_name;
 pub use actions::{EditAction, EditBinding, WindowAction};
-pub use chord::{format_key, format_sequence};
+pub use chord::{format_key, format_sequence, parse_chord_sequence};
 pub use insert::{apply_cursor_key_mode, encode_release};
 pub use keyfile::{
     BINDINGS_LIST, BindingRecord, CONTEXT_FIELD, Keys, PLATFORM_FIELD, blocks_for_platform,

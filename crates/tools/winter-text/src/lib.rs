@@ -38,7 +38,7 @@ use winter_model::editor::{
     PaletteCommand, PromptReply, SAVE_ALL, SAVE_AS_ROOT, SearchReport, SharedText, TargetStyles,
     TokenInspectData, menu_groups,
 };
-use winter_model::input::{Key, KeyContext};
+use winter_model::input::{Key, KeyContext, parse_chord_sequence};
 use winter_model::modal::EditMode;
 use winter_model::paint::{Frame as PaintFrame, IconKind, MarkLook, Row, WrapIndent};
 use winter_model::text_file::LoadedFile;
@@ -1143,6 +1143,15 @@ impl Page for TextEditor {
 
     fn jump_cursor(&self) -> Option<usize> {
         Some(self.cursor_line_column().0)
+    }
+
+    /// A git file's and a draft's own chords, which its document binds.
+    fn binds_keys(&self, typed: &[Key]) -> bool {
+        self.git_chords()
+            .into_iter()
+            .chain(self.draft_chords())
+            .filter_map(|spec| parse_chord_sequence(&spec))
+            .any(|keys| keys.starts_with(typed))
     }
 
     fn key_context(&self, context: &mut KeyContext) {

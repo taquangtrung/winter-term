@@ -249,6 +249,16 @@ impl App {
             .map(|sequence| sequence.keys)
             .unwrap_or_default();
         typed.push(*key);
+        // Keys the tab binds of its own (a commit message's `C-c C-c`) are
+        // its, ahead of the window's sequences for its kind.
+        let tab_binds = self
+            .open_tabs
+            .page(&focused)
+            .is_some_and(|slot| slot.page.binds_keys(&typed));
+        if tab_binds {
+            self.input.clear_sequence();
+            return false;
+        }
         let editor = self.focused_editor_block(focused);
         match self.keymap.resolve_sequence(&typed, editor) {
             SequenceStep::Miss if starting => false,

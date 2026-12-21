@@ -637,6 +637,10 @@ impl<H: Held> Page for Guarded<H> {
         });
     }
 
+    fn binds_keys(&self, typed: &[Key]) -> bool {
+        self.read(|editor| editor.binds_keys(typed))
+    }
+
     fn jump_styles(&mut self, targets: &[usize], budget: Duration) -> TargetStyles {
         self.write(|editor| editor.jump_styles(targets, budget))
     }
