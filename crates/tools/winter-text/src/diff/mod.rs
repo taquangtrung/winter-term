@@ -718,7 +718,9 @@ impl DiffEditor {
             Act::Edit(side) if exists(side) => self.edit(side),
             Act::HalfPageDown => self.scroll_by(page / 2),
             Act::HalfPageUp => self.scroll_by(-page / 2),
-            Act::Help => return EditorOutcome::RunActionHere("shortcut_keys".to_string()),
+            Act::Help => {
+                return EditorOutcome::RunActionHere("available_shortcut_keys".to_string());
+            }
             Act::Jump => {
                 return EditorOutcome::Prompt(PromptRequest {
                     initial: String::new(),

@@ -223,7 +223,7 @@ bindings = [
 
   # Help: the keys of the focused tab, what a key runs, and the scopes and
   # theme rule of the token under the cursor.
-  { command = shortcut_keys, keys = ["C-S-/", "F1 h"] }
+  { command = available_shortcut_keys, keys = ["C-S-/", "F1 h"] }
   { command = describe_key, keys = "F1 k" }
   { command = inspect_tokens, keys = "F1 M-f" }
 

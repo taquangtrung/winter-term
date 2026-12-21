@@ -29,6 +29,7 @@ Use these words in code, comments, docs, commit messages, and replies. When some
 | View | What a panel shows: a list or a tile grid drawn by misty. Never a tab. |
 | Workspace | A project the window switches to and back from. |
 | Picker | A list fed by **sources**, made of **rows** (never "candidates"), each with **actions**. One opening is a **picker session**. |
+| Shortcut key | A key or chord that runs a command (`C-S-t`). Always written in full; a bare "key" is one on the keyboard. |
 | Key hint | The dialog listing the keys that may follow a half-typed key. Never "which-key". |
 | Action menu | The card a tool's key opens on purpose, listing actions and switches. Never "transient". |
 | Gallery | A popup of tiles to choose from, over the window. Never a picker. |
