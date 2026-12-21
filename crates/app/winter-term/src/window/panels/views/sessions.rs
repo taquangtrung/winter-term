@@ -14,7 +14,7 @@ use winter_base::watch::FileWatch;
 use misty::view::{row, text};
 use misty::{Element, HostedView, IconSet, ThemeToken};
 
-use winter_model::editor::EditorOutcome;
+use winter_model::editor::{EditorOutcome, ShownWatch};
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyTable};
 use winter_model::paint::IconKind;
@@ -194,7 +194,7 @@ pub(in crate::window) struct SessionsView {
     stale: bool,
     /// The watch on the mux server's list of sessions while the view is
     /// shown, which says when one started or ended.
-    watch: Option<FileWatch>,
+    watch: ShownWatch<FileWatch>,
     /// The watch on each folder Claude keeps an agent's subagents in, while
     /// the view is shown, which says when one starts, works, or ends.
     subagent_watches: HashMap<PathBuf, FileWatch>,
@@ -862,7 +862,7 @@ impl PanelView for SessionsView {
 
     fn next_tick(&self) -> Option<Instant> {
         let now = Instant::now();
-        let watch = self.watch.as_ref().and_then(|watch| watch.next_look(now));
+        let watch = self.watch.get().and_then(|watch| watch.next_look(now));
         let subagents = self
             .subagent_watches
             .values()
@@ -884,7 +884,7 @@ impl PanelView for SessionsView {
         // A session started or ended somewhere: the window lists them again.
         if self
             .watch
-            .as_mut()
+            .get_mut()
             .is_some_and(|watch| watch.changed(Instant::now()))
         {
             self.stale = true;
@@ -905,22 +905,24 @@ impl PanelView for SessionsView {
     }
 
     /// Shown, it watches the mux server's list of sessions, and catches up
-    /// once; out of sight it watches nothing.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        self.shown = shown;
-        self.stale |= shown;
-        if shown {
-            self.projects.clear();
-        }
-        self.watch = match shown {
-            true => self.watch.take().or_else(|| {
-                crate::config::state_file(winter_mux::persist::DEFS_FILE_NAME)
-                    .and_then(|path| FileWatch::start(&path))
-            }),
-            false => None,
-        };
+    /// on every show, missed or not: agents change by more than the file.
+    fn on_shown(&mut self) -> EditorOutcome {
+        self.shown = true;
+        self.stale = true;
+        self.projects.clear();
+        let _ = self.watch.show(|| {
+            crate::config::state_file(winter_mux::persist::DEFS_FILE_NAME)
+                .and_then(|path| FileWatch::start(&path))
+        });
         self.follow_subagents();
         EditorOutcome::Consumed
+    }
+
+    /// Out of sight it watches nothing.
+    fn on_hidden(&mut self) {
+        self.shown = false;
+        self.watch.hide();
+        self.follow_subagents();
     }
 }
 
@@ -1739,7 +1741,7 @@ mod tests {
 
     fn filled() -> SessionsView {
         let mut view = SessionsView::default();
-        view.set_shown(true);
+        let _ = view.on_shown();
         view.set_agents(vec![
             managed("agent/claude-1", Standing::Working),
             managed("agent/codex-1", Standing::Waiting),
@@ -1809,16 +1811,16 @@ mod tests {
     #[test]
     fn test_out_of_sight_it_watches_and_ticks_for_nothing() {
         let mut view = SessionsView::default();
-        view.set_shown(true);
-        view.set_shown(false);
-        assert!(view.watch.is_none());
+        let _ = view.on_shown();
+        view.on_hidden();
+        assert!(!view.watch.is_watching());
         assert_eq!(view.next_tick(), None);
     }
 
     #[test]
     fn test_floating_terminals_get_a_group_of_their_own_after_every_workspace() {
         let mut view = SessionsView::default();
-        view.set_shown(true);
+        let _ = view.on_shown();
         let mut floating = terminal(1, "make install", Ran::Running, None);
         floating.floating = true;
         view.set_terminals(vec![
@@ -1842,7 +1844,7 @@ mod tests {
     fn test_cards_go_in_the_order_of_their_tabs_those_with_none_last() {
         let place = |pane, tab| Some(TabPlace { pane, tab });
         let mut view = SessionsView::default();
-        view.set_shown(true);
+        let _ = view.on_shown();
         let mut entries = vec![
             terminal(1, "parked", Ran::Idle, Some("other")),
             terminal(2, "second pane", Ran::Idle, None),
@@ -1954,7 +1956,7 @@ mod tests {
     #[test]
     fn test_a_digit_selects_the_card_it_numbers_and_0_the_last() {
         let mut view = SessionsView::default();
-        view.set_shown(true);
+        let _ = view.on_shown();
         view.set_terminals(vec![
             terminal(3, "zsh", Ran::Idle, None),
             terminal(4, "make dev", Ran::Running, None),
@@ -2009,7 +2011,7 @@ mod tests {
         );
         assert_eq!(view.next_tick(), None, "nor ticked");
 
-        view.set_shown(true);
+        let _ = view.on_shown();
         view.set_detected(vec![detected]);
         assert!(view.subagent_watches.contains_key(&project));
         assert!(
@@ -2025,8 +2027,8 @@ mod tests {
         );
 
         let mut hidden = SessionsView::default();
-        hidden.set_shown(true);
-        hidden.set_shown(false);
+        let _ = hidden.on_shown();
+        hidden.on_hidden();
         assert!(hidden.subagent_watches.is_empty());
         assert_eq!(hidden.next_tick(), None);
         let _ = std::fs::remove_dir_all(project);
@@ -2038,7 +2040,7 @@ mod tests {
         std::fs::create_dir_all(repo.join(".git")).expect("a repository");
         std::fs::create_dir_all(repo.join("src")).expect("a folder in it");
         let mut view = SessionsView::default();
-        view.set_shown(true);
+        let _ = view.on_shown();
         let mut inside = terminal(7, "cargo test", Ran::Running, None);
         inside.folder = Some(repo.join("src").display().to_string());
         let mut outside = terminal(8, "htop", Ran::Running, None);
@@ -2062,7 +2064,7 @@ mod tests {
     fn test_coming_into_sight_asks_for_sessions_once() {
         let mut view = SessionsView::default();
         assert!(!view.take_stale(), "out of sight, nothing");
-        view.set_shown(true);
+        let _ = view.on_shown();
         assert!(view.take_stale());
         assert!(!view.take_stale(), "once");
     }
@@ -2114,7 +2116,7 @@ mod tests {
     #[test]
     fn test_the_cursor_steps_from_agent_to_agent_and_nothing_folds() {
         let mut view = SessionsView::default();
-        view.set_shown(true);
+        let _ = view.on_shown();
         view.set_agents(vec![
             managed("agent/claude-1", Standing::Working),
             managed("agent/codex-1", Standing::Waiting),
@@ -2134,7 +2136,7 @@ mod tests {
     fn test_a_card_shows_its_details_with_nothing_to_fold() {
         let shown = || {
             let mut view = SessionsView::default();
-            view.set_shown(true);
+            let _ = view.on_shown();
             view.set_agents(vec![managed("agent/claude-1", Standing::Working)]);
             let mut detected = by_hand(BufferId(5));
             detected.folder = None;
@@ -2167,7 +2169,7 @@ mod tests {
         let mut idle = terminal(3, "zsh", Ran::Failed(1), None);
         idle.last = Some("cargo test".to_string());
         let mut view = SessionsView::default();
-        view.set_shown(true);
+        let _ = view.on_shown();
         view.set_terminals(vec![idle, terminal(4, "make dev", Ran::Running, None)]);
         let drawn = misty::testing::drawn_text(&super::super::tests::drawn_view(view));
         let at = |words: &str| {
@@ -2194,7 +2196,7 @@ mod tests {
         // Regression: the card's lines went from two to three, and misty
         // stopped the view, its icon having no id to keep its state by.
         let mut view = SessionsView::default();
-        view.set_shown(true);
+        let _ = view.on_shown();
         view.set_terminals(vec![terminal(3, "sleep 4", Ran::Running, None)]);
         let mut page = super::super::PanelPage::new(view);
         let window = misty::testing::TestWindow::new(320, 600);
@@ -2212,7 +2214,7 @@ mod tests {
     #[test]
     fn test_one_click_on_a_card_selects_it_and_shows_its_tab() {
         let mut view = SessionsView::default();
-        view.set_shown(true);
+        let _ = view.on_shown();
         view.set_terminals(vec![terminal(7, "cargo test", Ran::Running, None)]);
         let key = view.first_terminal_key();
         view.click_terminal(key, BufferId(7));
@@ -2234,7 +2236,7 @@ mod tests {
     #[test]
     fn test_one_click_shows_a_running_agent_but_a_stopped_one_needs_two() {
         let mut view = SessionsView::default();
-        view.set_shown(true);
+        let _ = view.on_shown();
         let mut stopped = managed("agent/claude-2", Standing::Stopped);
         stopped.agent.running = false;
         view.set_agents(vec![managed("agent/claude-1", Standing::Working), stopped]);
@@ -2311,7 +2313,7 @@ mod tests {
     fn test_rows_coming_and_going_keep_each_icon_its_own() {
         let mut page = super::super::PanelPage::new(SessionsView::default());
         let window = misty::testing::TestWindow::new(400, 600);
-        page.state_mut().set_shown(true);
+        let _ = page.state_mut().on_shown();
         winter_model::editor::test_support::drawn(&mut page, &window);
         page.state_mut().set_agents(vec![
             managed("agent/claude-1", Standing::Working),
@@ -2374,7 +2376,7 @@ mod tests {
     #[test]
     fn test_every_control_says_what_it_is_and_lights_under_the_pointer() {
         let mut view = SessionsView::default();
-        view.set_shown(true);
+        let _ = view.on_shown();
         view.set_agents(vec![managed("agent/claude-1", Standing::Working)]);
         view.set_detected(vec![by_hand(BufferId(3))]);
         view.set_terminals(vec![terminal(1, "cargo test", Ran::Running, None)]);
@@ -2388,7 +2390,7 @@ mod tests {
         let mut view = SessionsView::default();
         view.set_agents(vec![managed("agent/claude-1", Standing::Working)]);
         assert_eq!(view.next_tick(), None, "hidden view never ticks");
-        view.set_shown(true);
+        let _ = view.on_shown();
         assert!(view.next_tick().is_some(), "shown working agent spins");
         view.set_agents(vec![managed("agent/claude-1", Standing::Waiting)]);
         assert_eq!(view.next_tick(), None, "waiting agent stops spinning");

@@ -371,12 +371,13 @@ pub(in crate::window) trait PanelView: HostedView + 'static {
         EditorOutcome::Consumed
     }
 
-    /// It came into sight, or went out of it (see [`Page::set_shown`]):
-    /// out of sight it does no work of its own, back in sight it catches up
-    /// once.
-    fn set_shown(&mut self, _shown: bool) -> EditorOutcome {
-        EditorOutcome::Consumed
-    }
+    /// It came into sight (see [`Page::on_shown`]), and catches up with
+    /// what it may have missed out of sight. Required, as on a page.
+    fn on_shown(&mut self) -> EditorOutcome;
+
+    /// It went out of sight (see [`Page::on_hidden`]): it does no work of
+    /// its own until shown again. Nothing by default.
+    fn on_hidden(&mut self) {}
 
     /// What it has to tell the user, taken so it is told once.
     fn take_notice(&mut self) -> Option<Notice> {
@@ -726,8 +727,12 @@ impl<S: PanelView> Page for PanelPage<S> {
         self.view.state_mut().on_tick()
     }
 
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        self.view.state_mut().set_shown(shown)
+    fn on_shown(&mut self) -> EditorOutcome {
+        self.view.state_mut().on_shown()
+    }
+
+    fn on_hidden(&mut self) {
+        self.view.state_mut().on_hidden()
     }
 
     fn keys(&self) -> Vec<KeyHelp> {
@@ -1278,6 +1283,10 @@ mod tests {
     }
 
     impl PanelView for Asked {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn title(&self) -> String {
             "Asked".to_string()
         }

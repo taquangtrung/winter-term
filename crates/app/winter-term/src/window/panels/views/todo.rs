@@ -232,12 +232,14 @@ impl PanelView for TodoView {
     }
 
     /// Looks once each time it comes into sight.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        self.shown = shown;
-        match shown {
-            true => self.search(),
-            false => EditorOutcome::Consumed,
-        }
+    /// It watches nothing, so it searches again on every show.
+    fn on_shown(&mut self) -> EditorOutcome {
+        self.shown = true;
+        self.search()
+    }
+
+    fn on_hidden(&mut self) {
+        self.shown = false;
     }
 }
 

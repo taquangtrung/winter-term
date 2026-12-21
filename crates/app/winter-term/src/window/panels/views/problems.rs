@@ -271,6 +271,12 @@ impl ProblemsView {
 }
 
 impl PanelView for ProblemsView {
+    /// The window feeds it what it shows, so nothing is missed out of
+    /// sight.
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn title(&self) -> String {
         match self.counts() {
             (0, 0) => TITLE.to_string(),

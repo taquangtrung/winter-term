@@ -5,7 +5,9 @@ use keys::{Act, EDIT_KEYS, KEYS, SECTIONS};
 use notice::DirNotice;
 use sizes::{MAX_KEPT_SIZES, SharedSizes, SizeEntry};
 use std::fs;
-use winter_model::editor::test_support::{assert_navigates, assert_shows_search};
+use winter_model::editor::test_support::{
+    assert_catches_up_when_shown, assert_navigates, assert_shows_search,
+};
 use winter_model::editor::{DirTotal, FileOps, JumpPreview, Nav};
 use winter_model::input::KeyCode;
 use winter_model::input::table;
@@ -2938,15 +2940,15 @@ fn test_a_change_under_a_folded_directory_sends_for_the_git_marks_again() {
     let reply = format!("{}\n{}\n", tree.0.display(), tree.0.join(".git").display());
     editor.on_git_reply(vcs::TAG_ROOT, true, &reply);
     assert!(
-        editor.repo_watch_starting.is_some(),
+        editor.repo_watch.is_starting(),
         "the repository is followed"
     );
     let deadline = Instant::now() + Duration::from_secs(10);
-    while editor.repo_watch.is_none() && Instant::now() < deadline {
+    while editor.repo_watch.get().is_none() && Instant::now() < deadline {
         editor.on_tick(Instant::now());
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert!(editor.repo_watch.is_some(), "the watch was set up");
+    assert!(editor.repo_watch.get().is_some(), "the watch was set up");
     editor.git_due = None;
     std::fs::write(tree.0.join("src").join("lib.rs"), "// changed").expect("a change");
     while editor.git_due.is_none() && Instant::now() < deadline {
@@ -2956,7 +2958,7 @@ fn test_a_change_under_a_folded_directory_sends_for_the_git_marks_again() {
     assert!(editor.git_due.is_some(), "the marks are sent for again");
     // Outside any repository, nothing is followed.
     editor.on_git_reply(vcs::TAG_ROOT, false, "");
-    assert!(editor.repo_watch.is_none() && editor.repo_watch_starting.is_none());
+    assert!(!editor.repo_watch.is_watching());
 }
 
 #[test]
@@ -2981,7 +2983,7 @@ fn test_a_failed_status_keeps_the_watch_and_the_marks_and_asks_again() {
     editor.git_due = None;
     let before = Instant::now();
     editor.on_git_reply(vcs::TAG_STATUS, false, "");
-    assert!(editor.repo_watch_starting.is_some() || editor.repo_watch.is_some());
+    assert!(editor.repo_watch.is_watching());
     assert_eq!(editor.git_marks, marks, "the marks stay until git answers");
     let first = editor.git_due.expect("asked again").duration_since(before);
 
@@ -3092,29 +3094,31 @@ fn test_a_folder_moved_in_while_the_listing_was_out_of_sight_shows_once_shown() 
     let elsewhere = TempTree::new("moved-in-source");
     let moved = elsewhere.dir("rsolver");
     let mut editor = DirEditor::new(tree.0.clone());
-    editor.set_shown(true);
-    editor.set_shown(false);
-    fs::rename(&moved, tree.path("rsolver")).expect("moved in");
-    editor.set_shown(true);
-    let wait = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while !listed(&editor)
-        .iter()
-        .any(|row| row.entry.name == "rsolver")
-    {
-        assert!(std::time::Instant::now() < wait, "never listed");
-        editor.on_tick(std::time::Instant::now());
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    let into = tree.path("rsolver");
+    assert_catches_up_when_shown(
+        &mut editor,
+        || fs::rename(&moved, &into).expect("moved in"),
+        |editor, _| {
+            let wait = Instant::now() + Duration::from_secs(5);
+            let has =
+                |editor: &DirEditor| listed(editor).iter().any(|row| row.entry.name == "rsolver");
+            while !has(editor) && Instant::now() < wait {
+                editor.on_tick(Instant::now());
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            has(editor)
+        },
+    );
 }
 
 #[test]
 fn test_a_folder_not_on_disk_is_missing_and_one_there_is_not() {
     let tree = TempTree::new("missing");
     let mut here = DirEditor::new(tree.0.clone());
-    here.set_shown(true);
+    let _ = here.on_shown();
     assert!(!here.is_missing_on_disk(), "the folder is there");
     let mut gone = DirEditor::new(tree.path("never-made"));
-    gone.set_shown(true);
+    let _ = gone.on_shown();
     assert!(gone.is_missing_on_disk(), "the folder is not there");
 }
 

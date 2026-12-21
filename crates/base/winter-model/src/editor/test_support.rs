@@ -200,3 +200,23 @@ pub fn click(
     let pressed = page.view_input(&press, &mut window.cx());
     (pressed, page.view_input(&release, &mut window.cx()))
 }
+
+/// Assert that `page` catches up once shown again with what `change` did
+/// while it was out of sight, as AGENTS.md asks of every page that watches:
+/// it is shown, hidden, changed under, and shown again, and `caught_up` is
+/// handed what being shown again asked of the window, to say whether the
+/// change is read or asked for.
+pub fn assert_catches_up_when_shown<P: Page + ?Sized>(
+    page: &mut P,
+    change: impl FnOnce(),
+    caught_up: impl FnOnce(&mut P, EditorOutcome) -> bool,
+) {
+    let _ = page.on_shown();
+    page.on_hidden();
+    change();
+    let outcome = page.on_shown();
+    assert!(
+        caught_up(page, outcome),
+        "shown again, the page reads what changed out of sight"
+    );
+}

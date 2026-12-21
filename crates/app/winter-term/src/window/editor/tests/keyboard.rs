@@ -512,6 +512,10 @@ fn test_window_keys_stay_the_window_s_even_while_typing_in_an_editor() {
 struct ReadsAgain(std::rc::Rc<std::cell::Cell<usize>>);
 
 impl Page for ReadsAgain {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
         EditorOutcome::Ignored
     }
@@ -541,7 +545,10 @@ fn test_m_s_r_reads_a_page_again_but_not_in_a_terminal() {
     let terminal_tab = app.layout().focused();
     crate::window::test_support::terminal_in(&mut app, terminal_tab);
     let read = std::rc::Rc::new(std::cell::Cell::new(0));
-    app.show_page(EditorKind::Sys, Box::new(ReadsAgain(std::rc::Rc::clone(&read))));
+    app.show_page(
+        EditorKind::Sys,
+        Box::new(ReadsAgain(std::rc::Rc::clone(&read))),
+    );
     app.route_key(true, alt_shift_r);
     assert_eq!(read.get(), 1, "the page in front reads again");
     app.layout_mut().focus(terminal_tab);

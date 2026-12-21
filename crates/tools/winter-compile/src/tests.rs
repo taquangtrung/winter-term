@@ -290,7 +290,7 @@ fn test_a_build_printing_nothing_asks_for_no_tick_until_it_ends() {
         clock >= Instant::now() + Duration::from_millis(500),
         "not sooner"
     );
-    editor.set_shown(false);
+    editor.on_hidden();
     assert_eq!(editor.next_tick(), None, "quiet and not shown: nothing");
     let deadline = Instant::now() + PATIENCE;
     while editor.next_tick().is_none() {

@@ -241,6 +241,12 @@ impl OutputView {
 }
 
 impl PanelView for OutputView {
+    /// The window feeds it what it shows, so nothing is missed out of
+    /// sight.
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn title(&self) -> String {
         TITLE.to_string()
     }

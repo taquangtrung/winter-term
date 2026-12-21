@@ -48,6 +48,10 @@ struct CountingEditor {
 }
 
 impl Page for CountingEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
         EditorOutcome::Ignored
     }
@@ -97,6 +101,10 @@ struct PollingEditor {
 }
 
 impl Page for PollingEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
         EditorOutcome::Ignored
     }
@@ -133,6 +141,10 @@ impl Editor for PollingEditor {
 struct ReportingEditor(Option<Notice>);
 
 impl Page for ReportingEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
         EditorOutcome::Ignored
     }
@@ -161,6 +173,10 @@ impl Editor for ReportingEditor {}
 struct UnsavedEditor(&'static str);
 
 impl Page for UnsavedEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
         EditorOutcome::Ignored
     }
@@ -188,6 +204,10 @@ impl Editor for UnsavedEditor {
 struct LocatedEditor(PathBuf);
 
 impl Page for LocatedEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
         EditorOutcome::Ignored
     }
@@ -215,6 +235,10 @@ impl Editor for LocatedEditor {}
 struct ListingEditor(PathBuf, PathBuf);
 
 impl Page for ListingEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
         EditorOutcome::Ignored
     }
@@ -292,6 +316,10 @@ fn showing(app: &App) -> Option<String> {
 struct WaitedEditor;
 
 impl Page for WaitedEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
         EditorOutcome::Ignored
     }
@@ -387,11 +415,13 @@ impl Page for ShownEditor {
         EditorOutcome::Ignored
     }
 
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        self.0
-            .borrow_mut()
-            .push(if shown { "shown" } else { "hidden" });
+    fn on_shown(&mut self) -> EditorOutcome {
+        self.0.borrow_mut().push("shown");
         EditorOutcome::Consumed
+    }
+
+    fn on_hidden(&mut self) {
+        self.0.borrow_mut().push("hidden");
     }
 
     fn title(&self) -> String {
@@ -420,6 +450,10 @@ struct ViewedEditor {
 }
 
 impl Page for ViewedEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
         EditorOutcome::Ignored
     }
@@ -556,6 +590,10 @@ struct AskingEditor {
 }
 
 impl Page for AskingEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
         EditorOutcome::Ignored
     }
@@ -705,6 +743,10 @@ fn choose_palette_entry(app: &mut App, at: usize) {
 struct SelectingEditor(Rc<RefCell<Vec<RangeInclusive<usize>>>>);
 
 impl Page for SelectingEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
         EditorOutcome::Ignored
     }
@@ -788,6 +830,10 @@ struct Deadline {
 struct DeferringEditor(Rc<RefCell<Deadline>>);
 
 impl Page for DeferringEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
         EditorOutcome::Ignored
     }

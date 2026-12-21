@@ -331,6 +331,10 @@ impl SettingsEditor {
 }
 
 impl Page for SettingsEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, nav: Nav) -> EditorOutcome {
         self.view
             .navigate(MistyPage::<SettingsState>::SCROLL_ID, nav)

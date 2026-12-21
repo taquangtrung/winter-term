@@ -242,11 +242,14 @@ impl PanelView for OutlineView {
         EditorOutcome::Consumed
     }
 
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        if !shown {
-            self.settle_at = None;
-        }
+    /// The window feeds it the outline of what is shown, so nothing is
+    /// missed out of sight.
+    fn on_shown(&mut self) -> EditorOutcome {
         EditorOutcome::Consumed
+    }
+
+    fn on_hidden(&mut self) {
+        self.settle_at = None;
     }
 
     fn act(&mut self, act: ListAct) -> EditorOutcome {
@@ -431,7 +434,7 @@ mod tests {
         );
         assert!(view.is_due(tab, Some(3), later + SETTLE), "paused: read");
 
-        view.set_shown(false);
+        view.on_hidden();
         assert_eq!(view.next_tick(), None, "out of sight: no tick");
         assert!(
             view.is_due(other, Some(3), later),

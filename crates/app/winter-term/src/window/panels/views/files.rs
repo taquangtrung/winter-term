@@ -19,8 +19,7 @@ use winter_base::project::REPOSITORY_MARKERS;
 use winter_dir::DirWatch;
 use winter_dir::tree::Folds;
 use winter_dir::vcs::{self, GitMarks, GitStatus, TAG_ROOT, TAG_STATUS};
-use winter_model::background::Background;
-use winter_model::editor::{EditorOutcome, JobReply, JobRequest, OpenTarget};
+use winter_model::editor::{EditorOutcome, JobReply, JobRequest, OpenTarget, ShownWatch};
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyTable};
 use winter_model::paint::IconKind;
@@ -83,14 +82,12 @@ pub(in crate::window) struct FilesView {
     show_ignored: bool,
     /// Whether the view is in sight, the only time it reads or watches.
     shown: bool,
-    /// The repository's notifications, in one: `None` until set up, or
-    /// where the platform cannot watch it.
-    tree_watch: Option<TreeWatch>,
-    /// The repository's watch being set up on a thread of its own.
-    tree_watch_starting: Option<Background<Option<TreeWatch>>>,
+    /// The repository's notifications, in one, set up on a thread of its
+    /// own: none where the platform cannot watch it.
+    tree_watch: ShownWatch<TreeWatch>,
     /// Outside a repository, the notifications on the root and the open
-    /// folders: `None` where the platform cannot watch them.
-    watch: Option<DirWatch>,
+    /// folders: none where the platform cannot watch them.
+    watch: ShownWatch<DirWatch>,
 }
 
 /// What git has said of the folder Files shows.
@@ -140,9 +137,8 @@ impl FilesView {
             root,
             show_ignored: false,
             shown: false,
-            tree_watch: None,
-            tree_watch_starting: None,
-            watch: None,
+            tree_watch: ShownWatch::new(),
+            watch: ShownWatch::new(),
         }
     }
 
@@ -154,7 +150,10 @@ impl FilesView {
         }
         let shown = self.shown;
         *self = Self::new(root);
-        self.set_shown(shown)
+        match shown {
+            true => self.on_shown(),
+            false => EditorOutcome::Consumed,
+        }
     }
 
     /// The folders open.
@@ -171,7 +170,7 @@ impl FilesView {
         for folder in open.iter().filter(|folder| folder.starts_with(&self.root)) {
             self.folds.expand(folder);
         }
-        if let Some(watch) = self.watch.as_mut() {
+        if let Some(watch) = self.watch.get_mut() {
             watch.sync_folds(&self.folds);
         }
         if self.shown {
@@ -189,8 +188,10 @@ impl FilesView {
                 self.start_tree_watch();
                 self.ask_status()
             }
+            // Read above whether or not anything was missed.
             Repo::Missing => {
-                self.watch = DirWatch::start(&self.root, &self.folds);
+                let (root, folds) = (&self.root, &self.folds);
+                let _ = self.watch.show(|| DirWatch::start(root, folds));
                 EditorOutcome::Consumed
             }
         }
@@ -211,23 +212,20 @@ impl FilesView {
     /// Set the repository's watch up on a thread of its own, while in sight
     /// and none is running.
     fn start_tree_watch(&mut self) {
-        let unwatched = self.tree_watch.is_none() && self.tree_watch_starting.is_none();
-        if let (true, true, Repo::Found(found)) = (self.shown, unwatched, &self.repo) {
-            self.tree_watch_starting = Some(TreeWatch::start_in_background(
-                &found.top,
-                Some(found.git_dir.as_path()),
-            ));
+        if let (true, Repo::Found(found)) = (self.shown, &self.repo) {
+            // The status is asked for whether or not anything was missed.
+            let _ = self.tree_watch.show_starting(|| {
+                Some(TreeWatch::start_in_background(
+                    &found.top,
+                    Some(found.git_dir.as_path()),
+                ))
+            });
         }
     }
 
     /// Take the repository's watch over once its thread has set it up.
     fn adopt_started_watch(&mut self) {
-        let done = self
-            .tree_watch_starting
-            .take_if(|starting| starting.is_done());
-        if let Some(starting) = done {
-            self.tree_watch = starting.poll().flatten();
-        }
+        let _ = self.tree_watch.adopt();
     }
 
     /// Read the root and every open folder again, and list them.
@@ -318,7 +316,7 @@ impl FilesView {
         if self.folds.is_expanded(&target) != open {
             self.folds.toggle(&target);
         }
-        if let Some(watch) = self.watch.as_mut() {
+        if let Some(watch) = self.watch.get_mut() {
             watch.sync_folds(&self.folds);
         }
         self.read();
@@ -411,38 +409,35 @@ impl PanelView for FilesView {
         if !self.shown {
             return None;
         }
-        if let Some(watch) = &self.watch {
+        if let Some(watch) = self.watch.get() {
             return watch.next_look(now);
         }
-        match (&self.tree_watch, &self.tree_watch_starting) {
-            (Some(watch), _) if !self.reading => watch.next_look(now),
-            (Some(_), _) => None,
-            // Taken over once its thread has answered, which wakes the window.
-            (None, Some(starting)) => starting.is_done().then_some(now),
-            (None, None) => None,
+        // One being set up is taken over once its thread has answered,
+        // which wakes the window.
+        match self.reading && self.tree_watch.get().is_some() {
+            true => None,
+            false => self.tree_watch.next_look(now, |watch| watch.next_look(now)),
         }
     }
 
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        self.shown = shown;
-        match shown {
-            true => self.come_into_sight(),
-            false => {
-                self.watch = None;
-                self.tree_watch = None;
-                self.tree_watch_starting = None;
-                EditorOutcome::Consumed
-            }
-        }
+    fn on_shown(&mut self) -> EditorOutcome {
+        self.shown = true;
+        self.come_into_sight()
+    }
+
+    fn on_hidden(&mut self) {
+        self.shown = false;
+        self.watch.hide();
+        self.tree_watch.hide();
     }
 
     fn on_tick(&mut self) -> EditorOutcome {
         let now = Instant::now();
-        if self.watch.as_mut().is_some_and(|watch| watch.changed(now)) {
+        if self.watch.get_mut().is_some_and(|watch| watch.changed(now)) {
             self.read();
         }
         self.adopt_started_watch();
-        let changed = match (self.tree_watch.as_mut(), self.reading) {
+        let changed = match (self.tree_watch.get_mut(), self.reading) {
             (Some(watch), false) => watch.changed(now).is_some(),
             (Some(_), true) | (None, _) => false,
         };
@@ -549,7 +544,7 @@ mod tests {
     fn in_git(view: &mut FilesView, top: &Path, status: &str) {
         let root = format!("{}\n{}\n", top.display(), top.join(".git").display());
         view.on_job(reply(TAG_ROOT, true, &root));
-        view.tree_watch_starting = None;
+        view.tree_watch.stop();
         view.on_job(reply(TAG_STATUS, true, status));
     }
 
@@ -597,11 +592,11 @@ mod tests {
         let root = project("sight");
         let mut view = FilesView::new(root.0.clone());
         assert!(view.list.rows.is_empty(), "nothing read before it is seen");
-        assert!(view.watch.is_none());
-        view.set_shown(true);
+        assert!(!view.watch.is_watching());
+        let _ = view.on_shown();
         assert_eq!(labels(&view).len(), 2, "read once in sight");
-        view.set_shown(false);
-        assert!(view.watch.is_none(), "the watch let go");
+        view.on_hidden();
+        assert!(!view.watch.is_watching(), "the watch let go");
         assert_eq!(view.next_tick(), None);
     }
 
@@ -609,9 +604,9 @@ mod tests {
     fn test_a_quiet_tree_asks_for_no_tick_and_a_new_file_is_read_in_when_watched() {
         let root = project("watch");
         let mut view = FilesView::new(root.0.clone());
-        view.set_shown(true);
+        let _ = view.on_shown();
         outside_git(&mut view);
-        if view.watch.is_none() {
+        if view.watch.get().is_none() {
             // A platform that cannot watch asks for nothing at all.
             assert_eq!(view.next_tick(), None);
             return;
@@ -635,7 +630,7 @@ mod tests {
     fn test_folders_come_first_git_s_is_left_out_and_a_folder_opens_in_place() {
         let root = project("tree");
         let mut view = FilesView::new(root.0.clone());
-        view.set_shown(true);
+        let _ = view.on_shown();
         assert_eq!(
             labels(&view),
             [(0, "src".to_string()), (0, "README.md".to_string())]
@@ -671,7 +666,7 @@ mod tests {
     fn test_every_control_says_what_it_is_and_lights_under_the_pointer() {
         let root = project("named");
         let mut view = FilesView::new(root.0.clone());
-        view.set_shown(true);
+        let _ = view.on_shown();
         view.act(ListAct::Expand);
         let (unnamed, unlit) = super::super::tests::control_faults_in(view);
         assert!(unnamed.is_empty(), "unnamed: {unnamed:?}");
@@ -682,7 +677,7 @@ mod tests {
     fn test_a_folder_and_a_file_side_by_side_put_their_icons_in_one_column() {
         let root = project("icons");
         let mut view = FilesView::new(root.0.clone());
-        view.set_shown(true);
+        let _ = view.on_shown();
         let frame = super::super::tests::drawn_view(view);
         let folder = super::super::tests::lefts_of(&frame, "Folder");
         let file = super::super::tests::lefts_of(&frame, "File");
@@ -696,7 +691,7 @@ mod tests {
         let root = project("ignored");
         fs::create_dir_all(root.0.join("target")).expect("target");
         let mut view = FilesView::new(root.0.clone());
-        let asked = view.set_shown(true);
+        let asked = view.on_shown();
         assert!(
             matches!(asked, EditorOutcome::Job(_)),
             "where the repository is"
@@ -718,7 +713,7 @@ mod tests {
     fn test_a_changed_file_and_the_folders_holding_it_are_marked() {
         let root = project("marks");
         let mut view = FilesView::new(root.0.clone());
-        view.set_shown(true);
+        let _ = view.on_shown();
         in_git(
             &mut view,
             &root.0,
@@ -750,11 +745,11 @@ mod tests {
     fn test_git_is_asked_nothing_out_of_sight() {
         let root = project("quiet");
         let mut view = FilesView::new(root.0.clone());
-        assert!(matches!(view.set_shown(false), EditorOutcome::Consumed));
+        view.on_hidden();
         let top = format!("{}\n{}\n", root.0.display(), root.0.join(".git").display());
         let asked = view.on_job(reply(TAG_ROOT, true, &top));
         assert!(matches!(asked, EditorOutcome::Consumed), "no status asked");
-        assert!(view.tree_watch_starting.is_none(), "no watch out of sight");
+        assert!(!view.tree_watch.is_watching(), "no watch out of sight");
         assert_eq!(view.next_tick(), None);
         assert!(matches!(view.on_tick(), EditorOutcome::Consumed));
     }

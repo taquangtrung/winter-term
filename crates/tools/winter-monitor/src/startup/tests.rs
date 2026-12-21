@@ -89,18 +89,18 @@ fn test_it_reads_when_first_shown_and_never_on_a_timer() {
     let mut editor = StartupEditor::new();
     assert_eq!(editor.next_tick(), None, "nothing read before it is shown");
     assert_eq!(
-        editor.set_shown(true),
+        editor.on_shown(),
         EditorOutcome::Job(JobRequest::Monitor(MonitorQuery::Startup))
     );
     assert_eq!(
-        editor.set_shown(true),
+        editor.on_shown(),
         EditorOutcome::Consumed,
         "one reading at a time"
     );
     editor.on_job(JobReply::Monitor(MonitorAnswer::Startup(Ok(Vec::new()))));
-    editor.set_shown(false);
+    editor.on_hidden();
     assert_eq!(
-        editor.set_shown(true),
+        editor.on_shown(),
         EditorOutcome::Consumed,
         "read once, not each showing"
     );

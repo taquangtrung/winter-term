@@ -10,7 +10,7 @@ use winter_base::watch::FileWatch;
 use winter_model::editor::{
     Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorStatus, Header, JobReply, JumpStep,
     JumpTarget, Nav, Notice, OpenTarget, Page, PathPart, PdfMark, Popups, PromptReply,
-    ScrollPosition, SearchReport, menu_groups,
+    ScrollPosition, SearchReport, Shown, menu_groups,
 };
 use winter_model::input::table::{KeyHelp, TableMatch};
 use winter_model::input::{Key, KeyCode, Mods, table};
@@ -115,17 +115,17 @@ impl Page for PdfEditor {
     /// Shown, the viewer watches its file and looks at it at once: it may
     /// have been rebuilt meanwhile. Not shown, it stops drawing and lets the
     /// watch go.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        match (shown, self.hidden) {
-            (true, true) => {
-                self.disk_watch = FileWatch::start(&self.path);
-                self.disk_due = true;
-            }
-            (false, _) => self.disk_watch = None,
-            (true, false) => {}
+    fn on_shown(&mut self) -> EditorOutcome {
+        self.hidden = false;
+        if self.disk_watch.show(|| FileWatch::start(&self.path)) == Shown::Stale {
+            self.disk_due = true;
         }
-        self.hidden = !shown;
         EditorOutcome::Consumed
+    }
+
+    fn on_hidden(&mut self) {
+        self.hidden = true;
+        self.disk_watch.hide();
     }
 
     fn context_items(&self) -> Vec<EditorMenuItem> {
@@ -587,10 +587,7 @@ impl Page for PdfEditor {
         let disk = match (self.disk_due, self.changed.is_some()) {
             (true, _) => Some(now),
             (false, true) => Some(now + SETTLE),
-            (false, false) => self
-                .disk_watch
-                .as_ref()
-                .and_then(|watch| watch.next_look(now)),
+            (false, false) => self.disk_watch.get().and_then(|watch| watch.next_look(now)),
         };
         let hover = self.hover.as_ref().and_then(|hover| hover.due);
         [work, disk, hover].into_iter().flatten().min()
@@ -605,7 +602,7 @@ impl Page for PdfEditor {
         self.take_saved();
         let watched = self
             .disk_watch
-            .as_mut()
+            .get_mut()
             .is_some_and(|watch| watch.changed(now));
         if std::mem::take(&mut self.disk_due) || watched || self.changed.is_some() {
             self.watch_disk();

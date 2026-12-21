@@ -1325,6 +1325,10 @@ impl DiffEditor {
 }
 
 impl Page for DiffEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     /// Over the aligned rows; a side being edited keeps the key for Cherry.
     fn navigate(&mut self, nav: Nav) -> EditorOutcome {
         if self.editing.is_some() {

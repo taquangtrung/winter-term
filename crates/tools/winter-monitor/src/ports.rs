@@ -733,9 +733,13 @@ impl Page for PortsEditor {
 
     /// Not shown, the list stops refreshing; shown again, it refreshes at
     /// once.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        self.timer.set_hidden(!shown, Instant::now());
+    fn on_shown(&mut self) -> EditorOutcome {
+        self.timer.set_hidden(false, Instant::now());
         EditorOutcome::Consumed
+    }
+
+    fn on_hidden(&mut self) {
+        self.timer.set_hidden(true, Instant::now());
     }
 
     fn title(&self) -> String {

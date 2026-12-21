@@ -245,6 +245,10 @@ impl TodoPage {
 }
 
 impl Page for TodoPage {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn read_again(&mut self) -> Option<EditorOutcome> {
         Some(self.view.state_mut().run(Act::Refresh))
     }

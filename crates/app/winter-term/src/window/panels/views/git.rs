@@ -13,8 +13,7 @@ use misty::view::{Space, column, text};
 use misty::{Element, HostedView, ThemeToken};
 
 use winter_dir::vcs::GitStatus;
-use winter_model::background::Background;
-use winter_model::editor::{EditorOutcome, JobReply, Notice, OpenTarget};
+use winter_model::editor::{EditorOutcome, JobReply, Notice, OpenTarget, ShownWatch};
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyTable};
 use winter_model::paint::IconKind;
@@ -96,9 +95,8 @@ pub(in crate::window) struct GitView {
     start: PathBuf,
     /// The repository's notifications, `None` until set up, or where the
     /// platform cannot watch it: read again only when asked, then.
-    watch: Option<TreeWatch>,
-    /// The watch being set up on a thread of its own.
-    watch_starting: Option<Background<Option<TreeWatch>>>,
+    /// Set up on a thread of its own.
+    watch: ShownWatch<TreeWatch>,
 }
 
 /// What git has said of the repository.
@@ -136,8 +134,7 @@ impl GitView {
             reading: false,
             repo: Repo::Asking,
             start,
-            watch: None,
-            watch_starting: None,
+            watch: ShownWatch::new(),
         }
     }
 
@@ -149,7 +146,10 @@ impl GitView {
         }
         let shown = self.shown;
         *self = Self::new(start);
-        self.set_shown(shown)
+        match shown {
+            true => self.on_shown(),
+            false => EditorOutcome::Consumed,
+        }
     }
 
     /// Ask git for what it is next owed: where the repository is, then its
@@ -167,20 +167,20 @@ impl GitView {
     /// Set the repository's watch up on a thread of its own, while in sight
     /// and none is running.
     fn start_watch(&mut self) {
-        let unwatched = self.watch.is_none() && self.watch_starting.is_none();
-        if let (true, true, Repo::Found(found)) = (self.shown, unwatched, &self.repo) {
-            self.watch_starting = Some(TreeWatch::start_in_background(
-                &found.root,
-                found.git_dir.as_deref(),
-            ));
+        if let (true, Repo::Found(found)) = (self.shown, &self.repo) {
+            // The status is asked for on every show, missed or not.
+            let _ = self.watch.show_starting(|| {
+                Some(TreeWatch::start_in_background(
+                    &found.root,
+                    found.git_dir.as_deref(),
+                ))
+            });
         }
     }
 
     /// Take the watch over once its thread has set it up.
     fn adopt_started_watch(&mut self) {
-        if let Some(starting) = self.watch_starting.take_if(|starting| starting.is_done()) {
-            self.watch = starting.poll().flatten();
-        }
+        let _ = self.watch.adopt();
     }
 
     /// The file the cursor is on.
@@ -328,23 +328,14 @@ impl PanelView for GitView {
         if !self.shown || self.reading {
             return None;
         }
-        match (&self.watch, &self.watch_starting) {
-            (Some(watch), _) => watch.next_look(now),
-            // Taken over once its thread has answered, which wakes the window.
-            (None, Some(starting)) => starting.is_done().then_some(now),
-            (None, None) => None,
-        }
+        // One being set up is taken over once its thread has answered,
+        // which wakes the window.
+        self.watch.next_look(now, |watch| watch.next_look(now))
     }
 
-    /// In sight, the watch set up and what changed meanwhile read; out of
-    /// sight, the watch let go.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        self.shown = shown;
-        if !shown {
-            self.watch = None;
-            self.watch_starting = None;
-            return EditorOutcome::Consumed;
-        }
+    /// In sight, the watch set up and what changed meanwhile read.
+    fn on_shown(&mut self) -> EditorOutcome {
+        self.shown = true;
         self.start_watch();
         match self.reading {
             true => EditorOutcome::Consumed,
@@ -352,9 +343,15 @@ impl PanelView for GitView {
         }
     }
 
+    /// Out of sight, the watch let go.
+    fn on_hidden(&mut self) {
+        self.shown = false;
+        self.watch.hide();
+    }
+
     fn on_tick(&mut self) -> EditorOutcome {
         self.adopt_started_watch();
-        let changed = match (self.watch.as_mut(), self.reading) {
+        let changed = match (self.watch.get_mut(), self.reading) {
             (Some(watch), false) => watch.changed(Instant::now()).is_some(),
             (Some(_), true) | (None, _) => false,
         };
@@ -470,17 +467,14 @@ mod tests {
     fn test_git_is_asked_nothing_out_of_sight_and_nothing_on_a_timer_in_it() {
         let mut view = GitView::new(PathBuf::from("/repo"));
         assert_eq!(view.next_tick(), None, "out of sight, nothing");
-        let asked = view.set_shown(true);
+        let asked = view.on_shown();
         assert!(matches!(asked, EditorOutcome::Job(_)), "in sight, it asks");
         view.on_job(reply(TAG_ROOT, "/nowhere-repo\n/nowhere-repo/.git\n"));
-        view.watch_starting = None;
+        view.watch.stop();
         view.on_job(reply(TAG_STATUS, "# branch.head main\n"));
         assert_eq!(view.next_tick(), None, "no timer: only a change asks again");
-        view.set_shown(false);
-        assert!(
-            view.watch.is_none() && view.watch_starting.is_none(),
-            "let go"
-        );
+        view.on_hidden();
+        assert!(!view.watch.is_watching(), "let go");
     }
 
     #[test]
@@ -533,7 +527,7 @@ mod tests {
             TAG_STATUS,
             "# branch.head main\n1 .M N... 100644 100644 100644 a b src/lib.rs\n? notes.txt\n",
         ));
-        view.watch_starting = None;
+        view.watch.stop();
         let (unnamed, unlit) = super::super::tests::control_faults_in(view);
         assert!(unnamed.is_empty(), "unnamed: {unnamed:?}");
         assert!(unlit.is_empty(), "unlit under the pointer: {unlit:?}");
@@ -548,7 +542,7 @@ mod tests {
             TAG_STATUS,
             "# branch.head main\n1 .M N... 100644 100644 100644 a b src/lib.rs\n? a-much-longer-name.txt\n",
         ));
-        view.watch_starting = None;
+        view.watch.stop();
         let frame = super::super::tests::drawn_view(view);
         let modified = super::super::tests::lefts_of(&frame, "Modified, not staged");
         let untracked = super::super::tests::lefts_of(&frame, "Not tracked by git");

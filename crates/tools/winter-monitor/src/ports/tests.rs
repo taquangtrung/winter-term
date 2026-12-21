@@ -75,7 +75,7 @@ fn test_the_first_tick_asks_for_the_sockets_and_none_comes_while_hidden() {
         EditorOutcome::Job(JobRequest::Monitor(MonitorQuery::Ports))
     );
     let mut hidden = PortsEditor::new();
-    hidden.set_shown(false);
+    hidden.on_hidden();
     assert_eq!(hidden.next_tick(), None, "a page not shown reads nothing");
 }
 

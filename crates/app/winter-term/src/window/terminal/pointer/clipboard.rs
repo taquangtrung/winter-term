@@ -546,6 +546,10 @@ mod tests {
     struct PastedEditor(Rc<RefCell<String>>);
 
     impl Page for PastedEditor {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
             EditorOutcome::Ignored
         }

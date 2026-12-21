@@ -108,11 +108,11 @@ fn test_a_hidden_page_asks_for_nothing_and_reads_at_once_when_shown() {
     let mut editor = loaded_editor();
     let due = editor.next_tick().expect("live while shown");
     assert!(due <= Instant::now() + REFRESH_INTERVAL, "a second apart");
-    editor.set_shown(false);
+    editor.on_hidden();
     assert_eq!(editor.next_tick(), None, "no tick while hidden");
     let later = Instant::now() + 10 * REFRESH_INTERVAL;
     assert_eq!(editor.on_tick(later), EditorOutcome::Consumed, "nor a read");
-    editor.set_shown(true);
+    let _ = editor.on_shown();
     let due = editor.next_tick().expect("live again");
     assert!(due <= Instant::now(), "at once, to catch up");
     assert_eq!(

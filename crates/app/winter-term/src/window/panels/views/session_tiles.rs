@@ -270,14 +270,17 @@ impl Page for SessionTilesPage {
 
     /// Shown, it catches up once and gives the grid the keyboard; out of
     /// sight it reads nothing.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
+    /// It watches nothing, so it looks at the sessions again on every show.
+    fn on_shown(&mut self) -> EditorOutcome {
         let state = self.view.state_mut();
-        state.shown = shown;
-        state.stale |= shown;
-        if shown {
-            self.view.focus(GRID_ID);
-        }
+        state.shown = true;
+        state.stale = true;
+        self.view.focus(GRID_ID);
         EditorOutcome::Consumed
+    }
+
+    fn on_hidden(&mut self) {
+        self.view.state_mut().shown = false;
     }
 
     fn status(&self) -> EditorStatus {
@@ -383,7 +386,7 @@ mod tests {
     /// The view shown, holding `agents` and `terminals` tiles.
     fn page_with(agents: usize, terminals: usize) -> SessionTilesPage {
         let mut page = SessionTilesPage::new();
-        page.set_shown(true);
+        let _ = page.on_shown();
         page.set_tiles(SessionTiles {
             agents: tiles("agent", agents),
             terminals: tiles("terminal", terminals),
@@ -398,7 +401,7 @@ mod tests {
         page.mark_stale();
         assert!(!page.take_stale(), "not shown");
         assert_eq!(page.next_tick(), None, "it never ticks");
-        page.set_shown(true);
+        let _ = page.on_shown();
         assert!(page.take_stale(), "shown, it catches up");
         assert!(!page.take_stale(), "once");
     }
@@ -431,7 +434,7 @@ mod tests {
     fn test_the_floating_terminals_go_on_in_the_terminals_row_under_their_own_label() {
         let window = TestWindow::new(WINDOW_PX.0, WINDOW_PX.1);
         let mut page = SessionTilesPage::new();
-        page.set_shown(true);
+        let _ = page.on_shown();
         page.set_tiles(SessionTiles {
             agents: tiles("agent", 1),
             floating: tiles("floating", 1),

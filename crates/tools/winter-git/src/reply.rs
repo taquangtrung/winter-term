@@ -132,10 +132,12 @@ impl GitEditor {
                     .map(PathBuf::from);
                 self.repo.root = Some(root.clone());
                 if !self.staged_only {
-                    self.watch.tree_watch_starting = Some(watch::TreeWatch::start_in_background(
-                        &root,
-                        self.repo.git_dir.as_deref(),
-                    ));
+                    self.watch
+                        .tree
+                        .set_starting(watch::TreeWatch::start_in_background(
+                            &root,
+                            self.repo.git_dir.as_deref(),
+                        ));
                 }
                 if self.staged_only {
                     return EditorOutcome::Job(exec::diff_all(&root, true, None));

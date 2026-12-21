@@ -828,6 +828,10 @@ fn test_a_floating_terminal_put_away_is_never_buried() {
 struct AnsweredEditor(Rc<RefCell<usize>>);
 
 impl Page for AnsweredEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
         EditorOutcome::Ignored
     }

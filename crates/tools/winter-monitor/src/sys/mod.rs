@@ -427,12 +427,15 @@ impl Page for SysEditor {
 
     /// Not shown, the list stops refreshing; shown again, it refreshes at
     /// once.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        self.view
-            .state_mut()
-            .timer
-            .set_hidden(!shown, Instant::now());
+    fn on_shown(&mut self) -> EditorOutcome {
+        let timer = &mut self.view.state_mut().timer;
+        timer.set_hidden(false, Instant::now());
         EditorOutcome::Consumed
+    }
+
+    fn on_hidden(&mut self) {
+        let timer = &mut self.view.state_mut().timer;
+        timer.set_hidden(true, Instant::now());
     }
 
     fn title(&self) -> String {

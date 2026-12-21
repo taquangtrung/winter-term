@@ -26,7 +26,8 @@ use notice::PreviewNotice;
 use winter_base::watch::FileWatch;
 use winter_model::editor::{
     Appearance, Editor, EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice, OpenTarget, Page,
-    PromptReply, PromptRequest, ScrollPosition, SharedText, find_match, menu_groups, present,
+    PromptReply, PromptRequest, ScrollPosition, SharedText, Shown, ShownWatch, find_match,
+    menu_groups, present,
 };
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
@@ -126,7 +127,7 @@ pub struct PreviewEditor {
     disk_due: bool,
     /// The watch on the file while the preview is shown and no editor hands
     /// it the text, which says when it was written.
-    disk_watch: Option<FileWatch>,
+    disk_watch: ShownWatch<FileWatch>,
     /// Whether the page is laid out in a dark color scheme.
     dark: bool,
     /// When an editor last handed the text over: while one does, the disk
@@ -212,7 +213,7 @@ impl PreviewEditor {
     pub fn new(path: PathBuf) -> Self {
         Self {
             disk_due: false,
-            disk_watch: None,
+            disk_watch: ShownWatch::stale(),
             dark: true,
             fed: false,
             follow: true,
@@ -534,17 +535,17 @@ impl Page for PreviewEditor {
 
     /// Shown, the preview watches its file and reads it at once: it may
     /// have changed while out of sight. Not shown, it lets the watch go.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        match (shown, self.hidden) {
-            (true, true) => {
-                self.disk_watch = FileWatch::start(&self.path);
-                self.disk_due = true;
-            }
-            (false, _) => self.disk_watch = None,
-            (true, false) => {}
+    fn on_shown(&mut self) -> EditorOutcome {
+        self.hidden = false;
+        if self.disk_watch.show(|| FileWatch::start(&self.path)) == Shown::Stale {
+            self.disk_due = true;
         }
-        self.hidden = !shown;
         EditorOutcome::Consumed
+    }
+
+    fn on_hidden(&mut self) {
+        self.hidden = true;
+        self.disk_watch.hide();
     }
 
     /// The source the page under the pointer came from, following the file
@@ -748,10 +749,7 @@ impl Page for PreviewEditor {
         let disk = match (self.fed, self.disk_due) {
             (true, _) => None,
             (false, true) => Some(now),
-            (false, false) => self
-                .disk_watch
-                .as_ref()
-                .and_then(|watch| watch.next_look(now)),
+            (false, false) => self.disk_watch.get().and_then(|watch| watch.next_look(now)),
         };
         [disk, self.settle_at].into_iter().flatten().min()
     }
@@ -759,7 +757,7 @@ impl Page for PreviewEditor {
     fn on_tick(&mut self, now: Instant) -> EditorOutcome {
         let watched = self
             .disk_watch
-            .as_mut()
+            .get_mut()
             .is_some_and(|watch| watch.changed(now));
         if !self.fed && (std::mem::take(&mut self.disk_due) || watched) {
             self.read_disk();
@@ -924,7 +922,7 @@ mod tests {
         std::fs::write(&path, "# Notes\n").expect("written");
         let mut preview = PreviewEditor::new(path.clone());
         assert_eq!(preview.next_tick(), None, "not shown, nothing read");
-        preview.set_shown(true);
+        let _ = preview.on_shown();
         assert!(
             preview.next_tick().is_some(),
             "shown, it reads its file once"
@@ -932,8 +930,8 @@ mod tests {
         preview.on_tick(Instant::now());
         assert_eq!(preview.markdown, "# Notes\n");
         assert_eq!(preview.next_tick(), None, "then only when the file changes");
-        preview.set_shown(false);
-        assert!(preview.disk_watch.is_none());
+        preview.on_hidden();
+        assert!(!preview.disk_watch.is_watching());
         let _ = std::fs::remove_file(&path);
     }
 

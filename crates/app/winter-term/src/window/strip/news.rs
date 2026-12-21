@@ -172,6 +172,10 @@ mod tests {
     struct Reporting(Rc<RefCell<Option<String>>>);
 
     impl Page for Reporting {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
             EditorOutcome::Ignored
         }

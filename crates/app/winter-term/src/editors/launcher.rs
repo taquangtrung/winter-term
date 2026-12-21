@@ -281,6 +281,10 @@ impl LauncherEditor {
 }
 
 impl Page for LauncherEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     /// The choices are few: a page is all of them.
     fn navigate(&mut self, nav: Nav) -> EditorOutcome {
         let count = launch_choices().count();

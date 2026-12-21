@@ -50,8 +50,8 @@ use winter_model::editor::{
     ARCHIVE_COMPRESS, ARCHIVE_EXTRACT, DiffRequest, DiffText, Editor, EditorCommand,
     EditorMenuItem, EditorOutcome, EditorStatus, HIDE_SCOPES, Header, HeaderSegment, JobReply,
     JobRequest, JumpStep, JumpTarget, Notice, OpenTarget, Page, PathPart, PromptMode, PromptReply,
-    PromptRequest, SHOW_SCOPES, ScrollPosition, SearchReport, TOGGLE_EXECUTABLE, TOGGLE_HIDDEN,
-    TokenInspectData,
+    PromptRequest, SHOW_SCOPES, ScrollPosition, SearchReport, Shown, ShownWatch, TOGGLE_EXECUTABLE,
+    TOGGLE_HIDDEN, TokenInspectData,
 };
 use winter_model::input::CursorMove;
 use winter_model::input::table::KeyHelp;
@@ -166,12 +166,11 @@ pub struct DirEditor {
     git_marks: GitMarks,
     /// The repository root git reports paths against, once it has said.
     git_top: Option<PathBuf>,
-    /// The repository's watch, shared with every view of it, once set up:
-    /// a commit, a stage, or an edit anywhere in the tree reads the marks
-    /// again, not only one in a directory the listing shows.
-    repo_watch: Option<TreeWatch>,
-    /// The watch being set up, off the window's thread.
-    repo_watch_starting: Option<Background<Option<TreeWatch>>>,
+    /// The repository's watch, shared with every view of it, set up off the
+    /// window's thread and kept while shown: a commit, a stage, or an edit
+    /// anywhere in the tree reads the marks again, not only one in a
+    /// directory the listing shows.
+    repo_watch: ShownWatch<TreeWatch>,
     /// Whether token and scope inspection is active over the cursor.
     inspect_scopes: bool,
     /// Whether the question being answered was asked by a choice in the
@@ -243,16 +242,13 @@ pub struct DirEditor {
     /// chain beside the one its answer continues.
     sizing: Option<PathBuf>,
     sort: SortKey,
-    /// Whether the listing went out of sight unwatched since it was read,
-    /// and so is read again once shown: what changed meanwhile, a folder
-    /// moved in from a terminal, went unseen.
-    stale: bool,
     /// When the latest size walk started: a total marked changed since then
     /// stays marked when the walk lands, since the walk may have read what
     /// the change removed.
     walk_started: Option<Instant>,
-    /// The filesystem watcher keeping this directory listing up to date.
-    watch: Option<DirWatch>,
+    /// The filesystem watcher keeping this directory listing up to date,
+    /// kept while shown.
+    watch: ShownWatch<DirWatch>,
     /// How many columns the pane last showed, which the size and detail
     /// columns end at.
     width: usize,
@@ -279,8 +275,7 @@ impl DirEditor {
             git_failures: 0,
             git_marks: GitMarks::default(),
             git_top: None,
-            repo_watch: None,
-            repo_watch_starting: None,
+            repo_watch: ShownWatch::new(),
             inspect_scopes: false,
             actions_menu: false,
             actions_asked: false,
@@ -312,12 +307,13 @@ impl DirEditor {
             sizes_due: false,
             sizing: None,
             sort: SortKey::default(),
-            stale: false,
             walk_started: None,
-            watch: None,
+            watch: ShownWatch::new(),
             width: 0,
         };
-        editor.watch = DirWatch::start(&editor.root, &editor.folds);
+        editor
+            .watch
+            .set(DirWatch::start(&editor.root, &editor.folds));
         editor.reload();
         editor
     }
@@ -365,7 +361,7 @@ impl DirEditor {
         self.rows = nav_rows(&self.root);
         self.rows.extend(listing.rows);
         self.sort_by_shown_sizes();
-        if let Some(watch) = self.watch.as_mut() {
+        if let Some(watch) = self.watch.get_mut() {
             watch.sync_folds(&self.folds);
         }
         self.list
@@ -414,8 +410,7 @@ impl DirEditor {
         if !succeeded && tag == vcs::TAG_ROOT {
             self.git_marks = GitMarks::default();
             self.git_top = None;
-            self.repo_watch = None;
-            self.repo_watch_starting = None;
+            self.repo_watch.stop();
             return EditorOutcome::Consumed;
         }
         if !succeeded {
@@ -447,25 +442,22 @@ impl DirEditor {
     fn follow_repository(&mut self, top: &Path, git_dir: &Path) {
         let followed = self
             .repo_watch
-            .as_ref()
+            .get()
             .is_some_and(|watch| watch.root() == top);
-        if followed || self.repo_watch_starting.is_some() {
+        if followed || self.repo_watch.is_starting() {
             return;
         }
-        self.repo_watch = None;
-        self.repo_watch_starting = Some(TreeWatch::start_in_background(top, Some(git_dir)));
+        self.repo_watch
+            .set_starting(TreeWatch::start_in_background(top, Some(git_dir)));
     }
 
     /// Take the repository's watch once it is set up, and send for the marks
     /// again when it says the repository changed.
     fn look_at_repository(&mut self, now: Instant) {
-        if let Some(started) = self.repo_watch_starting.as_ref().and_then(Background::poll) {
-            self.repo_watch_starting = None;
-            self.repo_watch = started;
-        }
+        let _ = self.repo_watch.adopt();
         let changed = self
             .repo_watch
-            .as_mut()
+            .get_mut()
             .and_then(|watch| watch.changed(now));
         if changed.is_some() && self.git_due.is_none() {
             self.git_due = Some(now);
@@ -587,7 +579,7 @@ impl DirEditor {
         self.marks.clear();
         self.trim_sizes_around(&root);
         self.root = root;
-        self.watch = DirWatch::start(&self.root, &self.folds);
+        self.watch.set(DirWatch::start(&self.root, &self.folds));
         self.list.set_cursor(0);
         self.list.view_mut().set_scroll(0);
         self.landing = true;
@@ -950,16 +942,24 @@ impl Page for DirEditor {
         EditorOutcome::Consumed
     }
 
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        if !shown {
-            self.stale |= self.watch.take().is_some();
-        } else if self.watch.is_none() {
-            self.watch = DirWatch::start(&self.root, &self.folds);
-            if std::mem::take(&mut self.stale) {
-                self.reload();
-            }
+    /// Shown, the listing watches its folders again, and reads what
+    /// changed while out of sight: a folder moved in from a terminal, or a
+    /// commit that changes the marks, which follow the repository anew.
+    fn on_shown(&mut self) -> EditorOutcome {
+        let (root, folds) = (&self.root, &self.folds);
+        if self.watch.show(|| DirWatch::start(root, folds)) == Shown::Stale {
+            self.reload();
+        }
+        if self.repo_watch.show_starting(|| None) == Shown::Stale {
+            self.git_due = Some(Instant::now());
         }
         EditorOutcome::Consumed
+    }
+
+    /// Not shown, it lets its watches go.
+    fn on_hidden(&mut self) {
+        self.watch.hide();
+        self.repo_watch.hide();
     }
 
     fn picks_rows(&self) -> bool {
@@ -986,10 +986,7 @@ impl Page for DirEditor {
             .sizing
             .as_ref()
             .map(|_| Instant::now() + spinner::FRAME);
-        let watch = self
-            .watch
-            .as_ref()
-            .and_then(|w| w.next_look(Instant::now()));
+        let watch = self.watch.get().and_then(|w| w.next_look(Instant::now()));
         // Files read for the diff tool wake the window as they land.
         let compared = self
             .comparing
@@ -997,13 +994,8 @@ impl Page for DirEditor {
             .and_then(|read| read.is_done().then(Instant::now));
         // The repository's watch wakes the window when it has news, and
         // its setting up when it is done.
-        let repository = match &self.repo_watch_starting {
-            Some(started) => started.is_done().then(Instant::now),
-            None => self
-                .repo_watch
-                .as_ref()
-                .and_then(|watch| watch.next_look(Instant::now())),
-        };
+        let now = Instant::now();
+        let repository = self.repo_watch.next_look(now, |watch| watch.next_look(now));
         [self.git_due, read, spin, watch, compared, repository]
             .into_iter()
             .flatten()
@@ -1025,7 +1017,7 @@ impl Page for DirEditor {
             self.reading = None;
             self.take_listing(listing);
         }
-        let reload_due = self.watch.as_mut().is_some_and(|watch| {
+        let reload_due = self.watch.get_mut().is_some_and(|watch| {
             if watch.changed(now) {
                 if self.reading.is_some() || self.edit.is_some() {
                     watch.defer();
@@ -1044,7 +1036,7 @@ impl Page for DirEditor {
         // stop, so a busy directory is not walked on every save.
         let settled = self
             .watch
-            .as_mut()
+            .get_mut()
             .map(|watch| watch.settled(now))
             .unwrap_or_default();
         if !settled.is_empty() {

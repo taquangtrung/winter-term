@@ -1390,15 +1390,15 @@ fn tick_until(pdf: &mut PdfEditor, what: &str, done: impl Fn(&PdfEditor) -> bool
 fn test_a_shown_viewer_at_rest_asks_for_no_tick_and_a_hidden_one_lets_its_watch_go() {
     let mut pdf = long_reader();
     assert_eq!(pdf.next_tick(), None, "not shown, nothing");
-    pdf.set_shown(true);
+    let _ = pdf.on_shown();
     assert!(
         pdf.next_tick().is_some(),
         "shown, it looks at its file once"
     );
     pdf.on_tick(Instant::now());
     assert_eq!(pdf.next_tick(), None, "then only when the file changes");
-    pdf.set_shown(false);
-    assert!(pdf.disk_watch.is_none());
+    pdf.on_hidden();
+    assert!(!pdf.disk_watch.is_watching());
 }
 
 #[test]
@@ -1407,7 +1407,7 @@ fn test_a_rebuilt_pdf_is_read_again_keeping_the_page_being_read() {
     fs::write(&path, pdf_of(4)).expect("a scratch PDF");
     let mut pdf = PdfEditor::new(path.clone());
     pdf.set_pane_size(PANE);
-    pdf.set_shown(true);
+    let _ = pdf.on_shown();
     tick_until(&mut pdf, "opened", |pdf| pdf.document.is_some());
     pdf.go_to_page(2);
     let page = page_of(&pdf);
@@ -1744,7 +1744,7 @@ fn test_a_jump_lands_at_once_over_a_glide_and_a_touchpad_moves_by_its_pixels() {
 fn test_a_pdf_not_on_disk_is_missing_once_shown() {
     let path = std::env::temp_dir().join(format!("winter-pdf-gone-{}.pdf", std::process::id()));
     let mut editor = PdfEditor::new(path);
-    editor.set_shown(true);
+    let _ = editor.on_shown();
     editor.on_tick(std::time::Instant::now());
     assert!(editor.is_missing_on_disk());
 }
@@ -2144,7 +2144,7 @@ fn test_saving_appends_the_annotations_to_the_file_and_reads_it_again() {
     fs::write(&path, &original).expect("a scratch PDF");
     let mut pdf = PdfEditor::new(path.clone());
     pdf.set_pane_size(PANE);
-    pdf.set_shown(true);
+    let _ = pdf.on_shown();
     tick_until(&mut pdf, "opened", |pdf| pdf.document.is_some());
     painted(&mut pdf);
     pdf.on_key(&save_key());

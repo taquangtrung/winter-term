@@ -44,7 +44,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use winter_base::watch::FileWatch;
-use winter_model::editor::{DropList, EditorOutcome, OpenTarget, PdfMark};
+use winter_model::editor::{DropList, EditorOutcome, OpenTarget, PdfMark, ShownWatch};
 use winter_model::input::Key;
 use winter_model::picture::{Blend, Content, Pixels, Tile};
 use winter_model::search::{Search, SearchReport};
@@ -376,7 +376,7 @@ pub struct PdfEditor {
     disk_due: bool,
     /// The watch on the file while the viewer is shown, which says when a
     /// build wrote it.
-    disk_watch: Option<FileWatch>,
+    disk_watch: ShownWatch<FileWatch>,
     /// The document, once the thread has opened it.
     document: Option<Document>,
     /// Where a drag with the pointer started.
@@ -1025,7 +1025,7 @@ impl PdfEditor {
             cropped: false,
             disk: stamp(&path),
             disk_due: false,
-            disk_watch: None,
+            disk_watch: ShownWatch::stale(),
             document: None,
             drag_origin: None,
             failed: HashSet::new(),

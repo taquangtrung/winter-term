@@ -346,6 +346,10 @@ fn test_the_new_tab_key_in_a_panel_opens_a_terminal_in_the_main_area() {
 struct Outlined(std::rc::Rc<std::cell::Cell<Option<usize>>>);
 
 impl Page for Outlined {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
         EditorOutcome::Ignored
     }

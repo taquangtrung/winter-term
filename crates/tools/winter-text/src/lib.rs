@@ -35,8 +35,8 @@ use winter_model::editor::EditPoint;
 use winter_model::editor::{
     Editor, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, FILE_REVERT, FileEdit,
     JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Nav, Notice, OpenTarget, Page,
-    PaletteCommand, PromptReply, SAVE_ALL, SAVE_AS_ROOT, SearchReport, SharedText, TargetStyles,
-    TokenInspectData, menu_groups,
+    PaletteCommand, PromptReply, SAVE_ALL, SAVE_AS_ROOT, SearchReport, SharedText, Shown,
+    ShownWatch, TargetStyles, TokenInspectData, menu_groups,
 };
 use winter_model::input::{Key, KeyContext, parse_chord_sequence};
 use winter_model::modal::EditMode;
@@ -131,7 +131,7 @@ pub struct TextEditor {
     disk_due: bool,
     /// The watch on its file while the tab is shown, which says when another
     /// program wrote it.
-    disk_watch: Option<FileWatch>,
+    disk_watch: ShownWatch<FileWatch>,
     /// The document shown, the file's.
     document: DocumentId,
     /// For a draft (see [`draft`]), how it ended, once it has; `None` for
@@ -262,7 +262,7 @@ impl TextEditor {
     fn on_view(path: PathBuf, line: Option<usize>, document: DocumentId, view: ViewId) -> Self {
         let mut editor = Self {
             disk_due: false,
-            disk_watch: None,
+            disk_watch: ShownWatch::stale(),
             document,
             draft: None,
             citations: Vec::new(),
@@ -833,7 +833,7 @@ impl TextEditor {
         let now = Instant::now();
         match self.disk_due {
             true => Some(now),
-            false => self.disk_watch.as_ref()?.next_look(now),
+            false => self.disk_watch.get()?.next_look(now),
         }
     }
 
@@ -900,17 +900,17 @@ impl Page for TextEditor {
 
     /// Shown, the editor watches its file, and looks at it at once: it may
     /// have changed while out of sight. Not shown, it lets the watch go.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        match (shown, self.shown) {
-            (true, false) => {
-                self.disk_watch = FileWatch::start(&self.path);
-                self.disk_due = true;
-            }
-            (false, _) => self.disk_watch = None,
-            (true, true) => {}
+    fn on_shown(&mut self) -> EditorOutcome {
+        self.shown = true;
+        if self.disk_watch.show(|| FileWatch::start(&self.path)) == Shown::Stale {
+            self.disk_due = true;
         }
-        self.shown = shown;
         EditorOutcome::Consumed
+    }
+
+    fn on_hidden(&mut self) {
+        self.shown = false;
+        self.disk_watch.hide();
     }
 
     fn title(&self) -> String {
@@ -1064,7 +1064,7 @@ impl Page for TextEditor {
     fn on_tick(&mut self, now: Instant) -> EditorOutcome {
         let watched = self
             .disk_watch
-            .as_mut()
+            .get_mut()
             .is_some_and(|watch| watch.changed(now));
         if std::mem::take(&mut self.disk_due) || watched {
             self.check_disk();
@@ -1700,7 +1700,9 @@ mod tests {
     use std::collections::HashMap;
 
     use winter_model::editor::JumpPreview;
-    use winter_model::editor::test_support::{assert_navigates, assert_shows_search};
+    use winter_model::editor::test_support::{
+        assert_catches_up_when_shown, assert_navigates, assert_shows_search,
+    };
     use winter_model::input::KeyCode;
     use winter_model::text_file::{FileShape, FileStamp};
 
@@ -2056,7 +2058,7 @@ mod tests {
                 .join(format!("winter-text-large-{}-{name}", std::process::id()));
             std::fs::write(&path, block.repeat(count)).expect("written");
             let mut editor = TextEditor::new(path.clone(), None).expect("opens");
-            editor.set_shown(true);
+            let _ = editor.on_shown();
             assert_eq!(
                 editor.outline_targets().is_none(),
                 spared,
@@ -2274,7 +2276,7 @@ mod tests {
         std::fs::write(&path, "fn main() {}\n").expect("written");
         let mut editor = TextEditor::new(path.clone(), None).expect("opens");
         assert_eq!(editor.next_tick(), None, "not shown, nothing to wake for");
-        editor.set_shown(true);
+        let _ = editor.on_shown();
         assert!(
             editor.next_tick().is_some(),
             "shown, it asks for a turn to catch up"
@@ -2289,12 +2291,33 @@ mod tests {
         std::fs::write(&path, "one\n").expect("written");
         let mut editor = TextEditor::new(path.clone(), None).expect("opens");
         assert_eq!(editor.disk_next_look(), None, "not shown, nothing");
-        editor.set_shown(true);
+        let _ = editor.on_shown();
         assert!(editor.disk_next_look().is_some(), "shown, it looks once");
         editor.on_tick(Instant::now());
         assert_eq!(editor.disk_next_look(), None, "then only on a change");
-        editor.set_shown(false);
-        assert!(editor.disk_watch.is_none(), "the watch let go");
+        editor.on_hidden();
+        assert!(!editor.disk_watch.is_watching(), "the watch let go");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn test_a_file_changed_while_out_of_sight_is_read_again_once_shown() {
+        let path =
+            std::env::temp_dir().join(format!("winter-text-unseen-{}.txt", std::process::id()));
+        std::fs::write(&path, "one\n").expect("written");
+        let mut editor = TextEditor::new(path.clone(), None).expect("opens");
+        let _ = editor.on_shown();
+        editor.on_tick(Instant::now());
+        assert_catches_up_when_shown(
+            &mut editor,
+            || std::fs::write(&path, "one, from elsewhere\n").expect("written"),
+            |editor, _| {
+                tick_until_read(editor, "from elsewhere");
+                editor
+                    .document()
+                    .is_some_and(|(_, text)| text.contains("from elsewhere"))
+            },
+        );
         let _ = std::fs::remove_file(&path);
     }
 
@@ -2304,7 +2327,7 @@ mod tests {
             std::env::temp_dir().join(format!("winter-text-reload-{}.txt", std::process::id()));
         std::fs::write(&path, "one\ntwo\nthree\n").expect("written");
         let mut editor = TextEditor::new(path.clone(), None).expect("opens");
-        editor.set_shown(true);
+        let _ = editor.on_shown();
         editor.on_tick(Instant::now());
         editor.move_to(2, 1);
         std::fs::write(&path, "one\ntwo, from elsewhere\nthree\n").expect("written");
@@ -2372,7 +2395,7 @@ mod tests {
             std::env::temp_dir().join(format!("winter-text-under-{}.txt", std::process::id()));
         std::fs::write(&path, "one\n").expect("written");
         let mut editor = TextEditor::new(path.clone(), None).expect("opens");
-        editor.set_shown(true);
+        let _ = editor.on_shown();
         editor.on_tick(Instant::now());
         editor.on_key(&Key::plain(KeyCode::Char('A')));
         editor.on_key(&Key::plain(KeyCode::Char('!')));

@@ -280,6 +280,10 @@ mod tests {
     struct EditedHosts;
 
     impl Page for EditedHosts {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
             EditorOutcome::Ignored
         }
@@ -357,6 +361,10 @@ mod tests {
     struct SavedAt(PathBuf);
 
     impl Page for SavedAt {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
             EditorOutcome::Ignored
         }

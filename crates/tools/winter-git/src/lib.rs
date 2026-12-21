@@ -62,8 +62,8 @@ use winter_model::editor::Nav;
 use winter_model::editor::{
     CommandRequest, CompareRequest, Editor, EditorCommand, EditorHint, EditorMenuItem,
     EditorOutcome, GitViewRequest, HIDE_SCOPES, JobReply, JobRequest, JumpStep, JumpTarget, Notice,
-    OpenTarget, Page, PickQuestion, PromptReply, SHOW_SCOPES, ScrollPosition, SearchReport,
-    TokenInspectData, menu_groups,
+    OpenTarget, Page, PickQuestion, PromptReply, SHOW_SCOPES, ScrollPosition, SearchReport, Shown,
+    ShownWatch, TokenInspectData, menu_groups,
 };
 use winter_model::input::table::KeyHelp;
 use winter_model::input::{CursorMove, Key, KeyCode, Mods};
@@ -430,16 +430,10 @@ impl MenuState {
 /// Noticing that the repository changed: the watch over the tree, one being set up, and what a change asks to be read again.
 #[derive(Default)]
 struct WatchState {
-    /// Whether the view went out of sight unwatched since it was read, and
-    /// so reads again once shown: a commit or a checkout made meanwhile, in
-    /// a terminal, went unseen.
-    missed: bool,
-    /// The repository's file notifications, which say when to read it again;
-    /// nothing reads it on a timer.
-    tree_watch: Option<watch::TreeWatch>,
-    /// The tree watch being set up on a thread of its own (see
-    /// [`watch::TreeWatch::start_in_background`]).
-    tree_watch_starting: Option<Background<Option<watch::TreeWatch>>>,
+    /// The repository's file notifications, which say when to read it again
+    /// (nothing reads it on a timer), set up on a thread of its own (see
+    /// [`watch::TreeWatch::start_in_background`]) and kept while shown.
+    tree: ShownWatch<watch::TreeWatch>,
     /// What the status read in flight was the watch's for, if it was its at
     /// all, so an answer that changed nothing can be told from one that must
     /// redraw, and a change to the files alone reads no more than the status.
@@ -963,11 +957,7 @@ impl GitEditor {
     /// Take the tree watch over once its thread has set it up, saying so
     /// when the repository could not be watched.
     fn adopt_started_watch(&mut self) {
-        let Some(starting) = self.watch.tree_watch_starting.take_if(|s| s.is_done()) else {
-            return;
-        };
-        self.watch.tree_watch = starting.poll().flatten();
-        if self.watch.tree_watch.is_none() {
+        if self.watch.tree.adopt() == Some(false) {
             self.notice = Some(GitNotice::Unwatched);
         }
     }
@@ -1358,28 +1348,25 @@ impl Page for GitEditor {
         EditorOutcome::Consumed
     }
 
-    /// A view not shown lets go of its watch, which stops the platform's
-    /// notifications and the reads they would wake the window for; shown
-    /// again, it watches anew, and the resume reads what changed meanwhile.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        if !shown {
-            let watched = self.watch.tree_watch.take().is_some()
-                | self.watch.tree_watch_starting.take().is_some();
-            self.watch.missed |= watched;
-            return EditorOutcome::Consumed;
-        }
-        let unwatched = self.watch.tree_watch.is_none() && self.watch.tree_watch_starting.is_none();
+    /// Shown again, the view watches anew, and reads what changed while
+    /// it was out of sight.
+    fn on_shown(&mut self) -> EditorOutcome {
         let is_status = !self.staged_only && !self.view_tab;
-        if let (true, true, Some(root)) = (unwatched, is_status, self.repo.root.as_ref()) {
-            self.watch.tree_watch_starting = Some(watch::TreeWatch::start_in_background(
-                root,
-                self.repo.git_dir.as_deref(),
-            ));
+        let (root, git_dir) = (self.repo.root.as_ref(), self.repo.git_dir.as_deref());
+        let start = || {
+            let root = root.filter(|_| is_status)?;
+            Some(watch::TreeWatch::start_in_background(root, git_dir))
+        };
+        match self.watch.tree.show_starting(start) {
+            Shown::Stale => self.reread(),
+            Shown::Current => EditorOutcome::Consumed,
         }
-        match std::mem::take(&mut self.watch.missed) {
-            true => self.reread(),
-            false => EditorOutcome::Consumed,
-        }
+    }
+
+    /// A view not shown lets go of its watch, which stops the platform's
+    /// notifications and the reads they would wake the window for.
+    fn on_hidden(&mut self) {
+        self.watch.tree.hide();
     }
 
     fn on_selected_rows_key(
@@ -1742,13 +1729,10 @@ impl Page for GitEditor {
         if self.menus.pending_pick.is_some() || self.staged_only || self.watch.watching.is_some() {
             return None;
         }
-        match (&self.watch.tree_watch, &self.watch.tree_watch_starting) {
-            (Some(tree), _) => tree.next_look(Instant::now()),
-            // Taken over once its thread has answered, which wakes the window.
-            (None, Some(starting)) => starting.is_done().then(Instant::now),
-            // Not watched: read again only when asked.
-            (None, None) => None,
-        }
+        // One being set up is taken over once its thread has answered,
+        // which wakes the window; with none, read again only when asked.
+        let now = Instant::now();
+        self.watch.tree.next_look(now, |tree| tree.next_look(now))
     }
 
     fn on_tick(&mut self, now: Instant) -> EditorOutcome {
@@ -1765,7 +1749,7 @@ impl Page for GitEditor {
         };
         // A read already out will see what has happened by now; whatever
         // changes after it is looked for once it has answered.
-        let due = match (self.watch.tree_watch.as_mut(), self.watch.watching) {
+        let due = match (self.watch.tree.get_mut(), self.watch.watching) {
             (Some(tree), None) => tree.changed(now),
             (Some(_), Some(_)) | (None, _) => None,
         };

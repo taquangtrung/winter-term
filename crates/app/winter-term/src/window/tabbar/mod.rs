@@ -754,6 +754,10 @@ mod tests {
         // title is not prefixed with it.
         struct Titled(&'static str);
         impl Page for Titled {
+            fn on_shown(&mut self) -> EditorOutcome {
+                EditorOutcome::Consumed
+            }
+
             fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
                 EditorOutcome::Ignored
             }
@@ -922,6 +926,10 @@ mod tests {
         let mut app = App::new();
         struct NormalEditor;
         impl Page for NormalEditor {
+            fn on_shown(&mut self) -> EditorOutcome {
+                EditorOutcome::Consumed
+            }
+
             fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
                 EditorOutcome::Ignored
             }

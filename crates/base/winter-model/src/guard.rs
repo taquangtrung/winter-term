@@ -577,8 +577,12 @@ impl<H: Held> Page for Guarded<H> {
         self.write(|editor| editor.on_resume())
     }
 
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        self.write(|editor| editor.set_shown(shown))
+    fn on_shown(&mut self) -> EditorOutcome {
+        self.write(|editor| editor.on_shown())
+    }
+
+    fn on_hidden(&mut self) {
+        self.write(|editor| editor.on_hidden())
     }
 
     fn on_window_focus(&mut self) {
@@ -797,6 +801,10 @@ impl Stopped {
 }
 
 impl Page for Stopped {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn title(&self) -> String {
         self.title.clone()
     }
@@ -949,6 +957,10 @@ mod tests {
     }
 
     impl Page for Faulty {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
             EditorOutcome::Ignored
         }

@@ -135,6 +135,10 @@ mod tests {
     }
 
     impl Page for Scrolled {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn title(&self) -> String {
             "Scrolled".to_string()
         }

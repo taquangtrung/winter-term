@@ -982,8 +982,8 @@ impl Page for HexEditor {
 
     /// Shown again after its bytes were let go, the viewer reads the file
     /// afresh.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        if shown && self.shed {
+    fn on_shown(&mut self) -> EditorOutcome {
+        if self.shed {
             self.read();
         }
         EditorOutcome::Consumed
@@ -1545,7 +1545,7 @@ mod tests {
         let path = dir.join("data.bin");
         std::fs::write(&path, vec![0u8; 4096]).expect("written");
         let mut hex = HexEditor::new(path);
-        hex.set_shown(true);
+        let _ = hex.on_shown();
         assert_navigates(&mut hex, |hex| hex.cursor);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1561,7 +1561,7 @@ mod tests {
         assert!(hex.bytes.is_empty(), "nothing held while buried");
 
         std::fs::write(&path, [9u8, 8, 7, 6]).expect("rewritten");
-        hex.set_shown(true);
+        let _ = hex.on_shown();
         assert_eq!(hex.bytes, [9, 8, 7, 6], "the file as it is now");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1576,7 +1576,7 @@ mod tests {
         hex.write_digit(0xf);
         hex.shed_caches();
         std::fs::write(&path, [0u8]).expect("rewritten");
-        hex.set_shown(true);
+        let _ = hex.on_shown();
         assert_eq!(hex.bytes, [0xf1, 2, 3], "the unsaved edit stays");
         assert!(hex.is_dirty());
         let _ = std::fs::remove_dir_all(&dir);
@@ -1773,7 +1773,7 @@ mod tests {
     fn test_the_page_builds_only_the_lines_that_show() {
         winter_model::editor::test_support::assert_builds_only_what_shows(|lines| {
             let (mut editor, _) = viewer(&format!("lazy-{lines}"), &vec![0x41; lines * 16]);
-            editor.set_shown(true);
+            let _ = editor.on_shown();
             editor.on_tick(Instant::now());
             editor
         });

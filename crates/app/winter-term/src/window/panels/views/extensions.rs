@@ -168,10 +168,9 @@ impl PanelView for ExtensionsView {
     }
 
     /// Asks to be filled each time it comes into sight.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        if shown {
-            self.stale = true;
-        }
+    /// It watches nothing, so it lists the extensions again on every show.
+    fn on_shown(&mut self) -> EditorOutcome {
+        self.stale = true;
         EditorOutcome::Consumed
     }
 }
@@ -309,7 +308,7 @@ mod tests {
             view.act(ListAct::OpenTool),
             EditorOutcome::RunAction(command) if command == MANAGE_COMMAND
         ));
-        view.set_shown(true);
+        let _ = view.on_shown();
         assert!(
             view.take_stale() && !view.take_stale(),
             "filled once in sight"

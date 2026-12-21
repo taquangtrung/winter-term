@@ -1282,6 +1282,10 @@ impl HostedView for Keys {
 }
 
 impl Page for KeysEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, nav: Nav) -> EditorOutcome {
         self.view.state_mut().navigate(nav)
     }

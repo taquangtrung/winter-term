@@ -1299,10 +1299,15 @@ impl Page for ProcEditor {
 
     /// Not shown, the list stops refreshing; shown again, it refreshes at
     /// once.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        self.shown = shown;
+    fn on_shown(&mut self) -> EditorOutcome {
+        self.shown = true;
         self.sync_timer();
         EditorOutcome::Consumed
+    }
+
+    fn on_hidden(&mut self) {
+        self.shown = false;
+        self.sync_timer();
     }
 
     fn title(&self) -> String {

@@ -27,7 +27,7 @@ use winter_base::watch::FileWatch;
 use winter_model::editor::{
     Editor, EditorMenuItem, EditorOutcome, EditorStatus, Header, HeaderPart, HeaderSegment, Nav,
     Notice, OpenTarget, Page, PathPart, PickPlacement, PickRequest, PromptReply, ScrollPosition,
-    menu_groups, navigate_by_scroll, present,
+    Shown, ShownWatch, menu_groups, navigate_by_scroll, present,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::input::{Key, KeyCode, format_key};
@@ -298,7 +298,7 @@ pub struct ImageEditor {
     /// Whether the file is to be read again at the next tick.
     stale: bool,
     /// The watch on the file while the tab is shown.
-    watch: Option<FileWatch>,
+    watch: ShownWatch<FileWatch>,
 }
 
 /// The sizes a zoom or a scroll is reckoned from.
@@ -335,7 +335,7 @@ impl ImageEditor {
             picture: None,
             siblings: Vec::new(),
             stale: false,
-            watch: None,
+            watch: ShownWatch::stale(),
         };
         editor.read();
         editor
@@ -680,32 +680,35 @@ impl Page for ImageEditor {
         self.geometry = Some(Geometry { natural, pane });
     }
 
-    /// Shown, the viewer watches its file, and reads it again if it changed
-    /// while out of sight. Not shown, it lets the watch go.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        match (shown, self.hidden) {
-            (true, true) => {
-                self.list_siblings();
-                self.watch = FileWatch::start(&self.path);
-                self.stale = self.kept_view.is_some() || self.modified_on_disk() != self.modified;
-            }
-            (false, _) => self.watch = None,
-            (true, false) => {}
+    /// Shown, the viewer watches its file, and reads it again if it was let
+    /// go while buried, or changed while out of sight.
+    fn on_shown(&mut self) -> EditorOutcome {
+        if !std::mem::replace(&mut self.hidden, false) {
+            return EditorOutcome::Consumed;
         }
-        self.hidden = !shown;
+        self.list_siblings();
+        let missed = self.watch.show(|| FileWatch::start(&self.path)) == Shown::Stale;
+        self.stale =
+            self.kept_view.is_some() || (missed && self.modified_on_disk() != self.modified);
         EditorOutcome::Consumed
+    }
+
+    /// Not shown, it lets the watch go.
+    fn on_hidden(&mut self) {
+        self.watch.hide();
+        self.hidden = true;
     }
 
     fn next_tick(&self) -> Option<Instant> {
         let now = Instant::now();
         match self.stale {
             true => Some(now),
-            false => self.watch.as_ref().and_then(|watch| watch.next_look(now)),
+            false => self.watch.get().and_then(|watch| watch.next_look(now)),
         }
     }
 
     fn on_tick(&mut self, now: Instant) -> EditorOutcome {
-        let watched = self.watch.as_mut().is_some_and(|watch| watch.changed(now));
+        let watched = self.watch.get_mut().is_some_and(|watch| watch.changed(now));
         if std::mem::take(&mut self.stale) || watched {
             self.read();
         }
@@ -953,7 +956,7 @@ mod tests {
             picture: Some(picture_of(Path::new(path), b"pixels".to_vec())),
             siblings: Vec::new(),
             stale: false,
-            watch: None,
+            watch: ShownWatch::stale(),
         }
     }
 
@@ -972,17 +975,17 @@ mod tests {
         let path = dir.join("logo.svg");
         std::fs::write(&path, "<svg id='kept'/>").expect("an svg");
         let mut editor = ImageEditor::new(path.clone());
-        editor.set_shown(true);
+        let _ = editor.on_shown();
         editor.set_picture_geometry((100.0, 100.0), (400.0, 300.0));
         editor.on_act(Act::Zoom(2));
         let zoomed = editor.picture.as_ref().expect("a picture").view;
         assert_ne!(zoomed, PictureView::fitted(), "zoomed in");
 
-        editor.set_shown(false);
+        editor.on_hidden();
         editor.shed_caches();
         assert!(editor.picture.is_none(), "nothing held while buried");
 
-        editor.set_shown(true);
+        let _ = editor.on_shown();
         assert!(
             editor.next_tick().is_some(),
             "shown again, it reads the file"
@@ -1000,11 +1003,11 @@ mod tests {
         let path = dir.join("logo.svg");
         std::fs::write(&path, "<svg id='old'/>").expect("an svg");
         let mut editor = ImageEditor::new(path.clone());
-        editor.set_shown(true);
+        let _ = editor.on_shown();
         assert_eq!(editor.next_tick(), None, "unchanged, nothing to read again");
 
-        editor.set_shown(false);
-        assert!(editor.watch.is_none(), "out of sight, no watch");
+        editor.on_hidden();
+        assert!(!editor.watch.is_watching(), "out of sight, no watch");
         std::fs::write(&path, "<svg id='new'/>").expect("rewritten");
         let later = SystemTime::now() + std::time::Duration::from_secs(5);
         std::fs::File::options()
@@ -1014,7 +1017,7 @@ mod tests {
             .expect("a later time");
         assert_eq!(editor.next_tick(), None, "not shown, nothing read");
 
-        editor.set_shown(true);
+        let _ = editor.on_shown();
         assert!(
             editor.next_tick().is_some(),
             "shown again, it reads the file"
@@ -1217,7 +1220,7 @@ mod tests {
         let files = ["b.svg", "A.svg", "c.svg", "notes.txt"];
         let dir = folder_of("step", &files);
         let mut editor = ImageEditor::new(dir.join("b.svg"));
-        editor.set_shown(true);
+        let _ = editor.on_shown();
         assert_eq!(
             editor.place_in_folder(),
             Some((2, 3)),
@@ -1293,7 +1296,7 @@ mod tests {
         let dir = folder_of("header", &["a.svg", "b.svg"]);
         let mut editor = ImageEditor::new(dir.join("a.svg"));
         assert_eq!(editor.header().summary().count(), 0, "unread until shown");
-        editor.set_shown(true);
+        let _ = editor.on_shown();
         let header = editor.header();
         let parts: Vec<&HeaderPart> = header.summary().collect();
         assert_eq!(parts[1].text, "1 / 2");

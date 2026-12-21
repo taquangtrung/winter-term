@@ -1002,6 +1002,10 @@ mod tests {
     }
 
     impl winter_model::editor::Page for OnDisk {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
             EditorOutcome::Ignored
         }
@@ -1067,6 +1071,10 @@ mod tests {
     struct OnPath(&'static str);
 
     impl winter_model::editor::Page for OnPath {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
             EditorOutcome::Ignored
         }

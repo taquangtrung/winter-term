@@ -86,6 +86,6 @@ Each has a test helper in `winter_model`'s `test_support`; a page that has the f
 Winter does no work nobody can see. [More](docs/internals/conventions.md#passive-and-lazy).
 
 - **Never poll.** React to events (file watches, a job's answer, a key); a thread that hands the window work wakes it.
-- **Nothing not shown.** A page or view out of sight sets up no watch, reads nothing, and asks for no tick; it catches up when shown (`Page::set_shown`).
+- **Nothing not shown.** A page or view out of sight sets up no watch, reads nothing, and asks for no tick; it catches up when shown (`Page::on_shown`, required). It holds each watch in a `ShownWatch`, whose `show` says when a read is due.
 - **Cheap to make.** A constructor stores what it is given; reading waits until first shown.
-- Anything that watches or ticks has a test that its `next_tick` is `None` while idle and while not shown.
+- Anything that watches or ticks has a test that its `next_tick` is `None` while idle and while not shown; anything that watches calls `assert_catches_up_when_shown`.

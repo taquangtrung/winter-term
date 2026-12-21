@@ -251,6 +251,10 @@ impl ExtensionsPage {
 }
 
 impl Page for ExtensionsPage {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, nav: Nav) -> EditorOutcome {
         self.view.navigate(SCROLL, nav)
     }

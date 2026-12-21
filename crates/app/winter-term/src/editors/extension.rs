@@ -19,9 +19,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use winter_ext_api::{
-    Diagnostic, Document, Field, HeaderItem, Host, Icon, InlineAnswer, InlineOffer, Line, NAV_BOTTOM,
-    NAV_PAGE_DOWN, NAV_PAGE_UP, NAV_TOP, PickerEvents, PickerId, PickerRow, PickerSpec, Repaint,
-    Reply, Request, Status, Tone, View, ViewHeader, ViewKind, Work,
+    Diagnostic, Document, Field, HeaderItem, Host, Icon, InlineAnswer, InlineOffer, Line,
+    NAV_BOTTOM, NAV_PAGE_DOWN, NAV_PAGE_UP, NAV_TOP, PickerEvents, PickerId, PickerRow, PickerSpec,
+    Repaint, Reply, Request, Status, Tone, View, ViewHeader, ViewKind, Work,
 };
 
 use winter_model::editor::{
@@ -193,6 +193,10 @@ fn nav_action(nav: Nav) -> &'static str {
 }
 
 impl Page for ExtensionEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     /// Over the page while one shows; over lines, the view's own action of
     /// the navigation's name, where its kind declared one.
     fn navigate(&mut self, nav: Nav) -> EditorOutcome {

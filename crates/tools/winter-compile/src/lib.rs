@@ -1269,9 +1269,13 @@ impl Page for CompileEditor {
         self.starting || self.runner.is_some()
     }
 
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        self.tab_shown = shown;
+    fn on_shown(&mut self) -> EditorOutcome {
+        self.tab_shown = true;
         EditorOutcome::Consumed
+    }
+
+    fn on_hidden(&mut self) {
+        self.tab_shown = false;
     }
 
     fn content(&mut self, rows: usize, cols: usize, wrap: bool) -> Frame {

@@ -487,12 +487,14 @@ impl App {
     }
 
     /// Tell each page, editor, and view that came into sight or went out of
-    /// it since the last frame (see [`Page::set_shown`]), and carry out what
-    /// that asks: shown means visible on screen, the front tab of a pane laid
-    /// out or the view a shown panel shows. A buffer is shown while any tab
-    /// of it is. Called once a frame.
+    /// it since the last frame (see [`Page::on_shown`] and
+    /// [`Page::on_hidden`]), and carry out what being shown asks: shown means
+    /// visible on screen, the front tab of a pane laid out or the view a
+    /// shown panel shows. A buffer is shown while any tab of it is. Called
+    /// once a frame.
     ///
-    /// [`Page::set_shown`]: winter_model::editor::Page::set_shown
+    /// [`Page::on_shown`]: winter_model::editor::Page::on_shown
+    /// [`Page::on_hidden`]: winter_model::editor::Page::on_hidden
     pub(in crate::window) fn sync_shown(&mut self) {
         let viewport = self.viewport_rect();
         let now: HashMap<Owner, TabId> = self
@@ -519,12 +521,15 @@ impl App {
         // Told by what it is, not by the tab: a buffer buried since the last
         // frame has no tab, and hears it is not shown all the same.
         for (owner, _, shown) in told {
-            let outcome = self
-                .open_tabs
-                .owner_page_mut(owner)
-                .map(|slot| slot.page.set_shown(shown));
-            if let Some(outcome) = outcome {
-                self.act_on_owner_outcome(owner, outcome);
+            let Some(slot) = self.open_tabs.owner_page_mut(owner) else {
+                continue;
+            };
+            match shown {
+                true => {
+                    let outcome = slot.page.on_shown();
+                    self.act_on_owner_outcome(owner, outcome);
+                }
+                false => slot.page.on_hidden(),
             }
         }
     }

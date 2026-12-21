@@ -405,6 +405,10 @@ mod tests {
     struct RecordingEditor(Log);
 
     impl Page for RecordingEditor {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn navigate(&mut self, nav: Nav) -> EditorOutcome {
             self.0.borrow_mut().push(format!("nav {nav:?}"));
             EditorOutcome::Consumed
@@ -455,6 +459,10 @@ mod tests {
     }
 
     impl Page for MenuEditor {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
             EditorOutcome::Ignored
         }
@@ -561,6 +569,10 @@ mod tests {
     struct FieldEditor(Log);
 
     impl Page for FieldEditor {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
             EditorOutcome::Ignored
         }
@@ -716,6 +728,10 @@ mod tests {
     struct ModalEditor(Rc<std::cell::Cell<EditMode>>);
 
     impl Page for ModalEditor {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
             EditorOutcome::Ignored
         }

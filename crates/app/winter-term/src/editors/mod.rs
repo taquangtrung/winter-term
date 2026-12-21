@@ -325,7 +325,7 @@ mod tests {
             ("Preview", Box::new(PreviewEditor::new(gone("a.md")))),
         ];
         for (name, tab) in &mut tabs {
-            tab.set_shown(true);
+            let _ = tab.on_shown();
             tab.on_tick(Instant::now());
             assert!(tab.is_missing_on_disk(), "{name}: the file is not there");
         }

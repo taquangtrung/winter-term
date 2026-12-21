@@ -188,6 +188,10 @@ impl ListEditor {
 }
 
 impl Page for ListEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, nav: Nav) -> EditorOutcome {
         self.list.apply_motion(nav.motion());
         EditorOutcome::Consumed

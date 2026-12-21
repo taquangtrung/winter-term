@@ -20,7 +20,7 @@ use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Inp
 use misty::{Theme, ThemeToken};
 
 use winter_base::watch::FileWatch;
-use winter_model::editor::{EditorOutcome, EditorStatus, Nav, Page, PageView};
+use winter_model::editor::{EditorOutcome, EditorStatus, Nav, Page, PageView, ShownWatch};
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::list::{ListView, Viewport};
@@ -162,7 +162,7 @@ struct Agents {
     /// Whether the window is to look for the agents again.
     stale: bool,
     /// The watch on the mux server's list of sessions while shown.
-    watch: Option<FileWatch>,
+    watch: ShownWatch<FileWatch>,
     /// What each agent did, by its branch, as the last look found.
     work: HashMap<String, Work>,
 }
@@ -184,7 +184,7 @@ impl AgentsPage {
                 nav: VimNav::new(),
                 shown: false,
                 stale: false,
-                watch: None,
+                watch: ShownWatch::new(),
                 work: HashMap::new(),
             }),
         }
@@ -297,7 +297,7 @@ impl Page for AgentsPage {
         self.view
             .state()
             .watch
-            .as_ref()
+            .get()
             .and_then(|watch| watch.next_look(Instant::now()))
     }
 
@@ -306,7 +306,7 @@ impl Page for AgentsPage {
         let agents = self.view.state_mut();
         if agents
             .watch
-            .as_mut()
+            .get_mut()
             .is_some_and(|watch| watch.changed(now))
         {
             agents.stale = true;
@@ -314,20 +314,24 @@ impl Page for AgentsPage {
         EditorOutcome::Consumed
     }
 
-    /// Shown, it watches the mux server's list of sessions, and catches up
-    /// once; out of sight it watches nothing.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
+    /// Shown, it watches the mux server's list of sessions and reads them
+    /// again on every show, missed or not: agents change by more than it.
+    fn on_shown(&mut self) -> EditorOutcome {
         let agents = self.view.state_mut();
-        agents.shown = shown;
-        agents.stale |= shown;
-        agents.watch = match shown {
-            true => agents.watch.take().or_else(|| {
-                crate::config::state_file(winter_mux::persist::DEFS_FILE_NAME)
-                    .and_then(|path| FileWatch::start(&path))
-            }),
-            false => None,
-        };
+        agents.shown = true;
+        agents.stale = true;
+        let _ = agents.watch.show(|| {
+            crate::config::state_file(winter_mux::persist::DEFS_FILE_NAME)
+                .and_then(|path| FileWatch::start(&path))
+        });
         EditorOutcome::Consumed
+    }
+
+    /// Out of sight it watches nothing.
+    fn on_hidden(&mut self) {
+        let agents = self.view.state_mut();
+        agents.shown = false;
+        agents.watch.hide();
     }
 
     fn keys(&self) -> Vec<KeyHelp> {
@@ -668,7 +672,7 @@ mod tests {
     /// The page over `/src/app`, shown, holding `agents`.
     fn page_with(agents: Vec<Managed>) -> AgentsPage {
         let mut page = AgentsPage::new(PathBuf::from("/src/app"));
-        page.set_shown(true);
+        let _ = page.on_shown();
         page.set_agents(agents);
         page
     }
@@ -782,11 +786,11 @@ mod tests {
         let mut page = AgentsPage::new(PathBuf::from("/src/app"));
         page.mark_stale();
         assert!(!page.take_stale(), "nothing read before it is shown");
-        page.set_shown(true);
+        let _ = page.on_shown();
         assert!(page.take_stale(), "it catches up once shown");
         assert!(!page.take_stale(), "and only once");
-        page.set_shown(false);
-        assert!(page.view.state().watch.is_none());
+        page.on_hidden();
+        assert!(!page.view.state().watch.is_watching());
         assert_eq!(page.next_tick(), None);
     }
 
@@ -857,7 +861,7 @@ mod tests {
             Some(vec![agent("agent/claude-1")])
         );
         app.with_agents_page(|page| {
-            page.set_shown(true);
+            let _ = page.on_shown();
             page.take_stale()
         });
         app.refresh_agents_view();

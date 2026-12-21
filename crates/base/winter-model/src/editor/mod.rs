@@ -25,6 +25,7 @@ mod popup;
 mod prompt;
 pub mod refresh;
 mod search;
+mod shown;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 mod view;
@@ -68,6 +69,7 @@ pub use search::{
     JumpPreview, JumpStep, JumpTarget, SearchHit, SearchReport, SearchRequest, SearchResult,
     TargetStyle, TargetStyles, contains_match, find_match, match_spans, row_search_report,
 };
+pub use shown::{Shown, ShownWatch};
 pub use view::{OwnView, PageView, ViewSlot};
 
 // ========================================================================
@@ -891,16 +893,19 @@ pub trait Page: AsAny {
         EditorOutcome::Consumed
     }
 
-    /// Whether the page is shown: visible on screen, the front tab of a pane
-    /// in sight or the view a shown panel shows, not behind another tab,
-    /// zoomed out of sight, or buried. A page not shown sets up no watch,
-    /// reads nothing, and asks for no tick, though work already running (a
-    /// build, a search) goes on; shown again, it catches up once, and says
-    /// here what that asks of the window. The window tells it each time it
-    /// comes into sight or goes.
-    fn set_shown(&mut self, _shown: bool) -> EditorOutcome {
-        EditorOutcome::Consumed
-    }
+    /// The page came into sight: the front tab of a pane in sight, or the
+    /// view a shown panel shows. It catches up here with what it may have
+    /// missed while out of sight, and says what that asks of the window: a
+    /// page that watches holds its watch in a [`ShownWatch`], whose
+    /// [`ShownWatch::show`] says whether a read is due. Required, so every
+    /// page says what being shown again means for it, if only nothing.
+    fn on_shown(&mut self) -> EditorOutcome;
+
+    /// The page went out of sight: behind another tab, zoomed out of sight,
+    /// or buried. It lets go of its watches and timers, reads nothing, and
+    /// asks for no tick, though work already running (a build, a search)
+    /// goes on. Nothing by default.
+    fn on_hidden(&mut self) {}
 
     /// Winter's own file work (a delete, a trash, a move, a copy, from any
     /// tab) has just changed `paths`: a page showing what lies over
@@ -1452,6 +1457,10 @@ mod tests {
     }
 
     impl Page for Shown {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn title(&self) -> String {
             "Shown".to_string()
         }

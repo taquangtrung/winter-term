@@ -28,6 +28,10 @@ impl Searching {
 }
 
 impl Page for Searching {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn title(&self) -> String {
         "searching".to_string()
     }
@@ -600,6 +604,10 @@ struct HintingEditor {
 }
 
 impl winter_model::editor::Page for HintingEditor {
+    fn on_shown(&mut self) -> EditorOutcome {
+        EditorOutcome::Consumed
+    }
+
     fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
         EditorOutcome::Ignored
     }

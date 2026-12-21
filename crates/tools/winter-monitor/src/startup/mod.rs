@@ -492,10 +492,12 @@ impl Page for StartupEditor {
     }
 
     /// Read the first time it is shown, and not again until asked.
-    fn set_shown(&mut self, shown: bool) -> EditorOutcome {
-        match shown && !self.loaded {
-            true => self.read(),
-            false => EditorOutcome::Consumed,
+    /// Read once, when first shown; it watches nothing, so nothing goes
+    /// stale out of sight that is not as stale in sight.
+    fn on_shown(&mut self) -> EditorOutcome {
+        match self.loaded {
+            false => self.read(),
+            true => EditorOutcome::Consumed,
         }
     }
 

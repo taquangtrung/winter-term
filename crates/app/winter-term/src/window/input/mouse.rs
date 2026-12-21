@@ -1387,6 +1387,10 @@ mod tests {
     struct Scrolls(std::rc::Rc<std::cell::RefCell<Vec<isize>>>);
 
     impl winter_model::editor::Page for Scrolls {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
             EditorOutcome::Ignored
         }
@@ -1507,6 +1511,10 @@ mod tests {
     }
 
     impl winter_model::editor::Page for MockScrollableEditor {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
             EditorOutcome::Ignored
         }
@@ -1554,6 +1562,10 @@ mod tests {
     }
 
     impl winter_model::editor::Page for MockWideEditor {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
         fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
             EditorOutcome::Ignored
         }

@@ -16,12 +16,12 @@ fn test_a_file_changed_on_disk_makes_the_editor_read_the_status_again() {
     editor.on_job(reply(exec::TAG_STATUS, STATUS_OUTPUT));
     // Set up off the UI thread, and taken over on a tick.
     let deadline = Instant::now() + Duration::from_secs(5);
-    while editor.watch.tree_watch.is_none() && Instant::now() < deadline {
+    while editor.watch.tree.get().is_none() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(10));
         editor.adopt_started_watch();
     }
     assert!(
-        editor.watch.tree_watch.is_some(),
+        editor.watch.tree.get().is_some(),
         "the platform can watch it"
     );
     std::thread::sleep(Duration::from_millis(150));
@@ -97,7 +97,7 @@ fn test_the_watch_leaves_alone_a_view_the_user_is_reading() {
     while !starting.is_done() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(10));
     }
-    editor.watch.tree_watch_starting = Some(starting);
+    editor.watch.tree.set_starting(starting);
     assert!(editor.next_tick().is_some(), "a watch to take over");
     editor.show_output("Log", "abc one\n", false);
     assert_eq!(editor.next_tick(), None);
@@ -108,23 +108,30 @@ fn test_the_watch_leaves_alone_a_view_the_user_is_reading() {
 fn test_a_buried_view_lets_its_watch_go_and_watches_anew_when_shown() {
     let mut editor = loaded_editor();
     assert!(
-        editor.watch.tree_watch_starting.is_some(),
+        editor.watch.tree.is_starting(),
         "watching once the root is known"
     );
-    editor.set_shown(false);
-    assert!(editor.watch.tree_watch.is_none() && editor.watch.tree_watch_starting.is_none());
+    editor.on_hidden();
+    assert!(!editor.watch.tree.is_watching());
     assert_eq!(editor.next_tick(), None, "nothing to look at");
-    let shown = editor.set_shown(true);
-    assert!(editor.watch.tree_watch_starting.is_some(), "watching again");
+    let _ = editor.on_shown();
+    assert!(editor.watch.tree.is_starting(), "watching again");
     assert_eq!(
-        command_of(&shown).tag,
-        exec::TAG_STATUS,
-        "what changed unwatched is read"
-    );
-    assert_eq!(
-        editor.set_shown(true),
+        editor.on_shown(),
         EditorOutcome::Consumed,
         "shown again while watched, nothing was missed"
+    );
+}
+
+#[test]
+fn test_a_commit_made_out_of_sight_is_read_once_shown() {
+    let mut editor = loaded_editor();
+    winter_model::editor::test_support::assert_catches_up_when_shown(
+        &mut editor,
+        || {},
+        |_, shown| {
+            matches!(&shown, EditorOutcome::Job(_)) && command_of(&shown).tag == exec::TAG_STATUS
+        },
     );
 }
 
@@ -138,7 +145,7 @@ fn test_a_repository_that_cannot_be_watched_is_not_read_on_a_timer() {
     while !starting.is_done() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(10));
     }
-    editor.watch.tree_watch_starting = Some(starting);
+    editor.watch.tree.set_starting(starting);
     assert_eq!(editor.on_tick(Instant::now()), EditorOutcome::Consumed);
     assert_eq!(
         git_notice(&mut editor),

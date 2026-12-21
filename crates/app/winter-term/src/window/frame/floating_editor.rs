@@ -162,7 +162,7 @@ impl App {
             }
         };
         text.configure(&self.editor_settings());
-        text.set_shown(true);
+        let _ = text.on_shown();
         let tick_at = text.next_tick();
         self.open_overlay(Overlay::FloatingEditor(Box::new(FloatingEditor {
             fields,
