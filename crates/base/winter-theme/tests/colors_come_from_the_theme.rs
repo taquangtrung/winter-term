@@ -26,6 +26,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "black or white text on a color swatch, picked for contrast",
     ),
     (
+        "app/winter-term/src/window/strip/view.rs",
+        "SYMBOL_INK",
+        "the ink the bundled symbols are drawn in, swapped for a theme color, never shown",
+    ),
+    (
         "tools/winter-terminal/src/sixel.rs",
         "DEFAULT_PALETTE",
         "the palette the sixel format defines",

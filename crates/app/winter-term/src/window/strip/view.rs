@@ -49,11 +49,20 @@ const FULL_WIDTH_TAB_LIMIT: usize = 3;
 /// How many logical pixels the minimum tab width drops per extra tab.
 const TAB_WIDTH_STEP: f32 = 30.0;
 
-/// The symbol a tab whose file is not on disk wears, a circle with a bar cut
-/// out of it, its color, and its words.
+/// The symbol a tab whose file is not on disk wears, a trash can drawn small
+/// so it is not taken for the tab's own icon, the color it falls back to
+/// before the theme is read, and its words.
 const MISSING_SYMBOL: &str = "file-missing";
 const MISSING_COLOR: ThemeToken = ThemeToken::Danger;
 const MISSING_NOTE: &str = "Not on disk";
+
+/// The ink every bundled symbol is drawn in, which a symbol drawn in a color
+/// of the theme's own has swapped for that color.
+const SYMBOL_INK: &str = "#C5C5C5";
+
+/// The theme's ANSI red, which a deleted file reads in where the theme gives
+/// the Git view no color of its own for one.
+const ANSI_RED: usize = 1;
 
 /// The color of the line along the top of a tab opened as root, as a root
 /// prompt is red.
@@ -696,16 +705,30 @@ impl App {
         }
     }
 
-    /// The badge of a tab whose file is not on disk: a circle with a bar cut out, in
-    /// the danger color, which no other tab state uses, its
-    /// words saying so; `None` for any other tab.
+    /// The badge of a tab whose file is not on disk: a small trash can, in
+    /// the color the Git view gives a deleted file, its words saying so;
+    /// `None` for any other tab.
     pub(in crate::window) fn missing_badge(&self, tab: TabId) -> Option<TabBadge> {
         let missing = self.open_tabs.page(&tab).is_some_and(|slot| {
             slot.page
                 .as_editor()
                 .is_some_and(|editor| editor.is_missing_on_disk())
         });
-        missing.then(|| symbol_badge(MISSING_SYMBOL, MISSING_COLOR, MISSING_NOTE))?
+        if !missing {
+            return None;
+        }
+        let badge = match self.renderer.as_ref() {
+            Some(renderer) => {
+                let theme = renderer.theme();
+                let deleted = theme
+                    .git
+                    .deleted
+                    .map_or(theme.ansi[ANSI_RED], |color| color.over(theme.background));
+                inked_badge(MISSING_SYMBOL, &deleted.to_hex(), MISSING_NOTE)
+            }
+            None => symbol_badge(MISSING_SYMBOL, MISSING_COLOR, MISSING_NOTE),
+        };
+        badge.map(TabBadge::small)
     }
 
     /// Whether `tab`'s file is opened as root, through `sudo`: its strip
@@ -816,6 +839,16 @@ pub(in crate::window) fn asking_badge(standing: Standing) -> Option<TabBadge> {
         ThemeToken::Warning,
         standing.meaning(),
     )
+}
+
+/// The bundled symbol `name` drawn in `color` (`#rrggbb`), a color of the
+/// theme's own rather than one misty names, with `note` saying what it means.
+fn inked_badge(name: &'static str, color: &str, note: &str) -> Option<TabBadge> {
+    let name = crate::icons::name_for(&IconKind::Symbol { name })?;
+    let svg = crate::icons::named_svg(&name)?;
+    let inked = String::from_utf8_lossy(&svg).replace(SYMBOL_INK, color);
+    let svg = Svg::parse(inked.as_bytes()).ok()?;
+    Some(TabBadge::new(RowIcon::colored(svg), note))
 }
 
 /// A badge of the bundled symbol `name` in `color`, `note` its words;
@@ -1005,9 +1038,26 @@ mod tests {
         let badge = app.strip_tab(gone, 0, Region::Main).badge;
         assert!(badge.is_some(), "its symbol is bundled");
         let warning = symbol_badge(MISSING_SYMBOL, ThemeToken::Warning, MISSING_NOTE);
-        assert_ne!(badge, warning, "not in an agent's waiting color");
+        assert_ne!(
+            badge,
+            warning.map(TabBadge::small),
+            "not in an agent's waiting color"
+        );
+        let full = symbol_badge(MISSING_SYMBOL, MISSING_COLOR, MISSING_NOTE);
+        assert_ne!(badge, full, "drawn small, not taken for the tab's icon");
         let here = app.show_editor(kind, Box::new(OnDisk { missing: false }));
         assert!(app.strip_tab(here, 1, Region::Main).badge.is_none());
+    }
+
+    #[test]
+    fn test_the_missing_symbol_is_drawn_in_the_ink_a_theme_color_replaces() {
+        let name = crate::icons::name_for(&IconKind::Symbol {
+            name: MISSING_SYMBOL,
+        })
+        .expect("bundled");
+        let svg = crate::icons::named_svg(&name).expect("its SVG");
+        assert!(String::from_utf8_lossy(&svg).contains(SYMBOL_INK));
+        assert!(inked_badge(MISSING_SYMBOL, "#da5f59", MISSING_NOTE).is_some());
     }
 
     /// An editor on `path`.
