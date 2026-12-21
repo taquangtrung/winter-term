@@ -4,15 +4,15 @@ Compile (`C-S-b`, or `Compile: Run a Task`) runs a build and turns every place i
 
 - With one task, `C-S-b` runs it at once; with several, it lists them, the last one run first. `Compile: Run a Command` asks for any command.
 - The build shows in the bottom panel's Output view, and your focus stays where it was; its errors and warnings go to the Problems view (see [Panels](basics.md#the-bottom-panel)).
-- `l` or `RET` on a build in Output reads the whole of it there, following its end until you move up; `G` follows again. `t` shows it in a tab among the panes, with the keys below.
+- `l` or `RET` on a build in Output reads the whole of it there, following its end until you move up; `G` follows again. `t` shows it in a tab among the panes, with the shortcut keys below.
 - A build stays in Output when its tab closes, with its problems; `d` on it there removes it. Output keeps the 20 newest finished builds.
 - Open files are saved before a build starts.
 - When a build fails, a card says how many errors and warnings it had, and its first error opens. `compile { jump-to-error = false }` stops the jump.
 - `Compile: Recompile the Last Build` reruns the newest build from anywhere.
 
-## Keys
+## Shortcut keys
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `Enter` or a double click | Open the place on this line |
 | `C-o` | Open it in `$EDITOR` |

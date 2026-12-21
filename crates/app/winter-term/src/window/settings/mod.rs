@@ -131,8 +131,8 @@ impl App {
                     InsertModeKeys::Emacs => 0,
                     InsertModeKeys::Vim => 1,
                 };
-                SettingsField::choice("editor_insert_mode_keys", "Insert mode keys", key_options, idx)
-                    .with_note("Whose keys work while typing in the text editor: C-a and C-k, or C-o and C-n")
+                SettingsField::choice("editor_insert_mode_keys", "Insert mode shortcut keys", key_options, idx)
+                    .with_note("Whose shortcut keys work while typing in the text editor: C-a and C-k, or C-o and C-n")
             },
             {
                 let indent_options = vec![

@@ -50,14 +50,14 @@ pub(super) const BUILT_IN: &str = "Vim's motions are built in, so they cannot be
 const CHORD_SEPARATOR: &str = " / ";
 
 /// What the filter shows before anything is typed.
-const FILTER_PLACEHOLDER: &str = "Filter commands by name, id, or keys";
+const FILTER_PLACEHOLDER: &str = "Filter commands by name, id, or shortcut keys";
 
 /// The filter field's id, for the page to give it the keyboard.
 const FILTER_ID: &str = "keys.filter";
 
 /// What the filter says while keys are recorded, and before any are.
-const RECORD_LABEL: &str = "Recording keys";
-const RECORD_PLACEHOLDER: &str = "Press the keys to look up";
+const RECORD_LABEL: &str = "Recording shortcut keys";
+const RECORD_PLACEHOLDER: &str = "Press the shortcut keys to look up";
 
 /// The room between the header and the filter field at its right, in
 /// logical pixels.
@@ -73,14 +73,14 @@ const CAPTURE_WAITING: &str = "Waiting for keys\u{2026}";
 const CAPTURE_TAKEN: &str = "Also bound to";
 
 /// What the capture dialog asks for each kind of capture.
-const CAPTURE_REPLACE: &str = "Press the new keys for";
-const CAPTURE_ADD: &str = "Press another key for";
-const CAPTURE_PLATFORM: &str = "Press the keys on this platform for";
+const CAPTURE_REPLACE: &str = "Press the new shortcut keys for";
+const CAPTURE_ADD: &str = "Press another shortcut key for";
+const CAPTURE_PLATFORM: &str = "Press the shortcut keys on this platform for";
 
 /// What the questions before taking keys away ask, and their yes buttons.
-const REMOVE_TITLE: &str = "Take the keys away?";
+const REMOVE_TITLE: &str = "Take the shortcut keys away?";
 const REMOVE_YES: &str = "Take Away";
-const RESET_TITLE: &str = "Reset the keys?";
+const RESET_TITLE: &str = "Reset the shortcut keys?";
 const RESET_YES: &str = "Reset";
 
 /// The capture dialog's buttons.
@@ -100,14 +100,14 @@ const TITLE: &str = "Keyboard Shortcuts";
 /// The symbol marking a binding of the user's own in the source column,
 /// and what its tooltip says; a built-in binding, or none, is unmarked.
 const USER_SYMBOL: &str = "symbols/edit";
-const USER_SYMBOL_TOOLTIP: &str = "Your keys, in keybindings.darl";
+const USER_SYMBOL_TOOLTIP: &str = "Your shortcut keys, in keybindings.darl";
 
 /// What a row's tooltip says of where the command's binding comes from,
 /// and of a key another command of its block has too.
-const DETAIL_DEFAULT: &str = "built-in keys";
-const DETAIL_UNBOUND: &str = "no keys: runs from the command picker";
-const DETAIL_USER: &str = "your keys, in keybindings.darl";
-const DETAIL_SHARED: &str = "shares a key with";
+const DETAIL_DEFAULT: &str = "built-in shortcut keys";
+const DETAIL_UNBOUND: &str = "no shortcut keys: runs from the command picker";
+const DETAIL_USER: &str = "your shortcut keys, in keybindings.darl";
+const DETAIL_SHARED: &str = "shares a shortcut key with";
 
 /// Where a command of the window's own is said to run.
 const WINDOW_SCOPE: &str = "anywhere in the window";
@@ -187,7 +187,7 @@ const KEYS: KeyTable<Command> = KeyTable {
             action: Command::Add,
             id: "add_keys",
             keys: &["M-a"],
-            label: "Add Another Key",
+            label: "Add Another Shortcut Key",
         },
         Binding {
             action: Command::ThisPlatform,
@@ -211,7 +211,7 @@ const KEYS: KeyTable<Command> = KeyTable {
             action: Command::Record,
             id: "record_keys",
             keys: &["M-k"],
-            label: "In the filter: record keys to look up, or stop",
+            label: "In the filter: record shortcut keys to look up, or stop",
         },
     ],
     configurable: true,
@@ -777,7 +777,7 @@ impl Keys {
         match command.source {
             Source::User => {
                 let message = format!(
-                    "{} goes back to its built-in keys; yours leave keybindings.darl.",
+                    "{} goes back to its built-in shortcut keys; yours leave keybindings.darl.",
                     command.label
                 );
                 self.asked = Some(Asked::Reset(self.selected()));
@@ -2056,7 +2056,7 @@ mod tests {
             assert!(shown.contains(words), "{words:?} in {shown:?}");
         }
         assert!(
-            !shown.contains("Add a Key"),
+            !shown.contains("Add a Shortcut Key"),
             "no buttons; what a row offers is in its context menu: {shown:?}"
         );
         assert!(!shown.contains("of 2"), "no count while nothing is typed");
@@ -2198,7 +2198,7 @@ mod tests {
         for wanted in [
             "Run the Command",
             "Change the Keybinding",
-            "Add Another Key",
+            "Add Another Shortcut Key",
         ] {
             assert!(
                 labels.iter().any(|label| label == wanted),

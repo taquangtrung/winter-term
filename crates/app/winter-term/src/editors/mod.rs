@@ -249,7 +249,7 @@ pub fn split_key_overrides(blocks: &Blocks) -> SplitKeys {
             }
             if !keys.configurable() {
                 problems.push(format!(
-                    "`{block}` is listed for reading only, so \"{name}\" keeps its keys"
+                    "`{block}` is listed for reading only, so \"{name}\" keeps its shortcut keys"
                 ));
                 continue;
             }

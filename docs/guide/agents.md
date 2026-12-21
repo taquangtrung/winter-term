@@ -85,7 +85,7 @@ Both ask first if the agent is still working.
 
 `Sidebar: Sessions` lists sessions in four sections: **Agents**, **Terminals**, **Floating** ([Floating Terminal](terminal.md#floating-terminal) tabs), and **Background** (mux sessions no tab shows). Each card shows its number, name, project, folder, and a symbol for how it stands, in tab order. A managed agent's card also shows what it is doing and its starting branch.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `Enter` / click | Show its tab (a stopped agent takes a double click, since it restarts) |
 | `1`–`9` / `0` | Select that card, or the last |
@@ -97,7 +97,7 @@ On a Background card, `Enter` attaches it in a tab and `x` ends it.
 
 `Bottom Panel: Sessions` shows agents and terminals as cards, to watch them while you work: **Agents** first, then **Terminals**, in tab order, with the Floating Terminal's tabs after them in the same row under **Floating**. Each card shows its name and project, its `pane:tab`, its state (a spinner while it works), and what it is doing; point at one for its folder.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `h` / `j` / `k` / `l` | Move (the arrows too) |
 | `C-f` / `C-b` | The next or previous tile, on across rows |
@@ -108,7 +108,7 @@ On a Background card, `Enter` attaches it in a tab and `x` ends it.
 
 `Agent: Show All` lists the repository's agents, one row each: branch, state, which agent, what it is doing, starting branch, and what it changed (`2 commits, 5 files`). It updates while shown.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `Enter` | Show the agent, or restart a stopped one |
 | `d` | Review its work |

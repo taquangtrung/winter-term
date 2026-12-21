@@ -11,9 +11,9 @@ The query is words separated by spaces, matched in any order: `pick rs` finds `s
 - `!test` leaves out rows holding `test`.
 - `"fn main"` matches the text exactly, spaces included.
 
-## Keys
+## Shortcut keys
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `Enter` | Run the selected row |
 | `C-m` or `C-Enter` | Show the row's other actions |
@@ -23,7 +23,7 @@ The query is words separated by spaces, matched in any order: `pick rs` finds `s
 | `M-p` `M-n` | An earlier, a later query |
 | `Esc` or `C-g` | Close |
 
-`Picker: Resume Last Session` brings back the last picker with its query and selection. Picker keys can be rebound with `context: picker` in `keybindings.darl`.
+`Picker: Resume Last Session` brings back the last picker with its query and selection. Picker shortcut keys can be rebound with `context: picker` in `keybindings.darl`.
 
 ## Row actions
 
@@ -36,11 +36,11 @@ A row offers the same actions in every picker that lists its kind of thing. `Ent
 | A folder | Open (in [Dir](dir.md)), Open Terminal Here (on this machine) |
 | A buffer or a terminal | Go to, Kill Buffer |
 
-They have no keys until you bind some in `keybindings.darl`, with `context = "picker.rows"`: `{ command = open_beside, keys = "M-RET", context = "picker.rows" }`. A key bound there works in every picker, on any row offering its action, so `open_beside` opens beside from the file finders, Quick Open, the file browser, Locate, project search, and the symbols picker. The ids are `open`, `open_beside`, `open_as_root`, `open_terminal`, `go_to`, and `kill_buffer`.
+They have no shortcut keys until you bind some in `keybindings.darl`, with `context = "picker.rows"`: `{ command = open_beside, keys = "M-RET", context = "picker.rows" }`. A shortcut key bound there works in every picker, on any row offering its action, so `open_beside` opens beside from the file finders, Quick Open, the file browser, Locate, project search, and the symbols picker. The ids are `open`, `open_beside`, `open_as_root`, `open_terminal`, `go_to`, and `kill_buffer`.
 
 ## Finding things
 
-| Keys | Picker |
+| Shortcut keys | Picker |
 |---|---|
 | `M-x` | Command palette |
 | `C-M-z` | Files in the project |
@@ -51,7 +51,7 @@ They have no keys until you bind some in `keybindings.darl`, with `context = "pi
 | `C-'` | The file's headings, definitions, or a PDF's sections (see [Text editor](text-editor.md#outline)) |
 | `C-M-o` | The functions, types, and sections the project defines |
 
-The **command palette** (`M-x`) finds a command by its name or by its key: typing `C-S-n` lists what that key runs. It lists the commands of the tab in front too, only those that work there: Markdown's in a Markdown file. Another editor's name finds a command as well: `transpose` finds `Edit: Swap Words`.
+The **command palette** (`M-x`) finds a command by its name or by its shortcut key: typing `C-S-n` lists what that shortcut key runs. It lists the commands of the tab in front too, only those that work there: Markdown's in a Markdown file. Another editor's name finds a command as well: `transpose` finds `Edit: Swap Words`.
 
 A **project** is the nearest folder at or above the tab's directory that holds a `.winter` folder or a repository of any version control tool: git, Mercurial, Jujutsu, Sapling, Subversion, Bazaar, Pijul, Darcs, or Fossil. In a git repository its files are the ones git lists, minus ignored ones; elsewhere, those ripgrep lists.
 

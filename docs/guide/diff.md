@@ -10,7 +10,7 @@ Diff compares two texts side by side, three against the middle one, or merges tw
 
 Each text has its color: A red, B green, the third blue. The current region is marked in the gutter, with its changed words drawn louder.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `n` or `] c` / `p` or `[ c` | Next, previous region |
 | `J` | Jump to a region by number |

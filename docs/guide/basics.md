@@ -14,7 +14,7 @@ A new tab opens next to the tab shown, but the tabs running an agent stay first 
 
 Splitting a pane (`M-S--` or `M-S-\`) opens a launcher in the new pane: `RET` or `t` for a terminal, `f` for a file, `d` for a directory, `g` for git, or click a choice.
 
-All window keys work from any tab: split, zoom, close, and `M-h/j/k/l` to move between panes, even while you type in an editor whose own keys use the same chord. See [Keys](keys.md#window-pane-and-tab-keys).
+All window shortcut keys work from any tab: split, zoom, close, and `M-h/j/k/l` to move between panes, even while you type in an editor whose own shortcut keys use the same chord. See [Shortcut keys](keys.md#window-pane-and-tab-shortcut-keys).
 
 ## One window, any project
 
@@ -28,17 +28,17 @@ A window is not opened on a folder. Each tab has a directory of its own, and its
 
 Around the panes sit three panels: a left sidebar, a right sidebar, and a bottom panel. A panel shows views, one at a time, chosen from the switcher along its top. A view is a list or a grid of tiles built for its panel; it is no tab, and tabs stay among the panes.
 
-| Key | Panel |
+| Shortcut key | Panel |
 |---|---|
 | `C-S-h` | Left sidebar |
 | `C-S-l` | Right sidebar |
 | `C-S-j` | Bottom panel |
 
-- A panel's key shows it and moves the keyboard there; pressed again while the panel shows, it hides it, wherever the keyboard is. It shows the view it last showed.
+- A panel's shortcut key shows it and moves the keyboard there; pressed again while the panel shows, it hides it, wherever the keyboard is. It shows the view it last showed.
 - `M-h/j/k/l` moves into a panel and back out, to the pane you came from.
 - In a view, `j`/`k` move, `RET` opens, `l`/`h` open and close a folder or group and `TAB` does either, `r` looks again, and `t` opens the view's tool among the panes.
 - What a view opens, a file or a line, opens in the pane you last worked in.
-- Every view is ready in its panel from the start, listed on the switcher along its top: click one to show it. A sidebar's switcher shows each view as an icon; point at it for its name and key. Next and previous tab move between them; closing one hides the panel.
+- Every view is ready in its panel from the start, listed on the switcher along its top: click one to show it. A sidebar's switcher shows each view as an icon; point at it for its name and shortcut key. Next and previous tab move between them; closing one hides the panel.
 - Drag a panel's edge to resize it. When the window is too small, the right sidebar gives way first, then the left, then the bottom panel; they come back as the window grows.
 - A [workspace](workspaces.md) switch points the views at the new project; the panels stay as they are. Each workspace keeps the folders Files has open and its latest search, through a restart too.
 
@@ -75,7 +75,7 @@ What a tab shows is a buffer, kept apart from the tab: an editor's contents, or 
 - Closing a tab buries its buffer instead of dropping it. A build keeps running and a file keeps its edits.
 - A terminal is a special buffer: only one tab shows it at a time, since its program draws for one screen size.
 - Quick Open (`C-S-z`) and `Buffer: Switch to` list every buffer, buried ones too; `Enter` brings one back.
-- A Git, Dir, Diff, or Compile tab left behind another tab for 5 minutes is buried on its own, so tools do not pile up in a strip; its key brings it back as it was. A tab on screen, or with unsaved changes, stays. `tabs { bury-after 30 }` changes the minutes, and `0` turns it off.
+- A Git, Dir, Diff, or Compile tab left behind another tab for 5 minutes is buried on its own, so tools do not pile up in a strip; its shortcut key brings it back as it was. A tab on screen, or with unsaved changes, stays. `tabs { bury-after 30 }` changes the minutes, and `0` turns it off.
 - `Tab: Bury Hidden Tools` buries every such tab at once, without waiting.
 - `C-M-S-q` (`Buffer: Kill`) lets a buffer go, asking first about unsaved edits or running work.
 - A file is one buffer however many tabs show it: an edit in one tab shows in the others, and each tab keeps its own cursor.
@@ -88,7 +88,7 @@ Closing a terminal's tab while a program runs in it (a build, a server, an edito
 
 Some commands ask for text in a card over the window, the Floating Editor: `Agenda: New GTD Task`, `Agenda: New Calendar Event`, `Agent: Write Prompt`, and extensions' own. It edits as the text editor does, with Vim's modes, and opens in Insert mode.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `C-c C-c`, `C-S-c`, or `ZZ` | Send the text |
 | `C-c C-k`, `:q`, `C-S-q`, or `×` | Put the card away, keeping the text for next time |
@@ -122,7 +122,7 @@ An error that stops what you were doing opens a dialog titled `Error in` its sou
 
 Unread warnings and errors light the bell. Click it, or run `Notifications: Open`, to open the Notifications tab:
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `Enter` | Unfold or fold a long message |
 | `Tab` / `S-Tab` | Filter to errors, warnings, or the rest |
@@ -132,13 +132,13 @@ Unread warnings and errors light the bell. Click it, or run `Notifications: Open
 
 `Notifications: Clear` forgets all notices from anywhere.
 
-## Common keys in every editor
+## Common shortcut keys in every editor
 
 - `gg` and `G` (or `C-Home` and `C-End`, or `M-S-,` and `M-S-.`) go to the top and bottom, and Page Up and Page Down move a page, in every page and editor; `H` `M` `L` and `C-d` `C-u` `C-f` `C-b` work as in Vim.
 - `M-S-r` (or `C-r`) reads again what the tab shows: a listing, the status, a file. In the text editor `M-S-r` reverts the file to what is on disk, asking first when you have unsaved edits; there `C-r` is redo. In Compile, `C-r` runs the build again.
 - `/` (or `?`) searches with a find box at the pane's top right; `n` and `N` step through matches. A lower-case query matches any case; a capital makes it exact.
 - `Help: Available Shortcut Keys` (`C-S-/` or `F1 h`) shows the shortcut keys of the tab in front, grouped under headings with the tab's own first, a page at a time: `]` and `[` (or Page Down and Page Up) turn the pages, `/` filters them as you type (Enter keeps the filter, `Esc` clears it), and `q` or `Esc` closes it.
-- A right click opens the editor's own menu, each entry showing its key.
+- A right click opens the editor's own menu, each entry showing its shortcut key.
 - In any menu, `j` and `k` (or the arrows) move, `Home` and `End` go to the first and last entry, Page Up and Page Down move a page, and a letter goes to the next entry starting with it.
 
 In a listing (Dir, Git, a saved list, the monitors, Notifications), `h` `l` `w` `b` `e` `0` `$` and `f` `t` move a column cursor along the row, and `v` or `V` selects from it, so you can copy part of a listing.

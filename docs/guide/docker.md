@@ -2,7 +2,7 @@
 
 Docker (`Docker: Containers, Images, Volumes, Networks`) lists what the Docker daemon knows, one kind at a time. It is an extension Winter ships, allowed to run only the `docker` command, so it can reach what your shell can. The list is read again as its tab comes into sight, after each action, on `r`, and every 30 seconds while it stays in sight.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `Tab` / `S-Tab` | Containers, images, volumes, networks |
 | `j` / `k`, `g g` / `G` | Next, previous, first, last row |
@@ -20,4 +20,4 @@ Docker (`Docker: Containers, Images, Volumes, Networks`) lists what the Docker d
 
 Output such as an inspect or a page of logs replaces the list: `y` copies the line under the cursor, and `q` goes back.
 
-The keys are rebound with `context: "docker.list"` in `keybindings.darl`.
+The shortcut keys are rebound with `context: "docker.list"` in `keybindings.darl`.

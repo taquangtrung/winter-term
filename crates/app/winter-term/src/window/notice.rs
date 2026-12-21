@@ -758,7 +758,7 @@ impl WindowNotice {
             DefiningMacro | MacroDefined | MacroRecorded(_) | MacroRecursion | NoMacro
             | RecordingMacro(_) => area("Macro"),
             DescribeAsk | DescribePending(_) | Described(_) | Undefined(_) | NoSuchCommand(_)
-            | NoPreviousCommand => area("Keys"),
+            | NoPreviousCommand => area("Shortcut Keys"),
             AlreadyGathering | Gathering | GatherFailed(_) | NoReportDir | WriteFailed(_)
             | Profiling(_) | InternalError(_) => area("Diagnostics"),
             CannotDraw(_) | NewWindowFailed(_) | NewWindowNoBinary | ReloadNoBinary

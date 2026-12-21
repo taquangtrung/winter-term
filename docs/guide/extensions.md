@@ -12,7 +12,7 @@ Winter runs only the exact file you approved. A file changed since, or copied in
 
 `Extensions: Manage Extensions` lists each installed extension, whether it runs, and what it may reach. The extensions Winter ships are listed under Built in, each saying whether it is enabled or [disabled](#disabling-one); they cannot be removed.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `j` / `k` | Next, previous row |
 | `RET` or a double click | Do what the row offers: install, grant, or add a directory |
@@ -23,7 +23,7 @@ Each row also has a button for its action, and the selected permission, or one t
 
 ## An extension's tabs
 
-A tab an extension draws answers the keys it declares, listed with the rest on the [Keyboard Shortcuts](keyboard-shortcuts.md) page. A tab drawn as a page also scrolls with the Vim keys it leaves free: `C-f` `C-b`, `C-d` `C-u`, `gg` `G`, and the wheel.
+A tab an extension draws answers the shortcut keys it declares, listed with the rest on the [Keyboard Shortcuts](keyboard-shortcuts.md) page. A tab drawn as a page also scrolls with the Vim shortcut keys it leaves free: `C-f` `C-b`, `C-d` `C-u`, `gg` `G`, and the wheel.
 
 ## From a shell
 
@@ -44,12 +44,12 @@ Winter ships Copilot, [Docker](docker.md), Agenda ([Calendar](calendar.md) and [
 
 `Sidebar: Extensions` lists every extension, those Winter ships under Built in and your own under Installed, each saying whether it is enabled.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `RET` | Enable or disable the extension |
 | `t` | Open the Extensions page, for grants and removal |
 
-A row whose change waits for a reload says so under its name. You can also name an extension by its id in the `extensions` block of `settings.darl`, set to `false`, to disable it: none of its commands, keys, tabs, or status bar segments are there, and it does no work. An extension not named is enabled.
+A row whose change waits for a reload says so under its name. You can also name an extension by its id in the `extensions` block of `settings.darl`, set to `false`, to disable it: none of its commands, shortcut keys, tabs, or status bar segments are there, and it does no work. An extension not named is enabled.
 
 ```text
 extensions {

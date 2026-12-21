@@ -4,7 +4,7 @@
 
 PNG, JPEG, GIF, WebP, BMP, ICO, and SVG files open in the image viewer, fitted to the pane.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `+` / `-` | Zoom in, out |
 | `=` / `1` | Fit the pane, actual size |
@@ -21,7 +21,7 @@ A GIF shows its first frame. An SVG stays sharp at any zoom. When the file chang
 
 Hex shows a file's bytes, as many to a row as the pane is wide for, beside the characters they read as. It opens on a binary file, and from Open With on any file. An inspector beside the rows (below them in a narrow pane) reads the bytes at the cursor: as a byte, in binary, as a UTF-8 character, and as 16-, 32-, and 64-bit numbers and floats, in the byte order you choose.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `h` / `l` | The byte before, after |
 | `j` `k` and the Vim motions | Move by rows |

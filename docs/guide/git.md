@@ -4,9 +4,9 @@ Git (`C-S-g`, or `Git: Status`) shows the repository the pane is in as foldable 
 
 `Sidebar: Git` keeps the branch and the changed files in a sidebar, where `s` stages and `u` unstages a file; `t` there opens this page (see [Sidebars](basics.md#sidebars)).
 
-## Keys
+## Shortcut keys
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `j` `k` / `]` `[` | Move, next or previous entry |
 | `g` then a letter | Jump: `s` staged, `u` unstaged, `n` untracked, `z` stashes, `c` commits |
@@ -34,9 +34,9 @@ Git (`C-S-g`, or `Git: Status`) shows the repository the pane is in as foldable 
 
 ## Menus
 
-These keys open a menu; the next key picks from it, and a card shows the choices.
+These shortcut keys open a menu; the next key picks from it, and a card shows the choices.
 
-| Key | Menu |
+| Shortcut key | Menu |
 |---|---|
 | `P` or `p` | Push |
 | `F` | Pull |
@@ -64,13 +64,13 @@ In every menu, `x` throws away, as it does outside one: it deletes a branch or t
 
 A commit, log, blame, or diff opens in a Git tab of its own. In it, `Enter` on a commit reads it, `y` copies the hash, and `q` goes back.
 
-While a merge, rebase, cherry-pick, revert, or bisect is under way, a `State:` line says how far it has come and which keys finish it.
+While a merge, rebase, cherry-pick, revert, or bisect is under way, a `State:` line says how far it has come and which shortcut keys finish it.
 
 ## Commit messages
 
 In a Winter pane, `git commit` opens its message in the text editor, ready to type, with the staged diff in the next tab.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `C-c C-c`, `C-S-c`, or `ZZ` | Commit |
 | `C-c C-k` | Abort the commit, once you say yes |

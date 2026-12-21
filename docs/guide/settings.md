@@ -3,7 +3,7 @@
 Winter's settings live in two files in `~/.config/winter-term/` (`%APPDATA%\winter-term` on Windows):
 
 - `settings.darl` for appearance and behavior;
-- `keybindings.darl` for keys (see [Keys](keys.md#rebinding-keys)).
+- `keybindings.darl` for shortcut keys (see [Shortcut keys](keys.md#rebinding-shortcut-keys)).
 
 Both are [Darl](https://github.com/taquangtrung/darl), written `name = value`, with `name { … }` blocks and `#` comments. Anything you leave out keeps its default. Changes apply when you save the file, with no restart.
 
@@ -11,7 +11,7 @@ Both are [Darl](https://github.com/taquangtrung/darl), written `name = value`, w
 
 `C-,` or `C-M-,` (or `Preferences: Open Settings`) opens every setting as a page, which writes the same file. Each change applies at once.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `j` / `k` or `Down` / `Up` | Next, previous control |
 | `h` / `l` | Change the setting |
@@ -55,7 +55,7 @@ The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box,
 | `editor-indent-guides` | Faint lines at each indent level |
 | `editor-bracket-look` | `"border"` (the default) or `"background"`: how the bracket at the cursor and its match are lit |
 | `editor-occurrence-look` | `"background"` (the default) or `"border"`: how the other uses of the word under the cursor are lit |
-| `editor-insert-mode-keys` | `"emacs"` or `"vim"`: whose keys work while typing in the text editor (see [Text editor](text-editor.md)) |
+| `editor-insert-mode-keys` | `"emacs"` or `"vim"`: whose shortcut keys work while typing in the text editor (see [Text editor](text-editor.md)) |
 | `editor-literal-search` | `/` and `?` in the text editor find the text as typed, not a regular expression (on) |
 | `editor-wrap-words` / `editor-wrap-indent` | How the text editor wraps lines |
 | `editor-format-on-save` | Format files on save with the language server |
@@ -87,7 +87,7 @@ open {
 | `agents` | A new agent's terminal, from `Agent: New` |
 | `todo` | The Todo page |
 
-Beside picks the pane already showing the same tool, else one showing a page or an editor, else a terminal at its prompt, and a pane where an agent or a program is at work last of all: it opens on top there, and what runs keeps running. Only with no other pane open does it split one off beside yours. Pages such as Settings and Keyboard Shortcuts always open here. Open Beside, `Markdown: Preview Beside`, and SyncTeX's other-pane key always open beside, choosing the pane the same way.
+Beside picks the pane already showing the same tool, else one showing a page or an editor, else a terminal at its prompt, and a pane where an agent or a program is at work last of all: it opens on top there, and what runs keeps running. Only with no other pane open does it split one off beside yours. Pages such as Settings and Keyboard Shortcuts always open here. Open Beside, `Markdown: Preview Beside`, and SyncTeX's other-pane shortcut key always open beside, choosing the pane the same way.
 
 ## Themes
 

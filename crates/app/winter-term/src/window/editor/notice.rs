@@ -340,7 +340,7 @@ impl HostNotice {
         use HostNotice::*;
         let area = |name: &str| name.to_string();
         match self {
-            BackOnBuiltIn(_) | RebindFailed(_) | Rebound(_) => area("Keys"),
+            BackOnBuiltIn(_) | RebindFailed(_) | Rebound(_) => area("Shortcut Keys"),
             Building(_) => area("Compile"),
             ClipboardFailed | Copied(_) | CopiedRich(_) => area("Clipboard"),
             CouldNotOpen(_) | OpenFailed(_) | ReadFailed(_) | ScratchFailed(_)

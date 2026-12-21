@@ -17,7 +17,7 @@ The Process Monitor lists every process on the machine, refreshed every two seco
 
 The Process Monitor, the Port Monitor, and Startup Programs each have a filter in the header, left of the controls at its right end. Empty, it says how many rows the page lists. `/` or a click puts you in it, and the list narrows as you type; while it holds text it says how many rows it keeps. `Enter` or `Esc` goes back to the list, keeping the filter; `Esc` there clears it.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `j` `k` | Move |
 | Click a heading | Sort by that column; click it again to reverse |
@@ -49,7 +49,7 @@ CPU is a share of the whole machine, as btop and GNOME System Monitor show it: a
 
 It is read once when opened; `r` reads it again. Another user's process keeps most of this to itself, and each section says so. On Linux every section is filled; on macOS the files, sockets, and libraries; on Windows the sockets.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `q` / `Esc` | Back to the list |
 | `j` `k`, `C-e` `C-y` | Scroll |
@@ -70,7 +70,7 @@ The Resource Monitor is a dashboard of the whole machine, refreshed every second
 
 Usage bars and percentages turn amber at 75 percent and red at 90. The rates need two readings, so they show after the first refresh. Disk Activity is shown on Linux only.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `j` `k`, `C-e` `C-y` | Scroll |
 | `gg` / `G` | Top, bottom |
@@ -81,7 +81,7 @@ Usage bars and percentages turn amber at 75 percent and red at 90. The rates nee
 
 The Port Monitor lists the sockets waiting for connections and the process holding each, refreshed every two seconds: what answers "what is on port 3000?". `a` lists every socket, connections too. Click `Listening` or `All` in the header to choose which are listed. The footer describes the selected socket.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `j` `k` | Move |
 | Click a heading | Sort by that column; click it again to reverse |
@@ -106,7 +106,7 @@ The Startup Programs page lists what starts on its own, and whether each is on:
 
 It is read when first shown; `r` reads it again. The filter says how many entries there are and how many are on.
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `j` `k` | Move |
 | `Enter` | Open the file that sets it up |

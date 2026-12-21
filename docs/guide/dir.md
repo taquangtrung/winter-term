@@ -4,9 +4,9 @@ Dir (`C-S-d`, or `Dir: Open Working Directory`) lists a directory as a foldable 
 
 `Sidebar: Files` keeps a lighter tree of the project in a sidebar, for opening files; `t` there opens the project in Dir (see [Sidebars](basics.md#sidebars)).
 
-## Keys
+## Shortcut keys
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `j` `k` / `Home` `End` | Move, first or last entry |
 | `Enter` | Enter a directory, or open a file |
@@ -46,5 +46,5 @@ Dir (`C-S-d`, or `Dir: Open Working Directory`) lists a directory as a foldable 
 - Directory sizes are kept once walked, in every Dir tab, so a tab opened later shows them at once. `M-S-r` walks the ones shown again.
 - A restart keeps each Dir tab's columns, sorting, and hidden entries, and the sizes walked so far, which show at once and are walked again.
 - The **actions menu** (`a`) lists every action for the targets, each with one letter: `o` open, `e` open in its application, `h` open in Hex, `r` `c` `m` rename, copy, move, `d` `D` trash, delete, `p` permissions, `u` `z` extract, compress, and in a repository `M` `git mv` and `a` `git add -f`.
-- **Renaming in place** (`C-S-e`) makes every name editable text with the editor's keys. A changed name shows in the renamed color with a pencil in the gutter. `C-S-s`, `ZZ`, or `C-S-e` again applies the renames (asking first for more than one); `C-c C-k` or `ZQ` throws them away. `Enter` moves on to the next name. Swapping two names works.
+- **Renaming in place** (`C-S-e`) makes every name editable text with the editor's shortcut keys. A changed name shows in the renamed color with a pencil in the gutter. `C-S-s`, `ZZ`, or `C-S-e` again applies the renames (asking first for more than one); `C-c C-k` or `ZQ` throws them away. `Enter` moves on to the next name. Swapping two names works.
 - `Dir: Open Two-Pane File Manager` opens two listings side by side: copy and move go to the other one, and `=` compares the two directories.

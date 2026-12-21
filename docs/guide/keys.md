@@ -1,12 +1,12 @@
-# Keys
+# Shortcut keys
 
-The Normal, Insert, and Visual keys below are built in. The window keys at the end, and every editor's own keys, can be rebound in `keybindings.darl` or on the [Keyboard Shortcuts](keyboard-shortcuts.md) page.
+The Normal, Insert, and Visual shortcut keys below are built in. The window shortcut keys at the end, and every editor's own shortcut keys, can be rebound in `keybindings.darl` or on the [Keyboard Shortcuts](keyboard-shortcuts.md) page.
 
 ## Motions
 
 These work in Normal and Visual mode. Most take a count: `5j` moves down five lines.
 
-| Keys | Motion |
+| Shortcut keys | Motion |
 |---|---|
 | `h` `j` `k` `l` | Left, down, up, right (the arrows work too) |
 | `w` `b` `e` | Next word, previous word, end of word |
@@ -27,7 +27,7 @@ These work in Normal and Visual mode. Most take a count: `5j` moves down five li
 
 ## Character search
 
-| Keys | Action |
+| Shortcut keys | Action |
 |---|---|
 | `f{char}` `F{char}` | Jump to the next, previous `{char}` on the line |
 | `t{char}` `T{char}` | Jump just before it |
@@ -37,7 +37,7 @@ When the character appears more than once, labels let you pick the spot with one
 
 ## Operators and text objects
 
-| Keys | Action |
+| Shortcut keys | Action |
 |---|---|
 | `d` `c` `y` | Delete, change, yank, followed by a motion or text object |
 | `yy` / `Y` | Yank the line, yank to its end |
@@ -66,7 +66,7 @@ In a terminal, `d` and `c` only reach the line the shell is editing. `y` reads t
 
 ## Surround
 
-| Keys | Action |
+| Shortcut keys | Action |
 |---|---|
 | `ys{object}{char}` | Surround the object with `{char}` |
 | `cs{from}{to}` | Change the surrounding `{from}` to `{to}` |
@@ -74,7 +74,7 @@ In a terminal, `d` and `c` only reach the line the shell is editing. `y` reads t
 
 ## Visual mode
 
-| Keys | Action |
+| Shortcut keys | Action |
 |---|---|
 | `v` `V` `C-v` | Select by character, line, block |
 | `M-i` | Select the paragraph by lines |
@@ -85,7 +85,7 @@ In a terminal, `d` and `c` only reach the line the shell is editing. `y` reads t
 
 ## Search
 
-| Keys | Action |
+| Shortcut keys | Action |
 |---|---|
 | `/` `?` | Search forward, back, in a find box at the pane's top right |
 | `n` `N` | Next, previous match |
@@ -96,7 +96,7 @@ The find box counts the matches as you type (`3/17`, or `No results`), and stays
 
 ## Marks, registers, and jumps
 
-| Keys | Action |
+| Shortcut keys | Action |
 |---|---|
 | `m{a-z}` | Set a mark |
 | `` `{a-z} `` / `'{a-z}` | Jump to it, exactly or at the line's first non-blank |
@@ -109,9 +109,9 @@ The find box counts the matches as you type (`3/17`, or `No results`), and stays
 
 Marks and jumps belong to each tab. Registers are shared, so a yank in one tab pastes in another.
 
-## `g` keys
+## `g` shortcut keys
 
-| Keys | Action |
+| Shortcut keys | Action |
 |---|---|
 | `gt` `gT` | Next, previous tab |
 | `g<` `g>` | Move the tab left, right |
@@ -125,7 +125,7 @@ Marks and jumps belong to each tab. Registers are shared, so a yank in one tab p
 
 Each command and its output is a block, once [shell integration](terminal.md#shell-integration) is set up.
 
-| Keys | Action |
+| Shortcut keys | Action |
 |---|---|
 | `]b` `[b` | Next, previous block |
 | `gy` | Yank the block under the cursor |
@@ -135,11 +135,11 @@ Each command and its output is a block, once [shell integration](terminal.md#she
 | `F6` / `S-F6` or `F7` | From a `.tex` file, show its line in the PDF, here or in the other pane |
 | `F6` or `F7` | From a Markdown file, show it rendered in the pane beside |
 
-## Window, pane, and tab keys
+## Window, pane, and tab shortcut keys
 
 These work in every mode.
 
-| Keys | Action |
+| Shortcut keys | Action |
 |---|---|
 | `M-S--` / `M-S-\` | Split across, down; the new pane opens a launcher |
 | `M-S-=` | Zoom the pane, or unzoom |
@@ -192,13 +192,13 @@ These work in every mode.
 | `C-S-/` (or `F1 h`) | Shortcut keys of this tab |
 | `F1 k` | What a key runs |
 
-Commands with no default key are in the command picker (`M-x`), and yours to bind. The history picker has no default key now; bind `toggle_history_palette` to give it one. Each command shows the key that runs it in the tab the picker was opened from, so a key bound only in some files shows only there.
+Commands with no default shortcut key are in the command picker (`M-x`), and yours to bind. The history picker has no default shortcut key now; bind `toggle_history_palette` to give it one. Each command shows the shortcut key that runs it in the tab the picker was opened from, so a shortcut key bound only in some files shows only there.
 
-## Panel keys
+## Panel shortcut keys
 
 These work in a panel's view; see [Panels](basics.md#panels) for the panels themselves.
 
-| Keys | Action |
+| Shortcut keys | Action |
 |---|---|
 | `j` / `k` | Next, previous row |
 | `gg` / `G` | First row, last row |
@@ -211,9 +211,9 @@ These work in a panel's view; see [Panels](basics.md#panels) for the panels them
 | `d` | Output: remove the build |
 | `]` / `[` | Output: read the next, previous build; Problems: the next, previous source |
 
-## Rebinding keys
+## Rebinding shortcut keys
 
-`keybindings.darl` holds one `bindings` list. Each record names a command and its keys, one or a list:
+`keybindings.darl` holds one `bindings` list. Each record names a command and its shortcut keys, one or a list:
 
 ```text
 bindings = [
@@ -225,17 +225,17 @@ bindings = [
 ]
 ```
 
-- Keys are written as in Emacs: `C-` Ctrl, `M-` Alt, `S-` Shift, `s-` Super (Cmd on macOS), in that order. Other keys are `RET`, `TAB`, `SPC`, `ESC`, `DEL`, and names such as `<up>`. Letters are lower case, so Shift-s is `S-s`.
+- Shortcut keys are written as in Emacs: `C-` Ctrl, `M-` Alt, `S-` Shift, `s-` Super (Cmd on macOS), in that order. Other keys are `RET`, `TAB`, `SPC`, `ESC`, `DEL`, and names such as `<up>`. Letters are lower case, so Shift-s is `S-s`.
 - A binding can be a sequence of up to four keys, `M-g M-h`. After the first, a key hint lists what can follow, a page at a time: Page Down and Page Up turn its pages, and `ESC` cancels.
-- `context = dir` binds an editor's own command, by the id the Keyboard Shortcuts page shows. `"none"` removes a command's keys.
-- `platform = macos`, `linux`, or `windows` binds a key on that platform alone.
-- `when = "…"` binds a single key only where a condition holds, ahead of the tab's own keys, as VS Code's `when` does: `{ command: accept_completion, keys: "TAB", context: editor, when: "completion" }`. Conditions are joined with `&&` and negated with `!`: `completion` (the completion popup is open), `selection`, `lsp` (a language server serves the file), `floating` (the Floating Terminal has the keys), a mode (`insert`, `normal`, `visual`, `replace`), a focus (`editor`, `git`, `terminal`), and `lang == rust`. A compared value may list several with `|`: `lang == latex|bibtex`. Where several hold, the one with the most conditions wins, then yours.
-- A mistake in the file (a key that does not parse, a command that does not exist, two bindings that clash) is reported when the file loads.
+- `context = dir` binds an editor's own command, by the id the Keyboard Shortcuts page shows. `"none"` removes a command's shortcut keys.
+- `platform = macos`, `linux`, or `windows` binds a shortcut key on that platform alone.
+- `when = "…"` binds a single shortcut key only where a condition holds, ahead of the tab's own shortcut keys, as VS Code's `when` does: `{ command: accept_completion, keys: "TAB", context: editor, when: "completion" }`. Conditions are joined with `&&` and negated with `!`: `completion` (the completion popup is open), `selection`, `lsp` (a language server serves the file), `floating` (the Floating Terminal has the keys), a mode (`insert`, `normal`, `visual`, `replace`), a focus (`editor`, `git`, `terminal`), and `lang == rust`. A compared value may list several with `|`: `lang == latex|bibtex`. Where several hold, the one with the most conditions wins, then yours.
+- A mistake in the file (a shortcut key that does not parse, a command that does not exist, two bindings that clash) is reported when the file loads.
 
-On Linux and Windows, most of Winter's keys use `C-S-`, so a `C-<letter>` reaches the shell, except `C-j`, `C-[` (the shell's `Esc`), and `C-]`, which Winter keeps. A key you bind in `keybindings.darl` that takes one of these from programs in terminals (`C-<letter>`, or `C-[`, `C-]`, `C-\\`, `C-^`, `C-_`, `C-@`, alone or leading a sequence such as `C-x C-o`) still works, but Winter warns that the shell, nano, Emacs, or an agent no longer gets it. On macOS the usual Cmd keys are added too (`s-t`, `s-w`, `s-c`, `s-v`, `s-,`, `s-1` to `s-9`, `s-d`). Option types characters unless `option-as-alt` makes it Alt: `"left"` (the default), `"right"`, `"both"`, or `"none"`.
+On Linux and Windows, most of Winter's shortcut keys use `C-S-`, so a `C-<letter>` reaches the shell, except `C-j`, `C-[` (the shell's `Esc`), and `C-]`, which Winter keeps. A shortcut key you bind in `keybindings.darl` that takes one of these from programs in terminals (`C-<letter>`, or `C-[`, `C-]`, `C-\\`, `C-^`, `C-_`, `C-@`, alone or leading a sequence such as `C-x C-o`) still works, but Winter warns that the shell, nano, Emacs, or an agent no longer gets it. On macOS the usual Cmd keys are added too (`s-t`, `s-w`, `s-c`, `s-v`, `s-,`, `s-1` to `s-9`, `s-d`). Option types characters unless `option-as-alt` makes it Alt: `"left"` (the default), `"right"`, `"both"`, or `"none"`.
 
 Vim's motions are built in and cannot be rebound.
 
 ## Typing into every pane
 
-`Terminal: Toggle Broadcast Input to Every Pane` sends what you type to every terminal on screen at once, like tmux's synchronized panes. The mode shows `[ALL PANES]` while it is on. Bind `toggle_broadcast_input` to give it a key.
+`Terminal: Toggle Broadcast Input to Every Pane` sends what you type to every terminal on screen at once, like tmux's synchronized panes. The mode shows `[ALL PANES]` while it is on. Bind `toggle_broadcast_input` to give it a shortcut key.

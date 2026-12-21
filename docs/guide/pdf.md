@@ -4,7 +4,7 @@ A `.pdf` file opens in Winter's PDF viewer wherever you open it: Dir, Git, the f
 
 ## Reading
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `j` `k` / `h` `l` | Scroll down, up / sideways |
 | `C-d` `C-u` / `C-f` `C-b`, `Space` `b` | Half a screen, a screen |
@@ -33,7 +33,7 @@ Drag to select and copy text. `i` puts a cursor in the text, so Vim motions move
 
 With the cursor in the text, select what to mark (or leave the cursor on a word) and press `a` for the Annotate menu:
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `a` | Highlight |
 | `u` | Underline |
@@ -47,6 +47,6 @@ New annotations show over the page and mark the tab unsaved. `u` takes back the 
 For a document built with `-synctex=1`, which latexmk does:
 
 - From the PDF, `S` or a double click goes to the LaTeX source of that spot.
-- From a `.tex` file, `F6` shows the cursor's line in the PDF; `S-F6` or `F7` shows it in the other pane. From a Markdown file the same keys show its [preview](viewers.md) instead.
+- From a `.tex` file, `F6` shows the cursor's line in the PDF; `S-F6` or `F7` shows it in the other pane. From a Markdown file the same shortcut keys show its [preview](viewers.md) instead.
 - `s` labels the lines in view; type a label to go to that line's source.
 - `M-S-s` tints each sentence for proofreading.

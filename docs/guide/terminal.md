@@ -27,7 +27,7 @@ The pointer over a link, printed or OSC 8, underlines all of it in the cursor co
 
 The Floating Terminal (`C-j`, or `Terminal: Toggle Floating Terminal`) is a strip of terminal tabs over the middle of the window, for commands such as `make install` run beside your work without a tab in a pane.
 
-| Key | What it does |
+| Shortcut key | What it does |
 | --- | --- |
 | `C-j` | Show it, or put it away; the first time, start a terminal in it |
 | `C-S-n` | Add a tab, after the one in front |
@@ -41,7 +41,7 @@ The Floating Terminal (`C-j`, or `Terminal: Toggle Floating Terminal`) is a stri
 - The strip's `+` adds a tab, and a tab's close button closes it. Drag a tab to move it; its number, `C-]`, and `C-[` follow the new order.
 - Closing a tab with a program running asks first, as in a pane. Closing the last tab puts the Floating Terminal away.
 - `C-j` again, its close button, a click outside it, or `Esc` in Normal mode when no full-screen program runs in it, puts it away. Its programs keep running, and the next `C-j` brings back the tab that was in front.
-- It sits in no pane, so it never adds a tab to a pane's strip. Keys that arrange panes, their tabs, or the panels (a split, a zoom, a sidebar) put it away and act on the window under it. A build's Output shows under it without putting it away.
+- It sits in no pane, so it never adds a tab to a pane's strip. Shortcut keys that arrange panes, their tabs, or the panels (a split, a zoom, a sidebar) put it away and act on the window under it. A build's Output shows under it without putting it away.
 - A picker about the panes, such as the file picker or the tab switcher, puts the Floating Terminal away while it is open; `Esc` brings it back. Skim, the clipboard ring, and the shell history work on the tab in front and open over it.
 - While it shows, a command you run starts in the folder of its tab in front: the file picker, project search, Compile, Dir, Git, and the rest work where you are working in it, not in the tab under it.
 - `C-M-j` runs `Terminal: Move to Floating Terminal` or `Terminal: Dock Floating Terminal`; it never moves the window's last tab. `Terminal: Kill Floating Terminal` ends the tab in front.

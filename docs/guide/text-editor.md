@@ -1,10 +1,10 @@
 # Text editor
 
-The text editor opens a file as editable text, with Vim keys in Normal mode and Emacs keys while typing. `Enter` on a file in Dir, Git, or a saved list opens it at the line that listing knew about, in a tab next to the listing. The file's path runs along the header; click a folder to list it in Dir.
+The text editor opens a file as editable text, with Vim's shortcut keys in Normal mode and Emacs shortcut keys while typing. `Enter` on a file in Dir, Git, or a saved list opens it at the line that listing knew about, in a tab next to the listing. The file's path runs along the header; click a folder to list it in Dir.
 
-## Keys
+## Shortcut keys
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `h` `j` `k` `l`, the arrows | Move; `h` and `l` go on to the next line at a line's ends (`line-crossing-char-motions`) |
 | `w` `b` `e`, `W` `B` `E` | By words |
@@ -35,7 +35,7 @@ The text editor opens a file as editable text, with Vim keys in Normal mode and 
 | `M-/` | Complete the word from nearby words |
 | `:` | The [command line](#the-command-line) |
 
-Coming back to the editor (from another pane, tab, or window) puts it in Normal mode, except a commit message the first time it opens. While typing (Insert mode), the Emacs keys work: `C-a` `C-e` `C-b` `C-f` `C-n` `C-p` move, `M-b` `M-f` move by words (so do `C-Left` and `C-Right`, in Normal mode too), `C-k` kills to the line's end, `C-y` yanks, `M-y` cycles the kill ring, `C-w` deletes a word back (so do `C-DEL` and `M-DEL`, Ctrl+Backspace and Alt+Backspace), `C-Delete` deletes the word ahead, and `C-t` transposes. The desktop keys work too: Shift with an arrow, `Home`, or `End` selects (with Ctrl, by words or to the file's ends) and typing replaces the selection, `C-Up` and `C-Down` move by paragraphs, `C-/` undoes and `C-M-_` redoes, and `Insert` switches to typing over the text and back. The same keys work in every text field in Winter, plus `C-g` to cancel and `C-/` to undo. For Vim's keys while typing instead (`C-o`, `C-t` and `C-d`, `C-n` and `C-p`), set `editor-insert-mode-keys = "vim"`.
+Coming back to the editor (from another pane, tab, or window) puts it in Normal mode, except a commit message the first time it opens. While typing (Insert mode), the Emacs shortcut keys work: `C-a` `C-e` `C-b` `C-f` `C-n` `C-p` move, `M-b` `M-f` move by words (so do `C-Left` and `C-Right`, in Normal mode too), `C-k` kills to the line's end, `C-y` yanks, `M-y` cycles the kill ring, `C-w` deletes a word back (so do `C-DEL` and `M-DEL`, Ctrl+Backspace and Alt+Backspace), `C-Delete` deletes the word ahead, and `C-t` transposes. The desktop keys work too: Shift with an arrow, `Home`, or `End` selects (with Ctrl, by words or to the file's ends) and typing replaces the selection, `C-Up` and `C-Down` move by paragraphs, `C-/` undoes and `C-M-_` redoes, and `Insert` switches to typing over the text and back. The same keys work in every text field in Winter, plus `C-g` to cancel and `C-/` to undo. For Vim's keys while typing instead (`C-o`, `C-t` and `C-d`, `C-n` and `C-p`), set `editor-insert-mode-keys = "vim"`.
 
 ## Clipboard and registers
 
@@ -99,7 +99,7 @@ lsp {
 
 While a server serves the file, in Normal mode:
 
-| Key | Action |
+| Shortcut key | Action |
 |---|---|
 | `M-.` | Go to the definition |
 | `M-<left>` / `M-<right>` | Back, forward over jumps |
@@ -145,7 +145,7 @@ Copilot ships as an extension and is on by default; `extensions { copilot = fals
 
 ## Markup
 
-The markup commands work in Markdown, LaTeX, Typst, Org, and HTML files, each writing its own markup: `Markup: Toggle Bold` writes `**word**` in Markdown and `\textbf{word}` in LaTeX. Run them from the palette, or bind them a key.
+The markup commands work in Markdown, LaTeX, Typst, Org, and HTML files, each writing its own markup: `Markup: Toggle Bold` writes `**word**` in Markdown and `\textbf{word}` in LaTeX. Run them from the palette, or bind them a shortcut key.
 
 | Command | Action |
 |---|---|
@@ -204,7 +204,7 @@ Prose is checked against an American English dictionary: LaTeX, BibTeX, and Mark
 
 In a file with conflict markers, `M-n` and `M-p` step between conflicts. With the cursor in one:
 
-| Key | Keeps |
+| Shortcut key | Keeps |
 |---|---|
 | `C-c o` / `C-c t` | Ours, theirs |
 | `C-c b` / `C-c r` | Both, ours first or theirs first |

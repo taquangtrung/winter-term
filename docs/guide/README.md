@@ -6,14 +6,14 @@ How to use Winter day to day, one page per tool. For what Winter is and how to i
 
 - [Basics](basics.md): windows, panes, tabs, panels, the status bar, and notifications.
 - [Modes](modes.md): Insert, Normal, and Visual in a terminal.
-- [Keys](keys.md): every built-in key, and how to rebind keys in `keybindings.darl`.
+- [Shortcut keys](keys.md): every built-in shortcut key, and how to rebind them in `keybindings.darl`.
 - [Pickers](pickers.md): the command palette, finding files, project search, and the other lists.
 - [Terminal](terminal.md): shell integration, rich blocks, and the multiplexer.
 - [Agents](agents.md): AI coding agents, each on a branch and in a checkout of its own.
 
 ## Tools
 
-- [Text editor](text-editor.md): editing files with Vim keys, language servers, and completion.
+- [Text editor](text-editor.md): editing files with Vim's shortcut keys, language servers, and completion.
 - [Diff](diff.md): comparing and merging files.
 - [Dir](dir.md): the directory listing and file manager.
 - [Git](git.md): status, staging, commits, history, and commit messages.
