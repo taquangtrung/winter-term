@@ -174,6 +174,9 @@ pub struct RowStyle {
     pub size: Option<u64>,
     /// Whether the directory's walk is under way, which wears the spinner.
     pub walking: bool,
+    /// Whether file work is on the entry now, which wears a spinner after
+    /// its name.
+    pub working: bool,
     /// How many columns the pane shows, which the detail columns end at.
     pub width: usize,
 }
@@ -214,8 +217,22 @@ pub fn entry_row(
     if style.marked && !edited {
         spans.push(Span::new(Style::Marked, ""));
     }
-    spans.push(Span::new(name_style, format!("{prefix}{name}")));
-    let label_len = prefix.chars().count() + name.chars().count();
+    let mut label_len = prefix.chars().count() + name.chars().count();
+    let mut icons = vec![icon];
+    // File work on the entry: a blank, and the spinner after the name.
+    let working = match style.working && !row.is_nav() {
+        true => {
+            icons.push(Icon {
+                col: label_len + 1,
+                kind: IconKind::Spinner,
+                row: 0,
+            });
+            label_len += 1 + SPINNER_WIDTH;
+            " ".repeat(1 + SPINNER_WIDTH)
+        }
+        false => String::new(),
+    };
+    spans.push(Span::new(name_style, format!("{prefix}{name}{working}")));
     let trailing = if row.is_nav() {
         None
     } else if style.show_details {
@@ -223,7 +240,6 @@ pub fn entry_row(
     } else {
         file_or_dir_size(row, style)
     };
-    let mut icons = vec![icon];
     if let Some(trailing) = trailing {
         // Against the pane's right edge, or one blank past a name too long
         // to leave room.
@@ -614,6 +630,34 @@ mod tests {
             .expect("the walk spins");
         let size_end = width - trailing_width(true) + DETAIL_SIZE_WIDTH;
         assert_eq!(spinner.col + SPINNER_WIDTH, size_end);
+    }
+
+    #[test]
+    fn test_an_entry_under_file_work_spins_after_its_name() {
+        let file = row("notes.txt", EntryKind::File, 0, false);
+        for show_details in [true, false] {
+            let style = RowStyle {
+                show_details,
+                working: true,
+                width: 60,
+                ..RowStyle::default()
+            };
+            let (spans, icons, _) = entry_row(&file, None, style, SystemTime::UNIX_EPOCH);
+            let painted = text(spans);
+            let end = painted.find("notes.txt").expect("the name") + "notes.txt".len();
+            let after = painted[..end].chars().count();
+            let spinner = icons
+                .iter()
+                .find(|icon| icon.kind == IconKind::Spinner)
+                .expect("the work spins");
+            assert_eq!(spinner.col, after + 1, "a blank after the name");
+            let cells: String = painted
+                .chars()
+                .skip(after)
+                .take(1 + SPINNER_WIDTH)
+                .collect();
+            assert_eq!(cells.trim(), "", "the spinner draws over blanks");
+        }
     }
 
     #[test]

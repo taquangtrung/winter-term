@@ -1457,6 +1457,7 @@ impl Page for ProcEditor {
             | JobReply::Monitor(_)
             | JobReply::Files(_)
             | JobReply::FileOps(_)
+            | JobReply::FileOpsStep(_)
             | JobReply::Search(_)
             | JobReply::System(_) => {}
         }

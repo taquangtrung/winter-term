@@ -669,9 +669,30 @@ fn answer(editor: &mut DirEditor, outcome: EditorOutcome, text: &str) {
 /// the host would, and hand the editor its report.
 fn settle(editor: &mut DirEditor, outcome: EditorOutcome) {
     if let EditorOutcome::Job(JobRequest::FileOps(work)) = outcome {
-        let report = ops::run_file_ops(work, &std::sync::atomic::AtomicBool::new(false));
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let report = ops::run_file_ops(work, &cancel, &|_| {});
         editor.on_job(JobReply::FileOps(report));
     }
+}
+
+#[test]
+fn test_the_entry_file_work_is_on_wears_the_spinner_until_it_answers() {
+    use winter_model::editor::FileOpsStep;
+    let tree = TempTree::new("file-work-spinner");
+    let path = tree.touch("notes.txt");
+    let mut editor = DirEditor::new(tree.0.clone());
+    let step = FileOpsStep {
+        at: path.clone(),
+        bytes: 0,
+        done: 0,
+        total: 1,
+    };
+    let outcome = editor.on_job(JobReply::FileOpsStep(step));
+    assert_eq!(outcome, EditorOutcome::Consumed);
+    assert_eq!(editor.working_on.as_ref(), Some(&path));
+    assert!(editor.next_tick().is_some(), "the spinner turns");
+    editor.on_job(JobReply::FileOps(Ok("trashed 1".to_string())));
+    assert_eq!(editor.working_on, None, "the answer ends it");
 }
 
 #[test]
@@ -975,7 +996,10 @@ fn test_escape_leaves_the_sizes_and_the_details_shown() {
     let details = editor.show_details;
     editor.on_key(&press(KeyCode::Escape));
     assert!(editor.show_sizes, "the sizes stay shown");
-    assert_eq!(editor.show_details, details, "the details stay as they were");
+    assert_eq!(
+        editor.show_details, details,
+        "the details stay as they were"
+    );
 }
 
 #[test]

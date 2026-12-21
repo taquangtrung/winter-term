@@ -12,10 +12,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use winter_dir::ops;
-use winter_model::editor::{CommandOutput, FileOps, JobReply, JobRequest, SearchResult};
+use winter_model::editor::{
+    CommandOutput, FileOps, FileOpsStep, JobReply, JobRequest, SearchResult,
+};
 use winter_model::input::{Key, KeyCode};
 use winter_model::layout::TabId;
 use winter_model::monitor::{MonitorAnswer, MonitorQuery, ProcessDetails};
+use winter_model::units::format_size;
 
 use winter_monitor::proc::collect;
 use winter_monitor::sys;
@@ -89,21 +92,32 @@ struct RunningJob {
     /// The command line, for a job that runs a program; `None` for the rest,
     /// which are not worth announcing.
     label: Option<String>,
-    /// The latest step of its progress, for a command that reports it:
-    /// written by its worker as each step comes.
     /// Who asked: a buffer, whichever tab shows it, buried or not, or a
     /// page.
     owner: Owner,
-    progress: Arc<Mutex<Option<String>>>,
+    /// The latest step of its progress, for work that reports it: written
+    /// by its worker as each step comes.
+    progress: Arc<Mutex<Progress>>,
     started: Instant,
     /// The paths file work changes, told to every page once it is done.
     touched: Vec<PathBuf>,
 }
 
-/// A finished job: which job it was, and what came back. Who it goes to is
-/// the running job's owner.
+/// How far a job under way has come, as its worker last said.
+#[derive(Default)]
+struct Progress {
+    /// How much of it is done, for work that can count it.
+    fraction: Option<f32>,
+    /// What it is on.
+    step: Option<String>,
+}
+
+/// An answer from a job: which job it was, and what came back. Who it goes
+/// to is the running job's owner.
 struct Finished {
     id: u64,
+    /// Whether it is the job's answer, rather than a step on the way to it.
+    last: bool,
     reply: JobReply,
 }
 
@@ -190,10 +204,22 @@ impl Jobs {
     /// The latest step of progress a program running long for `owner` has
     /// reported, if it reports any.
     pub(in crate::window) fn progress_for(&self, owner: Owner) -> Option<String> {
+        self.long_for(owner)
+            .find_map(|job| job.progress.lock().ok()?.step.clone())
+    }
+
+    /// How much of the work running long for `owner` is done, for work
+    /// that can count it.
+    pub(in crate::window) fn fraction_for(&self, owner: Owner) -> Option<f32> {
+        self.long_for(owner)
+            .find_map(|job| job.progress.lock().ok()?.fraction)
+    }
+
+    /// The jobs running for `owner` long enough to mention.
+    fn long_for(&self, owner: Owner) -> impl Iterator<Item = &RunningJob> {
         self.running
             .values()
-            .filter(|job| job.owner == owner && job.started.elapsed() >= PROGRESS_DELAY)
-            .find_map(|job| job.progress.lock().ok()?.clone())
+            .filter(move |job| job.owner == owner && job.started.elapsed() >= PROGRESS_DELAY)
     }
 
     /// Start `request` on behalf of `owner`. Turned away when the runner is
@@ -206,7 +232,7 @@ impl Jobs {
         let id = self.next_id;
         self.next_id += 1;
         let cancel = Arc::new(AtomicBool::new(false));
-        let progress = Arc::new(Mutex::new(None));
+        let progress = Arc::new(Mutex::new(Progress::default()));
         self.running.insert(
             id,
             RunningJob {
@@ -232,12 +258,31 @@ impl Jobs {
                 // Each step shown as it comes, so the status bar follows it.
                 let report = |step: &str| {
                     if let Ok(mut latest) = progress.lock() {
-                        *latest = Some(step.to_string());
+                        latest.step = Some(step.to_string());
                     }
                     waker.wake();
                 };
-                let reply = run(request, &cancel, &report);
-                let _ = tx.send(Finished { id, reply });
+                // File work's steps go to the status bar, and to the page
+                // that asked, which marks the entry under way.
+                let file_step = |step: &FileOpsStep| {
+                    if let Ok(mut latest) = progress.lock() {
+                        latest.step = Some(file_step_text(step));
+                        latest.fraction = Some(step.done as f32 / step.total.max(1) as f32);
+                    }
+                    let reply = JobReply::FileOpsStep(step.clone());
+                    let _ = tx.send(Finished {
+                        id,
+                        last: false,
+                        reply,
+                    });
+                    waker.wake();
+                };
+                let reply = run(request, &cancel, &report, &file_step);
+                let _ = tx.send(Finished {
+                    id,
+                    last: true,
+                    reply,
+                });
                 waker.wake();
             });
         if spawned.is_err() {
@@ -266,6 +311,12 @@ impl Jobs {
             .map(|(owner, reply)| (owner, reply, Vec::new()))
             .collect();
         while let Ok(finished) = self.rx.try_recv() {
+            if !finished.last {
+                if let Some(job) = self.running.get(&finished.id) {
+                    done.push((job.owner, finished.reply, Vec::new()));
+                }
+                continue;
+            }
             // A job cancelled while it ran is no longer in the map, and its
             // answer is to a question nobody is asking any more.
             let Some(job) = self.running.remove(&finished.id) else {
@@ -415,10 +466,30 @@ fn file_ops_label(work: &FileOps) -> String {
     format!("{verb} {count} {items}")
 }
 
+/// What a step of file work shows under its task: the entry it is on, how
+/// many of all it is, and the bytes copied so far, if any.
+fn file_step_text(step: &FileOpsStep) -> String {
+    let name = step.at.file_name().map_or_else(
+        || step.at.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    let place = format!("{name}, {} of {}", step.done + 1, step.total);
+    match step.bytes {
+        0 => place,
+        bytes => format!("{place}, {} copied", format_size(bytes)),
+    }
+}
+
 /// Do the work a request asks for, checking `cancel` often enough that a
 /// cancelled job stops within a directory or two rather than at the end.
-/// A command that reports its progress gives each step to `report`.
-fn run(request: JobRequest, cancel: &AtomicBool, report: &dyn Fn(&str)) -> JobReply {
+/// A command that reports its progress gives each step to `report`; file
+/// work gives each of its steps to `file_step`.
+fn run(
+    request: JobRequest,
+    cancel: &AtomicBool,
+    report: &dyn Fn(&str),
+    file_step: &dyn Fn(&FileOpsStep),
+) -> JobReply {
     match request {
         JobRequest::Command(request) => JobReply::Command(run_command(request, cancel, report)),
         JobRequest::DirSize(path) => {
@@ -431,7 +502,7 @@ fn run(request: JobRequest, cancel: &AtomicBool, report: &dyn Fn(&str)) -> JobRe
         JobRequest::ReadFiles(paths) => JobReply::Files(read_files(&paths)),
         JobRequest::Search(request) => JobReply::Search(search_tree(&request, cancel)),
         JobRequest::System => JobReply::System(sys::collect::collect()),
-        JobRequest::FileOps(work) => JobReply::FileOps(ops::run_file_ops(work, cancel)),
+        JobRequest::FileOps(work) => JobReply::FileOps(ops::run_file_ops(work, cancel, file_step)),
     }
 }
 
@@ -757,7 +828,8 @@ mod tests {
         let mut jobs = Jobs::new(Waker::default());
         jobs.spawn(page(1), command("sleep", &["5"]));
         let job = jobs.running.values_mut().next().expect("running");
-        *job.progress.lock().expect("progress") = Some("Writing objects: 50% (1/2)".to_string());
+        job.progress.lock().expect("progress").step =
+            Some("Writing objects: 50% (1/2)".to_string());
         assert_eq!(
             jobs.progress_for(page(1)),
             None,
@@ -1024,6 +1096,65 @@ mod tests {
         }
         jobs.next_id = MAX_IN_FLIGHT as u64;
         jobs
+    }
+
+    #[test]
+    fn test_file_work_tells_its_page_each_entry_before_its_answer() {
+        let dir = std::env::temp_dir().join(format!("winter-file-steps-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("into")).expect("dir");
+        let (one, two) = (dir.join("one.txt"), dir.join("two.txt"));
+        std::fs::write(&one, "1234").expect("file");
+        std::fs::write(&two, "56").expect("file");
+        let pairs = vec![
+            (one.clone(), dir.join("into/one.txt")),
+            (two.clone(), dir.join("into/two.txt")),
+        ];
+        let mut jobs = Jobs::new(Waker::default());
+        jobs.spawn(page(1), JobRequest::FileOps(FileOps::Copy(pairs)));
+        // A slow disk may add a step for the bytes, so wait for the answer.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut replies = Vec::new();
+        while !matches!(replies.last(), Some((_, JobReply::FileOps(_))))
+            && Instant::now() < deadline
+        {
+            replies.extend(wait_for_replies(&mut jobs, 1, Duration::from_secs(1)));
+        }
+        let mut steps: Vec<(PathBuf, usize, usize)> = replies
+            .iter()
+            .filter_map(|(owner, reply)| match reply {
+                JobReply::FileOpsStep(step) if *owner == page(1) => {
+                    Some((step.at.clone(), step.done, step.total))
+                }
+                _ => None,
+            })
+            .collect();
+        steps.dedup();
+        assert_eq!(steps, [(one, 0, 2), (two, 1, 2)], "each entry as it starts");
+        assert!(
+            matches!(replies.last(), Some((_, JobReply::FileOps(Ok(_))))),
+            "the answer last: {replies:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_file_work_step_names_its_entry_its_place_and_the_bytes() {
+        let step = FileOpsStep {
+            at: PathBuf::from("/w/photos"),
+            bytes: 0,
+            done: 1,
+            total: 5,
+        };
+        assert_eq!(file_step_text(&step), "photos, 2 of 5");
+        let copying = FileOpsStep {
+            bytes: 2048,
+            ..step
+        };
+        assert_eq!(
+            file_step_text(&copying),
+            format!("photos, 2 of 5, {} copied", format_size(2048))
+        );
     }
 
     #[test]

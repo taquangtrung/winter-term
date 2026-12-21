@@ -79,6 +79,11 @@ impl App {
                 self.parts.notifier.set_step(task, step);
                 changed = true;
             }
+            let fraction = self.host.jobs.fraction_for(owner);
+            if self.task_fraction(task) != fraction {
+                self.parts.notifier.set_fraction(task, fraction);
+                changed = true;
+            }
         }
         changed | self.sync_lsp_progress(now)
     }
@@ -184,7 +189,12 @@ impl App {
     /// button: ask the language server to cancel its work, or stop the
     /// programs of the buffer or page it stands for.
     pub(in crate::window) fn cancel_task(&mut self, task: ProgressId) {
-        if self.progress.lsp.as_ref().is_some_and(|(lsp, _)| *lsp == task) {
+        if self
+            .progress
+            .lsp
+            .as_ref()
+            .is_some_and(|(lsp, _)| *lsp == task)
+        {
             self.host.lsp.cancel_busy();
             return;
         }

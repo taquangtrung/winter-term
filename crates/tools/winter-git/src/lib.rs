@@ -1785,6 +1785,7 @@ impl Page for GitEditor {
             // listings of the machine.
             JobReply::DirSize { .. }
             | JobReply::FileOps(_)
+            | JobReply::FileOpsStep(_)
             | JobReply::Processes(_)
             | JobReply::Monitor(_)
             | JobReply::Search(_)

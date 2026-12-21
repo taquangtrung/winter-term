@@ -109,6 +109,24 @@ pub enum JobReply {
     /// What a [`JobRequest::FileOps`] did (`"copied 3"`), or where it stopped
     /// and why, with how many it had done by then.
     FileOps(Result<String, String>),
+    /// How far a [`JobRequest::FileOps`] under way has come. Steps come as
+    /// it works, and its [`JobReply::FileOps`] answer last.
+    FileOpsStep(FileOpsStep),
+}
+
+/// How far file work has come: the entry it is on, counted among all it was
+/// given, and the bytes copied so far.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FileOpsStep {
+    /// The entry under way, where it was: the source of a copy or a move.
+    pub at: PathBuf,
+    /// The bytes copied so far, across every entry; none for a delete, a
+    /// trash, or a move within one filesystem.
+    pub bytes: u64,
+    /// How many entries are done before this one.
+    pub done: usize,
+    /// How many entries the work was given.
+    pub total: usize,
 }
 
 /// The bytes under one directory a size walk passed through.

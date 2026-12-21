@@ -56,8 +56,8 @@ pub use header::{
     PathPart, header_view, header_view_with_field,
 };
 pub use jobs::{
-    BuildStart, CommandOutput, CommandRequest, DirTotal, FileOps, JobReply, JobRequest,
-    SpawnRequest,
+    BuildStart, CommandOutput, CommandRequest, DirTotal, FileOps, FileOpsStep, JobReply,
+    JobRequest, SpawnRequest,
 };
 pub use menu::{EditorMenuItem, MenuRun, menu_groups, menu_of, present};
 pub use navigate::{NAV_KEYS, Nav, is_nav_key, navigate_by_scroll};

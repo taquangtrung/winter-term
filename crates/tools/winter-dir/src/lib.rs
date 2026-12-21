@@ -246,6 +246,9 @@ pub struct DirEditor {
     /// stays marked when the walk lands, since the walk may have read what
     /// the change removed.
     walk_started: Option<Instant>,
+    /// The entry file work (a copy, a move, a delete, a trash) is on, which
+    /// wears the spinner until the work answers.
+    working_on: Option<PathBuf>,
     /// The filesystem watcher keeping this directory listing up to date,
     /// kept while shown.
     watch: ShownWatch<DirWatch>,
@@ -308,6 +311,7 @@ impl DirEditor {
             sizing: None,
             sort: SortKey::default(),
             walk_started: None,
+            working_on: None,
             watch: ShownWatch::new(),
             width: 0,
         };
@@ -899,6 +903,7 @@ impl DirEditor {
                 show_sizes: self.show_sizes,
                 size: self.dir_size(row),
                 walking: self.is_walking(row),
+                working: self.working_on.as_ref() == Some(&row.entry.path),
                 width: self.width,
                 git: self.git_marks.get(&row.entry.path),
             },
@@ -981,11 +986,10 @@ impl Page for DirEditor {
                 .as_ref()
                 .is_some_and(|reading| reading.is_done());
         let read = (self.sizes_due || landed).then(Instant::now);
-        // A walk under way turns its spinner one frame per tick.
-        let spin = self
-            .sizing
-            .as_ref()
-            .map(|_| Instant::now() + spinner::FRAME);
+        // A walk or file work under way turns its spinner one frame per
+        // tick.
+        let spin = (self.sizing.is_some() || self.working_on.is_some())
+            .then(|| Instant::now() + spinner::FRAME);
         let watch = self.watch.get().and_then(|w| w.next_look(Instant::now()));
         // Files read for the diff tool wake the window as they land.
         let compared = self
@@ -1112,7 +1116,12 @@ impl Page for DirEditor {
                         .set_keys(self.rows.iter().map(|row| row.entry.path.clone()).collect());
                 }
             }
+            JobReply::FileOpsStep(step) => {
+                self.working_on = Some(step.at);
+                return EditorOutcome::Consumed;
+            }
             JobReply::FileOps(result) => {
+                self.working_on = None;
                 self.notice = Some(match result {
                     Ok(report) => DirNotice::Done(report),
                     Err(report) => DirNotice::Failed(report),

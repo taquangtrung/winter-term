@@ -5,12 +5,18 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
-use winter_model::editor::FileOps;
+use winter_model::editor::{FileOps, FileOpsStep};
 
 // ========================================================================
 // Constants
 // ========================================================================
+
+/// How often a copy under way reports its bytes at most: each file copied
+/// would otherwise wake the window, thousands of times a second over a tree
+/// of small files.
+const STEP_EVERY: Duration = Duration::from_millis(100);
 
 /// How deep a recursive copy will nest. Symlinks are copied as links rather
 /// than followed, so this guards against a pathological tree, not a cycle.
@@ -60,45 +66,87 @@ pub fn create_dir(path: &Path) -> io::Result<()> {
 }
 
 /// Carry out `work` one entry at a time, stopping at the first failure or
-/// when `cancel` is set, and say how far it got.
-pub fn run_file_ops(work: FileOps, cancel: &AtomicBool) -> Result<String, String> {
+/// when `cancel` is set, and say how far it got. `report` hears each entry
+/// as it starts, and a copy's bytes as they go.
+pub fn run_file_ops(
+    work: FileOps,
+    cancel: &AtomicBool,
+    report: &dyn Fn(&FileOpsStep),
+) -> Result<String, String> {
+    let mut tally = Tally::new(cancel, report);
     match work {
-        FileOps::Copy(pairs) => each(pairs, "copied", cancel, |(from, to)| copy_entry(from, to)),
-        FileOps::Move(pairs) => each(pairs, "moved", cancel, |(from, to)| move_entry(from, to)),
-        FileOps::Delete(paths) => each(paths, "deleted", cancel, |path| remove_entry(path)),
-        FileOps::Trash(paths) => each(paths, "trashed", cancel, |path| super::trash::trash(path)),
+        FileOps::Copy(pairs) => each(
+            pairs,
+            "copied",
+            &mut tally,
+            |(from, _)| from,
+            |(from, to), tally| copy_counted(from, to, tally),
+        ),
+        FileOps::Move(pairs) => each(
+            pairs,
+            "moved",
+            &mut tally,
+            |(from, _)| from,
+            |(from, to), tally| move_counted(from, to, tally),
+        ),
+        FileOps::Delete(paths) => each(
+            paths,
+            "deleted",
+            &mut tally,
+            |path| path,
+            |path, _| remove_entry(path),
+        ),
+        FileOps::Trash(paths) => each(
+            paths,
+            "trashed",
+            &mut tally,
+            |path| path,
+            |path, _| super::trash::trash(path),
+        ),
     }
 }
 
 /// Run `op` on each of `items` in turn, reporting `verb` and the count done.
-/// Stops at the first failure, with what was already done reported (carrying
-/// on would bury the error under later successes), or once `cancel` is set.
+/// Each entry is reported as it starts, by the path `source` gives. Stops at
+/// the first failure, with what was already done reported (carrying on
+/// would bury the error under later successes), or once `cancel` is set.
 fn each<T>(
     items: Vec<T>,
     verb: &str,
-    cancel: &AtomicBool,
-    op: impl Fn(&T) -> std::io::Result<()>,
+    tally: &mut Tally,
+    source: impl Fn(&T) -> &PathBuf,
+    op: impl Fn(&T, &mut Tally) -> io::Result<()>,
 ) -> Result<String, String> {
+    tally.step.total = items.len();
     for (done, item) in items.iter().enumerate() {
-        if cancel.load(Ordering::Relaxed) {
+        if tally.cancelled() {
             return Err(format!("stopped ({verb} {done})"));
         }
-        op(item).map_err(|e| format!("{e} ({done} done)"))?;
+        tally.start(done, source(item));
+        op(item, tally).map_err(|e| format!("{e} ({done} done)"))?;
     }
     Ok(format!("{verb} {}", items.len()))
 }
 
 /// Move `from` to `to`, refusing to overwrite. Falls back to copy-then-delete
-/// only when the two are on different filesystems, which `rename` cannot
-/// cross: any other failure (no permission, busy) is reported as it is, since
-/// a copy that then failed partway would leave half a destination behind.
+/// only when the two are on different filesystems: see [`move_counted`].
 pub fn move_entry(from: &Path, to: &Path) -> io::Result<()> {
+    let cancel = AtomicBool::new(false);
+    move_counted(from, to, &mut Tally::new(&cancel, &|_| {}))
+}
+
+/// Move `from` to `to`, refusing to overwrite, counting what a copy across
+/// filesystems copies in `tally`. Falls back to copy-then-delete only when
+/// the two are on different filesystems, which `rename` cannot cross: any
+/// other failure (no permission, busy) is reported as it is, since a copy
+/// that then failed partway would leave half a destination behind.
+fn move_counted(from: &Path, to: &Path, tally: &mut Tally) -> io::Result<()> {
     match rename_no_replace(from, to) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {
             // A copy that failed partway is taken back: left behind, the
             // half-made destination would refuse every retry as taken.
-            if let Err(e) = copy_entry(from, to) {
+            if let Err(e) = copy_counted(from, to, tally) {
                 if is_taken(to) {
                     let _ = remove_entry(to);
                 }
@@ -162,6 +210,13 @@ fn checked_rename(from: &Path, to: &Path) -> io::Result<()> {
 /// Copy `from` to `to`, recursing into a directory. Refuses to overwrite, and
 /// refuses to copy a directory into itself.
 pub fn copy_entry(from: &Path, to: &Path) -> io::Result<()> {
+    let cancel = AtomicBool::new(false);
+    copy_counted(from, to, &mut Tally::new(&cancel, &|_| {}))
+}
+
+/// [`copy_entry`], counting each file's bytes in `tally` as it lands and
+/// stopping between files once the work is cancelled.
+fn copy_counted(from: &Path, to: &Path, tally: &mut Tally) -> io::Result<()> {
     if is_taken(to) {
         return Err(already_exists(to));
     }
@@ -171,7 +226,7 @@ pub fn copy_entry(from: &Path, to: &Path) -> io::Result<()> {
             format!("{} is inside {}", to.display(), from.display()),
         ));
     }
-    copy_at(from, to, 0)
+    copy_at(from, to, 0, tally)
 }
 
 /// Delete `path`, recursing into a directory.
@@ -321,7 +376,7 @@ pub fn resolve_name(dir: &Path, name: &str) -> Option<PathBuf> {
     Some(dir.join(name))
 }
 
-fn copy_at(from: &Path, to: &Path, depth: usize) -> io::Result<()> {
+fn copy_at(from: &Path, to: &Path, depth: usize, tally: &mut Tally) -> io::Result<()> {
     if depth >= MAX_COPY_DEPTH {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -343,15 +398,74 @@ fn copy_at(from: &Path, to: &Path, depth: usize) -> io::Result<()> {
             format!("{} is not a file or a directory", from.display()),
         ));
     }
+    if tally.cancelled() {
+        return Err(io::Error::new(io::ErrorKind::Interrupted, "stopped"));
+    }
     if !meta.is_dir() {
-        fs::copy(from, to).map(|_| ())?;
+        let bytes = fs::copy(from, to)?;
+        tally.copied(bytes);
         return Ok(());
     }
     fs::create_dir_all(to)?;
     for child in fs::read_dir(from)?.flatten() {
-        copy_at(&child.path(), &to.join(child.file_name()), depth + 1)?;
+        copy_at(&child.path(), &to.join(child.file_name()), depth + 1, tally)?;
     }
     Ok(())
+}
+
+// ========================================================================
+// Tally
+// ========================================================================
+
+/// How far file work has come, told to its `report` as each entry starts
+/// and, at most every [`STEP_EVERY`], as a copy's bytes land.
+struct Tally<'a> {
+    cancel: &'a AtomicBool,
+    report: &'a dyn Fn(&FileOpsStep),
+    /// When the bytes were last told.
+    reported: Instant,
+    step: FileOpsStep,
+}
+
+impl<'a> Tally<'a> {
+    fn new(cancel: &'a AtomicBool, report: &'a dyn Fn(&FileOpsStep)) -> Self {
+        Self {
+            cancel,
+            report,
+            reported: Instant::now(),
+            step: FileOpsStep {
+                at: PathBuf::new(),
+                bytes: 0,
+                done: 0,
+                total: 0,
+            },
+        }
+    }
+
+    /// Whether the work was asked to stop.
+    fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
+    /// Entry `at` starts, with `done` before it: told at once.
+    fn start(&mut self, done: usize, at: &Path) {
+        self.step.done = done;
+        self.step.at = at.to_path_buf();
+        self.tell();
+    }
+
+    /// A file of `bytes` landed: told once a while has passed.
+    fn copied(&mut self, bytes: u64) {
+        self.step.bytes += bytes;
+        if self.reported.elapsed() >= STEP_EVERY {
+            self.tell();
+        }
+    }
+
+    fn tell(&mut self) {
+        self.reported = Instant::now();
+        (self.report)(&self.step);
+    }
 }
 
 /// Whether `to` is `from` or somewhere under it, by name and by where the
@@ -425,6 +539,51 @@ mod tests {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).ok();
         }
+    }
+
+    #[test]
+    fn test_a_copy_tells_each_entry_as_it_starts_with_the_bytes_so_far() {
+        let tree = TempTree::new("copy-steps");
+        let (one, two) = (tree.touch("one"), tree.touch("two"));
+        let work = FileOps::Copy(vec![
+            (one.clone(), tree.path("one copy")),
+            (two.clone(), tree.path("two copy")),
+        ]);
+        let steps = std::cell::RefCell::new(Vec::new());
+        let cancel = AtomicBool::new(false);
+        let done = run_file_ops(work, &cancel, &|step| steps.borrow_mut().push(step.clone()));
+        assert_eq!(done, Ok("copied 2".to_string()));
+        let starts: Vec<_> = steps
+            .into_inner()
+            .into_iter()
+            .filter(|step| step.at == one || step.at == two)
+            .map(|step| (step.at, step.done, step.total))
+            .collect();
+        assert_eq!(starts.first(), Some(&(one, 0, 2)));
+        assert_eq!(starts.last(), Some(&(two, 1, 2)));
+    }
+
+    #[test]
+    fn test_a_copy_counts_the_bytes_it_has_landed() {
+        let tree = TempTree::new("copy-bytes");
+        let (one, two) = (tree.touch("one"), tree.touch("two"));
+        let work = FileOps::Copy(vec![
+            (one, tree.path("one copy")),
+            (two.clone(), tree.path("two copy")),
+        ]);
+        let steps = std::cell::RefCell::new(Vec::new());
+        let cancel = AtomicBool::new(false);
+        let _ = run_file_ops(work, &cancel, &|step| steps.borrow_mut().push(step.clone()));
+        let second = steps
+            .into_inner()
+            .into_iter()
+            .find(|step| step.at == two)
+            .expect("the second entry starts");
+        assert_eq!(
+            second.bytes,
+            "contents".len() as u64,
+            "the first one's bytes"
+        );
     }
 
     #[test]
