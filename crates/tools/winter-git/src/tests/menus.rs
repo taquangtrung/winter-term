@@ -249,6 +249,61 @@ fn test_deleting_a_branch_offers_only_the_ones_that_can_be_deleted() {
 }
 
 #[test]
+fn test_deleting_a_remote_branch_offers_the_remote_ones_and_asks_first() {
+    let mut editor = loaded_editor();
+    let command = command_of(&choose(&mut editor, 'b', 'r'));
+    assert!(
+        command.args.iter().any(|arg| arg == "refs/remotes")
+            && !command.args.iter().any(|arg| arg == "refs/heads"),
+        "got {:?}",
+        command.args
+    );
+    let EditorOutcome::Pick(request) =
+        editor.on_job(reply(exec::TAG_CANDIDATES, "origin/HEAD\norigin/old\n"))
+    else {
+        panic!("expected the remote branches to pick from");
+    };
+    let EditorOutcome::Confirm(asked) = editor.on_prompt(PromptReply {
+        answer: Some("origin/old".to_string()),
+        tag: request.tag,
+    }) else {
+        panic!("asked first");
+    };
+    assert!(
+        asked.message().contains("on origin, for everyone"),
+        "{}",
+        asked.message()
+    );
+    let command = command_of(&editor.on_confirm(true));
+    assert_eq!(
+        command.args,
+        [
+            "push",
+            "--progress",
+            "--delete",
+            "--end-of-options",
+            "origin",
+            "old"
+        ]
+    );
+}
+
+#[test]
+fn test_a_name_that_is_no_remote_branch_is_refused() {
+    let mut editor = loaded_editor();
+    choose(&mut editor, 'b', 'r');
+    let outcome = editor.on_prompt(PromptReply {
+        answer: Some("main".to_string()),
+        tag: "branch-delete-remote",
+    });
+    assert_eq!(outcome, EditorOutcome::Consumed, "nothing deleted");
+    assert!(matches!(
+        git_notice(&mut editor),
+        Some(GitNotice::Invalid(_))
+    ));
+}
+
+#[test]
 fn test_a_question_with_nothing_to_choose_from_falls_back_to_typing() {
     // A repository with no tags still has a delete-tag key; it asks for
     // one to be spelled out rather than opening an empty list.

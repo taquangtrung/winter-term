@@ -110,6 +110,7 @@ const ASK_BRANCH_CREATE: &str = "branch-create";
 const ASK_BRANCH_CREATE_HERE: &str = "branch-create-here";
 const ASK_BRANCH_DELETE: &str = "branch-delete";
 const ASK_BRANCH_DELETE_FORCE: &str = "branch-delete-force";
+const ASK_BRANCH_DELETE_REMOTE: &str = "branch-delete-remote";
 const ASK_CHERRY_PICK: &str = "cherry-pick";
 const ASK_CUSTOM: &str = "custom";
 const ASK_DIFF_REV: &str = "diff-rev";

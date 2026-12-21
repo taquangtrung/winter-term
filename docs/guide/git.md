@@ -41,7 +41,7 @@ These shortcut keys open a menu; the next key picks from it, and a card shows th
 | `P` or `p` | Push |
 | `F` | Pull |
 | `f` | Fetch |
-| `b` | Branch: checkout, create, delete, rename, spin off |
+| `b` | Branch: checkout, create, delete here or on its remote (`r`), rename, spin off |
 | `c` | Commit: commit, amend, reword, fixup, squash |
 | `d` | Diff: working tree, staged, a revision, a range, a branch, a commit |
 | `m` | Merge |

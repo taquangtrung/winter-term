@@ -285,6 +285,7 @@ impl Popup {
                 ('n', "create, stay here"),
                 ('x', "delete"),
                 ('X', "delete, unmerged"),
+                ('r', "delete a branch on its remote"),
                 ('m', "rename this branch"),
                 (
                     's',

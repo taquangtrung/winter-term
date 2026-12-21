@@ -7,17 +7,19 @@ use winter_model::editor::{EditorOutcome, PickQuestion, PromptMode, PromptReply,
 
 use super::notice::GitNotice;
 use super::popup::{Popup, PopupState};
+use super::rows::RefRow;
 use super::{
     ASK_BRANCH_CHECKOUT, ASK_BRANCH_CREATE, ASK_BRANCH_CREATE_HERE, ASK_BRANCH_DELETE,
-    ASK_BRANCH_DELETE_FORCE, ASK_BRANCH_RENAME, ASK_CHERRY_PICK, ASK_CUSTOM, ASK_DIFF_BRANCH,
-    ASK_DIFF_RANGE, ASK_DIFF_REV, ASK_FETCH_REMOTE, ASK_FIXUP, ASK_INSTANT_FIXUP, ASK_LOG_OTHER,
-    ASK_LOG_PICKAXE, ASK_LOG_REGEX, ASK_MERGE, ASK_MERGE_EDIT, ASK_MERGE_NO_COMMIT,
-    ASK_MERGE_SQUASH, ASK_PULL_FROM, ASK_REBASE, ASK_REMOTE_ADD, ASK_REMOTE_PRUNE,
-    ASK_REMOTE_REMOVE, ASK_RESET_HARD, ASK_RESET_INDEX, ASK_RESET_MIXED, ASK_RESET_SOFT,
-    ASK_RESET_WORKTREE, ASK_REVERT, ASK_SEARCH, ASK_SHOW_COMMIT, ASK_SPIN_OFF, ASK_STASH,
-    ASK_SUBMODULE_ADD, ASK_SUBMODULE_DEINIT, ASK_TAG_CREATE, ASK_TAG_DELETE, ASK_WORKTREE_ADD,
-    ASK_WORKTREE_REMOVE, GitEditor,
+    ASK_BRANCH_DELETE_FORCE, ASK_BRANCH_DELETE_REMOTE, ASK_BRANCH_RENAME, ASK_CHERRY_PICK,
+    ASK_CUSTOM, ASK_DIFF_BRANCH, ASK_DIFF_RANGE, ASK_DIFF_REV, ASK_FETCH_REMOTE, ASK_FIXUP,
+    ASK_INSTANT_FIXUP, ASK_LOG_OTHER, ASK_LOG_PICKAXE, ASK_LOG_REGEX, ASK_MERGE, ASK_MERGE_EDIT,
+    ASK_MERGE_NO_COMMIT, ASK_MERGE_SQUASH, ASK_PULL_FROM, ASK_REBASE, ASK_REMOTE_ADD,
+    ASK_REMOTE_PRUNE, ASK_REMOTE_REMOVE, ASK_RESET_HARD, ASK_RESET_INDEX, ASK_RESET_MIXED,
+    ASK_RESET_SOFT, ASK_RESET_WORKTREE, ASK_REVERT, ASK_SEARCH, ASK_SHOW_COMMIT, ASK_SPIN_OFF,
+    ASK_STASH, ASK_SUBMODULE_ADD, ASK_SUBMODULE_DEINIT, ASK_TAG_CREATE, ASK_TAG_DELETE,
+    ASK_WORKTREE_ADD, ASK_WORKTREE_REMOVE, Discard, GitEditor,
 };
+use crate::parse::RefKind;
 
 // ========================================================================
 // GitEditor: questions
@@ -158,6 +160,7 @@ impl GitEditor {
                     EditorOutcome::Consumed
                 }
             },
+            ASK_BRANCH_DELETE_REMOTE => self.ask_delete_remote_branch(answer),
             ASK_REMOTE_PRUNE => EditorOutcome::Job(exec::remote_prune(&root, &answer)),
             ASK_REMOTE_REMOVE => EditorOutcome::Job(exec::remote_remove(&root, &answer)),
             ASK_SUBMODULE_ADD => {
@@ -180,6 +183,21 @@ impl GitEditor {
                 }
             },
         }
+    }
+
+    /// Ask before deleting `name`, a branch on a remote (`origin/old`): the
+    /// question says it goes from the remote, for everyone, and a yes pushes
+    /// its deletion there. A name naming no remote's branch is refused.
+    fn ask_delete_remote_branch(&mut self, name: String) -> EditorOutcome {
+        if self.repo.split_remote(&name).is_none() {
+            self.notice = Some(GitNotice::Invalid(format!("{name} is no remote branch")));
+            return EditorOutcome::Consumed;
+        }
+        self.menus.pending_discard = Some(Discard::Ref(RefRow {
+            kind: RefKind::Remote,
+            name,
+        }));
+        self.ask_discard_pending()
     }
 
     /// Run the command a question answered with a revision asks for.
