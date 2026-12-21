@@ -10,8 +10,8 @@ use std::cell::RefCell;
 use std::time::Instant;
 
 use misty::view::{
-    Dismissal, Overlay as Layer, Space, button, canvas, floating, overlay, row, select_owned,
-    text, text_field,
+    Dismissal, Overlay as Layer, Space, button, canvas, floating, overlay, row, select_owned, text,
+    text_field,
 };
 use misty::widgets::ButtonVariant;
 use misty::{Element, Key as MistyKey, KeyCode as MistyCode, Mods, Rect};
@@ -325,6 +325,10 @@ impl App {
     /// Put the card away, its draft ended, and send the text to what asked
     /// for it.
     fn end_floating_editor(&mut self) {
+        // Looked at before taken: another popup up is left for its own end.
+        if !matches!(self.parts.overlay, Some(Overlay::FloatingEditor(_))) {
+            return;
+        }
         let Some(Overlay::FloatingEditor(open)) = self.parts.overlay.take() else {
             return;
         };
@@ -412,11 +416,7 @@ fn fields_row(fields: &[Field]) -> Element<'_, App> {
             .id(format!("{FIELD_ID}{place}"))
             .access_name(&field.label)
             .tooltip(format!("{} ({FIELD_KEYS})", field.label));
-        row([
-            Element::from(text(&field.label).muted()),
-            control,
-        ])
-        .gap(Space::Px(LABEL_GAP))
+        row([Element::from(text(&field.label).muted()), control]).gap(Space::Px(LABEL_GAP))
     });
     row(parts).gap(Space::Px(FIELD_GAP))
 }
