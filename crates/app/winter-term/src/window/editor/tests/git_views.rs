@@ -683,10 +683,11 @@ fn test_a_restored_dir_tab_shows_what_it_showed_before_the_restart() {
     let mut app = App::new();
     assert!(app.restore_editor(TabId(9), &saved));
 
-    let state = app
-        .open_tabs
-        .page(&TabId(9))
-        .and_then(|slot| slot.page.as_editor().and_then(|editor| editor.session_state()));
+    let state = app.open_tabs.page(&TabId(9)).and_then(|slot| {
+        slot.page
+            .as_editor()
+            .and_then(|editor| editor.session_state())
+    });
     assert_eq!(state, saved.state);
     let _ = std::fs::remove_dir_all(&dir);
 }

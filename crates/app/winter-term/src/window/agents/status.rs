@@ -838,7 +838,10 @@ mod tests {
         let tab = app.alloc_tab_id();
         app.open_tabs.insert_terminal(tab, terminal);
         let buffer = app.open_tabs.buffer_of(&tab).expect("a terminal");
-        assert!(wait_for_agent(&app, buffer, true), "the agent never started");
+        assert!(
+            wait_for_agent(&app, buffer, true),
+            "the agent never started"
+        );
         Some((app, buffer))
     }
 
@@ -874,7 +877,10 @@ mod tests {
             .terminal_of_mut(terminal)
             .expect("a terminal")
             .write(b"\x03");
-        assert!(wait_for_agent(&app, terminal, false), "the agent never ended");
+        assert!(
+            wait_for_agent(&app, terminal, false),
+            "the agent never ended"
+        );
         app.note_agent_screen(terminal);
 
         assert_eq!(app.tabs.agents.of(terminal), Some(AgentState::Stopped));
