@@ -20,9 +20,6 @@ use winter_model::layout::TabId;
 use winter_model::monitor::{MonitorAnswer, MonitorQuery, ProcessDetails};
 use winter_model::units::format_size;
 
-use winter_monitor::proc::collect;
-use winter_monitor::sys;
-
 use crate::window::App;
 use winter_base::wake::Waker;
 
@@ -64,6 +61,10 @@ pub(in crate::window) const TOO_BUSY: &str = "too many tasks running; try again 
 
 /// What a request answers with when no thread could be started to run it.
 const NO_WORKER: &str = "could not start a worker thread";
+
+/// Why work no enabled tool answers was not run: the tool that asks for it
+/// was disabled since.
+const NO_TOOL_ANSWERS: &str = "the tool that answers it is disabled";
 
 // ========================================================================
 // Data Structures
@@ -497,11 +498,12 @@ fn run(
             let bytes = walk_size(&path, cancel, 0, &mut inner);
             JobReply::DirSize { bytes, inner, path }
         }
-        JobRequest::Monitor(query) => JobReply::Monitor(winter_monitor::answer(&query)),
-        JobRequest::Processes => JobReply::Processes(collect::collect(cancel)),
+        JobRequest::Monitor(_) | JobRequest::Processes | JobRequest::System => {
+            crate::built_ins::run_job(&request, cancel)
+                .unwrap_or_else(|| refusal(&request, NO_TOOL_ANSWERS))
+        }
         JobRequest::ReadFiles(paths) => JobReply::Files(read_files(&paths)),
         JobRequest::Search(request) => JobReply::Search(search_tree(&request, cancel)),
-        JobRequest::System => JobReply::System(sys::collect::collect()),
         JobRequest::FileOps(work) => JobReply::FileOps(ops::run_file_ops(work, cancel, file_step)),
     }
 }

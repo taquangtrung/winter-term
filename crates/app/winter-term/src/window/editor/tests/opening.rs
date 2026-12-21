@@ -136,9 +136,15 @@ fn test_closing_a_tab_opened_from_another_goes_back_to_it() {
     let mut app = App::new();
     let listing = app.show_editor(EditorKind::List, Box::new(CountingEditor::default()));
     app.layout_mut().focus(TabId(0));
-    let other = app.show_editor(EditorKind::Proc, Box::new(CountingEditor::default()));
+    let other = app.show_editor(
+        EditorKind::BuiltIn("proc"),
+        Box::new(CountingEditor::default()),
+    );
     app.show_tab(listing);
-    let file = app.show_editor(EditorKind::Sys, Box::new(CountingEditor::default()));
+    let file = app.show_editor(
+        EditorKind::BuiltIn("sys"),
+        Box::new(CountingEditor::default()),
+    );
     assert_eq!(
         app.layout().members(),
         vec![TabId(0), other, listing, file],

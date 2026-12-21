@@ -778,7 +778,7 @@ mod tests {
         impl Editor for Titled {}
         let dir = app.show_editor(EditorKind::Dir, Box::new(Titled("winter-term")));
         assert_eq!(app.tab_title(dir), "winter-term");
-        let proc = app.show_editor(EditorKind::Proc, Box::new(Titled("firefox")));
+        let proc = app.show_editor(EditorKind::BuiltIn("proc"), Box::new(Titled("firefox")));
         assert_eq!(app.tab_title(proc), "firefox");
     }
 

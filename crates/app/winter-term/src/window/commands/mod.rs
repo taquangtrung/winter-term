@@ -7,7 +7,10 @@
 //!
 //! Most commands act on the window; the rest are the focused editor's to
 //! run ([`Run::Editor`]), or a key binding's action the palette offers too
-//! ([`Run::Action`]).
+//! ([`Run::Action`]). The built-in tools' commands follow the table's
+//! ([`Run::Open`]), those of the tools enabled only.
+
+use std::sync::LazyLock;
 
 use crate::config::ThemeSetting;
 use crate::window::runtime::diagnostics::Capture;
@@ -41,6 +44,19 @@ const COMMANDS_TITLE: &str = "Commands";
 /// What the palette heads Winter's own commands and the extensions' with,
 /// below the page's own.
 const GENERAL_SECTION: &str = "General";
+
+/// The commands the built-in tools enabled registered, as the table's.
+static BUILT_IN_TOOL_COMMANDS: LazyLock<Vec<Builtin>> = LazyLock::new(|| {
+    crate::built_ins::commands()
+        .iter()
+        .map(|command| Builtin {
+            hint: "",
+            id: command.id,
+            run: Run::Open(command.opens),
+            title: command.title,
+        })
+        .collect()
+});
 
 /// Every built-in command, in the order the palette lists them.
 pub(crate) const BUILTIN: &[Builtin] = &[
@@ -483,9 +499,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Help: Available Shortcut Keys",
         |app, focused| app.open_shortcut_keys(focused),
     ),
-    window("process_monitor", "System: Process Monitor", |app, _| {
-        app.open_proc_editor()
-    }),
     window("find_project_file", "Project: Find File", |app, _| {
         app.open_project_files()
     }),
@@ -516,15 +529,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     }),
     window("find_file", "File: Find File", |app, _| {
         app.open_find_file()
-    }),
-    window("system_monitor", "System: Resource Monitor", |app, _| {
-        app.open_sys_editor()
-    }),
-    window("ports_monitor", "System: Port Monitor", |app, _| {
-        app.open_ports_editor()
-    }),
-    window("startup_programs", "System: Startup Programs", |app, _| {
-        app.open_startup_editor()
     }),
     window("move_tab_below", "Tab: Move to Pane Below", |app, _| {
         app.move_tab_in_direction(FocusDir::Down)
@@ -834,6 +838,8 @@ pub(crate) enum Run {
     Action,
     /// The focused editor runs it, by its id.
     Editor,
+    /// Open a built-in tool's tab of this kind, or bring it to the front.
+    Open(&'static str),
     /// This, on the window, with the tab in front.
     Window(fn(&mut App, TabId)),
 }
@@ -869,6 +875,7 @@ impl App {
                 }
             }
             Run::Editor => self.run_editor_command(focused, builtin.id),
+            Run::Open(name) => self.open_built_page(super::editor::EditorKind::BuiltIn(name)),
             Run::Window(run) => run(self, focused),
         }
     }
@@ -1011,9 +1018,15 @@ impl App {
 // Functions
 // ========================================================================
 
+/// Every command Winter has of its own: its table's, then those of the
+/// built-in tools enabled.
+pub(crate) fn all() -> impl Iterator<Item = &'static Builtin> {
+    BUILTIN.iter().chain(BUILT_IN_TOOL_COMMANDS.iter())
+}
+
 /// The built-in command `id` names.
 pub(crate) fn find(id: &str) -> Option<&'static Builtin> {
-    BUILTIN.iter().find(|builtin| builtin.id == id)
+    all().find(|builtin| builtin.id == id)
 }
 
 /// A command acting on the window.
@@ -1049,16 +1062,14 @@ const fn action(id: &'static str, title: &'static str) -> Builtin {
 /// The window's own commands with the chords `keymap` binds them to, as
 /// the Keys editor lists them.
 pub(crate) fn window_commands(keymap: &Keymap) -> Vec<crate::editors::keys::WindowCommand> {
-    let builtin = BUILTIN
-        .iter()
-        .map(|builtin| crate::editors::keys::WindowCommand {
-            action: builtin.id.to_string(),
-            chord: match builtin.hint {
-                "" => keymap.chord_hint(builtin.id),
-                hint => hint.to_string(),
-            },
-            label: builtin.title.to_string(),
-        });
+    let builtin = all().map(|builtin| crate::editors::keys::WindowCommand {
+        action: builtin.id.to_string(),
+        chord: match builtin.hint {
+            "" => keymap.chord_hint(builtin.id),
+            hint => hint.to_string(),
+        },
+        label: builtin.title.to_string(),
+    });
     let extensions = crate::extensions::registry()
         .commands()
         .iter()
@@ -1109,7 +1120,7 @@ fn command_listing(
         listing.push(Entry::new(row, run).with_recency(command.id));
     }
     let in_page = |id: &str| page.commands.iter().any(|command| command.id == id);
-    for builtin in BUILTIN.iter().filter(|builtin| !in_page(builtin.id)) {
+    for builtin in all().filter(|builtin| !in_page(builtin.id)) {
         let shortcut = match builtin.hint {
             "" => palette_hint(keymap, when_keys, context, builtin.id),
             hint => hint.to_string(),

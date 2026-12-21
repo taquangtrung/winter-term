@@ -1,6 +1,6 @@
 # Built-in extensions design
 
-This document is the design for letting people disable the parts of Winter they do not use. Winter's core tools stay as they are, always on. The tools some people never need move out of Winter's core into **built-in extensions**: crates compiled into Winter that join it only through an extension registry, so disabling one takes all of it away. A sidebar view, `Sidebar: Extensions`, enables and disables extensions, as VS Code's Extensions view does. Nothing in it is built yet; it starts from an audit of how each tool joins Winter today, at the end of this document.
+This document is the design for letting people disable the parts of Winter they do not use. Winter's core tools stay as they are, always on. The tools some people never need move out of Winter's core into **built-in extensions**: crates compiled into Winter that join it only through an extension registry, so disabling one takes all of it away. A sidebar view, `Sidebar: Extensions`, enables and disables extensions, as VS Code's Extensions view does. Steps 1 to 3 are built; [As built](#as-built) says where the code differs from the plan. The audit at the end shows how each tool joined Winter before.
 
 ## Problem
 
@@ -164,6 +164,13 @@ What moves is listed in the table under [Core and optional](#core-and-optional);
 5. **Default keys for public extensions.** `keys` on a command in `winter-ext-api`, the grant rules, shadowed and contested keys on the Shortcut Keys page, and the keys on the install approval.
 
 Each step ships on its own, and each new command and setting gets its row in the guide.
+
+## As built
+
+- **Step 1** (by 2026-12-12): the `extensions` block in `settings.darl`, written `id = false`; saving it offers the reload; Copilot's `enable` is gone.
+- **Step 3** (2026-12-01): the `Sidebar: Extensions` view.
+- **Step 2** (2026-12-22): `winter_model::built_in` holds the interface: a `BuiltIn` registers `TabKind`s (page builder, icon, key tables), `OpenCommand`s, and a `JobRunner`. Monitor's crate registers its four pages. The core names the tools only in `crates/app/winter-term/src/built_ins.rs`, checked by `test_the_core_names_a_built_in_tool_only_here`; the four monitor variants of `EditorKind` became `EditorKind::BuiltIn(name)`.
+- **What differs from the plan:** command ids stay as they were (`process_monitor`, not `monitor.process`), so keys people bound keep working. The registrar has no panel views, file claims, segments, or settings yet; they come with the tools that need them in step 4. Monitor's work requests (`JobRequest::Monitor`, `Processes`, `System`) stay in `winter-model`, answered by the tool's runner, or refused while it is disabled. The menus keep their monitor entries by id and leave out one whose command is gone.
 
 ## Open questions
 

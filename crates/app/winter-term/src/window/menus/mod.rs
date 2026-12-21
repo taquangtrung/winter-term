@@ -297,10 +297,16 @@ pub(in crate::window) fn keys_label(keys: &[winter_model::input::Key]) -> String
 
 /// Misty's entries for `items`: a separator for `-`, a submenu for a parent,
 /// and an item naming its command for a leaf, beside the keys `keymap` binds
-/// that command to (none for a command it leaves unbound).
+/// that command to (none for a command it leaves unbound). A leaf whose
+/// command is gone, a disabled tool's, is left out.
 fn entries_of(items: &'static [ItemDef], keymap: &Keymap) -> Vec<MenuEntry<&'static str>> {
     items
         .iter()
+        .filter(|item| {
+            !item.children.is_empty()
+                || item.label == SEPARATOR.label
+                || crate::window::commands::command_label(item.command).is_some()
+        })
         .map(|item| {
             if item.label == SEPARATOR.label {
                 return MenuEntry::Separator;
@@ -419,8 +425,7 @@ mod tests {
             for item in items {
                 if item.children.is_empty() {
                     if item.label != SEPARATOR.label {
-                        let known = crate::window::commands::BUILTIN
-                            .iter()
+                        let known = crate::window::commands::all()
                             .any(|builtin| builtin.id == item.command);
                         assert!(
                             known,

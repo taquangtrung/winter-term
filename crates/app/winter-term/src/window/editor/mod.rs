@@ -52,10 +52,6 @@ use winter_model::editor::{
 };
 use winter_model::guard::Guarded;
 use winter_model::layout::{Direction, Layout, TabId};
-use winter_monitor::ports::PortsEditor;
-use winter_monitor::proc::ProcEditor;
-use winter_monitor::startup::StartupEditor;
-use winter_monitor::sys::SysEditor;
 use winter_pdf::PdfEditor;
 use winter_preview::PreviewEditor;
 use winter_terminal::session::git_editor_command;
@@ -93,6 +89,8 @@ pub(in crate::window) enum EditorKind {
     /// A build, its output, and the places it points at.
     Compile,
     Dir,
+    /// A built-in tool's page, by its kind's name (`proc`).
+    BuiltIn(&'static str),
     /// Texts compared and merged region by region.
     Diff,
     /// An extension's view, by its kind's full id.
@@ -111,16 +109,10 @@ pub(in crate::window) enum EditorKind {
     List,
     Notifications,
     Pdf,
-    /// Every socket and the process holding it.
-    Ports,
     /// A Markdown document as it reads rendered.
     Preview,
-    Proc,
     /// Every setting of Winter's and its extensions', a page of its own.
     Settings,
-    /// What starts on its own at boot or login.
-    Startup,
-    Sys,
     /// The text editor, which edits a file's text.
     Text,
     /// The comments holding a todo keyword (`TODO`, `FIXME`) across a
@@ -182,7 +174,7 @@ type Reopen = fn(PathBuf, Option<usize>, &Config) -> Option<Box<dyn Editor>>;
 
 impl EditorKind {
     /// Every kind, for reading a stored name back.
-    const ALL: [EditorKind; 21] = [
+    const ALL: [EditorKind; 17] = [
         EditorKind::Agents,
         EditorKind::Compile,
         EditorKind::Dir,
@@ -197,19 +189,15 @@ impl EditorKind {
         EditorKind::List,
         EditorKind::Notifications,
         EditorKind::Pdf,
-        EditorKind::Ports,
         EditorKind::Preview,
-        EditorKind::Proc,
         EditorKind::Settings,
-        EditorKind::Startup,
-        EditorKind::Sys,
         EditorKind::Todo,
     ];
 
     /// The name a session file records and the icon tables are keyed by.
     pub(in crate::window) fn name(self) -> &'static str {
         match self {
-            EditorKind::Extension(id) => id,
+            EditorKind::BuiltIn(name) | EditorKind::Extension(name) => name,
             builtin => builtin.info().map_or("", |info| info.name),
         }
     }
@@ -219,6 +207,7 @@ impl EditorKind {
         Self::ALL
             .into_iter()
             .find(|kind| kind.name() == name)
+            .or_else(|| crate::built_ins::tab(name).map(|tab| EditorKind::BuiltIn(tab.name)))
             .or_else(|| {
                 crate::extensions::view(name).map(|view| EditorKind::Extension(view.id.as_str()))
             })
@@ -227,6 +216,7 @@ impl EditorKind {
     /// How the title bar and the window title name the kind.
     pub(in crate::window) fn title(self) -> &'static str {
         match self {
+            EditorKind::BuiltIn(name) => crate::built_ins::tab(name).map_or(name, |tab| tab.title),
             EditorKind::Extension(id) => {
                 crate::extensions::view(id).map_or(id, |view| view.title.as_str())
             }
@@ -235,8 +225,8 @@ impl EditorKind {
     }
 
     /// Everything the window knows of a built-in kind, in one place, so a
-    /// kind added is described once. `None` for an extension's, which its
-    /// extension describes.
+    /// kind added is described once. `None` for a built-in tool's or an
+    /// extension's, which the tool or extension describes.
     fn info(self) -> Option<KindInfo> {
         let info = match self {
             EditorKind::Agents => KindInfo::new("agents", "Agents"),
@@ -245,7 +235,7 @@ impl EditorKind {
                 .kept_buried()
                 .with_reopen(|path, _, _| path.is_dir().then(|| boxed(DirEditor::new(path)))),
             EditorKind::Diff => KindInfo::new("diff", "Diff"),
-            EditorKind::Extension(_) => return None,
+            EditorKind::BuiltIn(_) | EditorKind::Extension(_) => return None,
             EditorKind::Git => {
                 KindInfo::new("git", "Git")
                     .kept_buried()
@@ -276,10 +266,6 @@ impl EditorKind {
                 .kept_buried()
                 .with_reopen(|path, _, _| path.is_file().then(|| boxed(PreviewEditor::new(path)))),
             EditorKind::List => KindInfo::new("list", "Saved List"),
-            EditorKind::Ports => KindInfo::new("ports", "Port Monitor"),
-            EditorKind::Proc => KindInfo::new("proc", "Process Monitor"),
-            EditorKind::Startup => KindInfo::new("startup", "Startup Programs"),
-            EditorKind::Sys => KindInfo::new("sys", "Resource Monitor"),
             // The editor opens a file through its own path, which shows
             // what is no text as its bytes.
             EditorKind::Text => KindInfo {
@@ -925,28 +911,6 @@ impl App {
         self.show_editor_split(EditorKind::Dir, Box::new(DirEditor::new(start)));
     }
 
-    /// Show the machine's processes in a tab of their own. The monitor asks
-    /// for its own first snapshot on the next tick.
-    pub(in crate::window) fn open_proc_editor(&mut self) {
-        self.open_built_page(EditorKind::Proc);
-    }
-
-    /// Show the machine's CPU, memory, traffic, disks, and GPUs in a tab of
-    /// their own.
-    pub(in crate::window) fn open_sys_editor(&mut self) {
-        self.open_built_page(EditorKind::Sys);
-    }
-
-    /// Show every socket and the process holding it in a tab of their own.
-    pub(in crate::window) fn open_ports_editor(&mut self) {
-        self.open_built_page(EditorKind::Ports);
-    }
-
-    /// Show what starts on its own in a tab of its own.
-    pub(in crate::window) fn open_startup_editor(&mut self) {
-        self.open_built_page(EditorKind::Startup);
-    }
-
     /// Refresh each editor whose tick came due by `now`, then note when each
     /// next wants one, and say when the earliest does. An editor that asks for a
     /// later tick than it did keeps the earlier one, and may be ticked before
@@ -1446,11 +1410,8 @@ impl App {
                 self.parts.notification_entries(),
                 now_seconds(),
             )),
-            EditorKind::Ports => Box::new(PortsEditor::new()),
-            EditorKind::Proc => Box::new(ProcEditor::new()),
+            EditorKind::BuiltIn(name) => (crate::built_ins::tab(name)?.build)(),
             EditorKind::Settings => Box::new(SettingsEditor::new(self.build_settings_page())),
-            EditorKind::Startup => Box::new(StartupEditor::new()),
-            EditorKind::Sys => Box::new(SysEditor::new()),
             EditorKind::Todo => Box::new(TodoPage::new(
                 project::root(&self.working_dir()),
                 &self.config.todo_keywords,

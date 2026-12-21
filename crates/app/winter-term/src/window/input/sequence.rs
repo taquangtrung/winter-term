@@ -28,7 +28,9 @@ use crate::window::notice::{TitledCommand, WindowNotice};
 /// and each editor's.
 pub(in crate::window) const CATALOG: Catalog = Catalog {
     is_command: |name| {
-        commands::command_label(name).is_some() || crate::extensions::is_unavailable_command(name)
+        commands::command_label(name).is_some()
+            || crate::extensions::is_unavailable_command(name)
+            || crate::built_ins::is_switched_off_command(name)
     },
     editor_commands: editors::block_commands,
 };

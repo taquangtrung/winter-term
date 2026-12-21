@@ -673,7 +673,10 @@ mod tests {
     fn test_a_paste_with_nothing_up_goes_to_the_focused_editor() {
         let pasted = Rc::new(RefCell::new(String::new()));
         let mut app = App::new();
-        app.show_editor(EditorKind::Proc, Box::new(PastedEditor(Rc::clone(&pasted))));
+        app.show_editor(
+            EditorKind::BuiltIn("proc"),
+            Box::new(PastedEditor(Rc::clone(&pasted))),
+        );
         app.paste_into_focus(CLIPBOARD);
         assert_eq!(*pasted.borrow(), CLIPBOARD, "the editor takes every line");
     }
@@ -682,7 +685,10 @@ mod tests {
     fn test_a_paste_goes_to_the_floating_terminal_over_the_focused_tab() {
         let pasted = Rc::new(RefCell::new(String::new()));
         let mut app = App::new();
-        app.show_editor(EditorKind::Proc, Box::new(PastedEditor(Rc::clone(&pasted))));
+        app.show_editor(
+            EditorKind::BuiltIn("proc"),
+            Box::new(PastedEditor(Rc::clone(&pasted))),
+        );
         let terminal = winter_terminal::session::Terminal::with_command(
             40,
             10,

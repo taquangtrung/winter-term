@@ -17,6 +17,7 @@
 
 pub mod agent_hooks;
 pub mod agent_jobs;
+pub(crate) mod built_ins;
 pub mod config;
 pub mod control;
 pub mod diagnose;

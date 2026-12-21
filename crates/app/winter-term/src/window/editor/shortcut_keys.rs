@@ -12,7 +12,7 @@ use winter_model::layout::TabId;
 
 use crate::render::KeyHintView;
 use crate::window::App;
-use crate::window::commands::BUILTIN;
+use crate::window::commands;
 use crate::window::input::keys::WINDOW_BLOCK;
 use crate::window::input::sequence::command_label;
 
@@ -66,8 +66,7 @@ impl App {
                 }
             })
             .collect();
-        let everywhere: Vec<KeyHelp> = BUILTIN
-            .iter()
+        let everywhere: Vec<KeyHelp> = commands::all()
             .map(|builtin| KeyHelp {
                 group: WINDOW_GROUP.to_string(),
                 keys: self.keymap.chord_hint(builtin.id),

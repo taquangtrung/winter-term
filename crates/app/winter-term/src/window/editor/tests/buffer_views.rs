@@ -84,7 +84,10 @@ fn test_a_closed_terminal_is_kept_to_reopen_where_it_stood() {
 fn test_the_recently_used_walk_of_a_kind_skips_tabs_of_other_kinds() {
     let mut app = App::new();
     let first = app.show_editor(EditorKind::List, Box::new(CountingEditor::default()));
-    let other = app.show_editor(EditorKind::Sys, Box::new(CountingEditor::default()));
+    let other = app.show_editor(
+        EditorKind::BuiltIn("sys"),
+        Box::new(CountingEditor::default()),
+    );
     let last = app.show_editor(EditorKind::List, Box::new(CountingEditor::default()));
     assert_eq!(app.layout().focused(), last);
     app.recently_used_tab_of_kind(true);
@@ -143,7 +146,10 @@ fn test_a_buffer_is_told_when_it_comes_into_sight_and_goes_behind_or_is_buried()
     let heard = Rc::new(RefCell::new(Vec::new()));
     let mut app = App::new();
     let main = app.layout().focused();
-    let tab = app.show_editor(EditorKind::Proc, Box::new(ShownEditor(Rc::clone(&heard))));
+    let tab = app.show_editor(
+        EditorKind::BuiltIn("proc"),
+        Box::new(ShownEditor(Rc::clone(&heard))),
+    );
     app.sync_shown();
     assert_eq!(heard.borrow().as_slice(), ["shown"]);
     app.show_tab(main);
@@ -187,8 +193,14 @@ fn test_the_buffer_list_reads_terminals_then_buried_newest_first_then_shown() {
     app.open_tabs
         .insert_terminal(terminal, crate::window::test_support::idle_terminal());
     let older = app.show_editor(EditorKind::List, Box::new(CountingEditor::default()));
-    let newer = app.show_editor(EditorKind::Sys, Box::new(CountingEditor::default()));
-    let shown = app.show_editor(EditorKind::Proc, Box::new(CountingEditor::default()));
+    let newer = app.show_editor(
+        EditorKind::BuiltIn("sys"),
+        Box::new(CountingEditor::default()),
+    );
+    let shown = app.show_editor(
+        EditorKind::BuiltIn("proc"),
+        Box::new(CountingEditor::default()),
+    );
     let [older_buffer, newer_buffer, shown] = [older, newer, shown].map(|tab| buffer_of(&app, tab));
     app.close_editor(older);
     app.close_editor(newer);
@@ -474,7 +486,7 @@ fn test_an_editor_is_ticked_once_the_deadline_it_asked_for_passes() {
             busy: false,
             ticks: Rc::clone(&ticks),
         };
-        app.show_page(EditorKind::Proc, Box::new(editor));
+        app.show_page(EditorKind::BuiltIn("proc"), Box::new(editor));
         let end = Instant::now() + TICK_WAIT;
         while *ticks.borrow() == 0 && Instant::now() < end {
             let wake = app.tick_editors(Instant::now());

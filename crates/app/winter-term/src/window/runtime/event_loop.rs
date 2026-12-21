@@ -878,7 +878,7 @@ mod bench {
         let probe = misty::testing::TestWindow::new(SIZE.0, SIZE.1);
         app.draw_into(&mut probe.frame());
         assert!(app.blink.cursor_shown, "a terminal's cursor blinks");
-        app.open_built_page(EditorKind::Proc);
+        app.open_built_page(EditorKind::BuiltIn("proc"));
         app.draw_into(&mut probe.frame());
         // Before, a page with no cursor drew the whole window twice a
         // second for a phase nothing read.

@@ -7,6 +7,7 @@
 //! in a crate of its own needs nothing of the app's:
 //!
 //! - [`background`]: work an editor runs on a thread of its own.
+//! - [`built_in`]: how Winter's own optional tools join the window.
 //! - [`list`]: the window over an editor's rows, and the cursor on them.
 //! - [`text_file`]: reading a file into editable lines and writing them back.
 //! - [`word_diff`]: the word-level diff that decorates a changed line.
@@ -15,6 +16,7 @@
 #![deny(unsafe_code)]
 
 pub mod background;
+pub mod built_in;
 pub mod button;
 pub mod darl_file;
 pub mod editor;

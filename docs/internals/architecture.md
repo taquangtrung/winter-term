@@ -190,11 +190,13 @@ Jobs past a fixed number in flight are dropped rather than queued, since each as
 
 ## Commands
 
-Every command run by name is one entry in `window/commands/mod.rs`: its id, its palette title, and what it does. The palette, the key bindings, and `App::run_command` all read that one table, so no command is listed and dead or live and unlisted. Extensions' commands follow, by their own ids.
+Every command run by name is one entry in `window/commands/mod.rs`: its id, its palette title, and what it does. The palette, the key bindings, and `App::run_command` all read that one table, so no command is listed and dead or live and unlisted. The built-in tools' commands follow, then extensions', by their own ids.
 
 ## Extensions
 
 An extension is a Rust crate on `winter-ext-api`, compiled in behind a Cargo feature or installed as a WebAssembly component. `winter-wasm` makes a component look like a compiled-in extension, so nothing else tells them apart. An extension adds commands, status bar segments, completion back-ends, views, inline suggestions, servers, and settings, and hears events: files opened, saved, or edited, its servers' messages, its timers, its segments clicked. Everything it does goes through a narrow `Host` (`window/extension_host.rs`) on the window's thread, with slow work handed to `spawn`. A panic stops only that extension.
+
+**Built-in tools.** Winter's own optional tools (today `winter-monitor`) are crates implementing `winter_model::built_in::BuiltIn`. Each registers its tab kinds, key tables, commands, and work runner with a `Registrar`. `built_ins.rs` is the one place the core names them: it registers the tools the `extensions` block leaves enabled, and the window learns everything else from that (`EditorKind::BuiltIn`, `commands::all`, `editors::key_tables`, the job runner). A disabled tool's commands are kept only so a key bound to one is not reported. A test fails if the core names a tool's crate anywhere else.
 
 **What it can reach.** It runs only programs its `run` grant names, fetches only `https` from hosts it is granted, sets one-shot timers, and watches files it may read. A secret it asks for is kept in the system's secret store and added to requests by Winter, never handed to the extension. Its timers and watches run only while one of its segments or views is shown.
 

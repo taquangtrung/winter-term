@@ -5,7 +5,7 @@
 //! is what the key does.
 
 use crate::window::App;
-use crate::window::commands::{BUILTIN, command_label};
+use crate::window::commands::{all, command_label};
 use crate::window::input::keys::forwarded_to_pty;
 use crate::window::notice::{self as notice, WindowNotice};
 use winter_model::input::table::{self, TableMatch};
@@ -154,8 +154,7 @@ impl App {
 fn runs(action: &Action) -> String {
     let command = match action {
         Action::RunCommand(id) => command_label(id),
-        action => BUILTIN
-            .iter()
+        action => all()
             .find(|builtin| command_action(builtin.id) == *action)
             .map(|builtin| builtin.title),
     };

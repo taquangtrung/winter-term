@@ -22,8 +22,8 @@
 //! - [`list`]: a picker's rows, saved as a buffer of their own.
 //! - [`notifications`]: everything the window has said this session.
 //! - pdf: one PDF document, drawn by Winter itself, in the `winter_pdf` crate.
-//! - processes and system: the machine's monitors, in the `winter_monitor`
-//!   crate.
+//! - the built-in tools' pages, such as the machine's monitors, registered
+//!   through `crate::built_ins`.
 //! - preview: a Markdown document as it reads rendered, in the
 //!   `winter_preview` crate.
 //! - text: one file as editable text, in the `winter_text` crate.
@@ -159,10 +159,6 @@ const KEY_TABLE_GROUPS: &[&[&dyn Listed]] = &[
     winter_hex::KEY_TABLES,
     winter_image::KEY_TABLES,
     PREVIEW_KEY_TABLES,
-    winter_monitor::ports::KEY_TABLES,
-    winter_monitor::proc::KEY_TABLES,
-    winter_monitor::startup::KEY_TABLES,
-    winter_monitor::sys::KEY_TABLES,
     notifications::KEY_TABLES,
     crate::window::AGENTS_KEY_TABLES,
     crate::window::PANEL_KEY_TABLES,
@@ -181,11 +177,13 @@ const KEY_TABLE_GROUPS: &[&[&dyn Listed]] = &[
 // ========================================================================
 
 /// Every key table, as [`KEY_TABLE_GROUPS`] lists them, then those of the
-/// extensions' views, built as they activate.
+/// built-in tools enabled, then those of the extensions' views, built as
+/// they activate.
 pub fn key_tables() -> impl Iterator<Item = &'static dyn Listed> {
     KEY_TABLE_GROUPS
         .iter()
         .flat_map(|group| group.iter().copied())
+        .chain(crate::built_ins::key_tables())
         .chain(crate::extensions::keys::listed().iter().copied())
 }
 

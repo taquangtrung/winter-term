@@ -854,8 +854,10 @@ fn test_a_window_command_a_file_s_editor_asks_for_leaves_it_open() {
 #[test]
 fn test_a_page_s_path_shows_a_sibling_page_in_its_own_tab() {
     let mut app = App::new();
-    app.open_proc_editor();
-    let processes = app.page_tab(EditorKind::Proc).expect("the Process Monitor");
+    app.open_built_page(EditorKind::BuiltIn("proc"));
+    let processes = app
+        .page_tab(EditorKind::BuiltIn("proc"))
+        .expect("the Process Monitor");
     let place = app
         .layout()
         .members()
@@ -866,9 +868,11 @@ fn test_a_page_s_path_shows_a_sibling_page_in_its_own_tab() {
         processes,
         EditorOutcome::RunActionInPlace("ports_monitor".to_string()),
     );
-    let ports = app.page_tab(EditorKind::Ports).expect("the Port Monitor");
+    let ports = app
+        .page_tab(EditorKind::BuiltIn("ports"))
+        .expect("the Port Monitor");
     assert_eq!(
-        app.page_tab(EditorKind::Proc),
+        app.page_tab(EditorKind::BuiltIn("proc")),
         None,
         "the one it came from closed"
     );
@@ -884,21 +888,25 @@ fn test_a_page_s_path_shows_a_sibling_page_in_its_own_tab() {
 #[test]
 fn test_a_sibling_page_open_elsewhere_comes_into_the_tab_its_path_left() {
     let mut app = App::new();
-    app.open_ports_editor();
-    let ports = app.page_tab(EditorKind::Ports).expect("the Port Monitor");
-    app.open_proc_editor();
-    let processes = app.page_tab(EditorKind::Proc).expect("the Process Monitor");
+    app.open_built_page(EditorKind::BuiltIn("ports"));
+    let ports = app
+        .page_tab(EditorKind::BuiltIn("ports"))
+        .expect("the Port Monitor");
+    app.open_built_page(EditorKind::BuiltIn("proc"));
+    let processes = app
+        .page_tab(EditorKind::BuiltIn("proc"))
+        .expect("the Process Monitor");
     let tabs = app.layout().members().len();
     app.act_on_editor_outcome(
         processes,
         EditorOutcome::RunActionInPlace("ports_monitor".to_string()),
     );
     assert_eq!(
-        app.page_tab(EditorKind::Ports),
+        app.page_tab(EditorKind::BuiltIn("ports")),
         Some(ports),
         "the same tab, no copy"
     );
-    assert_eq!(app.page_tab(EditorKind::Proc), None);
+    assert_eq!(app.page_tab(EditorKind::BuiltIn("proc")), None);
     assert_eq!(app.layout().members().len(), tabs - 1);
     assert_eq!(app.layout().focused(), ports, "shown where the user was");
 }

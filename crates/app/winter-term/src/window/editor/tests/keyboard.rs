@@ -53,7 +53,7 @@ fn test_an_editor_chord_stays_on_the_editor_and_returns_to_it_from_elsewhere() {
 #[test]
 fn test_f1_h_lists_the_focused_editor_s_own_keys() {
     let mut app = App::new();
-    let tab = app.show_page(EditorKind::Sys, Box::new(SysEditor::new()));
+    let tab = show_resource_monitor(&mut app);
     app.open_shortcut_keys(tab);
     assert!(app.parts.picker().is_none(), "a list to read, not a picker");
     let view = app.key_hint_popup(tab).expect("the dialog shows the keys");
@@ -69,7 +69,7 @@ fn test_f1_h_lists_the_focused_editor_s_own_keys() {
 #[test]
 fn test_the_tab_s_key_list_turns_pages_and_q_puts_it_away() {
     let mut app = App::new();
-    let tab = app.show_page(EditorKind::Sys, Box::new(SysEditor::new()));
+    let tab = show_resource_monitor(&mut app);
     app.open_shortcut_keys(tab);
     app.parts.drawn_key_hint = app.key_hint_popup(tab);
     app.route_key(true, Key::plain(KeyCode::Char('j')));
@@ -86,7 +86,7 @@ fn test_the_tab_s_key_list_turns_pages_and_q_puts_it_away() {
 fn test_ctrl_shift_slash_opens_the_tab_s_key_list() {
     // Ctrl-Shift-/ reaches the window as the glyph it types, with Shift held.
     let mut app = App::new();
-    let tab = app.show_page(EditorKind::Sys, Box::new(SysEditor::new()));
+    let tab = show_resource_monitor(&mut app);
     app.route_key(true, Key::with_ctrl_shift(KeyCode::Char('?')));
     let view = app.key_hint_popup(tab).expect("the list");
     assert_eq!(view.title, "Shortcut Keys: Resource Monitor");
@@ -139,7 +139,7 @@ fn test_the_tab_s_key_list_is_grouped_and_slash_filters_it_until_esc() {
     use crate::window::frame::view_tree::test_support::draw;
     let mut app = App::new();
     let window = misty::testing::TestWindow::new(1200, 800);
-    let tab = app.show_page(EditorKind::Sys, Box::new(SysEditor::new()));
+    let tab = show_resource_monitor(&mut app);
     app.open_shortcut_keys(tab);
     let view = app.key_hint_popup(tab).expect("the list");
     assert_eq!(view.headings[0], (0, "Resource Monitor".to_string()));
@@ -546,7 +546,7 @@ fn test_m_s_r_reads_a_page_again_but_not_in_a_terminal() {
     crate::window::test_support::terminal_in(&mut app, terminal_tab);
     let read = std::rc::Rc::new(std::cell::Cell::new(0));
     app.show_page(
-        EditorKind::Sys,
+        EditorKind::BuiltIn("sys"),
         Box::new(ReadsAgain(std::rc::Rc::clone(&read))),
     );
     app.route_key(true, alt_shift_r);
@@ -554,4 +554,11 @@ fn test_m_s_r_reads_a_page_again_but_not_in_a_terminal() {
     app.layout_mut().focus(terminal_tab);
     app.route_key(true, alt_shift_r);
     assert_eq!(read.get(), 1, "a terminal's program keeps the key");
+}
+
+/// Show the Resource Monitor, a built-in tool's page, and say its tab.
+fn show_resource_monitor(app: &mut App) -> TabId {
+    let kind = EditorKind::BuiltIn("sys");
+    let page = app.built_page(kind).expect("the Resource Monitor");
+    app.show_page(kind, page)
 }

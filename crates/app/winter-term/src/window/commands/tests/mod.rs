@@ -9,12 +9,17 @@ use winter_model::input::Action;
 #[test]
 fn test_each_command_is_listed_once_and_runs_as_its_kind_says() {
     let mut seen = std::collections::HashSet::new();
-    for builtin in BUILTIN {
+    for builtin in all() {
         assert!(seen.insert(builtin.id), "{} is listed twice", builtin.id);
         match builtin.run {
             Run::Action => assert!(
                 window_action_by_name(builtin.id).is_some(),
                 "{} is no key binding's action",
+                builtin.id
+            ),
+            Run::Open(name) => assert!(
+                crate::built_ins::tab(name).is_some(),
+                "{} opens {name}, which no built-in tool registers",
                 builtin.id
             ),
             Run::Editor | Run::Window(_) => {}

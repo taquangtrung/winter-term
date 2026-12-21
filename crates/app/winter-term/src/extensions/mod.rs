@@ -163,9 +163,13 @@ fn compiled_in() -> Vec<Box<dyn Extension>> {
 /// user installed.
 #[cfg(feature = "wasm-extensions")]
 pub(crate) fn shipped_ids() -> Vec<String> {
-    compiled_in()
-        .iter()
-        .map(|extension| extension.id().to_string())
+    crate::built_ins::ids()
+        .map(str::to_string)
+        .chain(
+            compiled_in()
+                .iter()
+                .map(|extension| extension.id().to_string()),
+        )
         .chain(wasm::bundled_ids())
         .collect()
 }
@@ -176,9 +180,13 @@ pub(crate) fn found_extensions() -> Vec<(String, bool)> {
     #[cfg(feature = "wasm-extensions")]
     let shipped = shipped_ids();
     #[cfg(not(feature = "wasm-extensions"))]
-    let shipped: Vec<String> = compiled_in()
-        .iter()
-        .map(|extension| extension.id().to_string())
+    let shipped: Vec<String> = crate::built_ins::ids()
+        .map(str::to_string)
+        .chain(
+            compiled_in()
+                .iter()
+                .map(|extension| extension.id().to_string()),
+        )
         .collect();
     registry();
     let mut own: Vec<String> = FOUND
@@ -264,9 +272,13 @@ pub(crate) fn is_found(id: &str) -> bool {
 pub(crate) fn registry() -> &'static Registry {
     REGISTRY.get_or_init(|| {
         let off = disabled_list();
-        let compiled: Vec<String> = compiled_in()
-            .iter()
-            .map(|extension| extension.id().to_string())
+        let compiled: Vec<String> = crate::built_ins::ids()
+            .map(str::to_string)
+            .chain(
+                compiled_in()
+                    .iter()
+                    .map(|extension| extension.id().to_string()),
+            )
             .collect();
         #[cfg(feature = "wasm-extensions")]
         let wasm::Installed {

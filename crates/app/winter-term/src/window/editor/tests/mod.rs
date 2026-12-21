@@ -379,7 +379,7 @@ fn ticks_after(
         busy,
         ticks: Rc::clone(&ticks),
     };
-    let tab = app.show_editor(EditorKind::Proc, Box::new(editor));
+    let tab = app.show_editor(EditorKind::BuiltIn("proc"), Box::new(editor));
     let buffer = buffer_of(&app, tab);
     before(&mut app, tab);
     let end = Instant::now() + TICK_WAIT;

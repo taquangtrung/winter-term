@@ -62,7 +62,7 @@ const STABLE_SETS: [&str; 3] = ["apps", SYMBOL_SET, TAB_SET];
 
 /// Editor kind to the packed icon naming it. A kind not listed gets
 /// [`FALLBACK_EDITOR_ICON`].
-const EDITOR_ICONS: [(&str, &str); 38] = [
+const EDITOR_ICONS: [(&str, &str); 34] = [
     ("agents", "tabs/agents"),
     ("bib", "file/file_bibtex"),
     ("bibliography", "file/file_bibtex"),
@@ -88,16 +88,12 @@ const EDITOR_ICONS: [(&str, &str); 38] = [
     ("outline", "tabs/outline"),
     ("output", "tabs/output"),
     ("pdf", "file/file_pdf"),
-    ("ports", "tabs/ports"),
     ("preview", "file/file_markdown"),
     ("problems", "tabs/problems"),
-    ("proc", "tabs/process-monitor"),
     ("reading", "tabs/reading"),
     ("search", "tabs/search"),
     ("sessions", "tabs/sessions"),
     ("settings", "tabs/settings"),
-    ("startup", "tabs/startup"),
-    ("sys", "tabs/resource-monitor"),
     ("today", "tabs/today"),
     ("todo", "tabs/todo"),
     ("writing", "file/file_markdown"),
@@ -228,6 +224,9 @@ fn git_icon(status: &str) -> String {
 fn editor_icon(kind: &str) -> String {
     if let Some((_, icon)) = EDITOR_ICONS.iter().find(|(name, _)| *name == kind) {
         return icon.to_string();
+    }
+    if let Some(tab) = crate::built_ins::tab(kind) {
+        return tab.icon.to_string();
     }
     if let Some((_, tail)) = kind.split_once('.')
         && let Some((_, icon)) = EDITOR_ICONS.iter().find(|(name, _)| *name == tail)
@@ -570,6 +569,10 @@ mod tests {
         for (kind, icon) in EDITOR_ICONS {
             assert_eq!(editor_icon(kind), icon);
             assert!(contains(icon), "{icon} is not packed");
+        }
+        for tab in crate::built_ins::tabs() {
+            assert_eq!(editor_icon(tab.name), tab.icon);
+            assert!(contains(tab.icon), "{} is not packed", tab.icon);
         }
         assert!(contains(TERMINAL_ICON));
         assert!(contains(FALLBACK_EDITOR_ICON));
