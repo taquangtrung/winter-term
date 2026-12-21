@@ -8,9 +8,9 @@ use std::time::Instant;
 
 use winter_base::watch::FileWatch;
 use winter_model::editor::{
-    Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorStatus, Header, JobReply, JumpStep,
-    JumpTarget, Nav, Notice, OpenTarget, Page, PathPart, PdfMark, Popups, PromptReply,
-    ScrollPosition, SearchReport, Shown, menu_groups,
+    Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorStatus, Freshness, Header, JobReply,
+    JumpStep, JumpTarget, Nav, Notice, OpenTarget, Page, PathPart, PdfMark, Popups, PromptReply,
+    ScrollPosition, SearchReport, menu_groups,
 };
 use winter_model::input::table::{KeyHelp, TableMatch};
 use winter_model::input::{Key, KeyCode, Mods, table};
@@ -117,7 +117,7 @@ impl Page for PdfEditor {
     /// watch go.
     fn on_shown(&mut self) -> EditorOutcome {
         self.hidden = false;
-        if self.disk_watch.show(|| FileWatch::start(&self.path)) == Shown::Stale {
+        if self.disk_watch.show(|| FileWatch::start(&self.path)) == Freshness::Stale {
             self.disk_due = true;
         }
         EditorOutcome::Consumed

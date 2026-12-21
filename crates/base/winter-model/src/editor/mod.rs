@@ -69,7 +69,7 @@ pub use search::{
     JumpPreview, JumpStep, JumpTarget, SearchHit, SearchReport, SearchRequest, SearchResult,
     TargetStyle, TargetStyles, contains_match, find_match, match_spans, row_search_report,
 };
-pub use shown::{Shown, ShownWatch};
+pub use shown::{Freshness, ShownWatch};
 pub use view::{OwnView, PageView, ViewSlot};
 
 // ========================================================================

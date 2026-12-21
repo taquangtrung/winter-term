@@ -61,9 +61,9 @@ use winter_model::background::Background;
 use winter_model::editor::Nav;
 use winter_model::editor::{
     CommandRequest, CompareRequest, Editor, EditorCommand, EditorHint, EditorMenuItem,
-    EditorOutcome, GitViewRequest, HIDE_SCOPES, JobReply, JobRequest, JumpStep, JumpTarget, Notice,
-    OpenTarget, Page, PickQuestion, PromptReply, SHOW_SCOPES, ScrollPosition, SearchReport, Shown,
-    ShownWatch, TokenInspectData, menu_groups,
+    EditorOutcome, Freshness, GitViewRequest, HIDE_SCOPES, JobReply, JobRequest, JumpStep,
+    JumpTarget, Notice, OpenTarget, Page, PickQuestion, PromptReply, SHOW_SCOPES, ScrollPosition,
+    SearchReport, ShownWatch, TokenInspectData, menu_groups,
 };
 use winter_model::input::table::KeyHelp;
 use winter_model::input::{CursorMove, Key, KeyCode, Mods};
@@ -1358,8 +1358,8 @@ impl Page for GitEditor {
             Some(watch::TreeWatch::start_in_background(root, git_dir))
         };
         match self.watch.tree.show_starting(start) {
-            Shown::Stale => self.reread(),
-            Shown::Current => EditorOutcome::Consumed,
+            Freshness::Stale => self.reread(),
+            Freshness::Fresh => EditorOutcome::Consumed,
         }
     }
 

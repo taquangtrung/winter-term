@@ -28,9 +28,9 @@ pub struct ShownWatch<W> {
 /// change while it was out of sight.
 #[must_use = "a page shown again reads what it may have missed"]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Shown {
+pub enum Freshness {
     /// Watched all along, or never read: nothing was missed.
-    Current,
+    Fresh,
     /// Unwatched since the last read: read again now.
     Stale,
 }
@@ -79,7 +79,7 @@ impl<W> ShownWatch<W> {
     /// The page came into sight: watch again with what `start` gives,
     /// where nothing is watched, and say whether a change may have been
     /// missed meanwhile, which is then the page's to read.
-    pub fn show(&mut self, start: impl FnOnce() -> Option<W>) -> Shown {
+    pub fn show(&mut self, start: impl FnOnce() -> Option<W>) -> Freshness {
         if let Watching::Idle = self.state {
             self.set(start());
         }
@@ -91,7 +91,7 @@ impl<W> ShownWatch<W> {
     pub fn show_starting(
         &mut self,
         start: impl FnOnce() -> Option<Background<Option<W>>>,
-    ) -> Shown {
+    ) -> Freshness {
         if let Watching::Idle = self.state
             && let Some(starting) = start()
         {
@@ -145,10 +145,10 @@ impl<W> ShownWatch<W> {
     }
 
     /// What is owed on coming into sight, owed once.
-    fn owed(&mut self) -> Shown {
+    fn owed(&mut self) -> Freshness {
         match std::mem::take(&mut self.missed) {
-            true => Shown::Stale,
-            false => Shown::Current,
+            true => Freshness::Stale,
+            false => Freshness::Fresh,
         }
     }
 }
@@ -269,35 +269,35 @@ mod tests {
     #[test]
     fn test_a_watch_let_go_out_of_sight_is_owed_a_read_once_back() {
         let mut watch = ShownWatch::new();
-        assert_eq!(watch.show(|| Some(1)), Shown::Current, "never read");
+        assert_eq!(watch.show(|| Some(1)), Freshness::Fresh, "never read");
         watch.hide();
         assert!(!watch.is_watching(), "nothing watched out of sight");
         assert_eq!(
             watch.show(|| Some(2)),
-            Shown::Stale,
+            Freshness::Stale,
             "a change may be missed"
         );
         assert_eq!(watch.get(), Some(&2), "watching again");
-        assert_eq!(watch.show(|| Some(3)), Shown::Current, "owed once");
+        assert_eq!(watch.show(|| Some(3)), Freshness::Fresh, "owed once");
         assert_eq!(watch.get(), Some(&2), "an existing watch is kept");
     }
 
     #[test]
     fn test_a_page_read_before_it_was_shown_looks_again_on_its_first_show() {
         let mut watch = ShownWatch::stale();
-        assert_eq!(watch.show(|| Some(1)), Shown::Stale);
-        assert_eq!(watch.show(|| Some(1)), Shown::Current);
+        assert_eq!(watch.show(|| Some(1)), Freshness::Stale);
+        assert_eq!(watch.show(|| Some(1)), Freshness::Fresh);
     }
 
     #[test]
     fn test_hiding_with_nothing_watched_misses_nothing() {
         let mut watch: ShownWatch<u8> = ShownWatch::new();
         watch.hide();
-        assert_eq!(watch.show(|| None), Shown::Current);
+        assert_eq!(watch.show(|| None), Freshness::Fresh);
         watch.set(Some(1));
         watch.stop();
         watch.hide();
-        assert_eq!(watch.show(|| None), Shown::Current, "stopped on purpose");
+        assert_eq!(watch.show(|| None), Freshness::Fresh, "stopped on purpose");
     }
 
     #[test]
@@ -306,7 +306,7 @@ mod tests {
         watch.set_starting(Background::start("test", |_| Some(1)));
         watch.hide();
         let shown = watch.show_starting(|| Some(Background::start("test", |_| Some(2))));
-        assert_eq!(shown, Shown::Stale);
+        assert_eq!(shown, Freshness::Stale);
         let deadline = Instant::now() + Duration::from_secs(5);
         while watch.adopt().is_none() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(5));

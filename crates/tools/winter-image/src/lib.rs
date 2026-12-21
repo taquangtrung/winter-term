@@ -25,9 +25,9 @@ use std::time::{Instant, SystemTime};
 use notice::{FileFailure, ImageNotice};
 use winter_base::watch::FileWatch;
 use winter_model::editor::{
-    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Header, HeaderPart, HeaderSegment, Nav,
-    Notice, OpenTarget, Page, PathPart, PickPlacement, PickRequest, PromptReply, ScrollPosition,
-    Shown, ShownWatch, menu_groups, navigate_by_scroll, present,
+    Editor, EditorMenuItem, EditorOutcome, EditorStatus, Freshness, Header, HeaderPart,
+    HeaderSegment, Nav, Notice, OpenTarget, Page, PathPart, PickPlacement, PickRequest,
+    PromptReply, ScrollPosition, ShownWatch, menu_groups, navigate_by_scroll, present,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::input::{Key, KeyCode, format_key};
@@ -687,7 +687,7 @@ impl Page for ImageEditor {
             return EditorOutcome::Consumed;
         }
         self.list_siblings();
-        let missed = self.watch.show(|| FileWatch::start(&self.path)) == Shown::Stale;
+        let missed = self.watch.show(|| FileWatch::start(&self.path)) == Freshness::Stale;
         self.stale =
             self.kept_view.is_some() || (missed && self.modified_on_disk() != self.modified);
         EditorOutcome::Consumed

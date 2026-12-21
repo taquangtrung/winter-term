@@ -34,9 +34,9 @@ use winter_lsp::{Event, Incoming, Port};
 use winter_model::editor::EditPoint;
 use winter_model::editor::{
     Editor, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, FILE_REVERT, FileEdit,
-    JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Nav, Notice, OpenTarget, Page,
-    PaletteCommand, PromptReply, SAVE_ALL, SAVE_AS_ROOT, SearchReport, SharedText, Shown,
-    ShownWatch, TargetStyles, TokenInspectData, menu_groups,
+    Freshness, JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Nav, Notice, OpenTarget, Page,
+    PaletteCommand, PromptReply, SAVE_ALL, SAVE_AS_ROOT, SearchReport, SharedText, ShownWatch,
+    TargetStyles, TokenInspectData, menu_groups,
 };
 use winter_model::input::{Key, KeyContext, parse_chord_sequence};
 use winter_model::modal::EditMode;
@@ -902,7 +902,7 @@ impl Page for TextEditor {
     /// have changed while out of sight. Not shown, it lets the watch go.
     fn on_shown(&mut self) -> EditorOutcome {
         self.shown = true;
-        if self.disk_watch.show(|| FileWatch::start(&self.path)) == Shown::Stale {
+        if self.disk_watch.show(|| FileWatch::start(&self.path)) == Freshness::Stale {
             self.disk_due = true;
         }
         EditorOutcome::Consumed

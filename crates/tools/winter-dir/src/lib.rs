@@ -48,10 +48,10 @@ use winter_model::background::Background;
 use winter_model::editor::Nav;
 use winter_model::editor::{
     ARCHIVE_COMPRESS, ARCHIVE_EXTRACT, DiffRequest, DiffText, Editor, EditorCommand,
-    EditorMenuItem, EditorOutcome, EditorStatus, HIDE_SCOPES, Header, HeaderSegment, JobReply,
-    JobRequest, JumpStep, JumpTarget, Notice, OpenTarget, Page, PathPart, PromptMode, PromptReply,
-    PromptRequest, SHOW_SCOPES, ScrollPosition, SearchReport, Shown, ShownWatch, TOGGLE_EXECUTABLE,
-    TOGGLE_HIDDEN, TokenInspectData,
+    EditorMenuItem, EditorOutcome, EditorStatus, Freshness, HIDE_SCOPES, Header, HeaderSegment,
+    JobReply, JobRequest, JumpStep, JumpTarget, Notice, OpenTarget, Page, PathPart, PromptMode,
+    PromptReply, PromptRequest, SHOW_SCOPES, ScrollPosition, SearchReport, ShownWatch,
+    TOGGLE_EXECUTABLE, TOGGLE_HIDDEN, TokenInspectData,
 };
 use winter_model::input::CursorMove;
 use winter_model::input::table::KeyHelp;
@@ -947,10 +947,10 @@ impl Page for DirEditor {
     /// commit that changes the marks, which follow the repository anew.
     fn on_shown(&mut self) -> EditorOutcome {
         let (root, folds) = (&self.root, &self.folds);
-        if self.watch.show(|| DirWatch::start(root, folds)) == Shown::Stale {
+        if self.watch.show(|| DirWatch::start(root, folds)) == Freshness::Stale {
             self.reload();
         }
-        if self.repo_watch.show_starting(|| None) == Shown::Stale {
+        if self.repo_watch.show_starting(|| None) == Freshness::Stale {
             self.git_due = Some(Instant::now());
         }
         EditorOutcome::Consumed

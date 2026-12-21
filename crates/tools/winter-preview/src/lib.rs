@@ -25,9 +25,9 @@ use std::time::{Duration, Instant, SystemTime};
 use notice::PreviewNotice;
 use winter_base::watch::FileWatch;
 use winter_model::editor::{
-    Appearance, Editor, EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice, OpenTarget, Page,
-    PromptReply, PromptRequest, ScrollPosition, SharedText, Shown, ShownWatch, find_match,
-    menu_groups, present,
+    Appearance, Editor, EditorMenuItem, EditorOutcome, EditorStatus, Freshness, Nav, Notice,
+    OpenTarget, Page, PromptReply, PromptRequest, ScrollPosition, SharedText, ShownWatch,
+    find_match, menu_groups, present,
 };
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
@@ -537,7 +537,7 @@ impl Page for PreviewEditor {
     /// have changed while out of sight. Not shown, it lets the watch go.
     fn on_shown(&mut self) -> EditorOutcome {
         self.hidden = false;
-        if self.disk_watch.show(|| FileWatch::start(&self.path)) == Shown::Stale {
+        if self.disk_watch.show(|| FileWatch::start(&self.path)) == Freshness::Stale {
             self.disk_due = true;
         }
         EditorOutcome::Consumed
