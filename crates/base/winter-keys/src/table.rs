@@ -76,9 +76,13 @@ pub struct ListedBinding {
     pub label: &'static str,
 }
 
-/// One row of a surface's help: the keys, as written, and what they do.
+/// One row of a surface's help: the keys, as written, what they do, and
+/// the group the help lists them under.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KeyHelp {
+    /// What the help heads the row's group with: its table's title, or the
+    /// section of the table it is in.
+    pub group: String,
     /// The keys, joined.
     pub keys: String,
     /// What they do.
@@ -298,12 +302,38 @@ pub fn menu_entry<A: PartialEq>(table: &KeyTable<A>, action: A) -> Option<(Key, 
 
 /// The table as help rows, in its own order, each with the keys in force.
 pub fn help<A>(table: &KeyTable<A>) -> Vec<KeyHelp> {
+    help_in_sections(table, &[])
+}
+
+/// [`help`], each row grouped under the section of `sections` it falls in:
+/// a section, given as the id of its first entry and its title, runs to the
+/// next one. Rows before the first section are grouped under the table's
+/// title. A long table is cut into sections this way, its entries kept in
+/// the order they are looked up in.
+pub fn help_in_sections<A>(table: &KeyTable<A>, sections: &[(&str, &str)]) -> Vec<KeyHelp> {
+    let mut group = table.title;
     table
         .iter()
-        .map(|binding| KeyHelp {
-            keys: specs_of(table, binding).join(KEY_SEPARATOR),
-            label: binding.label.to_string(),
+        .map(|binding| {
+            if let Some((_, title)) = sections.iter().find(|(id, _)| *id == binding.id) {
+                group = title;
+            }
+            KeyHelp {
+                group: group.to_string(),
+                keys: specs_of(table, binding).join(KEY_SEPARATOR),
+                label: binding.label.to_string(),
+            }
         })
+        .collect()
+}
+
+/// The ids of `sections` that name no entry of `table`, for a test to
+/// insist on none: a section whose entry was renamed would quietly vanish.
+pub fn unknown_sections<'a, A>(table: &KeyTable<A>, sections: &[(&'a str, &str)]) -> Vec<&'a str> {
+    sections
+        .iter()
+        .map(|(id, _)| *id)
+        .filter(|id| !table.iter().any(|binding| binding.id == *id))
         .collect()
 }
 

@@ -285,6 +285,9 @@ const KEYS: KeyTable<Act> = KeyTable {
 /// Every key table of this surface, for the Keys editor to list.
 pub const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
 
+/// What the help heads what typing does with.
+const TYPING_GROUP: &str = "Hex: Typing";
+
 /// What typing does while editing, for the help: typed text, not keys of
 /// the table.
 const TYPING_HELP: [(&str, &str); 2] = [
@@ -1146,6 +1149,7 @@ impl Page for HexEditor {
     fn keys(&self) -> Vec<KeyHelp> {
         let mut rows = table::help(&KEYS);
         rows.extend(TYPING_HELP.iter().map(|(keys, label)| KeyHelp {
+            group: TYPING_GROUP.to_string(),
             keys: keys.to_string(),
             label: label.to_string(),
         }));

@@ -83,6 +83,40 @@ fn test_the_tab_s_key_list_turns_pages_and_q_puts_it_away() {
 }
 
 #[test]
+fn test_the_tab_s_key_list_is_grouped_and_slash_filters_it_until_esc() {
+    use crate::window::frame::view_tree::test_support::draw;
+    let mut app = App::new();
+    let window = misty::testing::TestWindow::new(1200, 800);
+    let tab = app.show_page(EditorKind::Sys, Box::new(SysEditor::new()));
+    app.open_tab_keys(tab);
+    let view = app.key_hint_popup(tab).expect("the list");
+    assert_eq!(view.headings[0], (0, "Resource Monitor".to_string()));
+    assert!(view.headings.len() > 1, "the motions under their own");
+    app.parts.drawn_key_hint = Some(view);
+    let drawn = draw(&mut app, &window);
+    assert!(drawn.iter().any(|text| text == "Vim Motions"), "{drawn:?}");
+
+    for typed in "/ref".chars() {
+        app.route_key(true, Key::plain(KeyCode::Char(typed)));
+    }
+    app.route_key(true, Key::plain(KeyCode::Enter));
+    let drawn = draw(&mut app, &window);
+    assert!(drawn.iter().any(|text| text == "Refresh Now"), "{drawn:?}");
+    assert!(!drawn.iter().any(|text| text == "Vim Motions"), "{drawn:?}");
+    assert!(
+        drawn.iter().any(|text| text.starts_with("/ref")),
+        "{drawn:?}"
+    );
+
+    app.route_key(true, Key::plain(KeyCode::Escape));
+    assert!(app.parts.key_help.is_some(), "Esc clears the filter first");
+    let drawn = draw(&mut app, &window);
+    assert!(drawn.iter().any(|text| text == "Vim Motions"), "{drawn:?}");
+    app.route_key(true, Key::plain(KeyCode::Escape));
+    assert!(app.parts.key_help.is_none(), "then puts the list away");
+}
+
+#[test]
 fn test_the_browser_chord_pressed_twice_puts_it_away() {
     let mut app = App::new();
     app.open_file_browser();

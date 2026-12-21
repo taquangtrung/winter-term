@@ -23,7 +23,12 @@ use crate::window::picker::{PICKER_HEIGHT_SHARE, PICKER_WIDTH_SHARE};
 /// What the footer says of a key hint's keys, and of a tab's key list.
 const HINT_FOOTER: &str =
     "Press a key or click one \u{b7} Page Down and Page Up turn pages \u{b7} Esc dismisses";
-const HELP_FOOTER: &str = "] and [ turn pages \u{b7} q or Esc closes";
+const HELP_FOOTER: &str = "/ filters \u{b7} ] and [ turn pages \u{b7} q or Esc closes";
+
+/// What the footer says after a tab's key list's filter, while it is typed
+/// and once it is kept.
+const TYPING_FOOTER: &str = "Enter keeps it \u{b7} Esc clears it";
+const FILTERED_FOOTER: &str = "Esc clears it \u{b7} ] and [ turn pages \u{b7} q closes";
 
 /// What screen readers know the dialog as.
 const KEY_HINT_ID: FocusId = FocusId::new("winter.key_hint");
@@ -41,6 +46,10 @@ pub(in crate::window) struct KeyHintDialog {
     /// The popup, its page and where it was drawn, shared with the window's
     /// tree.
     popup: Rc<RefCell<PagedPopup>>,
+    /// What a tab's key list is narrowed to, typed after `/`.
+    filter: String,
+    /// Whether keys go to the filter, from `/` to Enter or Esc.
+    typing: bool,
     /// Whether it shows, as the last frame worked out.
     shown: bool,
 }
@@ -162,9 +171,51 @@ impl App {
         true
     }
 
-    /// Put the focused tab's key list away.
+    /// Put the focused tab's key list away, its filter with it.
     pub(in crate::window) fn close_key_help(&mut self) {
         self.parts.key_help = None;
+        self.clear_key_help_filter();
+    }
+
+    /// Whether keys go to the key list's filter, typed after `/`.
+    pub(in crate::window) fn key_help_typing(&self) -> bool {
+        self.parts.key_hint.typing
+    }
+
+    /// Whether the key list is narrowed by a filter.
+    pub(in crate::window) fn key_help_filtered(&self) -> bool {
+        !self.parts.key_hint.filter.is_empty()
+    }
+
+    /// Start typing the key list's filter, or go on typing the one kept.
+    pub(in crate::window) fn type_key_help_filter(&mut self) {
+        self.parts.key_hint.typing = true;
+        self.dirty = true;
+    }
+
+    /// Change the key list's filter by `edit`: a character typed, or
+    /// Backspace taking the last one off.
+    pub(in crate::window) fn edit_key_help_filter(&mut self, edit: Option<char>) {
+        let filter = &mut self.parts.key_hint.filter;
+        match edit {
+            Some(typed) => filter.push(typed),
+            None => {
+                filter.pop();
+            }
+        }
+        self.dirty = true;
+    }
+
+    /// Stop typing the key list's filter, keeping what it lets through.
+    pub(in crate::window) fn keep_key_help_filter(&mut self) {
+        self.parts.key_hint.typing = false;
+        self.dirty = true;
+    }
+
+    /// Show every key again, typing over.
+    pub(in crate::window) fn clear_key_help_filter(&mut self) {
+        self.parts.key_hint.filter.clear();
+        self.parts.key_hint.typing = false;
         self.dirty = true;
     }
 }
@@ -177,26 +228,38 @@ impl Default for KeyHintDialog {
     fn default() -> Self {
         let popup = PagedPopup::new().with_window_share(PICKER_WIDTH_SHARE, PICKER_HEIGHT_SHARE);
         Self {
+            filter: String::new(),
             popup: Rc::new(RefCell::new(popup)),
             shown: false,
+            typing: false,
         }
     }
 }
 
 impl KeyHintDialog {
-    /// Show `view`, a tab's key list when `help`.
+    /// Show `view`, a tab's key list when `help`, narrowed by the filter.
     fn dress(&mut self, view: &KeyHintView, help: bool) {
-        let entries = view
-            .items
-            .iter()
-            .map(|(key, title)| entry(key, title))
-            .collect();
+        let mut headings = view.headings.iter().peekable();
+        let mut entries = Vec::with_capacity(view.items.len() + view.headings.len());
+        for (index, (key, title)) in view.items.iter().enumerate() {
+            if let Some((_, heading)) = headings.next_if(|(at, _)| *at == index) {
+                entries.push(PagedEntry::heading(heading));
+            }
+            entries.push(entry(key, title));
+        }
+        let footer = match (help, self.typing, self.filter.is_empty()) {
+            (false, _, _) => HINT_FOOTER.to_string(),
+            (true, true, _) => format!("/{} \u{b7} {TYPING_FOOTER}", self.filter),
+            (true, false, false) => format!("/{} \u{b7} {FILTERED_FOOTER}", self.filter),
+            (true, false, true) => HELP_FOOTER.to_string(),
+        };
         let mut popup = self.popup.borrow_mut();
         popup.set_entries(view.title.as_str(), entries);
-        popup.set_footer(match help {
-            true => HELP_FOOTER,
-            false => HINT_FOOTER,
+        popup.set_filter(match help {
+            true => self.filter.as_str(),
+            false => "",
         });
+        popup.set_footer(footer);
         drop(popup);
         self.shown = true;
     }
@@ -244,6 +307,7 @@ mod tests {
     fn sample_view(items: Vec<(&str, &str)>) -> KeyHintView {
         KeyHintView {
             anchor_rect: None,
+            headings: Vec::new(),
             items: items
                 .into_iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))

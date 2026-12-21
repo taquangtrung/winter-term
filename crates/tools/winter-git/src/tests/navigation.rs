@@ -548,6 +548,37 @@ fn test_every_key_of_the_view_is_spelled_right() {
 }
 
 #[test]
+fn test_the_key_list_groups_the_view_s_own_keys_first_in_sections() {
+    use winter_model::input::table;
+    assert_eq!(
+        table::unknown_sections(&keys::STATUS_KEYS, &keys::STATUS_SECTIONS),
+        Vec::<&str>::new(),
+        "each section starts at an entry"
+    );
+    let editor = loaded_editor();
+    let mut groups: Vec<String> = editor.keys().into_iter().map(|row| row.group).collect();
+    groups.dedup();
+    assert_eq!(groups[0], "Git: Open and Fold", "{groups:?}");
+    assert!(
+        groups.contains(&"Git: Commit and Sync".to_string()),
+        "{groups:?}"
+    );
+    let search = groups.iter().position(|group| group == "Git: Search");
+    let menus = groups.iter().position(|group| group == "Git: Menus");
+    assert!(
+        menus < search,
+        "its own commands before searching: {groups:?}"
+    );
+    assert_eq!(
+        groups.len(),
+        groups
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+    );
+}
+
+#[test]
 fn test_git_show_scopes_inspects_item() {
     let mut editor = GitEditor::new(PathBuf::from("/tmp"), git_editor());
     assert!(editor.token_inspect().is_none());

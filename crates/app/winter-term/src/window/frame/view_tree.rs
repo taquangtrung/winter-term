@@ -699,6 +699,7 @@ mod tests {
         app.close_menu();
         app.parts.drawn_key_hint = Some(crate::render::KeyHintView {
             anchor_rect: None,
+            headings: Vec::new(),
             items: vec![("g".to_string(), "Go to top".to_string())],
             title: "g".to_string(),
         });

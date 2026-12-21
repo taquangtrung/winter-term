@@ -51,6 +51,18 @@ use crate::parse::Section;
 // ========================================================================
 
 /// The status view's own keys, ahead of the shared motions.
+/// The sections `Help: Keys of This Tab` cuts the status view's keys into,
+/// each by the id of its first entry.
+pub(super) const STATUS_SECTIONS: [(&str, &str); 7] = [
+    ("open", "Git: Open and Fold"),
+    ("stage_target", "Git: Stage"),
+    ("commit_in_editor", "Git: Commit and Sync"),
+    ("more_commits", "Git: Inspect"),
+    ("next_section", "Git: Move"),
+    ("menu_log", "Git: Menus"),
+    ("reset_here", "Git: Other"),
+];
+
 pub(super) const STATUS_KEYS: KeyTable<Act> = KeyTable {
     block: "git",
     bindings: &[
@@ -595,13 +607,13 @@ impl GitEditor {
 
     /// Every key the view answers in the state it is in.
     pub(super) fn key_help(&self) -> Vec<KeyHelp> {
-        let mut rows = table::help(&SEARCH_KEYS);
-        match self.output {
-            Some(_) => rows.extend(table::help(&OUTPUT_KEYS)),
-            None => {
-                rows.extend(table::help(&STATUS_KEYS));
-                rows.extend(VimNav::help());
-            }
+        let mut rows = match self.output {
+            Some(_) => table::help(&OUTPUT_KEYS),
+            None => table::help_in_sections(&STATUS_KEYS, &STATUS_SECTIONS),
+        };
+        rows.extend(table::help(&SEARCH_KEYS));
+        if self.output.is_none() {
+            rows.extend(VimNav::help());
         }
         rows
     }

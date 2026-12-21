@@ -1665,6 +1665,7 @@ impl App {
             })
             .map(|(keys, items)| KeyHintView {
                 anchor_rect: None,
+                headings: Vec::new(),
                 items,
                 title: key_hint_title(&keys),
             });
@@ -1683,6 +1684,7 @@ impl App {
                     })
                     .map(|hint| KeyHintView {
                         anchor_rect: None,
+                        headings: Vec::new(),
                         items: hint.items,
                         title: hint.title,
                     })

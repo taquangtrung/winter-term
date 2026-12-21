@@ -415,6 +415,9 @@ pub struct KeyHintView {
     /// The pane `(x, y, w, h)` the card is sized to and centred in, as a
     /// action menu is; `None` for the whole window.
     pub anchor_rect: Option<(f32, f32, f32, f32)>,
+    /// The headings over the items, each with the index of the item it
+    /// stands before: a tab's key list grouped; none for a hint.
+    pub headings: Vec<(usize, String)>,
     /// The continuations available from the pending prefix, as
     /// `(key, description)`.
     pub items: Vec<(String, String)>,

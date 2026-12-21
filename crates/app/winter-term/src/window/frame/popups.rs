@@ -249,6 +249,7 @@ pub(in crate::window) fn key_hint_view(
         .hint()
         .map(|(title, items)| crate::render::KeyHintView {
             anchor_rect: None,
+            headings: Vec::new(),
             items: items
                 .iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))

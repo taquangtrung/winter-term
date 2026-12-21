@@ -353,10 +353,12 @@ impl Page for PdfEditor {
     }
 
     fn keys(&self) -> Vec<KeyHelp> {
-        let mut rows = table::help(&COMMON_KEYS);
-        for keys in self.mode_tables() {
-            rows.extend(table::help(keys));
-        }
+        let mut rows: Vec<KeyHelp> = self
+            .mode_tables()
+            .into_iter()
+            .flat_map(table::help)
+            .collect();
+        rows.extend(table::help(&COMMON_KEYS));
         rows
     }
 

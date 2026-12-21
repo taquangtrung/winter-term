@@ -380,12 +380,17 @@ impl App {
 
     /// While the key-hint dialog shows, Page Down and Page Up turn its
     /// pages, leaving the prefix it explains waiting. While it shows a
-    /// tab's keys, which are only read, `]` and `[` turn them too, `q` and
-    /// `Esc` put it away, and every other key is its own.
+    /// tab's keys, which are only read, `]` and `[` turn them too, `/`
+    /// filters them, `Esc` clears the filter or else puts it away as `q`
+    /// does, and every other key is its own.
     fn route_key_hint_key(&mut self, press: &KeyPress) -> KeyRoute {
         let help = self.parts.key_help.is_some();
         if !help && self.parts.drawn_key_hint.is_none() {
             return KeyRoute::Pass;
+        }
+        if help && self.key_help_typing() {
+            self.type_key_help_key(press);
+            return KeyRoute::Handled;
         }
         match press.key.chord() {
             (Mods::NONE, KeyCode::PageDown) => {
@@ -403,10 +408,28 @@ impl App {
             (Mods::NONE, KeyCode::Char('[')) => {
                 self.turn_key_hint_page(false);
             }
+            (Mods::NONE, KeyCode::Char('/')) => self.type_key_help_filter(),
+            (Mods::NONE, KeyCode::Escape) if self.key_help_filtered() => {
+                self.clear_key_help_filter();
+            }
             (Mods::NONE, KeyCode::Char('q') | KeyCode::Escape) => self.close_key_help(),
             _ => {}
         }
         KeyRoute::Handled
+    }
+
+    /// Type `press` into the key list's filter: a character goes on its
+    /// end, Backspace takes one off, Enter keeps it, and Esc clears it.
+    fn type_key_help_key(&mut self, press: &KeyPress) {
+        match press.key.chord() {
+            (Mods::NONE | Mods::SHIFT, KeyCode::Char(typed)) => {
+                self.edit_key_help_filter(Some(typed));
+            }
+            (Mods::NONE, KeyCode::Backspace) => self.edit_key_help_filter(None),
+            (Mods::NONE, KeyCode::Enter) => self.keep_key_help_filter(),
+            (Mods::NONE, KeyCode::Escape) => self.clear_key_help_filter(),
+            _ => {}
+        }
     }
 
     /// A sequence part-way typed takes the next key ahead of everything, the
