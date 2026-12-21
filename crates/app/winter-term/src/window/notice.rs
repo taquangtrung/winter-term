@@ -59,7 +59,7 @@ pub(in crate::window) enum WindowNotice {
     CannotDraw(String),
     /// A configuration file did not read, as its reader said.
     ConfigProblem(String),
-    /// `Agent: Gallery` or `Sessions: Gallery` found nothing to show.
+    /// `Sessions: Gallery` found nothing to show.
     NoAgents,
     /// `Agent: Write Prompt` ran where no agent has the keys.
     NotAnAgent,

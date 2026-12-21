@@ -6,7 +6,6 @@ Winter runs coding agents (Claude Code, Codex, Gemini, or any command-line agent
 |---|---|
 | `Agent: New` | Start an agent in this repository |
 | `Agent: List` (`C-M-a`) | Every agent, those waiting for you first |
-| `Agent: Gallery` | Every agent as a tile over the window |
 | `Agent: Write Prompt` (`C-S-e` in its terminal) | Write a prompt in the [Floating Editor](basics.md#the-floating-editor); `C-c C-c` pastes it and presses `Enter` |
 | `Sessions: Gallery` (`C-S-a`) | Every agent and terminal, background mux sessions included, as tiles |
 | `Agent: Show All` | The [Agents page](#the-agents-page) |

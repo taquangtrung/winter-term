@@ -72,7 +72,7 @@ pub(in crate::window) enum Overlay {
     Secret(SecretInput),
     /// An error being reported, up until it is acknowledged.
     Error(ErrorDialog),
-    /// Tiles to choose from over the window: `Agent: Gallery` / `Sessions: Gallery`.
+    /// Tiles to choose from over the window: `Sessions: Gallery`.
     Gallery(Box<Overview>),
     /// A month's calendar an extension asked a day of.
     DatePicker(Box<DateOverlay>),

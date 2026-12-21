@@ -146,7 +146,7 @@ pub(in crate::window) enum Done {
     /// The agents found, for `Agent: List`, and the agents' sessions whose
     /// worktrees are gone, left to end.
     Listed(Vec<Agent>, Vec<String>),
-    /// The agents and mux sessions found, for `Agent: Gallery` or
+    /// The agents and mux sessions found, for the
     /// `Sessions: Gallery`.
     Overviewed(overview::Overviewed),
     /// The agents found, for the Agents page, with what each did by its

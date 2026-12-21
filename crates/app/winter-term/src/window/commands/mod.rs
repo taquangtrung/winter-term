@@ -578,9 +578,6 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Agent: Write Prompt",
         |app, focused| app.write_agent_prompt(focused),
     ),
-    window("agent_gallery", "Agent: Gallery", |app, _| {
-        app.open_agent_overview()
-    }),
     window("sessions_gallery", "Sessions: Gallery", |app, _| {
         app.open_sessions_overview()
     }),

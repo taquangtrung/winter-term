@@ -1,4 +1,4 @@
-//! `Agent: Gallery` and `Sessions: Gallery`: agents and terminal sessions
+//! `Sessions: Gallery`: agents and terminal sessions
 //! (including detached mux sessions) as a gallery of tiles over the window,
 //! status badge, details, and a spinner while working or running. Typing
 //! filters the tiles; `Enter` or a double click opens or attaches one.
@@ -26,9 +26,7 @@ use crate::window::picker::{AgentRequest, WindowOutcome};
 // Constants
 // ========================================================================
 
-/// What each gallery is called, and what its filter field says while empty.
-const TITLE_AGENTS: &str = "Agents";
-const PLACEHOLDER_AGENTS: &str = "Agent, project, what it is doing, or folder";
+/// What the gallery is called, and what its filter field says while empty.
 const TITLE_SESSIONS: &str = "Sessions";
 const PLACEHOLDER_SESSIONS: &str = "Agent, terminal, project, command, or folder";
 
@@ -99,19 +97,9 @@ pub(in crate::window) struct SessionTiles {
     pub(in crate::window) terminals: Vec<OpenTile>,
 }
 
-/// Which tiles an overview gallery includes.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate::window) enum OverviewScope {
-    /// Only managed and hand-started agents (`Agent: Gallery`).
-    Agents,
-    /// Agents, open terminals, and detached mux sessions (`Sessions: Gallery`).
-    Sessions,
-}
-
 /// Data collected on the agent thread to open an overview gallery.
 pub(in crate::window) struct Overviewed {
     pub(in crate::window) agents: Vec<Agent>,
-    pub(in crate::window) scope: OverviewScope,
     pub(in crate::window) sessions: Vec<SessionInfo>,
 }
 
@@ -122,16 +110,10 @@ pub(in crate::window) struct Overview {
     all: Vec<OverviewTile>,
     /// The place of the tile the cursor is on, among those shown.
     cursor: usize,
-    /// Hint shown in the empty filter field.
-    placeholder: &'static str,
     /// What is typed into the filter field.
     query: String,
-    /// Whether this gallery shows only agents or all session sections.
-    scope: OverviewScope,
     /// The places in `all` of the tiles the query lets through, in order.
     shown: Vec<usize>,
-    /// Gallery heading.
-    title: &'static str,
 }
 
 /// One gallery tile, its tab position when open in the main area, the words
@@ -171,20 +153,13 @@ enum Section {
 
 impl Overview {
     /// The overview over `all`, sorted by section and tab position, every one shown.
-    fn new(scope: OverviewScope, mut all: Vec<OverviewTile>) -> Self {
+    fn new(mut all: Vec<OverviewTile>) -> Self {
         all.sort_by_key(|tile| (tile.section.order(), by_place(tile.place)));
-        let (title, placeholder) = match scope {
-            OverviewScope::Agents => (TITLE_AGENTS, PLACEHOLDER_AGENTS),
-            OverviewScope::Sessions => (TITLE_SESSIONS, PLACEHOLDER_SESSIONS),
-        };
         Self {
             shown: (0..all.len()).collect(),
             all,
             cursor: 0,
-            placeholder,
             query: String::new(),
-            scope,
-            title,
         }
     }
 
@@ -213,10 +188,10 @@ impl Overview {
     /// The gallery as a layer of the window's view tree: typing filters
     /// it, a chosen tile opens, and Esc puts it away.
     pub(in crate::window) fn layer(&self) -> Layer<'_, App> {
-        gallery(self.title, self, self.cursor)
+        gallery(TITLE_SESSIONS, self, self.cursor)
             .lines(TILE_LINES)
             .query(&self.query)
-            .placeholder(self.placeholder)
+            .placeholder(PLACEHOLDER_SESSIONS)
             .on_query(|app: &mut App, query| {
                 if let Some(overview) = app.parts.overview_mut() {
                     overview.set_query(query);
@@ -252,9 +227,6 @@ impl TileSource for Overview {
     }
 
     fn section_before(&self, index: usize) -> Option<&str> {
-        if self.scope != OverviewScope::Sessions {
-            return None;
-        }
         let at = *self.shown.get(index)?;
         let section = self.all[at].section;
         let prev = index
@@ -296,33 +268,16 @@ impl Section {
 // ========================================================================
 
 impl App {
-    /// `Agent: Gallery`: read the agents, then show them as tiles.
-    pub(in crate::window) fn open_agent_overview(&mut self) {
-        self.open_overview(OverviewScope::Agents);
-    }
-
-    /// `Sessions: Gallery`: read the agents and mux sessions, then show them
-    /// together with open terminals as tiles.
+    /// `Sessions: Gallery`: read the agents and mux sessions on the agent
+    /// thread, then show them together with open terminals as tiles.
     pub(in crate::window) fn open_sessions_overview(&mut self) {
-        self.open_overview(OverviewScope::Sessions);
-    }
-
-    /// Gather agents and mux sessions on the agent thread for `scope`.
-    fn open_overview(&mut self, scope: OverviewScope) {
         let dir = self.working_dir();
         self.on_agent_thread(move |inbox| {
             ensure_mux_server(inbox)?;
             let sessions = mux_session_infos().unwrap_or_default();
             let names: Vec<String> = sessions.iter().map(|info| info.name.clone()).collect();
-            let agents = match scope {
-                OverviewScope::Agents => list_agents(&dir, &names)?,
-                OverviewScope::Sessions => list_agents(&dir, &names).unwrap_or_default(),
-            };
-            Ok(Done::Overviewed(Overviewed {
-                agents,
-                scope,
-                sessions,
-            }))
+            let agents = list_agents(&dir, &names).unwrap_or_default();
+            Ok(Done::Overviewed(Overviewed { agents, sessions }))
         });
     }
 
@@ -337,7 +292,7 @@ impl App {
             .into_iter()
             .map(tile_of_agent)
             .collect();
-        if found.scope == OverviewScope::Sessions {
+        {
             tiles.extend(self.terminal_entries().into_iter().map(|entry| {
                 let project = entry
                     .folder
@@ -355,7 +310,7 @@ impl App {
             self.notify(WindowNotice::NoAgents);
             return;
         }
-        let overview = Overview::new(found.scope, tiles);
+        let overview = Overview::new(tiles);
         self.open_overlay(Overlay::Gallery(Box::new(overview)));
     }
 
@@ -771,14 +726,11 @@ mod tests {
 
     #[test]
     fn test_typing_keeps_the_tiles_holding_every_word_and_back_to_the_first() {
-        let mut overview = Overview::new(
-            OverviewScope::Agents,
-            vec![
-                agent_tile("fix-login", "winter", Standing::Working),
-                agent_tile("docs", "misty", Standing::Waiting),
-                agent_tile("tidy", "winter", Standing::Stopped),
-            ],
-        );
+        let mut overview = Overview::new(vec![
+            agent_tile("fix-login", "winter", Standing::Working),
+            agent_tile("docs", "misty", Standing::Waiting),
+            agent_tile("tidy", "winter", Standing::Stopped),
+        ]);
         assert_eq!(overview.tile_count(), 3);
         overview.cursor = 2;
         overview.set_query("WINTER tid".to_string());
@@ -1004,7 +956,6 @@ mod tests {
 
         app.show_overview(Overviewed {
             agents: Vec::new(),
-            scope: OverviewScope::Sessions,
             sessions: Vec::new(),
         });
 
@@ -1022,16 +973,13 @@ mod tests {
 
     #[test]
     fn test_background_mux_sessions_appear_as_attachable_filterable_tiles() {
-        let mut overview = Overview::new(
-            OverviewScope::Sessions,
-            vec![
-                agent_tile("fix-login", "winter", Standing::Waiting),
-                tile_of_background(BackgroundEntry {
-                    command: "npm run dev".to_string(),
-                    name: "dev-server".to_string(),
-                }),
-            ],
-        );
+        let mut overview = Overview::new(vec![
+            agent_tile("fix-login", "winter", Standing::Waiting),
+            tile_of_background(BackgroundEntry {
+                command: "npm run dev".to_string(),
+                name: "dev-server".to_string(),
+            }),
+        ]);
         overview.set_query("mux dev".to_string());
         assert_eq!(overview.shown, [1]);
         assert_eq!(
@@ -1050,7 +998,7 @@ mod tests {
         let tiles: Vec<OverviewTile> = (0..6)
             .map(|i| agent_tile(&format!("agent-{i}"), "winter", Standing::Working))
             .collect();
-        let (mut app, mut window, _) = gallery_app(Overview::new(OverviewScope::Agents, tiles));
+        let (mut app, mut window, _) = gallery_app(Overview::new(tiles));
         let mut step = |spec: &str, at: usize, why: &str| {
             test_support::press(&mut app, &mut window, &[spec]);
             assert_eq!(cursor(&app), at, "{why}");
@@ -1075,7 +1023,7 @@ mod tests {
             agent_tile("fix-login", "winter", Standing::Working),
             agent_tile("docs", "misty", Standing::Waiting),
         ];
-        let (mut app, mut window, drawn) = gallery_app(Overview::new(OverviewScope::Agents, tiles));
+        let (mut app, mut window, drawn) = gallery_app(Overview::new(tiles));
         assert!(drawn.iter().any(|text| text.contains("docs")), "{drawn:?}");
         test_support::type_text(&mut app, &mut window, "misty");
         let shown = app.parts.overview().map(|overview| overview.shown.clone());
@@ -1101,7 +1049,7 @@ mod tests {
             tile_of_terminal(floating, None),
             tile_of_terminal(terminal_entry("cargo build", Ran::Running), None),
         ];
-        let mut overview = Overview::new(OverviewScope::Sessions, tiles);
+        let mut overview = Overview::new(tiles);
         assert_eq!(overview.section_before(0), Some(SECTION_TERMINALS));
         assert_eq!(overview.section_before(1), Some(SECTION_FLOATING));
         assert_eq!(overview.section_before(2), Some(SECTION_BACKGROUND));
@@ -1119,7 +1067,7 @@ mod tests {
                 name: "dev-server".to_string(),
             }),
         ];
-        let overview = Overview::new(OverviewScope::Sessions, tiles);
+        let overview = Overview::new(tiles);
         assert_eq!(overview.section_before(0), Some(SECTION_AGENTS));
         assert_eq!(overview.section_before(1), Some(SECTION_TERMINALS));
         assert_eq!(overview.section_before(2), Some(SECTION_BACKGROUND));
@@ -1157,7 +1105,7 @@ mod tests {
                 name: "dev-server".to_string(),
             }),
         ];
-        let overview = Overview::new(OverviewScope::Sessions, tiles);
+        let overview = Overview::new(tiles);
         // Each tile by its name, the title's first span, an agent's project
         // after it left out.
         let titles: Vec<String> = (0..overview.tile_count())
@@ -1215,10 +1163,7 @@ mod tests {
             Some("~/proj\nPane 1, tab 2")
         );
 
-        let overview = Overview::new(
-            OverviewScope::Sessions,
-            vec![placed_agent, unplaced_agent, placed_terminal],
-        );
+        let overview = Overview::new(vec![placed_agent, unplaced_agent, placed_terminal]);
         let (_, _, drawn) = gallery_app(overview);
         let text = drawn.join("\n");
         assert!(text.contains("2:3"), "agent pane:tab drawn in {text:?}");
