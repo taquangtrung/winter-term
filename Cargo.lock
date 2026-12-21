@@ -7179,6 +7179,7 @@ dependencies = [
  "winter-model",
  "winter-spell",
  "winter-synctex",
+ "winter-theme",
 ]
 
 [[package]]

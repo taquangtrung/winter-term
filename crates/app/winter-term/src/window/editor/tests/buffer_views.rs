@@ -568,7 +568,7 @@ fn test_a_picture_opens_in_the_viewer_an_svg_included_and_beside_a_tab_too() {
     app.open_path_editor(OpenTarget::file(svg.clone()));
     assert_eq!(
         kind_shown(&app),
-        Some(EditorKind::Image),
+        Some(EditorKind::BuiltIn("image")),
         "drawn, not its markup"
     );
 
@@ -576,7 +576,7 @@ fn test_a_picture_opens_in_the_viewer_an_svg_included_and_beside_a_tab_too() {
     let mut app = App::new();
     let from = app.layout().focused();
     app.open_beside(from, OpenTarget::file(svg));
-    assert_eq!(kind_shown(&app), Some(EditorKind::Image));
+    assert_eq!(kind_shown(&app), Some(EditorKind::BuiltIn("image")));
     assert!(
         app.layout().shown_tabs().contains(&from),
         "the tab it came from stays in sight"

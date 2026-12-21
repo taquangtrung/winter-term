@@ -677,8 +677,7 @@ fn pdf_text(texts: &PdfTexts, path: &Path) -> Option<Arc<Vec<Vec<String>>>> {
     {
         return Some(Arc::clone(kept));
     }
-    let pages: Vec<Vec<String>> = winter_pdf::pages_lines(std::fs::read(path).ok()?)?.collect();
-    let pages = Arc::new(pages);
+    let pages = Arc::new(crate::built_ins::page_text(path)?);
     texts
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

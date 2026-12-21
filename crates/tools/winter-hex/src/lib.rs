@@ -36,6 +36,7 @@ use misty::{
 };
 
 use notice::HexNotice;
+use winter_model::built_in::{BuiltIn, FileViewer, Registrar};
 use winter_model::editor::{
     Editor, EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice, OwnView, Page, PromptMode,
     PromptReply, PromptRequest, ViewSlot, menu_groups, present,
@@ -1335,6 +1336,36 @@ impl HexEditor {
     /// How many rows the bytes take.
     fn list_len(&self) -> usize {
         self.bytes.len().div_ceil(self.per_row).max(1)
+    }
+}
+
+// ========================================================================
+// Hex
+// ========================================================================
+
+/// The hex viewer as a tool Winter builds in and may switch off.
+pub struct Hex;
+
+impl BuiltIn for Hex {
+    fn id(&self) -> &'static str {
+        "hex"
+    }
+
+    fn register(&self, registrar: &mut Registrar) {
+        registrar.viewer(FileViewer {
+            claims: |_| false,
+            header_icons: &[],
+            icon: "file/file_hex",
+            key_tables: KEY_TABLES,
+            name: "hex",
+            offers: |_| true,
+            open: |path, _| Box::new(HexEditor::new(path)),
+            page_text: None,
+            prepare: None,
+            show_mark: None,
+            shows_any_bytes: true,
+            title: "Hex",
+        });
     }
 }
 

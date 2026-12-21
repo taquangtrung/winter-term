@@ -44,7 +44,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use winter_base::watch::FileWatch;
-use winter_model::editor::{DropList, EditorOutcome, OpenTarget, PdfMark, ShownWatch};
+use winter_model::built_in::{BuiltIn, FileViewer, Registrar, ViewSettings};
+use winter_model::editor::{DropList, EditorOutcome, OpenTarget, Page, PdfMark, ShownWatch};
 use winter_model::input::Key;
 use winter_model::picture::{Blend, Content, Pixels, Tile};
 use winter_model::search::{Search, SearchReport};
@@ -58,6 +59,7 @@ use outline::Target;
 use outline_list::OutlineList;
 use sentences::Run;
 use winter_synctex::{Context, Source};
+use winter_theme::{PdfColors, Rgb};
 use worker::Worker;
 
 pub use document::pages_lines;
@@ -1200,6 +1202,77 @@ fn outside(value: f32, low: f32, high: f32) -> f32 {
         return low - value;
     }
     (value - high).max(0.0)
+}
+
+// ========================================================================
+// Pdf
+// ========================================================================
+
+/// The PDF viewer as a tool Winter builds in and may switch off.
+pub struct Pdf;
+
+impl BuiltIn for Pdf {
+    fn id(&self) -> &'static str {
+        "pdf"
+    }
+
+    fn register(&self, registrar: &mut Registrar) {
+        registrar.viewer(FileViewer {
+            claims: PdfEditor::handles,
+            header_icons: &HEADER_ICONS,
+            icon: "file/file_pdf",
+            key_tables: KEY_TABLES,
+            name: "pdf",
+            offers: PdfEditor::handles,
+            open: |path, page| Box::new(PdfEditor::at_page(path, page)),
+            page_text: Some(|bytes| pages_lines(bytes).map(Iterator::collect)),
+            prepare: Some(prepare),
+            show_mark: Some(|page, mark| {
+                page.with_kind_mut(|pdf: &mut PdfEditor| pdf.show_mark(mark));
+            }),
+            shows_any_bytes: false,
+            title: "PDF",
+        });
+    }
+}
+
+/// Hand the viewer in `page` what the window says before a frame: the
+/// sentence wash, the scroll margin, and the theme's colors.
+fn prepare(page: &mut dyn Page, settings: &ViewSettings) {
+    let colors = mark_colors(&settings.theme.pdf);
+    page.with_kind_mut(|pdf: &mut PdfEditor| {
+        pdf.set_sentence_wash(settings.sentences);
+        pdf.set_scroll_margin(settings.scroll_margin);
+        pdf.set_mark_colors(colors);
+    });
+}
+
+/// The viewer's colors from the theme's `pdf` block, as RGBA bytes; one the
+/// theme leaves unset, which a built-in theme never does, draws nothing.
+fn mark_colors(pdf: &PdfColors) -> MarkColors {
+    let rgba = |color: Option<Rgb>| color.map_or([0; 4], |c| [c.r, c.g, c.b, c.a]);
+    MarkColors {
+        annotation_highlight: rgba(pdf.annotation_highlight),
+        annotation_note: rgba(pdf.annotation_note),
+        annotation_strike_out: rgba(pdf.annotation_strike_out),
+        annotation_underline: rgba(pdf.annotation_underline),
+        caret: rgba(pdf.caret),
+        link: rgba(pdf.link),
+        search_current_dark: rgba(pdf.search_current_dark),
+        search_current_light: rgba(pdf.search_current_light),
+        search_match_dark: rgba(pdf.search_match_dark),
+        search_match_light: rgba(pdf.search_match_light),
+        selection: rgba(pdf.selection),
+        sentences: [
+            pdf.sentence_1,
+            pdf.sentence_2,
+            pdf.sentence_3,
+            pdf.sentence_4,
+        ]
+        .map(rgba),
+        spelling: rgba(pdf.spelling),
+        url: rgba(pdf.url),
+    }
 }
 
 // ========================================================================

@@ -405,7 +405,6 @@ mod tests {
 
     use super::*;
     use crate::window::editor::EditorKind;
-    use winter_image::ImageEditor;
 
     /// A texture held for `tab`, as one drawn earlier would be.
     fn hold_texture(app: &mut App, tab: TabId) {
@@ -444,7 +443,10 @@ mod tests {
         let path = std::env::temp_dir().join(format!("winter-canvas-{}.png", std::process::id()));
         image::RgbaImage::new(4, 4).save(&path).expect("png");
         let mut app = App::new();
-        let tab = app.show_editor(EditorKind::Image, Box::new(ImageEditor::new(path.clone())));
+        let tab = app.show_editor(
+            EditorKind::BuiltIn("image"),
+            crate::built_ins::open_in("image", path.clone()),
+        );
         let _ = std::fs::remove_file(&path);
         let rects = [(tab, Rect::new(0.0, 0.0, 800.0, 600.0))];
         app.editor_canvas_placements(&[tab], &rects, 16.0);
@@ -468,10 +470,10 @@ mod tests {
     #[test]
     fn test_a_buried_editor_lets_its_texture_go_and_one_behind_another_keeps_it() {
         let mut app = App::new();
-        let image = |name: &str| Box::new(ImageEditor::new(PathBuf::from(name)));
-        let behind = app.show_editor(EditorKind::Image, image("/nowhere/behind.png"));
-        let buried = app.show_editor(EditorKind::Image, image("/nowhere/buried.png"));
-        app.show_editor(EditorKind::Image, image("/nowhere/front.png"));
+        let image = |name: &str| crate::built_ins::open_in("image", PathBuf::from(name));
+        let behind = app.show_editor(EditorKind::BuiltIn("image"), image("/nowhere/behind.png"));
+        let buried = app.show_editor(EditorKind::BuiltIn("image"), image("/nowhere/buried.png"));
+        app.show_editor(EditorKind::BuiltIn("image"), image("/nowhere/front.png"));
         hold_texture(&mut app, behind);
         hold_texture(&mut app, buried);
         let buffer = app.open_tabs.buffer_of(&buried).expect("a buffer");

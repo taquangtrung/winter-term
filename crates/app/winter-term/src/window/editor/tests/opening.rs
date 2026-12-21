@@ -68,7 +68,7 @@ fn test_opening_a_file_opens_an_editor_tab_and_a_binary_one_its_bytes() {
     let shown = app.layout().focused();
     assert_eq!(
         app.open_tabs.page(&shown).map(|slot| slot.kind),
-        Some(EditorKind::Hex)
+        Some(EditorKind::BuiltIn("hex"))
     );
     app.close_editor(shown);
     assert_eq!(app.layout().focused(), terminal);
@@ -81,7 +81,10 @@ fn test_opening_a_file_opens_an_editor_tab_and_a_binary_one_its_bytes() {
     std::fs::write(&large, "+x\n".repeat(large_bytes / 3 + 1)).expect("temp file");
     let large_binary = dir.join("large.bin");
     std::fs::write(&large_binary, vec![0u8; large_bytes + 1]).expect("temp file");
-    for (file, kind) in [(large, EditorKind::Text), (large_binary, EditorKind::Hex)] {
+    for (file, kind) in [
+        (large, EditorKind::Text),
+        (large_binary, EditorKind::BuiltIn("hex")),
+    ] {
         app.open_text_editor(OpenTarget::file(file));
         assert_eq!(app.layout().focused(), terminal, "no tab before it is read");
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
@@ -537,7 +540,7 @@ fn test_a_plain_open_brings_back_only_the_editor_it_opens() {
     std::fs::write(&bytes, [0xff, 0xfe, 0x00, 0x80]).expect("bytes");
 
     let mut app = App::new();
-    app.open_hex_editor(text.clone());
+    assert!(app.open_as_bytes(text.clone()), "Hex is enabled");
     let hex = app.layout().focused();
     app.open_path_editor(OpenTarget::file(text));
     let text_tab = app.layout().focused();

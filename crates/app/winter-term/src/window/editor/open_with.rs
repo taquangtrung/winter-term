@@ -10,11 +10,10 @@ use crate::window::picker::sources::IconRow;
 use misty::picker::{Resume, Row, RowKey};
 use winter_base::desktop_apps::{self, DesktopApp};
 use winter_base::remote;
-use winter_image::ImageEditor;
+use winter_model::built_in::FileViewer;
 use winter_model::editor::{Editor, EditorOutcome, OpenTarget};
 use winter_model::layout::TabId;
 use winter_model::paint::IconKind;
-use winter_pdf::PdfEditor;
 
 use crate::window::App;
 use crate::window::editor::EditorKind;
@@ -96,8 +95,8 @@ impl App {
         let target = OpenTarget::file(path);
         if kind == EditorKind::Text {
             self.open_text_editor(target);
-        } else if let Some(opens) = kind.info().and_then(|info| info.opens) {
-            self.show_editor(kind, opens(target.path));
+        } else if let Some(editor) = kind.open_file(target.path) {
+            self.show_editor(kind, editor);
         }
     }
 
@@ -258,23 +257,23 @@ impl App {
 // ========================================================================
 
 /// The editors that can show the file at `path`, in the order they are
-/// offered: the viewer it is drawn in first, then the text editor, for
-/// every file, then its bytes. The viewers and the bytes read the local disk
-/// alone. A file the text editor finds is no text opens as its bytes, saying
-/// so, as it does from anywhere.
+/// offered: the viewers it is drawn in first, then the text editor, for
+/// every file, then the enabled tools' other viewers offering it (its
+/// bytes). The viewers read the local disk alone. A file the text editor
+/// finds is no text opens as its bytes, saying so, as it does from anywhere.
 fn file_editors(path: &Path) -> Vec<EditorKind> {
     let local = remote::parse(path).is_none();
-    let pdf = local && PdfEditor::handles(path);
-    let image = local && ImageEditor::handles(path);
-    [
-        (EditorKind::Image, image),
-        (EditorKind::Pdf, pdf),
-        (EditorKind::Text, true),
-        (EditorKind::Hex, local),
-    ]
-    .into_iter()
-    .filter_map(|(kind, shows)| shows.then_some(kind))
-    .collect()
+    let viewers = crate::built_ins::viewers()
+        .iter()
+        .filter(|viewer| local && (viewer.offers)(path));
+    let (claiming, others): (Vec<_>, Vec<_>) = viewers.partition(|viewer| (viewer.claims)(path));
+    let kind = |viewer: &&FileViewer| EditorKind::BuiltIn(viewer.name);
+    claiming
+        .iter()
+        .map(kind)
+        .chain([EditorKind::Text])
+        .chain(others.iter().map(kind))
+        .collect()
 }
 
 /// The row opening a file in the desktop's `app`, marked where it is the
@@ -315,21 +314,33 @@ mod tests {
         // Every file on this machine can be read as its bytes, last.
         assert_eq!(
             editors("/art/logo.svg"),
-            vec![EditorKind::Image, EditorKind::Text, EditorKind::Hex],
+            vec![
+                EditorKind::BuiltIn("image"),
+                EditorKind::Text,
+                EditorKind::BuiltIn("hex")
+            ],
             "a picture and markup both, the picture as it opens"
         );
         assert_eq!(
             editors("/art/photo.png"),
-            vec![EditorKind::Image, EditorKind::Text, EditorKind::Hex],
+            vec![
+                EditorKind::BuiltIn("image"),
+                EditorKind::Text,
+                EditorKind::BuiltIn("hex")
+            ],
             "the text editor for every file"
         );
         assert_eq!(
             editors("/docs/paper.pdf"),
-            vec![EditorKind::Pdf, EditorKind::Text, EditorKind::Hex]
+            vec![
+                EditorKind::BuiltIn("pdf"),
+                EditorKind::Text,
+                EditorKind::BuiltIn("hex")
+            ]
         );
         assert_eq!(
             editors("/src/main.rs"),
-            vec![EditorKind::Text, EditorKind::Hex]
+            vec![EditorKind::Text, EditorKind::BuiltIn("hex")]
         );
     }
 
@@ -359,13 +370,16 @@ mod tests {
         std::fs::write(&svg, "<svg xmlns='http://www.w3.org/2000/svg'/>").expect("an svg");
 
         let mut app = App::new();
-        let viewer = app.show_editor(EditorKind::Image, Box::new(ImageEditor::new(svg.clone())));
+        let viewer = app.show_editor(
+            EditorKind::BuiltIn("image"),
+            crate::built_ins::open_in("image", svg.clone()),
+        );
         app.open_text_editor(OpenTarget::file(svg.clone()));
         let editor = app.layout().focused();
         assert_ne!(editor, viewer, "the editor opened a tab of its own");
         let tabs = app.layout().tabs_in_pane(editor).len();
 
-        app.open_focused_with(EditorKind::Image.name(), editor);
+        app.open_focused_with(EditorKind::BuiltIn("image").name(), editor);
         assert_eq!(app.layout().focused(), viewer, "back to the viewer");
         assert_eq!(
             app.layout().tabs_in_pane(viewer).len(),

@@ -38,7 +38,7 @@ A tab an extension draws answers the shortcut keys it declares, listed with the 
 
 ## Shipped with Winter
 
-Winter ships the [System](system.md) pages as the `monitor` extension, built into the program, and Copilot, [Docker](docker.md), Agenda ([Calendar](calendar.md) and [GTD](gtd.md)), and three AI quota extensions: `claude`, `antigravity`, and `zai`, each a status bar segment (see [the status bar](basics.md#the-status-bar)). Docker and the quotas run only while their tab or segment is shown.
+Winter ships some of its own tools as extensions built into the program: the [System](system.md) pages (`monitor`), the [PDF viewer](pdf.md) (`pdf`), and the [image viewer and hex editor](viewers.md) (`image`, `hex`). It also ships Copilot, [Docker](docker.md), Agenda ([Calendar](calendar.md) and [GTD](gtd.md)), and three AI quota extensions: `claude`, `antigravity`, and `zai`, each a status bar segment (see [the status bar](basics.md#the-status-bar)). Docker and the quotas run only while their tab or segment is shown.
 
 ## Disabling one
 

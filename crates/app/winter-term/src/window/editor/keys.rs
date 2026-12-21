@@ -442,7 +442,10 @@ impl App {
                 true
             }
             EditorOutcome::OpenHex(path) => {
-                self.open_hex_editor(path);
+                if !self.open_as_bytes(path.clone()) {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    self.notify(HostNotice::NoOtherEditor(name.into_owned()));
+                }
                 true
             }
             EditorOutcome::SpawnEditor(target) => {

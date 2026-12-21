@@ -26,6 +26,7 @@ winter-base.workspace = true
 winter-synctex.workspace = true
 winter-model.workspace = true
 winter-spell.workspace = true
+winter-theme.workspace = true
 
 [dev-dependencies]
 winter-model = { workspace = true, features = ["test-support"] }

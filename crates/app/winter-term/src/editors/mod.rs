@@ -15,15 +15,12 @@
 //! - dir: a directory listing, in the `winter_dir` crate.
 //! - [`extension`]: a tab an extension draws.
 //! - git: the working tree's state, in the `winter_git` crate.
-//! - hex: a file's bytes, read and written, in the `winter_hex` crate.
-//! - image: one picture, drawn by Winter itself, in the `winter_image` crate.
 //! - [`keys`]: the command list and the chord bound to each command.
 //! - [`launcher`]: what a split opens, holding the place for what goes there.
 //! - [`list`]: a picker's rows, saved as a buffer of their own.
 //! - [`notifications`]: everything the window has said this session.
-//! - pdf: one PDF document, drawn by Winter itself, in the `winter_pdf` crate.
-//! - the built-in tools' pages, such as the machine's monitors, registered
-//!   through `crate::built_ins`.
+//! - the built-in tools' pages and file viewers (the machine's monitors, a
+//!   file's bytes, a picture, a PDF), registered through `crate::built_ins`.
 //! - preview: a Markdown document as it reads rendered, in the
 //!   `winter_preview` crate.
 //! - text: one file as editable text, in the `winter_text` crate.
@@ -155,9 +152,6 @@ const KEY_TABLE_GROUPS: &[&[&dyn Listed]] = &[
     winter_text::diff::KEY_TABLES,
     winter_git::KEY_TABLES,
     winter_compile::KEY_TABLES,
-    winter_pdf::KEY_TABLES,
-    winter_hex::KEY_TABLES,
-    winter_image::KEY_TABLES,
     PREVIEW_KEY_TABLES,
     notifications::KEY_TABLES,
     crate::window::AGENTS_KEY_TABLES,
@@ -308,8 +302,6 @@ mod tests {
     #[test]
     fn test_a_file_tab_on_a_file_not_on_disk_is_missing_once_shown() {
         use std::time::Instant;
-        use winter_hex::HexEditor;
-        use winter_image::ImageEditor;
         use winter_model::editor::Editor;
 
         use winter_preview::PreviewEditor;
@@ -318,8 +310,8 @@ mod tests {
             std::env::temp_dir().join(format!("winter-gone-{}-{name}", std::process::id()))
         };
         let mut tabs: Vec<(&str, Box<dyn Editor>)> = vec![
-            ("Hex", Box::new(HexEditor::new(gone("a.bin")))),
-            ("Image", Box::new(ImageEditor::new(gone("a.png")))),
+            ("Hex", crate::built_ins::open_in("hex", gone("a.bin"))),
+            ("Image", crate::built_ins::open_in("image", gone("a.png"))),
             ("Preview", Box::new(PreviewEditor::new(gone("a.md")))),
         ];
         for (name, tab) in &mut tabs {

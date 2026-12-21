@@ -1,5 +1,7 @@
 # Viewers
 
+The image viewer and the hex editor are the built-in `image` and `hex` extensions, which you can [disable](extensions.md#disabling-one). With `image` disabled a picture opens as its bytes in the hex editor; with `hex` disabled too, it says it cannot open.
+
 ## Image
 
 PNG, JPEG, GIF, WebP, BMP, ICO, and SVG files open in the image viewer, fitted to the pane.

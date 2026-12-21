@@ -24,6 +24,7 @@ use std::time::{Instant, SystemTime};
 
 use notice::{FileFailure, ImageNotice};
 use winter_base::watch::FileWatch;
+use winter_model::built_in::{BuiltIn, FileViewer, Registrar};
 use winter_model::editor::{
     Editor, EditorMenuItem, EditorOutcome, EditorStatus, Freshness, Header, HeaderPart,
     HeaderSegment, Nav, Notice, OpenTarget, Page, PathPart, PickPlacement, PickRequest,
@@ -850,6 +851,36 @@ impl Editor for ImageEditor {
         };
         self.geometry = saved.geometry;
         picture.view = saved.view;
+    }
+}
+
+// ========================================================================
+// Image
+// ========================================================================
+
+/// The image viewer as a tool Winter builds in and may switch off.
+pub struct Image;
+
+impl BuiltIn for Image {
+    fn id(&self) -> &'static str {
+        "image"
+    }
+
+    fn register(&self, registrar: &mut Registrar) {
+        registrar.viewer(FileViewer {
+            claims: ImageEditor::handles,
+            header_icons: &HEADER_ICONS,
+            icon: "file/file_image",
+            key_tables: KEY_TABLES,
+            name: "image",
+            offers: ImageEditor::handles,
+            open: |path, _| Box::new(ImageEditor::new(path)),
+            page_text: None,
+            prepare: None,
+            show_mark: None,
+            shows_any_bytes: false,
+            title: "Image",
+        });
     }
 }
 

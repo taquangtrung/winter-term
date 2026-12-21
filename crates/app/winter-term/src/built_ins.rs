@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::sync::LazyLock;
 use std::sync::atomic::AtomicBool;
 
-use winter_model::built_in::{BuiltIn, OpenCommand, Registrar, TabKind};
+use winter_model::built_in::{BuiltIn, FileViewer, OpenCommand, Registrar, TabKind};
 use winter_model::editor::{JobReply, JobRequest};
 use winter_model::input::table::Listed;
 
@@ -16,7 +16,12 @@ use winter_model::input::table::Listed;
 // ========================================================================
 
 /// Every tool Winter builds in and may switch off.
-static BUILT_INS: &[&dyn BuiltIn] = &[&winter_monitor::Monitor];
+static BUILT_INS: &[&dyn BuiltIn] = &[
+    &winter_monitor::Monitor,
+    &winter_hex::Hex,
+    &winter_image::Image,
+    &winter_pdf::Pdf,
+];
 
 /// What the built-in tools registered, read the first time it is asked
 /// for, after the extension registry says which are disabled.
@@ -83,9 +88,61 @@ pub(crate) fn tab(name: &str) -> Option<&'static TabKind> {
     tabs().iter().find(|tab| tab.name == name)
 }
 
+/// The kinds of tab showing a file the enabled tools open.
+pub(crate) fn viewers() -> &'static [FileViewer] {
+    REGISTERED.enabled.viewers()
+}
+
+/// The enabled tools' kind of tab showing a file named `name`.
+pub(crate) fn viewer(name: &str) -> Option<&'static FileViewer> {
+    viewers().iter().find(|viewer| viewer.name == name)
+}
+
+/// The name and title of the enabled tools' kind of tab named `name`,
+/// showing a file or not.
+pub(crate) fn kind(name: &str) -> Option<(&'static str, &'static str)> {
+    tab(name)
+        .map(|tab| (tab.name, tab.title))
+        .or_else(|| viewer(name).map(|viewer| (viewer.name, viewer.title)))
+}
+
+/// The file at `path` shown in the enabled tool's viewer `name`, for a test
+/// to hold one without naming the tool's crate.
+#[cfg(test)]
+pub(crate) fn open_in(
+    name: &str,
+    path: std::path::PathBuf,
+) -> Box<dyn winter_model::editor::Editor> {
+    let viewer = viewer(name).unwrap_or_else(|| panic!("no viewer {name}"));
+    (viewer.open)(path, None)
+}
+
+/// The enabled tools' viewer claiming the file at `path`, if any does.
+pub(crate) fn claiming(path: &std::path::Path) -> Option<&'static FileViewer> {
+    viewers().iter().find(|viewer| (viewer.claims)(path))
+}
+
+/// The text of each page of the file at `path`, read by the enabled tool
+/// claiming it, for project search; `None` where none reads its text, or
+/// it will not read.
+pub(crate) fn page_text(path: &std::path::Path) -> Option<Vec<Vec<String>>> {
+    let read = claiming(path)?.page_text?;
+    read(std::fs::read(path).ok()?)
+}
+
+/// The icon of the enabled tools' kind of tab named `name`.
+pub(crate) fn icon(name: &str) -> Option<&'static str> {
+    tab(name)
+        .map(|tab| tab.icon)
+        .or_else(|| viewer(name).map(|viewer| viewer.icon))
+}
+
 /// The key tables of the enabled tools' tabs.
 pub(crate) fn key_tables() -> impl Iterator<Item = &'static dyn Listed> {
-    tabs().iter().flat_map(|tab| tab.key_tables.iter().copied())
+    let tabs = tabs().iter().map(|tab| tab.key_tables);
+    let viewers = viewers().iter().map(|viewer| viewer.key_tables);
+    tabs.chain(viewers)
+        .flat_map(|tables| tables.iter().copied())
 }
 
 /// The reply of the enabled tool that answers `request`, run on the
@@ -108,16 +165,21 @@ mod tests {
 
     use super::*;
 
+    /// The crates of the built-in tools, as Rust names them.
+    const TOOL_CRATES: [&str; 4] = ["winter_monitor", "winter_hex", "winter_image", "winter_pdf"];
+
     #[test]
     fn test_a_tool_disabled_registers_nothing_but_its_commands_kept_quiet() {
         for built_in in BUILT_INS {
             let id = built_in.id();
             let on = registered(&[*built_in], &HashSet::new());
-            assert!(!on.enabled.tabs().is_empty(), "{id} opens no tab");
+            let opens = on.enabled.tabs().len() + on.enabled.viewers().len();
+            assert!(opens > 0, "{id} opens no tab");
             assert!(on.switched_off.is_empty(), "{id}");
 
             let off = registered(&[*built_in], &HashSet::from([id.to_string()]));
             assert!(off.enabled.tabs().is_empty(), "{id}: no tab");
+            assert!(off.enabled.viewers().is_empty(), "{id}: no file shown");
             assert!(off.enabled.commands().is_empty(), "{id}: no command");
             assert!(off.enabled.job_runners().is_empty(), "{id}: no work");
             let commands: HashSet<_> = on.enabled.commands().iter().map(|c| c.id).collect();
@@ -147,8 +209,13 @@ mod tests {
     #[test]
     fn test_the_core_names_a_built_in_tool_only_here() {
         // The core learns of a tool from what it registers; naming its
-        // crate anywhere else would keep a part of it when disabled.
+        // crate anywhere else would keep a part of it when disabled. A test
+        // may name one, to build what it checks with.
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let is_test = |path: &Path| {
+            path.file_name().is_some_and(|name| name == "tests.rs")
+                || path.components().any(|part| part.as_os_str() == "tests")
+        };
         let this = src.join("built_ins.rs");
         let mut named = Vec::new();
         let mut folders = vec![src];
@@ -158,9 +225,12 @@ mod tests {
                 if path.is_dir() {
                     folders.push(path);
                 } else if path != this
+                    && !is_test(&path)
                     && path.extension().is_some_and(|ext| ext == "rs")
-                    && std::fs::read_to_string(&path)
-                        .is_ok_and(|text| text.contains("winter_monitor"))
+                    && std::fs::read_to_string(&path).is_ok_and(|text| {
+                        let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+                        TOOL_CRATES.iter().any(|name| code.contains(name))
+                    })
                 {
                     named.push(path);
                 }

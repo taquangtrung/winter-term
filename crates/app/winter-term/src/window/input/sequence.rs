@@ -532,7 +532,10 @@ mod tests {
     fn test_the_navigation_keys_reach_the_page_however_the_layout_spells_them() {
         let mut app = App::new();
         let log = Log::default();
-        app.show_editor(EditorKind::Hex, Box::new(RecordingEditor(log.clone())));
+        app.show_editor(
+            EditorKind::BuiltIn("hex"),
+            Box::new(RecordingEditor(log.clone())),
+        );
         let alt_shift = |c: char| Key {
             shift: true,
             ..alt(c)
@@ -601,7 +604,10 @@ mod tests {
     fn test_a_navigation_the_page_declines_goes_on_to_its_keys() {
         let mut app = App::new();
         let log = Log::default();
-        app.show_editor(EditorKind::Hex, Box::new(FieldEditor(log.clone())));
+        app.show_editor(
+            EditorKind::BuiltIn("hex"),
+            Box::new(FieldEditor(log.clone())),
+        );
         app.route_key(true, Key::with_ctrl(KeyCode::Home));
         app.route_key(true, Key::plain(KeyCode::PageDown));
         assert_eq!(*log.borrow(), ["key C-<home>", "key <next>"]);

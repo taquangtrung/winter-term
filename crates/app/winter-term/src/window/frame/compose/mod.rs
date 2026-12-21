@@ -13,16 +13,15 @@ use misty::Rect;
 use misty::widgets::Scrollbar;
 use winter_base::remote::{self, Method};
 use winter_emulator::{CursorShape, Grid};
+use winter_model::built_in::ViewSettings;
 use winter_model::editor::{Header, HeaderSegment, PathPart, PickPlacement, ScrollPosition};
 use winter_model::input::PendingPrefix;
 use winter_model::layout::TabId;
 use winter_model::list::{ViewportSettings, configure_viewports};
 use winter_model::mode::Mode;
 use winter_model::paint::{Frame, Gutter, Icon};
-use winter_pdf::{MarkColors, PdfEditor};
 use winter_text::TextEditor;
 use winter_text::settings::EditorSettings;
-use winter_theme::{PdfColors, Rgb};
 
 use super::frame_grid::{build_frame_grid, build_outlined_grid, screen_row_starts};
 use super::inspect::token_inspect_popup;
@@ -79,14 +78,16 @@ fn paint_editors(
         // The settings reach the kinds they bear on, before each paint.
         slot.page
             .with_kind_mut(|text: &mut TextEditor| text.configure(settings));
-        // One sentence highlight, scroll margin, and the theme's PDF colors
-        // for every pane, the window's.
-        let mark_colors = pdf_mark_colors(&renderer.theme().pdf);
-        slot.page.with_kind_mut(|pdf: &mut PdfEditor| {
-            pdf.set_sentence_wash(sentences);
-            pdf.set_scroll_margin(config.scroll_margin);
-            pdf.set_mark_colors(mark_colors);
-        });
+        // One sentence highlight, scroll margin, and theme for every file a
+        // tool shows, the window's.
+        if let Some(prepare) = slot.kind().viewer().and_then(|viewer| viewer.prepare) {
+            let settings = ViewSettings {
+                scroll_margin: config.scroll_margin,
+                sentences,
+                theme: renderer.theme(),
+            };
+            prepare(&mut *slot.page, &settings);
+        }
         let viewport_settings = ViewportSettings {
             margin: config.scroll_margin,
             display_line_motions: config.display_line_motions,
@@ -253,34 +254,6 @@ fn paint_editors(
         });
     }
     (paints, gutters)
-}
-
-/// The PDF viewer's colors from the theme's `pdf` block, as RGBA bytes; one
-/// the theme leaves unset, which a built-in theme never does, draws nothing.
-fn pdf_mark_colors(pdf: &PdfColors) -> MarkColors {
-    let rgba = |color: Option<Rgb>| color.map_or([0; 4], |c| [c.r, c.g, c.b, c.a]);
-    MarkColors {
-        annotation_highlight: rgba(pdf.annotation_highlight),
-        annotation_note: rgba(pdf.annotation_note),
-        annotation_strike_out: rgba(pdf.annotation_strike_out),
-        annotation_underline: rgba(pdf.annotation_underline),
-        caret: rgba(pdf.caret),
-        link: rgba(pdf.link),
-        search_current_dark: rgba(pdf.search_current_dark),
-        search_current_light: rgba(pdf.search_current_light),
-        search_match_dark: rgba(pdf.search_match_dark),
-        search_match_light: rgba(pdf.search_match_light),
-        selection: rgba(pdf.selection),
-        sentences: [
-            pdf.sentence_1,
-            pdf.sentence_2,
-            pdf.sentence_3,
-            pdf.sentence_4,
-        ]
-        .map(rgba),
-        spelling: rgba(pdf.spelling),
-        url: rgba(pdf.url),
-    }
 }
 
 /// Each terminal on screen's gutter: its commands' marks, one row of lanes per

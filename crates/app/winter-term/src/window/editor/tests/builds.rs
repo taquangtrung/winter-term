@@ -271,7 +271,7 @@ fn test_synctex_shows_the_pdf_in_this_pane_or_beside_and_reuses_its_tab() {
     let pdf_tabs = |app: &App| {
         app.open_tabs
             .pages()
-            .filter(|(_, slot)| slot.kind() == EditorKind::Pdf)
+            .filter(|(_, slot)| slot.kind() == EditorKind::BuiltIn("pdf"))
             .count()
     };
 

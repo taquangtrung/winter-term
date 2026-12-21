@@ -1,6 +1,6 @@
 # PDF
 
-A `.pdf` file opens in Winter's PDF viewer wherever you open it: Dir, Git, the file browser, PDF text search, or `gx`. Winter draws the document itself, so nothing needs installing. A rebuilt PDF reloads by itself, at the same spot.
+A `.pdf` file opens in Winter's PDF viewer wherever you open it: Dir, Git, the file browser, PDF text search, or `gx`. Winter draws the document itself, so nothing needs installing. A rebuilt PDF reloads by itself, at the same spot. The viewer is the built-in `pdf` extension; [disabled](extensions.md#disabling-one), opening a PDF shows its bytes, SyncTeX hands it to your desktop's viewer, and PDF text search finds nothing.
 
 ## Reading
 

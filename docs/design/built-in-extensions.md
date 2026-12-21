@@ -1,6 +1,6 @@
 # Built-in extensions design
 
-This document is the design for letting people disable the parts of Winter they do not use. Winter's core tools stay as they are, always on. The tools some people never need move out of Winter's core into **built-in extensions**: crates compiled into Winter that join it only through an extension registry, so disabling one takes all of it away. A sidebar view, `Sidebar: Extensions`, enables and disables extensions, as VS Code's Extensions view does. Steps 1 to 3 are built; [As built](#as-built) says where the code differs from the plan. The audit at the end shows how each tool joined Winter before.
+This document is the design for letting people disable the parts of Winter they do not use. Winter's core tools stay as they are, always on. The tools some people never need move out of Winter's core into **built-in extensions**: crates compiled into Winter that join it only through an extension registry, so disabling one takes all of it away. A sidebar view, `Sidebar: Extensions`, enables and disables extensions, as VS Code's Extensions view does. Steps 1 to 3 are built, and step 4 for `hex`, `image`, and `pdf`; [As built](#as-built) says where the code differs from the plan. The audit at the end shows how each tool joined Winter before.
 
 ## Problem
 
@@ -170,7 +170,9 @@ Each step ships on its own, and each new command and setting gets its row in the
 - **Step 1** (by 2026-12-12): the `extensions` block in `settings.darl`, written `id = false`; saving it offers the reload; Copilot's `enable` is gone.
 - **Step 3** (2026-12-01): the `Sidebar: Extensions` view.
 - **Step 2** (2026-12-22): `winter_model::built_in` holds the interface: a `BuiltIn` registers `TabKind`s (page builder, icon, key tables), `OpenCommand`s, and a `JobRunner`. Monitor's crate registers its four pages. The core names the tools only in `crates/app/winter-term/src/built_ins.rs`, checked by `test_the_core_names_a_built_in_tool_only_here`; the four monitor variants of `EditorKind` became `EditorKind::BuiltIn(name)`.
-- **What differs from the plan:** command ids stay as they were (`process_monitor`, not `monitor.process`), so keys people bound keep working. The registrar has no panel views, file claims, segments, or settings yet; they come with the tools that need them in step 4. Monitor's work requests (`JobRequest::Monitor`, `Processes`, `System`) stay in `winter-model`, answered by the tool's runner, or refused while it is disabled. The menus keep their monitor entries by id and leave out one whose command is gone.
+- **Step 4, the viewers** (2026-12-22): `hex`, `image`, and `pdf` register a `FileViewer` each: what it claims on a plain open, what `Open With` offers it for, whether it shows any file's bytes, and, for PDF, its settings before a frame (`ViewSettings`), SyncTeX marks, and page text for project search. `EditorKind` lost `Hex`, `Image`, and `Pdf`, and `KindInfo` opens no file. With PDF disabled, SyncTeX hands the PDF to the desktop; with Hex disabled, a file that is no text says it cannot open.
+- **Step 4, not done:** `todo` and `compile` need panel views, settings, and events (a file saved) in the interface, and their code moved out of `winter-term` into crates of their own.
+- **What differs from the plan:** command ids stay as they were (`process_monitor`, not `monitor.process`), so keys people bound keep working. The registrar has no panel views, segments, or settings yet; they come with `todo` and `compile`. Monitor's work requests (`JobRequest::Monitor`, `Processes`, `System`) stay in `winter-model`, answered by the tool's runner, or refused while it is disabled. The menus keep their monitor entries by id and leave out one whose command is gone.
 
 ## Open questions
 

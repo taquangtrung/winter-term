@@ -62,7 +62,7 @@ const STABLE_SETS: [&str; 3] = ["apps", SYMBOL_SET, TAB_SET];
 
 /// Editor kind to the packed icon naming it. A kind not listed gets
 /// [`FALLBACK_EDITOR_ICON`].
-const EDITOR_ICONS: [(&str, &str); 34] = [
+const EDITOR_ICONS: [(&str, &str); 31] = [
     ("agents", "tabs/agents"),
     ("bib", "file/file_bibtex"),
     ("bibliography", "file/file_bibtex"),
@@ -76,9 +76,7 @@ const EDITOR_ICONS: [(&str, &str); 34] = [
     ("files", "tabs/files"),
     ("git", "file/file_git"),
     ("gtd", "tabs/todo"),
-    ("hex", "file/file_hex"),
     ("ideas", "tabs/ideas"),
-    ("image", "file/file_image"),
     ("journal", "tabs/journal"),
     ("keys", "tabs/keyboard"),
     ("launcher", "tabs/launcher"),
@@ -87,7 +85,6 @@ const EDITOR_ICONS: [(&str, &str); 34] = [
     ("notifications", "tabs/notifications"),
     ("outline", "tabs/outline"),
     ("output", "tabs/output"),
-    ("pdf", "file/file_pdf"),
     ("preview", "file/file_markdown"),
     ("problems", "tabs/problems"),
     ("reading", "tabs/reading"),
@@ -225,8 +222,8 @@ fn editor_icon(kind: &str) -> String {
     if let Some((_, icon)) = EDITOR_ICONS.iter().find(|(name, _)| *name == kind) {
         return icon.to_string();
     }
-    if let Some(tab) = crate::built_ins::tab(kind) {
-        return tab.icon.to_string();
+    if let Some(icon) = crate::built_ins::icon(kind) {
+        return icon.to_string();
     }
     if let Some((_, tail)) = kind.split_once('.')
         && let Some((_, icon)) = EDITOR_ICONS.iter().find(|(name, _)| *name == tail)
@@ -398,13 +395,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_every_codicon_the_pdf_header_names_is_bundled() {
-        for name in winter_pdf::HEADER_ICONS {
-            assert!(name_for(&IconKind::Symbol { name }).is_some(), "{name}");
-        }
-    }
-
-    #[test]
     fn test_a_desktop_app_s_svg_is_drawn_and_one_unread_falls_back() {
         let file = std::env::temp_dir().join(format!("winter-app-icon-{}.svg", std::process::id()));
         let svg = b"<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>";
@@ -570,9 +560,15 @@ mod tests {
             assert_eq!(editor_icon(kind), icon);
             assert!(contains(icon), "{icon} is not packed");
         }
-        for tab in crate::built_ins::tabs() {
-            assert_eq!(editor_icon(tab.name), tab.icon);
-            assert!(contains(tab.icon), "{} is not packed", tab.icon);
+        let tabs = crate::built_ins::tabs()
+            .iter()
+            .map(|tab| (tab.name, tab.icon));
+        let viewers = crate::built_ins::viewers()
+            .iter()
+            .map(|viewer| (viewer.name, viewer.icon));
+        for (name, icon) in tabs.chain(viewers) {
+            assert_eq!(editor_icon(name), icon);
+            assert!(contains(icon), "{icon} is not packed");
         }
         assert!(contains(TERMINAL_ICON));
         assert!(contains(FALLBACK_EDITOR_ICON));
@@ -612,7 +608,8 @@ mod tests {
 
     #[test]
     fn test_every_symbol_a_tool_s_header_names_is_bundled() {
-        for name in winter_image::HEADER_ICONS {
+        let viewers = crate::built_ins::viewers().iter();
+        for name in viewers.flat_map(|viewer| viewer.header_icons.iter().copied()) {
             assert!(name_for(&IconKind::Symbol { name }).is_some(), "{name}");
         }
     }

@@ -83,14 +83,16 @@ mod tests {
     use crate::editors::launcher::LauncherEditor;
     use crate::window::App;
     use crate::window::editor::EditorKind;
-    use winter_hex::HexEditor;
 
     #[test]
     fn test_a_tab_behind_another_wears_the_badge_once_its_file_goes() {
         let path = std::env::temp_dir().join(format!("winter-presence-{}.bin", std::process::id()));
         std::fs::write(&path, b"bytes").expect("written");
         let mut app = App::new();
-        let tab = app.show_editor(EditorKind::Hex, Box::new(HexEditor::new(path.clone())));
+        let tab = app.show_editor(
+            EditorKind::BuiltIn("hex"),
+            crate::built_ins::open_in("hex", path.clone()),
+        );
         app.show_editor(
             EditorKind::Launcher,
             Box::new(LauncherEditor::new(std::env::temp_dir())),

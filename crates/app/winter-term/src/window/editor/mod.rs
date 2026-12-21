@@ -30,7 +30,7 @@ pub(crate) mod remote;
 pub(in crate::window) mod send;
 pub(in crate::window) mod shortcut_keys;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::config::{Config, Placement};
@@ -45,14 +45,12 @@ use winter_base::edit_wait::EditWaiter;
 use winter_base::project;
 use winter_dir::DirEditor;
 use winter_git::GitEditor;
-use winter_hex::HexEditor;
-use winter_image::ImageEditor;
+use winter_model::built_in::FileViewer;
 use winter_model::editor::{
     CompareRequest, Editor, GitViewRequest, Notice, OpenTarget, Page, PdfMark,
 };
 use winter_model::guard::Guarded;
 use winter_model::layout::{Direction, Layout, TabId};
-use winter_pdf::PdfEditor;
 use winter_preview::PreviewEditor;
 use winter_terminal::session::git_editor_command;
 use winter_text::TextEditor;
@@ -98,9 +96,6 @@ pub(in crate::window) enum EditorKind {
     /// The extensions installed as files, and what each may reach.
     Extensions,
     Git,
-    /// A file's bytes.
-    Hex,
-    Image,
     Keys,
     /// What a split opens: the place held for a terminal, a file, a
     /// listing, or the git view.
@@ -108,7 +103,6 @@ pub(in crate::window) enum EditorKind {
     /// A picker's rows, saved as a buffer of their own.
     List,
     Notifications,
-    Pdf,
     /// A Markdown document as it reads rendered.
     Preview,
     /// Every setting of Winter's and its extensions', a page of its own.
@@ -147,22 +141,16 @@ enum Fit {
 }
 
 /// What the window knows of one built-in kind of editor besides its
-/// variant: what it is called, and how it opens.
+/// variant: what it is called, and how a session brings it back.
 struct KindInfo {
     /// Whether a buried buffer of the kind comes back with the session.
     kept_buried: bool,
     name: &'static str,
-    /// The kind's editor for a file, for "Open With"; `None` for a kind
-    /// that does not show one file.
-    opens: Option<OpenFile>,
     /// The kind's editor opened again from a saved session; `None` for one
     /// a restart does not bring back. A build is run again by asking for it.
     reopen: Option<Reopen>,
     title: &'static str,
 }
-
-/// An editor made for a file.
-type OpenFile = fn(PathBuf) -> Box<dyn Editor>;
 
 /// An editor made again from where a session saved it, at a line where it
 /// saved one, or `None` where that is gone.
@@ -174,7 +162,7 @@ type Reopen = fn(PathBuf, Option<usize>, &Config) -> Option<Box<dyn Editor>>;
 
 impl EditorKind {
     /// Every kind, for reading a stored name back.
-    const ALL: [EditorKind; 17] = [
+    const ALL: [EditorKind; 14] = [
         EditorKind::Agents,
         EditorKind::Compile,
         EditorKind::Dir,
@@ -182,13 +170,10 @@ impl EditorKind {
         EditorKind::Extensions,
         EditorKind::Text,
         EditorKind::Git,
-        EditorKind::Hex,
-        EditorKind::Image,
         EditorKind::Keys,
         EditorKind::Launcher,
         EditorKind::List,
         EditorKind::Notifications,
-        EditorKind::Pdf,
         EditorKind::Preview,
         EditorKind::Settings,
         EditorKind::Todo,
@@ -207,7 +192,7 @@ impl EditorKind {
         Self::ALL
             .into_iter()
             .find(|kind| kind.name() == name)
-            .or_else(|| crate::built_ins::tab(name).map(|tab| EditorKind::BuiltIn(tab.name)))
+            .or_else(|| crate::built_ins::kind(name).map(|(name, _)| EditorKind::BuiltIn(name)))
             .or_else(|| {
                 crate::extensions::view(name).map(|view| EditorKind::Extension(view.id.as_str()))
             })
@@ -216,12 +201,49 @@ impl EditorKind {
     /// How the title bar and the window title name the kind.
     pub(in crate::window) fn title(self) -> &'static str {
         match self {
-            EditorKind::BuiltIn(name) => crate::built_ins::tab(name).map_or(name, |tab| tab.title),
+            EditorKind::BuiltIn(name) => {
+                crate::built_ins::kind(name).map_or(name, |(_, title)| title)
+            }
             EditorKind::Extension(id) => {
                 crate::extensions::view(id).map_or(id, |view| view.title.as_str())
             }
             builtin => builtin.info().map_or("", |info| info.title),
         }
+    }
+
+    /// The built-in tool's viewer this kind is, if it shows a file.
+    pub(in crate::window) fn viewer(self) -> Option<&'static FileViewer> {
+        match self {
+            EditorKind::BuiltIn(name) => crate::built_ins::viewer(name),
+            _ => None,
+        }
+    }
+
+    /// The editor of this kind showing the file at `path`, for "Open With";
+    /// `None` for a kind that shows no one file.
+    pub(in crate::window) fn open_file(self, path: PathBuf) -> Option<Box<dyn Editor>> {
+        self.viewer().map(|viewer| (viewer.open)(path, None))
+    }
+
+    /// Whether a buried buffer of the kind comes back with the session:
+    /// every file a tool shows does.
+    fn kept_buried(self) -> bool {
+        self.viewer().is_some() || self.info().is_some_and(|info| info.kept_buried)
+    }
+
+    /// The editor of the kind opened again from a saved session, at the
+    /// line it saved, or `None` where that is gone or the kind does not
+    /// come back.
+    fn reopen(
+        self,
+        path: PathBuf,
+        line: Option<usize>,
+        config: &Config,
+    ) -> Option<Box<dyn Editor>> {
+        if let Some(viewer) = self.viewer() {
+            return path.is_file().then(|| (viewer.open)(path, line));
+        }
+        self.info()?.reopen?(path, line, config)
     }
 
     /// Everything the window knows of a built-in kind, in one place, so a
@@ -244,24 +266,12 @@ impl EditorKind {
                             .then(|| boxed(GitEditor::new(path, git_editor_command())))
                     })
             }
-            EditorKind::Hex => KindInfo::new("hex", "Hex")
-                .with_file(|path| boxed(HexEditor::new(path)))
-                .with_reopen(|path, _, _| path.is_file().then(|| boxed(HexEditor::new(path)))),
-            EditorKind::Image => KindInfo::new("image", "Image")
-                .with_file(|path| boxed(ImageEditor::new(path)))
-                .with_reopen(|path, _, _| path.is_file().then(|| boxed(ImageEditor::new(path)))),
             EditorKind::Keys => KindInfo::new("keys", "Shortcut Keys"),
             EditorKind::Launcher => KindInfo::new("launcher", "New Pane")
                 .with_reopen(|path, _, _| path.is_dir().then(|| boxed(LauncherEditor::new(path)))),
             EditorKind::Notifications => KindInfo::new("notifications", "Notifications"),
             EditorKind::Settings => KindInfo::new("settings", "Settings"),
             EditorKind::Extensions => KindInfo::new("extensions", "Extensions"),
-            EditorKind::Pdf => KindInfo::new("pdf", "PDF")
-                .with_file(|path| boxed(PdfEditor::new(path)))
-                .with_reopen(|path, line, _| {
-                    path.is_file()
-                        .then(|| boxed(PdfEditor::at_page(path, line)))
-                }),
             EditorKind::Preview => KindInfo::new("preview", "Preview")
                 .kept_buried()
                 .with_reopen(|path, _, _| path.is_file().then(|| boxed(PreviewEditor::new(path)))),
@@ -291,23 +301,11 @@ impl KindInfo {
         Self {
             kept_buried: false,
             name,
-            opens: None,
             reopen: None,
             title,
         }
     }
 
-    /// The same, opening a file with `opens`. A kind showing a file on disk
-    /// is kept buried by a session.
-    fn with_file(self, opens: OpenFile) -> Self {
-        Self {
-            kept_buried: true,
-            opens: Some(opens),
-            ..self
-        }
-    }
-
-    /// The same, opened again from a session by `reopen`.
     /// The same kind, its buried buffers coming back with the session, as
     /// one it can open again from where it was looking.
     fn kept_buried(self) -> Self {
@@ -317,6 +315,7 @@ impl KindInfo {
         }
     }
 
+    /// The same, opened again from a session by `reopen`.
     fn with_reopen(self, reopen: Reopen) -> Self {
         Self {
             reopen: Some(reopen),
@@ -338,6 +337,16 @@ fn list_session(id: TabId, slot: PageRef<'_>, buried: bool) -> Option<EditorSess
         path: String::new(),
         state: None,
     })
+}
+
+/// The kind a plain open shows the file at `path` in: an enabled tool's
+/// viewer claiming it, for a file on this machine, else the text editor.
+fn claiming_kind(path: &Path) -> EditorKind {
+    if winter_base::remote::parse(path).is_some() {
+        return EditorKind::Text;
+    }
+    crate::built_ins::claiming(path)
+        .map_or(EditorKind::Text, |viewer| EditorKind::BuiltIn(viewer.name))
 }
 
 /// `editor` boxed, as a tab holds it.
@@ -991,25 +1000,18 @@ impl App {
     /// Open `target`, a file, in the editor that shows its kind, or go to
     /// the tab already showing it; recorded nowhere.
     pub(in crate::window) fn open_file_editor(&mut self, target: OpenTarget) {
-        // The viewers read from the local disk alone.
-        let local = winter_base::remote::parse(&target.path).is_none();
         // Only a tab of the editor this opens is brought back: one chosen
         // with Open With (the file's bytes, a preview) is not what a plain
         // open asks for, and a file shown as bytes once is read again.
-        let kind = match local {
-            true if PdfEditor::handles(&target.path) => EditorKind::Pdf,
-            true if ImageEditor::handles(&target.path) => EditorKind::Image,
-            _ => EditorKind::Text,
-        };
+        let kind = claiming_kind(&target.path);
         if self.reveal_held_file(&target, Some(kind)) {
             return;
         }
-        if local && PdfEditor::handles(&target.path) {
-            self.show_editor(EditorKind::Pdf, Box::new(PdfEditor::new(target.path)));
-            return;
-        }
-        if local && ImageEditor::handles(&target.path) {
-            self.show_editor(EditorKind::Image, Box::new(ImageEditor::new(target.path)));
+        if let Some(editor) = kind
+            .viewer()
+            .map(|viewer| (viewer.open)(target.path.clone(), None))
+        {
+            self.show_editor(kind, editor);
             return;
         }
         self.open_text_editor(target);
@@ -1074,23 +1076,17 @@ impl App {
             self.open_path_editor(target);
             return;
         }
-        let local = winter_base::remote::parse(&target.path).is_none();
-        let kind = match local {
-            true if PdfEditor::handles(&target.path) => EditorKind::Pdf,
-            true if ImageEditor::handles(&target.path) => EditorKind::Image,
-            _ => EditorKind::Text,
-        };
+        let kind = claiming_kind(&target.path);
         if self.prefer_other_pane(Some(kind)) == Spot::Focused {
             self.open_path_editor(target);
             return;
         }
         self.record_recent_file(&target.path);
-        if local && PdfEditor::handles(&target.path) {
-            self.show_editor_split(EditorKind::Pdf, Box::new(PdfEditor::new(target.path)));
-            return;
-        }
-        if local && ImageEditor::handles(&target.path) {
-            self.show_editor_split(EditorKind::Image, Box::new(ImageEditor::new(target.path)));
+        if let Some(editor) = kind
+            .viewer()
+            .map(|viewer| (viewer.open)(target.path.clone(), None))
+        {
+            self.show_editor_split(kind, editor);
             return;
         }
         match TextEditor::at(target) {
@@ -1106,17 +1102,26 @@ impl App {
     /// Show `path` in the PDF viewer at `mark`, or as it is without one: a
     /// tab already showing it is brought up and moved there, else one is
     /// opened in this pane, or with `beside` in the other pane (a tab there
-    /// showing it being taken first).
+    /// showing it being taken first). With no enabled viewer claiming it,
+    /// the desktop's viewer opens it.
     pub(in crate::window) fn show_in_pdf(
         &mut self,
         path: PathBuf,
         mark: Option<PdfMark>,
         beside: bool,
     ) {
+        let viewer = crate::built_ins::claiming(&path).filter(|viewer| viewer.show_mark.is_some());
+        let Some(viewer) = viewer else {
+            let focused = self.layout().focused();
+            let outcome = winter_model::editor::EditorOutcome::OpenExternal(path);
+            self.act_on_editor_outcome(focused, outcome);
+            return;
+        };
+        let kind = EditorKind::BuiltIn(viewer.name);
         let here = self.layout().tabs_in_pane(self.layout().focused());
         // Shown beside, never in the focused pane, where the source is.
         let open = self
-            .buffer_holding(EditorKind::Pdf, |editor| editor.holds_file(&path))
+            .buffer_holding(kind, |editor| editor.holds_file(&path))
             .filter(|buffer| {
                 !beside
                     || !self
@@ -1128,14 +1133,14 @@ impl App {
         let tab = match open.and_then(|buffer| self.go_to_buffer(buffer)) {
             Some(tab) => tab,
             None if beside => {
-                let spot = self.prefer_other_pane(Some(EditorKind::Pdf));
-                self.show_editor_beside(spot, EditorKind::Pdf, Box::new(PdfEditor::new(path)))
+                let spot = self.prefer_other_pane(Some(kind));
+                self.show_editor_beside(spot, kind, (viewer.open)(path, None))
             }
-            None => self.show_editor(EditorKind::Pdf, Box::new(PdfEditor::new(path))),
+            None => self.show_editor(kind, (viewer.open)(path, None)),
         };
-        if let (Some(mark), Some(slot)) = (mark, self.open_tabs.page_mut(&tab)) {
-            slot.page
-                .with_kind_mut(|pdf: &mut PdfEditor| pdf.show_mark(mark));
+        let show_mark = viewer.show_mark.zip(mark);
+        if let (Some((show_mark, mark)), Some(slot)) = (show_mark, self.open_tabs.page_mut(&tab)) {
+            show_mark(&mut *slot.page, mark);
         }
         self.dirty = true;
     }
@@ -1169,20 +1174,31 @@ impl App {
     /// is shown as its bytes instead.
     pub(in crate::window) fn say_text_not_opened(&mut self, path: PathBuf, e: std::io::Error) {
         let local = winter_base::remote::parse(&path).is_none();
-        if e.kind() == std::io::ErrorKind::InvalidData && path.is_file() && local {
-            self.open_hex_editor(path);
+        if e.kind() == std::io::ErrorKind::InvalidData
+            && path.is_file()
+            && local
+            && self.open_as_bytes(path)
+        {
             self.notify(HostNotice::ShownAsBytes(e.to_string()));
             return;
         }
         self.notify(HostNotice::OpenFailed(e.to_string()));
     }
 
-    /// Open `path` in the hex viewer/editor, or go to the tab already showing it.
-    pub(in crate::window) fn open_hex_editor(&mut self, path: PathBuf) {
-        if self.reveal_held_file(&OpenTarget::file(path.clone()), Some(EditorKind::Hex)) {
-            return;
+    /// Open `path` as its bytes, in the enabled tool showing any file's, or
+    /// go to the tab already showing them. Returns whether a tool does.
+    pub(in crate::window) fn open_as_bytes(&mut self, path: PathBuf) -> bool {
+        let bytes = crate::built_ins::viewers()
+            .iter()
+            .find(|viewer| viewer.shows_any_bytes);
+        let Some(viewer) = bytes else {
+            return false;
+        };
+        let kind = EditorKind::BuiltIn(viewer.name);
+        if !self.reveal_held_file(&OpenTarget::file(path.clone()), Some(kind)) {
+            self.show_editor(kind, (viewer.open)(path, None));
         }
-        self.show_editor(EditorKind::Hex, Box::new(HexEditor::new(path)));
+        true
     }
 
     /// Open `path` in an editor tab of its own for a program blocked on it
@@ -1253,7 +1269,7 @@ impl App {
                 if slot.kind == EditorKind::List {
                     return list_session(id, slot, true);
                 }
-                if !slot.kind.info().is_some_and(|info| info.kept_buried) {
+                if !slot.kind.kept_buried() {
                     return None;
                 }
                 let editor = slot.page.as_editor()?;
@@ -1323,9 +1339,7 @@ impl App {
                 .insert_editor(id, kind, Box::new(ListEditor::from_saved(list)));
             return true;
         }
-        let reopen = kind.info().and_then(|info| info.reopen);
-        let Some(mut editor) =
-            reopen.and_then(|reopen| reopen(PathBuf::from(&saved.path), saved.line, &self.config))
+        let Some(mut editor) = kind.reopen(PathBuf::from(&saved.path), saved.line, &self.config)
         else {
             return false;
         };
@@ -1421,11 +1435,8 @@ impl App {
             | EditorKind::Dir
             | EditorKind::Extension(_)
             | EditorKind::Git
-            | EditorKind::Hex
-            | EditorKind::Image
             | EditorKind::Launcher
             | EditorKind::List
-            | EditorKind::Pdf
             | EditorKind::Preview
             | EditorKind::Text
             | EditorKind::View(_) => return None,
