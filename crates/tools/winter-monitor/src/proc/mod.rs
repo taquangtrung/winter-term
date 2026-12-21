@@ -189,8 +189,8 @@ const KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::Refresh,
             id: "refresh",
-            keys: &["r", "C-r", "M-S-r"],
-            label: "Refresh Now",
+            keys: &["r", "C-r"],
+            label: "Read Again",
         },
         Binding {
             action: Act::Pause,
@@ -331,7 +331,7 @@ const DETAIL_KEYS: KeyTable<DetailAct> = KeyTable {
         Binding {
             action: DetailAct::Reload,
             id: "reload",
-            keys: &["r", "C-r", "M-S-r"],
+            keys: &["r", "C-r"],
             label: "Read Again",
         },
         Binding {
@@ -1275,6 +1275,13 @@ impl Default for ProcEditor {
 // ========================================================================
 
 impl Page for ProcEditor {
+    fn read_again(&mut self) -> Option<EditorOutcome> {
+        match self.details.is_some() {
+            true => Some(self.run_details(DetailAct::Reload)),
+            false => self.run(Act::Refresh),
+        }
+    }
+
     /// Over the details while a process is looked into, else the list.
     fn navigate(&mut self, nav: Nav) -> EditorOutcome {
         if self.details.is_none() {

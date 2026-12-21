@@ -931,6 +931,10 @@ impl DirEditor {
 }
 
 impl Page for DirEditor {
+    fn read_again(&mut self) -> Option<EditorOutcome> {
+        self.on_act(keys::Act::Reload)
+    }
+
     /// Over the listing's rows; a rename or a new name being typed keeps
     /// the key for its field.
     fn navigate(&mut self, nav: Nav) -> EditorOutcome {

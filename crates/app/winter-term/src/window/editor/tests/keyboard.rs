@@ -61,9 +61,9 @@ fn test_f1_h_lists_the_focused_editor_s_own_keys() {
     let refresh = view
         .items
         .iter()
-        .find(|(_, label)| label == "Refresh Now")
+        .find(|(_, label)| label == "Read Again")
         .expect("the editor's own key is listed");
-    assert_eq!(refresh.0, "r / C-r / M-S-r");
+    assert_eq!(refresh.0, "r / C-r");
 }
 
 #[test]
@@ -148,15 +148,15 @@ fn test_the_tab_s_key_list_is_grouped_and_slash_filters_it_until_esc() {
     let drawn = draw(&mut app, &window);
     assert!(drawn.iter().any(|text| text == "Vim Motions"), "{drawn:?}");
 
-    for typed in "/ref".chars() {
+    for typed in "/read".chars() {
         app.route_key(true, Key::plain(KeyCode::Char(typed)));
     }
     app.route_key(true, Key::plain(KeyCode::Enter));
     let drawn = draw(&mut app, &window);
-    assert!(drawn.iter().any(|text| text == "Refresh Now"), "{drawn:?}");
+    assert!(drawn.iter().any(|text| text == "Read Again"), "{drawn:?}");
     assert!(!drawn.iter().any(|text| text == "Vim Motions"), "{drawn:?}");
     assert!(
-        drawn.iter().any(|text| text.starts_with("/ref")),
+        drawn.iter().any(|text| text.starts_with("/read")),
         "{drawn:?}"
     );
 
@@ -506,4 +506,45 @@ fn test_window_keys_stay_the_window_s_even_while_typing_in_an_editor() {
         "no line broken"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A page that counts how often it is asked to read again.
+struct ReadsAgain(std::rc::Rc<std::cell::Cell<usize>>);
+
+impl Page for ReadsAgain {
+    fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
+    fn title(&self) -> String {
+        "reads".to_string()
+    }
+
+    fn content(&mut self, _rows: usize, _cols: usize, _wrap: bool) -> Frame {
+        Frame::default()
+    }
+
+    fn on_key(&mut self, _key: &Key) -> EditorOutcome {
+        EditorOutcome::Ignored
+    }
+
+    fn read_again(&mut self) -> Option<EditorOutcome> {
+        self.0.set(self.0.get() + 1);
+        Some(EditorOutcome::Consumed)
+    }
+}
+
+#[test]
+fn test_m_s_r_reads_a_page_again_but_not_in_a_terminal() {
+    let alt_shift_r = winter_model::input::table::keys("M-S-r").expect("a chord")[0];
+    let mut app = App::new();
+    let terminal_tab = app.layout().focused();
+    crate::window::test_support::terminal_in(&mut app, terminal_tab);
+    let read = std::rc::Rc::new(std::cell::Cell::new(0));
+    app.show_page(EditorKind::Sys, Box::new(ReadsAgain(std::rc::Rc::clone(&read))));
+    app.route_key(true, alt_shift_r);
+    assert_eq!(read.get(), 1, "the page in front reads again");
+    app.layout_mut().focus(terminal_tab);
+    app.route_key(true, alt_shift_r);
+    assert_eq!(read.get(), 1, "a terminal's program keeps the key");
 }

@@ -100,8 +100,8 @@ const KEYS: KeyTable<ListAct> = KeyTable {
         Binding {
             action: ListAct::Refresh,
             id: "refresh",
-            keys: &["r", "C-r", "M-S-r"],
-            label: "Look Again",
+            keys: &["r", "C-r"],
+            label: "Read Again",
         },
         Binding {
             action: ListAct::OpenTool,
@@ -652,6 +652,10 @@ impl<S: PanelView> PanelPage<S> {
 }
 
 impl<S: PanelView> Page for PanelPage<S> {
+    fn read_again(&mut self) -> Option<EditorOutcome> {
+        Some(self.view.state_mut().act(ListAct::Refresh))
+    }
+
     fn navigate(&mut self, nav: Nav) -> EditorOutcome {
         self.view.state_mut().list_mut().navigate(nav);
         EditorOutcome::Consumed

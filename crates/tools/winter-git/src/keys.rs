@@ -356,8 +356,8 @@ pub(super) const STATUS_KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::Refresh,
             id: "refresh",
-            keys: &["C-r", "M-S-r"],
-            label: "Read the status again",
+            keys: &["C-r"],
+            label: "Read Again",
         },
     ],
     configurable: true,
@@ -458,8 +458,8 @@ pub(super) const OUTPUT_KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::Refresh,
             id: "refresh",
-            keys: &["C-r", "M-S-r"],
-            label: "Read the output again",
+            keys: &["C-r"],
+            label: "Read Again",
         },
     ],
     configurable: true,

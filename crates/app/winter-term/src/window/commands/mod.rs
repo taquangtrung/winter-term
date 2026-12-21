@@ -120,6 +120,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("close_tab", "Tab: Close", |app, focused| {
         app.close_tab(focused)
     }),
+    window("read_again", "Tab: Read Again", |app, focused| {
+        app.read_tab_again(focused)
+    }),
     window("rename_tab", "Tab: Rename", |app, focused| {
         app.open_tab_rename(focused)
     }),

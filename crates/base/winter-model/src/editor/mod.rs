@@ -526,6 +526,13 @@ pub trait Page: AsAny {
     /// Offer a key to the editor.
     fn on_key(&mut self, key: &Key) -> EditorOutcome;
 
+    /// Read what the page shows again from where it comes from: a listing,
+    /// a status, a process table (`Tab: Read Again`, `M-S-r`). `None` for a
+    /// page with nothing to read again.
+    fn read_again(&mut self) -> Option<EditorOutcome> {
+        None
+    }
+
     /// Run one of the editor's own commands by the name its `keybindings.darl`
     /// block binds it under, or `None` for a name it does not know.
     fn run_command(&mut self, _name: &str) -> Option<EditorOutcome> {

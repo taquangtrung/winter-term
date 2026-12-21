@@ -70,8 +70,8 @@ const KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::Refresh,
             id: "refresh",
-            keys: &["r", "C-r", "M-S-r"],
-            label: "Refresh Now",
+            keys: &["r", "C-r"],
+            label: "Read Again",
         },
         Binding {
             action: Act::Pause,
@@ -722,6 +722,10 @@ impl Default for PortsEditor {
 // ========================================================================
 
 impl Page for PortsEditor {
+    fn read_again(&mut self) -> Option<EditorOutcome> {
+        self.run(Act::Refresh)
+    }
+
     fn navigate(&mut self, nav: Nav) -> EditorOutcome {
         self.list.apply_motion(nav.motion());
         EditorOutcome::Consumed

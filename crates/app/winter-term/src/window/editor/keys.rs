@@ -329,6 +329,18 @@ impl App {
         self.dirty = true;
     }
 
+    /// `Tab: Read Again`: have the page in `focused` read what it shows
+    /// again, where it has anything to read.
+    pub(in crate::window) fn read_tab_again(&mut self, focused: TabId) {
+        let outcome = self
+            .open_tabs
+            .page_mut(&focused)
+            .and_then(|slot| slot.page.read_again());
+        if let Some(outcome) = outcome {
+            self.act_on_editor_outcome(focused, outcome);
+        }
+    }
+
     /// Carry out what an editor asked for. Returns whether the input that produced
     /// it was spent.
     pub(in crate::window) fn act_on_editor_outcome(

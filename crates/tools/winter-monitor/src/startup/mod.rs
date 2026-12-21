@@ -65,7 +65,7 @@ const KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::Refresh,
             id: "refresh",
-            keys: &["r", "C-r", "M-S-r"],
+            keys: &["r", "C-r"],
             label: "Read Again",
         },
         Binding {
@@ -482,6 +482,10 @@ impl Default for StartupEditor {
 // ========================================================================
 
 impl Page for StartupEditor {
+    fn read_again(&mut self) -> Option<EditorOutcome> {
+        self.run(Act::Refresh)
+    }
+
     fn navigate(&mut self, nav: Nav) -> EditorOutcome {
         self.list.apply_motion(nav.motion());
         EditorOutcome::Consumed

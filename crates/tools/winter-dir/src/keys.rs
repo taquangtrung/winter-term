@@ -293,8 +293,8 @@ pub(super) const KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::Reload,
             id: "reload",
-            keys: &["C-r", "M-S-r"],
-            label: "Reload",
+            keys: &["C-r"],
+            label: "Read Again",
         },
         Binding {
             action: Act::Mark,
@@ -839,7 +839,7 @@ impl DirEditor {
     /// Do what a key of the listing's own asks. `None` for a key with nothing
     /// to do in the state the listing is in, which then reaches the motion
     /// layer.
-    fn on_act(&mut self, act: Act) -> Option<EditorOutcome> {
+    pub(super) fn on_act(&mut self, act: Act) -> Option<EditorOutcome> {
         let cursor = self.list.cursor();
         match act {
             Act::ActionsMenu => return Some(self.open_actions_menu()),

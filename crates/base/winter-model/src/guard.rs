@@ -505,6 +505,10 @@ impl<H: Held> Page for Guarded<H> {
         self.write(|editor| editor.take_news())
     }
 
+    fn read_again(&mut self) -> Option<EditorOutcome> {
+        self.write(|editor| editor.read_again())
+    }
+
     fn word_at_cursor(&self) -> Option<String> {
         self.read(|editor| editor.word_at_cursor())
     }

@@ -233,7 +233,7 @@ const LABEL_PULL: &str = "Pull…";
 const LABEL_PUSH: &str = "Push";
 const LABEL_READ_COMMIT: &str = "Read This Commit";
 const LABEL_READ_STASH: &str = "Read This Stash";
-const LABEL_RELOAD: &str = "Reload";
+const LABEL_RELOAD: &str = "Read Again";
 const LABEL_REVERSE_HUNK: &str = "Reverse This Hunk";
 const LABEL_STAGE: &str = "Stage";
 const LABEL_STAGE_ALL: &str = "Stage Everything";
@@ -1335,6 +1335,10 @@ impl GitEditor {
 }
 
 impl Page for GitEditor {
+    fn read_again(&mut self) -> Option<EditorOutcome> {
+        Some(self.reread())
+    }
+
     /// Over the output while it fills the view, else the status view's
     /// rows; an open menu keeps the key.
     fn navigate(&mut self, nav: Nav) -> EditorOutcome {
