@@ -114,8 +114,18 @@ fn test_a_buried_view_lets_its_watch_go_and_watches_anew_when_shown() {
     editor.set_shown(false);
     assert!(editor.watch.tree_watch.is_none() && editor.watch.tree_watch_starting.is_none());
     assert_eq!(editor.next_tick(), None, "nothing to look at");
-    editor.set_shown(true);
+    let shown = editor.set_shown(true);
     assert!(editor.watch.tree_watch_starting.is_some(), "watching again");
+    assert_eq!(
+        command_of(&shown).tag,
+        exec::TAG_STATUS,
+        "what changed unwatched is read"
+    );
+    assert_eq!(
+        editor.set_shown(true),
+        EditorOutcome::Consumed,
+        "shown again while watched, nothing was missed"
+    );
 }
 
 #[test]

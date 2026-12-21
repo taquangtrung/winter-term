@@ -430,6 +430,10 @@ impl MenuState {
 /// Noticing that the repository changed: the watch over the tree, one being set up, and what a change asks to be read again.
 #[derive(Default)]
 struct WatchState {
+    /// Whether the view went out of sight unwatched since it was read, and
+    /// so reads again once shown: a commit or a checkout made meanwhile, in
+    /// a terminal, went unseen.
+    missed: bool,
     /// The repository's file notifications, which say when to read it again;
     /// nothing reads it on a timer.
     tree_watch: Option<watch::TreeWatch>,
@@ -1359,8 +1363,9 @@ impl Page for GitEditor {
     /// again, it watches anew, and the resume reads what changed meanwhile.
     fn set_shown(&mut self, shown: bool) -> EditorOutcome {
         if !shown {
-            self.watch.tree_watch = None;
-            self.watch.tree_watch_starting = None;
+            let watched = self.watch.tree_watch.take().is_some()
+                | self.watch.tree_watch_starting.take().is_some();
+            self.watch.missed |= watched;
             return EditorOutcome::Consumed;
         }
         let unwatched = self.watch.tree_watch.is_none() && self.watch.tree_watch_starting.is_none();
@@ -1371,7 +1376,10 @@ impl Page for GitEditor {
                 self.repo.git_dir.as_deref(),
             ));
         }
-        EditorOutcome::Consumed
+        match std::mem::take(&mut self.watch.missed) {
+            true => self.reread(),
+            false => EditorOutcome::Consumed,
+        }
     }
 
     fn on_selected_rows_key(
