@@ -686,8 +686,9 @@ impl App {
 
     /// What every strip shows of `tab`'s standing after its title. An agent
     /// at work spins; one waiting for you out of sight carries the accent
-    /// dot until you see it, and one waiting with shells left running in
-    /// the background their badge.
+    /// dot until you see it, as any tab with news you have not seen does,
+    /// and one waiting with shells left running in the background their
+    /// badge.
     pub(in crate::window) fn tab_marks(&self, tab: TabId) -> TabMarks {
         let standing = self.tab_standing(tab);
         let asking = standing.and_then(asking_badge);
@@ -695,7 +696,9 @@ impl App {
             // What an agent asks shows as its symbol, seen or not, in place
             // of the dot, which would hide it.
             attention: asking.is_none()
-                && (self.tab_shows_unseen(tab) || self.tab_waiting_for_password(tab)),
+                && (self.tab_shows_unseen(tab)
+                    || self.tab_waiting_for_password(tab)
+                    || self.unseen_news(tab).is_some()),
             badge: match standing {
                 Some(Standing::Asking(_)) => asking,
                 Some(Standing::Background) => self.background_badge(tab),

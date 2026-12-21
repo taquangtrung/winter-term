@@ -114,6 +114,7 @@ use self::runtime::lifecycle::ConfigWatch;
 use self::runtime::lifecycle::ControlChannel;
 use self::runtime::lifecycle::ExitState;
 use self::strip::busy::Busy;
+use self::strip::news::News;
 use self::terminal::errors::ErrorWalk;
 use self::terminal::navigation::{SearchState, VimState};
 use self::terminal::pointer::{PointerState, SelectionState};
@@ -244,6 +245,8 @@ pub struct App {
     pub(in crate::window) tabs: TabsState,
     /// Which tabs are busy, and the spinner their strip titles wear.
     pub(in crate::window) busy: Busy,
+    /// Which tabs have news not seen yet, and wear the attention dot.
+    pub(in crate::window) news: News,
     /// The subagents each agent tab has at work, watched for every view.
     pub(in crate::window) subagents: agents::subagents::Subagents,
     /// The cursor's blink phase and the clock blinking text keeps.

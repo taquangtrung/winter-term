@@ -47,6 +47,9 @@ const ROOT: &str = "opened as root";
 const RUNNING: &str = "running";
 const WAITING: &str = "waiting for you";
 
+/// What follows a tab's news while it wears the attention dot for it.
+const NOT_SEEN: &str = " (not seen)";
+
 /// What the mode's tooltip adds of the marks beside it: a macro being
 /// recorded, and typing going to every pane.
 const RECORDING: &str = "recording a macro";
@@ -499,6 +502,9 @@ impl App {
         }
         if self.tab_shows_unseen(tab) || self.tab_waiting_for_password(tab) {
             said.push(WAITING.to_string());
+        }
+        if let Some(news) = self.unseen_news(tab) {
+            said.push(format!("{news}{NOT_SEEN}"));
         }
         (!said.is_empty()).then(|| said.join(", "))
     }

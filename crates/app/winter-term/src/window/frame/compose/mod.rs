@@ -1192,6 +1192,7 @@ impl App {
             self.resize_all_panes();
         }
         self.mark_agents_seen();
+        self.mark_news_seen();
         self.sync_panel_views();
         self.follow_terminal_programs();
         self.follow_terminal_headers();

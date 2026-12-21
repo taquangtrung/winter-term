@@ -544,7 +544,7 @@ impl App {
 
     /// Whether `tab` is in sight: the front tab of a pane, or the shown
     /// Floating Terminal's.
-    fn tab_in_sight(&self, tab: TabId) -> bool {
+    pub(in crate::window) fn tab_in_sight(&self, tab: TabId) -> bool {
         self.floating_terminal_shown() == Some(tab)
             || self
                 .layout()

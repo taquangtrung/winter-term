@@ -303,6 +303,7 @@ impl App {
             self.act_on_editor_outcome(tab, outcome);
             return;
         }
+        self.take_page_news(owner, None);
         let Some(slot) = self.open_tabs.owner_page_mut(owner) else {
             return;
         };
@@ -343,6 +344,9 @@ impl App {
         });
         if let Some(notice) = notice {
             self.notify_from(Some(tab_id), notice);
+        }
+        if let Some(owner) = self.open_tabs.owner_of(&tab_id) {
+            self.take_page_news(owner, Some(tab_id));
         }
         let requests = self
             .open_tabs

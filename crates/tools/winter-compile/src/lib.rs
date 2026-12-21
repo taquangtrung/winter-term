@@ -267,6 +267,9 @@ pub struct CompileEditor {
     /// What the document's log reported.
     log_messages: Vec<TexMessage>,
     nav: VimNav,
+    /// How the build ended, for the attention dot while its tab or the
+    /// Output view is out of sight; none for one stopped by the user.
+    news: Option<String>,
     notice: Option<CompileNotice>,
     /// The whole-output index of the next line to look for a place in.
     parsed: usize,
@@ -420,6 +423,7 @@ impl CompileEditor {
             log: None,
             log_messages: Vec::new(),
             nav: VimNav::new(),
+            news: None,
             notice: None,
             parsed: 0,
             pending: None,
@@ -566,6 +570,9 @@ impl CompileEditor {
             how: ended(done),
             name: name.clone(),
         };
+        if !matches!(done.end, End::Stopped) {
+            self.news = Some(format!("{name} {}", ended(done)));
+        }
         self.notice = Some(match &done.end {
             End::Exited(status) if status.code == Some(0) => CompileNotice::BuildFinished(end()),
             End::Exited(_) | End::Failed(_) => CompileNotice::BuildFailed(end()),
@@ -1289,6 +1296,10 @@ impl Page for CompileEditor {
 
     fn take_notice(&mut self) -> Option<Notice> {
         self.notice.take().map(CompileNotice::into_notice)
+    }
+
+    fn take_news(&mut self) -> Option<String> {
+        self.news.take()
     }
 
     fn shown_search(&self) -> Option<SearchReport> {

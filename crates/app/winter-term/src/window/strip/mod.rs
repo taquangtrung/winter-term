@@ -1,9 +1,11 @@
 //! The strip of tabs along the top of every pane: where each strip sits, the
 //! pane area left below it, and where a tab let go of goes. Misty draws the
 //! strips and takes the pointer over them ([`view`]); which tabs are busy,
-//! and so wear a spinner, lives in [`busy`].
+//! and so wear a spinner, lives in [`busy`], and which have news not seen
+//! yet, and so wear the attention dot, in [`news`].
 
 pub(in crate::window) mod busy;
+pub(in crate::window) mod news;
 mod sidebar;
 pub(in crate::window) mod view;
 

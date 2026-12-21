@@ -767,6 +767,15 @@ pub trait Page: AsAny {
         None
     }
 
+    /// What happened in the editor since it was last asked that is worth
+    /// coming back for, such as a build ending, in a few words. The host
+    /// asks when it asks for [`Page::take_notice`], and marks the tab with
+    /// the attention dot until it is seen, should it be out of sight. A
+    /// report of progress, or one the user caused, is no news.
+    fn take_news(&mut self) -> Option<String> {
+        None
+    }
+
     /// The search the tab shows now: what it looks for, its direction, and
     /// which match of how many the cursor is on. `None` when it shows none,
     /// before any search and once one ends. The window asks the focused tab

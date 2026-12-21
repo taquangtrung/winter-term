@@ -31,6 +31,7 @@ use crate::window::picker::PickerMemory;
 use crate::window::recent::RecentLists;
 use crate::window::status::status_bar_icons;
 use crate::window::strip::busy::Busy;
+use crate::window::strip::news::News;
 use crate::window::terminal::navigation::{SearchState, VimState};
 use crate::window::terminal::pointer::{PointerState, SelectionState};
 use crate::window::workspace::WorkspaceState;
@@ -274,6 +275,7 @@ impl App {
             tabs: TabsState::default(),
             vim: VimState::default(),
             busy: Busy::default(),
+            news: News::default(),
             subagents: Default::default(),
         }
     }

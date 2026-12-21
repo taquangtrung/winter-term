@@ -17,6 +17,7 @@ use crate::window::appearance::terminal_presentation;
 use crate::window::editor::buffers::{BufferId, Owner};
 use crate::window::editor::{Closing, EditorKind};
 use crate::window::notice::WindowNotice;
+use crate::window::strip::news::{BELL_NEWS, command_end};
 use crate::window::{App, DEFAULT_COLS, DEFAULT_ROWS, SPLIT_RATIO};
 
 // ========================================================================
@@ -501,6 +502,8 @@ impl App {
         // Whether a command started or finished in any terminal, as its shell
         // reported (OSC 133), which the Sessions view shows.
         let mut turned = false;
+        // The terminals whose command ended, and how, for the attention dot.
+        let mut finished: Vec<(BufferId, String)> = Vec::new();
         // How the window shows each terminal (its cell size and theme
         // colors, which programs may ask about) is set every pump: a font or
         // theme change reaches every pane on the next one, however it was
@@ -553,6 +556,11 @@ impl App {
                     exited.push(id);
                 }
                 turned |= terminal.command_running() != was_running;
+                // Back at the prompt: the command ended, which is news out
+                // of sight. A full-screen program starting only hides it.
+                if was_running && terminal.scrollback().is_at_prompt() {
+                    finished.push((id, command_end(terminal.scrollback().blocks().last())));
+                }
             }
             if let Some(why) = terminal.take_failure() {
                 failures.push(why);
@@ -602,6 +610,10 @@ impl App {
         }
         for id in rang {
             self.note_agent_attention(id);
+            self.note_terminal_news(id, BELL_NEWS.to_string());
+        }
+        for (id, news) in finished {
+            self.note_terminal_news(id, news);
         }
         for (id, state) in reported {
             self.take_hook_state(id, state);
