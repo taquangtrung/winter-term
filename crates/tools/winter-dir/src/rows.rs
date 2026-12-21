@@ -231,7 +231,7 @@ pub fn entry_row(
         let gap = start.saturating_sub(label_len).max(1);
         if is_walked_now(row, style) {
             icons.push(Icon {
-                col: label_len + gap + DETAIL_SIZE_WIDTH - SPINNER_WIDTH,
+                col: label_len + gap + spinner_offset(style.size),
                 kind: IconKind::Spinner,
                 row: 0,
             });
@@ -255,10 +255,21 @@ pub fn entry_row(
     (spans, icons, marks)
 }
 
-/// Whether `row` is a directory whose first walk is under way, its size
-/// column the spinner's.
+/// Whether `row` is a directory whose walk is under way, its first or one
+/// over a total that changed, which wears the spinner.
 fn is_walked_now(row: &Row, style: RowStyle) -> bool {
-    style.show_sizes && style.walking && row.entry.is_dir() && style.size.is_none()
+    style.show_sizes && style.walking && row.entry.is_dir()
+}
+
+/// Where in the size column the spinner sits: at its end on a first walk,
+/// where the total will land, and a blank short of the old total on a walk
+/// again, which keeps showing until the new one lands.
+fn spinner_offset(size: Option<u64>) -> usize {
+    let taken = match size {
+        Some(bytes) => format_size(bytes).chars().count() + 1,
+        None => 0,
+    };
+    DETAIL_SIZE_WIDTH.saturating_sub(taken + SPINNER_WIDTH)
 }
 
 /// What leads `row`'s name: its indent, fold glyph, and the icon's columns
@@ -603,6 +614,50 @@ mod tests {
             .expect("the walk spins");
         let size_end = width - trailing_width(true) + DETAIL_SIZE_WIDTH;
         assert_eq!(spinner.col + SPINNER_WIDTH, size_end);
+    }
+
+    #[test]
+    fn test_a_directory_walked_again_spins_beside_its_old_total() {
+        // Going up to a parent walks again the folders whose totals
+        // changed: each shows its old total until the new one lands, and
+        // the spinner says which one is being walked.
+        let dir = row("src", EntryKind::Dir, 0, false);
+        let width = 60;
+        for show_details in [true, false] {
+            let style = RowStyle {
+                show_details,
+                show_sizes: true,
+                size: Some(2048),
+                walking: true,
+                width,
+                ..RowStyle::default()
+            };
+            let (spans, icons, _) = entry_row(&dir, None, style, SystemTime::UNIX_EPOCH);
+            let painted = text(spans);
+            assert!(painted.contains(&format_size(2048)), "got {painted:?}");
+            let spinner = icons
+                .iter()
+                .find(|icon| icon.kind == IconKind::Spinner)
+                .expect("the walk again spins");
+            let at = painted.find(&format_size(2048)).expect("the old total");
+            let total = painted[..at].chars().count();
+            assert_eq!(spinner.col + SPINNER_WIDTH + 1, total, "a blank before it");
+            let blank = painted
+                .chars()
+                .nth(spinner.col)
+                .expect("the spinner's cell");
+            assert_eq!(blank, ' ', "the spinner draws over a blank");
+
+            let resting = RowStyle {
+                walking: false,
+                ..style
+            };
+            let (_, icons, _) = entry_row(&dir, None, resting, SystemTime::UNIX_EPOCH);
+            assert!(
+                icons.iter().all(|icon| icon.kind != IconKind::Spinner),
+                "done"
+            );
+        }
     }
 
     #[test]

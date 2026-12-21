@@ -43,7 +43,7 @@ Dir (`C-S-d`, or `Dir: Open Working Directory`) lists a directory as a foldable 
 - Copying or moving one entry asks for its new path, the directory shown in another pane typed in. Several entries go into a folder chosen in the file browser, which opens there.
 - A marked entry's row is tinted in the theme's `marked` color. The gutter shows its git state.
 - Click **Size** or **Age** over the columns to sort by it; click it again to sort by name. An arrow marks the column the listing is sorted by.
-- Directory sizes are kept once walked, in every Dir tab, so a tab opened later shows them at once. `M-S-r` walks the ones shown again.
+- Directory sizes are kept once walked, in every Dir tab, so a tab opened later shows them at once. `M-S-r` walks the ones shown again. A spinner marks the folder being walked; one walked again keeps its old size beside the spinner until the new one lands.
 - A restart keeps each Dir tab's columns, sorting, and hidden entries, and the sizes walked so far, which show at once and are walked again.
 - The **actions menu** (`a`) lists every action for the targets, each with one letter: `o` open, `e` open in its application, `h` open in Hex, `r` `c` `m` rename, copy, move, `d` `D` trash, delete, `p` permissions, `u` `z` extract, compress, and in a repository `M` `git mv` and `a` `git add -f`.
 - **Renaming in place** (`C-S-e`) makes every name editable text with the editor's shortcut keys. A changed name shows in the renamed color with a pencil in the gutter. `C-S-s`, `ZZ`, or `C-S-e` again applies the renames (asking first for more than one); `C-c C-k` or `ZQ` throws them away. `Enter` moves on to the next name. Swapping two names works.
