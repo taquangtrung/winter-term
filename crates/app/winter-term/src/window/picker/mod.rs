@@ -64,7 +64,7 @@ pub(in crate::window) const PICKER_HEIGHT_SHARE: f32 = 0.6;
 
 /// The pickers that act on the terminal in front without a live preview:
 /// they open over the Floating Terminal rather than putting it away.
-const ABOUT_THE_TAB_IN_FRONT: [&str; 2] = [sources::CLIP_RING, sources::SHELL_HISTORY];
+const ABOUT_THE_TAB_IN_FRONT: [&str; 2] = [sources::CLIP_HISTORY, sources::SHELL_HISTORY];
 
 // ========================================================================
 // Data Structures

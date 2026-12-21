@@ -1,7 +1,7 @@
 //! The pickers over what the window holds, each a listing built afresh when
 //! it opens and when it is resumed: the recent list (`C-S-z`), the buffers
 //! (`C-x C-b`), the panes, the directories the shells were in, the clipboard
-//! ring, and the shell's history.
+//! history, and the shell history.
 
 use std::collections::HashSet;
 use std::env;
@@ -37,12 +37,12 @@ const QUICK_OPEN_TITLE: &str = "Quick Open";
 const BUFFERS_TITLE: &str = "Buffers";
 const PANES_TITLE: &str = "Panes: a tab's number goes straight to it";
 const RECENT_DIRS_TITLE: &str = "Recent directories: Enter changes to one";
-const CLIP_RING_TITLE: &str = "Clipboard ring: Enter pastes one";
+const CLIP_HISTORY_TITLE: &str = "Clipboard history: Enter pastes one";
 const HISTORY_TITLE: &str = "Shell history: newest first, Enter inserts it";
 
-/// The ids of the clipboard ring and the shell history, pickers that act on
+/// The ids of the clipboard history and the shell history, pickers that act on
 /// the terminal in front.
-pub(in crate::window) const CLIP_RING: &str = "clip_ring";
+pub(in crate::window) const CLIP_HISTORY: &str = "clip_history";
 pub(in crate::window) const SHELL_HISTORY: &str = "shell_history";
 
 /// Section headings in Quick Open.
@@ -245,8 +245,8 @@ impl App {
 
     /// What was copied lately, newest first, each by its first line, the
     /// number of lines at its right when it has more than one.
-    pub(in crate::window) fn clip_ring_listing(&self, copied: &[String]) -> Listing {
-        let mut list = Listing::new(CLIP_RING, CLIP_RING_TITLE)
+    pub(in crate::window) fn clip_history_listing(&self, copied: &[String]) -> Listing {
+        let mut list = Listing::new(CLIP_HISTORY, CLIP_HISTORY_TITLE)
             .placeholder("Filter copied text")
             .preview(PreviewKind::Panel);
         for (at, text) in copied.iter().enumerate() {

@@ -5,7 +5,7 @@
 //! - `listing`: a fixed list of rows the window built, each doing what its
 //!   outcomes say; most pickers are one.
 //! - `lists`: the listings over what the window holds: recent, buffers,
-//!   panes, directories, the clipboard ring, the shell's history.
+//!   panes, directories, the clipboard history, the shell's history.
 //! - `locate`: the whole disk, searched by name.
 //! - `skim`: the live pickers, Skim and the outline.
 //! - `search`: project search and the Todo picker.
@@ -38,7 +38,7 @@ pub(in crate::window) use browser::{Chooser, Choosing};
 pub(in crate::window) use extension::{ExtensionChoice, ExtensionSource, PickerLink};
 pub(in crate::window) use files::FileSource;
 pub(in crate::window) use listing::{Entry, Listing};
-pub(in crate::window) use lists::{CLIP_RING, SHELL_HISTORY};
+pub(in crate::window) use lists::{CLIP_HISTORY, SHELL_HISTORY};
 pub(in crate::window) use locate::LocateSource;
 pub(in crate::window) use search::{PdfSearch, ProjectSearch, TodoSearch, pattern_regex};
 pub(in crate::window) use skim::{LiveLines, color_live_rows};
@@ -134,9 +134,9 @@ pub(in crate::window) fn rebuild(
     let focused = app.layout().focused();
     let listing = match id {
         "buffers" => app.buffer_listing(),
-        "clip_ring" => {
-            let copied = app.clip_ring_entries();
-            app.clip_ring_listing(&copied)
+        "clip_history" => {
+            let copied = app.clip_history_entries();
+            app.clip_history_listing(&copied)
         }
         "commands" => app.command_palette(),
         "panes" => app.pane_listing(),

@@ -95,7 +95,7 @@ pub(in crate::window) enum WindowOutcome {
     OpenInApp(DesktopApp),
     /// Open the focused tab's file with another editor, by its kind.
     OpenWith(String),
-    /// Paste an entry of the clipboard ring, by its place.
+    /// Paste an entry of the clipboard history, by its place.
     Paste(usize),
     /// Run a command by its id.
     RunCommand(String),
@@ -201,7 +201,7 @@ impl App {
             WindowOutcome::OpenFileBeside(target) => self.open_beside(focused, target),
             WindowOutcome::OpenInApp(app) => self.open_focused_in_app(&app, focused),
             WindowOutcome::OpenWith(kind) => self.open_focused_with(&kind, focused),
-            WindowOutcome::Paste(at) => self.paste_from_ring(at),
+            WindowOutcome::Paste(at) => self.paste_from_history(at),
             WindowOutcome::RunCommand(id) => {
                 if id != REPEAT_LAST_COMMAND {
                     self.recent.last_palette_command = Some(id.clone());

@@ -301,9 +301,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         app.open_markdown_preview()
     }),
     window(
-        "paste_from_clipboard_ring",
-        "Clipboard: Paste from Clipboard Ring",
-        |app, _| app.open_clip_ring(),
+        "paste_from_history",
+        "Clipboard: Paste from History",
+        |app, _| app.open_clip_history(),
     ),
     window(
         "open_file_manager",
@@ -328,11 +328,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     ),
     window("fix_all", "Problems: Fix All", |app, _| app.fix_all()),
     editor("revert_file", "File: Revert"),
-    window(
-        "clear_clipboard_ring",
-        "Clipboard: Clear Clipboard Ring",
-        |app, _| app.clear_clip_ring(),
-    ),
+    window("clear_history", "Clipboard: Clear History", |app, _| {
+        app.clear_clip_history()
+    }),
     editor("find_citation", "LaTeX: Find Citation"),
     editor(
         "toggle_executable",
@@ -901,10 +899,10 @@ impl App {
         }
     }
 
-    /// Empty the clipboard ring.
-    fn clear_clip_ring(&mut self) {
+    /// Empty the clipboard history.
+    fn clear_clip_history(&mut self) {
         self.input.clipboards.clear_ring();
-        self.notify(WindowNotice::RingCleared);
+        self.notify(WindowNotice::HistoryCleared);
     }
 
     /// Detach the terminal in tab `focused` from its mux session, which

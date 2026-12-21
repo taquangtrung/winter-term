@@ -210,8 +210,8 @@ impl App {
     /// clipboard could not be reached.
     fn copy_for_editor(&mut self, text: &str, notice: String) {
         let copied = self.input.copy_to_system(text);
-        // Kept either way: a paste falls back on the ring where the system has
-        // no clipboard to give.
+        // Kept either way: a paste falls back on the history where the
+        // system has no clipboard to give.
         self.input.remember_copy(text);
         if copied {
             self.notify(HostNotice::Copied(notice));
@@ -268,9 +268,9 @@ impl App {
         }
     }
 
-    /// Put what a delete took on the clipboard and in the clipboard ring,
+    /// Put what a delete took on the clipboard and in the clipboard history,
     /// saying nothing: a clipboard the system cannot give still leaves the
-    /// ring, which a paste falls back on.
+    /// history, which a paste falls back on.
     pub(in crate::window) fn copy_quietly(&mut self, text: &str) {
         self.input.copy_to_system(text);
         self.input.remember_copy(text);

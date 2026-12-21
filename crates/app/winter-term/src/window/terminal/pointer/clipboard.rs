@@ -26,8 +26,8 @@ const PASTE_END: &[u8] = b"\x1b[201~";
 /// paste early and run the rest as typed commands.
 const PASTE_ESCAPES: [char; 2] = ['\x1b', '\u{9b}'];
 
-/// How many copies the clipboard ring keeps.
-const CLIP_RING_SIZE: usize = 50;
+/// How many copies the clipboard history keeps.
+const CLIP_HISTORY_SIZE: usize = 50;
 
 // ========================================================================
 // Data Structures
@@ -36,8 +36,8 @@ const CLIP_RING_SIZE: usize = 50;
 /// The system clipboard and what this window copied lately.
 #[derive(Default)]
 pub(in crate::window) struct Clipboards {
-    /// What was copied lately, newest first, for the clipboard ring.
-    ring: Vec<String>,
+    /// What was copied lately, newest first, for the clipboard history.
+    history: Vec<String>,
     /// A single long-lived clipboard handle, created on first use. On Linux
     /// the process must keep the clipboard owner alive to serve the contents
     /// to other apps; a fresh handle dropped right after writing loses them,
@@ -52,12 +52,12 @@ pub(in crate::window) struct Clipboards {
 impl Clipboards {
     /// The newest copy this window made.
     pub(in crate::window) fn latest(&self) -> Option<&str> {
-        self.ring.first().map(String::as_str)
+        self.history.first().map(String::as_str)
     }
 
-    /// Forget every copy the ring holds.
+    /// Forget every copy the history holds.
     pub(in crate::window) fn clear_ring(&mut self) {
-        self.ring.clear();
+        self.history.clear();
     }
 }
 
@@ -285,25 +285,25 @@ impl App {
         }
     }
 
-    /// Show the clipboard ring, what is on the clipboard now first where it
+    /// Show the clipboard history, what is on the clipboard now first where it
     /// was copied somewhere else.
-    pub(in crate::window) fn open_clip_ring(&mut self) {
+    pub(in crate::window) fn open_clip_history(&mut self) {
         if let Some(now) = self.clipboard_text() {
             self.input.remember_copy(&now);
         }
-        let listing = self.clip_ring_listing(&self.clip_ring_entries());
+        let listing = self.clip_history_listing(&self.clip_history_entries());
         self.open_picker(Box::new(listing));
     }
 
     /// What was copied lately, newest first.
-    pub(in crate::window) fn clip_ring_entries(&self) -> Vec<String> {
-        self.input.clipboards.ring.clone()
+    pub(in crate::window) fn clip_history_entries(&self) -> Vec<String> {
+        self.input.clipboards.history.clone()
     }
 
-    /// Paste entry `at` of the clipboard ring wherever typing goes, and put
-    /// it back on the clipboard at the ring's front.
-    pub(in crate::window) fn paste_from_ring(&mut self, at: usize) {
-        let Some(text) = self.input.clipboards.ring.get(at).cloned() else {
+    /// Paste entry `at` of the clipboard history wherever typing goes, and put
+    /// it back on the clipboard at the history's front.
+    pub(in crate::window) fn paste_from_history(&mut self, at: usize) {
+        let Some(text) = self.input.clipboards.history.get(at).cloned() else {
             return;
         };
         self.input.copy_to_system(&text);
@@ -505,15 +505,15 @@ impl InputState {
             .is_ok()
     }
 
-    /// Keep `text` at the front of the clipboard ring, once.
+    /// Keep `text` at the front of the clipboard history, once.
     pub(in crate::window) fn remember_copy(&mut self, text: &str) {
         if text.trim().is_empty() {
             return;
         }
-        let ring = &mut self.clipboards.ring;
-        ring.retain(|kept| kept != text);
-        ring.insert(0, text.to_string());
-        ring.truncate(CLIP_RING_SIZE);
+        let history = &mut self.clipboards.history;
+        history.retain(|kept| kept != text);
+        history.insert(0, text.to_string());
+        history.truncate(CLIP_HISTORY_SIZE);
     }
 }
 
@@ -892,20 +892,20 @@ mod tests {
     }
 
     #[test]
-    fn test_the_clipboard_ring_keeps_each_copy_once_newest_first() {
+    fn test_the_clipboard_history_keeps_each_copy_once_newest_first() {
         let mut app = crate::window::test_support::app_with_tabs(1);
         for text in ["one", "two", "one", "   "] {
             app.input.remember_copy(text);
         }
         assert_eq!(
-            app.input.clipboards.ring,
+            app.input.clipboards.history,
             ["one", "two"],
             "blank copies are not kept"
         );
         for at in 0..60 {
             app.input.remember_copy(&format!("copy {at}"));
         }
-        assert_eq!(app.input.clipboards.ring.len(), CLIP_RING_SIZE);
-        assert_eq!(app.input.clipboards.ring[0], "copy 59");
+        assert_eq!(app.input.clipboards.history.len(), CLIP_HISTORY_SIZE);
+        assert_eq!(app.input.clipboards.history[0], "copy 59");
     }
 }

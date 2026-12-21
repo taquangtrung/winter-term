@@ -917,7 +917,7 @@ mod tests {
         let mut app = App::new();
         app.show_floating_terminal(idle_terminal());
         let floating = app.floating_terminal_shown().expect("shown");
-        pane_picker(&mut app, crate::window::picker::sources::CLIP_RING);
+        pane_picker(&mut app, crate::window::picker::sources::CLIP_HISTORY);
         assert_eq!(app.floating_terminal_shown(), Some(floating), "still shown");
         assert_eq!(app.parts.picker_owner(), Some(Owner::Tab(floating)));
         app.press_in_picker("ESC");
