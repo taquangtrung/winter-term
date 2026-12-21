@@ -1,7 +1,7 @@
 //! The listing's tests.
 
 use super::*;
-use keys::{Act, EDIT_KEYS, KEYS};
+use keys::{Act, EDIT_KEYS, KEYS, SECTIONS};
 use notice::DirNotice;
 use sizes::{MAX_KEPT_SIZES, SharedSizes, SizeEntry};
 use std::fs;
@@ -2539,6 +2539,21 @@ fn test_the_motion_keys_mean_their_vim_motions_in_the_listing() {
 fn test_every_key_of_the_listing_is_spelled_right() {
     assert_eq!(table::invalid_specs(&KEYS), Vec::<&str>::new());
     assert_eq!(table::invalid_specs(&EDIT_KEYS), Vec::<&str>::new());
+}
+
+#[test]
+fn test_the_key_list_groups_the_listing_s_own_keys_first_in_sections() {
+    assert_eq!(
+        table::unknown_sections(&KEYS, &SECTIONS),
+        Vec::<&str>::new(),
+        "each section starts at an entry"
+    );
+    let tree = TempTree::new("dir-sections");
+    let editor = DirEditor::new(tree.0.clone());
+    let mut groups: Vec<String> = editor.keys().into_iter().map(|row| row.group).collect();
+    groups.dedup();
+    let titles: Vec<&str> = SECTIONS.iter().map(|(_, title)| *title).collect();
+    assert_eq!(groups[..titles.len()], titles, "{groups:?}");
 }
 
 #[test]

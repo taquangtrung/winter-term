@@ -24,6 +24,18 @@ use super::{ASK_COPY, ASK_GIT_MOVE, ASK_MKDIR, ASK_MOVE, ASK_NEW_FILE, DirEditor
 /// The thread files marked for the diff tool are read on.
 const COMPARE_READ_THREAD: &str = "winter compare read";
 
+/// Where the listing's own keys start each group of the key list, by the
+/// id of a group's first binding, and the group's title.
+pub(super) const SECTIONS: [(&str, &str); 7] = [
+    ("enter", "Dir: Open"),
+    ("expand", "Dir: Tree"),
+    ("search", "Dir: Search"),
+    ("next_sibling", "Dir: Move"),
+    ("hidden", "Dir: View"),
+    ("mark", "Dir: Mark"),
+    ("new_file", "Dir: Change Files"),
+];
+
 /// The listing's own keys, ahead of the shared motions.
 pub(super) const KEYS: KeyTable<Act> = KeyTable {
     block: "dir",
@@ -627,7 +639,7 @@ impl DirEditor {
         if self.edit.is_some() {
             return table::help(&EDIT_KEYS);
         }
-        let mut rows = table::help(&KEYS);
+        let mut rows = table::help_in_sections(&KEYS, &SECTIONS);
         rows.extend(VimNav::help());
         rows
     }
