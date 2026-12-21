@@ -119,8 +119,10 @@ pub(in crate::window) enum WindowNotice {
     /// Winter's hooks could not be added to an agent's settings, with why.
     HooksNotInstalled(String),
     /// Installing an extension failed, with why.
+    #[cfg_attr(not(feature = "wasm-extensions"), allow(dead_code))]
     InstallFailed(String),
     /// An extension was installed, by its id.
+    #[cfg_attr(not(feature = "wasm-extensions"), allow(dead_code))]
     Installed(String),
     /// A handler panicked and the window carried on.
     InternalError(InternalError),
@@ -152,6 +154,7 @@ pub(in crate::window) enum WindowNotice {
     /// The path of this binary is not known, for a new window.
     NewWindowNoBinary,
     /// No state directory to keep extension approvals in.
+    #[cfg_attr(not(feature = "wasm-extensions"), allow(dead_code))]
     NoApprovalStore,
     /// No macro has been recorded.
     NoMacro,
@@ -186,6 +189,7 @@ pub(in crate::window) enum WindowNotice {
     /// Only a sidebar's view moves to the other sidebar.
     NotInASidebar,
     /// An extension was turned down, by its id.
+    #[cfg_attr(not(feature = "wasm-extensions"), allow(dead_code))]
     NotInstalled(String),
     /// The pane is not attached to a mux session.
     NotMux,

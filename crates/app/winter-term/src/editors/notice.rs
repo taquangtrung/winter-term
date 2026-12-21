@@ -23,6 +23,7 @@ pub(crate) enum ExtensionViewNotice {
 
 /// What the Extensions page asks before an action.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(not(feature = "wasm-extensions"), allow(dead_code))]
 pub(crate) enum ExtensionsConfirmation {
     /// Removing the extension with this id, and what it was granted.
     Remove(String),
@@ -30,6 +31,7 @@ pub(crate) enum ExtensionsConfirmation {
 
 /// What the Extensions page says.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(not(feature = "wasm-extensions"), allow(dead_code))]
 pub(crate) enum ExtensionsNotice {
     /// A change went through, as it reported itself; it takes effect after
     /// a restart.
@@ -77,6 +79,7 @@ impl ExtensionViewNotice {
 // ExtensionsConfirmation
 // ========================================================================
 
+#[cfg_attr(not(feature = "wasm-extensions"), allow(dead_code))]
 impl ExtensionsConfirmation {
     /// The question the window asks: the one place its wording is decided.
     pub(crate) fn to_confirmation(&self) -> Confirmation {
@@ -94,6 +97,7 @@ impl ExtensionsConfirmation {
 // ExtensionsNotice
 // ========================================================================
 
+#[cfg_attr(not(feature = "wasm-extensions"), allow(dead_code))]
 impl ExtensionsNotice {
     /// The notice the status bar shows.
     pub(crate) fn into_notice(self) -> Notice {

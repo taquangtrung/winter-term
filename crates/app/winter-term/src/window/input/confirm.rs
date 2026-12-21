@@ -9,10 +9,12 @@ use winter_model::button::ButtonGroup;
 use winter_model::input::Key;
 use winter_model::layout::TabId;
 
+#[cfg(feature = "wasm-extensions")]
 use crate::extensions::manage::Review;
 use crate::render::InputView;
 use crate::window::App;
 use crate::window::editor::PendingClose;
+#[cfg(feature = "wasm-extensions")]
 use crate::window::extension_installs::ExtensionRequest;
 use crate::window::input::overlay::{Asker, ConfirmPrompt, Overlay};
 
@@ -43,6 +45,7 @@ impl App {
 
     /// Ask `asked` for the extension installer, installing `review` on a
     /// yes and leaving it out on a no.
+    #[cfg(feature = "wasm-extensions")]
     pub(in crate::window) fn ask_to_install(&mut self, asked: Confirmation, review: Review) {
         self.confirm(asked, Asker::Install(Box::new(review)));
     }
@@ -80,6 +83,7 @@ impl App {
                     self.act_on_editor_outcome(tab, outcome);
                 }
             }
+            #[cfg(feature = "wasm-extensions")]
             Asker::Install(review) => {
                 let asked = match yes {
                     true => ExtensionRequest::Install(review),
@@ -96,7 +100,9 @@ impl App {
         let prompt = self.parts.confirm_prompt()?;
         let card = match &prompt.then {
             Asker::Editor { card, .. } => *card,
-            Asker::Install(_) | Asker::Window(_) => None,
+            #[cfg(feature = "wasm-extensions")]
+            Asker::Install(_) => None,
+            Asker::Window(_) => None,
         };
         Some(InputView {
             buttons: prompt.buttons.to_view(),

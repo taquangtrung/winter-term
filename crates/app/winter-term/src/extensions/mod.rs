@@ -88,6 +88,7 @@ pub(crate) struct LoadProblem {
 
 impl LoadProblem {
     /// `why`, about the extension `extension`.
+    #[cfg_attr(not(feature = "wasm-extensions"), allow(dead_code))]
     pub(crate) fn of(extension: impl Into<String>, why: impl Into<String>) -> Self {
         Self {
             extension: Some(extension.into()),
@@ -121,6 +122,7 @@ pub(crate) struct UserFolder {
 impl UserFolder {
     /// The folder the extension asks for with `ask`, kept as its setting
     /// `setting`, reached once `grant` has been given it.
+    #[cfg_attr(not(feature = "wasm-extensions"), allow(dead_code))]
     pub(crate) fn new(
         ask: String,
         setting: String,

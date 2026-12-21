@@ -262,10 +262,8 @@ impl App {
             // No agent ran here through the reload: one started later is
             // new, and takes its place among the agents. A tab the session
             // kept as an agent's stops counting as one.
-            (false, None) => {
-                if self.tabs.agents.settled.remove(&terminal) {
-                    self.mark_agent_tab(terminal, false);
-                }
+            (false, None) if self.tabs.agents.settled.remove(&terminal) => {
+                self.mark_agent_tab(terminal, false);
             }
             _ => {}
         }

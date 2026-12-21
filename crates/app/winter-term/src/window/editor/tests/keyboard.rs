@@ -375,7 +375,7 @@ fn test_window_keys_stay_the_window_s_even_while_typing_in_an_editor() {
     app.open_path_editor(OpenTarget::file(file));
     let editor = app.layout().focused();
     let hit = |app: &mut App, key: Key| {
-        app.route_key(true, key.clone());
+        app.route_key(true, key);
         app.route_key(false, key);
     };
     hit(&mut app, press(KeyCode::Char('i')));

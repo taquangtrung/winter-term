@@ -143,6 +143,7 @@ pub(in crate::window) struct Chooser {
 /// What a browser opened to choose chooses.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::window) enum Choosing {
+    #[cfg_attr(not(feature = "wasm-extensions"), allow(dead_code))]
     File,
     Folder,
 }

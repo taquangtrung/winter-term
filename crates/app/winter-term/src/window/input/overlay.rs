@@ -15,6 +15,7 @@ use winter_model::editor::{OpenTarget, PromptReply};
 use winter_model::layout::TabId;
 use winter_model::notify::Notice;
 
+#[cfg(feature = "wasm-extensions")]
 use crate::extensions::manage::Review;
 use crate::window::ActionMenuCard;
 use crate::window::App;
@@ -133,6 +134,7 @@ pub(in crate::window) enum Asker {
     },
     /// The extension installer, which installs the component reviewed on
     /// a yes and leaves it out on a no.
+    #[cfg(feature = "wasm-extensions")]
     Install(Box<Review>),
     /// The window, which carries out what waits on a yes.
     Window(PendingClose),
@@ -291,6 +293,7 @@ impl Overlay {
         match self {
             Self::Confirm(prompt) => match &prompt.then {
                 Asker::Editor { tab, .. } => Some(*tab),
+                #[cfg(feature = "wasm-extensions")]
                 Asker::Install(_) => None,
                 Asker::Window(pending) => pending.subject(),
             },
