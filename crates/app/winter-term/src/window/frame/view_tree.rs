@@ -572,6 +572,7 @@ fn field_layer<'a>(
 
 /// `asking` with `view`'s marks and buttons: its kind's sign, its width,
 /// and each button, pressed by its letter, answering as a click on it does.
+/// A report (an error, a warning) gets a close button too, pressing Esc.
 fn buttons_of<'a>(
     view: &'a InputView,
     asking: misty::view::Dialog<'a, App>,
@@ -580,7 +581,7 @@ fn buttons_of<'a>(
         app.dialog_key(&Key::plain(KeyCode::Escape));
     });
     let asking = match view.kind.and_then(severity_of) {
-        Some(severity) => asking.severity(severity),
+        Some(severity) => asking.severity(severity).closable(),
         None => asking,
     };
     let asking = match view.wide {
@@ -806,5 +807,29 @@ mod tests {
         let esc = Input::Key(misty::Key::new(misty::KeyCode::Esc, misty::Mods::NONE));
         assert!(app.offer_to_view_tree(&esc, &mut window.cx()));
         assert!(app.parts.error_dialog().is_none(), "Esc pressed its OK");
+    }
+
+    #[test]
+    fn test_the_error_dialog_s_close_button_puts_it_away() {
+        let mut app = App::new();
+        let mut window = TestWindow::new(SIZE.0, SIZE.1);
+        app.notify(HostNotice::RootSaveFailed("disk full".to_string()));
+        app.parts.drawn_dialog = app.input_view();
+        let mut frame = window.frame();
+        app.draw_view_tree(&mut frame);
+        let tree = misty::testing::access_tree(&frame, "t");
+        let close = misty::testing::node_named(&frame, "Close")
+            .and_then(|id| misty::testing::access_node(&tree, id))
+            .and_then(|node| node.bounds())
+            .expect("a close button");
+        let middle = Point::new(
+            ((close.x0 + close.x1) / 2.0) as f32,
+            ((close.y0 + close.y1) / 2.0) as f32,
+        );
+        assert!(test_support::click(&mut app, &mut window, middle));
+        assert!(
+            app.parts.error_dialog().is_none(),
+            "closed as Esc closes it"
+        );
     }
 }
