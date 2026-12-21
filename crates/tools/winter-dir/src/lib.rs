@@ -243,6 +243,10 @@ pub struct DirEditor {
     /// chain beside the one its answer continues.
     sizing: Option<PathBuf>,
     sort: SortKey,
+    /// Whether the listing went out of sight unwatched since it was read,
+    /// and so is read again once shown: what changed meanwhile, a folder
+    /// moved in from a terminal, went unseen.
+    stale: bool,
     /// When the latest size walk started: a total marked changed since then
     /// stays marked when the walk lands, since the walk may have read what
     /// the change removed.
@@ -308,6 +312,7 @@ impl DirEditor {
             sizes_due: false,
             sizing: None,
             sort: SortKey::default(),
+            stale: false,
             walk_started: None,
             watch: None,
             width: 0,
@@ -947,9 +952,12 @@ impl Page for DirEditor {
 
     fn set_shown(&mut self, shown: bool) -> EditorOutcome {
         if !shown {
-            self.watch = None;
+            self.stale |= self.watch.take().is_some();
         } else if self.watch.is_none() {
             self.watch = DirWatch::start(&self.root, &self.folds);
+            if std::mem::take(&mut self.stale) {
+                self.reload();
+            }
         }
         EditorOutcome::Consumed
     }

@@ -3087,6 +3087,27 @@ fn test_j_and_k_step_through_a_wrapped_entry_by_screen_rows() {
 }
 
 #[test]
+fn test_a_folder_moved_in_while_the_listing_was_out_of_sight_shows_once_shown() {
+    let tree = TempTree::new("moved-in-hidden");
+    let elsewhere = TempTree::new("moved-in-source");
+    let moved = elsewhere.dir("rsolver");
+    let mut editor = DirEditor::new(tree.0.clone());
+    editor.set_shown(true);
+    editor.set_shown(false);
+    fs::rename(&moved, tree.path("rsolver")).expect("moved in");
+    editor.set_shown(true);
+    let wait = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !listed(&editor)
+        .iter()
+        .any(|row| row.entry.name == "rsolver")
+    {
+        assert!(std::time::Instant::now() < wait, "never listed");
+        editor.on_tick(std::time::Instant::now());
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+#[test]
 fn test_a_folder_not_on_disk_is_missing_and_one_there_is_not() {
     let tree = TempTree::new("missing");
     let mut here = DirEditor::new(tree.0.clone());
