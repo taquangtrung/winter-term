@@ -1227,12 +1227,14 @@ impl GitEditor {
                 EditorOutcome::Job(exec::sequence(&root, "revert", SequenceStep::Abort, None))
             }
 
-            (Popup::Reset, 'm') => self.ask(ASK_RESET_MIXED, "Reset (mixed) to: "),
-            (Popup::Reset, 's') => self.ask(ASK_RESET_SOFT, "Reset (soft) to: "),
+            // The resets that keep the files start from the commit under the
+            // cursor, so squashing back to it is `O s RET`.
+            (Popup::Reset, 'm') => self.ask_revision(ASK_RESET_MIXED, "Reset (mixed) to: "),
+            (Popup::Reset, 's') => self.ask_revision(ASK_RESET_SOFT, "Reset (soft) to: "),
             // Hard reset throws away work with no way back, so it asks in the
-            // same words as a delete and takes the revision as the answer.
+            // same words as a delete, and the revision is typed, never offered.
             (Popup::Reset, 'h') => self.ask(ASK_RESET_HARD, "Reset HARD, losing everything, to: "),
-            (Popup::Reset, 'i') => self.ask(ASK_RESET_INDEX, "Reset the index to: "),
+            (Popup::Reset, 'i') => self.ask_revision(ASK_RESET_INDEX, "Reset the index to: "),
             (Popup::Reset, 'w') => self.ask(
                 ASK_RESET_WORKTREE,
                 "Reset the working tree, losing its changes, to: ",

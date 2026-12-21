@@ -51,14 +51,14 @@ These keys open a menu; the next key picks from it, and a card shows the choices
 | `A` | Cherry-pick |
 | `B` | Bisect |
 | `M` | Remotes |
-| `O` | Reset |
+| `O` | Reset, offering the commit under the cursor (never for a hard reset) |
 | `_` | Revert |
 | `%` | Worktrees |
 | `'` | Submodules |
 | `i` | Ignore this path or extension |
 | `C-l` | Log: this branch, another, every branch, this file, or a search |
 
-In a menu, `-` then a letter turns on a switch such as `--force-with-lease`. In the rebase menu, `-a` makes you the author of every commit it replays, and `-r` keeps merges in an interactive rebase's plan. Without `-r`, git leaves merges out and replays what they merged one commit at a time, so a conflict the merge settled can come back; a rebase that fails that way says so.
+In a menu, `-` then a letter turns on a switch such as `--force-with-lease`. In the rebase menu, `-a` makes you the author of every commit it replays, and `-r` keeps merges in an interactive rebase's plan. Without `-r`, git leaves merges out and replays what they merged one commit at a time, so a conflict the merge settled can come back; a rebase that fails that way says so. To squash a branch with merges into one commit, skip the rebase: `O` `s` on the commit it started from, then commit.
 
 In every menu, `x` throws away, as it does outside one: it deletes a branch or tag, drops a stash, removes a remote or worktree, or aborts a merge, rebase, cherry-pick, revert, or bisect. `X` deletes a branch even when it is not merged.
 

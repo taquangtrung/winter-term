@@ -30,8 +30,9 @@ const ABORTED_IN_EDITOR: [(&str, &str); 4] = [
 /// What a failed rebase whose plan left a merge out says before git's own
 /// words, which name only the conflict.
 const MERGES_LEFT_OUT: &str = "The commits include a merge, which this rebase left out: it replays \
-    the merged commits one at a time, so conflicts the merge settled come back. Abort, turn on \
-    -r (Keep merges in the plan), and rebase again.";
+    the merged commits one at a time, so conflicts the merge settled come back. Abort (x), then \
+    turn on -r (Keep merges in the plan) and rebase again, or to squash them all into one commit, \
+    reset softly to where they start (O s) and commit.";
 
 // ========================================================================
 // GitEditor: replies

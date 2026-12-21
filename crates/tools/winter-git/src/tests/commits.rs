@@ -413,6 +413,10 @@ fn test_a_failed_rebase_whose_plan_left_a_merge_out_says_so_and_names_the_switch
     let detail = notice.into_notice().detail.unwrap_or_default();
     assert!(detail.contains("-r (Keep merges in the plan)"), "{detail}");
     assert!(
+        detail.contains("squash them all"),
+        "the other way out: {detail}"
+    );
+    assert!(
         detail.ends_with("Merge conflict in Cargo.toml"),
         "git's words kept: {detail}"
     );
@@ -945,6 +949,23 @@ fn test_reset_away_from_a_commit_asks_which_one() {
         panic!("expected a prompt");
     };
     assert_eq!(request.tag, ASK_RESET_MIXED);
+}
+
+#[test]
+fn test_the_reset_menu_offers_the_commit_under_the_cursor_but_never_for_a_hard_one() {
+    let mut editor = loaded_editor();
+    let at = editor
+        .rows
+        .iter()
+        .position(|row| matches!(row.item, Item::Commit(_)))
+        .expect("a commit row");
+    editor.list.set_cursor(at);
+    for (choice, offered) in [('s', "abc1234"), ('m', "abc1234"), ('h', "")] {
+        let EditorOutcome::Prompt(request) = choose(&mut editor, 'O', choice) else {
+            panic!("{choice} asks");
+        };
+        assert_eq!(request.initial, offered, "{choice}");
+    }
 }
 
 #[test]

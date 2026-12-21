@@ -44,8 +44,19 @@ impl GitEditor {
 
     /// Ask a one-line question, tagged so the answer finds its way back.
     pub(super) fn ask(&self, tag: &'static str, label: &str) -> EditorOutcome {
+        self.ask_from(tag, label, String::new())
+    }
+
+    /// Ask a one-line question for a revision, starting from the commit
+    /// under the cursor where there is one, so Enter takes it.
+    pub(super) fn ask_revision(&self, tag: &'static str, label: &str) -> EditorOutcome {
+        self.ask_from(tag, label, self.revision_at_cursor().unwrap_or_default())
+    }
+
+    /// Ask a one-line question starting from `initial`.
+    fn ask_from(&self, tag: &'static str, label: &str, initial: String) -> EditorOutcome {
         EditorOutcome::Prompt(PromptRequest {
-            initial: String::new(),
+            initial,
             label: label.to_string(),
             mode: PromptMode::Text,
             tag,
