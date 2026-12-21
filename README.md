@@ -1,8 +1,8 @@
-# Winter Term
+# Winter
 
-Winter Term is a terminal-first IDE written in Rust. The terminal is the center: a GPU-drawn shell with full Vim editing and a built-in multiplexer. Everything else, from the text editor to git, opens as a tab beside it.
+Winter is a terminal-first IDE written in Rust. The terminal is the center: a GPU-drawn shell with full Vim editing and a built-in multiplexer. Everything else, from the text editor to git, opens as a tab beside it.
 
-![Winter Term with four split panes: Claude Code and a shell in terminals, the built-in text editor, and the git status view with an inline diff](screenshots/winter-term.png)
+![Winter with four split panes: Claude Code and a shell in terminals, the built-in text editor, and the git status view with an inline diff](screenshots/winter-term.png)
 
 ## Features
 

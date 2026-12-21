@@ -334,7 +334,7 @@ fn test_the_popup_input_height_is_read_kept_in_range_and_written_back() {
 fn test_window_title_template_defaults_and_roundtrips() {
     assert_eq!(
         Config::default().window_title_template,
-        "Winter Term - {{ name }}"
+        "Winter - {{ name }}"
     );
     assert_eq!(
         Config::parse(r#"window-title-template = "{{ app_name }} — {{ pane_title }}""#)

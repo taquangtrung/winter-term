@@ -1,4 +1,4 @@
-# Winter Terminal: agent instructions
+# Winter: agent instructions
 
 The rules in @AGENTS.md apply too.
 

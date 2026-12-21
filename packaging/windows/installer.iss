@@ -1,4 +1,4 @@
-; Winter Terminal: Inno Setup installer script
+; Winter: Inno Setup installer script
 ; Build with: WINTER_VERSION=0.0.1 iscc packaging\windows\installer.iss
 ; Requires Inno Setup 6: https://jrsoftware.org/isinfo.php
 ;
@@ -6,7 +6,7 @@
 ; define: a Makefile recipe may run under sh.exe (MSYS/Git for Windows), which
 ; mangles "/D..." into a path before ISCC ever sees it.
 
-#define MyAppName "Winter Terminal"
+#define MyAppName "Winter"
 #define MyAppExeName "winter.exe"
 #define MyAppPublisher "Trung Ta"
 #define MyAppURL "https://github.com/taquangtrung/winter-term"
@@ -24,7 +24,7 @@ AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
-DefaultDirName={localappdata}\Programs\Winter Terminal
+DefaultDirName={localappdata}\Programs\Winter
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=..\..\target

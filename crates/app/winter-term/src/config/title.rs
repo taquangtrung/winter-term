@@ -139,12 +139,12 @@ mod tests {
         assert_eq!(expand_window_title_template("Winter", &vars), "Winter");
         assert_eq!(
             expand_window_title_template(&Config::default().window_title_template, &vars),
-            "Winter Term - notes.md",
+            "Winter - notes.md",
             "the app, then what the tab shows"
         );
         assert_eq!(
-            expand_window_title_template("{{ name }} - {{ location }} - Winter Term", &vars),
-            "notes.md - ~/Notes - Winter Term"
+            expand_window_title_template("{{ name }} - {{ location }} - Winter", &vars),
+            "notes.md - ~/Notes - Winter"
         );
         assert_eq!(
             expand_window_title_template("Winter - {{ path }}", &vars),
@@ -165,11 +165,11 @@ mod tests {
         };
         assert_eq!(
             expand_window_title_template(&Config::default().window_title_template, &vars),
-            "Winter Term - Notifications"
+            "Winter - Notifications"
         );
         assert_eq!(
-            expand_window_title_template("{{ name }} - {{ location }} - Winter Term", &vars),
-            "Notifications - Winter Term"
+            expand_window_title_template("{{ name }} - {{ location }} - Winter", &vars),
+            "Notifications - Winter"
         );
         let empty_vars = WindowTitleVars {
             title: String::new(),
@@ -182,7 +182,7 @@ mod tests {
         };
         assert_eq!(
             expand_window_title_template(&Config::default().window_title_template, &empty_vars),
-            "Winter Term",
+            "Winter",
             "nothing to name: the app alone, no dangling separator"
         );
     }

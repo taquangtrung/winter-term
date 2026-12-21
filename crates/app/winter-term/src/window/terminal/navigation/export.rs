@@ -229,7 +229,7 @@ pub(in crate::window) fn export_scrollback_html(grid: &Grid, theme: &Theme) -> S
 <html>
 <head>
 <meta charset="utf-8">
-<title>Winter Terminal Scrollback Export</title>
+<title>Winter Scrollback Export</title>
 <style>
 body {{
   background-color: {bg_hex};

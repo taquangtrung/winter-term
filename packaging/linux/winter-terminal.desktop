@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Winter Terminal
+Name=Winter
 Comment=Terminal-first IDE with GPU rendering, Vim editing, and editors as tabs
 Exec=winter
 Icon=winter-terminal

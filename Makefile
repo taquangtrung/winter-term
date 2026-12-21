@@ -149,7 +149,7 @@ desktop:
 	@mkdir -p $(HOME)/.local/share/applications
 	@mkdir -p $(HOME)/.local/share/icons/hicolor/64x64/apps
 	@# The installed entry, pointed at the debug build and its icon.
-	@sed -e 's|^Name=.*|Name=Winter Terminal (dev)|' \
+	@sed -e 's|^Name=.*|Name=Winter (dev)|' \
 		-e 's|^Exec=.*|Exec=$(CURDIR)/target/debug/winter|' \
 		-e 's|^Icon=.*|Icon=$(CURDIR)/crates/app/winter-term/assets/icons/winter-terminal.png|' \
 		packaging/linux/winter-terminal.desktop \
@@ -199,8 +199,8 @@ install: package
 	MSYS2_ARG_CONV_EXCL="*" schtasks /delete /tn WinterTerminalInstall /f >/dev/null 2>&1 || true
 
 uninstall:
-	@echo "Run 'Add or Remove Programs' and remove 'Winter Terminal', or:"
-	@"%PROGRAMFILES%\Winter Terminal\unins000.exe"
+	@echo "Run 'Add or Remove Programs' and remove 'Winter', or:"
+	@"%LOCALAPPDATA%\Programs\Winter\unins000.exe"
 
 else ifeq ($(PLATFORM),macos)
 
@@ -219,7 +219,7 @@ package: release macos-icon
 	@cp -R clients/shell-integration $(APP_BUNDLE)/Contents/Resources/
 	@cp crates/app/winter-term/builtin/settings.kdl crates/base/winter-model/builtin/keybindings.kdl $(APP_BUNDLE)/Contents/Resources/
 	@rm -f $(DMG)
-	@hdiutil create -volname "Winter Terminal" -srcfolder $(APP_BUNDLE) \
+	@hdiutil create -volname "Winter" -srcfolder $(APP_BUNDLE) \
 		-ov -format UDZO -quiet $(DMG)
 	@echo "Package: $(DMG)"
 

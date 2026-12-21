@@ -22,7 +22,7 @@ use crate::window::menus::menu_defs;
 
 /// What the title bar reads: the app's name, whatever the focused pane
 /// shows, which its header names.
-const TITLE_BAR_LABEL: &str = "Winter Term";
+const TITLE_BAR_LABEL: &str = "Winter";
 
 /// How tall the title bar is, in cells: the height Winter's title bar has
 /// had, kept whatever misty's own default becomes.

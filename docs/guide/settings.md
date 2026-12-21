@@ -50,7 +50,7 @@ The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box,
 | `scrollback-lines` | How much scrollback to keep |
 | `mux-terminals` | Run every new terminal in a [mux session](terminal.md#multiplexer), so it outlives the window |
 | `shell`, `shell-linux`, `shell-macos`, `shell-windows` | The shell to run |
-| `window-title-template` | The window title, such as `"Winter Term - {{ name }}"` |
+| `window-title-template` | The window title, such as `"Winter - {{ name }}"` |
 | `rainbow-parens` | Color brackets by depth |
 | `editor-indent-guides` | Faint lines at each indent level |
 | `editor-bracket-look` | `"border"` (the default) or `"background"`: how the bracket at the cursor and its match are lit |

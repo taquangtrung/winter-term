@@ -138,10 +138,10 @@ mod tests {
         let mut app = App::new();
         app.config.window_title_template = crate::config::Config::default().window_title_template;
         app.open_text_editor(winter_model::editor::OpenTarget::file(file));
-        assert_eq!(app.render_window_title(), "Winter Term - main.rs");
+        assert_eq!(app.render_window_title(), "Winter - main.rs");
         // A tab showing no place on disk is named by its kind.
         app.open_notifications();
-        assert_eq!(app.render_window_title(), "Winter Term - Notifications");
+        assert_eq!(app.render_window_title(), "Winter - Notifications");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

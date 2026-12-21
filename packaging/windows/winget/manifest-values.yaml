@@ -2,7 +2,7 @@
 # version-independent; the version, installer URL, and SHA256 come from the
 # published release asset at submission time. See README.md in this directory.
 PackageIdentifier: QuangTrungTa.WinterTerminal
-PackageName: Winter Terminal
+PackageName: Winter
 Publisher: Trung Ta
 PublisherUrl: https://github.com/taquangtrung
 PackageUrl: https://github.com/taquangtrung/winter-term

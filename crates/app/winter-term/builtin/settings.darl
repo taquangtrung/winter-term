@@ -195,7 +195,7 @@ menu-style = "modern"
 #   {{ pane_title }} the title the program set for itself
 #   {{ cwd }}        the pane's working directory, abbreviated
 # With where it is, as "main.rs — ~/src": "{{ name }} — {{ location }}".
-window-title-template = "Winter Term - {{ name }}"
+window-title-template = "Winter - {{ name }}"
 
 # Underline fuzzy-matched characters in the command palette results list.
 palette-match-underline = false
