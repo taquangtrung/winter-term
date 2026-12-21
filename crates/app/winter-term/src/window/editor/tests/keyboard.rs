@@ -100,6 +100,41 @@ fn test_ctrl_shift_slash_opens_the_tab_s_key_list() {
 }
 
 #[test]
+fn test_a_terminal_s_key_list_holds_the_keys_bound_for_its_context() {
+    let mut app = App::new();
+    let tab = app.layout().focused();
+    let terminal = crate::window::test_support::terminal_in(&mut app, tab);
+    let keys_in = |app: &mut App| {
+        app.open_shortcut_keys(tab);
+        let view = app.key_hint_popup(tab).expect("the list");
+        let keys: Vec<String> = view.items.iter().map(|(keys, _)| keys.clone()).collect();
+        let groups: Vec<String> = view.headings.into_iter().map(|(_, group)| group).collect();
+        (view.title, keys, groups)
+    };
+    let (title, keys, groups) = keys_in(&mut app);
+    assert_eq!(title, "Shortcut Keys: Terminal");
+    assert!(
+        keys.contains(&"C-M-j".to_string()),
+        "to the Floating Terminal"
+    );
+    assert!(
+        !keys.contains(&"C-S-e".to_string()),
+        "an agent's alone: {keys:?}"
+    );
+    assert_eq!(groups, ["In Context", "Window"]);
+
+    app.take_hook_state(terminal, crate::control::AgentState::Working);
+    let (title, keys, _) = keys_in(&mut app);
+    assert_eq!(title, "Shortcut Keys: Agent");
+    assert!(
+        keys.contains(&"C-S-e".to_string()),
+        "writes a prompt: {keys:?}"
+    );
+    let once = keys.iter().filter(|key| *key == "C-M-j").count();
+    assert_eq!(once, 1, "a key is listed for what it runs, once");
+}
+
+#[test]
 fn test_the_tab_s_key_list_is_grouped_and_slash_filters_it_until_esc() {
     use crate::window::frame::view_tree::test_support::draw;
     let mut app = App::new();

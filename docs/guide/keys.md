@@ -189,7 +189,7 @@ These work in every mode.
 | `C-M-g` | Search the project as you type |
 | `C-S-Up` / `C-S-Down` | Previous, next prompt |
 | `F3` / `F4` | Start recording a keyboard macro; stop it, or replay the last one (a full-screen program such as mc or htop gets both keys instead) |
-| `C-S-/` (or `F1 h`) | Shortcut keys of this tab |
+| `C-S-/` (or `F1 h`) | Shortcut keys that work here |
 | `F1 k` | What a key runs |
 
 Commands with no default shortcut key are in the command picker (`M-x`), and yours to bind. The history picker has no default shortcut key now; bind `toggle_history_palette` to give it one. Each command shows the shortcut key that runs it in the tab the picker was opened from, so a shortcut key bound only in some files shows only there.

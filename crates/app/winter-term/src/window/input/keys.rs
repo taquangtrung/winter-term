@@ -21,10 +21,10 @@ use crate::window::{App, CURSOR_BLINK_PERIOD};
 // ========================================================================
 
 /// The block a `keybindings.darl` line binds a window command in.
-const WINDOW_BLOCK: &str = "window";
+pub(in crate::window) const WINDOW_BLOCK: &str = "window";
 
 /// What `when` conditions call a terminal having the keys.
-const TERMINAL_FOCUS: &str = "terminal";
+pub(in crate::window) const TERMINAL_FOCUS: &str = "terminal";
 
 /// The letter that, with Ctrl and Shift, pastes into whatever takes input,
 /// whatever else the keymap binds paste to.

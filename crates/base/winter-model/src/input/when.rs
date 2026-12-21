@@ -190,6 +190,18 @@ impl WhenMap {
             .map(|(_, binding)| binding)
     }
 
+    /// The bindings that run in `context`, in the order read: of those whose
+    /// condition holds, each that wins its key there.
+    pub fn in_force(&self, context: &KeyContext) -> Vec<&WhenBinding> {
+        self.bindings
+            .iter()
+            .filter(|binding| {
+                self.lookup(&binding.key, context)
+                    .is_some_and(|winner| std::ptr::eq(winner, *binding))
+            })
+            .collect()
+    }
+
     /// The first key, in the order read, that runs `command` in `context`:
     /// one bound to it there and taken by nothing more specific.
     pub fn key_for(&self, command: &str, context: &KeyContext) -> Option<Key> {
@@ -437,6 +449,36 @@ mod tests {
         );
         assert_eq!(map.lookup(&key, &context("terminal", "insert")), None);
         assert!(!map.answers(&Key::plain(KeyCode::F(3))));
+    }
+
+    #[test]
+    fn test_in_force_lists_each_key_s_winner_where_its_condition_holds() {
+        let binding = |command: &str, when: &str, code| WhenBinding {
+            block: "window".to_string(),
+            command: command.to_string(),
+            condition: Condition::parse(when).expect("parses"),
+            key: Key::plain(KeyCode::F(code)),
+            user: false,
+        };
+        let map = WhenMap::new(
+            vec![
+                binding("terminal_only", "terminal", 2),
+                binding("shadowed", "editor", 3),
+                binding("narrow", "editor && lsp", 3),
+                binding("anywhere_in_editor", "editor", 4),
+            ],
+            Vec::new(),
+        );
+        let served = KeyContext {
+            lsp: true,
+            ..context("editor", "normal")
+        };
+        let commands: Vec<&str> = map
+            .in_force(&served)
+            .into_iter()
+            .map(|binding| binding.command.as_str())
+            .collect();
+        assert_eq!(commands, ["narrow", "anywhere_in_editor"]);
     }
 
     #[test]

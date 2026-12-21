@@ -131,7 +131,7 @@ pub(in crate::window) fn when_keys_of(config: &crate::config::Config) -> WhenMap
 
 /// What the hint calls a command: its palette or editor label, else its name
 /// in words.
-fn command_label(editor: Option<&str>, name: &str) -> String {
+pub(in crate::window) fn command_label(editor: Option<&str>, name: &str) -> String {
     let label = match editor {
         Some(block) => editors::command_label(block, name),
         None => commands::command_label(name),
