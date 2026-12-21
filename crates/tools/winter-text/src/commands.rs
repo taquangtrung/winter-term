@@ -47,6 +47,7 @@ mod tests {
         assert!(lists("latex", "toggle_bold") && lists("markdown", "toggle_bold"));
         assert!(!lists("rust", "toggle_bold"), "markup's own");
         assert!(lists("rust", "swap_words"), "every language's");
+        assert!(lists("rust", "select_all"), "every language's");
     }
 
     #[test]
