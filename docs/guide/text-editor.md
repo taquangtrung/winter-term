@@ -42,7 +42,7 @@ Coming back to the editor (from another pane, tab, or window) puts it in Normal 
 - `y`, `d`, `c`, and `x` put what they take on the system clipboard, and `p` pastes from it. `"+` names it too.
 - `"a` to `"z` are Winter's own registers, shared with the terminals' Normal mode.
 - `"_` takes nothing, so `"_dd` deletes without touching the clipboard.
-- `Clipboard: Paste from History` lists everything copied this session.
+- `M-y` (`Clipboard: Paste from History`) lists everything copied this session to paste one.
 - `Clipboard: Copy as Rich Text` copies the selected lines, or the file, in their syntax colors, for pasting into a document.
 
 ## Search
