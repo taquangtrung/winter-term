@@ -314,14 +314,6 @@ pub(super) const KEYS: KeyTable<Act> = KeyTable {
             keys: &["M-S-s"],
             label: "Show directory sizes, or stop the walks",
         },
-        // Escape stops the size walks when any are running, since that is the
-        // slow thing a listing does; with none running it closes.
-        Binding {
-            action: Act::StopSizes,
-            id: "stop_sizes",
-            keys: &["ESC"],
-            label: "Stop the size walks",
-        },
         Binding {
             action: Act::Sort,
             id: "sort",
@@ -609,7 +601,6 @@ pub(super) enum Act {
     Search,
     Sizes,
     Sort,
-    StopSizes,
     ToggleExecutable,
     ToggleFold,
     ToggleFoldAll,
@@ -956,8 +947,6 @@ impl DirEditor {
             Act::Hidden => self.toggle_hidden(),
             Act::Details => self.show_details = !self.show_details,
             Act::Sizes => return Some(self.toggle_sizes()),
-            Act::StopSizes if self.show_sizes => return Some(self.toggle_sizes()),
-            Act::StopSizes => return None,
             Act::Sort => {
                 self.sort = self.sort.next();
                 self.reload();

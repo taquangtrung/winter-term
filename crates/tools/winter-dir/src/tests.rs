@@ -966,6 +966,19 @@ fn test_moving_the_root_clears_the_marks() {
 }
 
 #[test]
+fn test_escape_leaves_the_sizes_and_the_details_shown() {
+    let tree = TempTree::new("sizes-escape");
+    tree.dir("aaa");
+    let mut editor = DirEditor::new(tree.0.clone());
+    editor.on_key(&alt_shift(KeyCode::Char('s')));
+    editor.on_key(&press(KeyCode::Char(',')));
+    let details = editor.show_details;
+    editor.on_key(&press(KeyCode::Escape));
+    assert!(editor.show_sizes, "the sizes stay shown");
+    assert_eq!(editor.show_details, details, "the details stay as they were");
+}
+
+#[test]
 fn test_toggling_sizes_asks_for_one_directory_at_a_time() {
     // Asking for every directory at once starts as many walks as there are
     // rows; each answer is what asks for the next.
