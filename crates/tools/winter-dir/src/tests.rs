@@ -2367,6 +2367,86 @@ fn test_dir_editor_reads_entries_even_with_leading_slash_on_windows_path() {
     assert_eq!(listed(&editor)[0].entry.name, "file.txt");
 }
 
+/// A listing of `a.txt`, `b.txt`, and `c.txt`, after `.` and `..`.
+fn three_files(tag: &str) -> (TempTree, DirEditor) {
+    let tree = TempTree::new(tag);
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        tree.touch(name);
+    }
+    let editor = DirEditor::new(tree.0.clone());
+    (tree, editor)
+}
+
+/// The screen row of the entry named `name`.
+fn screen_row(editor: &DirEditor, name: &str) -> usize {
+    let at = editor
+        .rows
+        .iter()
+        .position(|row| row.entry.name == name)
+        .expect("listed");
+    at - editor.list.view().scroll()
+}
+
+#[test]
+fn test_an_operator_over_a_selection_acts_on_the_entries_it_covers() {
+    let (tree, mut editor) = three_files("visual-trash");
+    // A mark elsewhere, and the cursor elsewhere: the selection wins.
+    editor.marks.insert(&tree.path("c.txt"));
+    let rows = 0..=screen_row(&editor, "b.txt");
+    let outcome = editor.on_selected_rows_key(&press(KeyCode::Char('x')), rows);
+    assert!(
+        matches!(outcome, Some(EditorOutcome::Confirm(_))),
+        "{outcome:?}"
+    );
+    let outcome = editor.on_confirm(true);
+    let EditorOutcome::Job(JobRequest::FileOps(FileOps::Trash(paths))) = outcome else {
+        panic!("expected the trash job, got {outcome:?}");
+    };
+    assert_eq!(
+        paths,
+        [tree.path("a.txt"), tree.path("b.txt")],
+        "`.` and `..` left out"
+    );
+    assert_eq!(editor.selection, None, "the operation took it");
+}
+
+#[test]
+fn test_m_over_a_selection_marks_every_entry_it_covers() {
+    let (_tree, mut editor) = three_files("visual-mark");
+    let rows = screen_row(&editor, "a.txt")..=screen_row(&editor, "c.txt");
+    let outcome = editor.on_selected_rows_key(&press(KeyCode::Char('m')), rows.clone());
+    assert_eq!(outcome, Some(EditorOutcome::Consumed));
+    assert_eq!(editor.marks.len(), 3);
+    editor.on_selected_rows_key(&press(KeyCode::Char('u')), rows);
+    assert!(editor.marks.is_empty(), "u unmarks them");
+}
+
+#[test]
+fn test_a_motion_over_a_selection_is_left_to_the_selection() {
+    let (_tree, mut editor) = three_files("visual-motion");
+    let rows = 0..=screen_row(&editor, "c.txt");
+    assert_eq!(
+        editor.on_selected_rows_key(&press(KeyCode::Char('j')), rows),
+        None
+    );
+}
+
+#[test]
+fn test_the_actions_menu_opened_over_a_selection_acts_on_it() {
+    let (tree, mut editor) = three_files("visual-actions");
+    let rows = screen_row(&editor, "b.txt")..=screen_row(&editor, "c.txt");
+    editor.on_selected_rows_key(&press(KeyCode::Char('a')), rows);
+    assert!(editor.actions_menu, "the menu opens");
+    let outcome = editor.on_key(&press(KeyCode::Char('d')));
+    assert!(matches!(outcome, EditorOutcome::Confirm(_)), "{outcome:?}");
+    let EditorOutcome::Job(JobRequest::FileOps(FileOps::Trash(paths))) = editor.on_confirm(true)
+    else {
+        panic!("expected the trash job");
+    };
+    assert_eq!(paths, [tree.path("b.txt"), tree.path("c.txt")]);
+    assert_eq!(editor.selection, None);
+}
+
 #[test]
 fn test_a_delete_runs_as_a_job_and_reports_when_it_lands() {
     // A large tree takes long to delete: the window hands it off rather

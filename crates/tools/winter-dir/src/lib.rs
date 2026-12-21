@@ -40,6 +40,7 @@ pub use watch::DirWatch;
 
 use notice::{DirConfirmation, DirNotice};
 use std::fs;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -54,7 +55,7 @@ use winter_model::editor::{
     TOGGLE_EXECUTABLE, TOGGLE_HIDDEN, TokenInspectData,
 };
 use winter_model::input::CursorMove;
-use winter_model::input::table::KeyHelp;
+use winter_model::input::table::{self, KeyHelp};
 use winter_model::input::{Key, KeyCode, Mods};
 use winter_model::list::{ListPlace, ListView, Viewport};
 use winter_model::modal::EditMode;
@@ -178,6 +179,10 @@ pub struct DirEditor {
     actions_asked: bool,
     /// Whether the actions menu is open, its keys the next one's.
     actions_menu: bool,
+    /// The entries a `v` or `V` selection covered when an operator key came
+    /// over it: what the operation acts on in place of the marks and the
+    /// cursor, kept while the actions menu it opened is up.
+    selection: Option<Vec<PathBuf>>,
     /// Which of the actions offered the menu has selected.
     actions_selected: usize,
     /// Whether the listing about to land is of a directory just entered, so
@@ -281,6 +286,7 @@ impl DirEditor {
             repo_watch: ShownWatch::new(),
             inspect_scopes: false,
             actions_menu: false,
+            selection: None,
             actions_asked: false,
             actions_selected: 0,
             landing: true,
@@ -847,9 +853,13 @@ impl DirEditor {
         }
     }
 
-    /// The paths the next operation acts on: every mark still listed, or the
+    /// The paths the next operation acts on: the entries a selection covers
+    /// when an operator came over one, else every mark still listed, or the
     /// entry under the cursor when nothing is marked.
     fn targets(&self) -> Vec<PathBuf> {
+        if let Some(selection) = &self.selection {
+            return selection.clone();
+        }
         let listed: Vec<PathBuf> = self.entries().map(|r| r.entry.path.clone()).collect();
         let cursor = self.selected().map(|row| row.entry.path.as_path());
         marks::targets(&self.marks, &listed, cursor)
@@ -1486,6 +1496,32 @@ impl Page for DirEditor {
 
     fn palette_commands(&self) -> Vec<PaletteCommand> {
         self.palette()
+    }
+
+    /// An operator key over a `v` or `V` selection acts on every entry the
+    /// selection covers, `.` and `..` left out.
+    fn on_selected_rows_key(
+        &mut self,
+        key: &Key,
+        rows: RangeInclusive<usize>,
+    ) -> Option<EditorOutcome> {
+        if self.edit.is_some() || self.actions_menu {
+            return None;
+        }
+        let act = table::find(&keys::KEYS, key)?;
+        let scroll = self.list.view().scroll();
+        let paths: Vec<PathBuf> = self
+            .rows
+            .iter()
+            .skip(scroll + rows.start())
+            .take(rows.end() - rows.start() + 1)
+            .filter(|row| !row.is_nav())
+            .map(|row| row.entry.path.clone())
+            .collect();
+        if paths.is_empty() {
+            return None;
+        }
+        self.act_on_selection(act, paths)
     }
 
     fn context_items(&self) -> Vec<EditorMenuItem> {

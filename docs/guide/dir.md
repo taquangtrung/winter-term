@@ -38,7 +38,7 @@ Dir (`C-S-d`, or `Dir: Open Working Directory`) lists a directory as a foldable 
 
 ## Notes
 
-- An operation acts on the marked entries, or on the entry under the cursor when nothing is marked.
+- An operation acts on the entries a `v` or `V` selection covers, as a Vim operator does; else on the marked entries, or on the entry under the cursor when nothing is marked. `m` and `u` over a selection mark and unmark all of it.
 - A terminal, a split, or the file browser opened from a Dir tab starts in the directory listed, not the folder under the cursor.
 - Copying or moving one entry asks for its new path, the directory shown in another pane typed in. Several entries go into a folder chosen in the file browser, which opens there. While a copy, move, delete, or trash runs, a spinner marks the entry it is on, and the status bar counts the entries and the bytes copied.
 - A marked entry's row is tinted in the theme's `marked` color. The gutter shows its git state.

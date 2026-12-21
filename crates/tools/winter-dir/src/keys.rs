@@ -819,6 +819,41 @@ impl DirEditor {
             .collect()
     }
 
+    /// Run `act` on `paths`, the entries a `v` or `V` selection covered, as
+    /// a Vim operator acts on a Visual selection. `None` for an act that
+    /// takes no targets, which leaves the key to the selection.
+    pub(super) fn act_on_selection(
+        &mut self,
+        act: Act,
+        paths: Vec<PathBuf>,
+    ) -> Option<EditorOutcome> {
+        match act {
+            Act::Mark => paths.iter().for_each(|path| self.marks.insert(path)),
+            Act::Unmark => paths.iter().for_each(|path| self.marks.remove(path)),
+            Act::Copy
+            | Act::Move
+            | Act::Trash
+            | Act::Delete
+            | Act::Mode
+            | Act::ToggleExecutable
+            | Act::ToggleArchive
+            | Act::CompressTo
+            | Act::Compare
+            | Act::ActionsMenu => {
+                self.selection = Some(paths);
+                let outcome = self.on_act(act).unwrap_or(EditorOutcome::Consumed);
+                // The actions menu keeps the selection for the action chosen
+                // from it.
+                if !self.actions_menu {
+                    self.selection = None;
+                }
+                return Some(outcome);
+            }
+            _ => return None,
+        }
+        Some(EditorOutcome::Consumed)
+    }
+
     /// Open the actions menu, or say there is nothing to act on.
     fn open_actions_menu(&mut self) -> EditorOutcome {
         if self.offered_actions().is_empty() {
@@ -863,6 +898,7 @@ impl DirEditor {
         let chosen = match action_menu_key(key) {
             Some(ActionMenuKey::Close) => {
                 self.actions_menu = false;
+                self.selection = None;
                 return EditorOutcome::Consumed;
             }
             Some(ActionMenuKey::Next) => {
@@ -886,6 +922,7 @@ impl DirEditor {
         };
         self.actions_menu = false;
         let outcome = self.on_act(act).unwrap_or(EditorOutcome::Consumed);
+        self.selection = None;
         self.actions_asked = matches!(outcome, EditorOutcome::Prompt(_) | EditorOutcome::Pick(_));
         outcome
     }
