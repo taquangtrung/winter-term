@@ -508,7 +508,7 @@ pub mod test_support {
             ("C-x (", "start_recording_macro"),
             ("C-x )", "stop_recording_macro"),
             ("C-x e", "replay_last_macro"),
-            ("F1 h", "tab_keys"),
+            ("F1 h", "shortcut_keys"),
             ("F1 k", "describe_key"),
         ]);
         let blocks = HashMap::from([

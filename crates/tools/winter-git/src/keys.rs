@@ -51,7 +51,7 @@ use crate::parse::Section;
 // ========================================================================
 
 /// The status view's own keys, ahead of the shared motions.
-/// The sections `Help: Keys of This Tab` cuts the status view's keys into,
+/// The sections `Help: Shortcut Keys` cuts the status view's keys into,
 /// each by the id of its first entry.
 pub(super) const STATUS_SECTIONS: [(&str, &str); 7] = [
     ("open", "Git: Open and Fold"),

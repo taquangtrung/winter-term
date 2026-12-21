@@ -1,6 +1,6 @@
 //! The key-hint dialog: misty's paged popup, the size of a picker, listing
 //! the keys that may follow a pending prefix or open an editor's menu, or,
-//! for `Help: Keys of This Tab`, every key of the focused tab, a page at a
+//! for `Help: Shortcut Keys`, every key of the focused tab, a page at a
 //! time. The keys are written as text. A layer of the window's view tree,
 //! which draws it and hands it the pointer; its keys go on to the window,
 //! whose keymap reads the prefix.

@@ -267,7 +267,7 @@ const KEYS: KeyTable<Act> = KeyTable {
             action: Act::Help,
             id: "help",
             keys: &["?"],
-            label: "List the keys of this tab",
+            label: "List the shortcut keys of this tab",
         },
         Binding {
             action: Act::Quit,
@@ -718,7 +718,7 @@ impl DiffEditor {
             Act::Edit(side) if exists(side) => self.edit(side),
             Act::HalfPageDown => self.scroll_by(page / 2),
             Act::HalfPageUp => self.scroll_by(-page / 2),
-            Act::Help => return EditorOutcome::RunActionHere("tab_keys".to_string()),
+            Act::Help => return EditorOutcome::RunActionHere("shortcut_keys".to_string()),
             Act::Jump => {
                 return EditorOutcome::Prompt(PromptRequest {
                     initial: String::new(),

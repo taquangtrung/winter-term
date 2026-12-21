@@ -477,8 +477,8 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("find_todo", "Project: Find Todo", |app, _| {
         app.open_todo_list()
     }),
-    window("tab_keys", "Help: Keys of This Tab", |app, focused| {
-        app.open_tab_keys(focused)
+    window("shortcut_keys", "Help: Shortcut Keys", |app, focused| {
+        app.open_shortcut_keys(focused)
     }),
     window("process_monitor", "System: Process Monitor", |app, _| {
         app.open_proc_editor()

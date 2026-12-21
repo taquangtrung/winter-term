@@ -1,4 +1,4 @@
-//! The keys of the focused tab (`F1 h`): an editor's own, else the
+//! The shortcut keys of the focused tab (`C-S-/`): an editor's own, else the
 //! window's, shown in the key-hint dialog a page at a time.
 
 use winter_model::input::table::KeyHelp;
@@ -13,7 +13,7 @@ use crate::window::commands::BUILTIN;
 // ========================================================================
 
 /// Heads the list of a tab's keys, before what the tab is.
-const KEYS_TITLE: &str = "Keys";
+const KEYS_TITLE: &str = "Shortcut Keys";
 
 /// What a terminal's key list is called: its keys are the window's.
 const WINDOW_KEYS: &str = "Window";
@@ -30,7 +30,7 @@ type Headings = Vec<(usize, String)>;
 impl App {
     /// Show the keys of the focused tab: an editor's own, read from the
     /// tables it dispatches by, else every window command bound to a key.
-    pub(in crate::window) fn open_tab_keys(&mut self, focused: TabId) {
+    pub(in crate::window) fn open_shortcut_keys(&mut self, focused: TabId) {
         let (title, items, headings) = match self.open_tabs.page(&focused) {
             Some(slot) => {
                 let (items, headings) = grouped(slot.page.keys());

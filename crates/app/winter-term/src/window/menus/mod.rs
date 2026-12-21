@@ -109,7 +109,7 @@ const MOVE_TAB_ITEMS: &[ItemDef] = &[
 ];
 
 const HELP_ITEMS: &[ItemDef] = &[
-    leaf("tab_keys", "Keys of This Tab"),
+    leaf("shortcut_keys", "Shortcut Keys"),
     leaf("describe_key", "Describe Key"),
 ];
 

@@ -28,7 +28,7 @@ pub(crate) mod prompt;
 mod rebind;
 pub(crate) mod remote;
 pub(in crate::window) mod send;
-pub(in crate::window) mod tab_keys;
+pub(in crate::window) mod shortcut_keys;
 
 use std::path::PathBuf;
 use std::time::Instant;

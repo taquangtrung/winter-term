@@ -54,10 +54,10 @@ fn test_an_editor_chord_stays_on_the_editor_and_returns_to_it_from_elsewhere() {
 fn test_f1_h_lists_the_focused_editor_s_own_keys() {
     let mut app = App::new();
     let tab = app.show_page(EditorKind::Sys, Box::new(SysEditor::new()));
-    app.open_tab_keys(tab);
+    app.open_shortcut_keys(tab);
     assert!(app.parts.picker().is_none(), "a list to read, not a picker");
     let view = app.key_hint_popup(tab).expect("the dialog shows the keys");
-    assert_eq!(view.title, "Keys: Resource Monitor");
+    assert_eq!(view.title, "Shortcut Keys: Resource Monitor");
     let refresh = view
         .items
         .iter()
@@ -70,7 +70,7 @@ fn test_f1_h_lists_the_focused_editor_s_own_keys() {
 fn test_the_tab_s_key_list_turns_pages_and_q_puts_it_away() {
     let mut app = App::new();
     let tab = app.show_page(EditorKind::Sys, Box::new(SysEditor::new()));
-    app.open_tab_keys(tab);
+    app.open_shortcut_keys(tab);
     app.parts.drawn_key_hint = app.key_hint_popup(tab);
     app.route_key(true, Key::plain(KeyCode::Char('j')));
     assert!(
@@ -83,12 +83,29 @@ fn test_the_tab_s_key_list_turns_pages_and_q_puts_it_away() {
 }
 
 #[test]
+fn test_ctrl_shift_slash_opens_the_tab_s_key_list() {
+    // Ctrl-Shift-/ reaches the window as the glyph it types, with Shift held.
+    let mut app = App::new();
+    let tab = app.show_page(EditorKind::Sys, Box::new(SysEditor::new()));
+    app.route_key(true, Key::with_ctrl_shift(KeyCode::Char('?')));
+    let view = app.key_hint_popup(tab).expect("the list");
+    assert_eq!(view.title, "Shortcut Keys: Resource Monitor");
+
+    let mut app = App::new();
+    app.route_key(true, Key::with_ctrl_shift(KeyCode::Char('?')));
+    assert!(
+        app.parts.key_help.is_some(),
+        "the window's keys, no page in front"
+    );
+}
+
+#[test]
 fn test_the_tab_s_key_list_is_grouped_and_slash_filters_it_until_esc() {
     use crate::window::frame::view_tree::test_support::draw;
     let mut app = App::new();
     let window = misty::testing::TestWindow::new(1200, 800);
     let tab = app.show_page(EditorKind::Sys, Box::new(SysEditor::new()));
-    app.open_tab_keys(tab);
+    app.open_shortcut_keys(tab);
     let view = app.key_hint_popup(tab).expect("the list");
     assert_eq!(view.headings[0], (0, "Resource Monitor".to_string()));
     assert!(view.headings.len() > 1, "the motions under their own");
