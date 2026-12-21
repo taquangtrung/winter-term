@@ -114,69 +114,34 @@ impl WindowPart {
 
 impl HostedView for App {
     /// Nothing of its own over the panes, which the window still draws by
-    /// hand, and a layer for each popup up.
+    /// hand, and a layer for each part up. A part not up keeps its place in
+    /// the stack, so one coming or going between frames never hands the
+    /// parts after it another's state.
     fn view(&self) -> Element<'_, Self> {
-        let mut root = column(Vec::new());
-        if let Some(panes) = self.panes_layer() {
-            root = root.overlay(panes);
-        }
-        if let Some(texts) = self.text_editors_layer() {
-            root = root.overlay(texts);
-        }
-        if let Some(bars) = self.toolbars_layer() {
-            root = root.overlay(bars);
-        }
-        // Before the strips, whose active tab's accent rises over its
-        // bottom border.
-        if let Some(bar) = self.title_bar_layer() {
-            root = root.overlay(bar);
-        }
-        if let Some(strips) = self.strips_layer() {
-            root = root.overlay(strips);
-        }
-        if let Some(pages) = self.page_views_layer() {
-            root = root.overlay(pages);
-        }
-        if let Some(bar) = self.status_bar_layer() {
-            root = root.overlay(bar);
-        }
-        // After the pages and the status bar, whose own edges would cover
-        // the focused pane's bottom border.
-        if let Some(lines) = self.separators_layer() {
-            root = root.overlay(lines);
-        }
-        if let Some(card) = self.token_card_layer() {
-            root = root.overlay(card);
-        }
-        if let Some(find) = self.find_layer() {
-            root = root.overlay(find);
-        }
-        if let Some(popups) = self.pane_popups_layer() {
-            root = root.overlay(popups);
-        }
-        if let Some(floating) = self.floating_terminal_layer() {
-            root = root.overlay(floating);
-        }
-        if let Some(hint) = self.key_hint_layer() {
-            root = root.overlay(hint);
-        }
-        if let Some(menu) = self.action_menu_layer() {
-            root = root.overlay(menu);
-        }
-        if self.shows_cards() {
-            root = root.overlay(self.cards_layer());
-        }
-        if let Some(layer) = self.tree_layer() {
-            root = root.overlay(layer);
-        }
-        if let Some(menus) = self.menus_layer() {
-            root = root.overlay(menus);
-        }
-        root = root.overlay(self.tooltip_layer());
-        match self.window_outline_layer() {
-            Some(outline) => root.overlay(outline),
-            None => root,
-        }
+        column(Vec::new())
+            .overlay_option(self.panes_layer())
+            .overlay_option(self.text_editors_layer())
+            .overlay_option(self.toolbars_layer())
+            // Before the strips, whose active tab's accent rises over its
+            // bottom border.
+            .overlay_option(self.title_bar_layer())
+            .overlay_option(self.strips_layer())
+            .overlay_option(self.page_views_layer())
+            .overlay_option(self.status_bar_layer())
+            // After the pages and the status bar, whose own edges would cover
+            // the focused pane's bottom border.
+            .overlay_option(self.separators_layer())
+            .overlay_option(self.token_card_layer())
+            .overlay_option(self.find_layer())
+            .overlay_option(self.pane_popups_layer())
+            .overlay_option(self.floating_terminal_layer())
+            .overlay_option(self.key_hint_layer())
+            .overlay_option(self.action_menu_layer())
+            .overlay_option(self.shows_cards().then(|| self.cards_layer()))
+            .overlay_option(self.tree_layer())
+            .overlay_option(self.menus_layer())
+            .overlay(self.tooltip_layer())
+            .overlay_option(self.window_outline_layer())
     }
 
     /// A key a dialog's field left: Enter answers it, and Up and Down
@@ -823,6 +788,36 @@ mod tests {
         let esc = Input::Key(misty::Key::new(misty::KeyCode::Esc, misty::Mods::NONE));
         assert!(app.offer_to_view_tree(&esc, &mut window.cx()));
         assert!(app.parts.error_dialog().is_none(), "Esc pressed its OK");
+    }
+
+    #[test]
+    fn test_the_toasts_keep_their_place_when_a_layer_before_them_goes() {
+        // The black window: the token card went between frames, the toasts
+        // took its place in the stack, and their timer met its widget.
+        let mut app = App::new();
+        let mut window = TestWindow::new(SIZE.0, SIZE.1);
+        app.notify(crate::window::notice::WindowNotice::ConfigSlip(
+            "no setting `slow`".to_string(),
+        ));
+        app.sync_notice_routing();
+        app.parts.drawn_token_inspect = Some(crate::render::TokenInspectView {
+            anchor: (10.0, 10.0, 26.0),
+            character: "'a' (U+0061)".to_string(),
+            color_rule: None,
+            foreground_hex: None,
+            language: "Rust".to_string(),
+            position: "ln 1, col 1".to_string(),
+            scopes: Vec::new(),
+            style: None,
+        });
+        test_support::draw(&mut app, &window);
+        app.parts.drawn_token_inspect = None;
+        app.view_tree_deadline(&mut window.cx());
+        let drawn = test_support::draw(&mut app, &window);
+        assert!(
+            drawn.iter().any(|text| text.contains("no setting")),
+            "{drawn:?}"
+        );
     }
 
     #[test]
