@@ -208,7 +208,7 @@ bindings = [
   # Settings and font size.
   { command = open_settings, keys = ["C-,", "C-M-,"] }
   { command = open_settings, keys = "s-,", platform = macos }
-  { command = keyboard_shortcuts, keys = "C-M-." }
+  { command = shortcut_keys, keys = "C-M-." }
   { command = increase_font_size, keys = "C-+" }
   { command = increase_font_size, keys = "s-+", platform = macos }
   { command = decrease_font_size, keys = "C--" }

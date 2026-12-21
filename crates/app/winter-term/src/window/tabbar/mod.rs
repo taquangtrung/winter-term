@@ -746,7 +746,7 @@ mod tests {
         );
         assert_eq!(
             app.tab_title(keys),
-            "Keyboard Shortcuts",
+            "Shortcut Keys",
             "a title restating the kind is not doubled up"
         );
 

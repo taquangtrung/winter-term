@@ -23,7 +23,7 @@ Each row also has a button for its action, and the selected permission, or one t
 
 ## An extension's tabs
 
-A tab an extension draws answers the shortcut keys it declares, listed with the rest on the [Keyboard Shortcuts](keyboard-shortcuts.md) page. A tab drawn as a page also scrolls with the Vim shortcut keys it leaves free: `C-f` `C-b`, `C-d` `C-u`, `gg` `G`, and the wheel.
+A tab an extension draws answers the shortcut keys it declares, listed with the rest on the [Shortcut Keys](finding-shortcut-keys.md) page. A tab drawn as a page also scrolls with the Vim shortcut keys it leaves free: `C-f` `C-b`, `C-d` `C-u`, `gg` `G`, and the wheel.
 
 ## From a shell
 

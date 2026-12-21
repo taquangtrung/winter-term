@@ -45,7 +45,7 @@ the core lists what is registered, as it lists extensions today
 
 ## Core and optional
 
-The core stays as it is: the terminal, the text editor with Diff and LSP, Dir, Git, Agents, the launcher, Settings, Keyboard Shortcuts, Notifications, saved lists, and the Files, Git, Outline, and Sessions views. These are what Winter is, and they lean on each other: every path to a directory opens Dir, Agents reviews and merges through Git, and the Sessions view and the agents segment show Agents.
+The core stays as it is: the terminal, the text editor with Diff and LSP, Dir, Git, Agents, the launcher, Settings, Shortcut Keys, Notifications, saved lists, and the Files, Git, Outline, and Sessions views. These are what Winter is, and they lean on each other: every path to a directory opens Dir, Agents reviews and merges through Git, and the Sessions view and the agents segment show Agents.
 
 These move to built-in extensions:
 
@@ -65,7 +65,7 @@ Not moving, for now: the Docker, SSH, and root file browsers, which share too mu
 A built-in extension is a crate with one function, `register`, handed a registrar. Through it, it adds:
 
 - **Commands**, with ids under its name (`monitor.process`) and titles. Their default keys stay in Winter's built-in keymap, as [Keys](#keys) says.
-- **Tab kinds**, each a `winter_model::Page` or `Editor` it builds, with its key tables for the Keyboard Shortcuts page.
+- **Tab kinds**, each a `winter_model::Page` or `Editor` it builds, with its key tables for the Shortcut Keys page.
 - **Panel views**, sidebar or bottom, each a misty view, as the core's views are.
 - **File claims**: the file types or names it opens, and whether it is disabledered in `Open With`.
 - **Status bar segments**, as the public API's.
@@ -110,7 +110,7 @@ On Windows a reload starts Winter again rather than replacing it in place, and t
 An extension may give its commands default keys, so they work the day it is installed. Which command a key runs never depends on the order extensions load in, or were installed in. Five rules decide it, the first the strongest:
 
 1. **The user's `keybindings.kdl` wins.** A chord the user binds takes the key from any default that held it, as the keymap does today ("the one configured last takes it"), and two of the user's own bindings that overlap are reported (`report_overlaps`). It is the way out of every clash below.
-2. **Winter's keymap wins over any extension.** An extension's default on a key Winter binds in an overlapping context is dropped, and the Keyboard Shortcuts page shows it as shadowed, naming what holds the key. A later Winter that binds a key an extension used takes it the same way, with a notice.
+2. **Winter's keymap wins over any extension.** An extension's default on a key Winter binds in an overlapping context is dropped, and the Shortcut Keys page shows it as shadowed, naming what holds the key. A later Winter that binds a key an extension used takes it the same way, with a notice.
 3. **An extension's key is granted only uncontested.** A key in a context the extension owns, its own tabs and views, is always granted, as a `ViewKey` is today. A key in a shared context (`lang == latex`) or with no condition is granted only when no other extension that is enabled claims it in an overlapping context. When two do, neither gets it: both commands stay unbound, a notice names both, and one line in `keybindings.kdl` settles it by rule 1.
 4. **Keys are shown before install.** The approval that lists an extension's grants lists the keys it asks for, marking those shadowed or contested.
 5. **An extension that is disabled claims nothing.** A key two extensions contested goes to the other once one is disabled and Winter reloaded. A binding the user wrote to a command of an extension that is disabled is kept and does nothing, as step 4 of [Enabling and disabling an extension](#enabling-and-disabling-an-extension) says.
@@ -161,7 +161,7 @@ What moves is listed in the table under [Core and optional](#core-and-optional);
 2. **The built-in interface, with `monitor`.** The registrar for native tabs, key tables, commands, and keys; `winter-monitor` moved onto it, out of `BUILTIN` and `EditorKind`; the crate-graph test.
 3. **The Extensions view.** The sidebar view and its section of `docs/guide/extensions.md`.
 4. **The rest, one by one.** File claims with `image`, `hex`, and `pdf`; panel views with `todo` and `compile`.
-5. **Default keys for public extensions.** `keys` on a command in `winter-ext-api`, the grant rules, shadowed and contested keys on the Keyboard Shortcuts page, and the keys on the install approval.
+5. **Default keys for public extensions.** `keys` on a command in `winter-ext-api`, the grant rules, shadowed and contested keys on the Shortcut Keys page, and the keys on the install approval.
 
 Each step ships on its own, and each new command and setting gets its row in the guide.
 

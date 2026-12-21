@@ -5,7 +5,7 @@
 A window is split into panes, and each pane holds a strip of tabs. A tab is one of three things:
 
 - A **terminal** runs a shell or a program.
-- A **page** shows Winter's own state: Settings, Keyboard Shortcuts, Notifications, Extensions, Processes, System, Docker, and extensions' views. A window has one of each page; opening it again goes to it.
+- A **page** shows Winter's own state: Settings, Shortcut Keys, Notifications, Extensions, Processes, System, Docker, and extensions' views. A window has one of each page; opening it again goes to it.
 - An **editor** shows a file, a directory, a repository, or a build.
 
 Some tabs have a header along the top. An editor showing a file or a folder shows its path there; click a folder to list it in [Dir](dir.md). A monitor shows a summary there instead.

@@ -126,7 +126,7 @@ pub(in crate::window) const MODERN_ITEMS: &[ItemDef] = &[
     parent("Tab", TAB_ITEMS),
     SEPARATOR,
     leaf("open_settings", "Settings"),
-    leaf("keyboard_shortcuts", "Keyboard Shortcuts"),
+    leaf("shortcut_keys", "Shortcut Keys"),
     #[cfg(feature = "wasm-extensions")]
     leaf("manage_extensions", "Extensions"),
     parent("Help", HELP_ITEMS),
@@ -155,7 +155,7 @@ const CLASSIC_MENUS: &[MenuDef] = &[
             leaf("close_pane", "Close Pane"),
             SEPARATOR,
             leaf("open_settings", "Settings"),
-            leaf("keyboard_shortcuts", "Keyboard Shortcuts"),
+            leaf("shortcut_keys", "Shortcut Keys"),
             #[cfg(feature = "wasm-extensions")]
             leaf("manage_extensions", "Extensions"),
         ],

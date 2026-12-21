@@ -449,7 +449,7 @@ pub(in crate::window) fn shown_path(editor: &dyn Editor) -> Option<String> {
 
 /// How an editor is named away from the editor itself: the kind it was opened
 /// as and what it is showing. A title that merely restates the kind's name
-/// ("Keyboard Shortcuts") is left to stand on its own rather than doubled up.
+/// ("Shortcut Keys") is left to stand on its own rather than doubled up.
 fn editor_label(kind: EditorKind, title: &str) -> String {
     let name = kind.name();
     let named = title

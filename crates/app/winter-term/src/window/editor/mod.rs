@@ -260,7 +260,7 @@ impl EditorKind {
             EditorKind::Image => KindInfo::new("image", "Image")
                 .with_file(|path| boxed(ImageEditor::new(path)))
                 .with_reopen(|path, _, _| path.is_file().then(|| boxed(ImageEditor::new(path)))),
-            EditorKind::Keys => KindInfo::new("keys", "Keyboard Shortcuts"),
+            EditorKind::Keys => KindInfo::new("keys", "Shortcut Keys"),
             EditorKind::Launcher => KindInfo::new("launcher", "New Pane")
                 .with_reopen(|path, _, _| path.is_dir().then(|| boxed(LauncherEditor::new(path)))),
             EditorKind::Notifications => KindInfo::new("notifications", "Notifications"),

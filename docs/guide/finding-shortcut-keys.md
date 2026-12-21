@@ -1,8 +1,8 @@
-# Keyboard Shortcuts
+# Finding shortcut keys
 
-## The Keyboard Shortcuts page
+## The Shortcut Keys page
 
-`Preferences: Keyboard Shortcuts` (`C-M-.`) lists every command and every editor's own shortcut keys: each command's name, its shortcut keys, a pencil when the shortcut keys are yours rather than built in, and its id. It reads the shortcut keys in force, so it always matches what they do.
+`Preferences: Shortcut Keys` (`C-M-.`) lists every command and every editor's own shortcut keys: each command's name, its shortcut keys, a pencil when the shortcut keys are yours rather than built in, and its id. It reads the shortcut keys in force, so it always matches what they do.
 
 | Shortcut key | Action |
 |---|---|

@@ -21,7 +21,7 @@ Both are [Darl](https://github.com/taquangtrung/darl), written `name = value`, w
 | `Tab` | Move between the sections and the settings |
 | `[` / `]` | Choose where changes go: your settings or the [workspace](workspaces.md#settings) |
 
-With a workspace open, the header holds the choice of where changes go. Click `Preferences` in it to go to the [Keyboard Shortcuts](keyboard-shortcuts.md) page in the same tab. The filter sits at the header's right end; while it holds text it says how many settings it keeps, and the `×` in it clears it.
+With a workspace open, the header holds the choice of where changes go. Click `Preferences` in it to go to the [Shortcut Keys](finding-shortcut-keys.md) page in the same tab. The filter sits at the header's right end; while it holds text it says how many settings it keeps, and the `×` in it clears it.
 
 The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box, so letters never type into a setting by accident. While you filter, the sidebar lists only the sections with matches, each with how many; click one to jump to it. Each setting shows its description, or its note on the workspace, under its name. The page also edits each platform's shell, which status bar segments are kept longest, completion back-ends, language servers, and colors over the theme.
 
@@ -87,7 +87,7 @@ open {
 | `agents` | A new agent's terminal, from `Agent: New` |
 | `todo` | The Todo page |
 
-Beside picks the pane already showing the same tool, else one showing a page or an editor, else a terminal at its prompt, and a pane where an agent or a program is at work last of all: it opens on top there, and what runs keeps running. Only with no other pane open does it split one off beside yours. Pages such as Settings and Keyboard Shortcuts always open here. Open Beside, `Markdown: Preview Beside`, and SyncTeX's other-pane shortcut key always open beside, choosing the pane the same way.
+Beside picks the pane already showing the same tool, else one showing a page or an editor, else a terminal at its prompt, and a pane where an agent or a program is at work last of all: it opens on top there, and what runs keeps running. Only with no other pane open does it split one off beside yours. Pages such as Settings and Shortcut Keys always open here. Open Beside, `Markdown: Preview Beside`, and SyncTeX's other-pane shortcut key always open beside, choosing the pane the same way.
 
 ## Themes
 

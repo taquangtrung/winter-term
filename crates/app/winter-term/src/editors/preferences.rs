@@ -1,4 +1,4 @@
-//! The header the Preferences pages share, Settings and Keyboard Shortcuts:
+//! The header the Preferences pages share, Settings and Shortcut Keys:
 //! the path to the page, either part listing both pages to go to, how many
 //! rows the page shows, and the page's own controls at the right end.
 
@@ -15,12 +15,12 @@ const PREFERENCES: &str = "Preferences";
 
 /// What each Preferences page's path calls it.
 pub(super) const SETTINGS: &str = "Settings";
-pub(super) const KEYBOARD_SHORTCUTS: &str = "Keyboard Shortcuts";
+pub(super) const SHORTCUT_KEYS: &str = "Shortcut Keys";
 
 /// Each Preferences page, in the path's list, and the command showing it.
 const PAGES: [(&str, &str); 2] = [
     (SETTINGS, "open_settings"),
-    (KEYBOARD_SHORTCUTS, "keyboard_shortcuts"),
+    (SHORTCUT_KEYS, "shortcut_keys"),
 ];
 
 /// The first action a page in the path's list is told back as, past every
@@ -78,20 +78,20 @@ mod tests {
 
     #[test]
     fn test_either_path_part_lists_both_pages_with_the_one_shown_marked() {
-        let header = header(KEYBOARD_SHORTCUTS, Vec::new());
+        let header = header(SHORTCUT_KEYS, Vec::new());
         let names: Vec<&str> = header
             .path()
             .iter()
             .map(|part| part.name.as_str())
             .collect();
-        assert_eq!(names, [PREFERENCES, KEYBOARD_SHORTCUTS]);
+        assert_eq!(names, [PREFERENCES, SHORTCUT_KEYS]);
         for part in header.path() {
             let marked: Vec<(&str, bool)> = part
                 .places
                 .iter()
                 .map(|place| (place.name.as_str(), place.current))
                 .collect();
-            assert_eq!(marked, [(SETTINGS, false), (KEYBOARD_SHORTCUTS, true)]);
+            assert_eq!(marked, [(SETTINGS, false), (SHORTCUT_KEYS, true)]);
         }
         assert_eq!(header.summary().count(), 0, "the count is in the filter");
     }
@@ -102,7 +102,7 @@ mod tests {
         let places = &header.path()[0].places;
         assert_eq!(
             place_outcome(SETTINGS, places[1].action),
-            Some(EditorOutcome::RunActionInPlace("keyboard_shortcuts".into()))
+            Some(EditorOutcome::RunActionInPlace("shortcut_keys".into()))
         );
         assert_eq!(place_outcome(SETTINGS, places[0].action), None, "shown");
         assert_eq!(place_outcome(SETTINGS, 0), None, "a control's action");

@@ -1,6 +1,6 @@
 # Shortcut keys
 
-The Normal, Insert, and Visual shortcut keys below are built in. The window shortcut keys at the end, and every editor's own shortcut keys, can be rebound in `keybindings.darl` or on the [Keyboard Shortcuts](keyboard-shortcuts.md) page.
+The Normal, Insert, and Visual shortcut keys below are built in. The window shortcut keys at the end, and every editor's own shortcut keys, can be rebound in `keybindings.darl` or on the [Shortcut Keys](finding-shortcut-keys.md) page.
 
 ## Motions
 
@@ -163,7 +163,7 @@ These work in every mode.
 | `C-1` to `C-9` | Go to tab N |
 | `C-S-c` / `C-S-v` | Copy, paste |
 | `C-,` or `C-M-,` | Settings |
-| `C-M-.` | Keyboard Shortcuts |
+| `C-M-.` | Shortcut Keys |
 | `C-+` / `C--` / `C-=` or `C-0` | Font bigger, smaller, reset |
 | `C-M-S-r` | Reload |
 | `F11` | Full screen (on macOS, the system's `C-s-f`) |
@@ -227,7 +227,7 @@ bindings = [
 
 - Shortcut keys are written as in Emacs: `C-` Ctrl, `M-` Alt, `S-` Shift, `s-` Super (Cmd on macOS), in that order. Other keys are `RET`, `TAB`, `SPC`, `ESC`, `DEL`, and names such as `<up>`. Letters are lower case, so Shift-s is `S-s`.
 - A binding can be a sequence of up to four keys, `M-g M-h`. After the first, a key hint lists what can follow, a page at a time: Page Down and Page Up turn its pages, and `ESC` cancels.
-- `context = dir` binds an editor's own command, by the id the Keyboard Shortcuts page shows. `"none"` removes a command's shortcut keys.
+- `context = dir` binds an editor's own command, by the id the Shortcut Keys page shows. `"none"` removes a command's shortcut keys.
 - `platform = macos`, `linux`, or `windows` binds a shortcut key on that platform alone.
 - `when = "…"` binds a single shortcut key only where a condition holds, ahead of the tab's own shortcut keys, as VS Code's `when` does: `{ command: accept_completion, keys: "TAB", context: editor, when: "completion" }`. Conditions are joined with `&&` and negated with `!`: `completion` (the completion popup is open), `selection`, `lsp` (a language server serves the file), `floating` (the Floating Terminal has the keys), a mode (`insert`, `normal`, `visual`, `replace`), a focus (`editor`, `git`, `terminal`), and `lang == rust`. A compared value may list several with `|`: `lang == latex|bibtex`. Where several hold, the one with the most conditions wins, then yours.
 - A mistake in the file (a shortcut key that does not parse, a command that does not exist, two bindings that clash) is reported when the file loads.

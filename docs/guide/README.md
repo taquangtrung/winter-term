@@ -30,7 +30,7 @@ How to use Winter day to day, one page per tool. For what Winter is and how to i
 ## Setting Winter up
 
 - [Settings](settings.md): `settings.darl`, the Settings page, themes, and reloading.
-- [Keyboard Shortcuts](keyboard-shortcuts.md): the Keyboard Shortcuts page and Describe Key.
+- [Finding shortcut keys](finding-shortcut-keys.md): the Shortcut Keys page and Describe Key.
 - [Workspaces](workspaces.md): projects you switch between.
 - [Extensions](extensions.md): installing, approving, and writing extensions.
 

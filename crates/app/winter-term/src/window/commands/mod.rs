@@ -442,11 +442,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("go_to_file_symbol", "File: Go to Symbol", |app, focused| {
         app.open_outline(focused)
     }),
-    window(
-        "keyboard_shortcuts",
-        "Preferences: Keyboard Shortcuts",
-        |app, _| app.open_keys_editor(),
-    ),
+    window("shortcut_keys", "Preferences: Shortcut Keys", |app, _| {
+        app.open_keys_editor()
+    }),
     window(
         "toggle_window_profiling",
         "Developer: Toggle Window Profiling",

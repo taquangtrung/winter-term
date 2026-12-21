@@ -247,7 +247,7 @@ mod tests {
             Box::new(crate::editors::keys::KeysEditor::default()),
         );
         let said = described(&mut app, &[Key::plain(KeyCode::Enter)]).expect("said");
-        assert_eq!(said, "RET runs Keyboard Shortcuts: Run the Command");
+        assert_eq!(said, "RET runs Shortcut Keys: Run the Command");
     }
 
     #[test]

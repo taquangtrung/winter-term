@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use super::notice::KeysNotice;
-use super::preferences::{self, KEYBOARD_SHORTCUTS};
+use super::preferences::{self, SHORTCUT_KEYS};
 use crate::config::schema::WINDOW_BLOCK;
 use crate::editors::{COMMAND_BLOCKS, UNBOUND, key_tables};
 use crate::window::winter_key;
@@ -95,7 +95,7 @@ const HEADING_CHORD: &str = "Keybinding";
 const HEADING_COMMAND: &str = "Command";
 const HEADING_ID: &str = "Id";
 const HEADING_SOURCE: &str = "Source";
-const TITLE: &str = "Keyboard Shortcuts";
+const TITLE: &str = "Shortcut Keys";
 
 /// The symbol marking a binding of the user's own in the source column,
 /// and what its tooltip says; a built-in binding, or none, is unmarked.
@@ -215,7 +215,7 @@ const KEYS: KeyTable<Command> = KeyTable {
         },
     ],
     configurable: true,
-    title: "Keyboard Shortcuts",
+    title: "Shortcut Keys",
 };
 
 /// Every key table of this surface, for the Keys editor to list.
@@ -1081,12 +1081,12 @@ impl Keys {
     /// The page's header, the path to it and how many commands it lists,
     /// with the filter field at its right end.
     fn header_view(&self) -> Element<'_, Self> {
-        let header = preferences::header(KEYBOARD_SHORTCUTS, Vec::new());
+        let header = preferences::header(SHORTCUT_KEYS, Vec::new());
         let line = header_view(
             &header,
             |_: &mut Self, _| {},
             |keys: &mut Self, action| {
-                keys.outcome = preferences::place_outcome(KEYBOARD_SHORTCUTS, action);
+                keys.outcome = preferences::place_outcome(SHORTCUT_KEYS, action);
             },
         );
         row([line.grow(1.0), self.filter_view()])
@@ -2052,7 +2052,7 @@ mod tests {
     fn test_the_page_draws_the_keys_as_caps_and_only_the_selected_rows_buttons() {
         let mut editor = rebinding();
         let shown = shown_text(&mut editor);
-        for words in [KEYBOARD_SHORTCUTS, "New Tab", "C-S-t", "new_terminal"] {
+        for words in [SHORTCUT_KEYS, "New Tab", "C-S-t", "new_terminal"] {
             assert!(shown.contains(words), "{words:?} in {shown:?}");
         }
         assert!(
