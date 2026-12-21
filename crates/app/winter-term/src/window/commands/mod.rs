@@ -326,9 +326,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "View: Toggle Always Hide Markup",
         |app, _| app.toggle_hide_markup(HideMarkup::Always),
     ),
-    window("run_cargo_fix", "Rust: Run Cargo Fix", |app, _| {
-        app.cargo_fix()
-    }),
+    window("fix_all", "Problems: Fix All", |app, _| app.fix_all()),
     editor("revert_file", "File: Revert"),
     window(
         "clear_clipboard_ring",

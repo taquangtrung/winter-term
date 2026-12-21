@@ -86,6 +86,8 @@ pub(in crate::window) enum HostNotice {
     NoMarkdown,
     /// No other editor shows the file, by its name.
     NoOtherEditor(String),
+    /// No fixer is known for the project, by its root.
+    NoFixer(PathBuf),
     /// The project has no tasks file, by its root.
     NoTasksFile(PathBuf),
     /// The tab in front is not a LaTeX file on this machine.
@@ -290,6 +292,10 @@ impl From<HostNotice> for Notice {
                 Notice::refusal("Markdown: Preview needs a Markdown file on this machine in front")
             }
             NoOtherEditor(name) => Notice::refusal(format!("no other editor shows {name}")),
+            NoFixer(root) => Notice::refusal(format!(
+                "no fixer known for {}: Cargo, Go, and Ruff projects have one",
+                root.display()
+            )),
             NoTasksFile(root) => {
                 Notice::refusal(format!("no {PROJECT_TASKS} in {}", root.display()))
             }
@@ -356,6 +362,7 @@ impl HostNotice {
             }
             NoHosts => area("SSH"),
             NoMarkdown => area("Markdown"),
+            NoFixer(_) => area("Problems"),
             NoTasksFile(_) | TasksProblem(_) | TasksUntrusted | Trusted(_) => area("Tasks"),
             NotLatex => area("LaTeX"),
             ServerNotFetched(NotFetched { server, .. }) => extension_source(&server.extension),

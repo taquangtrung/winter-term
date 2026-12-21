@@ -42,6 +42,17 @@ const MAKEFILES: [&str; 3] = ["GNUmakefile", "makefile", "Makefile"];
 /// The `package.json` scripts offered as tasks, where a project has them.
 const NPM_SCRIPTS: [&str; 3] = ["build", "test", "lint"];
 
+/// Each project kind's fixer, by the files that make a project one, the
+/// first found winning. Cargo's fixes go in over edits not yet committed.
+const FIXERS: [(&[&str], &str); 3] = [
+    (&["Cargo.toml"], "cargo fix --allow-dirty --allow-staged"),
+    (&["go.mod"], "go fix ./..."),
+    (
+        &["pyproject.toml", "ruff.toml", ".ruff.toml"],
+        "ruff check --fix .",
+    ),
+];
+
 /// The shell a task's command line is handed to.
 #[cfg(unix)]
 const SHELL: (&str, &str) = ("sh", "-c");
@@ -315,6 +326,18 @@ pub fn detected_tasks(root: &Path) -> Vec<Task> {
     tasks
 }
 
+/// What fixes in place the problems `root`'s own tools know how to fix, as
+/// its files make obvious: the compiler's suggestions for Rust and Go, the
+/// linter's for Python. `None` for a project with no such tool.
+pub fn fixer(root: &Path) -> Option<Task> {
+    let has = |name: &str| root.join(name).is_file();
+    let command = FIXERS
+        .iter()
+        .find(|(files, _)| files.iter().any(|name| has(name)))
+        .map(|(_, command)| *command)?;
+    Some(Task::shell(command, root.to_path_buf()))
+}
+
 /// Which of [`NPM_SCRIPTS`] `root`'s `package.json` defines.
 fn npm_scripts(root: &Path) -> Vec<&'static str> {
     let Ok(text) = fs::read_to_string(root.join("package.json")) else {
@@ -344,6 +367,27 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("creates the directory");
         dir
+    }
+
+    #[test]
+    fn test_a_project_s_files_choose_its_fixer_and_others_have_none() {
+        let command = |files: &[&str]| {
+            let root = scratch(&format!("fixer-{}", files.join("-")));
+            for file in files {
+                fs::write(root.join(file), "").expect("writes the file");
+            }
+            fixer(&root).map(|task| task.command)
+        };
+        assert_eq!(
+            command(&["Cargo.toml"]).as_deref(),
+            Some("cargo fix --allow-dirty --allow-staged")
+        );
+        assert_eq!(command(&["go.mod"]).as_deref(), Some("go fix ./..."));
+        assert_eq!(
+            command(&["ruff.toml"]).as_deref(),
+            Some("ruff check --fix .")
+        );
+        assert_eq!(command(&["Makefile"]), None, "make knows of no fixes");
     }
 
     #[test]

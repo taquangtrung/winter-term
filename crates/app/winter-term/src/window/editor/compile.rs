@@ -16,7 +16,7 @@ use crate::config::{
 };
 use misty::picker::{Resume, Row, RowKey};
 use winter_base::project;
-use winter_compile::task::{self, Task};
+use winter_compile::task::{self, Task, fixer};
 use winter_compile::{
     CompileEditor, NEXT_PLACE_COMMAND, PREVIOUS_PLACE_COMMAND, RERUN_COMMAND, RunState,
 };
@@ -35,13 +35,9 @@ use crate::window::editor::notice::HostNotice;
 // Constants
 // ========================================================================
 
-/// What `Rust: Run Cargo Fix` runs: the fixes the compiler suggests, made in
-/// place even over edits not yet committed.
 /// The most finished runs Output keeps; past it, the oldest one in no pane
 /// goes.
 const MAX_FINISHED_RUNS: usize = 20;
-
-const CARGO_FIX: &str = "cargo fix --allow-dirty --allow-staged";
 
 /// What a project with nothing to suggest is built with.
 const FALLBACK_COMMAND: &str = "make -k";
@@ -225,11 +221,16 @@ impl App {
         self.run_task(&root, Task::shell(command, root.clone()));
     }
 
-    /// Run `cargo fix` over the focused file's project, in its Compile tab.
-    pub(in crate::window) fn cargo_fix(&mut self) {
+    /// `Problems: Fix All`: run the focused project's fixer (see
+    /// [`fixer`]) in its Compile tab, saving edits first.
+    pub(in crate::window) fn fix_all(&mut self) {
         let (root, _) = self.compile_context();
+        let Some(task) = fixer(&root) else {
+            self.notify(HostNotice::NoFixer(root));
+            return;
+        };
         self.save_edited_files();
-        self.run_task(&root, Task::shell(CARGO_FIX, root.clone()));
+        self.run_task(&root, task);
     }
 
     /// Run the newest build again, from wherever the focus is; where none

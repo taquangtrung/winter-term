@@ -9,6 +9,7 @@ Compile (`C-S-b`, or `Compile: Run a Task`) runs a build and turns every place i
 - Open files are saved before a build starts.
 - When a build fails, a card says how many errors and warnings it had, and its first error opens. `compile { jump-to-error = false }` stops the jump.
 - `Compile: Recompile the Last Build` reruns the newest build from anywhere.
+- `Problems: Fix All` saves your edits and runs the project's own fixer: `cargo fix` for Cargo, `go fix` for Go, `ruff check --fix` for Python with Ruff.
 
 ## Shortcut keys
 
