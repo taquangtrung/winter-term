@@ -47,6 +47,10 @@ const ROOT: &str = "opened as root";
 const RUNNING: &str = "running";
 const WAITING: &str = "waiting for you";
 
+/// The space between a tab's kind and its path in its tooltip: one that does
+/// not break, as a long path would otherwise leave the kind a line alone.
+pub(in crate::window) const NO_BREAK_SPACE: &str = "\u{a0}";
+
 /// What follows a tab's news while it wears the attention dot for it.
 const NOT_SEEN: &str = " (not seen)";
 
@@ -128,6 +132,57 @@ impl App {
     /// The full name of `owner`, a buffer or a page.
     pub(in crate::window) fn owner_full_name(&self, owner: Owner) -> String {
         self.owner_name(owner, NameLength::Full)
+    }
+
+    /// What tab `tab` holds, for its tooltip: which kind of page or editor it
+    /// is, or that it is a terminal, then the full path it shows
+    /// (`Text Editor: ~/notes.txt`), or its title and the directory it works
+    /// in (`Terminal: cargo in ~/dev/winter`).
+    pub(in crate::window) fn tab_description(&self, tab: TabId) -> String {
+        if let Some(slot) = self.open_tabs.page(&tab) {
+            let kind = slot.kind();
+            if let Some(path) = slot.page.as_editor().and_then(shown_path) {
+                return format!("{}: {path}", kind.title()).replace(' ', NO_BREAK_SPACE);
+            }
+            let place = match kind {
+                EditorKind::Agents | EditorKind::Compile | EditorKind::Todo => slot.page.cwd(),
+                EditorKind::Git => slot.page.as_editor().and_then(|editor| editor.root_dir()),
+                // The rest work nowhere on disk, or in as many places as
+                // they have rows.
+                _ => None,
+            };
+            let place = place.map(|dir| abbreviate_home(&dir));
+            return described(kind.title(), &slot.tab_label(), place.as_deref());
+        }
+        let Some(buffer) = self.open_tabs.buffer_of(&tab) else {
+            return TERMINAL_NAME.to_string();
+        };
+        // A shell at its prompt says only where it is, which its own title
+        // may have shortened.
+        if let Some(cwd) = self.idle_directory(buffer) {
+            return format!("{TERMINAL_NAME}: {}", abbreviate_home(Path::new(&cwd)));
+        }
+        let facts = self
+            .open_tabs
+            .terminal_of(buffer)
+            .map(|terminal| terminal.title_facts());
+        let place = facts
+            .as_ref()
+            .and_then(|facts| place_of(facts, |cwd| abbreviate_home(Path::new(cwd))));
+        let titled = self
+            .tabs
+            .program_title(Owner::Buffer(buffer))
+            .is_some_and(|title| !title.is_empty());
+        let program = facts.and_then(|facts| facts.program);
+        let mux = self
+            .open_tabs
+            .terminal_of(buffer)
+            .is_some_and(|terminal| terminal.mux_session().is_some());
+        let name = match program {
+            Some(program) if !titled && !mux => program,
+            _ => self.buffer_full_name(buffer),
+        };
+        described(TERMINAL_NAME, &name, place.as_deref())
     }
 
     /// The directory `terminal` is in, while its shell waits at its prompt
@@ -234,6 +289,23 @@ fn labelled(name: &str, place: Option<String>) -> String {
         Some(place) => format!("{name}: {place}"),
         None => name.to_string(),
     }
+}
+
+/// `title` led by `kind`, the kind of tab it titles, and followed by `place`,
+/// where that works; each only where `title` does not say it already.
+fn described(kind: &str, title: &str, place: Option<&str>) -> String {
+    let says_kind = title
+        .get(..kind.len())
+        .is_some_and(|lead| lead.eq_ignore_ascii_case(kind));
+    let mut said = match says_kind {
+        true => title.to_string(),
+        false => format!("{kind}: {title}"),
+    };
+    if let Some(place) = place.filter(|place| !title.contains(place)) {
+        said.push_str(" in ");
+        said.push_str(place);
+    }
+    said
 }
 
 /// The shortest tail of directory `cwd` that no other of `others` ends in:
@@ -456,10 +528,9 @@ impl App {
         Some((text, anchor))
     }
 
-    /// What a strip tab's tooltip says: its full name where the strip cut
-    /// it or named it shorter, and whether it has unsaved changes, is
-    /// running, or holds an agent waiting for you; `None` when it would
-    /// only repeat the tab.
+    /// What a strip tab's tooltip says: which kind of tab it is and the path
+    /// it shows, and whether it has unsaved changes, is running, or holds an
+    /// agent waiting for you; `None` when it would only repeat the tab.
     pub(in crate::window) fn strip_tab_tooltip(&self, tab: TabId) -> Option<String> {
         // A sidebar's switcher shows only icons: its tooltip names the view.
         let kind = self.open_tabs.page(&tab).map(|slot| slot.kind());
@@ -467,11 +538,11 @@ impl App {
             let keys = self.keymap.chord_hint(view.command());
             return Some(with_keys(view.title(), &keys));
         }
-        let full = self.tab_full_name(tab);
-        let shown_whole = full == self.strip_title(tab) && !self.strip_title_cut(tab);
+        let description = self.tab_description(tab);
+        let shown_whole = description == self.strip_title(tab) && !self.strip_title_cut(tab);
         let mut said = match shown_whole {
             true => Vec::new(),
-            false => vec![full],
+            false => vec![description],
         };
         if self.opened_as_root(tab) {
             said.push(ROOT.to_string());
@@ -967,15 +1038,57 @@ mod tests {
         let mut app = App::new();
         let tab = app.layout().focused();
         let shown = app.strip_title(tab);
-        let full = app.tab_full_name(tab);
+        let description = app.tab_description(tab);
         let said = app.strip_tab_tooltip(tab);
-        match full == shown {
+        match description == shown {
             true => assert_eq!(said, None, "nothing the tab does not say"),
-            false => assert_eq!(said, Some(full)),
+            false => assert_eq!(said, Some(description)),
         }
         app.busy.spinning.insert(tab);
         let said = app.strip_tab_tooltip(tab).expect("a running tab says so");
         assert!(said.ends_with(RUNNING), "{said:?}");
+    }
+
+    #[test]
+    fn test_a_file_s_tab_tooltip_says_its_kind_and_full_path() {
+        let dir = std::env::temp_dir().join(format!("winter-tab-tips-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let file = dir.join("notes.txt");
+        std::fs::write(&file, "text\n").expect("file");
+        let plain = |said: String| said.replace(NO_BREAK_SPACE, " ");
+        let mut app = App::new();
+        let editor = winter_text::TextEditor::new(file.clone(), None).expect("opens");
+        let text = app.show_editor(EditorKind::Text, Box::new(editor));
+        assert_eq!(
+            app.strip_tab_tooltip(text).map(plain),
+            Some(format!("Text Editor: {}", abbreviate_home(&file)))
+        );
+        let listing = winter_dir::DirEditor::new(dir.clone());
+        let listing = app.show_editor(EditorKind::Dir, Box::new(listing));
+        assert_eq!(
+            app.strip_tab_tooltip(listing).map(plain),
+            Some(format!("Dir: {}", abbreviate_home(&dir)))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_a_tab_s_description_leads_with_its_kind_and_ends_with_its_place_once_each() {
+        assert_eq!(
+            described("Terminal", "cargo", Some("~/dev/winter")),
+            "Terminal: cargo in ~/dev/winter"
+        );
+        assert_eq!(
+            described("Compile", "Compile: make", Some("~/dev/winter")),
+            "Compile: make in ~/dev/winter",
+            "a title naming its kind"
+        );
+        assert_eq!(
+            described("Terminal", "vim ~/dev/winter", Some("~/dev/winter")),
+            "Terminal: vim ~/dev/winter",
+            "a title naming its place"
+        );
+        assert_eq!(described("Settings", "Settings", None), "Settings");
     }
 
     #[test]

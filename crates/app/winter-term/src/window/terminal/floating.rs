@@ -710,8 +710,8 @@ impl App {
     }
 
     /// What the pointer over the shown Floating Terminal's strip says, and
-    /// where that part was drawn: a strip button's command and key, or a
-    /// tab's full name where its title leaves it out. The close button's
+    /// where that part was drawn: a strip button's command and key, or what a
+    /// tab holds where its title leaves that out. The close button's
     /// tooltip is the panel's own.
     pub(in crate::window) fn floating_name_tooltip(&self) -> Option<(String, Rect)> {
         if !self.parts.floating.shown {
@@ -731,17 +731,17 @@ impl App {
             TabStripHit::PrevTab => keyed(PREVIOUS_TAB, "prev_tab"),
             TabStripHit::Tab(id) => {
                 let tab = floating.tab_of(id)?;
-                let full = self.tab_full_name(tab);
+                let description = self.tab_description(tab);
                 let at = floating
                     .tabs
                     .iter()
                     .position(|(listed, _)| *listed == tab)?;
-                let whole =
-                    strip.title(id) == Some(numbered(at, &full).as_str()) && !strip.title_cut(id);
+                let whole = strip.title(id) == Some(numbered(at, &description).as_str())
+                    && !strip.title_cut(id);
                 if whole {
                     return None;
                 }
-                full
+                description
             }
             // A part misty adds later has no tooltip yet.
             _ => return None,
@@ -1293,7 +1293,7 @@ mod tests {
             },
         });
         let mut drawn = window.frame();
-        app.dress_tree(&drawn);
+        app.dress_tree(&mut drawn);
         app.draw_view_tree(&mut drawn);
         let words = misty::testing::drawn_text(&drawn).join("\n");
         assert!(

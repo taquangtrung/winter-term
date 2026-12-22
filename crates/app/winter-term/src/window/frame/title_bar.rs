@@ -8,11 +8,15 @@ use std::cell::RefCell;
 
 use crate::render::{ControlsSide, MenuStyle};
 use misty::view::{Overlay as Layer, canvas, overlay};
-use misty::widgets::{TitleAlign, TitleBar, TitleBarHit, TitleBarResponse, WindowButtons};
+use misty::widgets::{
+    Popup, TitleAlign, TitleBar, TitleBarHit, TitleBarResponse, TooltipPlacement, WindowButtons,
+    label_space, label_width,
+};
 use misty::{CellMetrics, Element, EventCx, Frame, Input, Point, Rect, Theme, Widget};
 
 use crate::config::TitleBarStyle;
 use crate::window::App;
+use crate::window::appearance::ui_theme;
 use crate::window::frame::view_tree::WindowPart;
 use crate::window::menus::menu_defs;
 
@@ -27,6 +31,19 @@ const TITLE_BAR_LABEL: &str = "Winter";
 /// How tall the title bar is, in cells: the height Winter's title bar has
 /// had, kept whatever misty's own default becomes.
 const TITLE_BAR_HEIGHT_RATIO: f32 = 1.6;
+
+/// The space misty leaves above and below a tooltip's text, and between the
+/// tooltip and what it is about, in logical pixels.
+const TOOLTIP_PADDING: f32 = 3.0;
+const TOOLTIP_GAP: f32 = 2.0;
+
+/// The widest misty lets a tooltip's line run, in label spaces.
+const TOOLTIP_MAX_SPACES: f32 = 60.0;
+
+/// How much of what it is about a tooltip opening above may cover, where the
+/// window's top leaves it too little room: enough for two lines, as a full
+/// path often takes.
+const TOOLTIP_MAX_COVER: f32 = 0.7;
 
 /// What screen readers call the tooltip's layer.
 const TOOLTIP_NAME: &str = "Tooltip";
@@ -81,10 +98,10 @@ impl App {
         ))
     }
 
-    /// Hang the tooltip for what the pointer rests on, a line of `cell_h`
-    /// under it, before the tree draws it; or put it away when it rests on
-    /// nothing that has one, a menu is open, or a tab is dragged.
-    pub(in crate::window) fn sync_tooltip(&mut self, cell_h: f32) {
+    /// Hang the tooltip for what the pointer rests on beside it, before the
+    /// tree draws it in `frame`; or put it away when it rests on nothing that
+    /// has one, a menu is open, or a tab is dragged.
+    pub(in crate::window) fn sync_tooltip(&mut self, frame: &mut Frame) {
         // An open menu covers what the pointer rested on, and a tab dragged
         // off its strip has left it.
         let covered = self.parts.menus.dropdown.is_some()
@@ -95,10 +112,13 @@ impl App {
                 // One that hangs off the pointer stays where it first rested
                 // while it says the same, rather than following the pointer.
                 let anchor = match tip.anchor {
+                    Some(anchor) if tip.placement == TooltipPlacement::CenteredAbove => {
+                        with_room_above(anchor, self.tooltip_room(frame, &tip.text))
+                    }
                     Some(anchor) => anchor,
                     None => {
                         let (x, y) = self.input.pointer.cursor_pos;
-                        let at = Rect::new(x, y, 1.0, cell_h);
+                        let at = Rect::new(x, y, 1.0, frame.cell_metrics().height);
                         match &self.parts.pointer_tip {
                             Some((text, kept)) if *text == tip.text => *kept,
                             _ => {
@@ -117,6 +137,27 @@ impl App {
                 self.parts.tooltip.get_mut().leave();
             }
         }
+    }
+
+    /// How much room a tooltip saying `text` takes above what it is about, in
+    /// `frame`'s pixels.
+    fn tooltip_room(&self, frame: &mut Frame, text: &str) -> f32 {
+        let scale_factor = frame.scale_factor();
+        let physical = |size: f32| (size * scale_factor as f32).round().max(1.0);
+        let theme = ui_theme(self.renderer.as_ref());
+        let inset = Popup::inset(&theme.shape, scale_factor);
+        let window = frame.bounds().width;
+        let mut height = 0.0;
+        frame.with_font(&self.small_ui_font(), |frame| {
+            let space = label_space(frame, theme);
+            let widest = (TOOLTIP_MAX_SPACES * space).min(window - 2.0 * (space.round() + inset));
+            let lines = wrapped_lines(text, widest.max(space), |part| {
+                label_width(frame, theme, part)
+            });
+            height = lines as f32 * frame.cell_metrics().height;
+        });
+        let edge = physical(TOOLTIP_PADDING) + inset;
+        (height + 2.0 * edge).ceil() + physical(TOOLTIP_GAP)
     }
 
     /// The tooltip, as the window tree's top layer.
@@ -239,6 +280,47 @@ impl App {
 // Functions
 // ========================================================================
 
+/// How many lines `text` wraps to in lines `room` wide, as `width` measures
+/// it: at spaces, and inside a word too long for a line.
+fn wrapped_lines(text: &str, room: f32, width: impl Fn(&str) -> f32) -> usize {
+    text.lines()
+        .map(|paragraph| {
+            let mut lines = 1;
+            let mut line = String::new();
+            for word in paragraph.split_inclusive(' ') {
+                if width(format!("{line}{word}").trim_end()) <= room {
+                    line.push_str(word);
+                    continue;
+                }
+                if !line.is_empty() {
+                    lines += 1;
+                    line.clear();
+                }
+                for ch in word.chars() {
+                    line.push(ch);
+                    if width(line.trim_end()) > room && line.chars().count() > 1 {
+                        lines += 1;
+                        line = ch.to_string();
+                    }
+                }
+            }
+            lines
+        })
+        .sum()
+}
+
+/// `anchor` with its top lowered to leave `room` above it. The title bar is a
+/// few pixels short of a tooltip's height, which would send the tooltip of a
+/// tab under it down over the tab's content. Unchanged where that would cover
+/// too much of `anchor`, whose tooltip then opens under it.
+fn with_room_above(anchor: Rect, room: f32) -> Rect {
+    let cover = room - anchor.y;
+    match cover > 0.0 && cover <= anchor.height * TOOLTIP_MAX_COVER {
+        true => Rect::new(anchor.x, room, anchor.width, anchor.height - cover),
+        false => anchor,
+    }
+}
+
 /// A title bar at Winter's height, for measuring before one is drawn.
 fn sized_title_bar() -> TitleBar {
     let mut bar = TitleBar::new(TITLE_BAR_LABEL);
@@ -260,5 +342,78 @@ fn title_bar_of(shape: TitleBarShape) -> TitleBar {
             bar.with_menus(titles)
         }
         MenuStyle::Modern => bar.with_menu_button(),
+    }
+}
+
+// ========================================================================
+// Tests
+// ========================================================================
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use misty::testing::TestWindow;
+    use misty::widgets::Tooltip;
+
+    use super::*;
+    use crate::window::tabbar::NO_BREAK_SPACE;
+
+    const SHORT: &str = "New Tab";
+
+    /// A path too long for one line.
+    const LONG: &str = "Text Editor: ~/Workspace/working/winter/crates/app/winter-term/src/\
+                        window/frame/title_bar.rs";
+
+    /// Where `app` draws a tooltip saying `text` about `tab`, opening above it.
+    fn drawn_tooltip(app: &mut App, tab: Rect, text: &str) -> Rect {
+        let mut frame = TestWindow::new(800, 600).frame();
+        let anchor = with_room_above(tab, app.tooltip_room(&mut frame, text));
+        let mut tooltip = Tooltip::new()
+            .with_delay(Duration::ZERO)
+            .with_placement(TooltipPlacement::CenteredAbove);
+        tooltip.hover(anchor, text);
+        app.parts.tooltip = RefCell::new(tooltip);
+        app.draw_tooltip(&mut frame, ui_theme(None));
+        let tooltip = app.parts.tooltip.borrow();
+        tooltip.shown().expect("drawn").1
+    }
+
+    #[test]
+    fn test_a_tab_s_tooltip_opens_above_it_under_the_title_bar() {
+        // Regression: the title bar is a few pixels shorter than a tooltip,
+        // so misty opened it under the tab instead.
+        for size in [12.0, 14.0, 15.0, 20.0] {
+            let mut app = App::new();
+            app.config.font_size = size;
+            let frame = TestWindow::new(800, 600).frame();
+            let cell = frame.cell_metrics_of(&app.misty_font_at(size));
+            let bar = sized_title_bar().bar_height(cell);
+            let tab = Rect::new(200.0, bar, 160.0, bar);
+            let short = drawn_tooltip(&mut app, tab, SHORT);
+            let long = LONG.replace(' ', NO_BREAK_SPACE);
+            let long = drawn_tooltip(&mut app, tab, &long);
+            assert!(long.height > short.height, "{size}: the path wraps");
+            for tip in [short, long] {
+                assert!(tip.y >= 0.0 && tip.y < tab.y, "{size}: {tip:?}");
+                let covered = tip.y + tip.height - tab.y;
+                assert!(
+                    covered <= tab.height * TOOLTIP_MAX_COVER,
+                    "{size}: {tip:?} covers {tab:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_a_tooltip_covers_its_tab_only_where_the_window_s_top_is_near() {
+        let mut app = App::new();
+        let low = Rect::new(200.0, 300.0, 160.0, 28.0);
+        let tip = drawn_tooltip(&mut app, low, SHORT);
+        assert!(tip.y + tip.height <= low.y, "clear above it: {tip:?}");
+        // With the system's title bar the strip is the window's top.
+        let top = Rect::new(200.0, 0.0, 160.0, 28.0);
+        let tip = drawn_tooltip(&mut app, top, SHORT);
+        assert!(tip.y >= top.height, "under it: {tip:?}");
     }
 }

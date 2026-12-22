@@ -217,14 +217,14 @@ impl App {
     /// Hand the parts the window keeps itself (its bars, strips, and
     /// popups) what the last frame worked out, before the tree draws them
     /// in `frame`.
-    pub(in crate::window) fn dress_tree(&mut self, frame: &Frame) {
+    pub(in crate::window) fn dress_tree(&mut self, frame: &mut Frame) {
         self.follow_popup_owner();
         self.parts.status_font = Some(self.small_ui_font());
         self.sync_strips();
         self.sync_spinners();
         self.sync_toolbar_icons();
         self.sync_title_bar();
-        self.sync_tooltip(frame.cell_metrics().height);
+        self.sync_tooltip(frame);
         self.sync_floating_strip();
         self.dress_picker(frame);
         self.dress_find(frame);
@@ -603,7 +603,7 @@ pub(in crate::window) mod test_support {
     pub(in crate::window) fn draw(app: &mut App, window: &TestWindow) -> Vec<String> {
         app.parts.drawn_dialog = app.input_view();
         let mut frame = window.frame();
-        app.dress_tree(&frame);
+        app.dress_tree(&mut frame);
         app.draw_view_tree(&mut frame);
         misty::testing::drawn_text(&frame)
     }
