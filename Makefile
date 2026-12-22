@@ -32,7 +32,7 @@ help:
 	@echo "  make install CRATES=local  The same, built against the local misty, Cherry, and syntactic checkouts"
 	@echo "  make uninstall           Remove the installed package"
 	@echo "  make desktop             Install a dev app-menu launcher pointing at the debug build"
-	@echo "  make dev                 Build (debug) and run winter directly"
+	@echo "  make dev                 Build (debug) and run winter, rebuilt on each save"
 	@echo "  make check               Type-check every crate and its tests"
 	@echo "  make test                Run every test (Rust + Python), then sweep"
 	@echo "  make rust-test           Run Rust workspace tests"
@@ -108,8 +108,14 @@ extensions: local-crates
 extensions-release: local-crates
 	$(foreach id,$(BUNDLED_EXTENSIONS),$(call bundle_extension,$(id),release))
 
+# Misty's watcher, beside this checkout, rebuilds the binary on each save;
+# without it the app runs once. It never restarts Winter, which would end the
+# programs in its terminals: `Window: Reload` takes up the new build and
+# keeps them. The extensions are built only at the start.
+DEV_WATCH := $(wildcard ../misty/tools/dev/watch.sh)
+
 dev: extensions
-	cargo run $(CRATE_FLAGS) -p winter-term $(FEATURE_FLAGS)
+	$(if $(DEV_WATCH),$(DEV_WATCH) --no-restart winter-term $(CRATE_FLAGS) -- $(FEATURE_FLAGS),cargo run $(CRATE_FLAGS) -p winter-term $(FEATURE_FLAGS))
 
 # ── Packaging ─────────────────────────────────────────────────────────────────
 
