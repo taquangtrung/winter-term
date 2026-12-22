@@ -281,7 +281,12 @@ fn test_alt_screen_app_reports_shape_from_its_first_frame() {
     // come from that first report, not fall back to the host's Insert
     // config shape while waiting for a Bar to appear.
     assert_eq!(
-        effective_cursor_shape(true, Some(CursorShape::Block), CursorShape::Bar),
+        effective_cursor_shape(
+            Mode::Insert,
+            true,
+            Some(CursorShape::Block),
+            CursorShape::Bar
+        ),
         CursorShape::Block
     );
 }
@@ -289,9 +294,22 @@ fn test_alt_screen_app_reports_shape_from_its_first_frame() {
 #[test]
 fn test_alt_screen_app_with_no_report_yet_falls_back_to_config() {
     assert_eq!(
-        effective_cursor_shape(true, None, CursorShape::Bar),
+        effective_cursor_shape(Mode::Insert, true, None, CursorShape::Bar),
         CursorShape::Bar
     );
+}
+
+#[test]
+fn test_navigating_over_a_program_uses_configured_shape() {
+    // Regression: a program that asked for a Bar (an agent's prompt, vim in
+    // its Insert mode) kept it on Winter's own Normal and Visual cursor.
+    for mode in [Mode::Normal, Mode::Visual] {
+        assert_eq!(
+            effective_cursor_shape(mode, true, Some(CursorShape::Bar), CursorShape::Block),
+            CursorShape::Block,
+            "{mode:?}"
+        );
+    }
 }
 
 #[test]
@@ -300,11 +318,16 @@ fn test_shell_prompt_always_uses_configured_shape() {
     // re-emitting Block on a resize) must never override the host's
     // configured per-mode shape.
     assert_eq!(
-        effective_cursor_shape(false, Some(CursorShape::Block), CursorShape::Bar),
+        effective_cursor_shape(
+            Mode::Insert,
+            false,
+            Some(CursorShape::Block),
+            CursorShape::Bar
+        ),
         CursorShape::Bar
     );
     assert_eq!(
-        effective_cursor_shape(false, None, CursorShape::Bar),
+        effective_cursor_shape(Mode::Insert, false, None, CursorShape::Bar),
         CursorShape::Bar
     );
 }

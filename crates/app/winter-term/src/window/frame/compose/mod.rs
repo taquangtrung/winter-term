@@ -708,6 +708,7 @@ fn build_pane_views<'a>(input: PaneViewInput<'a>) -> Vec<PaneView<'a>> {
                 Mode::Visual => config.cursor.visual,
             };
             let cursor_shape = effective_cursor_shape(
+                pane_mode,
                 !terminal.is_at_prompt(),
                 terminal.grid().reported_cursor_shape(),
                 config_shape,
@@ -1706,6 +1707,9 @@ fn flash_strength(flash: Option<(TabId, f32)>, tab: TabId) -> Option<f32> {
 /// report when it can be trusted, otherwise the host's configured per-mode
 /// shape.
 ///
+/// Only in Insert mode is the cursor on screen the program's. In Normal and
+/// Visual it is Winter's own, so the configured shape always applies.
+///
 /// A DECSCUSR report is trusted only inside a full-screen app (`is_alt_screen`,
 /// e.g. vim/nvim's block-in-normal / bar-in-insert signalling), where the
 /// program owns the cursor for as long as it holds the alternate screen. At
@@ -1722,11 +1726,12 @@ fn flash_strength(flash: Option<(TabId, f32)>, tab: TabId) -> Option<f32> {
 /// ever presses `i`, waiting for a Bar sighting would show the host's Insert
 /// shape instead for that entire opening stretch.
 fn effective_cursor_shape(
+    mode: Mode,
     is_alt_screen: bool,
     reported: Option<CursorShape>,
     config_shape: CursorShape,
 ) -> CursorShape {
-    if is_alt_screen {
+    if mode == Mode::Insert && is_alt_screen {
         reported.unwrap_or(config_shape)
     } else {
         config_shape

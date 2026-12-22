@@ -88,6 +88,7 @@ pub(super) fn floating_pane_view<'a>(
         cursor_line_alone: false,
         cursor_line_row: cursor_line_row(mode, tabs.nav_cursor(&tab)),
         cursor_shape: effective_cursor_shape(
+            mode,
             !terminal.is_at_prompt(),
             grid.reported_cursor_shape(),
             config_shape,
