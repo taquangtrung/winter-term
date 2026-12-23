@@ -30,6 +30,8 @@ Git (`C-S-g`, or `Git: Status`) shows the repository the pane is in as foldable 
 | `M-b` | Blame the file |
 | `C-g` | Stop the running git command |
 
+The status bar shows where the cursor is: `2/5` for the second of a section's five entries, or `line 128` on a diff or blame line, its line in the file.
+
 `s`, `u`, and `x` act on what is under the cursor: a section, a file, a hunk, or the lines of a `v`/`V` selection.
 
 ## Menus

@@ -665,6 +665,46 @@ pub fn block_end(rows: &[ViewRow], index: usize) -> usize {
     end
 }
 
+/// Which entry of its section row `index` is, counting from one, and how
+/// many the section shows; `None` for a row that is no entry. An entry
+/// painted over several rows counts once.
+pub fn place_in_section(rows: &[ViewRow], index: usize) -> Option<(usize, usize)> {
+    if !is_entry(&rows.get(index)?.item) {
+        return None;
+    }
+    let in_section = |row: &&ViewRow| is_entry(&row.item) || is_hunk(&row.item);
+    let start = index - rows[..index].iter().rev().take_while(in_section).count();
+    let mut place = 0;
+    let mut total = 0;
+    let mut last = None;
+    for (at, row) in rows.iter().enumerate().skip(start) {
+        if !in_section(&row) {
+            break;
+        }
+        if is_entry(&row.item) && last != Some(&row.item) {
+            total += 1;
+            last = Some(&row.item);
+        }
+        if at == index {
+            place = total;
+        }
+    }
+    Some((place, total))
+}
+
+/// Whether `item` is one of the things a section lists.
+fn is_entry(item: &Item) -> bool {
+    matches!(
+        item,
+        Item::Commit(_) | Item::CommitFile(_) | Item::File(_) | Item::Ref(_) | Item::Stash(_)
+    )
+}
+
+/// Whether `item` is part of the diff shown under a file.
+fn is_hunk(item: &Item) -> bool {
+    matches!(item, Item::CommitHunk(_, _) | Item::Hunk(_))
+}
+
 /// Whether `row` is one of the rows `head` shows when it is open: a section's
 /// files and their hunks, a file's own hunks, a commit's files and hunks, and
 /// the commits under the recent heading.

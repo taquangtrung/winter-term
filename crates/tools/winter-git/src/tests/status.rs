@@ -190,3 +190,40 @@ fn test_a_revision_that_could_pass_for_an_option_is_refused() {
         Some(GitNotice::Invalid(reason)) if reason.contains("not a revision")
     ));
 }
+
+#[test]
+fn test_the_status_bar_says_an_entry_s_place_and_a_diff_line_s_line_in_the_file() {
+    let status = "\
+# branch.head main
+1 .M N... 100644 100644 100644 aaa bbb first.rs
+1 .M N... 100644 100644 100644 aaa bbb working.rs
+? new.rs
+";
+    let mut editor = loaded_editor();
+    editor.on_job(reply(exec::TAG_STATUS, status));
+    editor.list.set_cursor(0);
+    assert!(editor.status().segments.is_empty(), "nothing on the header");
+    cursor_on(&mut editor, "working.rs");
+    editor.on_key(&press(KeyCode::Tab));
+    answer_job(&mut editor, exec::TAG_DIFF, DIFF_OUTPUT);
+    assert_eq!(editor.status().segments, ["2/2"], "of its section alone");
+    assert_eq!(
+        editor.status_tooltip("2/2").as_deref(),
+        Some("Entry 2 of 2 in its section")
+    );
+    cursor_on(&mut editor, "first.rs");
+    assert_eq!(editor.status().segments, ["1/2"]);
+    cursor_on_hunk(&mut editor, 1);
+    editor.list.set_cursor(editor.list.cursor() + 2);
+    assert_eq!(editor.status().segments, ["line 11"]);
+}
+
+#[test]
+fn test_the_status_bar_counts_a_commit_s_files_past_their_diffs() {
+    let mut editor = loaded_editor();
+    editor.on_job(reply(exec::TAG_SHOW, SHOWN_TWO_FILES));
+    output_cursor_on(&mut editor, "src/a.rs");
+    editor.on_key(&press(KeyCode::Tab));
+    output_cursor_on(&mut editor, "src/b.rs");
+    assert_eq!(editor.status().segments, ["2/2"]);
+}

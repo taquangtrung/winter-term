@@ -61,9 +61,9 @@ use winter_model::background::Background;
 use winter_model::editor::Nav;
 use winter_model::editor::{
     CommandRequest, CompareRequest, Editor, EditorCommand, EditorHint, EditorMenuItem,
-    EditorOutcome, Freshness, GitViewRequest, HIDE_SCOPES, JobReply, JobRequest, JumpStep,
-    JumpTarget, Notice, OpenTarget, Page, PaletteCommand, PickQuestion, PromptReply, SHOW_SCOPES,
-    ScrollPosition, SearchReport, ShownWatch, TokenInspectData, menu_groups,
+    EditorOutcome, EditorStatus, Freshness, GitViewRequest, HIDE_SCOPES, JobReply, JobRequest,
+    JumpStep, JumpTarget, Notice, OpenTarget, Page, PaletteCommand, PickQuestion, PromptReply,
+    SHOW_SCOPES, ScrollPosition, SearchReport, ShownWatch, TokenInspectData, menu_groups,
 };
 use winter_model::input::table::KeyHelp;
 use winter_model::input::{CursorMove, Key, KeyCode, Mods};
@@ -96,6 +96,10 @@ pub const COMMANDS: &[EditorCommand] = &[EditorCommand {
     label: "Open Remote in Browser",
     name: OPEN_REMOTE,
 }];
+
+/// What stands between an entry's place and how many there are, in the
+/// status bar.
+const PLACE_MARK: char = '/';
 
 /// The name `open_remote` is bound under.
 const OPEN_REMOTE: &str = "open_remote";
@@ -1063,14 +1067,19 @@ impl GitEditor {
         }
     }
 
+    /// The painted rows of whichever view is showing, and the cursor's.
+    fn rows_and_cursor(&self) -> (&[ViewRow], usize) {
+        match self.output.as_ref() {
+            Some(output) => (&output.rows, output.list.cursor()),
+            None => (&self.rows, self.list.cursor()),
+        }
+    }
+
     /// How far the cursor sits into the run of rows standing for the same
     /// item as the row at point: zero on a hunk's header, one on its first
     /// line, and so on.
     fn offset_into_item(&self) -> usize {
-        let (rows, cursor) = match self.output.as_ref() {
-            Some(output) => (&output.rows, output.list.cursor()),
-            None => (&self.rows, self.list.cursor()),
-        };
+        let (rows, cursor) = self.rows_and_cursor();
         let Some(item) = rows.get(cursor).map(|row| &row.item) else {
             return 0;
         };
@@ -1625,6 +1634,27 @@ impl Page for GitEditor {
 
     fn take_notice(&mut self) -> Option<Notice> {
         self.notice.take().map(GitNotice::into_notice)
+    }
+
+    /// On a line of a diff or a blame, the line of the file it is; on a file,
+    /// commit, stash, or ref, its place in its section. The row's number in
+    /// the listing says nothing, as folding changes it.
+    fn status(&self) -> EditorStatus {
+        let line = self.target_at_point().and_then(|target| target.line);
+        let (rows, cursor) = self.rows_and_cursor();
+        let place = || rows::place_in_section(rows, cursor);
+        let segment = line
+            .map(|line| format!("line {line}"))
+            .or_else(|| place().map(|(at, total)| format!("{at}{PLACE_MARK}{total}")));
+        EditorStatus {
+            mode: None,
+            segments: segment.into_iter().collect(),
+        }
+    }
+
+    fn status_tooltip(&self, segment: &str) -> Option<String> {
+        let (at, total) = segment.split_once(PLACE_MARK)?;
+        Some(format!("Entry {at} of {total} in its section"))
     }
 
     /// The output's search while its output is open, else the list's.
