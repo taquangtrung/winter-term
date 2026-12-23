@@ -1428,7 +1428,11 @@ fn test_a_rebuilt_pdf_is_read_again_keeping_the_page_being_read() {
     let mut pdf = PdfEditor::new(path.clone());
     pdf.set_pane_size(PANE);
     let _ = pdf.on_shown();
+    // The Outline view reads the bookmarks again only when told they moved.
+    let unread = pdf.outline_revision();
     tick_until(&mut pdf, "opened", |pdf| pdf.document.is_some());
+    let first = pdf.outline_revision();
+    assert_ne!(first, unread);
     pdf.go_to_page(2);
     let page = page_of(&pdf);
 
@@ -1437,6 +1441,7 @@ fn test_a_rebuilt_pdf_is_read_again_keeping_the_page_being_read() {
     fs::write(&path, pdf_of(6)).expect("rebuilt");
     tick_until(&mut pdf, "read the rebuild", |pdf| pdf.page_count() == 6);
     assert_eq!(page_of(&pdf), page.replace("/ 4", "/ 6"));
+    assert_ne!(pdf.outline_revision(), first);
 
     // A file that will not open keeps the document on screen, and is given
     // up on after a few tries.

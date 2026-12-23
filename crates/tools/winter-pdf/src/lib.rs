@@ -445,6 +445,8 @@ pub struct PdfEditor {
     outline: Option<OutlineList>,
     /// The open outline as last painted: a drop-down list over the pages.
     outline_drop: Option<DropList>,
+    /// Moves whenever another document is shown, whose bookmarks may differ.
+    outline_revision: u64,
     /// The pane's whole size, as the host last told it, the thumbnails'
     /// strip in it.
     outer: (f32, f32),
@@ -1101,6 +1103,7 @@ impl PdfEditor {
             notice: None,
             outline: None,
             outline_drop: None,
+            outline_revision: 0,
             outer: (0.0, 0.0),
             overlays: Overlays {
                 blank: Overlay::new(BLANK_COLOR),

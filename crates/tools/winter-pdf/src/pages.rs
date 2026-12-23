@@ -348,6 +348,7 @@ impl PdfEditor {
     /// Show `document`, at the page a restored tab was left on.
     pub(super) fn take_document(&mut self, document: Document) {
         self.markup.revision += 1;
+        self.outline_revision += 1;
         self.document = Some(document);
         if let Some(page) = self.resume_page.take() {
             self.go_to_page(page - 1);
@@ -490,6 +491,7 @@ impl PdfEditor {
         let place = self.place();
         let count = document.page_count();
         self.markup.revision += 1;
+        self.outline_revision += 1;
         self.document = Some(document);
         self.pages.retain(|page, _| *page < count);
         for drawn in self.pages.values_mut() {

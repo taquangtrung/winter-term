@@ -299,6 +299,10 @@ impl Page for PdfEditor {
         self.section_targets()
     }
 
+    fn outline_revision(&self) -> Option<u64> {
+        Some(self.outline_revision)
+    }
+
     fn annotation_targets(&mut self) -> Option<Vec<JumpTarget>> {
         self.annotation_rows()
     }
