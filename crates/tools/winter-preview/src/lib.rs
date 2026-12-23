@@ -689,12 +689,12 @@ impl Page for PreviewEditor {
 
     fn status(&self) -> EditorStatus {
         let source = match self.fed {
-            true => "live",
-            false => "from disk",
+            true => "Live",
+            false => "From disk",
         };
         let follow = match self.follow {
-            true => "following",
-            false => "free",
+            true => "Following",
+            false => "Free",
         };
         EditorStatus {
             mode: None,
@@ -940,7 +940,7 @@ mod tests {
         let mut preview = PreviewEditor::new(PathBuf::from("/nowhere/notes.md"));
         let lines = paragraphs(60);
         preview.take_shared_text(shared(&lines, 100, 1));
-        assert!(preview.status().segments.contains(&"live".to_string()));
+        assert!(preview.status().segments.contains(&"Live".to_string()));
         assert_eq!(
             preview.next_tick(),
             None,

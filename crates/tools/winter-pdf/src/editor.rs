@@ -274,7 +274,7 @@ impl Page for PdfEditor {
             segments.push(page);
         }
         if let Some(pos) = self.caret.shown() {
-            segments.push(format!("line {}", pos.line + 1));
+            segments.push(format!("Line {}", pos.line + 1));
         }
         let typed = self.typed();
         if !typed.is_empty() {

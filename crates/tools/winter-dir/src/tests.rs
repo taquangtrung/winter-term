@@ -2026,7 +2026,7 @@ fn test_an_edited_row_s_pencil_names_the_name_it_had() {
 fn test_the_status_names_the_mode_the_editor_is_in_and_what_is_marked() {
     let empty = TempTree::new("edit-header-empty");
     let empty_editor = DirEditor::new(empty.0.clone());
-    assert_eq!(empty_editor.status().segments, ["0/0"]);
+    assert_eq!(empty_editor.status().segments, ["Entry 0/0"]);
 
     let tree = TempTree::new("edit-header-mode");
     tree.touch("name.txt");
@@ -2037,10 +2037,11 @@ fn test_the_status_names_the_mode_the_editor_is_in_and_what_is_marked() {
         Some(EditMode::Normal),
         "a listing defaults to Normal mode"
     );
-    assert_eq!(editor.status().segments, ["1/2"]);
+    assert_eq!(editor.status().segments, ["Entry 1/2"]);
+    assert_eq!(editor.status_short("Entry 1/2").as_deref(), Some("1/2"));
 
     editor.on_key(&press(KeyCode::Char('m')));
-    assert_eq!(editor.status().segments, ["2/2", "1 marked"]);
+    assert_eq!(editor.status().segments, ["Entry 2/2", "1 marked"]);
 
     toggle_edit(&mut editor);
     assert_eq!(editor.status().mode, Some(EditMode::Normal));

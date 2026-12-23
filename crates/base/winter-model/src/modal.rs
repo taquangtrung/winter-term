@@ -20,7 +20,8 @@ pub struct EditorStatus {
     /// with no mode of its own, which the bar marks as an editor.
     pub mode: Option<EditMode>,
     /// Short facts about where the cursor is and what is part-typed, drawn
-    /// at the bar's right edge in order: `12:5`, `340 lines`, `"a`.
+    /// at the bar's right edge in order: `12:5`, `Line 128`, `"a`. One that
+    /// opens with a word is capitalized, to show where it starts.
     pub segments: Vec<String>,
 }
 

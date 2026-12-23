@@ -164,13 +164,13 @@ fn test_a_leading_zero_is_a_key_and_not_a_count() {
 fn test_g_reads_its_count_as_a_page_and_not_a_repeat() {
     let mut pdf = long_reader();
     typed(&mut pdf, "7gg");
-    assert_eq!(page_of(&pdf), "page 7 / 10");
+    assert_eq!(page_of(&pdf), "Page 7 / 10");
     typed(&mut pdf, "gg");
-    assert_eq!(page_of(&pdf), "page 1 / 10");
+    assert_eq!(page_of(&pdf), "Page 1 / 10");
     typed(&mut pdf, "5G");
-    assert_eq!(page_of(&pdf), "page 5 / 10");
+    assert_eq!(page_of(&pdf), "Page 5 / 10");
     typed(&mut pdf, "G");
-    assert_eq!(page_of(&pdf), "page 10 / 10", "a bare G is the end");
+    assert_eq!(page_of(&pdf), "Page 10 / 10", "a bare G is the end");
 }
 
 #[test]
@@ -518,7 +518,7 @@ fn test_the_prefixes_mean_the_cursor_once_there_is_one() {
 fn test_the_window_keys_still_work_with_a_cursor_in_the_text() {
     let mut pdf = long_reader();
     typed(&mut pdf, "i]");
-    assert_eq!(page_of(&pdf), "page 2 / 10");
+    assert_eq!(page_of(&pdf), "Page 2 / 10");
     pdf.on_key(&Key::with_ctrl(KeyCode::Char('d')));
     assert!(pdf.caret.pos.is_some(), "and leave the cursor where it is");
 }
@@ -589,11 +589,11 @@ fn test_c_crops_the_pages_to_their_text_and_back_keeping_the_page_read() {
         pdf.scale() > 1.0,
         "fitted to the width, what is left is drawn larger"
     );
-    assert_eq!(page_of(&pdf), "page 5 / 10", "the page read stays in view");
+    assert_eq!(page_of(&pdf), "Page 5 / 10", "the page read stays in view");
     typed(&mut pdf, "C");
     assert!(pdf.crop().is_none());
     assert_eq!(pdf.column().expect("laid out").pages[0], whole);
-    assert_eq!(page_of(&pdf), "page 5 / 10");
+    assert_eq!(page_of(&pdf), "Page 5 / 10");
 }
 
 #[test]
@@ -635,11 +635,11 @@ fn test_the_status_stays_quiet_until_the_document_has_opened() {
 #[test]
 fn test_the_status_bar_says_where_the_reader_is_and_what_is_selecting() {
     let mut pdf = long_reader();
-    assert_eq!(pdf.status().segments, ["page 1 / 10"]);
+    assert_eq!(pdf.status().segments, ["Page 1 / 10"]);
     typed(&mut pdf, "ijV2");
     let status = pdf.status();
     assert_eq!(status.mode, Some(EditMode::Visual));
-    assert_eq!(status.segments, ["page 1 / 10", "line 2", "2"]);
+    assert_eq!(status.segments, ["Page 1 / 10", "Line 2", "2"]);
 }
 
 #[test]
@@ -727,7 +727,7 @@ fn test_v_shows_the_pages_small_down_the_left_and_a_click_on_one_goes_there() {
         row: row as usize,
     };
     assert_eq!(pdf.on_mouse(at), EditorOutcome::Consumed);
-    assert_eq!(page_of(&pdf), "page 2 / 10");
+    assert_eq!(page_of(&pdf), "Page 2 / 10");
     typed(&mut pdf, "V");
     painted(&mut pdf);
     assert_eq!(pdf.pane.0, whole);
@@ -778,7 +778,7 @@ fn test_misspelled_words_are_underlined_and_stepped_through_round_the_end() {
     );
     pdf.on_key(&ctrl_alt('n'));
     assert_eq!(said(&mut pdf).0, "teh");
-    assert_eq!(page_of(&pdf), "page 2 / 2", "brought into view");
+    assert_eq!(page_of(&pdf), "Page 2 / 2", "brought into view");
     pdf.on_key(&ctrl_alt('n'));
     assert_eq!(said(&mut pdf).0, "recieve", "round past the end");
     pdf.on_key(&ctrl_alt('p'));
@@ -834,7 +834,7 @@ fn test_a_restart_brings_the_document_back_at_the_page_it_was_on() {
         vec![LETTER; 10],
         vec![PageText::new(words(page[0], 40.0, 60.0, 10.0)); 10],
     ));
-    assert_eq!(page_of(&back), "page 7 / 10");
+    assert_eq!(page_of(&back), "Page 7 / 10");
 }
 
 #[test]
@@ -949,9 +949,9 @@ fn test_the_page_buttons_step_and_the_zoom_buttons_zoom() {
     let mut pdf = long_reader();
     painted(&mut pdf);
     click_bar(&mut pdf, "chevron-right");
-    assert_eq!(page_of(&pdf), "page 2 / 10");
+    assert_eq!(page_of(&pdf), "Page 2 / 10");
     click_bar(&mut pdf, "chevron-left");
-    assert_eq!(page_of(&pdf), "page 1 / 10");
+    assert_eq!(page_of(&pdf), "Page 1 / 10");
     let before = pdf.scale();
     click_bar(&mut pdf, "zoom-out");
     assert!((pdf.scale() - before / ZOOM_STEP).abs() < 1e-4);
@@ -1023,9 +1023,9 @@ fn test_colon_asks_for_a_page_and_goes_there() {
     };
     assert_eq!((ask.tag, ask.initial.as_str()), (ASK_PAGE, "1"));
     answer(&mut pdf, ASK_PAGE, Some("5"));
-    assert_eq!(page_of(&pdf), "page 5 / 10");
+    assert_eq!(page_of(&pdf), "Page 5 / 10");
     answer(&mut pdf, ASK_PAGE, Some("five"));
-    assert_eq!(page_of(&pdf), "page 5 / 10", "no page, no jump");
+    assert_eq!(page_of(&pdf), "Page 5 / 10", "no page, no jump");
 }
 
 #[test]
@@ -1075,7 +1075,7 @@ fn test_the_outline_opens_under_the_header_and_jumps_to_a_section() {
     typed(&mut pdf, "jll");
     pdf.on_key(&press(KeyCode::Enter));
     assert!(pdf.outline.is_none(), "a jump closes it");
-    assert_eq!(page_of(&pdf), "page 5 / 10");
+    assert_eq!(page_of(&pdf), "Page 5 / 10");
 }
 
 #[test]
@@ -1100,16 +1100,16 @@ fn test_the_file_s_symbols_are_its_sections_shown_and_kept_or_called_off() {
         })
     };
     pdf.on_jump(preview(4));
-    assert_eq!(page_of(&pdf), "page 9 / 10");
+    assert_eq!(page_of(&pdf), "Page 9 / 10");
     pdf.on_jump(JumpStep::Cancel);
-    assert_eq!(page_of(&pdf), "page 5 / 10", "back where it began");
+    assert_eq!(page_of(&pdf), "Page 5 / 10", "back where it began");
     pdf.on_jump(preview(1));
     pdf.on_jump(JumpStep::Confirm(1));
-    assert_eq!(page_of(&pdf), "page 4 / 10");
+    assert_eq!(page_of(&pdf), "Page 4 / 10");
     pdf.jump(true);
     assert_eq!(
         page_of(&pdf),
-        "page 5 / 10",
+        "Page 5 / 10",
         "C-o goes back to where it began"
     );
 }
@@ -1126,7 +1126,7 @@ fn test_a_click_on_the_section_toggles_the_outline_and_one_on_a_row_jumps() {
         drag: false,
         row: list.cell.0 + 2,
     });
-    assert_eq!(page_of(&pdf), "page 9 / 10");
+    assert_eq!(page_of(&pdf), "Page 9 / 10");
     assert!(pdf.outline.is_none());
 }
 
@@ -1366,7 +1366,7 @@ fn test_a_synctex_mark_waits_for_the_document_then_comes_to_the_reading_line() {
         "{} vs {top}",
         pdf.scroll.1
     );
-    assert_eq!(page_of(&pdf), "page 4 / 6");
+    assert_eq!(page_of(&pdf), "Page 4 / 6");
 
     // The next key puts the mark out.
     let mut read = reader(&[page]);
@@ -1477,7 +1477,7 @@ fn linked_reader() -> PdfEditor {
 #[test]
 fn test_a_click_on_a_link_follows_it_and_c_o_comes_back() {
     let mut pdf = linked_reader();
-    assert_eq!(page_of(&pdf), "page 1 / 10");
+    assert_eq!(page_of(&pdf), "Page 1 / 10");
     // The cell over the first line's link.
     let at = Point {
         col: 5,
@@ -1485,11 +1485,11 @@ fn test_a_click_on_a_link_follows_it_and_c_o_comes_back() {
         row: 3,
     };
     assert_eq!(pdf.on_mouse(at), EditorOutcome::Consumed);
-    assert_eq!(page_of(&pdf), "page 4 / 10", "followed to page four");
+    assert_eq!(page_of(&pdf), "Page 4 / 10", "followed to page four");
     assert_eq!(pdf.on_key(&ctrl('o')), EditorOutcome::Consumed);
-    assert_eq!(page_of(&pdf), "page 1 / 10", "and back");
+    assert_eq!(page_of(&pdf), "Page 1 / 10", "and back");
     pdf.on_key(&ctrl('i'));
-    assert_eq!(page_of(&pdf), "page 4 / 10", "and forward again");
+    assert_eq!(page_of(&pdf), "Page 4 / 10", "and forward again");
 }
 
 #[test]
@@ -1497,15 +1497,15 @@ fn test_the_page_jumps_are_kept_and_every_back_key_comes_back() {
     let mut pdf = long_reader();
     typed(&mut pdf, "5gg");
     typed(&mut pdf, "G");
-    assert_eq!(page_of(&pdf), "page 10 / 10");
+    assert_eq!(page_of(&pdf), "Page 10 / 10");
     pdf.on_key(&Key::with_alt(KeyCode::Left));
-    assert_eq!(page_of(&pdf), "page 5 / 10", "back from the last page");
+    assert_eq!(page_of(&pdf), "Page 5 / 10", "back from the last page");
     assert_eq!(pdf.on_side_button(true), EditorOutcome::Consumed);
-    assert_eq!(page_of(&pdf), "page 1 / 10", "the mouse's back button too");
+    assert_eq!(page_of(&pdf), "Page 1 / 10", "the mouse's back button too");
     pdf.on_key(&Key::with_alt(KeyCode::Right));
-    assert_eq!(page_of(&pdf), "page 5 / 10");
+    assert_eq!(page_of(&pdf), "Page 5 / 10");
     pdf.on_side_button(false);
-    assert_eq!(page_of(&pdf), "page 10 / 10", "and forward to the last");
+    assert_eq!(page_of(&pdf), "Page 10 / 10", "and forward to the last");
 }
 
 #[test]
@@ -1541,7 +1541,7 @@ fn test_resting_on_a_link_previews_it_and_leaving_the_link_closes_it() {
     pdf.on_tick(Instant::now() + HOVER_DELAY);
     let preview = pdf.preview.as_ref().expect("a preview");
     assert_eq!(preview.target, Target { page: 3, y: 0.0 });
-    assert_eq!(page_of(&pdf), "page 1 / 10", "previewing moves nothing");
+    assert_eq!(page_of(&pdf), "Page 1 / 10", "previewing moves nothing");
     hover(&mut pdf, 20, 5);
     assert!(pdf.preview.is_none(), "off the link, it closes");
     hover(&mut pdf, 3, 5);
@@ -1661,7 +1661,7 @@ fn test_f_labels_the_links_in_view_and_a_label_follows_its_link() {
         pdf.hints.is_none(),
         "a letter no label starts with puts them away"
     );
-    assert_eq!(page_of(&pdf), "page 1 / 10");
+    assert_eq!(page_of(&pdf), "Page 1 / 10");
 }
 
 #[test]
@@ -1670,9 +1670,9 @@ fn test_a_preview_shows_where_a_link_leads_and_enter_follows_it() {
     typed(&mut pdf, "Fa");
     let preview = pdf.preview.as_ref().expect("a preview");
     assert_eq!(preview.target, Target { page: 3, y: 0.0 });
-    assert_eq!(page_of(&pdf), "page 1 / 10", "previewing moves nothing");
+    assert_eq!(page_of(&pdf), "Page 1 / 10", "previewing moves nothing");
     pdf.on_key(&press(KeyCode::Enter));
-    assert_eq!(page_of(&pdf), "page 4 / 10");
+    assert_eq!(page_of(&pdf), "Page 4 / 10");
     assert!(pdf.preview.is_none());
 
     // Any other key puts it away and goes on to mean what it means.
@@ -1680,7 +1680,7 @@ fn test_a_preview_shows_where_a_link_leads_and_enter_follows_it() {
     typed(&mut pdf, "Fa");
     typed(&mut pdf, "]");
     assert!(pdf.preview.is_none());
-    assert_eq!(page_of(&pdf), "page 2 / 10");
+    assert_eq!(page_of(&pdf), "Page 2 / 10");
 }
 
 #[test]
@@ -1693,7 +1693,7 @@ fn test_the_cursor_follows_and_previews_the_link_it_is_on() {
     );
     pdf.on_key(&press(KeyCode::Escape));
     assert_eq!(pdf.on_key(&press(KeyCode::Enter)), EditorOutcome::Consumed);
-    assert_eq!(page_of(&pdf), "page 4 / 10");
+    assert_eq!(page_of(&pdf), "Page 4 / 10");
 }
 
 #[test]
@@ -1753,7 +1753,7 @@ fn test_a_jump_lands_at_once_over_a_glide_and_a_touchpad_moves_by_its_pixels() {
     typed(&mut pdf, "j");
     typed(&mut pdf, "]");
     assert!(pdf.glide.is_none(), "the page key lands at once");
-    assert_eq!(page_of(&pdf), "page 2 / 10");
+    assert_eq!(page_of(&pdf), "Page 2 / 10");
     let before = pdf.scroll.1;
     pdf.on_scroll_pixels(-7.5);
     assert_eq!(pdf.scroll.1, before + 7.5, "a touchpad's own pixels, down");

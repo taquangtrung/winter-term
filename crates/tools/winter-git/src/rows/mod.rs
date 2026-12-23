@@ -694,10 +694,28 @@ pub fn place_in_section(rows: &[ViewRow], index: usize) -> Option<(usize, usize)
 
 /// Whether `item` is one of the things a section lists.
 fn is_entry(item: &Item) -> bool {
-    matches!(
-        item,
-        Item::Commit(_) | Item::CommitFile(_) | Item::File(_) | Item::Ref(_) | Item::Stash(_)
-    )
+    entry_kind(item).is_some()
+}
+
+/// What an entry of a section is called; `None` for a row that is no entry.
+pub fn entry_kind(item: &Item) -> Option<&'static str> {
+    match item {
+        Item::Commit(_) => Some("Commit"),
+        Item::CommitFile(_) | Item::File(_) => Some("File"),
+        Item::Ref(entry) => Some(match entry.kind {
+            RefKind::Head | RefKind::Local | RefKind::Remote => "Branch",
+            RefKind::Tag => "Tag",
+        }),
+        Item::Stash(_) => Some("Stash"),
+        Item::CommitChanges
+        | Item::CommitHunk(_, _)
+        | Item::Heading(_)
+        | Item::Hunk(_)
+        | Item::None
+        | Item::RecentHeading
+        | Item::StashHeading
+        | Item::UnpulledHeading => None,
+    }
 }
 
 /// Whether `item` is part of the diff shown under a file.

@@ -35,6 +35,10 @@ A state (asking, waiting, working, running, stopped, done, failed) shows as a sy
 - **Its words in the tooltip and to screen readers.** The symbol's name is a sentence (`Waiting, not seen`, `Exited with code 1`) that the tooltip opens with and screen readers say. `Tile::with_badge_icon` does both for a gallery tile.
 - **Test it.** A test asserts each state's badge is a symbol, and that every symbol it names is bundled, as the gallery's `test_every_state_badge_names_a_bundled_symbol` does.
 
+## Status bar segments
+
+A tool's segment that opens with a word is capitalized (`Line 128`, `File 2/5`), to show where it starts. A position says what it counts, never bare numbers; the text editor's `12:5` is the exception.
+
 ## Colors
 
 Every color a tool draws comes from the theme, so a theme file, `settings.darl`, and the Settings page can change all of them.

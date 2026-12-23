@@ -63,7 +63,7 @@ impl PdfEditor {
     pub(super) fn page_label(&self) -> String {
         match self.page_count() {
             0 => String::new(),
-            pages => format!("page {} / {pages}", self.current_page() + 1),
+            pages => format!("Page {} / {pages}", self.current_page() + 1),
         }
     }
 

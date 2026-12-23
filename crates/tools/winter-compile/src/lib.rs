@@ -1332,19 +1332,19 @@ impl Page for CompileEditor {
         let (errors, warnings) = self.counts();
         let mut segments = vec![counted(errors, warnings)];
         if self.errors_only {
-            segments.push("errors only".to_string());
+            segments.push("Errors only".to_string());
         }
         match &self.phase {
             Phase::Running(running) => {
-                segments.push(format!("running {}", seconds(running.started.elapsed())))
+                segments.push(format!("Running {}", seconds(running.started.elapsed())))
             }
             Phase::Done(done) => segments.push(match &done.end {
                 End::Exited(status) => match status.code {
-                    Some(code) => format!("exit {code}"),
-                    None => "killed".to_string(),
+                    Some(code) => format!("Exit {code}"),
+                    None => "Killed".to_string(),
                 },
-                End::Failed(_) => "not started".to_string(),
-                End::Stopped => "stopped".to_string(),
+                End::Failed(_) => "Not started".to_string(),
+                End::Stopped => "Stopped".to_string(),
             }),
             Phase::Idle => {}
         }

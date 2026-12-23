@@ -56,14 +56,14 @@ fn test_the_diff_navigates_through_its_aligned_rows() {
 #[test]
 fn test_regions_are_stepped_through_and_copied_either_way() {
     let mut editor = compare("one\ntwo\nthree\nfour\n", "one\nTWO\nthree\nFOUR\nfive\n");
-    assert_eq!(editor.status().segments[0], "region 1 of 2");
+    assert_eq!(editor.status().segments[0], "Region 1 of 2");
     press(&mut editor, "a");
     assert_eq!(
         editor.session.lines(B),
         ["one", "two", "three", "FOUR", "five"]
     );
     press(&mut editor, "n");
-    assert_eq!(editor.status().segments[0], "region 2 of 2");
+    assert_eq!(editor.status().segments[0], "Region 2 of 2");
     press(&mut editor, "b");
     assert_eq!(
         editor.session.lines(A),
@@ -73,7 +73,7 @@ fn test_regions_are_stepped_through_and_copied_either_way() {
     press(&mut editor, "rb");
     assert_eq!(editor.session.lines(B)[1], "TWO", "the copy was put back");
     press(&mut editor, "!");
-    assert_eq!(editor.status().segments[0], "region 1 of 1");
+    assert_eq!(editor.status().segments[0], "Region 1 of 1");
 }
 
 #[test]
@@ -175,7 +175,7 @@ fn test_a_merge_keeps_a_side_or_both_and_writes_its_result() {
     assert_eq!(editor.session.lines(C)[1], "Y");
     assert_eq!(
         editor.status().segments[0],
-        "region 2 of 2",
+        "Region 2 of 2",
         "on to the next"
     );
     press(&mut editor, "+");
@@ -294,7 +294,7 @@ fn test_two_output_diffs_of_like_named_files_keep_their_own_copies() {
 #[test]
 fn test_vimdiff_motions_and_diffput_diffget() {
     let mut editor = compare("one\ntwo\nthree\nfour\n", "one\nTWO\nthree\nFOUR\nfive\n");
-    assert_eq!(editor.status().segments[0], "region 1 of 2");
+    assert_eq!(editor.status().segments[0], "Region 1 of 2");
     // dp puts A into B
     press(&mut editor, "dp");
     assert_eq!(
@@ -303,7 +303,7 @@ fn test_vimdiff_motions_and_diffput_diffget() {
     );
     // ]c steps to next hunk
     press(&mut editor, "]c");
-    assert_eq!(editor.status().segments[0], "region 2 of 2");
+    assert_eq!(editor.status().segments[0], "Region 2 of 2");
     // do obtains B into A
     press(&mut editor, "do");
     assert_eq!(
@@ -312,7 +312,7 @@ fn test_vimdiff_motions_and_diffput_diffget() {
     );
     // [c steps back to previous hunk
     press(&mut editor, "[c");
-    assert_eq!(editor.status().segments[0], "region 1 of 2");
+    assert_eq!(editor.status().segments[0], "Region 1 of 2");
 }
 
 #[test]

@@ -1637,15 +1637,17 @@ impl Page for GitEditor {
     }
 
     /// On a line of a diff or a blame, the line of the file it is; on a file,
-    /// commit, stash, or ref, its place in its section. The row's number in
-    /// the listing says nothing, as folding changes it.
+    /// commit, stash, or ref, what it is and its place in its section. The
+    /// row's number in the listing says nothing, as folding changes it.
     fn status(&self) -> EditorStatus {
         let line = self.target_at_point().and_then(|target| target.line);
         let (rows, cursor) = self.rows_and_cursor();
-        let place = || rows::place_in_section(rows, cursor);
-        let segment = line
-            .map(|line| format!("line {line}"))
-            .or_else(|| place().map(|(at, total)| format!("{at}{PLACE_MARK}{total}")));
+        let place = || {
+            let kind = rows::entry_kind(&rows.get(cursor)?.item)?;
+            let (at, total) = rows::place_in_section(rows, cursor)?;
+            Some(format!("{kind} {at}{PLACE_MARK}{total}"))
+        };
+        let segment = line.map(|line| format!("Line {line}")).or_else(place);
         EditorStatus {
             mode: None,
             segments: segment.into_iter().collect(),
@@ -1653,8 +1655,14 @@ impl Page for GitEditor {
     }
 
     fn status_tooltip(&self, segment: &str) -> Option<String> {
-        let (at, total) = segment.split_once(PLACE_MARK)?;
-        Some(format!("Entry {at} of {total} in its section"))
+        let (entry, total) = segment.split_once(PLACE_MARK)?;
+        Some(format!("{entry} of {total} in its section"))
+    }
+
+    /// The place alone, its kind left out.
+    fn status_short(&self, segment: &str) -> Option<String> {
+        let (_, place) = segment.split_once(' ')?;
+        place.contains(PLACE_MARK).then(|| place.to_string())
     }
 
     /// The output's search while its output is open, else the list's.

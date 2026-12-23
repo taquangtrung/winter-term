@@ -1174,8 +1174,8 @@ impl Page for HexEditor {
         }
         if self.editing {
             let column = match self.text_column {
-                true => "editing characters",
-                false => "editing hex",
+                true => "Editing characters",
+                false => "Editing hex",
             };
             segments.insert(0, column.to_string());
         }

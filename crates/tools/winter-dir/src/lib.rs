@@ -94,6 +94,10 @@ const READING_NOTE: &str = "  reading…";
 /// What the thread reading a listing is called.
 const READER_THREAD: &str = "winter dir read";
 
+/// What leads the cursor's place among the entries in the status bar, left
+/// out where the bar is short of room.
+const PLACE_LABEL: &str = "Entry ";
+
 /// How long after a failed status git is asked again, doubling with each
 /// failure in a row up to the most, so git caught part-way through a
 /// rebase or a checkout is read again once it is done, and one that keeps
@@ -1431,8 +1435,8 @@ impl Page for DirEditor {
         let total = self.rows.len() - self.nav_count();
         let at = self.list.cursor().checked_sub(self.nav_count());
         let item_pos = match (total, at) {
-            (0, _) | (_, None) => format!("0/{total}"),
-            (_, Some(at)) => format!("{}/{total}", at + 1),
+            (0, _) | (_, None) => format!("{PLACE_LABEL}0/{total}"),
+            (_, Some(at)) => format!("{PLACE_LABEL}{}/{total}", at + 1),
         };
         let marked = self.marks.len();
         let mode = self
@@ -1447,6 +1451,10 @@ impl Page for DirEditor {
             mode: Some(mode),
             segments,
         }
+    }
+
+    fn status_short(&self, segment: &str) -> Option<String> {
+        segment.strip_prefix(PLACE_LABEL).map(str::to_string)
     }
 
     fn on_key(&mut self, key: &Key) -> EditorOutcome {

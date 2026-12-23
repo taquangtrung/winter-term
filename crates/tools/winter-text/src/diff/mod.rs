@@ -1581,7 +1581,7 @@ impl Page for DiffEditor {
         let at = self
             .current
             .map_or("-".to_string(), |at| (at + 1).to_string());
-        let mut segments = vec![format!("region {at} of {count}")];
+        let mut segments = vec![format!("Region {at} of {count}")];
         if let Some(index) = self.current
             && let Some(variant) = self.session.regions[index].variant
         {
@@ -1590,7 +1590,7 @@ impl Page for DiffEditor {
                 Variant::B => "=B",
                 Variant::Ancestor => "=ancestor",
                 Variant::Combined => "=A+B",
-                Variant::Edited => "edited",
+                Variant::Edited => "Edited",
             };
             segments.push(kept.to_string());
         }

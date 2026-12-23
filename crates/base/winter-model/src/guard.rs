@@ -853,7 +853,7 @@ impl Page for Stopped {
     fn status(&self) -> EditorStatus {
         EditorStatus {
             mode: None,
-            segments: vec!["stopped".to_string()],
+            segments: vec!["Stopped".to_string()],
         }
     }
 }

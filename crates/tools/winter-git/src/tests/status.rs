@@ -206,16 +206,22 @@ fn test_the_status_bar_says_an_entry_s_place_and_a_diff_line_s_line_in_the_file(
     cursor_on(&mut editor, "working.rs");
     editor.on_key(&press(KeyCode::Tab));
     answer_job(&mut editor, exec::TAG_DIFF, DIFF_OUTPUT);
-    assert_eq!(editor.status().segments, ["2/2"], "of its section alone");
     assert_eq!(
-        editor.status_tooltip("2/2").as_deref(),
-        Some("Entry 2 of 2 in its section")
+        editor.status().segments,
+        ["File 2/2"],
+        "of its section alone"
     );
+    assert_eq!(
+        editor.status_tooltip("File 2/2").as_deref(),
+        Some("File 2 of 2 in its section")
+    );
+    assert_eq!(editor.status_short("File 2/2").as_deref(), Some("2/2"));
+    assert_eq!(editor.status_short("Line 11"), None, "only a place is cut");
     cursor_on(&mut editor, "first.rs");
-    assert_eq!(editor.status().segments, ["1/2"]);
+    assert_eq!(editor.status().segments, ["File 1/2"]);
     cursor_on_hunk(&mut editor, 1);
     editor.list.set_cursor(editor.list.cursor() + 2);
-    assert_eq!(editor.status().segments, ["line 11"]);
+    assert_eq!(editor.status().segments, ["Line 11"]);
 }
 
 #[test]
@@ -225,5 +231,5 @@ fn test_the_status_bar_counts_a_commit_s_files_past_their_diffs() {
     output_cursor_on(&mut editor, "src/a.rs");
     editor.on_key(&press(KeyCode::Tab));
     output_cursor_on(&mut editor, "src/b.rs");
-    assert_eq!(editor.status().segments, ["2/2"]);
+    assert_eq!(editor.status().segments, ["File 2/2"]);
 }
