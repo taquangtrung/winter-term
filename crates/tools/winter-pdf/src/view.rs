@@ -351,7 +351,7 @@ impl PdfEditor {
             }
         }
         let (_, line) = best?;
-        let char = text.lines[line].nearest(at.0);
+        let char = text.lines[line].nearest(at);
         Some(Pos::new(page, line, char))
     }
 

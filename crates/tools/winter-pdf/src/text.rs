@@ -8,7 +8,7 @@
 use std::collections::HashSet;
 
 use pdfty::Rect;
-use pdfty::text::{self, TextWord};
+use pdfty::text::{self, TextRotation, TextWord};
 
 // ========================================================================
 // Constants
@@ -37,11 +37,14 @@ pub struct PageText {
 /// One line: its characters, and a box for each.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
+    /// Where its baseline is, along the way the lines of its text follow one
+    /// another: down the page, but for text turned on it.
+    pub across: f32,
     /// One per character of `text`.
     pub boxes: Vec<CharBox>,
+    /// Which way it runs.
+    pub rotation: TextRotation,
     pub text: Vec<char>,
-    /// Its baseline.
-    pub y: f32,
 }
 
 /// Where a character stands: from its baseline's start, `width` along and
@@ -77,15 +80,28 @@ impl CharBox {
         }
     }
 
-    /// The space between this character and `next`, whichever side it is on;
-    /// of no width between two that touch.
-    fn gap_to(&self, next: &Self) -> Self {
-        let (end, next_end) = (self.x + self.width, next.x + next.width);
-        let (x, width) = match next_end <= self.x {
-            true => (next_end, self.x - next_end),
-            false => (end, (next.x - end).max(0.0)),
+    /// The space between this character and `next` of a line running as
+    /// `rotation` says, whichever side it is on; of no length between two
+    /// that touch.
+    fn gap_to(&self, next: &Self, rotation: TextRotation) -> Self {
+        let between = |start: f32, length: f32, next: f32, next_length: f32| {
+            let (end, next_end) = (start + length, next + next_length);
+            match next_end <= start {
+                true => (next_end, start - next_end),
+                false => (end, (next - end).max(0.0)),
+            }
         };
-        Self { width, x, ..*self }
+        if !is_sideways(rotation) {
+            let (x, width) = between(self.x, self.width, next.x, next.width);
+            return Self { width, x, ..*self };
+        }
+        let (top, next_top) = (self.bounds().1, next.bounds().1);
+        let (top, height) = between(top, self.height, next_top, next.height);
+        Self {
+            height,
+            y: top + height * (1.0 - DESCENT_RATIO),
+            ..*self
+        }
     }
 }
 
@@ -112,18 +128,25 @@ impl Line {
             .reduce(union)
     }
 
-    /// The character nearest to `x` along the line, the first of two.
-    pub fn nearest(&self, x: f32) -> usize {
-        let away = |at: &CharBox| (at.x - x).max(x - at.x - at.width).max(0.0);
+    /// The character nearest to `(x, y)` along the line, the first of two.
+    pub fn nearest(&self, (x, y): (f32, f32)) -> usize {
+        let away = |at: &CharBox| {
+            let (left, top, width, height) = at.bounds();
+            match is_sideways(self.rotation) {
+                true => (top - y).max(y - top - height).max(0.0),
+                false => (left - x).max(x - left - width).max(0.0),
+            }
+        };
         let boxes = self.boxes.iter().enumerate();
         boxes
             .min_by(|(_, a), (_, b)| away(a).total_cmp(&away(b)))
             .map_or(0, |(index, _)| index)
     }
 
-    /// The line of `words` standing on `baseline`, both measured up from the
-    /// bottom of a page `height` points high.
-    fn read(words: &[TextWord], baseline: f64, height: f32) -> Self {
+    /// The line of `words` running as `rotation` says on `baseline`, both
+    /// measured up from the bottom of a page `height` points high; the
+    /// baseline of one running up or down the page, from its left.
+    fn read(words: &[TextWord], baseline: f64, rotation: TextRotation, height: f32) -> Self {
         let mut text = Vec::new();
         let mut boxes: Vec<CharBox> = Vec::new();
         for word in words {
@@ -134,15 +157,21 @@ impl Line {
                 .peekable();
             if let (Some(last), Some(next)) = (boxes.last().copied(), placed.peek()) {
                 text.push(' ');
-                boxes.push(last.gap_to(next));
+                boxes.push(last.gap_to(next, rotation));
             }
             text.extend(word.text.chars());
             boxes.extend(placed);
         }
+        let baseline = baseline as f32;
         Self {
+            across: match rotation {
+                TextRotation::Clockwise => -baseline,
+                TextRotation::Counterclockwise | TextRotation::UpsideDown => baseline,
+                TextRotation::Upright => height - baseline,
+            },
             boxes,
+            rotation,
             text,
-            y: height - baseline as f32,
         }
     }
 }
@@ -166,7 +195,7 @@ impl PageText {
         let lines = page.blocks.iter().flat_map(|block| &block.lines);
         Self::new(
             lines
-                .map(|line| Line::read(&line.words, line.baseline, height))
+                .map(|line| Line::read(&line.words, line.baseline, line.rotation, height))
                 .collect(),
         )
     }
@@ -185,10 +214,26 @@ pub fn union(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> (f32, f32, f32
     (left, top, right - left, bottom - top)
 }
 
+/// Whether text turned as `rotation` says runs up or down the page.
+fn is_sideways(rotation: TextRotation) -> bool {
+    match rotation {
+        TextRotation::Clockwise | TextRotation::Counterclockwise => true,
+        TextRotation::Upright | TextRotation::UpsideDown => false,
+    }
+}
+
 /// The lines that start a paragraph: those after a gap much wider than the
-/// page's usual one, and the first of each block after the first.
+/// page's usual one, those running another way than the one before, and the
+/// first of each block after the first.
 fn paragraph_breaks(lines: &[Line]) -> HashSet<usize> {
-    let gaps: Vec<f32> = lines.windows(2).map(|pair| pair[1].y - pair[0].y).collect();
+    let gap = |from: &Line, to: &Line| match from.rotation == to.rotation {
+        true => to.across - from.across,
+        false => 0.0,
+    };
+    let gaps: Vec<f32> = lines
+        .windows(2)
+        .map(|pair| gap(&pair[0], &pair[1]))
+        .collect();
     let mut positive: Vec<f32> = gaps.iter().copied().filter(|gap| *gap > 0.0).collect();
     positive.sort_by(f32::total_cmp);
     let Some(median) = positive.get(positive.len() / 2).copied() else {
@@ -220,9 +265,10 @@ pub(super) mod tests {
             y,
         });
         (!text.is_empty()).then(|| Line {
+            across: y,
             boxes: boxes.collect(),
+            rotation: TextRotation::Upright,
             text: text.chars().collect(),
-            y,
         })
     }
 
@@ -246,7 +292,7 @@ pub(super) mod tests {
     }
 
     fn line(words: Vec<TextWord>) -> Line {
-        Line::read(&words, 90.0, 100.0)
+        Line::read(&words, 90.0, TextRotation::Upright, 100.0)
     }
 
     #[test]
@@ -254,7 +300,11 @@ pub(super) mod tests {
         let line = line(vec![word("ab", 20.0, 10.0), word("c", 46.0, 10.0)]);
         assert_eq!(line.text, ['a', 'b', ' ', 'c']);
         assert_eq!(line.boxes[2].bounds(), (40.0, 2.0, 6.0, 10.0));
-        assert_eq!((line.y, line.boxes[0].y), (10.0, 10.0), "down the page");
+        assert_eq!(
+            (line.across, line.boxes[0].y),
+            (10.0, 10.0),
+            "down the page"
+        );
     }
 
     #[test]
@@ -263,9 +313,49 @@ pub(super) mod tests {
         let line = line(vec![word("ab", 80.0, -10.0), word("cd", 56.0, -10.0)]);
         assert_eq!(line.boxes[2].bounds(), (66.0, 2.0, 4.0, 10.0));
         assert_eq!(line.bounds(), Some((46.0, 2.0, 44.0, 10.0)));
-        assert_eq!(line.nearest(85.0), 0);
-        assert_eq!(line.nearest(50.0), 4);
-        assert_eq!(line.nearest(0.0), 4, "past its end");
+        assert_eq!(line.nearest((85.0, 7.0)), 0);
+        assert_eq!(line.nearest((50.0, 7.0)), 4);
+        assert_eq!(line.nearest((0.0, 7.0)), 4, "past its end");
+    }
+
+    /// A line of `ab c` running up the page, its baseline `x` from the left.
+    fn climbing(x: f64) -> Line {
+        let up = |text: &str, from: f64| {
+            let char_bounds: Vec<Rect> = (0..text.len())
+                .map(|at| from + 10.0 * at as f64)
+                .map(|y0| Rect {
+                    x0: x - 8.0,
+                    x1: x + 2.0,
+                    y0,
+                    y1: y0 + 10.0,
+                })
+                .collect();
+            TextWord {
+                bounds: char_bounds[0],
+                char_bounds,
+                text: text.to_string(),
+            }
+        };
+        let words = [up("ab", 20.0), up("c", 46.0)];
+        Line::read(&words, x, TextRotation::Counterclockwise, 100.0)
+    }
+
+    #[test]
+    fn test_a_line_up_the_page_is_pointed_at_by_height_and_spaced_along_it() {
+        let line = climbing(30.0);
+        let (left, top, width, height) = line.boxes[2].bounds();
+        assert_eq!((left, width), (22.0, 10.0));
+        assert!((top - 54.0).abs() < 0.01 && (height - 6.0).abs() < 0.01);
+        assert_eq!(line.nearest((25.0, 75.0)), 0);
+        assert_eq!(line.nearest((25.0, 65.0)), 1);
+        assert_eq!(line.nearest((25.0, 10.0)), 3, "past its end");
+    }
+
+    #[test]
+    fn test_lines_up_the_page_are_one_paragraph_until_a_wide_gap_or_another_way_to_run() {
+        let mut lines: Vec<Line> = [30.0, 44.0, 58.0, 82.0].map(climbing).into();
+        lines.extend(words("upright", 10.0, 90.0, 10.0));
+        assert_eq!(PageText::new(lines).breaks, HashSet::from([3, 4]));
     }
 
     #[test]

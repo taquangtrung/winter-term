@@ -4,6 +4,7 @@
 use std::collections::hash_map::Entry;
 use std::ops::Range;
 
+use pdfty::text::TextRotation;
 use winter_spell::DEFAULT_SUGGESTION_LIMIT;
 
 use winter_model::editor::{EditorOutcome, PdfMark};
@@ -279,16 +280,22 @@ impl PdfEditor {
         let searching = self.caret.found.is_some() || self.search_origin.is_some();
         if (!searching || self.caret.selection().is_some())
             && let Some(pos) = self.caret.shown().filter(|pos| shown.contains(&pos.page))
-            && let Some((x, y, _, height)) = line_span(pos.page, pos.line, pos.char, pos.char)
+            && let Some((x, y, width, height)) = line_span(pos.page, pos.line, pos.char, pos.char)
+            && let Some(line) = doc.read(pos.page).and_then(|text| text.lines.get(pos.line))
         {
+            // Across the line, before the character as the line runs.
+            let long = |length: f32| length.max(MIN_CARET_HEIGHT);
+            let (x, y, width, height) = match line.rotation {
+                TextRotation::Clockwise => (x, y, long(width), CARET_WIDTH),
+                TextRotation::Counterclockwise => {
+                    (x, y + height - CARET_WIDTH, long(width), CARET_WIDTH)
+                }
+                TextRotation::Upright => (x, y, CARET_WIDTH, long(height)),
+                TextRotation::UpsideDown => (x + width - CARET_WIDTH, y, CARET_WIDTH, long(height)),
+            };
             // On whole pixels: a two-pixel bar at a fractional offset is
             // drawn as a soft three-pixel smear.
-            let rect = (
-                x.round(),
-                y.round(),
-                CARET_WIDTH,
-                height.max(MIN_CARET_HEIGHT).round(),
-            );
+            let rect = (x.round(), y.round(), width.round(), height.round());
             tiles.push(self.overlays.caret.tile(rect));
         }
         tiles
