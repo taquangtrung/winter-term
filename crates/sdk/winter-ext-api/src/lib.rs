@@ -1019,8 +1019,8 @@ pub trait View {
     /// The view as a page, in place of [`Self::render`]'s lines: a fragment
     /// of HTML, which Winter lays out and paints with its own engine, in a
     /// stylesheet of the theme's colors (`--fg`, `--bg`, `--muted`,
-    /// `--accent`, `--border`, `--tint`, `--info`, `--warning`, `--error`
-    /// as CSS variables). No script runs, and nothing it names (a picture,
+    /// `--accent`, `--border`, `--tint`, `--info`, `--warning`, `--error`,
+    /// `--success`, `--purple`, `--teal` as CSS variables). No script runs, and nothing it names (a picture,
     /// a stylesheet, a site) is fetched. An element with a `data-action`
     /// attribute naming one of the kind's [`ViewKey`]s runs that action
     /// when clicked; no other pointer event reaches the view. `None`, the

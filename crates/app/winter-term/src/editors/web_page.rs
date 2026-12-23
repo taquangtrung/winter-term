@@ -7,9 +7,10 @@
 //! It is sealed: nothing it names is fetched, and no script runs. A click is
 //! told to the page's editor only as the action the element under it names in
 //! `data-action`. A page taller than the pane scrolls, its `data-current`
-//! element kept in view. At a fractional scale the page is drawn at the next
-//! whole one and shrunk to the pane, since laid out at 125% a 1px border can
-//! round away to nothing.
+//! element kept in view. The page is laid out in the screen's own pixels,
+//! magnified by its stylesheet: the engine rounds every box to whole pixels
+//! of its own, so at a fractional scale edges and text would otherwise fall
+//! between the screen's and blur.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -19,6 +20,7 @@ use winter_model::editor::ScrollPosition;
 use winter_model::paint::Point;
 use winter_model::picture::{Blend, Content, Tile};
 use winter_model::vim::motion::CursorMove;
+use winter_theme::Rgb;
 
 use winter_preview::WebPage;
 
@@ -28,14 +30,25 @@ use winter_preview::WebPage;
 
 /// The palette slots the stylesheet takes its hues from.
 const ANSI_RED: usize = 1;
+const ANSI_GREEN: usize = 2;
 const ANSI_YELLOW: usize = 3;
 const ANSI_BLUE: usize = 4;
+const ANSI_CYAN: usize = 6;
+const ANSI_BRIGHT_MAGENTA: usize = 13;
 
 /// How strongly the foreground tints the background for a band, a
 /// border, and dim text, out of 255.
 const TINT_ALPHA: u8 = 22;
 const BORDER_ALPHA: u8 = 60;
-const MUTED_ALPHA: u8 = 150;
+const MUTED_ALPHA: u8 = 165;
+
+/// How far apart a color's channels are, at least, for it to read as a hue
+/// and not a gray.
+const HUE_SPREAD: u8 = 48;
+
+/// The scale the engine lays a page out at: a pixel of its own to one of the
+/// screen, the stylesheet magnifying what the page asks for.
+const LAYOUT_SCALE: f32 = 1.0;
 
 /// The attribute marking the element a page keeps in view.
 const CURRENT_MARKER: &str = "data-current";
@@ -84,8 +97,8 @@ impl PageView {
     /// Take the theme and the screen's scale, laying the page out again
     /// when either changed.
     pub(super) fn set_appearance(&mut self, theme: &Theme, scale: f32) {
-        let stylesheet = stylesheet(theme);
-        if stylesheet == self.stylesheet && scale == self.scale {
+        let stylesheet = stylesheet(theme, scale);
+        if stylesheet == self.stylesheet {
             return;
         }
         self.stylesheet = stylesheet;
@@ -102,9 +115,9 @@ impl PageView {
             return;
         }
         self.pane = pane;
-        let (size, scale) = (self.drawn_size(), self.drawn_scale());
+        let size = self.layout_size();
         if let Some(page) = self.page.as_mut() {
-            page.resize(size, scale, self.dark);
+            page.resize(size, LAYOUT_SCALE, self.dark);
             self.reveal_current();
             self.paint();
         }
@@ -124,8 +137,8 @@ impl PageView {
         );
         self.page = Some(WebPage::sealed(
             &html,
-            self.drawn_size(),
-            self.drawn_scale(),
+            self.layout_size(),
+            LAYOUT_SCALE,
             self.dark,
         ));
         self.markup = Some(markup);
@@ -156,8 +169,7 @@ impl PageView {
     /// is drawn.
     pub(super) fn hover(&mut self, at: Option<(f32, f32)>) -> bool {
         self.pointer = at;
-        let drawn = self.drawn_per_pane();
-        let at = at.map(|(x, y)| (x * drawn, (y + self.scroll) * drawn));
+        let at = at.map(|(x, y)| (x, y + self.scroll));
         let lit = self.page.as_mut().is_some_and(|page| page.hover_at(at));
         if lit {
             self.paint_scene();
@@ -176,10 +188,7 @@ impl PageView {
             (at.col as f32 + 0.5) * self.pane.0 / cols as f32,
             (at.row as f32 + 0.5) * self.pane.1 / rows as f32,
         ));
-        let drawn = self.drawn_per_pane();
-        self.page
-            .as_ref()?
-            .action_at(x * drawn, (y + self.scroll) * drawn)
+        self.page.as_ref()?.action_at(x, y + self.scroll)
     }
 
     /// Scroll the page `pixels` up, positive upwards as the wheel counts.
@@ -238,31 +247,18 @@ impl PageView {
     /// page the pane's height, give or take its rounding, does not scroll.
     fn max_scroll(&self) -> f32 {
         let height = self.page.as_ref().map_or(0.0, WebPage::height);
-        (height / self.drawn_per_pane() - self.pane.1)
-            .floor()
-            .max(0.0)
+        (height - self.pane.1).floor().max(0.0)
     }
 
-    /// The scale the page is drawn at: the screen's, or the whole one above
-    /// it when it is fractional.
-    fn drawn_scale(&self) -> f32 {
-        if self.scale > 0.0 {
-            self.scale.ceil()
-        } else {
-            1.0
-        }
-    }
-
-    /// Pixels of the page as drawn to a pixel of the pane.
-    fn drawn_per_pane(&self) -> f32 {
-        let screen = if self.scale > 0.0 { self.scale } else { 1.0 };
-        self.drawn_scale() / screen
-    }
-
-    /// The pane's size as the page is drawn, in its own pixels.
-    fn drawn_size(&self) -> (u32, u32) {
-        let drawn = self.drawn_per_pane();
-        pixel_size((self.pane.0 * drawn, self.pane.1 * drawn))
+    /// The size the page is laid out in: the pane's before the stylesheet
+    /// magnifies it, so the viewport's units, magnified too, come to the
+    /// pane and no more.
+    fn layout_size(&self) -> (u32, u32) {
+        let magnified = magnification(self.scale);
+        (
+            (self.pane.0 / magnified).floor().max(1.0) as u32,
+            (self.pane.1 / magnified).floor().max(1.0) as u32,
+        )
     }
 
     /// The height of one of the pane's rows, in pixels.
@@ -287,8 +283,7 @@ impl PageView {
             .page
             .as_ref()
             .and_then(|page| page.span_of(CURRENT_MARKER));
-        let drawn = self.drawn_per_pane();
-        if let Some((top, bottom)) = span.map(|(top, bottom)| (top / drawn, bottom / drawn)) {
+        if let Some((top, bottom)) = span {
             let spare = self.row_height();
             if top - spare < scroll {
                 scroll = top - spare;
@@ -302,10 +297,7 @@ impl PageView {
     /// Paint the page the pane's size, the element under the pointer lit
     /// where it now is, as the page moved under it.
     fn paint(&mut self) {
-        let drawn = self.drawn_per_pane();
-        let at = self
-            .pointer
-            .map(|(x, y)| (x * drawn, (y + self.scroll) * drawn));
+        let at = self.pointer.map(|(x, y)| (x, y + self.scroll));
         if let Some(page) = self.page.as_mut() {
             page.hover_at(at);
         }
@@ -313,14 +305,13 @@ impl PageView {
     }
 
     /// Paint the page as it is styled, under a key of its own, so the host
-    /// uploads it once: drawn at its own scale, shown the pane's size.
+    /// uploads it once: a pixel drawn to a pixel of the pane.
     fn paint_scene(&mut self) {
-        let (drawn, top) = (self.drawn_size(), self.scroll * self.drawn_per_pane());
+        let (size, top) = (pixel_size(self.pane), self.scroll);
         let Some(page) = self.page.as_mut() else {
             return;
         };
-        let scene = page.paint(top, drawn, self.selection);
-        let size = pixel_size(self.pane);
+        let scene = page.paint(top, size, self.selection);
         self.tiles = vec![Tile {
             blend: Blend::Over,
             content: Content::Scene(Arc::new(scene)),
@@ -337,10 +328,29 @@ impl PageView {
 // Functions
 // ========================================================================
 
+/// How much a page is magnified on a screen of `scale`, as it is before the
+/// window says one.
+fn magnification(scale: f32) -> f32 {
+    if scale > 0.0 { scale } else { 1.0 }
+}
+
+/// The color a page marks what is current in: the cursor's, or where that is
+/// a gray, as a light theme's is, the one the window marks its tab in.
+fn accent(theme: &Theme) -> Rgb {
+    let cursor = theme.cursor_bg;
+    let channels = [cursor.r, cursor.g, cursor.b];
+    let spread = channels.iter().max().zip(channels.iter().min());
+    match spread.is_some_and(|(most, least)| most - least >= HUE_SPREAD) {
+        true => cursor,
+        false => theme.active_indicator,
+    }
+}
+
 /// The theme as a stylesheet for a page: its colors as CSS variables a page
 /// styles itself with, a body in them, and every element a click acts on
-/// lit under the pointer, as misty lights a control.
-fn stylesheet(theme: &Theme) -> String {
+/// lit under the pointer, as misty lights a control. The page is magnified
+/// by the screen's `scale`, and as wide as the pane once it is.
+fn stylesheet(theme: &Theme, scale: f32) -> String {
     let tint = |alpha: u8| {
         theme
             .foreground
@@ -349,16 +359,20 @@ fn stylesheet(theme: &Theme) -> String {
             .to_hex()
     };
     let (fg, bg) = (theme.foreground.to_hex(), theme.background.to_hex());
-    let accent = theme.cursor_bg.to_hex();
+    let accent = accent(theme).to_hex();
     let info = theme.ansi[ANSI_BLUE].to_hex();
     let warning = theme.ansi[ANSI_YELLOW].to_hex();
     let error = theme.ansi[ANSI_RED].to_hex();
+    let success = theme.ansi[ANSI_GREEN].to_hex();
+    let purple = theme.ansi[ANSI_BRIGHT_MAGENTA].to_hex();
+    let teal = theme.ansi[ANSI_CYAN].to_hex();
+    let zoom = magnification(scale);
     let (band, border, muted) = (tint(TINT_ALPHA), tint(BORDER_ALPHA), tint(MUTED_ALPHA));
     format!(
         ":root {{ --fg: {fg}; --bg: {bg}; --muted: {muted}; --accent: {accent}; \
          --border: {border}; --tint: {band}; --info: {info}; --warning: {warning}; \
-         --error: {error}; }}
-html {{ background: var(--bg); }}
+         --error: {error}; --success: {success}; --purple: {purple}; --teal: {teal}; }}
+html {{ background: var(--bg); zoom: {zoom}; width: 100vw; }}
 [data-action]:hover {{ background: var(--tint); }}
 body {{ margin: 0; padding: 12px 16px; color: var(--fg); background: var(--bg);
   font-family: sans-serif; font-size: 14px; line-height: 1.4; }}"
@@ -476,28 +490,62 @@ mod tests {
         view.show(rows_page(50, 0), (10, 40));
         assert_eq!(view.scroll_position().map(|at| at.offset), Some(0));
     }
+
     #[test]
-    fn test_at_a_fractional_scale_the_page_is_drawn_at_the_whole_one_and_shown_the_pane_s_size() {
+    fn test_at_a_fractional_scale_the_page_is_drawn_pixel_for_pixel_and_magnified() {
         let mut view = PageView::default();
         view.set_appearance(&Theme::dark(), 1.5);
-        view.set_pane_size((400.0, 300.0));
+        view.set_pane_size((401.0, 301.0));
         view.show(rows_page(50, 40), (10, 40));
         let tile = &view.tiles()[0];
         let Content::Scene(drawn) = &tile.content else {
             panic!("a page is drawn as a scene");
         };
-        assert_eq!((drawn.width, drawn.height), (533, 400), "drawn at 2x");
         assert_eq!(
+            (drawn.width as f32, drawn.height as f32),
             (tile.width, tile.height),
-            (400.0, 300.0),
-            "shown at the pane's size"
+            "nothing is stretched or shrunk on its way to the screen"
         );
         let at = view.scroll_position().expect("a taller page scrolls");
-        let shown = at.offset as f32..at.offset as f32 + 300.0;
+        let shown = at.offset as f32..at.offset as f32 + 301.0;
         let current = (12.0 + 40.0 * 40.0) * 1.5;
         assert!(
             shown.contains(&current) && shown.contains(&(current + 60.0)),
             "the current row is in view, counted in the pane's pixels: {shown:?}"
         );
+    }
+
+    #[test]
+    fn test_a_page_the_viewport_s_height_fits_the_pane_at_every_scale() {
+        for scale in [1.0, 1.0833, 1.1667, 1.25, 1.5, 2.0] {
+            let mut view = PageView::default();
+            view.set_appearance(&Theme::dark(), scale);
+            view.set_pane_size((1001.0, 703.0));
+            let page = "<style>body { box-sizing: border-box; height: 100vh; }</style>\
+                        <div data-action=\"a\" style=\"margin-left: calc(100% - 9px)\">a</div>";
+            view.show(page.to_string(), (10, 40));
+            assert_eq!(view.scroll_position(), None, "at {scale}");
+            // Its right edge, inside the body's 16px of padding.
+            let edge = 1001.0 - 20.0 * scale;
+            view.hover(Some((edge, 14.0 * scale)));
+            let press = Point {
+                col: 0,
+                drag: false,
+                row: 0,
+            };
+            assert_eq!(
+                view.action_at(press).as_deref(),
+                Some("a"),
+                "as wide as the pane at {scale}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_a_gray_cursor_does_not_leave_a_page_without_an_accent() {
+        let theme = Theme::light();
+        assert_eq!(accent(&theme), theme.active_indicator);
+        let theme = Theme::dark();
+        assert_eq!(accent(&theme), theme.cursor_bg);
     }
 }
