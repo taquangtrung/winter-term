@@ -1227,8 +1227,8 @@ pub trait Editor: Page {
     }
 
     /// Whether the file it edits was not on disk when it last looked:
-    /// deleted or moved away, or not written yet. Its tab wears a badge
-    /// saying so. Editors of no file never implement it.
+    /// deleted or moved away, or not written yet. Its tab's title is
+    /// struck through. Editors of no file never implement it.
     fn is_missing_on_disk(&self) -> bool {
         false
     }

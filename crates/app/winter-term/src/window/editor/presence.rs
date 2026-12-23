@@ -1,6 +1,6 @@
 //! Whether the file or folder each tab shows is on disk, shown or not: one
 //! watch over all of them, told only of files made, removed, or renamed,
-//! so a tab behind another wears its "Not on disk" badge as soon as its
+//! so a tab behind another has its title struck through as soon as its
 //! file goes. The text editor watches its own files.
 
 use std::collections::HashSet;
@@ -85,7 +85,7 @@ mod tests {
     use crate::window::editor::EditorKind;
 
     #[test]
-    fn test_a_tab_behind_another_wears_the_badge_once_its_file_goes() {
+    fn test_a_tab_behind_another_is_struck_through_once_its_file_goes() {
         let path = std::env::temp_dir().join(format!("winter-presence-{}.bin", std::process::id()));
         std::fs::write(&path, b"bytes").expect("written");
         let mut app = App::new();
@@ -98,7 +98,7 @@ mod tests {
             Box::new(LauncherEditor::new(std::env::temp_dir())),
         );
         assert!(!app.follow_presence(), "watched, nothing changed");
-        assert!(app.missing_badge(tab).is_none());
+        assert!(!app.is_missing_on_disk(tab));
         std::fs::remove_file(&path).expect("deleted");
         let end = Instant::now() + Duration::from_secs(5);
         let mut told = false;
@@ -110,6 +110,6 @@ mod tests {
             // A platform that cannot watch has nothing to test.
             return;
         }
-        assert!(app.missing_badge(tab).is_some(), "never shown, yet badged");
+        assert!(app.is_missing_on_disk(tab), "never shown, yet told");
     }
 }

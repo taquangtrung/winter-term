@@ -49,20 +49,8 @@ const FULL_WIDTH_TAB_LIMIT: usize = 3;
 /// How many logical pixels the minimum tab width drops per extra tab.
 const TAB_WIDTH_STEP: f32 = 30.0;
 
-/// The symbol a tab whose file is not on disk wears, a trash can drawn small
-/// so it is not taken for the tab's own icon, the color it falls back to
-/// before the theme is read, and its words.
-const MISSING_SYMBOL: &str = "file-missing";
-const MISSING_COLOR: ThemeToken = ThemeToken::Danger;
-const MISSING_NOTE: &str = "Not on disk";
-
-/// The ink every bundled symbol is drawn in, which a symbol drawn in a color
-/// of the theme's own has swapped for that color.
-const SYMBOL_INK: &str = "#C5C5C5";
-
-/// The theme's ANSI red, which a deleted file reads in where the theme gives
-/// the Git view no color of its own for one.
-const ANSI_RED: usize = 1;
+/// What a tab whose file is not on disk says of its struck-out title.
+pub(in crate::window) const MISSING_NOTE: &str = "not on disk";
 
 /// The color of the line along the top of a tab opened as root, as a root
 /// prompt is red.
@@ -113,6 +101,8 @@ pub(super) struct StripTab {
     /// The color of a line of its own along its top, active or not: a file
     /// opened as root's.
     pub(super) line: Option<ThemeToken>,
+    /// Whether its file is not on disk, which strikes its title through.
+    pub(super) missing: bool,
     /// Whether it holds unsaved changes.
     pub(super) modified: bool,
     /// Winter's tab.
@@ -127,8 +117,8 @@ pub(super) struct StripTab {
 pub(in crate::window) struct TabMarks {
     /// Whether an agent in it waits for the user, unseen since it started.
     pub(in crate::window) attention: bool,
-    /// The badge of what an agent in it asks, of what it left running in
-    /// the background, or of its file gone from disk.
+    /// The badge of what an agent in it asks, or of what it left running in
+    /// the background.
     pub(in crate::window) badge: Option<TabBadge>,
     /// Whether it is busy long enough to show a spinner.
     pub(in crate::window) busy: bool,
@@ -251,6 +241,7 @@ impl PaneStrip {
             strip.set_attention(id, tab.attention);
             strip.set_badge(id, tab.badge.clone());
             strip.set_line(id, tab.line);
+            strip.set_struck(id, tab.missing.then(|| MISSING_NOTE.to_string()));
             strip.set_busy(id, tab.busy);
         }
         let names: Vec<String> = shown.iter().filter_map(|tab| tab.icon.clone()).collect();
@@ -671,6 +662,7 @@ impl App {
             busy,
             icon: crate::icons::name_for(&self.tab_icon_kind(tab)),
             line: root.then_some(ROOT_LINE),
+            missing: self.is_missing_on_disk(tab),
             modified: self.open_tabs.page(&tab).is_some_and(|slot| {
                 slot.page
                     .as_editor()
@@ -702,36 +694,20 @@ impl App {
             badge: match standing {
                 Some(Standing::Asking(_)) => asking,
                 Some(Standing::Background) => self.background_badge(tab),
-                _ => self.missing_badge(tab),
+                _ => None,
             },
             busy: self.busy.spinning.contains(&tab) || standing == Some(Standing::Working),
         }
     }
 
-    /// The badge of a tab whose file is not on disk: a small trash can, in
-    /// the color the Git view gives a deleted file, its words saying so;
-    /// `None` for any other tab.
-    pub(in crate::window) fn missing_badge(&self, tab: TabId) -> Option<TabBadge> {
-        let missing = self.open_tabs.page(&tab).is_some_and(|slot| {
+    /// Whether the file or folder `tab` shows is not on disk: its strip
+    /// strikes its title through, and its tooltip says so.
+    pub(in crate::window) fn is_missing_on_disk(&self, tab: TabId) -> bool {
+        self.open_tabs.page(&tab).is_some_and(|slot| {
             slot.page
                 .as_editor()
                 .is_some_and(|editor| editor.is_missing_on_disk())
-        });
-        if !missing {
-            return None;
-        }
-        let badge = match self.renderer.as_ref() {
-            Some(renderer) => {
-                let theme = renderer.theme();
-                let deleted = theme
-                    .git
-                    .deleted
-                    .map_or(theme.ansi[ANSI_RED], |color| color.over(theme.background));
-                inked_badge(MISSING_SYMBOL, &deleted.to_hex(), MISSING_NOTE)
-            }
-            None => symbol_badge(MISSING_SYMBOL, MISSING_COLOR, MISSING_NOTE),
-        };
-        badge.map(TabBadge::small)
+        })
     }
 
     /// Whether `tab`'s file is opened as root, through `sudo`: its strip
@@ -842,16 +818,6 @@ pub(in crate::window) fn asking_badge(standing: Standing) -> Option<TabBadge> {
         ThemeToken::Warning,
         standing.meaning(),
     )
-}
-
-/// The bundled symbol `name` drawn in `color` (`#rrggbb`), a color of the
-/// theme's own rather than one misty names, with `note` saying what it means.
-fn inked_badge(name: &'static str, color: &str, note: &str) -> Option<TabBadge> {
-    let name = crate::icons::name_for(&IconKind::Symbol { name })?;
-    let svg = crate::icons::named_svg(&name)?;
-    let inked = String::from_utf8_lossy(&svg).replace(SYMBOL_INK, color);
-    let svg = Svg::parse(inked.as_bytes()).ok()?;
-    Some(TabBadge::new(RowIcon::colored(svg), note))
 }
 
 /// A badge of the bundled symbol `name` in `color`, `note` its words;
@@ -1038,33 +1004,18 @@ mod tests {
     }
 
     #[test]
-    fn test_a_tab_whose_file_is_not_on_disk_wears_a_bundled_symbol_saying_so() {
+    fn test_a_tab_whose_file_is_not_on_disk_is_struck_through_and_says_so() {
         let mut app = App::new();
         let kind = crate::window::editor::EditorKind::Text;
         let gone = app.show_editor(kind, Box::new(OnDisk { missing: true }));
-        let badge = app.strip_tab(gone, 0, Region::Main).badge;
-        assert!(badge.is_some(), "its symbol is bundled");
-        let warning = symbol_badge(MISSING_SYMBOL, ThemeToken::Warning, MISSING_NOTE);
-        assert_ne!(
-            badge,
-            warning.map(TabBadge::small),
-            "not in an agent's waiting color"
-        );
-        let full = symbol_badge(MISSING_SYMBOL, MISSING_COLOR, MISSING_NOTE);
-        assert_ne!(badge, full, "drawn small, not taken for the tab's icon");
+        let struck = app.strip_tab(gone, 0, Region::Main);
+        assert!(struck.missing && struck.badge.is_none());
+        let said = app.strip_tab_tooltip(gone).expect("a tooltip");
+        assert!(said.ends_with(MISSING_NOTE), "{said}");
         let here = app.show_editor(kind, Box::new(OnDisk { missing: false }));
-        assert!(app.strip_tab(here, 1, Region::Main).badge.is_none());
-    }
-
-    #[test]
-    fn test_the_missing_symbol_is_drawn_in_the_ink_a_theme_color_replaces() {
-        let name = crate::icons::name_for(&IconKind::Symbol {
-            name: MISSING_SYMBOL,
-        })
-        .expect("bundled");
-        let svg = crate::icons::named_svg(&name).expect("its SVG");
-        assert!(String::from_utf8_lossy(&svg).contains(SYMBOL_INK));
-        assert!(inked_badge(MISSING_SYMBOL, "#da5f59", MISSING_NOTE).is_some());
+        assert!(!app.strip_tab(here, 1, Region::Main).missing);
+        let said = app.strip_tab_tooltip(here).unwrap_or_default();
+        assert!(!said.contains(MISSING_NOTE), "{said}");
     }
 
     /// An editor on `path`.

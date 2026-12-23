@@ -23,6 +23,7 @@ use crate::window::panels::ViewKind;
 use crate::window::panels::views::sessions::Standing;
 use crate::window::status::mode_label_and_name;
 use crate::window::strip::StripHit;
+use crate::window::strip::view::MISSING_NOTE;
 use winter_model::editor::PATH_TRAIL;
 
 // ========================================================================
@@ -529,8 +530,9 @@ impl App {
     }
 
     /// What a strip tab's tooltip says: which kind of tab it is and the path
-    /// it shows, and whether it has unsaved changes, is running, or holds an
-    /// agent waiting for you; `None` when it would only repeat the tab.
+    /// it shows, and whether it is not on disk, has unsaved changes, is
+    /// running, or holds an agent waiting for you; `None` when it would only
+    /// repeat the tab.
     pub(in crate::window) fn strip_tab_tooltip(&self, tab: TabId) -> Option<String> {
         // A sidebar's switcher shows only icons: its tooltip names the view.
         let kind = self.open_tabs.page(&tab).map(|slot| slot.kind());
@@ -546,6 +548,9 @@ impl App {
         };
         if self.opened_as_root(tab) {
             said.push(ROOT.to_string());
+        }
+        if self.is_missing_on_disk(tab) {
+            said.push(MISSING_NOTE.to_string());
         }
         let modified = self.open_tabs.page(&tab).is_some_and(|slot| {
             slot.page
