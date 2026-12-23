@@ -77,6 +77,9 @@ misty = "0.0.4"
 # The editor Winter's text editing runs on: the engine at `cherry::`, and
 # with the `misty` feature the editor widget at `cherry::misty`.
 cherry = { version = "0.0.4", default-features = false }
+# Reads, draws and annotates PDFs. Not on crates.io yet, so it is always the
+# checkout beside this one.
+pdfty = { version = "0.1.0", path = "../pdfty/crates/pdfty" }
 # Syntax coloring: VS Code's TextMate grammars, tokenized as VS Code does,
 # with `grammars` bundling them.
 syntactic = { version = "0.2.1", features = ["grammars"] }

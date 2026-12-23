@@ -17,6 +17,7 @@ mod caret;
 mod controls;
 mod document;
 mod editor;
+mod file;
 mod header;
 mod keys;
 mod layout;
@@ -1316,10 +1317,16 @@ pub mod test_support {
             pages.len()
         );
         let mut pdf = String::from("%PDF-1.4\n");
+        let mut table = format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1);
         for (index, object) in objects.iter().enumerate() {
+            table.push_str(&format!("{:010} 00000 n \n", pdf.len()));
             pdf.push_str(&format!("{} 0 obj {object} endobj\n", index + 1));
         }
-        pdf.push_str("trailer << /Root 1 0 R >>\n%%EOF\n");
+        let start = pdf.len();
+        pdf.push_str(&format!(
+            "{table}trailer << /Root 1 0 R /Size {} >>\nstartxref\n{start}\n%%EOF\n",
+            objects.len() + 1
+        ));
         pdf.into_bytes()
     }
 }

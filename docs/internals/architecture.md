@@ -37,7 +37,7 @@ crates/ext       extensions shipped with Winter, on the sdk alone
 | `tools` | `winter-hex` | The hex viewer: a file's bytes, edited in place without changing its size. |
 | `tools` | `winter-image` | The image viewer: one picture fitted or zoomed, stepping through its folder. |
 | `tools` | `winter-monitor` | The system pages: process, resource, and port monitors, and startup programs. |
-| `tools` | `winter-pdf` | The PDF viewer, drawn with hayro, with selection and SyncTeX. |
+| `tools` | `winter-pdf` | The PDF viewer, drawn with pdfty, with selection and SyncTeX. |
 | `tools` | `winter-preview` | The Markdown preview, and the web engine (Blitz) it and extensions' views are drawn with. |
 | `tools` | `winter-terminal` | The terminal runtime: PTY sessions, the parser, blocks, charts, image protocols. |
 | `tools` | `winter-text` | The text editor, diff and merge. |

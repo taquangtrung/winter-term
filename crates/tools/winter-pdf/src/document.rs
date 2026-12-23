@@ -2,18 +2,13 @@
 //! PDF the first time something needs it and kept.
 
 use std::collections::HashMap;
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
-use hayro::hayro_interpret::font::{self, GlyphRun};
-use hayro::hayro_interpret::hayro_cmap::BfString;
-use hayro::hayro_interpret::util::TransformExt;
-use hayro::hayro_interpret::{
-    BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps,
-    InterpreterCache, SoftMask, interpret_page,
-};
-use hayro::hayro_syntax::Pdf;
-use hayro::kurbo::{Affine, BezPath, Point, Rect};
+use pdfty::device::{Device, ShowGlyph, draw_page};
+use pdfty::ops::{Point, Transform};
 
+use super::file::PdfFile;
 use super::links::{Found, Link, LinkTo, page_links};
 use super::outline::{Entry, Target};
 use super::references;
@@ -23,17 +18,13 @@ use super::text::{Glyph, PageText, union};
 // Constants
 // ========================================================================
 
-/// Glyph units to an em: hayro places every glyph in a space this many to
-/// its font size, the convention of Type 1 and of most fonts besides.
-const UNITS_PER_EM: f64 = 1000.0;
+/// How far past the end of a run of glyphs, in font sizes, the next may stand
+/// and still be of the run.
+const MAX_RUN_GAP: f32 = 0.5;
 
 /// How many pages, from the first, the text's box is measured over: enough
 /// to see past a title page, few enough to read at once.
 const TEXT_BOX_PAGES: usize = 10;
-
-/// How far a glyph with no advance of its own is taken to reach, in glyph
-/// units: half an em, a typical letter.
-const FALLBACK_ADVANCE: f64 = 500.0;
 
 // ========================================================================
 // Data Structures
@@ -47,7 +38,7 @@ pub struct Document {
     outline: Vec<Entry>,
     /// The parsed PDF, read for text; `None` for a document made of text
     /// alone, as a test's is.
-    pdf: Option<Arc<Pdf>>,
+    pdf: Option<Arc<PdfFile>>,
     /// Where each entry of the numbered bibliography starts, once a
     /// citation has needed it looked for.
     references: Option<HashMap<usize, Target>>,
@@ -58,6 +49,7 @@ pub struct Document {
 }
 
 /// Collects the glyphs a page draws, and draws nothing.
+#[derive(Default)]
 struct GlyphCollector {
     glyphs: Vec<Glyph>,
 }
@@ -69,7 +61,7 @@ struct GlyphCollector {
 impl Document {
     /// The document `pdf`, its pages `sizes` points, its bookmarks
     /// `outline`.
-    pub fn new(pdf: Arc<Pdf>, sizes: Vec<(f32, f32)>, outline: Vec<Entry>) -> Self {
+    pub fn new(pdf: Arc<PdfFile>, sizes: Vec<(f32, f32)>, outline: Vec<Entry>) -> Self {
         Self {
             links: HashMap::new(),
             outline,
@@ -196,18 +188,18 @@ impl Document {
 
     /// What takes a point on page `page` as drawn (top-left origin, crop box
     /// and rotation applied, scale one) to the page's user space, where an
-    /// annotation is placed: hayro's own placing of the page, turned back.
-    /// A document of text alone has pages from the origin, unturned.
-    pub fn to_user_space(&self, page: usize) -> Option<Affine> {
+    /// annotation is placed. A document of text alone has pages from the
+    /// origin, unturned.
+    pub fn to_user_space(&self, page: usize) -> Option<Transform> {
         match &self.pdf {
-            Some(pdf) => {
-                let pages = pdf.pages();
-                let page = pages.get(page)?;
-                Some(page.initial_transform(true).to_kurbo().inverse())
-            }
+            Some(pdf) => pdf.pages().get(page)?.to_shown.inverse(),
             None => {
                 let (_, height) = *self.sizes.get(page)?;
-                Some(Affine::new([1.0, 0.0, 0.0, -1.0, 0.0, f64::from(height)]))
+                Some(Transform {
+                    d: -1.0,
+                    f: height,
+                    ..Transform::IDENTITY
+                })
             }
         }
     }
@@ -266,43 +258,61 @@ impl Document {
 // GlyphCollector
 // ========================================================================
 
-impl<'a> Device<'a> for GlyphCollector {
-    fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {}
-
-    fn push_clip_path(&mut self, _: &ClipPath) {}
-
-    fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {}
-
-    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, _: &DrawMode) {
-        for glyph in run.glyphs() {
-            let Some(text) = glyph.as_unicode().map(unicode_text) else {
-                continue;
-            };
-            let place = props.transform * glyph.transform();
-            let origin = place * Point::ORIGIN;
-            let advance = match &**glyph {
-                font::Glyph::Outline(outline) => {
-                    outline.advance_width().map_or(FALLBACK_ADVANCE, f64::from)
-                }
-                font::Glyph::Type3(_) => FALLBACK_ADVANCE,
-            };
-            let end = place * Point::new(advance, 0.0);
-            let up = place * Point::new(0.0, UNITS_PER_EM);
-            self.glyphs.push(Glyph {
-                height: origin.distance(up) as f32,
-                text,
-                width: (end.x - origin.x).abs() as f32,
-                x: origin.x as f32,
-                y: origin.y as f32,
-            });
+impl GlyphCollector {
+    /// Take `rest`, a glyph of a run the file gives one text for
+    /// (`/ActualText`), into the glyph before it: the run's first has all of
+    /// the text, so its box is the run's.
+    fn extend_last(&mut self, rest: &Glyph) {
+        if let Some(last) = self.glyphs.last_mut()
+            && last.y == rest.y
+            && (rest.x - last.x - last.width).abs() < last.height * MAX_RUN_GAP
+        {
+            last.width = last.width.max(rest.x + rest.width - last.x);
         }
     }
+}
 
-    fn draw_image(&mut self, _: Image<'a, '_>, _: ImageDrawProps<'a>) {}
+impl Device for GlyphCollector {
+    fn supports_glyphs(&self) -> bool {
+        true
+    }
 
-    fn pop_clip(&mut self) {}
+    fn supports_images(&self) -> bool {
+        false
+    }
 
-    fn pop_transparency_group(&mut self) {}
+    fn supports_masks(&self) -> bool {
+        false
+    }
+
+    fn supports_outlines(&self) -> bool {
+        false
+    }
+
+    fn supports_shadings(&self) -> bool {
+        false
+    }
+
+    fn show_glyph(&mut self, glyph: &ShowGlyph<'_>) -> ControlFlow<()> {
+        let Some(text) = glyph.unicode else {
+            return ControlFlow::Continue(());
+        };
+        let place = |x: f32, y: f32| glyph.transform.apply(Point { x, y });
+        let (start, end, up) = (place(0.0, 0.0), place(glyph.advance, 0.0), place(0.0, 1.0));
+        let read = Glyph {
+            height: (up.x - start.x).hypot(up.y - start.y),
+            text: text.to_string(),
+            width: (end.x - start.x).abs(),
+            x: glyph.origin.x,
+            y: glyph.origin.y,
+        };
+        if text.is_empty() {
+            self.extend_last(&read);
+        } else {
+            self.glyphs.push(read);
+        }
+        ControlFlow::Continue(())
+    }
 }
 
 // ========================================================================
@@ -310,7 +320,7 @@ impl<'a> Device<'a> for GlyphCollector {
 // ========================================================================
 
 /// The text of page `page` of `pdf`, rebuilt from the glyphs it draws.
-pub fn page_text(pdf: &Pdf, page: usize) -> PageText {
+pub fn page_text(pdf: &PdfFile, page: usize) -> PageText {
     PageText::new(read_glyphs(pdf, page))
 }
 
@@ -318,7 +328,7 @@ pub fn page_text(pdf: &Pdf, page: usize) -> PageText {
 /// order, read a page at a time so a search can stop part-way through a long
 /// document. `None` for bytes that are no PDF.
 pub fn pages_lines(bytes: Vec<u8>) -> Option<impl Iterator<Item = Vec<String>>> {
-    let pdf = Pdf::new(bytes).ok()?;
+    let pdf = PdfFile::new(bytes).ok()?;
     let count = pdf.pages().len();
     Some((0..count).map(move |page| {
         page_text(&pdf, page)
@@ -329,38 +339,16 @@ pub fn pages_lines(bytes: Vec<u8>) -> Option<impl Iterator<Item = Vec<String>>> 
     }))
 }
 
-/// What a glyph's Unicode value reads as.
-fn unicode_text(unicode: BfString) -> String {
-    match unicode {
-        BfString::Char(ch) => ch.to_string(),
-        BfString::String(text) => text,
-    }
-}
-
 /// The glyphs page `page` of `pdf` draws, placed as the page is shown:
 /// turned and cropped, at scale one, down from its top-left.
-fn read_glyphs(pdf: &Pdf, page: usize) -> Vec<Glyph> {
-    let Some(page) = pdf.pages().get(page) else {
+fn read_glyphs(pdf: &PdfFile, page: usize) -> Vec<Glyph> {
+    let Some(placed) = pdf.pages().get(page) else {
         return Vec::new();
     };
-    let (width, height) = page.render_dimensions();
-    let cache = InterpreterCache::new();
-    let mut context = Context::new(
-        page.initial_transform(true).to_kurbo(),
-        Rect::new(0.0, 0.0, f64::from(width), f64::from(height)),
-        &cache,
-        page.xref(),
-        Default::default(),
-    );
-    let mut collector = GlyphCollector { glyphs: Vec::new() };
-    // A page hayro cannot read gives no text, rather than taking the tab down.
-    let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        interpret_page(page, &mut context, &mut collector);
-    }));
-    match read {
-        Ok(()) => collector.glyphs,
-        Err(_) => Vec::new(),
-    }
+    let mut collector = GlyphCollector::default();
+    // A page that stops part-way keeps the text read before it did.
+    let _ = draw_page(pdf.store(), &placed.page, placed.to_shown, &mut collector);
+    collector.glyphs
 }
 
 // ========================================================================
@@ -370,6 +358,41 @@ fn read_glyphs(pdf: &Pdf, page: usize) -> Vec<Glyph> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_text_given_for_a_run_of_glyphs_is_boxed_over_all_of_them() {
+        // Word and LaTeX name what a run reads as. Boxed by its first glyph
+        // alone, a selection covers one letter, and a space is read after it.
+        let content =
+            "BT /F1 10 Tf 20 100 Td /Span << /ActualText (read) >> BDC (mmmm) Tj EMC (m) Tj ET";
+        let pdf = format!(
+            "%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >> endobj
+4 0 obj << /Length {} >> stream
+{content}
+endstream endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Courier >> endobj
+trailer << /Root 1 0 R >>
+%%EOF
+",
+            content.len()
+        );
+        let pdf = PdfFile::new(pdf.into_bytes()).expect("a PDF");
+        let text = page_text(&pdf, 0);
+        let line: String = text.lines[0].text.iter().collect();
+        assert_eq!(line, "readm");
+        // Courier's glyphs are 6 points wide at this size.
+        let ends: Vec<f32> = text.lines[0]
+            .boxes
+            .iter()
+            .map(|at| at.x + at.width)
+            .collect();
+        for (end, want) in ends.iter().zip([26.0, 32.0, 38.0, 44.0, 50.0]) {
+            assert!((end - want).abs() < 0.1, "{ends:?}");
+        }
+    }
 
     #[test]
     fn test_each_page_s_text_is_read_in_its_turn_and_no_pdf_reads_as_none() {

@@ -9,14 +9,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
 
-use hayro::hayro_syntax::{LoadPdfError, Pdf};
-use hayro::vello_cpu::color::palette::css::WHITE;
-use hayro::{PixmapSettings, RenderCache, RenderSettings, render};
-
 use winter_base::wake::wake_window;
 use winter_model::picture::Pixels;
 
 use super::document::page_text;
+use super::file::{PdfFile, load_error};
 use super::outline::{self, Entry};
 use super::text::PageText;
 
@@ -70,7 +67,7 @@ pub enum Reply {
 pub struct Opened {
     /// The bookmarks it lists its sections under.
     pub outline: Vec<Entry>,
-    pub pdf: Arc<Pdf>,
+    pub pdf: Arc<PdfFile>,
     /// Each page's size in points.
     pub sizes: Vec<(f32, f32)>,
 }
@@ -168,7 +165,7 @@ impl Teller {
 fn serve(path: &PathBuf, asked: &mpsc::Receiver<Request>, answer: &Teller) {
     let pdf = match std::fs::read(path)
         .map_err(|e| e.to_string())
-        .and_then(|bytes| Pdf::new(bytes).map_err(load_error))
+        .and_then(|bytes| PdfFile::new(bytes).map_err(|error| load_error(&error)))
     {
         Ok(pdf) => Arc::new(pdf),
         Err(why) => {
@@ -176,23 +173,15 @@ fn serve(path: &PathBuf, asked: &mpsc::Receiver<Request>, answer: &Teller) {
             return;
         }
     };
-    let sizes = pdf
-        .pages()
-        .iter()
-        .map(|page| page.render_dimensions())
-        .collect();
-    // A malformed outline costs the bookmarks, not the document.
-    let outline = panic::catch_unwind(AssertUnwindSafe(|| outline::read(&pdf))).unwrap_or_default();
+    let sizes = pdf.pages().iter().map(|placed| placed.size).collect();
     let opened = Opened {
-        outline,
+        outline: outline::read(&pdf),
         pdf: Arc::clone(&pdf),
         sizes,
     };
     if !answer.tell(Reply::Opened(Ok(opened))) {
         return;
     }
-    let cache = RenderCache::new();
-    let settings = Default::default();
     let pages = pdf.pages().len();
     let mut unread = 0..pages;
     loop {
@@ -228,42 +217,27 @@ fn serve(path: &PathBuf, asked: &mpsc::Receiver<Request>, answer: &Teller) {
             if !seen.insert((request.page, request.thumb)) {
                 continue;
             }
-            let Some(page) = pdf.pages().get(request.page) else {
-                continue;
-            };
-            let pixmap_settings = PixmapSettings {
-                bg_color: WHITE,
-                x_scale: request.scale,
-                y_scale: request.scale,
-            };
-            // A malformed page takes down nothing but itself.
-            let drawn = panic::catch_unwind(AssertUnwindSafe(|| {
-                render(
-                    page,
-                    &cache,
-                    &settings,
-                    &RenderSettings::default(),
-                    &pixmap_settings,
-                )
-            }));
+            // A page whose drawing goes wrong takes down nothing but itself.
+            let drawn =
+                panic::catch_unwind(AssertUnwindSafe(|| pdf.draw(request.page, request.scale)));
             let reply = match drawn {
-                Ok(pixmap) => {
-                    // Drawn over white, so every pixel is opaque and its
-                    // premultiplied bytes are its straight ones.
-                    let mut rgba = pixmap.data_as_u8_slice().to_vec();
+                Ok(None) => continue,
+                Ok(Some(Ok(bitmap))) => {
+                    // Drawn over white, so every pixel is opaque.
+                    let mut rgba = bitmap.data;
                     if request.invert {
                         invert(&mut rgba);
                     }
                     Reply::Page(Drawn {
                         pixels: Arc::new(Pixels {
-                            height: u32::from(pixmap.height()),
+                            height: bitmap.height,
                             rgba,
-                            width: u32::from(pixmap.width()),
+                            width: bitmap.width,
                         }),
                         request,
                     })
                 }
-                Err(_) => Reply::Failed(request.page),
+                Ok(Some(Err(_))) | Err(_) => Reply::Failed(request.page),
             };
             if !answer.tell(reply) {
                 return;
@@ -281,14 +255,6 @@ fn invert(rgba: &mut [u8]) {
     }
 }
 
-/// What a PDF that would not open says.
-fn load_error(error: LoadPdfError) -> String {
-    match error {
-        LoadPdfError::Decryption(_) => "it is encrypted, and needs a password".to_string(),
-        LoadPdfError::Invalid => "it is not a PDF that can be read".to_string(),
-    }
-}
-
 // ========================================================================
 // Tests
 // ========================================================================
@@ -300,7 +266,7 @@ mod tests {
     use super::*;
 
     /// A one-page PDF, 200 by 100 points, black on its left half. Written
-    /// with no cross-reference table: a reader rebuilds one, as hayro does.
+    /// with no cross-reference table: a reader rebuilds one.
     const ONE_PAGE: &str = "%PDF-1.4
 1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
 2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj

@@ -2125,17 +2125,12 @@ fn test_an_annotation_s_quads_are_in_user_space_from_the_page_s_bottom() {
     let (left, top, width, height) = mark.spans[0];
     let quad = mark.annotation.quads[0];
     let page_height = f64::from(LETTER.1);
-    assert_eq!(
-        quad.top_left,
-        (f64::from(left), page_height - f64::from(top))
-    );
-    assert_eq!(
-        quad.bottom_right,
-        (
-            f64::from(left + width),
-            page_height - f64::from(top + height)
-        )
-    );
+    let assert_at = |corner: (f64, f64), x: f32, y: f32| {
+        let off = (corner.0 - f64::from(x)).hypot(corner.1 - (page_height - f64::from(y)));
+        assert!(off < 0.001, "{corner:?} is not at ({x}, {y})");
+    };
+    assert_at(quad.top_left, left, top);
+    assert_at(quad.bottom_right, left + width, top + height);
 }
 
 #[test]

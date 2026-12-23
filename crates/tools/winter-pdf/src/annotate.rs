@@ -1,11 +1,15 @@
 //! Annotations written into a PDF: highlights, underlines, strike-outs and
 //! notes, appended to the file as an incremental update, each with an
-//! appearance stream so every reader, hayro included, draws it the same.
+//! appearance stream so every reader, Winter included, draws it the same.
 
 use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use lopdf::{Dictionary, Document, IncrementalDocument, Object, ObjectId, Stream, dictionary};
+use pdfty::write::{SaveMode, SaveOptions};
+use pdfty::{
+    Dictionary, Document, Name, Object, ObjectId, OpenOptions, PdfString, Store, Stream,
+    StringFormat,
+};
 
 // ========================================================================
 // Constants
@@ -70,12 +74,12 @@ pub struct Quad {
 /// Why annotations could not be written.
 #[derive(Debug)]
 pub enum SaveError {
-    /// The file is encrypted, which an incremental update cannot add to.
-    Encrypted,
+    /// The file is damaged, so saving would rewrite it, not add to it.
+    Damaged,
     /// The file has no page this number (counted from zero).
     NoPage(usize),
     /// The file did not read as a PDF, or the update did not write.
-    Pdf(lopdf::Error),
+    Pdf(pdfty::Error),
 }
 
 // ========================================================================
@@ -85,15 +89,17 @@ pub enum SaveError {
 impl fmt::Display for SaveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Encrypted => f.write_str("the file is encrypted"),
+            Self::Damaged => {
+                f.write_str("the file is damaged, and annotating it would rewrite all of it")
+            }
             Self::NoPage(page) => write!(f, "the file has no page {}", page + 1),
             Self::Pdf(error) => write!(f, "{error}"),
         }
     }
 }
 
-impl From<lopdf::Error> for SaveError {
-    fn from(error: lopdf::Error) -> Self {
+impl From<pdfty::Error> for SaveError {
+    fn from(error: pdfty::Error) -> Self {
         Self::Pdf(error)
     }
 }
@@ -156,33 +162,30 @@ pub fn append(
     author: Option<&str>,
     now: SystemTime,
 ) -> Result<Vec<u8>, SaveError> {
-    let previous = Document::load_mem(&original)?;
-    if previous.is_encrypted() || previous.encryption_state.is_some() {
-        return Err(SaveError::Encrypted);
-    }
-    let pages = previous.get_pages();
-    let mut update = IncrementalDocument::create_from(original, previous);
+    let mut document = Document::from_bytes(original, OpenOptions::default())?;
+    let pages = document.pages()?;
     let date = pdf_date(now);
     for (index, annotation) in annotations.iter().enumerate() {
-        let number = u32::try_from(annotation.page + 1).unwrap_or(u32::MAX);
-        let page = *pages
-            .get(&number)
-            .ok_or(SaveError::NoPage(annotation.page))?;
-        let Some(dictionary) = annotation_dictionary(annotation, page, author, &date) else {
+        let page = pages
+            .get(annotation.page)
+            .ok_or(SaveError::NoPage(annotation.page))?
+            .id;
+        let Some(mut dictionary) = annotation_dictionary(annotation, page, author, &date) else {
             continue;
         };
-        let mut dictionary = dictionary;
-        dictionary.set("NM", text(&format!("winter-{date}-{index}")));
-        let appearance = update
-            .new_document
-            .add_object(appearance(annotation, &bounds(annotation)));
-        dictionary.set("AP", dictionary! { "N" => Object::Reference(appearance) });
-        let id = update.new_document.add_object(dictionary);
-        attach(&mut update, page, id)?;
+        dictionary.insert(b"NM", text(&format!("winter-{date}-{index}")));
+        let store = document.store_mut();
+        let appearance = store.insert(appearance(annotation, &bounds(annotation)));
+        dictionary.insert(b"AP", dictionary_of([(b"N", appearance.into())]));
+        let id = store.insert(dictionary.into());
+        attach(store, page, id)?;
     }
-    let mut out = Vec::new();
-    update.save_to(&mut out).map_err(lopdf::Error::from)?;
-    Ok(out)
+    // A damaged file would be written out anew, where what was there must
+    // stay as it was. Asked last, as damage can show while objects are read.
+    if document.store().is_repaired() {
+        return Err(SaveError::Damaged);
+    }
+    Ok(document.save(SaveMode::Incremental, &SaveOptions::default())?)
 }
 
 /// The annotation's dictionary, all but its appearance and name; `None`
@@ -196,34 +199,34 @@ fn annotation_dictionary(
     if annotation.quads.is_empty() {
         return None;
     }
-    let subtype = match annotation.kind {
-        MarkKind::Highlight => "Highlight",
-        MarkKind::Note => "Text",
-        MarkKind::StrikeOut => "StrikeOut",
-        MarkKind::Underline => "Underline",
+    let subtype: &[u8] = match annotation.kind {
+        MarkKind::Highlight => b"Highlight",
+        MarkKind::Note => b"Text",
+        MarkKind::StrikeOut => b"StrikeOut",
+        MarkKind::Underline => b"Underline",
     };
-    let mut dictionary = dictionary! {
-        "Type" => "Annot",
-        "Subtype" => subtype,
-        "Rect" => reals(&bounds(annotation)),
-        "C" => reals(&annotation.color.map(f64::from)),
-        "F" => FLAG_PRINT,
-        "P" => Object::Reference(page),
-        "M" => text(date),
-        "CreationDate" => text(date),
-        "Contents" => text(&annotation.contents),
-    };
+    let mut dictionary = dictionary_of([
+        (b"Type", name(b"Annot")),
+        (b"Subtype", name(subtype)),
+        (b"Rect", reals(&bounds(annotation))),
+        (b"C", reals(&annotation.color.map(f64::from))),
+        (b"F", FLAG_PRINT.into()),
+        (b"P", page.into()),
+        (b"M", text(date)),
+        (b"CreationDate", text(date)),
+        (b"Contents", text(&annotation.contents)),
+    ]);
     if let Some(author) = author {
-        dictionary.set("T", text(author));
+        dictionary.insert(b"T", text(author));
     }
     match annotation.kind {
         MarkKind::Note => {
-            dictionary.set("Name", "Comment");
-            dictionary.set("Open", false);
+            dictionary.insert(b"Name", name(b"Comment"));
+            dictionary.insert(b"Open", Object::Boolean(false));
         }
         MarkKind::Highlight | MarkKind::StrikeOut | MarkKind::Underline => {
             let points: Vec<f64> = annotation.quads.iter().flat_map(Quad::points).collect();
-            dictionary.set("QuadPoints", reals(&points));
+            dictionary.insert(b"QuadPoints", reals(&points));
         }
     }
     Some(dictionary)
@@ -259,14 +262,14 @@ fn bounds(annotation: &Annotation) -> [f64; 4] {
 }
 
 /// The appearance stream drawing `annotation` in `rect`, in user space.
-fn appearance(annotation: &Annotation, rect: &[f64; 4]) -> Stream {
+fn appearance(annotation: &Annotation, rect: &[f64; 4]) -> Object {
     let [red, green, blue] = annotation.color;
     let mut content = String::new();
     let mut state = Dictionary::new();
     match annotation.kind {
         MarkKind::Highlight => {
             // Multiplied over the page, so the text under it stays dark.
-            state.set("BM", "Multiply");
+            state.insert(b"BM", name(b"Multiply"));
             content.push_str(&format!("/{GRAPHICS_STATE} gs {red} {green} {blue} rg\n"));
             for quad in &annotation.quads {
                 let [tlx, tly, trx, try_, blx, bly, brx, bry] = quad.points();
@@ -306,68 +309,62 @@ fn appearance(annotation: &Annotation, rect: &[f64; 4]) -> Stream {
     }
     let mut resources = Dictionary::new();
     if !state.is_empty() {
-        state.set("Type", "ExtGState");
-        resources.set("ExtGState", dictionary! { GRAPHICS_STATE => state });
+        state.insert(b"Type", name(b"ExtGState"));
+        resources.insert(
+            b"ExtGState",
+            dictionary_of([(GRAPHICS_STATE.as_bytes(), state.into())]),
+        );
     }
-    Stream::new(
-        dictionary! {
-            "Type" => "XObject",
-            "Subtype" => "Form",
-            "BBox" => reals(rect),
-            "Resources" => resources,
-        },
-        content.into_bytes(),
-    )
+    let dictionary = dictionary_of([
+        (b"Type", name(b"XObject")),
+        (b"Subtype", name(b"Form")),
+        (b"BBox", reals(rect)),
+        (b"Resources", resources.into()),
+    ]);
+    Object::Stream(Stream::new(dictionary, content.into_bytes()))
 }
 
-/// Add annotation `id` to page `page`'s `/Annots`, the page copied into
-/// the update to change it.
-fn attach(update: &mut IncrementalDocument, page: ObjectId, id: ObjectId) -> Result<(), SaveError> {
-    if !update.new_document.objects.contains_key(&page) {
-        update.opt_clone_object_to_new_document(page)?;
-    }
-    let existing = update
-        .new_document
-        .get_dictionary(page)?
-        .get(b"Annots")
-        .ok()
-        .cloned();
-    let mut list = match existing {
-        Some(Object::Array(list)) => list,
-        Some(Object::Reference(list)) => update
-            .get_prev_documents()
-            .get_object(list)
-            .and_then(Object::as_array)
-            .cloned()
-            .unwrap_or_default(),
-        _ => Vec::new(),
+/// Add annotation `id` to page `page`'s `/Annots`. The page gets a list of
+/// its own, in case another page shares the one it had.
+fn attach(store: &mut Store, page: ObjectId, id: ObjectId) -> Result<(), SaveError> {
+    let mut dictionary = store.get(page)?.as_dict()?.clone();
+    let mut list = match store.get_key(&dictionary, b"Annots")? {
+        Some(list) => list.as_array().map(<[Object]>::to_vec).unwrap_or_default(),
+        None => Vec::new(),
     };
-    list.push(Object::Reference(id));
-    update
-        .new_document
-        .get_dictionary_mut(page)?
-        .set("Annots", Object::Array(list));
+    list.push(id.into());
+    dictionary.insert(b"Annots", Object::Array(list));
+    store.update(page, dictionary.into());
     Ok(())
 }
 
+fn dictionary_of<const N: usize>(entries: [(&[u8], Object); N]) -> Dictionary {
+    entries
+        .into_iter()
+        .map(|(key, value)| (Name::from(key), value))
+        .collect()
+}
+
+fn name(value: &[u8]) -> Object {
+    Object::Name(Name::from(value))
+}
+
 fn reals(values: &[f64]) -> Object {
-    Object::Array(
-        values
-            .iter()
-            .map(|value| Object::Real(*value as f32))
-            .collect(),
-    )
+    Object::Array(values.iter().map(|value| Object::Real(*value)).collect())
 }
 
 /// A text string: ASCII as it is, anything else as UTF-16 with a byte
 /// order mark, which keeps any script readable.
 fn text(value: &str) -> Object {
     if value.is_ascii() {
-        return Object::string_literal(value);
+        return Object::String(PdfString::literal(value.as_bytes().to_vec()));
     }
     let mut bytes = vec![0xfe, 0xff];
     bytes.extend(value.encode_utf16().flat_map(u16::to_be_bytes));
-    Object::String(bytes, lopdf::StringFormat::Hexadecimal)
+    Object::String(PdfString {
+        bytes: bytes.into(),
+        format: StringFormat::Hexadecimal,
+    })
 }
 
 /// `now` as a PDF date in UTC: `D:YYYYMMDDHHmmSSZ`.
@@ -408,20 +405,34 @@ fn civil_date(days: u64) -> (i64, u32, u32) {
 mod tests {
     use std::time::Duration;
 
-    use hayro::hayro_syntax::Pdf;
-    use hayro::vello_cpu::color::palette::css::WHITE;
-    use hayro::{PixmapSettings, RenderCache, RenderSettings, render};
+    use pdfty::model;
+    use pdfty::write::{Encryption, EncryptionAlgorithm};
 
     use super::*;
+    use crate::file::PdfFile;
     use crate::test_support::pdf_with_text;
 
-    /// A PDF of `pages` with a cross-reference table, as real files have:
-    /// the test builder writes none.
-    fn pdf(pages: &[&[&str]]) -> Vec<u8> {
-        let mut document = Document::load_mem(&pdf_with_text(pages)).expect("reads");
-        let mut bytes = Vec::new();
-        document.save_to(&mut bytes).expect("writes");
-        bytes
+    fn rewritten(pages: &[&[&str]], options: &SaveOptions) -> Vec<u8> {
+        opened(pdf_with_text(pages))
+            .save(SaveMode::FullRewrite, options)
+            .expect("writes")
+    }
+
+    fn opened(bytes: Vec<u8>) -> Document {
+        Document::from_bytes(bytes, OpenOptions::default()).expect("reads")
+    }
+
+    /// The annotations on each page, by subtype.
+    fn subtypes(bytes: Vec<u8>) -> Vec<Vec<String>> {
+        let document = opened(bytes);
+        let pages = document.pages().expect("pages");
+        pages
+            .iter()
+            .map(|page| {
+                let annotations = model::annotations(document.store(), page).expect("read");
+                annotations.into_iter().map(|one| one.subtype).collect()
+            })
+            .collect()
     }
 
     fn band(x0: f64, y0: f64, x1: f64, y1: f64) -> Quad {
@@ -445,20 +456,8 @@ mod tests {
 
     /// Page one drawn at scale one, a pixel's four bytes after another.
     fn drawn(bytes: &[u8]) -> Vec<u8> {
-        let pdf = Pdf::new(bytes.to_vec()).expect("a PDF");
-        let pages = pdf.pages();
-        let pixmap = render(
-            pages.first().expect("a page"),
-            &RenderCache::new(),
-            &Default::default(),
-            &RenderSettings::default(),
-            &PixmapSettings {
-                bg_color: WHITE,
-                x_scale: 1.0,
-                y_scale: 1.0,
-            },
-        );
-        pixmap.data_as_u8_slice().to_vec()
+        let pdf = PdfFile::new(bytes.to_vec()).expect("a PDF");
+        pdf.draw(0, 1.0).expect("a page").expect("drawn").data
     }
 
     fn changed_pixels(before: &[u8], after: &[u8]) -> usize {
@@ -470,8 +469,8 @@ mod tests {
     }
 
     #[test]
-    fn test_saving_keeps_the_original_bytes_and_hayro_draws_each_kind() {
-        let original = pdf(&[&["the needle in the hay"]]);
+    fn test_saving_keeps_the_original_bytes_and_each_kind_is_drawn() {
+        let original = pdf_with_text(&[&["the needle in the hay"]]);
         let before = drawn(&original);
         for kind in [
             MarkKind::Highlight,
@@ -491,65 +490,66 @@ mod tests {
 
     #[test]
     fn test_a_saved_highlight_reads_back_as_a_standard_annotation_on_its_page() {
-        let original = pdf(&[&["first"], &["second"]]);
+        let original = pdf_with_text(&[&["first"], &["second"]]);
         let annotation = Annotation {
             page: 1,
             ..mark(MarkKind::Highlight)
         };
         let saved = append(original, &[annotation], Some("me"), UNIX_EPOCH).expect("saved");
-        let document = Document::load_mem(&saved).expect("reads");
-        let pages = document.get_pages();
-        let annots = |number: u32| {
-            document
-                .get_dictionary(pages[&number])
-                .ok()
-                .and_then(|page| page.get(b"Annots").ok())
-                .and_then(|list| list.as_array().ok())
-                .map_or(0, Vec::len)
-        };
-        assert_eq!((annots(1), annots(2)), (0, 1));
-        let list = document
-            .get_dictionary(pages[&2])
-            .unwrap()
-            .get(b"Annots")
-            .unwrap();
-        let id = list.as_array().unwrap()[0].as_reference().unwrap();
-        let highlight = document.get_dictionary(id).unwrap();
-        assert_eq!(
-            highlight.get(b"Subtype").unwrap().as_name().unwrap(),
-            b"Highlight"
-        );
-        assert_eq!(
-            highlight
-                .get(b"QuadPoints")
-                .unwrap()
-                .as_array()
-                .unwrap()
-                .len(),
-            8
-        );
-        assert!(highlight.has(b"AP"));
+        let document = opened(saved.clone());
+        let page = &document.pages().expect("pages")[1];
+        let id = model::annotations(document.store(), page).expect("read")[0]
+            .id
+            .expect("an object of its own");
+        let highlight = document.store().get(id).expect("read");
+        let highlight = highlight.as_dict().expect("a dictionary");
+        let quads = highlight.get(b"QuadPoints").expect("quads");
+        assert_eq!(quads.as_array().expect("a list").len(), 8);
+        assert!(highlight.get(b"AP").is_some());
+        assert_eq!(subtypes(saved), [vec![], vec!["Highlight".to_string()]]);
     }
 
     #[test]
     fn test_saving_twice_keeps_the_first_save_s_annotations() {
-        let original = pdf(&[&["the needle"]]);
+        let original = pdf_with_text(&[&["the needle"]]);
         let once = append(original, &[mark(MarkKind::Highlight)], None, UNIX_EPOCH).unwrap();
         let twice = append(once.clone(), &[mark(MarkKind::Underline)], None, UNIX_EPOCH).unwrap();
         assert!(twice.starts_with(&once));
-        let document = Document::load_mem(&twice).unwrap();
-        let page = document.get_pages()[&1];
-        let annots = document
-            .get_dictionary(page)
-            .unwrap()
-            .get(b"Annots")
-            .unwrap();
-        assert_eq!(annots.as_array().unwrap().len(), 2);
+        assert_eq!(subtypes(twice), [["Highlight", "Underline"]]);
+    }
+
+    #[test]
+    fn test_an_encrypted_file_is_added_to_and_stays_encrypted() {
+        let encryption =
+            Encryption::new(EncryptionAlgorithm::Aes256, Vec::new(), b"owner".to_vec());
+        let options = SaveOptions::default().with_encryption(Some(encryption));
+        let original = rewritten(&[&["the needle"]], &options);
+        let saved = append(
+            original.clone(),
+            &[mark(MarkKind::Highlight)],
+            None,
+            UNIX_EPOCH,
+        )
+        .expect("saved");
+        assert!(saved.starts_with(&original));
+        assert!(opened(saved.clone()).store().is_encrypted());
+        assert!(changed_pixels(&drawn(&original), &drawn(&saved)) > 0);
+        assert_eq!(subtypes(saved), [["Highlight"]]);
+    }
+
+    #[test]
+    fn test_a_damaged_file_is_refused_rather_than_rewritten() {
+        // With no cross-reference table, only a rewrite could save it.
+        let mut damaged = pdf_with_text(&[&["the needle"]]);
+        let table = damaged.windows(5).position(|at| at == b"xref\n");
+        damaged.truncate(table.expect("a table"));
+        let failed = append(damaged, &[mark(MarkKind::Highlight)], None, UNIX_EPOCH);
+        assert!(matches!(failed, Err(SaveError::Damaged)));
     }
 
     #[test]
     fn test_a_page_the_file_lacks_is_an_error_not_a_skipped_mark() {
-        let original = pdf(&[&["only page"]]);
+        let original = pdf_with_text(&[&["only page"]]);
         let annotation = Annotation {
             page: 3,
             ..mark(MarkKind::Highlight)
@@ -560,7 +560,7 @@ mod tests {
 
     #[test]
     fn test_text_beyond_ascii_is_written_as_utf_16() {
-        let Object::String(bytes, _) = text("Việt") else {
+        let Object::String(PdfString { bytes, .. }) = text("Việt") else {
             panic!("not a string");
         };
         assert_eq!(&bytes[..2], &[0xfe, 0xff]);

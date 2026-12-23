@@ -1,6 +1,6 @@
 [package]
 name = "winter-pdf"
-description = "Winter's PDF viewer: pages drawn by Winter itself with hayro, text selection, spelling, and SyncTeX jumps to and from the LaTeX source."
+description = "Winter's PDF viewer: pages drawn by Winter itself with pdfty, text selection, spelling, and SyncTeX jumps to and from the LaTeX source."
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -15,12 +15,9 @@ rust-version.workspace = true
 test-support = []
 
 [dependencies]
-# PDFs drawn natively: a pure-Rust rasterizer, so a document needs no web
-# engine and no native library, and its parser is memory-safe Rust.
-hayro = "0.8"
-# Annotations saved as an incremental update: lopdf appends to the file
-# rather than rewriting it.
-lopdf = { version = "0.46", default-features = false }
+# PDFs drawn natively: a pure-Rust library, so a document needs no web engine
+# and no native library. It also saves annotations, by appending to the file.
+pdfty = { workspace = true, features = ["cjk-cmaps", "codecs", "render"] }
 regex.workspace = true
 winter-base.workspace = true
 winter-synctex.workspace = true

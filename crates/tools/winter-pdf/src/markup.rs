@@ -8,7 +8,7 @@ use std::sync::{Arc, mpsc};
 use std::time::SystemTime;
 use std::{env, fs, thread};
 
-use hayro::kurbo::{Affine, Point};
+use pdfty::ops::{Point, Transform};
 
 use winter_base::wake::wake_window;
 use winter_model::editor::{EditorOutcome, PromptMode, PromptRequest};
@@ -510,10 +510,10 @@ impl PdfEditor {
 
 /// The quad in user space of `rect`, `(left, top, width, height)` on the
 /// page as drawn, by the transform `to_user` taking the page to user space.
-fn quad_of(to_user: Affine, (left, top, width, height): Bounds) -> Quad {
+fn quad_of(to_user: Transform, (left, top, width, height): Bounds) -> Quad {
     let corner = |x: f32, y: f32| {
-        let point = to_user * Point::new(f64::from(x), f64::from(y));
-        (point.x, point.y)
+        let point = to_user.apply(Point { x, y });
+        (f64::from(point.x), f64::from(point.y))
     };
     Quad {
         bottom_left: corner(left, top + height),

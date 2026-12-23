@@ -6,7 +6,7 @@ This document is the design for marking up a PDF in Winter's PDF viewer: highlig
 
 - **Standard annotations, in the file.** Annotations are written as the PDF standard's own (`Highlight`, `Underline`, `StrikeOut`, `Text`), so Okular, Acrobat, browsers and Winter all show them. There is no sidecar file and no database.
 - **The original bytes are kept.** A save appends an incremental update to the end of the file and never rewrites what was there, so a signed PDF keeps its signature and a save that fails leaves the file as it was.
-- **Drawn by the same renderer as the page.** Each annotation carries its own appearance stream, which hayro draws with the page; a reader that makes up appearances for annotations without one is not needed.
+- **Drawn by the same renderer as the page.** Each annotation carries its own appearance stream, which pdfty draws with the page; a reader that makes up appearances for annotations without one is not needed.
 - **Unsaved until saved.** New annotations are drawn over the pages and mark the tab modified, as unsaved text does, until `C-S-s` writes them.
 
 ## Use
@@ -24,7 +24,7 @@ With the cursor in the text (`i`), select with `v` or `V`, then press `a` for th
 
 ## Saving
 
-The file on disk is read, the new annotations are appended as one incremental update with lopdf's `IncrementalDocument`, and the result is written in place, on a thread of its own so a large file does not stall the window. Each page touched is copied into the update with the new annotations added to its `/Annots`. Once written, the document is read again, so hayro draws the saved annotations, and the unsaved ones stop being drawn over them.
+The file on disk is read, the new annotations are appended as one incremental update with pdfty's `SaveMode::Incremental`, and the result is written in place, on a thread of its own so a large file does not stall the window. Each page touched is copied into the update with the new annotations added to its `/Annots`. Once written, the document is read again, so pdfty draws the saved annotations, and the unsaved ones stop being drawn over them.
 
 Each annotation gets:
 
@@ -32,9 +32,9 @@ Each annotation gets:
 - `/C`, its color; `/T`, the user's name; `/M` and `/CreationDate`; `/NM`, a unique name; `/Contents`, the note's text or the text marked; `/P`, its page.
 - `/AP /N`, an appearance stream in user space: a highlight fills each quad multiplied over the text (blend mode `Multiply`), so the text stays readable; an underline and a strike-out stroke a line along each quad's bottom or middle; a note draws a small note icon.
 
-The quads come from the text's character boxes, which the viewer keeps in the drawn page's space (top-left origin, crop box and rotation applied). They are turned back into user space through the inverse of hayro's own page transform, so rotated and cropped pages land where the text is.
+The quads come from the text's character boxes, which the viewer keeps in the drawn page's space (top-left origin, crop box and rotation applied). They are turned back into user space through the inverse of the transform the page is shown with (`PlacedPage::to_shown`), so rotated and cropped pages land where the text is.
 
-An encrypted PDF cannot take an incremental update this way; saving one says so and keeps the annotations unsaved.
+An encrypted PDF that opens without a password stays encrypted, the update with it. A damaged PDF, one whose cross-reference table had to be rebuilt, could only be saved by rewriting all of it, so saving one says so and keeps the annotations unsaved.
 
 ## Later phases
 

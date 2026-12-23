@@ -3,23 +3,18 @@
 //! document, and the URLs a document points out at, each with the box on the
 //! page it is followed from.
 
-use hayro::hayro_interpret::TransformExt;
-use hayro::hayro_syntax::Pdf;
-use hayro::hayro_syntax::object::dict::keys::{A, ANNOTS, RECT, S, SUBTYPE, URI};
-use hayro::hayro_syntax::object::{Array, Dict, Name, Rect, String as PdfString};
-use hayro::kurbo::Point;
+use pdfty::model;
+use pdfty::{Dictionary, Object, Rect, Store};
 
-use super::outline::{Reader, Target};
+use super::file::PdfFile;
+use super::outline::Target;
 
 // ========================================================================
 // Constants
 // ========================================================================
 
-/// The annotation subtype a link is.
-const LINK: &[u8] = b"Link";
-
-/// The action a link to a URL carries.
-const URI_ACTION: &[u8] = b"URI";
+/// The action a link into the document carries.
+const GO_TO: &[u8] = b"GoTo";
 
 /// The most links read from one page: a malformed page listing annotations
 /// without end stops here.
@@ -78,61 +73,104 @@ impl Link {
 
 /// The links on page `page` of `pdf`, in the order it lists them: those
 /// leading nowhere this can work out are left out, but for a citation.
-pub fn page_links(pdf: &Pdf, page: usize) -> Vec<Found> {
-    let (Some(reader), Some(shown)) = (Reader::new(pdf), pdf.pages().get(page)) else {
+pub fn page_links(pdf: &PdfFile, page: usize) -> Vec<Found> {
+    let Some(placed) = pdf.pages().get(page) else {
         return Vec::new();
     };
-    let Some(annots) = shown.raw().get::<Array>(ANNOTS) else {
-        return Vec::new();
-    };
-    let transform = shown.initial_transform(true).to_kurbo();
-    annots
-        .iter::<Dict>()
+    let links = model::links(pdf.store(), &placed.page).unwrap_or_default();
+    // Looked for only when a link leads nowhere, which few documents have.
+    let mut citations: Option<Vec<Rect>> = None;
+    links
+        .into_iter()
         .take(MAX_LINKS)
-        .filter(|annot| {
-            annot
-                .get::<Name>(SUBTYPE)
-                .is_some_and(|kind| &*kind == LINK)
-        })
-        .filter_map(|annot| {
-            let rect = annot.get::<Rect>(RECT)?;
-            let a = transform * Point::new(rect.x0, rect.y0);
-            let b = transform * Point::new(rect.x1, rect.y1);
-            let (left, top) = (a.x.min(b.x) as f32, a.y.min(b.y) as f32);
-            let bounds = (
-                left,
-                top,
-                (a.x - b.x).abs() as f32,
-                (a.y - b.y).abs() as f32,
-            );
-            match link_to(&reader, &annot) {
-                Some(to) => Some(Found::Link(Link { bounds, to })),
-                None => reader
-                    .dest_name(&annot)
-                    .filter(|name| name.starts_with(CITATION_PREFIX))
-                    .map(|_| Found::Citation(bounds)),
-            }
+        .filter_map(|link| {
+            let bounds = placed.shown_box(link.rect);
+            let to = match link.target {
+                Some(model::Target::Destination(destination)) => {
+                    LinkTo::Spot(Target::of(pdf, &destination)?)
+                }
+                Some(model::Target::Uri(uri)) => LinkTo::Uri(uri),
+                Some(_) => return None,
+                None => {
+                    let citations = citations
+                        .get_or_insert_with(|| citation_boxes(pdf.store(), &placed.page.dict));
+                    return citations
+                        .contains(&link.rect)
+                        .then_some(Found::Citation(bounds));
+                }
+            };
+            Some(Found::Link(Link { bounds, to }))
         })
         .collect()
 }
 
-/// Where the link annotation `annot` leads: the URL its action names, or
-/// the spot its destination does.
-fn link_to(reader: &Reader, annot: &Dict) -> Option<LinkTo> {
-    let uri = annot
-        .get::<Dict>(A)
-        .filter(|action| {
-            action
-                .get::<Name>(S)
-                .is_some_and(|kind| &*kind == URI_ACTION)
+/// The boxes, in user space, of the links on the page `page` whose
+/// destination is named as a citation's is.
+fn citation_boxes(store: &Store, page: &Dictionary) -> Vec<Rect> {
+    let Some(annotations) = value(store, page, b"Annots") else {
+        return Vec::new();
+    };
+    let annotations = annotations.as_array().unwrap_or_default();
+    annotations
+        .iter()
+        .take(MAX_LINKS)
+        .filter_map(|annotation| {
+            let annotation = store.resolve(annotation).ok()?;
+            let annotation = annotation.as_dict().ok()?;
+            let name = destination_name(store, annotation)?;
+            name.starts_with(CITATION_PREFIX).then_some(())?;
+            rect(store, annotation)
         })
-        .and_then(|action| action.get::<PdfString>(URI));
-    match uri {
-        Some(uri) => Some(LinkTo::Uri(
-            String::from_utf8_lossy(uri.as_bytes()).into_owned(),
-        )),
-        None => reader.target(annot).map(LinkTo::Spot),
+        .collect()
+}
+
+/// The name the link `annotation` gives its destination by, as its `/Dest`
+/// or its `GoTo` action's, when it gives one: what is left of a destination
+/// a PDF no longer lists.
+fn destination_name(store: &Store, annotation: &Dictionary) -> Option<Vec<u8>> {
+    let destination = match value(store, annotation, b"Dest") {
+        Some(destination) => destination,
+        None => {
+            let action = value(store, annotation, b"A")?;
+            let action = action.as_dict().ok()?;
+            let kind = value(store, action, b"S")?;
+            (kind.as_name().ok()? == GO_TO).then_some(())?;
+            value(store, action, b"D")?
+        }
+    };
+    match destination {
+        Object::Name(name) => Some(name.as_bytes().to_vec()),
+        Object::String(name) => Some(name.bytes.to_vec()),
+        _ => None,
     }
+}
+
+/// The `/Rect` of `annotation`, its corners put in order.
+fn rect(store: &Store, annotation: &Dictionary) -> Option<Rect> {
+    let corners = value(store, annotation, b"Rect")?;
+    let corners: Vec<f64> = corners
+        .as_array()
+        .ok()?
+        .iter()
+        .map(|corner| store.resolve(corner).ok()?.as_number().ok())
+        .collect::<Option<_>>()?;
+    let &[a, b, c, d] = corners.as_slice() else {
+        return None;
+    };
+    Some(Rect {
+        x0: a.min(c),
+        x1: a.max(c),
+        y0: b.min(d),
+        y1: b.max(d),
+    })
+}
+
+/// The object `dict` has under `key`, a reference followed.
+fn value(store: &Store, dict: &Dictionary, key: &[u8]) -> Option<Object> {
+    store
+        .get_key(dict, key)
+        .ok()?
+        .map(|found| Object::clone(&found))
 }
 
 // ========================================================================
@@ -162,7 +200,7 @@ trailer << /Root 1 0 R >>
 
     #[test]
     fn test_a_page_s_links_lead_to_spots_and_urls_from_boxes_measured_down() {
-        let pdf = Pdf::new(LINKED.as_bytes().to_vec()).expect("a PDF");
+        let pdf = PdfFile::new(LINKED.as_bytes().to_vec()).expect("a PDF");
         let links: Vec<Link> = page_links(&pdf, 0)
             .into_iter()
             .filter_map(|found| match found {
@@ -181,7 +219,7 @@ trailer << /Root 1 0 R >>
 
     #[test]
     fn test_a_citation_named_nowhere_is_kept_for_its_text_and_any_other_is_not() {
-        let pdf = Pdf::new(LINKED.as_bytes().to_vec()).expect("a PDF");
+        let pdf = PdfFile::new(LINKED.as_bytes().to_vec()).expect("a PDF");
         let citations: Vec<Found> = page_links(&pdf, 0)
             .into_iter()
             .filter(|found| matches!(found, Found::Citation(_)))
