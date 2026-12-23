@@ -462,7 +462,13 @@ fn appearance(annotation: &Annotation, rect: &[f64; 4]) -> Object {
 /// Add annotation `id` to page `page`'s `/Annots`. The page gets a list of
 /// its own, in case another page shares the one it had.
 fn attach(store: &mut Store, page: ObjectId, id: ObjectId) -> Result<(), SaveError> {
-    let mut dictionary = store.get(page)?.as_dict()?.clone();
+    // A page the file has lost is still shown, found some other way, but
+    // there is nothing to add to.
+    let mut dictionary = store
+        .get(page)?
+        .as_dict()
+        .map_err(|_| SaveError::Damaged)?
+        .clone();
     let mut list = match store.get_key(&dictionary, b"Annots")? {
         Some(list) => list.as_array().map(<[Object]>::to_vec).unwrap_or_default(),
         None => Vec::new(),

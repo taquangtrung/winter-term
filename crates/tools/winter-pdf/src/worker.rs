@@ -183,23 +183,19 @@ impl Teller {
 /// The thread's whole life: open the document, then draw what is asked
 /// until the worker is dropped.
 fn serve(source: &Source, asked: &mpsc::Receiver<Request>, answer: &Teller) {
-    let (pdf, refused) = match read(source) {
-        Ok((pdf, refused)) => (Arc::new(pdf), refused),
-        Err(why) => {
-            answer.tell(Reply::Opened(Err(why)));
-            return;
-        }
-    };
-    let sizes = pdf.pages().iter().map(|placed| placed.size).collect();
-    let opened = Opened {
-        outline: outline::read(&pdf),
-        pdf: Arc::clone(&pdf),
-        refused,
-        sizes,
-    };
-    if !answer.tell(Reply::Opened(Ok(opened))) {
+    // A file broken in a way the library trips over is said to be so: a
+    // thread that ended without a word would leave the pane blank for good.
+    let opened = panic::catch_unwind(|| open(source)).unwrap_or_else(|_| {
+        let why = "it is damaged in a way that cannot be read";
+        Err(OpenError::Unreadable(why.to_string()))
+    });
+    let pdf = opened.as_ref().ok().map(|opened| Arc::clone(&opened.pdf));
+    if !answer.tell(Reply::Opened(opened)) {
         return;
     }
+    let Some(pdf) = pdf else {
+        return;
+    };
     let mut unread = (0..pdf.pages().len())
         .filter(|page| !source.known_texts.contains(page))
         .peekable();
@@ -213,7 +209,8 @@ fn serve(source: &Source, asked: &mpsc::Receiver<Request>, answer: &Teller) {
                 Ok(request) => request,
                 Err(mpsc::TryRecvError::Empty) => {
                     unread.next();
-                    if !answer.tell(Reply::Text(page, page_text(&pdf, page))) {
+                    let text = panic::catch_unwind(AssertUnwindSafe(|| page_text(&pdf, page)));
+                    if !answer.tell(Reply::Text(page, text.unwrap_or_default())) {
                         return;
                     }
                     continue;
@@ -232,8 +229,8 @@ fn serve(source: &Source, asked: &mpsc::Receiver<Request>, answer: &Teller) {
     }
 }
 
-/// The file `source` names, with its changes, and those it would not take.
-fn read(source: &Source) -> Result<(PdfFile, Vec<usize>), OpenError> {
+/// The file `source` names, with its changes.
+fn open(source: &Source) -> Result<Opened, OpenError> {
     let bytes =
         std::fs::read(&source.path).map_err(|error| OpenError::Unreadable(error.to_string()))?;
     // Nobody reads who made a change that is only shown.
@@ -242,7 +239,13 @@ fn read(source: &Source) -> Result<(PdfFile, Vec<usize>), OpenError> {
         now: SystemTime::now(),
     };
     let password = source.password.as_deref();
-    PdfFile::open(bytes, password, &source.edits, signature).map_err(OpenError::from)
+    let (pdf, refused) = PdfFile::open(bytes, password, &source.edits, signature)?;
+    Ok(Opened {
+        outline: outline::read(&pdf),
+        sizes: pdf.pages().iter().map(|placed| placed.size).collect(),
+        pdf: Arc::new(pdf),
+        refused,
+    })
 }
 
 /// Draw what `batch` asks for, the newest first, and only for the newest
