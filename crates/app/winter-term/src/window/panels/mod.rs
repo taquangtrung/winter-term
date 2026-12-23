@@ -35,7 +35,7 @@ use crate::window::notice::WindowNotice;
 use views::extensions::{ExtensionEntry, ExtensionsRequest, ExtensionsView};
 use views::files::FilesView;
 use views::git::GitView;
-use views::outline::OutlineView;
+use views::outline::{OutlineView, Subject};
 use views::output::{OutputView, Run};
 use views::problems::{ProblemsView, Source};
 use views::search::{ResultSet, SearchView};
@@ -53,11 +53,12 @@ use winter_compile::{CompileEditor, Problem};
 const LANGUAGE_SERVER: &str = "Language server";
 
 /// Every sidebar view, in the order each sidebar lists those it starts with.
-const SIDEBAR_KINDS: [SidebarKind; 6] = [
+const SIDEBAR_KINDS: [SidebarKind; 7] = [
     SidebarKind::Sessions,
     SidebarKind::Files,
     SidebarKind::Git,
     SidebarKind::Outline,
+    SidebarKind::Annotations,
     SidebarKind::Todo,
     SidebarKind::Extensions,
 ];
@@ -96,6 +97,7 @@ impl ViewKind {
             ViewKind::Sidebar(SidebarKind::Files) => "files",
             ViewKind::Sidebar(SidebarKind::Git) => "git",
             ViewKind::Sidebar(SidebarKind::Outline) => "outline",
+            ViewKind::Sidebar(SidebarKind::Annotations) => "annotations",
             ViewKind::Sidebar(SidebarKind::Todo) => "todo",
             ViewKind::Sidebar(SidebarKind::Extensions) => "extensions",
             ViewKind::Sidebar(SidebarKind::Sessions) => "sessions",
@@ -112,6 +114,7 @@ impl ViewKind {
             ViewKind::Sidebar(SidebarKind::Files) => "files_sidebar",
             ViewKind::Sidebar(SidebarKind::Git) => "git_sidebar",
             ViewKind::Sidebar(SidebarKind::Outline) => "outline_sidebar",
+            ViewKind::Sidebar(SidebarKind::Annotations) => "annotations_sidebar",
             ViewKind::Sidebar(SidebarKind::Todo) => "todo_sidebar",
             ViewKind::Sidebar(SidebarKind::Extensions) => "extensions_sidebar",
             ViewKind::Sidebar(SidebarKind::Sessions) => "sessions_sidebar",
@@ -128,6 +131,7 @@ impl ViewKind {
             ViewKind::Sidebar(SidebarKind::Files) => "Files",
             ViewKind::Sidebar(SidebarKind::Git) => "Git",
             ViewKind::Sidebar(SidebarKind::Outline) => "Outline",
+            ViewKind::Sidebar(SidebarKind::Annotations) => "Annotations",
             ViewKind::Sidebar(SidebarKind::Todo) => "Todo",
             ViewKind::Sidebar(SidebarKind::Extensions) => "Extensions",
             ViewKind::Sidebar(SidebarKind::Sessions) => "Sessions",
@@ -235,7 +239,8 @@ impl App {
     /// a view asked of it: called once a frame, after [`Self::sync_shown`]. A
     /// view not shown is fed nothing.
     pub(in crate::window) fn sync_panel_views(&mut self) {
-        self.sync_outline();
+        self.sync_outline(Subject::Outline);
+        self.sync_outline(Subject::Annotations);
         self.sync_builds();
         self.take_view_requests();
     }
@@ -266,16 +271,17 @@ impl App {
         });
     }
 
-    /// Feed the Outline view, while shown, the outline of the main tab last
-    /// worked in: read again when that tab changes, or when its outline
-    /// does and the changes have paused (see [`OutlineView::is_due`]); the
-    /// entry its cursor is in followed each frame while the view does not
-    /// have the keyboard.
-    fn sync_outline(&mut self) {
-        let Some(outline) = self
-            .sidebar_view(SidebarKind::Outline)
-            .filter(|tab| self.is_shown(*tab))
-        else {
+    /// Feed the view of `subject`, while shown, that of the main tab last
+    /// worked in: read again when that tab changes, or when what it lists
+    /// does and the changes have paused (see [`OutlineView::is_due`]). The
+    /// outline's entry the tab's cursor is in is followed each frame while
+    /// the view does not have the keyboard.
+    fn sync_outline(&mut self, subject: Subject) {
+        let kind = match subject {
+            Subject::Annotations => SidebarKind::Annotations,
+            Subject::Outline => SidebarKind::Outline,
+        };
+        let Some(outline) = self.sidebar_view(kind).filter(|tab| self.is_shown(*tab)) else {
             return;
         };
         let source = self.layout().main_return();
@@ -284,13 +290,17 @@ impl App {
             .flatten();
         if let Some(target) = chosen {
             self.layout_mut().focus(source);
-            self.confirm_jump(target, source);
+            match (subject, self.open_tabs.page_mut(&source)) {
+                (Subject::Annotations, Some(slot)) => slot.page.go_to_annotation(target),
+                (Subject::Annotations, None) => {}
+                (Subject::Outline, _) => self.confirm_jump(target, source),
+            }
             self.dirty = true;
         }
-        let revision = self
-            .open_tabs
-            .page(&source)
-            .and_then(|slot| slot.page.outline_revision());
+        let revision = self.open_tabs.page(&source).and_then(|slot| match subject {
+            Subject::Annotations => slot.page.annotation_revision(),
+            Subject::Outline => slot.page.outline_revision(),
+        });
         let now = Instant::now();
         let due = self
             .view_mut(outline, |view: &mut OutlineView| {
@@ -299,10 +309,13 @@ impl App {
             .unwrap_or(false);
         if due {
             let (name, entries) = match self.open_tabs.page_mut(&source) {
-                Some(slot) => (
-                    Some(slot.page.title()),
-                    slot.page.outline_targets().unwrap_or_default(),
-                ),
+                Some(slot) => {
+                    let entries = match subject {
+                        Subject::Annotations => slot.page.annotation_targets(),
+                        Subject::Outline => slot.page.outline_targets(),
+                    };
+                    (Some(slot.page.title()), entries.unwrap_or_default())
+                }
                 None => (None, Vec::new()),
             };
             self.view_mut(outline, |view: &mut OutlineView| {
@@ -311,11 +324,13 @@ impl App {
             });
         }
         let in_use = self.layout().focused() == outline;
+        if subject == Subject::Annotations || in_use {
+            return;
+        }
         let cursor = self
             .open_tabs
             .page(&source)
-            .and_then(|slot| slot.page.jump_cursor())
-            .filter(|_| !in_use);
+            .and_then(|slot| slot.page.jump_cursor());
         if let Some(cursor) = cursor {
             self.view_mut(outline, |view: &mut OutlineView| view.follow_cursor(cursor));
         }
@@ -877,7 +892,10 @@ impl App {
             ViewKind::Sidebar(SidebarKind::Files) => Box::new(PanelPage::new(FilesView::new(root))),
             ViewKind::Sidebar(SidebarKind::Git) => Box::new(PanelPage::new(GitView::new(root))),
             ViewKind::Sidebar(SidebarKind::Outline) => {
-                Box::new(PanelPage::new(OutlineView::default()))
+                Box::new(PanelPage::new(OutlineView::new(Subject::Outline)))
+            }
+            ViewKind::Sidebar(SidebarKind::Annotations) => {
+                Box::new(PanelPage::new(OutlineView::new(Subject::Annotations)))
             }
             ViewKind::Sidebar(SidebarKind::Todo) => Box::new(PanelPage::new(TodoView::new(
                 root,
@@ -1011,11 +1029,11 @@ impl App {
 // Functions
 // ========================================================================
 
-/// The sidebar a view starts in: Outline on the right, the rest on the
-/// left.
+/// The sidebar a view starts in: what lists parts of the tab worked in on
+/// the right, the rest on the left.
 fn start_edge(kind: SidebarKind) -> Edge {
     match kind {
-        SidebarKind::Outline => Edge::Right,
+        SidebarKind::Annotations | SidebarKind::Outline => Edge::Right,
         SidebarKind::Extensions
         | SidebarKind::Files
         | SidebarKind::Git
@@ -1375,7 +1393,7 @@ mod tests {
         );
         assert_eq!(
             app.layout().sidebar(Edge::Right).kinds(),
-            [SidebarKind::Outline]
+            [SidebarKind::Outline, SidebarKind::Annotations]
         );
         assert_eq!(
             app.layout().bottom_panel().kinds(),
@@ -1398,7 +1416,11 @@ mod tests {
         app.restore_docks(&docks);
         assert_eq!(
             app.layout().sidebar(Edge::Right).kinds(),
-            [SidebarKind::Files, SidebarKind::Outline],
+            [
+                SidebarKind::Files,
+                SidebarKind::Outline,
+                SidebarKind::Annotations
+            ],
             "Files where the session kept it"
         );
         assert_eq!(

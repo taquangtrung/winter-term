@@ -24,7 +24,7 @@ Use these words in code, comments, docs, commit messages, and replies. When some
 | Launcher | What a new split pane opens with: a terminal, a file, a directory, or git. |
 | Main area | The window's split tree of panes. |
 | Panel | A sidebar or the bottom panel: outside the split tree, showing views, not tabs. |
-| Sidebar | The panel at the left or right (Files, Git, Outline, Todo, Extensions). |
+| Sidebar | The panel at the left or right (Files, Git, Outline, Annotations, Todo, Extensions). |
 | Bottom panel | The panel under the main area (Sessions, Output, Problems, Search). |
 | View | What a panel shows: a list or a tile grid drawn by misty. Never a tab. |
 | Workspace | A project the window switches to and back from. |

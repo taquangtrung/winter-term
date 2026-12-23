@@ -24,15 +24,23 @@ const SYNCTEX_FAILED: &str = "SyncTeX failed";
 pub(crate) enum PdfNotice {
     /// A word could not be added to the user's list.
     CouldNotAdd(WordFailure),
+    /// This many unsaved changes no longer fit the file, and are gone.
+    ChangesDropped(usize),
     /// How many words the selection or the document holds.
     Counted(WordCount),
-    /// Link hints were asked for with no link in view.
+    /// The field named takes no value.
+    FieldLocked(String),
+    /// Changing or deleting was asked for with no annotation there.
+    NoAnnotationHere,
+    /// Stepping to an annotation found none.
+    NoAnnotations,
+    /// Link hints were asked for with no link or field in view.
     NoLinksInView,
     /// An annotation was asked for with the cursor on no text.
     NothingToAnnotate,
-    /// A save was asked for with no annotation unsaved.
+    /// A save was asked for with no change unsaved.
     NothingToSave,
-    /// `u` was pressed with no annotation unsaved.
+    /// `u` was pressed with no change unsaved.
     NothingToTakeBack,
     /// Stepping to a misspelling found none.
     NoMisspellings,
@@ -52,10 +60,12 @@ pub(crate) enum PdfNotice {
     Refused(CaretRefusal),
     /// The file could not be read again after it changed.
     ReloadFailed(FileFailure),
-    /// The annotations could not be written into the file.
+    /// The changes could not be written into the file.
     SaveFailed(FileFailure),
-    /// This many annotations were written into the file.
+    /// This many changes were written into the file.
     Saved(usize),
+    /// A change was made while the last ones are being written.
+    StillSaving,
     /// A word was asked to be taken as right before any was stepped to.
     StepToMisspelling,
     /// A word spelled wrong, and how it might be spelled.
@@ -70,6 +80,8 @@ pub(crate) enum PdfNotice {
     TakenAsRight(String),
     /// A link's address, said rather than shown.
     Uri(String),
+    /// The password typed does not open the document.
+    WrongPassword,
 }
 
 /// Why the caret did not move.
@@ -162,11 +174,18 @@ impl PdfNotice {
             Self::CouldNotAdd(WordFailure { why, word }) => {
                 Notice::error(format!("could not add \"{word}\": {why}"))
             }
+            Self::ChangesDropped(count) => Notice::error(format!(
+                "{} no longer fit the file, and are gone",
+                counted(count, "unsaved change")
+            )),
             Self::Counted(count) => Notice::info(count.to_string()).until_input(),
-            Self::NoLinksInView => Notice::info("no links in view"),
+            Self::FieldLocked(field) => Notice::refusal(format!("\"{field}\" cannot be filled in")),
+            Self::NoAnnotationHere => Notice::refusal("no annotation here (g a steps to the next)"),
+            Self::NoAnnotations => Notice::info("no annotations"),
+            Self::NoLinksInView => Notice::info("no links or fields in view"),
             Self::NothingToAnnotate => Notice::refusal("no text here to annotate"),
-            Self::NothingToSave => Notice::info("no annotations to save"),
-            Self::NothingToTakeBack => Notice::info("no unsaved annotation to take back"),
+            Self::NothingToSave => Notice::info("no changes to save"),
+            Self::NothingToTakeBack => Notice::info("no unsaved change to take back"),
             Self::NoMisspellings => Notice::info("no words spelled wrong"),
             Self::NoTextInView => Notice::info("no text in view"),
             Self::NoTextToCrop => Notice::info("no text to crop to"),
@@ -186,12 +205,10 @@ impl PdfNotice {
                 Notice::error(format!("{file}: could not read it again: {why}"))
             }
             Self::SaveFailed(FileFailure { file, why }) => {
-                Notice::error(format!("{file}: annotations not saved: {why}"))
+                Notice::error(format!("{file}: changes not saved: {why}"))
             }
-            Self::Saved(count) => Notice::info(match count {
-                1 => "saved 1 annotation".to_string(),
-                _ => format!("saved {count} annotations"),
-            }),
+            Self::Saved(count) => Notice::info(format!("saved {}", counted(count, "change"))),
+            Self::StillSaving => Notice::refusal("still saving the last changes"),
             Self::StepToMisspelling => {
                 Notice::info("step to a word spelled wrong first, with C-M-n")
             }
@@ -208,6 +225,7 @@ impl PdfNotice {
                 Notice::info(format!("\"{word}\" is taken as spelled right"))
             }
             Self::Uri(uri) => Notice::info(uri).until_input(),
+            Self::WrongPassword => Notice::error("the password is wrong"),
         }
     }
 }
@@ -276,6 +294,10 @@ mod tests {
                 rest: CountOf::Pages(1),
                 words: 1,
             }),
+            PdfNotice::ChangesDropped(2),
+            PdfNotice::FieldLocked("Total".to_string()),
+            PdfNotice::NoAnnotationHere,
+            PdfNotice::NoAnnotations,
             PdfNotice::NoLinksInView,
             PdfNotice::NoMisspellings,
             PdfNotice::NoTextInView,
@@ -302,6 +324,8 @@ mod tests {
                 file: file(),
                 why: "gone".to_string(),
             }),
+            PdfNotice::Saved(1),
+            PdfNotice::StillSaving,
             PdfNotice::StepToMisspelling,
             PdfNotice::Suggestions(Suggestions {
                 offered: Vec::new(),
@@ -311,6 +335,7 @@ mod tests {
             PdfNotice::SyncNoText,
             PdfNotice::SyncTexFailed("synctex: error".to_string()),
             PdfNotice::TakenAsRight("teh".to_string()),
+            PdfNotice::WrongPassword,
         ]
     }
 

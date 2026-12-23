@@ -3,17 +3,20 @@
 //! drawing never holds up the window.
 
 use std::collections::HashSet;
+use std::ops::ControlFlow;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
+use std::time::SystemTime;
 
 use winter_base::wake::wake_window;
 use winter_model::picture::Pixels;
 
+use super::annotate::{Edit, Signature};
 use super::document::page_text;
-use super::file::{PdfFile, load_error};
+use super::file::{OpenError, Part, PdfFile};
 use super::outline::{self, Entry};
 use super::text::PageText;
 
@@ -30,6 +33,17 @@ pub struct Worker {
     requests: mpsc::Sender<Request>,
 }
 
+/// What a worker opens, and how.
+#[derive(Clone, Default)]
+pub struct Source {
+    /// The changes not saved yet, shown as saving would leave them.
+    pub edits: Vec<Edit>,
+    /// The pages whose text is known already, not read ahead.
+    pub known_texts: HashSet<usize>,
+    pub password: Option<String>,
+    pub path: PathBuf,
+}
+
 /// The thread's side of the replies: each one worth drawing wakes the
 /// window.
 struct Teller {
@@ -44,6 +58,8 @@ pub struct Request {
     /// Whether to invert the drawn page's colors.
     pub invert: bool,
     pub page: usize,
+    /// The part of the page to draw, or all of it.
+    pub part: Option<Part>,
     /// Pixels a point.
     pub scale: f32,
     /// Whether it is drawn small, for the thumbnails, rather than as the
@@ -56,7 +72,7 @@ pub enum Reply {
     /// A page that could not be drawn, so it is not asked for again.
     Failed(usize),
     /// The document, or why it could not be read.
-    Opened(Result<Opened, String>),
+    Opened(Result<Opened, OpenError>),
     /// A page, drawn.
     Page(Drawn),
     /// A page's text, read while nothing was waiting to be drawn.
@@ -68,6 +84,8 @@ pub struct Opened {
     /// The bookmarks it lists its sections under.
     pub outline: Vec<Entry>,
     pub pdf: Arc<PdfFile>,
+    /// The changes the file would not take, by their place in the source's.
+    pub refused: Vec<usize>,
     /// Each page's size in points.
     pub sizes: Vec<(f32, f32)>,
 }
@@ -83,10 +101,10 @@ pub struct Drawn {
 // ========================================================================
 
 impl Worker {
-    /// Open the PDF at `path` on a thread of its own. The thread lives as
+    /// Open the PDF `source` names on a thread of its own. The thread lives as
     /// long as the worker: dropping it ends the thread after the page it is
     /// drawing.
-    pub fn open(path: PathBuf) -> Self {
+    pub fn open(source: Source) -> Self {
         let (requests, asked) = mpsc::channel();
         let (answer, replies) = mpsc::channel();
         let news = Arc::new(AtomicBool::new(false));
@@ -96,11 +114,13 @@ impl Worker {
         };
         let spawned = thread::Builder::new()
             .name("winter-pdf".to_string())
-            .spawn(move || serve(&path, &asked, &teller));
+            .spawn(move || serve(&source, &asked, &teller));
         if spawned.is_err() {
             // No thread: say so through the channel the thread would have used.
             let (answer, failed) = mpsc::channel();
-            let _ = answer.send(Reply::Opened(Err("no thread to read it on".to_string())));
+            let _ = answer.send(Reply::Opened(Err(OpenError::Unreadable(
+                "no thread to read it on".to_string(),
+            ))));
             news.store(true, Ordering::Release);
             return Self {
                 news,
@@ -162,12 +182,9 @@ impl Teller {
 
 /// The thread's whole life: open the document, then draw what is asked
 /// until the worker is dropped.
-fn serve(path: &PathBuf, asked: &mpsc::Receiver<Request>, answer: &Teller) {
-    let pdf = match std::fs::read(path)
-        .map_err(|e| e.to_string())
-        .and_then(|bytes| PdfFile::new(bytes).map_err(|error| load_error(&error)))
-    {
-        Ok(pdf) => Arc::new(pdf),
+fn serve(source: &Source, asked: &mpsc::Receiver<Request>, answer: &Teller) {
+    let (pdf, refused) = match read(source) {
+        Ok((pdf, refused)) => (Arc::new(pdf), refused),
         Err(why) => {
             answer.tell(Reply::Opened(Err(why)));
             return;
@@ -177,19 +194,21 @@ fn serve(path: &PathBuf, asked: &mpsc::Receiver<Request>, answer: &Teller) {
     let opened = Opened {
         outline: outline::read(&pdf),
         pdf: Arc::clone(&pdf),
+        refused,
         sizes,
     };
     if !answer.tell(Reply::Opened(Ok(opened))) {
         return;
     }
-    let pages = pdf.pages().len();
-    let mut unread = 0..pages;
+    let mut unread = (0..pdf.pages().len())
+        .filter(|page| !source.known_texts.contains(page))
+        .peekable();
     loop {
         // Between drawings, each page's text is read in turn, so a search
         // or a motion seldom has to read one itself: drawing what is on
         // screen comes first, and the next request is looked for after
         // every page read.
-        let first = match unread.clone().next() {
+        let first = match unread.peek().copied() {
             Some(page) => match asked.try_recv() {
                 Ok(request) => request,
                 Err(mpsc::TryRecvError::Empty) => {
@@ -206,44 +225,66 @@ fn serve(path: &PathBuf, asked: &mpsc::Receiver<Request>, answer: &Teller) {
                 Err(_) => return,
             },
         };
-        // Everything asked for meanwhile, the newest first, and only for the
-        // newest layout: pages scrolled past while one was drawing, or asked
-        // for at a zoom since left, are not worth drawing.
-        let mut batch: Vec<Request> = std::iter::once(first).chain(asked.try_iter()).collect();
-        let newest = batch.iter().map(|request| request.generation).max();
-        batch.retain(|request| Some(request.generation) == newest);
-        let mut seen = HashSet::new();
-        for request in batch.into_iter().rev() {
-            if !seen.insert((request.page, request.thumb)) {
-                continue;
-            }
-            // A page whose drawing goes wrong takes down nothing but itself.
-            let drawn =
-                panic::catch_unwind(AssertUnwindSafe(|| pdf.draw(request.page, request.scale)));
-            let reply = match drawn {
-                Ok(None) => continue,
-                Ok(Some(Ok(bitmap))) => {
-                    // Drawn over white, so every pixel is opaque.
-                    let mut rgba = bitmap.data;
-                    if request.invert {
-                        invert(&mut rgba);
-                    }
-                    Reply::Page(Drawn {
-                        pixels: Arc::new(Pixels {
-                            height: bitmap.height,
-                            rgba,
-                            width: bitmap.width,
-                        }),
-                        request,
-                    })
-                }
-                Ok(Some(Err(_))) | Err(_) => Reply::Failed(request.page),
-            };
-            if !answer.tell(reply) {
-                return;
-            }
+        let batch = std::iter::once(first).chain(asked.try_iter()).collect();
+        if draw_newest(&pdf, batch, answer).is_break() {
+            return;
         }
     }
+}
+
+/// The file `source` names, with its changes, and those it would not take.
+fn read(source: &Source) -> Result<(PdfFile, Vec<usize>), OpenError> {
+    let bytes =
+        std::fs::read(&source.path).map_err(|error| OpenError::Unreadable(error.to_string()))?;
+    // Nobody reads who made a change that is only shown.
+    let signature = Signature {
+        author: None,
+        now: SystemTime::now(),
+    };
+    let password = source.password.as_deref();
+    PdfFile::open(bytes, password, &source.edits, signature).map_err(OpenError::from)
+}
+
+/// Draw what `batch` asks for, the newest first, and only for the newest
+/// layout: pages scrolled past while one was drawing, or asked for at a zoom
+/// since left, are not worth drawing. Breaks once nobody is listening.
+fn draw_newest(pdf: &PdfFile, mut batch: Vec<Request>, answer: &Teller) -> ControlFlow<()> {
+    let newest = batch.iter().map(|request| request.generation).max();
+    batch.retain(|request| Some(request.generation) == newest);
+    let mut seen = HashSet::new();
+    for request in batch.into_iter().rev() {
+        if !seen.insert((request.page, request.thumb, request.part)) {
+            continue;
+        }
+        // A page whose drawing goes wrong takes down nothing but itself.
+        let drawn = panic::catch_unwind(AssertUnwindSafe(|| match request.part {
+            Some(part) => pdf.draw_part(request.page, request.scale, part),
+            None => pdf.draw(request.page, request.scale),
+        }));
+        let reply = match drawn {
+            Ok(None) => continue,
+            Ok(Some(Ok(bitmap))) => {
+                // Drawn over white, so every pixel is opaque.
+                let mut rgba = bitmap.data;
+                if request.invert {
+                    invert(&mut rgba);
+                }
+                Reply::Page(Drawn {
+                    pixels: Arc::new(Pixels {
+                        height: bitmap.height,
+                        rgba,
+                        width: bitmap.width,
+                    }),
+                    request,
+                })
+            }
+            Ok(Some(Err(_))) | Err(_) => Reply::Failed(request.page),
+        };
+        if !answer.tell(reply) {
+            return ControlFlow::Break(());
+        }
+    }
+    ControlFlow::Continue(())
 }
 
 /// Invert the colors of opaque pixels `rgba`, leaving their alpha.
@@ -278,6 +319,13 @@ trailer << /Root 1 0 R >>
 %%EOF
 ";
 
+    fn source_at(path: &std::path::Path) -> Source {
+        Source {
+            path: path.to_path_buf(),
+            ..Source::default()
+        }
+    }
+
     fn wait_for(worker: &Worker, mut done: impl FnMut(Reply) -> bool) {
         let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline {
@@ -302,7 +350,7 @@ trailer << /Root 1 0 R >>
     fn test_a_drawn_page_is_news_and_text_read_ahead_is_not() {
         let path = std::env::temp_dir().join(format!("winter-pdf-news-{}.pdf", std::process::id()));
         std::fs::write(&path, ONE_PAGE).expect("a scratch PDF");
-        let worker = Worker::open(path.clone());
+        let worker = Worker::open(source_at(&path));
         wait_for_news(&worker);
         wait_for(&worker, |reply| matches!(reply, Reply::Opened(_)));
         // The page's text is read meanwhile; it must not wake the window,
@@ -313,6 +361,7 @@ trailer << /Root 1 0 R >>
             generation: 1,
             invert: false,
             page: 0,
+            part: None,
             scale: 1.0,
             thumb: false,
         });
@@ -326,7 +375,7 @@ trailer << /Root 1 0 R >>
     fn test_a_page_is_drawn_at_the_scale_asked_for() {
         let path = std::env::temp_dir().join(format!("winter-pdf-{}.pdf", std::process::id()));
         std::fs::write(&path, ONE_PAGE).expect("a scratch PDF");
-        let worker = Worker::open(path.clone());
+        let worker = Worker::open(source_at(&path));
         wait_for(&worker, |reply| match reply {
             Reply::Opened(opened) => {
                 let sizes = opened.map(|opened| opened.sizes);
@@ -339,6 +388,7 @@ trailer << /Root 1 0 R >>
             generation: 1,
             invert: false,
             page: 0,
+            part: None,
             scale: 2.0,
             thumb: false,
         });
@@ -357,6 +407,7 @@ trailer << /Root 1 0 R >>
             generation: 2,
             invert: true,
             page: 0,
+            part: None,
             scale: 2.0,
             thumb: false,
         });
@@ -385,7 +436,7 @@ trailer << /Root 1 0 R >>
     fn test_each_page_s_text_is_read_while_nothing_is_drawing() {
         let path = std::env::temp_dir().join(format!("winter-pdftext-{}.pdf", std::process::id()));
         std::fs::write(&path, ONE_PAGE).expect("a scratch PDF");
-        let worker = Worker::open(path.clone());
+        let worker = Worker::open(source_at(&path));
         // The page draws a box and no text, so what comes back is a page
         // with no lines: read, rather than never sent.
         wait_for(&worker, |reply| match reply {
@@ -403,7 +454,7 @@ trailer << /Root 1 0 R >>
     fn test_a_file_that_is_no_pdf_says_why() {
         let path = std::env::temp_dir().join(format!("winter-nopdf-{}.pdf", std::process::id()));
         std::fs::write(&path, "plain text").expect("a scratch file");
-        let worker = Worker::open(path.clone());
+        let worker = Worker::open(source_at(&path));
         wait_for(&worker, |reply| match reply {
             Reply::Opened(opened) => {
                 assert!(opened.is_err());

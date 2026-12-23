@@ -13,9 +13,10 @@ use winter_model::paint::{Frame, Point};
 use super::annotate::MarkKind;
 use super::caret::Pos;
 use super::controls::CHOOSE_ZOOM;
+use super::forms::{ASK_FIELD, CHOOSE_FIELD};
 use super::keys::{COMMON_KEYS, CURSOR_KEYS, NORMAL_KEYS, SENTENCE_TOGGLE, WINDOW_KEYS};
 use super::links::LinkTo;
-use super::markup::ASK_NOTE;
+use super::markup::{ASK_NOTE, ASK_TEXT, CHOOSE_COLOR, Marked};
 use super::notice::{CaretRefusal, CountOf, PdfNotice, Position, Suggestions, WordCount};
 use super::text::PageText;
 use super::text::tests::words;
@@ -2025,6 +2026,14 @@ fn save_key() -> Key {
     }
 }
 
+/// The annotations made and not saved yet.
+fn unsaved(pdf: &PdfEditor) -> Vec<Marked> {
+    pdf.markup
+        .new_marks()
+        .map(|(_, mark)| mark.clone())
+        .collect()
+}
+
 /// A reader with the cursor in its text and `selection` typed after `i`.
 fn selecting(selection: &str) -> PdfEditor {
     let mut pdf = reader(&[&["first line here", "second line"], &["next page"]]);
@@ -2043,7 +2052,7 @@ fn test_a_a_highlights_the_selection_unsaved_and_u_takes_it_back() {
     typed(&mut pdf, "a");
     assert!(pdf.action_menu().is_none());
     assert!(pdf.is_dirty(), "an unsaved annotation marks the tab");
-    let marks = &pdf.markup.unsaved();
+    let marks = unsaved(&pdf);
     assert_eq!(marks.len(), 1);
     let highlight = &marks[0].annotation;
     assert_eq!(highlight.kind, MarkKind::Highlight);
@@ -2067,9 +2076,7 @@ fn test_the_menu_s_letters_underline_and_strike_out_and_escape_makes_nothing() {
     assert!(pdf.action_menu().is_none() && !pdf.is_dirty());
     typed(&mut pdf, "au");
     typed(&mut pdf, "as");
-    let kinds: Vec<MarkKind> = pdf
-        .markup
-        .unsaved()
+    let kinds: Vec<MarkKind> = unsaved(&pdf)
         .iter()
         .map(|mark| mark.annotation.kind)
         .collect();
@@ -2080,7 +2087,7 @@ fn test_the_menu_s_letters_underline_and_strike_out_and_escape_makes_nothing() {
 fn test_with_nothing_selected_the_word_under_the_cursor_is_annotated() {
     let mut pdf = selecting("w");
     typed(&mut pdf, "aa");
-    let marks = pdf.markup.unsaved();
+    let marks = unsaved(&pdf);
     assert_eq!(marks[0].annotation.contents, "line");
     assert_eq!(marks[0].spans.len(), 1);
 }
@@ -2089,9 +2096,7 @@ fn test_with_nothing_selected_the_word_under_the_cursor_is_annotated() {
 fn test_a_selection_over_two_pages_is_one_annotation_on_each() {
     let mut pdf = selecting("vjjj");
     typed(&mut pdf, "aa");
-    let pages: Vec<usize> = pdf
-        .markup
-        .unsaved()
+    let pages: Vec<usize> = unsaved(&pdf)
         .iter()
         .map(|mark| mark.annotation.page)
         .collect();
@@ -2110,7 +2115,7 @@ fn test_a_note_asks_for_its_text_and_none_given_makes_none() {
     typed(&mut pdf, "ve");
     typed(&mut pdf, "an");
     answer(&mut pdf, ASK_NOTE, Some("check this"));
-    let note = &pdf.markup.unsaved()[0].annotation;
+    let note = &unsaved(&pdf)[0].annotation;
     assert_eq!(
         (note.kind, note.contents.as_str()),
         (MarkKind::Note, "check this")
@@ -2121,7 +2126,7 @@ fn test_a_note_asks_for_its_text_and_none_given_makes_none() {
 fn test_an_annotation_s_quads_are_in_user_space_from_the_page_s_bottom() {
     let mut pdf = selecting("ve");
     typed(&mut pdf, "aa");
-    let mark = &pdf.markup.unsaved()[0];
+    let mark = &unsaved(&pdf)[0];
     let (left, top, width, height) = mark.spans[0];
     let quad = mark.annotation.quads[0];
     let page_height = f64::from(LETTER.1);
@@ -2196,5 +2201,432 @@ fn test_a_save_that_fails_keeps_the_annotations_unsaved() {
         matches!(pdf.notice, Some(PdfNotice::SaveFailed(_)))
     });
     assert!(pdf.is_dirty());
-    assert_eq!(pdf.markup.unsaved().len(), 1);
+    assert_eq!(unsaved(&pdf).len(), 1);
+}
+
+// ========================================================================
+// Changes to what the file holds
+// ========================================================================
+
+/// A file of its own for the test named `name`, holding `bytes`, removed
+/// when dropped.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str, bytes: &[u8]) -> Self {
+        let file = format!("winter-{name}-{}.pdf", std::process::id());
+        let path = std::env::temp_dir().join(file);
+        fs::write(&path, bytes).expect("a scratch PDF");
+        Self(path)
+    }
+
+    /// A viewer of it, shown and opened.
+    fn open(&self) -> PdfEditor {
+        let mut pdf = PdfEditor::new(self.0.clone());
+        pdf.set_pane_size(PANE);
+        let _ = pdf.on_shown();
+        tick_until(&mut pdf, "opened", |pdf| {
+            pdf.document.is_some() || pdf.locked
+        });
+        painted(&mut pdf);
+        pdf
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// Save `pdf`, and wait for the file to be read again.
+fn save(pdf: &mut PdfEditor) {
+    pdf.on_key(&save_key());
+    tick_until(pdf, "saved", |pdf| {
+        matches!(pdf.notice, Some(PdfNotice::Saved(_)))
+    });
+    pdf.notice = None;
+    settle(pdf);
+}
+
+/// Wait for `pdf` to read its file again with the changes made to it.
+fn settle(pdf: &mut PdfEditor) {
+    tick_until(pdf, "read again", |pdf| pdf.reload.is_none());
+    assert_eq!(pdf.notice, None);
+    painted(pdf);
+}
+
+/// Two pages with a highlight on the first and a note on the second, saved.
+fn annotated(name: &str) -> (Scratch, PdfEditor) {
+    let file = Scratch::new(
+        name,
+        &crate::test_support::pdf_with_text(&[&["the needle in the hay"], &["another page"]]),
+    );
+    let mut pdf = file.open();
+    typed(&mut pdf, "iveaa");
+    typed(&mut pdf, "jan");
+    answer(&mut pdf, ASK_NOTE, Some("check this"));
+    save(&mut pdf);
+    pdf.on_key(&press(KeyCode::Escape));
+    (file, pdf)
+}
+
+/// What page `page`'s annotations are and say.
+fn listed(pdf: &mut PdfEditor, page: usize) -> Vec<(String, Option<String>)> {
+    let doc = pdf.document.as_mut().expect("a document");
+    let saved = doc.annotations(page).iter();
+    saved
+        .map(|saved| (saved.id.subtype.clone(), saved.comment.clone()))
+        .collect()
+}
+
+#[test]
+fn test_g_a_steps_through_the_annotations_round_the_end_and_shows_what_a_note_says() {
+    let (_file, mut pdf) = annotated("step");
+    typed(&mut pdf, "ga");
+    assert_eq!(pdf.popups().card, None, "a highlight says nothing more");
+    let on = |pdf: &PdfEditor| {
+        let at = pdf.markup.selected.clone().expect("one selected");
+        pdf.found(&at).expect("found").noun()
+    };
+    assert_eq!(on(&pdf), "highlight");
+    typed(&mut pdf, "ga");
+    assert_eq!(on(&pdf), "note");
+    let card = pdf.popups().card.expect("the note's text");
+    assert_eq!(card.text, "check this");
+    typed(&mut pdf, "ga");
+    assert_eq!(on(&pdf), "highlight", "round the end");
+    typed(&mut pdf, "gA");
+    assert_eq!(on(&pdf), "note", "and back");
+    pdf.on_key(&press(KeyCode::Escape));
+    assert_eq!(pdf.markup.selected, None);
+}
+
+#[test]
+fn test_x_deletes_a_saved_annotation_once_asked_and_u_brings_it_back_until_saved() {
+    let (file, mut pdf) = annotated("delete");
+    let before = fs::read(&file.0).expect("the file");
+    typed(&mut pdf, "x");
+    assert_eq!(pdf.notice.take(), Some(PdfNotice::NoAnnotationHere));
+
+    typed(&mut pdf, "ga");
+    assert!(matches!(typed(&mut pdf, "x"), EditorOutcome::Confirm(_)));
+    pdf.on_confirm(false);
+    assert!(!pdf.is_dirty(), "a no deletes nothing");
+
+    typed(&mut pdf, "x");
+    pdf.on_confirm(true);
+    settle(&mut pdf);
+    assert!(pdf.is_dirty());
+    assert_eq!(listed(&mut pdf, 0), [], "gone from the page");
+    assert_eq!(
+        fs::read(&file.0).expect("the file"),
+        before,
+        "not from the file"
+    );
+    typed(&mut pdf, "u");
+    settle(&mut pdf);
+    assert!(!pdf.is_dirty());
+    assert_eq!(listed(&mut pdf, 0).len(), 1, "back");
+
+    typed(&mut pdf, "gax");
+    pdf.on_confirm(true);
+    settle(&mut pdf);
+    save(&mut pdf);
+    assert!(fs::read(&file.0).expect("the file").starts_with(&before));
+    let mut again = file.open();
+    assert_eq!(listed(&mut again, 0), []);
+    assert_eq!(listed(&mut again, 1).len(), 1, "the other page's stays");
+}
+
+#[test]
+fn test_a_saved_annotation_is_given_a_text_and_a_color_from_the_menu() {
+    let (file, mut pdf) = annotated("change");
+    typed(&mut pdf, "gaa");
+    let menu = pdf.action_menu().expect("the menu");
+    assert_eq!(menu.commands.len(), 3, "no text under a cursor to mark");
+    assert!(matches!(typed(&mut pdf, "e"), EditorOutcome::Prompt(_)));
+    answer(&mut pdf, ASK_TEXT, Some("two⏎lines"));
+    settle(&mut pdf);
+    typed(&mut pdf, "a");
+    assert!(matches!(typed(&mut pdf, "c"), EditorOutcome::Pick(_)));
+    pdf.set_mark_colors(MarkColors {
+        tints: [[0, 0, 255, 255]; 7],
+        ..MarkColors::default()
+    });
+    answer(&mut pdf, CHOOSE_COLOR, Some("Blue"));
+    settle(&mut pdf);
+    let card = pdf.popups().card.expect("still selected, its text shown");
+    assert_eq!(card.text, "two\nlines");
+    save(&mut pdf);
+
+    let mut again = file.open();
+    assert_eq!(
+        listed(&mut again, 0),
+        [("Highlight".to_string(), Some("two\nlines".to_string()))]
+    );
+    let bytes = fs::read(&file.0).expect("the file");
+    let drawn = super::file::PdfFile::read(bytes)
+        .expect("a PDF")
+        .draw(0, 2.0)
+        .expect("a page")
+        .expect("drawn");
+    let blue = drawn.data.chunks(4).filter(|at| at[2] == 255 && at[0] == 0);
+    assert!(blue.count() > 100, "drawn blue");
+}
+
+#[test]
+fn test_an_unsaved_annotation_is_changed_and_deleted_without_reading_the_file_again() {
+    let mut pdf = selecting("ve");
+    typed(&mut pdf, "aa");
+    typed(&mut pdf, "ae");
+    answer(&mut pdf, ASK_TEXT, Some("why?"));
+    assert_eq!(unsaved(&pdf)[0].annotation.contents, "why?");
+    assert!(pdf.reload.is_none());
+    typed(&mut pdf, "x");
+    pdf.on_confirm(true);
+    assert!(!pdf.is_dirty());
+}
+
+#[test]
+fn test_an_edit_keeps_the_cursor_and_the_drawings_of_the_pages_it_does_not_touch() {
+    // Read again whole, a long document would blank its thumbnails, lose
+    // the cursor, and read every page's text anew for each highlight.
+    let (_file, mut pdf) = annotated("keep");
+    tick_until(&mut pdf, "drew both pages", |pdf| {
+        pdf.pages.len() == 2 && pdf.pages.values().all(|drawn| !drawn.stale)
+    });
+    typed(&mut pdf, "i");
+    let cursor = pdf.caret.shown();
+    let other = pdf.pages[&1].key;
+    typed(&mut pdf, "gax");
+    pdf.on_confirm(true);
+    settle(&mut pdf);
+    assert_eq!(pdf.caret.shown(), cursor);
+    assert_eq!(pdf.pages[&1].key, other);
+    assert!(!pdf.pages[&1].stale);
+    let doc = pdf.document.as_ref().expect("a document");
+    assert!(doc.read(1).is_some(), "its text kept");
+}
+
+#[test]
+fn test_an_edit_the_rebuilt_file_no_longer_takes_is_dropped_and_said() {
+    let (file, mut pdf) = annotated("dropped");
+    typed(&mut pdf, "gax");
+    pdf.on_confirm(true);
+    settle(&mut pdf);
+    fs::write(&file.0, pdf_of(3)).expect("rebuilt");
+    tick_until(&mut pdf, "read the rebuild", |pdf| pdf.page_count() == 3);
+    assert_eq!(pdf.notice, Some(PdfNotice::ChangesDropped(1)));
+    assert!(!pdf.is_dirty());
+}
+
+/// A one-page form: a text field called Full name, a check box, a list of
+/// two choices, and a field not to be changed.
+fn form() -> Vec<u8> {
+    let field = |rest: &str, top: usize| {
+        format!(
+            "<< /Type /Annot /Subtype /Widget /Rect [20 {} 120 {top}] /P 3 0 R /F 4 {rest} >>",
+            top - 20
+        )
+    };
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 6 0 R 7 0 R 8 0 R] /DA (/Helv 12 Tf 0 g) >> >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Annots [5 0 R 6 0 R 7 0 R 8 0 R] >>".to_string(),
+        "null".to_string(),
+        field("/FT /Tx /T (name) /TU (Full name)", 190),
+        field("/FT /Btn /T (agree)", 160),
+        field("/FT /Ch /T (size) /Opt [(Small) (Large)]", 130),
+        field("/FT /Tx /T (fixed) /Ff 1", 100),
+    ];
+    let mut pdf = String::from("%PDF-1.7\n");
+    let mut table = format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1);
+    for (index, object) in objects.iter().enumerate() {
+        table.push_str(&format!("{:010} 00000 n \n", pdf.len()));
+        pdf.push_str(&format!("{} 0 obj {object} endobj\n", index + 1));
+    }
+    let start = pdf.len();
+    pdf.push_str(&format!(
+        "{table}trailer << /Root 1 0 R /Size {} >>\nstartxref\n{start}\n%%EOF\n",
+        objects.len() + 1
+    ));
+    pdf.into_bytes()
+}
+
+/// Label the form's fields, and choose the `index`th.
+fn choose_field(pdf: &mut PdfEditor, index: usize) -> EditorOutcome {
+    typed(pdf, "f");
+    let label = pdf.hints.as_ref().expect("labels").links[index]
+        .label
+        .clone();
+    typed(pdf, &label)
+}
+
+#[test]
+fn test_a_form_is_filled_shown_filled_and_saved() {
+    let file = Scratch::new("form", &form());
+    let mut pdf = file.open();
+    let asked = choose_field(&mut pdf, 0);
+    let EditorOutcome::Prompt(asked) = asked else {
+        panic!("a text field asks: {asked:?}");
+    };
+    assert_eq!(asked.label, "Full name: ", "by its name for people");
+    answer(&mut pdf, ASK_FIELD, Some("Ada"));
+    settle(&mut pdf);
+    choose_field(&mut pdf, 1);
+    settle(&mut pdf);
+    assert!(matches!(
+        choose_field(&mut pdf, 2),
+        EditorOutcome::Pick(ref asked) if asked.items == ["Small", "Large"]
+    ));
+    answer(&mut pdf, CHOOSE_FIELD, Some("Large"));
+    settle(&mut pdf);
+    let text: String = pdf
+        .document
+        .as_mut()
+        .and_then(|doc| doc.text(0))
+        .map(|text| text.lines.iter().flat_map(|line| &line.text).collect())
+        .unwrap_or_default();
+    assert!(text.contains("Ada"), "shown before it is saved: {text}");
+    save(&mut pdf);
+
+    let values = |file: &Scratch| -> Vec<Option<String>> {
+        let bytes = fs::read(&file.0).expect("the file");
+        let read = super::file::PdfFile::read(bytes).expect("a PDF");
+        let fields = pdfty::model::form_fields(read.store()).expect("a form");
+        fields.into_iter().map(|field| field.value).collect()
+    };
+    let said = |value: &str| Some(value.to_string());
+    assert_eq!(
+        values(&file),
+        [said("Ada"), said("Yes"), said("Large"), None]
+    );
+
+    // The check box again turns it off.
+    choose_field(&mut pdf, 1);
+    settle(&mut pdf);
+    save(&mut pdf);
+    assert_eq!(values(&file)[1], said("Off"));
+}
+
+#[test]
+fn test_a_click_fills_a_field_and_refuses_one_not_to_be_changed() {
+    let file = Scratch::new("form-click", &form());
+    let mut pdf = file.open();
+    let mut click_field = |field: usize| {
+        let doc = pdf.document.as_mut().expect("a document");
+        let bounds = doc.fields()[field].widgets()[0].bounds;
+        let (x, y, width, height) = pdf.in_pane(0, bounds).expect("in view");
+        let at = Point {
+            col: ((x + width / 2.0) / pdf.cell.0) as usize,
+            drag: false,
+            row: ((y + height / 2.0) / pdf.cell.1) as usize,
+        };
+        let outcome = pdf.on_mouse(at);
+        (outcome, pdf.notice.take())
+    };
+    assert!(matches!(click_field(0).0, EditorOutcome::Prompt(_)));
+    assert_eq!(
+        click_field(3).1,
+        Some(PdfNotice::FieldLocked("fixed".to_string()))
+    );
+}
+
+// ========================================================================
+// Passwords
+// ========================================================================
+
+/// A page of text only `password` opens.
+fn encrypted(password: &str) -> Vec<u8> {
+    use pdfty::write::{Encryption, EncryptionAlgorithm, SaveMode, SaveOptions};
+    let plain = crate::test_support::pdf_with_text(&[&["a secret"]]);
+    let encryption = Encryption::new(
+        EncryptionAlgorithm::Aes256,
+        password.as_bytes().to_vec(),
+        b"owner".to_vec(),
+    );
+    let options = SaveOptions::default().with_encryption(Some(encryption));
+    pdfty::Document::from_bytes(plain, pdfty::OpenOptions::default())
+        .and_then(|document| document.save(SaveMode::FullRewrite, &options))
+        .expect("encrypted")
+}
+
+#[test]
+fn test_an_encrypted_document_asks_for_its_password_and_is_annotated_with_it() {
+    let file = Scratch::new("locked", &encrypted("ada"));
+    let mut pdf = file.open();
+    assert!(pdf.locked);
+    assert!(!painted(&mut pdf).rows.is_empty(), "says what to do");
+    let asked = pdf.on_key(&press(KeyCode::Enter));
+    assert!(matches!(asked, EditorOutcome::Prompt(ref prompt)
+        if prompt.mode == winter_model::editor::PromptMode::Secret));
+    answer(&mut pdf, ASK_PASSWORD, Some("eve"));
+    tick_until(&mut pdf, "refused", |pdf| pdf.notice.is_some());
+    assert_eq!(pdf.notice.take(), Some(PdfNotice::WrongPassword));
+
+    pdf.on_key(&press(KeyCode::Enter));
+    answer(&mut pdf, ASK_PASSWORD, Some("ada"));
+    tick_until(&mut pdf, "opened", |pdf| pdf.document.is_some());
+    painted(&mut pdf);
+    // Read again and saved with the same password.
+    typed(&mut pdf, "iveaa");
+    save(&mut pdf);
+    assert_eq!(listed(&mut pdf, 0).len(), 1);
+    assert!(file.open().locked, "still encrypted");
+}
+
+// ========================================================================
+// Zoomed in far
+// ========================================================================
+
+#[test]
+fn test_zoomed_in_past_a_whole_drawing_the_part_in_view_is_drawn_sharp() {
+    let file = Scratch::new("sharp", &crate::test_support::pdf_with_text(&[&["text"]]));
+    let mut pdf = file.open();
+    pdf.set_zoom(Zoom::Scale(MAX_SCALE));
+    let covers = |pdf: &PdfEditor| {
+        let column = pdf.column().expect("laid out");
+        pdf.part_tiles(&column).iter().any(|tile| {
+            tile.x <= 0.0
+                && tile.y <= 0.0
+                && tile.x + tile.width >= pdf.pane.0
+                && tile.y + tile.height >= pdf.pane.1
+        })
+    };
+    pdf.scroll_to((400.0, 500.0));
+    tick_until(&mut pdf, "drew the part", covers);
+    pdf.scroll_to((2000.0, 1500.0));
+    assert!(!covers(&pdf), "elsewhere, not drawn yet");
+    tick_until(&mut pdf, "drew the part scrolled to", covers);
+    pdf.scroll_to((2010.0, 1510.0));
+    assert!(covers(&pdf), "a short scroll stays on it");
+
+    pdf.set_zoom(Zoom::FitWidth);
+    let column = pdf.column().expect("laid out");
+    assert!(pdf.part_tiles(&column).is_empty(), "drawn whole again");
+}
+
+#[test]
+fn test_the_annotations_are_listed_with_their_pages_and_gone_to_from_the_list() {
+    let (_file, mut pdf) = annotated("list");
+    let before = pdf.annotation_revision();
+    typed(&mut pdf, "iveau");
+    typed(&mut pdf, "u");
+    assert_ne!(pdf.annotation_revision(), before, "read again");
+    let rows = pdf.annotation_targets().expect("listed");
+    let shown: Vec<(&str, Option<&str>)> = rows
+        .iter()
+        .map(|row| (row.label.as_str(), row.detail.as_deref()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("1  the", Some("highlight")),
+            ("2  check this", Some("note"))
+        ]
+    );
+    pdf.go_to_annotation(rows[1].target);
+    let card = pdf.popups().card.expect("the note's text");
+    assert_eq!(card.text, "check this");
 }

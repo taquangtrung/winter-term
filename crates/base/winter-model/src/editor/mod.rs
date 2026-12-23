@@ -1050,6 +1050,23 @@ pub trait Page: AsAny {
         None
     }
 
+    /// Every annotation in the document shown, a row each as
+    /// [`Page::outline_targets`] gives its entries, each naming an index
+    /// [`Page::go_to_annotation`] takes. `None` for an editor whose
+    /// document has none to list.
+    fn annotation_targets(&mut self) -> Option<Vec<JumpTarget>> {
+        None
+    }
+
+    /// A number that moves whenever [`Page::annotation_targets`] would
+    /// answer differently, as [`Page::outline_revision`] is for the outline.
+    fn annotation_revision(&self) -> Option<u64> {
+        None
+    }
+
+    /// Show and select the annotation listed as `target`.
+    fn go_to_annotation(&mut self, _target: usize) {}
+
     /// Jump targets in the current view, each naming an internal index (a
     /// line, a row) a [`JumpStep`] takes.
     fn jump_targets(&self) -> Option<Vec<JumpTarget>> {

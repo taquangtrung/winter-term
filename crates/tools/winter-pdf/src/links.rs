@@ -123,7 +123,7 @@ trailer << /Root 1 0 R >>
 
     #[test]
     fn test_a_page_s_links_lead_to_spots_and_urls_from_boxes_measured_down() {
-        let pdf = PdfFile::new(LINKED.as_bytes().to_vec()).expect("a PDF");
+        let pdf = PdfFile::read(LINKED.as_bytes().to_vec()).expect("a PDF");
         let links: Vec<Link> = page_links(&pdf, 0)
             .into_iter()
             .filter_map(|found| match found {
@@ -142,7 +142,7 @@ trailer << /Root 1 0 R >>
 
     #[test]
     fn test_a_citation_named_nowhere_is_kept_for_its_text_and_any_other_is_not() {
-        let pdf = PdfFile::new(LINKED.as_bytes().to_vec()).expect("a PDF");
+        let pdf = PdfFile::read(LINKED.as_bytes().to_vec()).expect("a PDF");
         let citations: Vec<Found> = page_links(&pdf, 0)
             .into_iter()
             .filter(|found| matches!(found, Found::Citation(_)))

@@ -13,11 +13,13 @@
 #![deny(missing_docs)]
 
 mod annotate;
+mod annotations;
 mod caret;
 mod controls;
 mod document;
 mod editor;
 mod file;
+mod forms;
 mod header;
 mod keys;
 mod layout;
@@ -29,7 +31,9 @@ mod notice;
 mod outline;
 mod outline_list;
 mod pages;
+mod parts;
 mod references;
+mod saved;
 mod sentences;
 mod spelling;
 mod text;
@@ -51,17 +55,20 @@ use winter_model::input::Key;
 use winter_model::picture::{Blend, Content, Pixels, Tile};
 use winter_model::search::{Search, SearchReport};
 
+use annotations::Pointed;
 use caret::{Caret, FindKind, Motion, Operator, Pos, Visual};
 use document::Document;
+use forms::FieldPlace;
 use layout::Crop;
 use links::Link;
-use markup::Markup;
+use markup::{Markup, TINT_NAMES};
 use outline::Target;
 use outline_list::OutlineList;
+use parts::Parts;
 use sentences::Run;
 use winter_synctex::{Context, Source};
 use winter_theme::{PdfColors, Rgb};
-use worker::Worker;
+use worker::{Source as Opening, Worker};
 
 pub use document::pages_lines;
 pub use header::ICONS as HEADER_ICONS;
@@ -82,9 +89,9 @@ const ZOOM_STEP: f32 = 1.2;
 const MIN_SCALE: f32 = 0.1;
 const MAX_SCALE: f32 = 16.0;
 
-/// The longest side a page is drawn at. Zoomed past it, the page is
-/// stretched rather than drawn larger, which keeps one zoom from asking for
-/// a texture no GPU holds or the memory to fill it.
+/// The longest side a page is drawn whole at. Zoomed past it, only the part
+/// in view is drawn sharp, over the page stretched, which keeps one zoom from
+/// asking for a texture no GPU holds or the memory to fill it.
 const MAX_DRAWN_SIDE: f32 = 4096.0;
 
 /// The narrowest a SyncTeX mark is drawn, in points: a box SyncTeX gives no
@@ -202,12 +209,15 @@ const ASK_SEARCH_BACK: &str = "search-back";
 
 /// The header's questions: which page to go to, and what to zoom to.
 const ASK_PAGE: &str = "page";
+const ASK_PASSWORD: &str = "password";
 const ASK_ZOOM: &str = "zoom";
 
 /// The menu's entries, a group at a time, by the tables' keys and named
 /// shorter than the help list names them: finding a place, the zoom, and
 /// the colors. Copying the selection leads them while there is one.
 const MENU_COPY: &str = "Copy";
+const MENU_ANNOTATE: &str = "Change Annotation…";
+const MENU_DELETE: &str = "Delete Annotation…";
 const MENU: [&[(Act, &str)]; 4] = [
     &[
         (Act::Search(true), "Find"),
@@ -267,9 +277,11 @@ enum Act {
     Abandon,
     /// Take the word spelled wrong last stepped to as right.
     AddWord,
-    /// Open the Annotate menu over the selection or the word under the
-    /// cursor.
+    /// Open the Annotate menu over the selection, the word under the cursor,
+    /// or the annotation there.
     Annotate,
+    /// The next annotation when set, the previous otherwise.
+    Annotation(bool),
     /// Ask which page to go to.
     AskPage,
     /// A cursor motion.
@@ -286,6 +298,8 @@ enum Act {
     Crop,
     /// Put a cursor in the text.
     Cursor,
+    /// Delete the annotation selected or under the cursor.
+    DeleteAnnotation,
     /// Wait for the character to find.
     Find(FindKind),
     /// `gg`: the first page, or with a cursor where the text starts.
@@ -327,7 +341,7 @@ enum Act {
     Position,
     /// Repeat the last find, the other way when set.
     RepeatFind(bool),
-    /// Write the annotations not saved yet into the file.
+    /// Write the changes not saved yet into the file.
     Save,
     /// Scroll by this fraction of a screen.
     Screens(f32),
@@ -346,10 +360,12 @@ enum Act {
     SwapEnds,
     /// Go back to the LaTeX source of the cursor's spot.
     SyncBack,
-    /// Take back the last annotation not saved yet.
-    TakeBackAnnotation,
+    /// Take back the last change not saved yet.
+    TakeBack,
     /// Show the pages small down the left, or hide them.
     Thumbnails,
+    /// Ask for the password of an encrypted document.
+    Unlock,
     /// Start, switch, or drop a selection.
     Visual(Visual),
     /// The `y` operator.
@@ -386,6 +402,8 @@ pub struct PdfEditor {
     drag_origin: Option<Pos>,
     /// Pages that could not be drawn, not asked for again.
     failed: HashSet<usize>,
+    /// The form field whose value is being asked for, by its place.
+    filling: Option<usize>,
     /// Numbers each layout, so a page drawn for one left behind is not taken
     /// for the current one.
     generation: u64,
@@ -410,10 +428,12 @@ pub struct PdfEditor {
     /// Whether every link in view is outlined, not only the one under the
     /// pointer.
     links_shown: bool,
+    /// Whether the document waits for its password.
+    locked: bool,
     /// Where a SyncTeX forward search landed, marked until the next key or
     /// click.
     mark: Option<PdfMark>,
-    /// The annotations made, saved or not, and the menu that makes them.
+    /// The changes made to the file, and the menu that makes them.
     markup: Markup,
     /// The character a right-click opened the menu over, for the one key
     /// the menu then sends.
@@ -440,10 +460,17 @@ pub struct PdfEditor {
     /// The size in pixels of the pane right of the thumbnails, as last drawn,
     /// which is what the pages are laid out in.
     pane: (f32, f32),
+    /// The parts of pages zoomed in far, drawn sharp.
+    parts: Parts,
+    /// The password the document opened with, kept to read it again and to
+    /// save it.
+    password: Option<String>,
     path: PathBuf,
     /// The command being typed: a count, an operator, and any prefix waiting
     /// for the key that completes it.
     pending: Pending,
+    /// The annotation or field the pointer rests on.
+    pointed: Option<Pointed>,
     /// A link's target, shown under it before it is followed.
     preview: Option<Preview>,
     /// The rebuilt file being read, the document on screen kept until it
@@ -549,8 +576,10 @@ enum HintUse {
 /// its top-left.
 type Bounds = (f32, f32, f32, f32);
 
-/// What a label stands for: a link, or the start of a line of text.
+/// What a label stands for: a form field, a link, or the start of a line of
+/// text.
 enum HintTo {
+    Field(FieldPlace),
     Line(Pos),
     Link(Link),
 }
@@ -678,6 +707,8 @@ pub struct MarkColors {
     pub sentences: [[u8; 4]; SENTENCE_TINTS],
     /// The line under a word spelled wrong.
     pub spelling: [u8; 4],
+    /// The colors an annotation may be given, in the order they are offered.
+    pub tints: [[u8; 4]; TINT_NAMES.len()],
     /// The line under a link to a web address.
     pub url: [u8; 4],
 }
@@ -710,9 +741,18 @@ struct Overlays {
     spelling: Overlay,
     /// An unsaved strike-out, and the color one is saved in.
     strike_out: Overlay,
+    /// The colors an annotation may be given.
+    tints: [Tint; TINT_NAMES.len()],
     /// An unsaved underline, and the color one is saved in.
     underline: Overlay,
     url: Overlay,
+}
+
+/// A color an annotation may be given: laid over the text of a highlight,
+/// and solid for a line or a note.
+struct Tint {
+    line: Overlay,
+    wash: Overlay,
 }
 
 /// One color, as a pixel stretched to whatever size it is drawn.
@@ -944,6 +984,12 @@ impl Overlay {
         rgba
     }
 
+    /// Its red, green and blue, from 0 to 1.
+    fn color(&self) -> [f32; 3] {
+        let [red, green, blue, _] = self.rgba();
+        [red, green, blue].map(|channel| f32::from(channel) / f32::from(u8::MAX))
+    }
+
     /// Draw in `rgba` over the page's text, multiplied into the page so
     /// the text keeps its color: one given solid takes [`OVER_TEXT_ALPHA`].
     fn set_over_text(&mut self, rgba: [u8; 4]) {
@@ -1002,7 +1048,11 @@ impl Overlays {
 impl PdfEditor {
     /// A tab showing `path`, opened on a thread of its own.
     pub fn new(path: PathBuf) -> Self {
-        Self::opening(Some(Worker::open(path.clone())), path)
+        let source = Opening {
+            path: path.clone(),
+            ..Opening::default()
+        };
+        Self::opening(Some(Worker::open(source)), path)
     }
 
     /// The editor showing `path`, turned to `page` as soon as the document has
@@ -1032,6 +1082,7 @@ impl PdfEditor {
             document: None,
             drag_origin: None,
             failed: HashSet::new(),
+            filling: None,
             generation: 0,
             glide: None,
             grid: (0, 0),
@@ -1042,6 +1093,7 @@ impl PdfEditor {
             jumps_ahead: Vec::new(),
             jumps_back: Vec::new(),
             links_shown: false,
+            locked: false,
             mark: None,
             markup: Markup::default(),
             menu_spot: None,
@@ -1065,6 +1117,10 @@ impl PdfEditor {
                 sentences: [UNSET_COLOR; SENTENCE_TINTS].map(Overlay::new),
                 spelling: Overlay::new(UNSET_COLOR),
                 strike_out: Overlay::new(UNSET_COLOR),
+                tints: TINT_NAMES.map(|_| Tint {
+                    line: Overlay::new(UNSET_COLOR),
+                    wash: Overlay::new(UNSET_COLOR),
+                }),
                 underline: Overlay::new(UNSET_COLOR),
                 url: Overlay::new(UNSET_COLOR),
             },
@@ -1072,8 +1128,11 @@ impl PdfEditor {
             pages: HashMap::new(),
             wanted_at: HashMap::new(),
             pane: (0.0, 0.0),
+            parts: Parts::default(),
+            password: None,
             path,
             pending: Pending::default(),
+            pointed: None,
             preview: None,
             reload: None,
             reload_failures: 0,
@@ -1272,6 +1331,16 @@ fn mark_colors(pdf: &PdfColors) -> MarkColors {
         ]
         .map(rgba),
         spelling: rgba(pdf.spelling),
+        tints: [
+            pdf.annotation_yellow,
+            pdf.annotation_green,
+            pdf.annotation_blue,
+            pdf.annotation_purple,
+            pdf.annotation_pink,
+            pdf.annotation_red,
+            pdf.annotation_orange,
+        ]
+        .map(rgba),
         url: rgba(pdf.url),
     }
 }

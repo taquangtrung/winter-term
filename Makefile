@@ -65,6 +65,8 @@ ifneq ($(filter-out local published,$(CRATES)),)
 $(error CRATES is local or published, not $(CRATES))
 endif
 LOCAL_CRATES := $(wildcard .cargo/local.toml)
+# pdfty is not on crates.io yet, so every build reads it from here.
+PDFTY := ../pdfty/crates/pdfty
 ifeq ($(CRATES)$(LOCAL_CRATES),local)
 $(error CRATES=local needs .cargo/local.toml patching in the misty, Cherry, and syntactic checkouts)
 endif
@@ -89,8 +91,12 @@ endef
 
 # Fails when Cargo would skip a local checkout the target builds against, as
 # it does with only a warning once the checkout's version no longer matches
-# Cargo.toml's.
+# Cargo.toml's, or when the pdfty checkout every build needs is missing.
 local-crates:
+	@if [ ! -f "$(PDFTY)/Cargo.toml" ]; then \
+		echo "ERROR: Winter builds against a checkout of pdfty, its PDF library, which is not at $(abspath $(PDFTY)); check pdfty out beside this directory." >&2; \
+		exit 1; \
+	fi
 	@if [ -n "$(CRATE_FLAGS)" ] && cargo metadata $(CRATE_FLAGS) --format-version 1 2>&1 >/dev/null | grep "was not used"; then \
 		echo "ERROR: a checkout in $(LOCAL_CRATES) has a version Cargo.toml does not ask for; bump the requirement in Cargo.toml." >&2; \
 		exit 1; \

@@ -5,6 +5,7 @@ Thanks for taking a look. Winter is early software, so bug reports from real use
 ## Building from source
 
 - **Rust** stable, 1.96 or newer. This is the floor CI enforces, and the dependency graph alone requires 1.95.
+- **pdfty**, Winter's PDF library, checked out beside this repository, at `../pdfty`. It is not on crates.io yet, and without it Cargo cannot build any crate here.
 - **uv**, for the Python client tests. Optional.
 
 ```bash

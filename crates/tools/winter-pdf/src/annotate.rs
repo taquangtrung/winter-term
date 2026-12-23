@@ -1,15 +1,17 @@
-//! Annotations written into a PDF: highlights, underlines, strike-outs and
-//! notes, appended to the file as an incremental update, each with an
-//! appearance stream so every reader, Winter included, draws it the same.
+//! Changes written into a PDF, appended to the file as an incremental
+//! update: highlights, underlines, strike-outs and notes, each with an
+//! appearance stream so every reader, Winter included, draws it the same;
+//! annotations changed or deleted; and form fields filled.
 
 use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use pdfty::edit::{self, FormError};
+use pdfty::model;
 use pdfty::write::{SaveMode, SaveOptions};
-use pdfty::{
-    Dictionary, Document, Name, Object, ObjectId, OpenOptions, PdfString, Store, Stream,
-    StringFormat,
-};
+use pdfty::{Dictionary, Document, Name, Object, ObjectId, PdfString, Store, Stream, StringFormat};
+
+use super::file::open_options;
 
 // ========================================================================
 // Constants
@@ -35,6 +37,64 @@ const SECONDS_PER_DAY: u64 = 86_400;
 // ========================================================================
 // Data Structures
 // ========================================================================
+
+/// A change to a PDF.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Edit {
+    /// Put a new annotation on its page.
+    Add(Annotation),
+    /// Take an annotation off its page.
+    Delete(AnnotationId),
+    /// Set a form field.
+    Fill(Fill),
+    /// Give an annotation another color.
+    Recolor(Recolor),
+    /// Give an annotation another text.
+    Reword(Reword),
+}
+
+/// An annotation the file holds. Its page and kind tell it from whatever a
+/// rebuilt file holds under the same object.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AnnotationId {
+    pub id: ObjectId,
+    /// The page, counted from zero.
+    pub page: usize,
+    /// Its kind, as the file names it: `Highlight`.
+    pub subtype: String,
+}
+
+/// A form field set to a value.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Fill {
+    /// The field's full name.
+    pub name: String,
+    /// The pages it is shown on.
+    pub pages: Vec<usize>,
+    pub value: String,
+}
+
+/// An annotation given a color.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Recolor {
+    /// Red, green and blue, from 0 to 1.
+    pub color: [f32; 3],
+    pub of: AnnotationId,
+}
+
+/// An annotation given a text.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Reword {
+    pub of: AnnotationId,
+    pub text: String,
+}
+
+/// Who makes changes, and when.
+#[derive(Clone, Copy, Debug)]
+pub struct Signature<'a> {
+    pub author: Option<&'a str>,
+    pub now: SystemTime,
+}
 
 /// What an annotation does to the text it covers.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -71,11 +131,15 @@ pub struct Quad {
     pub top_right: (f64, f64),
 }
 
-/// Why annotations could not be written.
+/// Why changes could not be written.
 #[derive(Debug)]
 pub enum SaveError {
     /// The file is damaged, so saving would rewrite it, not add to it.
     Damaged,
+    /// A form field would not take its value.
+    Form(FormError),
+    /// An annotation to change is not in the file any more.
+    Gone,
     /// The file has no page this number (counted from zero).
     NoPage(usize),
     /// The file did not read as a PDF, or the update did not write.
@@ -89,9 +153,9 @@ pub enum SaveError {
 impl fmt::Display for SaveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Damaged => {
-                f.write_str("the file is damaged, and annotating it would rewrite all of it")
-            }
+            Self::Damaged => f.write_str("the file is damaged, and saving would rewrite all of it"),
+            Self::Form(error) => write!(f, "{error}"),
+            Self::Gone => f.write_str("an annotation to change is not in the file any more"),
             Self::NoPage(page) => write!(f, "the file has no page {}", page + 1),
             Self::Pdf(error) => write!(f, "{error}"),
         }
@@ -101,6 +165,29 @@ impl fmt::Display for SaveError {
 impl From<pdfty::Error> for SaveError {
     fn from(error: pdfty::Error) -> Self {
         Self::Pdf(error)
+    }
+}
+
+impl From<FormError> for SaveError {
+    fn from(error: FormError) -> Self {
+        Self::Form(error)
+    }
+}
+
+// ========================================================================
+// Edit
+// ========================================================================
+
+impl Edit {
+    /// The pages it changes the look of.
+    pub fn pages(&self) -> Vec<usize> {
+        match self {
+            Self::Add(annotation) => vec![annotation.page],
+            Self::Delete(of) => vec![of.page],
+            Self::Fill(fill) => fill.pages.clone(),
+            Self::Recolor(recolor) => vec![recolor.of.page],
+            Self::Reword(reword) => vec![reword.of.page],
+        }
     }
 }
 
@@ -154,31 +241,18 @@ impl Quad {
 // Free functions
 // ========================================================================
 
-/// `original`, a PDF, with `annotations` appended as one incremental
-/// update: the original bytes come first, unchanged.
+/// `original`, a PDF that opens with `password`, with `edits` appended as
+/// one incremental update: the original bytes come first, unchanged.
 pub fn append(
     original: Vec<u8>,
-    annotations: &[Annotation],
-    author: Option<&str>,
-    now: SystemTime,
+    password: Option<&str>,
+    edits: &[Edit],
+    signature: Signature<'_>,
 ) -> Result<Vec<u8>, SaveError> {
-    let mut document = Document::from_bytes(original, OpenOptions::default())?;
-    let pages = document.pages()?;
-    let date = pdf_date(now);
-    for (index, annotation) in annotations.iter().enumerate() {
-        let page = pages
-            .get(annotation.page)
-            .ok_or(SaveError::NoPage(annotation.page))?
-            .id;
-        let Some(mut dictionary) = annotation_dictionary(annotation, page, author, &date) else {
-            continue;
-        };
-        dictionary.insert(b"NM", text(&format!("winter-{date}-{index}")));
-        let store = document.store_mut();
-        let appearance = store.insert(appearance(annotation, &bounds(annotation)));
-        dictionary.insert(b"AP", dictionary_of([(b"N", appearance.into())]));
-        let id = store.insert(dictionary.into());
-        attach(store, page, id)?;
+    let mut document = Document::from_bytes(original, open_options(password))?;
+    let store = document.store_mut();
+    for (index, edit) in edits.iter().enumerate() {
+        apply(store, edit, index, signature)?;
     }
     // A damaged file would be written out anew, where what was there must
     // stay as it was. Asked last, as damage can show while objects are read.
@@ -186,6 +260,67 @@ pub fn append(
         return Err(SaveError::Damaged);
     }
     Ok(document.save(SaveMode::Incremental, &SaveOptions::default())?)
+}
+
+/// Make `edit`, the `index`th of those made together, in `store`.
+pub fn apply(
+    store: &mut Store,
+    edit: &Edit,
+    index: usize,
+    signature: Signature<'_>,
+) -> Result<(), SaveError> {
+    match edit {
+        Edit::Add(annotation) => add(store, annotation, index, signature)?,
+        Edit::Delete(of) => {
+            check_present(store, of)?;
+            model::remove_annotation(store, of.page, of.id)?;
+        }
+        Edit::Fill(fill) => edit::set_field_value(store, &fill.name, &fill.value)?,
+        Edit::Recolor(Recolor { color, of }) => {
+            check_present(store, of)?;
+            edit::set_annotation_color(store, of.id, color.map(f64::from))?;
+        }
+        Edit::Reword(Reword { of, text }) => {
+            check_present(store, of)?;
+            edit::set_annotation_contents(store, of.id, Some(text))?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether the annotation `of` names is still on its page: a file built
+/// again since it was read may hold something else under its object.
+fn check_present(store: &Store, of: &AnnotationId) -> Result<(), SaveError> {
+    let page = model::page(store, of.page)?.ok_or(SaveError::Gone)?;
+    let present = model::annotations(store, &page)?
+        .iter()
+        .any(|listed| listed.id == Some(of.id) && listed.subtype == of.subtype);
+    match present {
+        true => Ok(()),
+        false => Err(SaveError::Gone),
+    }
+}
+
+/// Put `annotation` on its page; one over no text is left out.
+fn add(
+    store: &mut Store,
+    annotation: &Annotation,
+    index: usize,
+    signature: Signature<'_>,
+) -> Result<(), SaveError> {
+    let date = pdf_date(signature.now);
+    let page = model::page(store, annotation.page)?
+        .ok_or(SaveError::NoPage(annotation.page))?
+        .id;
+    let Some(mut dictionary) = annotation_dictionary(annotation, page, signature.author, &date)
+    else {
+        return Ok(());
+    };
+    dictionary.insert(b"NM", text(&format!("winter-{date}-{index}")));
+    let appearance = store.insert(appearance(annotation, &bounds(annotation)));
+    dictionary.insert(b"AP", dictionary_of([(b"N", appearance.into())]));
+    let id = store.insert(dictionary.into());
+    attach(store, page, id)
 }
 
 /// The annotation's dictionary, all but its appearance and name; `None`
@@ -405,12 +540,21 @@ fn civil_date(days: u64) -> (i64, u32, u32) {
 mod tests {
     use std::time::Duration;
 
-    use pdfty::model;
+    use pdfty::OpenOptions;
     use pdfty::write::{Encryption, EncryptionAlgorithm};
 
     use super::*;
     use crate::file::PdfFile;
     use crate::test_support::pdf_with_text;
+
+    const BY_ME: Signature<'static> = Signature {
+        author: Some("me"),
+        now: UNIX_EPOCH,
+    };
+    const UNSIGNED: Signature<'static> = Signature {
+        author: None,
+        now: UNIX_EPOCH,
+    };
 
     fn rewritten(pages: &[&[&str]], options: &SaveOptions) -> Vec<u8> {
         opened(pdf_with_text(pages))
@@ -456,7 +600,7 @@ mod tests {
 
     /// Page one drawn at scale one, a pixel's four bytes after another.
     fn drawn(bytes: &[u8]) -> Vec<u8> {
-        let pdf = PdfFile::new(bytes.to_vec()).expect("a PDF");
+        let pdf = PdfFile::read(bytes.to_vec()).expect("a PDF");
         pdf.draw(0, 1.0).expect("a page").expect("drawn").data
     }
 
@@ -479,7 +623,7 @@ mod tests {
             MarkKind::Underline,
         ] {
             let saved =
-                append(original.clone(), &[mark(kind)], Some("me"), UNIX_EPOCH).expect("saved");
+                append(original.clone(), None, &[Edit::Add(mark(kind))], BY_ME).expect("saved");
             assert!(saved.starts_with(&original), "{kind:?} rewrote the file");
             assert!(
                 changed_pixels(&before, &drawn(&saved)) > 0,
@@ -495,7 +639,7 @@ mod tests {
             page: 1,
             ..mark(MarkKind::Highlight)
         };
-        let saved = append(original, &[annotation], Some("me"), UNIX_EPOCH).expect("saved");
+        let saved = append(original, None, &[Edit::Add(annotation)], BY_ME).expect("saved");
         let document = opened(saved.clone());
         let page = &document.pages().expect("pages")[1];
         let id = model::annotations(document.store(), page).expect("read")[0]
@@ -512,8 +656,20 @@ mod tests {
     #[test]
     fn test_saving_twice_keeps_the_first_save_s_annotations() {
         let original = pdf_with_text(&[&["the needle"]]);
-        let once = append(original, &[mark(MarkKind::Highlight)], None, UNIX_EPOCH).unwrap();
-        let twice = append(once.clone(), &[mark(MarkKind::Underline)], None, UNIX_EPOCH).unwrap();
+        let once = append(
+            original,
+            None,
+            &[Edit::Add(mark(MarkKind::Highlight))],
+            UNSIGNED,
+        )
+        .unwrap();
+        let twice = append(
+            once.clone(),
+            None,
+            &[Edit::Add(mark(MarkKind::Underline))],
+            UNSIGNED,
+        )
+        .unwrap();
         assert!(twice.starts_with(&once));
         assert_eq!(subtypes(twice), [["Highlight", "Underline"]]);
     }
@@ -526,9 +682,9 @@ mod tests {
         let original = rewritten(&[&["the needle"]], &options);
         let saved = append(
             original.clone(),
-            &[mark(MarkKind::Highlight)],
             None,
-            UNIX_EPOCH,
+            &[Edit::Add(mark(MarkKind::Highlight))],
+            UNSIGNED,
         )
         .expect("saved");
         assert!(saved.starts_with(&original));
@@ -543,7 +699,12 @@ mod tests {
         let mut damaged = pdf_with_text(&[&["the needle"]]);
         let table = damaged.windows(5).position(|at| at == b"xref\n");
         damaged.truncate(table.expect("a table"));
-        let failed = append(damaged, &[mark(MarkKind::Highlight)], None, UNIX_EPOCH);
+        let failed = append(
+            damaged,
+            None,
+            &[Edit::Add(mark(MarkKind::Highlight))],
+            UNSIGNED,
+        );
         assert!(matches!(failed, Err(SaveError::Damaged)));
     }
 
@@ -554,7 +715,7 @@ mod tests {
             page: 3,
             ..mark(MarkKind::Highlight)
         };
-        let failed = append(original, &[annotation], None, UNIX_EPOCH);
+        let failed = append(original, None, &[Edit::Add(annotation)], UNSIGNED);
         assert!(matches!(failed, Err(SaveError::NoPage(3))));
     }
 

@@ -637,6 +637,18 @@ impl<H: Held> Page for Guarded<H> {
         self.read(|editor| editor.outline_revision())
     }
 
+    fn annotation_targets(&mut self) -> Option<Vec<JumpTarget>> {
+        self.write(|editor| editor.annotation_targets())
+    }
+
+    fn annotation_revision(&self) -> Option<u64> {
+        self.read(|editor| editor.annotation_revision())
+    }
+
+    fn go_to_annotation(&mut self, target: usize) {
+        self.write(|editor| editor.go_to_annotation(target))
+    }
+
     fn jump_targets(&self) -> Option<Vec<JumpTarget>> {
         self.read(|editor| editor.jump_targets())
     }

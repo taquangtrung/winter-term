@@ -341,8 +341,8 @@ fn test_the_new_tab_key_in_a_panel_opens_a_terminal_in_the_main_area() {
     assert_eq!(app.layout().region_of(opened), Some(Region::Main));
 }
 
-/// An editor with an outline of two entries, at its indexes 0 and 4, that
-/// keeps the last jump made in it.
+/// An editor with an outline of two entries, at its indexes 0 and 4, and an
+/// annotation, at 7, that keeps the last of them gone to.
 struct Outlined(std::rc::Rc<std::cell::Cell<Option<usize>>>);
 
 impl Page for Outlined {
@@ -377,39 +377,59 @@ impl Page for Outlined {
             self.0.set(Some(target));
         }
     }
+
+    fn annotation_targets(&mut self) -> Option<Vec<winter_model::editor::JumpTarget>> {
+        let label = "3  check this".to_string();
+        Some(vec![winter_model::editor::JumpTarget::new(7, label)])
+    }
+
+    fn go_to_annotation(&mut self, target: usize) {
+        self.0.set(Some(target));
+    }
 }
 
 impl Editor for Outlined {}
 
-#[test]
-fn test_the_outline_follows_the_file_worked_on_and_takes_it_to_an_entry() {
+/// The rows the view `kind` lists of the file worked on, and the last of
+/// them opened from it: the target the file was taken to.
+fn open_last_row(kind: SidebarKind) -> (Vec<String>, Option<usize>) {
     let jumped = std::rc::Rc::new(std::cell::Cell::new(None));
     let mut app = App::new();
     let text = app.show_editor(EditorKind::Text, Box::new(Outlined(jumped.clone())));
-    app.open_sidebar_view(SidebarKind::Outline);
-    let outline = app.layout().focused();
+    app.open_sidebar_view(kind);
+    let view = app.layout().focused();
     assert_eq!(
-        app.layout().region_of(outline),
+        app.layout().region_of(view),
         Some(Region::Panel(Panel::Sidebar(Edge::Right)))
     );
     app.sync_shown();
     app.sync_panel_views();
-    let labels = app.open_tabs.page_mut(&outline).and_then(|slot| {
+    let labels = app.open_tabs.page_mut(&view).and_then(|slot| {
         slot.page
             .with_kind_mut(|page: &mut PanelPage<OutlineView>| {
                 let rows = page.state_mut().list().rows();
                 rows.iter().map(|row| row.label.clone()).collect::<Vec<_>>()
             })
     });
-    assert_eq!(labels, Some(vec!["One".to_string(), "Two".to_string()]));
-    if let Some(slot) = app.open_tabs.page_mut(&outline) {
+    if let Some(slot) = app.open_tabs.page_mut(&view) {
         slot.page.on_key(&Key::plain(KeyCode::Char('G')));
         slot.page.on_key(&Key::plain(KeyCode::Enter));
     }
     app.sync_shown();
     app.sync_panel_views();
     assert_eq!(app.layout().focused(), text, "back to the file");
-    assert_eq!(jumped.get(), Some(4), "at the second entry");
+    (labels.unwrap_or_default(), jumped.get())
+}
+
+#[test]
+fn test_the_outline_and_the_annotations_follow_the_file_worked_on_and_take_it_to_a_row() {
+    let outline = open_last_row(SidebarKind::Outline);
+    assert_eq!(
+        outline,
+        (vec!["One".to_string(), "Two".to_string()], Some(4))
+    );
+    let annotations = open_last_row(SidebarKind::Annotations);
+    assert_eq!(annotations, (vec!["check this".to_string()], Some(7)));
 }
 
 #[cfg(unix)]

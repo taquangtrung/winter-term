@@ -10,29 +10,38 @@ use winter_base::watch::FileWatch;
 use winter_model::editor::{
     Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorStatus, Freshness, Header, JobReply,
     JumpStep, JumpTarget, Nav, Notice, OpenTarget, Page, PaletteCommand, PathPart, PdfMark, Popups,
-    PromptReply, ScrollPosition, SearchReport, menu_groups,
+    PromptMode, PromptReply, PromptRequest, ScrollPosition, SearchReport, menu_groups,
 };
 use winter_model::input::table::{KeyHelp, TableMatch};
 use winter_model::input::{Key, KeyCode, Mods, table};
-use winter_model::paint::{Frame, IconKind, Point};
+use winter_model::paint::{Frame, IconKind, Point, Span, Style};
 use winter_model::path::{abbreviate_home, path_part_label, path_parts};
 use winter_model::picture::{Blend, Content, Tile};
 use winter_model::search::Search;
 use winter_model::view::ActionMenuView;
 
+use super::annotations::Pointed;
 use super::caret::{Effect, Operator};
 use super::controls::CHOOSE_ZOOM;
+use super::forms::{ASK_FIELD, CHOOSE_FIELD};
 use super::header::Button;
-use super::keys::{COMMON_KEYS, CURSOR_KEYS, WINDOW_KEYS};
-use super::markup::ASK_NOTE;
+use super::keys::{COMMON_KEYS, CURSOR_KEYS, NORMAL_KEYS, WINDOW_KEYS};
+use super::markup::{ASK_NOTE, ASK_TEXT, CHOOSE_COLOR};
 use super::notice::PdfNotice;
 use super::worker::Worker;
 use super::{
-    ASK_PAGE, ASK_SEARCH, ASK_SEARCH_BACK, ASK_ZOOM, Act, BackSync, Command, FULL_SCREEN,
-    GLIDE_FRAME, MENU, MENU_COPY, MarkColors, Mode, PdfEditor, PdfView, Pending, Prefix, SETTLE,
-    header, open_source,
+    ASK_PAGE, ASK_PASSWORD, ASK_SEARCH, ASK_SEARCH_BACK, ASK_ZOOM, Act, BackSync, Command,
+    FULL_SCREEN, GLIDE_FRAME, MENU, MENU_ANNOTATE, MENU_COPY, MENU_DELETE, MarkColors, Mode,
+    PdfEditor, PdfView, Pending, Prefix, SETTLE, header, open_source,
 };
 use winter_synctex::Source;
+
+// ========================================================================
+// Constants
+// ========================================================================
+
+/// What the pane says of an encrypted document until it is unlocked.
+const LOCKED: &str = "This PDF is encrypted. Press RET to type its password.";
 
 // ========================================================================
 // PdfEditor: what only the window asks of it
@@ -79,9 +88,37 @@ impl PdfEditor {
         overlays
             .search_match_light
             .set_over_text(colors.search_match_light);
+        for (tint, color) in overlays.tints.iter_mut().zip(colors.tints) {
+            tint.line.set_rgba(color);
+            tint.wash.set_over_text(color);
+        }
         for (tint, color) in overlays.sentences.iter_mut().zip(colors.sentences) {
             tint.set_over_text(color);
         }
+    }
+
+    /// Ask for the document's password, while it waits for one.
+    pub(super) fn ask_password(&mut self) -> EditorOutcome {
+        self.pending = Pending::default();
+        if !self.locked {
+            return EditorOutcome::Consumed;
+        }
+        EditorOutcome::Prompt(PromptRequest {
+            initial: String::new(),
+            label: "Password: ".to_string(),
+            mode: PromptMode::Secret,
+            tag: ASK_PASSWORD,
+        })
+    }
+
+    /// Open the document with the password typed, when one was.
+    fn unlock(&mut self, password: Option<String>) -> EditorOutcome {
+        if let Some(password) = password.filter(|_| self.locked) {
+            self.password = Some(password);
+            self.locked = false;
+            self.worker = Some(Worker::open(self.source()));
+        }
+        EditorOutcome::Consumed
     }
 
     /// Tint the sentences, or stop, as the window's sentence highlight says,
@@ -134,12 +171,22 @@ impl Page for PdfEditor {
             .as_ref()
             .is_some_and(|doc| !doc.outline().is_empty());
         let entry = |act: Act, label: &str| {
-            [&COMMON_KEYS, &CURSOR_KEYS, &WINDOW_KEYS]
+            [&COMMON_KEYS, &NORMAL_KEYS, &CURSOR_KEYS, &WINDOW_KEYS]
                 .into_iter()
                 .find_map(|keys| EditorMenuItem::bound_as(keys, act, label))
         };
         let copy = match self.caret.selection() {
             Some(_) => entry(Act::Yank, MENU_COPY).into_iter().collect(),
+            None => Vec::new(),
+        };
+        let annotation = match self.markup.selected {
+            Some(_) => [
+                entry(Act::Annotate, MENU_ANNOTATE),
+                entry(Act::DeleteAnnotation, MENU_DELETE),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
             None => Vec::new(),
         };
         let has_synctex = winter_synctex::has_data(&self.path);
@@ -151,15 +198,21 @@ impl Page for PdfEditor {
                 .filter_map(|&(act, label)| entry(act, label))
                 .collect()
         });
-        menu_groups(std::iter::once(copy).chain(rest))
+        menu_groups([copy, annotation].into_iter().chain(rest))
     }
 
     /// A right-click moves nothing and presses no toolbar button: the
-    /// selection stays for the menu's Copy, and the menu's entries act on
+    /// selection stays for the menu's Copy, an annotation is selected for
+    /// its entries, and the menu's entries act on
     /// the document rather than on a spot in it, save SyncTeX Backward,
     /// which goes back from the character the menu was opened over.
     fn on_context_mouse(&mut self, at: Point) -> EditorOutcome {
         self.menu_spot = self.char_under(at);
+        let (x, y) = self.page_point(at);
+        self.markup.selected = match self.pointed_at(x, y) {
+            Some(Pointed::Annotation(annotation)) => Some(annotation),
+            Some(Pointed::Field(_)) | None => None,
+        };
         EditorOutcome::Consumed
     }
 
@@ -205,11 +258,15 @@ impl Page for PdfEditor {
         // outline, while it is open, drops down over them (see `drop_list`).
         self.grid = (rows, cols);
         self.outline_drop = self.outline_list(rows, cols);
-        Frame::new(Vec::new())
+        match self.locked {
+            true => Frame::new(vec![vec![Span::new(Style::Dim, LOCKED)]]),
+            false => Frame::new(Vec::new()),
+        }
     }
 
     fn popups(&self) -> Popups {
         Popups {
+            card: self.annotation_card(),
             drop_list: self.outline.as_ref().and(self.outline_drop.clone()),
             ..Popups::default()
         }
@@ -240,6 +297,18 @@ impl Page for PdfEditor {
     /// The outline's sections, for `File: Go to Symbol`.
     fn outline_targets(&mut self) -> Option<Vec<JumpTarget>> {
         self.section_targets()
+    }
+
+    fn annotation_targets(&mut self) -> Option<Vec<JumpTarget>> {
+        self.annotation_rows()
+    }
+
+    fn annotation_revision(&self) -> Option<u64> {
+        Some(self.markup.revision)
+    }
+
+    fn go_to_annotation(&mut self, target: usize) {
+        self.select_annotation(target);
     }
 
     /// The section being read, so the picker opens on it.
@@ -394,9 +463,15 @@ impl Page for PdfEditor {
         if let Some(outcome) = self.on_controls_mouse(at) {
             return outcome;
         }
+        if self.locked && !at.drag {
+            return self.ask_password();
+        }
         self.mark = None;
         self.hints = None;
         self.hover = None;
+        if !at.drag {
+            self.markup.selected = None;
+        }
         self.preview = None;
         if self.thumbs_width() > 0.0 && (at.col as f32 + 0.5) * self.cell.0 < self.thumbs_width() {
             if let (false, Some(page)) = (at.drag, self.thumb_at(at)) {
@@ -409,6 +484,11 @@ impl Page for PdfEditor {
             && let Some((_, link)) = self.link_at(x, y)
         {
             return self.follow(link);
+        }
+        if !at.drag
+            && let Some(outcome) = self.click_pointed(at)
+        {
+            return outcome;
         }
         let Some(pos) = self.char_at(x, y) else {
             return EditorOutcome::Consumed;
@@ -449,6 +529,7 @@ impl Page for PdfEditor {
 
     fn on_scroll_pixels(&mut self, pixels: f32) -> EditorOutcome {
         self.hover_link(None);
+        self.point_at(None);
         self.scroll_pixels(pixels);
         EditorOutcome::Consumed
     }
@@ -456,6 +537,7 @@ impl Page for PdfEditor {
     fn on_scroll(&mut self, lines: isize) -> EditorOutcome {
         // The link under the pointer slides away from it.
         self.hover_link(None);
+        self.point_at(None);
         // The wheel reports rows the way the grid counts them, positive
         // upwards, which is the opposite of how far the pages move.
         self.execute(Command::ScrollLines(-lines))
@@ -499,11 +581,18 @@ impl Page for PdfEditor {
     }
 
     fn on_hover(&mut self, at: Option<Point>) -> EditorOutcome {
-        let link = at.and_then(|at| {
-            let (x, y) = self.page_point(at);
-            self.link_at(x, y)
-        });
-        self.hover_link(link)
+        let spot = at.map(|at| self.page_point(at));
+        let link = spot.and_then(|(x, y)| self.link_at(x, y));
+        let pointed = spot
+            .filter(|_| link.is_none())
+            .and_then(|(x, y)| self.pointed_at(x, y));
+        match self.point_at(pointed) {
+            true => {
+                self.hover_link(link);
+                EditorOutcome::Consumed
+            }
+            false => self.hover_link(link),
+        }
     }
 
     fn on_prompt(&mut self, reply: PromptReply) -> EditorOutcome {
@@ -520,6 +609,11 @@ impl Page for PdfEditor {
             (ASK_SEARCH, Some(pattern)) => self.start_search(pattern, true),
             (ASK_SEARCH_BACK, Some(pattern)) => self.start_search(pattern, false),
             (ASK_NOTE, answer) => self.on_note(answer),
+            (ASK_TEXT, answer) => self.on_annotation_text(answer),
+            (CHOOSE_COLOR, answer) => self.on_annotation_color(answer.as_deref()),
+            (ASK_FIELD, answer) => self.on_field_text(answer),
+            (CHOOSE_FIELD, answer) => self.on_field_choice(answer),
+            (ASK_PASSWORD, answer) => self.unlock(answer),
             _ => {
                 // A prompt escaped out of leaves the cursor and the last
                 // search as they were, and takes the half-typed command
@@ -533,6 +627,10 @@ impl Page for PdfEditor {
                 EditorOutcome::Consumed
             }
         }
+    }
+
+    fn on_confirm(&mut self, yes: bool) -> EditorOutcome {
+        self.on_delete_answer(yes)
     }
 
     /// Each letter typed at the prompt searches again from where it opened,
@@ -654,10 +752,12 @@ impl Page for PdfEditor {
                 }
             })
             .collect();
+        tiles.extend(self.part_tiles(&column));
         tiles.extend(self.sentence_tiles(&column));
         tiles.extend(self.spelling_tiles(&column));
         tiles.extend(self.markup_tiles(&column));
         tiles.extend(self.link_box_tiles(&column));
+        tiles.extend(self.pointed_tiles(&column));
         tiles.extend(self.overlay_tiles(&column));
         tiles.extend(self.link_tiles(&column));
         // An inverted page's text is light: a highlight lightens it rather
@@ -720,7 +820,7 @@ impl Page for PdfEditor {
 }
 
 impl Editor for PdfEditor {
-    /// Annotations made and not in the file yet.
+    /// Changes made and not in the file yet.
     fn is_dirty(&self) -> bool {
         self.markup.is_dirty()
     }
@@ -771,6 +871,7 @@ impl Editor for PdfEditor {
 
     fn shed_caches(&mut self) {
         self.pages.clear();
+        self.parts.clear();
         self.wanted_at.clear();
         self.requested.clear();
         if let Some(thumbnails) = self.thumbnails.as_mut() {

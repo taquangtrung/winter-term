@@ -186,6 +186,7 @@ impl PdfEditor {
         change(self);
         self.generation += 1;
         self.requested.clear();
+        self.parts.forget_requests();
         let Some(after) = self.column() else {
             return;
         };

@@ -1,7 +1,7 @@
 //! An open document: its pages' sizes, and each page's text, read from the
 //! PDF the first time something needs it and kept.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
@@ -9,9 +9,11 @@ use pdfty::device::{Device, ShowGlyph, draw_page};
 use pdfty::ops::{Point, Transform};
 
 use super::file::PdfFile;
+use super::forms::{self, Field};
 use super::links::{Found, Link, LinkTo, page_links};
 use super::outline::{Entry, Target};
 use super::references;
+use super::saved::{self, SavedAnnotation};
 use super::text::{Glyph, PageText, union};
 
 // ========================================================================
@@ -32,6 +34,10 @@ const TEXT_BOX_PAGES: usize = 10;
 
 /// One open document.
 pub struct Document {
+    /// Each page's annotations, once read.
+    annotations: HashMap<usize, Vec<SavedAnnotation>>,
+    /// The form's fields, once read.
+    fields: Option<Vec<Field>>,
     /// Each page's links, once read.
     links: HashMap<usize, Vec<Link>>,
     /// The bookmarks it lists its sections under.
@@ -63,6 +69,8 @@ impl Document {
     /// `outline`.
     pub fn new(pdf: Arc<PdfFile>, sizes: Vec<(f32, f32)>, outline: Vec<Entry>) -> Self {
         Self {
+            annotations: HashMap::new(),
+            fields: None,
             links: HashMap::new(),
             outline,
             pdf: Some(pdf),
@@ -76,6 +84,8 @@ impl Document {
     #[cfg(test)]
     pub fn of_text(sizes: Vec<(f32, f32)>, texts: Vec<PageText>) -> Self {
         Self {
+            annotations: HashMap::new(),
+            fields: None,
             links: HashMap::new(),
             outline: Vec::new(),
             pdf: None,
@@ -106,6 +116,60 @@ impl Document {
         let links = self.resolve(page, found);
         self.links.insert(page, links);
         self
+    }
+    /// Take over what `old`, the same file before some changes, had read of
+    /// the pages the changes do not touch.
+    pub fn keep_from(&mut self, old: Self, touched: &HashSet<usize>) {
+        let kept = |page: &usize| !touched.contains(page);
+        self.annotations = old.annotations;
+        self.annotations.retain(|page, _| kept(page));
+        self.links = old.links;
+        self.links.retain(|page, _| kept(page));
+        self.references = old.references;
+        self.texts = old.texts;
+        self.texts.retain(|page, _| kept(page));
+    }
+
+    /// The pages whose text has been read.
+    pub fn read_pages(&self) -> impl Iterator<Item = usize> {
+        self.texts.keys().copied()
+    }
+
+    /// Page `page`'s annotations, read the first time they are asked for:
+    /// none past the last page.
+    pub fn annotations(&mut self, page: usize) -> &[SavedAnnotation] {
+        if !self.annotations.contains_key(&page) {
+            let pdf = self.pdf.clone();
+            let mut read = pdf
+                .map(|pdf| saved::page_annotations(&pdf, page))
+                .unwrap_or_default();
+            // Most pages have none, and need no text read to tell.
+            if !read.is_empty()
+                && let Some(text) = self.text(page)
+            {
+                read.iter_mut().for_each(|saved| saved.read_covered(text));
+            }
+            self.annotations.insert(page, read);
+        }
+        &self.annotations[&page]
+    }
+
+    /// Page `page`'s annotations if they have been read already, without
+    /// reading them: none otherwise.
+    pub fn read_annotations(&self, page: usize) -> &[SavedAnnotation] {
+        self.annotations.get(&page).map_or(&[], Vec::as_slice)
+    }
+
+    /// The form's fields, read the first time they are asked for.
+    pub fn fields(&mut self) -> &[Field] {
+        let pdf = &self.pdf;
+        self.fields
+            .get_or_insert_with(|| pdf.as_deref().map(forms::read).unwrap_or_default())
+    }
+
+    /// The form's fields if they have been read already.
+    pub fn read_fields(&self) -> &[Field] {
+        self.fields.as_deref().unwrap_or_default()
     }
 
     /// Page `page`'s links, read the first time they are asked for: none
@@ -328,7 +392,7 @@ pub fn page_text(pdf: &PdfFile, page: usize) -> PageText {
 /// order, read a page at a time so a search can stop part-way through a long
 /// document. `None` for bytes that are no PDF.
 pub fn pages_lines(bytes: Vec<u8>) -> Option<impl Iterator<Item = Vec<String>>> {
-    let pdf = PdfFile::new(bytes).ok()?;
+    let pdf = PdfFile::read(bytes).ok()?;
     let count = pdf.pages().len();
     Some((0..count).map(move |page| {
         page_text(&pdf, page)
@@ -379,7 +443,7 @@ trailer << /Root 1 0 R >>
 ",
             content.len()
         );
-        let pdf = PdfFile::new(pdf.into_bytes()).expect("a PDF");
+        let pdf = PdfFile::read(pdf.into_bytes()).expect("a PDF");
         let text = page_text(&pdf, 0);
         let line: String = text.lines[0].text.iter().collect();
         assert_eq!(line, "readm");

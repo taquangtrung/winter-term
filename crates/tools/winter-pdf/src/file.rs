@@ -1,12 +1,15 @@
 //! A parsed PDF: its pages, where each lies as it is shown, and drawing them.
 
 use std::collections::HashMap;
+use std::fmt;
 
 use pdfty::color::Rgba;
 use pdfty::error::{EncryptionError, Error};
 use pdfty::ops::{Point, Transform};
-use pdfty::render::{Bitmap, POINTS_PER_INCH, RenderOptions};
+use pdfty::render::{Bitmap, POINTS_PER_INCH, Placement, RenderOptions, render_page_at};
 use pdfty::{Document, ObjectId, OpenOptions, Page, Rect, Store};
+
+use super::annotate::{self, Edit, Signature};
 
 // ========================================================================
 // Constants
@@ -45,6 +48,26 @@ pub struct PlacedPage {
     pub size: (f32, f32),
     /// What takes the page's user space to the page as shown.
     pub to_shown: Transform,
+    /// The part of its user space shown.
+    view: Rect,
+}
+
+/// Part of a page as drawn at some scale, in pixels from its top-left.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct Part {
+    pub height: u32,
+    pub width: u32,
+    pub x: u32,
+    pub y: u32,
+}
+
+/// Why a file did not open.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum OpenError {
+    /// It is encrypted, and no password or a wrong one was given.
+    Locked,
+    /// It cannot be read, and why.
+    Unreadable(String),
 }
 
 // ========================================================================
@@ -52,9 +75,26 @@ pub struct PlacedPage {
 // ========================================================================
 
 impl PdfFile {
-    /// The PDF `bytes` hold.
-    pub fn new(bytes: Vec<u8>) -> pdfty::Result<Self> {
-        let document = Document::from_bytes(bytes, OpenOptions::default())?;
+    /// The PDF `bytes` hold, opened with `password`, as `edits` leave it,
+    /// and which of them it would not take, by their place in the list.
+    pub fn open(
+        bytes: Vec<u8>,
+        password: Option<&str>,
+        edits: &[Edit],
+        signature: Signature<'_>,
+    ) -> pdfty::Result<(Self, Vec<usize>)> {
+        let mut document = Document::from_bytes(bytes, open_options(password))?;
+        let store = document.store_mut();
+        let refused = edits
+            .iter()
+            .enumerate()
+            .filter(|(index, edit)| annotate::apply(store, edit, *index, signature).is_err())
+            .map(|(index, _)| index)
+            .collect();
+        Ok((Self::new(document)?, refused))
+    }
+
+    fn new(document: Document) -> pdfty::Result<Self> {
         let pages = document
             .pages()?
             .into_iter()
@@ -70,6 +110,11 @@ impl PdfFile {
             numbers,
             pages,
         })
+    }
+
+    /// The PDF `bytes` hold, as it is, when it needs no password.
+    pub fn read(bytes: Vec<u8>) -> pdfty::Result<Self> {
+        Self::new(Document::from_bytes(bytes, OpenOptions::default())?)
     }
 
     /// Its pages, in order.
@@ -97,6 +142,22 @@ impl PdfFile {
         let placed = self.pages.get(page)?;
         Some(self.document.render_page(&placed.page, &options))
     }
+
+    /// `part` of page `page` drawn on white at `scale` pixels a point, with
+    /// no more pixels than the part has; `None` past the last page.
+    pub fn draw_part(&self, page: usize, scale: f32, part: Part) -> Option<pdfty::Result<Bitmap>> {
+        let placed = self.pages.get(page)?;
+        let placement = Placement {
+            background: WHITE,
+            clip: placed.view,
+            height: part.height,
+            transform: scaled(placed.to_shown, scale),
+            width: part.width,
+            x: i32::try_from(part.x).unwrap_or(i32::MAX),
+            y: i32::try_from(part.y).unwrap_or(i32::MAX),
+        };
+        Some(render_page_at(self.store(), &placed.page, &placement))
+    }
 }
 
 // ========================================================================
@@ -105,7 +166,8 @@ impl PdfFile {
 
 impl PlacedPage {
     fn new(store: &Store, page: Page) -> pdfty::Result<Self> {
-        let Rect { x0, x1, y0, y1 } = page.view_box(store)?;
+        let view = page.view_box(store)?;
+        let Rect { x0, x1, y0, y1 } = view;
         let unit = page.user_unit(store)?;
         let (width, height) = ((x1 - x0) * unit, (y1 - y0) * unit);
         let turns = page.rotation(store)? / QUARTER_TURN;
@@ -124,6 +186,7 @@ impl PlacedPage {
             page,
             size: (size.0 as f32, size.1 as f32),
             to_shown: Transform { a, b, c, d, e, f },
+            view,
         })
     }
 
@@ -147,18 +210,44 @@ impl PlacedPage {
 }
 
 // ========================================================================
+// OpenError
+// ========================================================================
+
+impl From<Error> for OpenError {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::Encryption(EncryptionError::WrongPassword) => Self::Locked,
+            Error::Encryption(why) => {
+                Self::Unreadable(format!("its encryption cannot be read: {why}"))
+            }
+            _ => Self::Unreadable("it is not a PDF that can be read".to_string()),
+        }
+    }
+}
+
+impl fmt::Display for OpenError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Locked => f.write_str("it is encrypted, and needs a password"),
+            Self::Unreadable(why) => f.write_str(why),
+        }
+    }
+}
+
+// ========================================================================
 // Free functions
 // ========================================================================
 
-/// What a PDF that would not open says.
-pub fn load_error(error: &Error) -> String {
-    match error {
-        Error::Encryption(EncryptionError::WrongPassword) => {
-            "it is encrypted, and needs a password".to_string()
-        }
-        Error::Encryption(why) => format!("its encryption cannot be read: {why}"),
-        _ => "it is not a PDF that can be read".to_string(),
-    }
+/// How a file is opened with `password`.
+pub fn open_options(password: Option<&str>) -> OpenOptions {
+    OpenOptions::default().with_password(password.map(|password| password.as_bytes().to_vec()))
+}
+
+/// `transform`, then everything `scale` times as large.
+fn scaled(transform: Transform, scale: f32) -> Transform {
+    let Transform { a, b, c, d, e, f } = transform;
+    let [a, b, c, d, e, f] = [a, b, c, d, e, f].map(|part| part * scale);
+    Transform { a, b, c, d, e, f }
 }
 
 // ========================================================================
@@ -184,7 +273,7 @@ trailer << /Root 1 0 R >>
 %%EOF
 "
         );
-        PdfFile::new(pdf.into_bytes()).expect("a PDF")
+        PdfFile::read(pdf.into_bytes()).expect("a PDF")
     }
 
     #[test]
@@ -219,6 +308,32 @@ trailer << /Root 1 0 R >>
                 (left, top, left + width, top + height),
                 "turned {rotate}"
             );
+        }
+    }
+
+    #[test]
+    fn test_a_part_drawn_large_is_that_part_of_the_page_whichever_way_it_is_turned() {
+        // Laid over the page it was cut from: a part from elsewhere, or a
+        // pixel off, doubles every line of text once zoomed in.
+        for rotate in [0, 90, 180, 270] {
+            let pdf = turned(rotate);
+            let whole = pdf.draw(0, 3.0).expect("a page").expect("drawn");
+            let part = Part {
+                height: whole.height / 2,
+                width: whole.width / 3,
+                x: whole.width / 3,
+                y: whole.height / 4,
+            };
+            let drawn = pdf.draw_part(0, 3.0, part).expect("a page").expect("drawn");
+            let cut: Vec<u8> = (part.y..part.y + part.height)
+                .flat_map(|y| {
+                    let start = ((y * whole.width + part.x) * 4) as usize;
+                    whole.data[start..start + part.width as usize * 4]
+                        .iter()
+                        .copied()
+                })
+                .collect();
+            assert!(drawn.data == cut, "turned {rotate}");
         }
     }
 }

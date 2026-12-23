@@ -1,6 +1,6 @@
 # PDF annotations design
 
-This document is the design for marking up a PDF in Winter's PDF viewer: highlighting, underlining and striking out text, and leaving notes, saved into the file itself so any other reader shows them. Phase 1 is built (2026-12-14); later phases are listed at the end.
+This document is the design for marking up a PDF in Winter's PDF viewer: highlighting, underlining and striking out text, and leaving notes, saved into the file itself so any other reader shows them. Phases 1 and 2 are built (2026-12-14 and 2026-12-23); the last is at the end.
 
 ## Principles
 
@@ -19,8 +19,18 @@ With the cursor in the text (`i`), select with `v` or `V`, then press `a` for th
 | `u` | Underline |
 | `s` | Strike out |
 | `n` | Note: asks for its text, and pins a note icon at the start of the text |
+| `e`, `c`, `x` | Edit the text of the annotation there, color it, delete it |
 
-`u` in the text takes back the last unsaved annotation, and `C-S-s` saves. Closing a tab with unsaved annotations asks first. Colors come from the theme's `pdf` group (`annotation-highlight`, `annotation-underline`, `annotation-strikeout`, `annotation-note`), and the color shown is the color saved.
+`g a` and `g A` step through the annotations, `x` deletes one, asking first, and the Annotations sidebar view lists them. `u` takes back the last unsaved change, and `C-S-s` saves. Closing a tab with unsaved changes asks first. Colors come from the theme's `pdf` group (`annotation-highlight`, `annotation-underline`, `annotation-strikeout`, `annotation-note`), and the color shown is the color saved.
+
+## Changing what is saved
+
+The keys act on the annotation selected (stepped to, clicked, or chosen in the sidebar), else on the smallest under the cursor.
+
+- **A new annotation** is changed in place, since it is only drawn over the page.
+- **A saved one** becomes an unsaved change, and so does a form field filled. The file is read again on a new worker with those changes made to it in memory, so pdfty draws the result and the file stays as it was until saved.
+- **Only the pages touched** are drawn and read again; the cursor, the outline, and other pages' text and drawings stay.
+- **After a rebuild**, a change that no longer fits the file is dropped, and a notice says how many were.
 
 ## Saving
 
@@ -34,9 +44,8 @@ Each annotation gets:
 
 The quads come from the text's character boxes, which the viewer keeps in the drawn page's space (top-left origin, crop box and rotation applied). They are turned back into user space through the inverse of the transform the page is shown with (`PlacedPage::to_shown`), so rotated and cropped pages land where the text is.
 
-An encrypted PDF that opens without a password stays encrypted, the update with it. A damaged PDF, one whose cross-reference table had to be rebuilt, could only be saved by rewriting all of it, so saving one says so and keeps the annotations unsaved.
+An encrypted PDF stays encrypted, the update with it, under the password it was opened with. A damaged PDF, one whose cross-reference table had to be rebuilt, could only be saved by rewriting all of it, so saving one says so and keeps the annotations unsaved.
 
-## Later phases
+## Later
 
-1. **Phase 2.** Stepping between annotations, editing and deleting saved ones (`x`, asking first), choosing a color, an Annotations sidebar view, and showing a note's text under the pointer.
-2. **Phase 3.** Freehand ink, and carrying annotations over a LaTeX rebuild by matching their text, since a rebuild writes a new file without them.
+**Phase 3.** Freehand ink, and carrying annotations over a LaTeX rebuild by matching their text, since a rebuild writes a new file without them.

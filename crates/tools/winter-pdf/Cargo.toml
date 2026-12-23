@@ -16,8 +16,9 @@ test-support = []
 
 [dependencies]
 # PDFs drawn natively: a pure-Rust library, so a document needs no web engine
-# and no native library. It also saves annotations, by appending to the file.
-pdfty = { workspace = true, features = ["cjk-cmaps", "codecs", "render"] }
+# and no native library. It also saves annotations and filled forms, by appending
+# to the file.
+pdfty = { workspace = true, features = ["cjk-cmaps", "codecs", "edit", "render"] }
 regex.workspace = true
 winter-base.workspace = true
 winter-synctex.workspace = true

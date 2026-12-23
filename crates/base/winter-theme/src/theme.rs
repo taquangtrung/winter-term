@@ -374,6 +374,20 @@ color_set! {
     annotation_strike_out = "annotation-strike-out",
     /// A line under underlined text.
     annotation_underline = "annotation-underline",
+    /// The colors an annotation may be given in place of its kind's own.
+    annotation_blue = "annotation-blue",
+    /// Green, for an annotation.
+    annotation_green = "annotation-green",
+    /// Orange, for an annotation.
+    annotation_orange = "annotation-orange",
+    /// Pink, for an annotation.
+    annotation_pink = "annotation-pink",
+    /// Purple, for an annotation.
+    annotation_purple = "annotation-purple",
+    /// Red, for an annotation.
+    annotation_red = "annotation-red",
+    /// Yellow, for an annotation.
+    annotation_yellow = "annotation-yellow",
     /// The cursor's bar in the text.
     caret = "caret",
     /// The frame around a link to a spot in the document.

@@ -151,6 +151,10 @@ impl PdfEditor {
                 .links_in_view()
                 .into_iter()
                 .map(|(page, link)| (page, link.bounds, HintTo::Link(link)))
+                .chain(match purpose {
+                    HintUse::Follow => self.fields_in_view(),
+                    HintUse::Preview | HintUse::Sync => Vec::new(),
+                })
                 .collect(),
         };
         if targets.is_empty() {
@@ -235,6 +239,7 @@ impl PdfEditor {
                 {
                     let chosen = hints.links.swap_remove(index);
                     return match (chosen.to, hints.purpose) {
+                        (HintTo::Field(place), _) => self.act_on_field(place),
                         (HintTo::Line(pos), _) => self.sync_back(Some(pos)),
                         (HintTo::Link(link), HintUse::Preview) => {
                             self.show_preview(link, chosen.page)

@@ -102,6 +102,8 @@ pub struct DockSnapshot<K> {
 /// What a sidebar shows.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum SidebarKind {
+    /// The annotations in the main tab last worked in.
+    Annotations,
     /// Every extension, enabled or not.
     Extensions,
     /// The project's folders as a tree.

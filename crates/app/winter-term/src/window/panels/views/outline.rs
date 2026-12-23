@@ -3,7 +3,8 @@
 //! at the right. The window hands it the outline as the tab changes, and
 //! the entry the tab's cursor is in is selected while the view does not
 //! have the keyboard. Opening an entry takes the tab there; `l` and `h`
-//! open and close an entry holding others.
+//! open and close an entry holding others. The Annotations view is the
+//! same view of the tab's annotations, each with its page at the right.
 //!
 //! The outline is read again only when the tab says it changed (its
 //! [`outline_revision`](winter_model::editor::Page::outline_revision)
@@ -24,12 +25,6 @@ use super::{ListAct, ListRow, PanelList, PanelView, RowIcon, list_view};
 // Constants
 // ========================================================================
 
-/// What the view is called.
-const TITLE: &str = "Outline";
-
-/// What it says with nothing to list.
-const EMPTY: &str = "No outline in this tab";
-
 /// How long the tab's outline must stay unchanged before it is read again.
 pub(in crate::window) const SETTLE: Duration = Duration::from_millis(300);
 
@@ -41,7 +36,7 @@ const LINE_GAP: &str = "  ";
 // Data Structures
 // ========================================================================
 
-/// The outline of the main tab last worked in.
+/// The outline, or the annotations, of the main tab last worked in.
 #[derive(Debug, Default)]
 pub(in crate::window) struct OutlineView {
     /// The entry chosen to go to, by the tab's own index for it, until the
@@ -61,6 +56,15 @@ pub(in crate::window) struct OutlineView {
     list: PanelList,
     /// The name of the tab outlined, `None` with none.
     source: Option<String>,
+    subject: Subject,
+}
+
+/// What of the tab a view lists.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(in crate::window) enum Subject {
+    Annotations,
+    #[default]
+    Outline,
 }
 
 // ========================================================================
@@ -68,6 +72,14 @@ pub(in crate::window) struct OutlineView {
 // ========================================================================
 
 impl OutlineView {
+    /// A view listing `subject` of the tab.
+    pub(in crate::window) fn new(subject: Subject) -> Self {
+        Self {
+            subject,
+            ..Self::default()
+        }
+    }
+
     /// Show `entries`, the outline of the tab named `source`, selecting `at`,
     /// the entry its cursor is in, when one is given.
     pub(in crate::window) fn set_outline(
@@ -221,7 +233,11 @@ impl OutlineView {
 
 impl PanelView for OutlineView {
     fn title(&self) -> String {
-        TITLE.to_string()
+        match self.subject {
+            Subject::Annotations => "Annotations",
+            Subject::Outline => "Outline",
+        }
+        .to_string()
     }
 
     fn list(&self) -> &PanelList {
@@ -283,7 +299,11 @@ impl PanelView for OutlineView {
 
 impl HostedView for OutlineView {
     fn view(&self) -> Element<'_, Self> {
-        list_view(self, EMPTY)
+        let empty = match self.subject {
+            Subject::Annotations => "No annotations in this tab",
+            Subject::Outline => "No outline in this tab",
+        };
+        list_view(self, empty)
     }
 }
 

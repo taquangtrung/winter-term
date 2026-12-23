@@ -34,13 +34,15 @@ pub(super) const SENTENCE_TOGGLE: &str = "toggle_sentence_highlight";
 /// The entries of [`COMMON_KEYS`] the palette lists, by id, under their
 /// titles. The motions and the search stay keys alone, and Winter's own PDF
 /// commands cover searching and SyncTeX.
-pub(super) const COMMON_PALETTE: [(&str, &str); 6] = [
-    ("save", "PDF: Save Annotations"),
+pub(super) const COMMON_PALETTE: [(&str, &str); 8] = [
+    ("save", "PDF: Save Changes"),
     ("show_links", "PDF: Toggle Link Outlines"),
     ("sentences", "PDF: Toggle Sentence Colors"),
     ("spelling", "PDF: Toggle Spelling"),
     ("position", "PDF: Say Where You Are"),
     ("count", "PDF: Count Words"),
+    ("next_annotation", "PDF: Next Annotation"),
+    ("previous_annotation", "PDF: Previous Annotation"),
 ];
 
 /// The entries of [`WINDOW_KEYS`] the palette lists, by id, under their
@@ -66,7 +68,7 @@ pub(super) const COMMON_KEYS: KeyTable<Act> = KeyTable {
             action: Act::Save,
             id: "save",
             keys: &["C-S-s"],
-            label: "Save the annotations into the file",
+            label: "Save the changes into the file",
         },
         Binding {
             action: Act::Jump(true),
@@ -212,6 +214,18 @@ pub(super) const COMMON_KEYS: KeyTable<Act> = KeyTable {
             keys: &["g C-g"],
             label: "Count the words selected, or the whole document's",
         },
+        Binding {
+            action: Act::Annotation(true),
+            id: "next_annotation",
+            keys: &["g a"],
+            label: "Next annotation",
+        },
+        Binding {
+            action: Act::Annotation(false),
+            id: "previous_annotation",
+            keys: &["g A"],
+            label: "Previous annotation",
+        },
     ],
     configurable: true,
     title: "PDF: Search",
@@ -231,13 +245,25 @@ pub(super) const NORMAL_KEYS: KeyTable<Act> = KeyTable {
             action: Act::Hints(HintUse::Follow),
             id: "hints_follow",
             keys: &["f"],
-            label: "Label the links in view, to follow one by its label",
+            label: "Label the links and form fields in view, to follow or fill one",
         },
         Binding {
             action: Act::Hints(HintUse::Preview),
             id: "hints_preview",
             keys: &["F"],
             label: "Label the links in view, to preview where one leads",
+        },
+        Binding {
+            action: Act::Annotate,
+            id: "change_annotation",
+            keys: &["a"],
+            label: "Change the annotation selected",
+        },
+        Binding {
+            action: Act::Unlock,
+            id: "unlock",
+            keys: &["RET"],
+            label: "Type an encrypted document's password",
         },
     ],
     configurable: true,
@@ -392,6 +418,18 @@ pub(super) const WINDOW_KEYS: KeyTable<Act> = KeyTable {
             id: "invert",
             keys: &["I"],
             label: "Invert the pages' colors",
+        },
+        Binding {
+            action: Act::DeleteAnnotation,
+            id: "delete_annotation",
+            keys: &["x"],
+            label: "Delete the annotation selected or under the cursor, asking first",
+        },
+        Binding {
+            action: Act::TakeBack,
+            id: "take_back",
+            keys: &["u"],
+            label: "Take back the last change not saved yet",
         },
         // Whatever was half-typed, abandoned, the way Escape does everywhere
         // else. Consumed even when nothing was pending, so Escape in a document
@@ -588,13 +626,7 @@ pub(super) const CURSOR_KEYS: KeyTable<Act> = KeyTable {
             action: Act::Annotate,
             id: "annotate",
             keys: &["a"],
-            label: "Annotate the selection, or the word under the cursor",
-        },
-        Binding {
-            action: Act::TakeBackAnnotation,
-            id: "take_back_annotation",
-            keys: &["u"],
-            label: "Take back the last annotation not saved yet",
+            label: "Annotate the selection or the word under the cursor, or change the annotation there",
         },
         Binding {
             action: Act::SwapEnds,
@@ -877,6 +909,9 @@ impl PdfEditor {
         if self.caret.visual != Visual::None {
             return self.act(Command::CaretVisual(Visual::None));
         }
+        if self.markup.selected.take().is_some() {
+            return EditorOutcome::Consumed;
+        }
         self.act(Command::CaretLeave)
     }
 
@@ -899,6 +934,7 @@ impl PdfEditor {
                 self.pending = Pending::default();
                 self.search_highlighted = false;
                 self.caret.found = None;
+                self.markup.selected = None;
                 EditorOutcome::Consumed
             }
             Act::AskPage => self.ask_page(),
@@ -974,8 +1010,11 @@ impl PdfEditor {
             },
             Act::SyncBack => self.sync_back(None),
             Act::Annotate => self.open_annotate_menu(),
-            Act::Save => self.save_annotations(),
-            Act::TakeBackAnnotation => self.take_back_annotation(),
+            Act::Annotation(forward) => self.step_annotation(forward),
+            Act::DeleteAnnotation => self.delete_annotation(),
+            Act::Save => self.save_changes(),
+            Act::TakeBack => self.take_back_change(),
+            Act::Unlock => self.ask_password(),
             Act::Visual(kind) => self.set_visual(kind),
             Act::Yank => self.on_yank_key(),
             Act::YankLineTail => {
@@ -1105,6 +1144,8 @@ impl PdfEditor {
                     self.notice = Some(PdfNotice::NoTextToCrop);
                     return EditorOutcome::Consumed;
                 }
+                // Parts drawn already reach past the crop, or short of it.
+                self.parts.clear();
                 self.relayout(|pdf| pdf.cropped = !pdf.cropped);
                 self.crop_drawn();
                 EditorOutcome::Consumed
@@ -1143,6 +1184,7 @@ impl PdfEditor {
                 self.inverted = !self.inverted;
                 self.generation += 1;
                 self.requested.clear();
+                self.parts.forget_requests();
                 self.request_visible();
                 EditorOutcome::Consumed
             }
@@ -1227,6 +1269,7 @@ impl PdfEditor {
         };
         match act(&mut self.caret, doc) {
             Effect::Moved => {
+                self.markup.selected = None;
                 match self.caret.found.is_some() {
                     true => self.scroll_search_into_view(),
                     false => self.scroll_caret_into_view(),

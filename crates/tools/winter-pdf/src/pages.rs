@@ -2,6 +2,7 @@
 //! the thumbnails beside them, and reading the file again when it changes on
 //! disk.
 
+use std::collections::HashSet;
 use std::collections::hash_map::Entry;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -11,15 +12,16 @@ use winter_model::editor::PdfMark;
 use winter_model::paint::Point;
 use winter_model::picture::{Blend, Content, Tile};
 
+use super::annotations::AnnotationAt;
 use super::document::Document;
+use super::file::OpenError;
 use super::layout::{Column, Crop};
 use super::notice::{FileFailure, PageFailure, PdfNotice};
 use super::worker::{Reply, Request, Worker};
 use super::{
     CROP_MARGIN, DrawnPage, DrawnThumb, KEEP_UNWANTED, LOOKAHEAD, MAX_DRAWN_SIDE, NEXT_KEY,
-    PdfEditor, READING_LINE, RELOAD_ATTEMPTS, Spelling, THUMB_FRAME, THUMB_LOOKAHEAD,
-    THUMB_MAX_WIDTH, THUMB_MIN_WIDTH, THUMB_SHARE, Thumbnails, Zoom, crop_rect, frame, layout,
-    sentences, stamp,
+    PdfEditor, RELOAD_ATTEMPTS, Spelling, THUMB_FRAME, THUMB_LOOKAHEAD, THUMB_MAX_WIDTH,
+    THUMB_MIN_WIDTH, THUMB_SHARE, Thumbnails, Zoom, crop_rect, frame, layout, sentences, stamp,
 };
 
 // ========================================================================
@@ -72,6 +74,7 @@ impl PdfEditor {
                 generation: self.generation,
                 invert: self.inverted,
                 page,
+                part: None,
                 scale,
                 thumb: false,
             });
@@ -81,6 +84,7 @@ impl PdfEditor {
             .retain(|_, at| now.saturating_duration_since(*at) < KEEP_UNWANTED);
         let wanted_at = &self.wanted_at;
         self.pages.retain(|page, _| wanted_at.contains_key(page));
+        self.request_parts(&column);
         self.request_thumbs();
     }
 
@@ -140,6 +144,7 @@ impl PdfEditor {
                 generation: self.generation,
                 invert: self.inverted,
                 page,
+                part: None,
                 scale,
                 thumb: true,
             });
@@ -207,10 +212,21 @@ impl PdfEditor {
         let Some(worker) = self.worker.as_ref() else {
             return;
         };
+        let mut part_came = false;
         for reply in worker.poll() {
             match reply {
                 Reply::Opened(Ok(opened)) => {
                     self.take_document(Document::new(opened.pdf, opened.sizes, opened.outline));
+                }
+                Reply::Opened(Err(OpenError::Locked)) => {
+                    // Asked for by a key, not here: the pane may be one of
+                    // several, and the keyboard in another.
+                    if self.password.take().is_some() {
+                        self.notice = Some(PdfNotice::WrongPassword);
+                    }
+                    self.locked = true;
+                    self.worker = None;
+                    return;
                 }
                 Reply::Opened(Err(why)) => {
                     self.notice = Some(PdfNotice::OpenFailed(FileFailure {
@@ -231,6 +247,12 @@ impl PdfEditor {
                             pixels: drawn.pixels,
                         };
                         thumbs.drawn.insert(page, thumb);
+                    }
+                }
+                Reply::Page(drawn) if let Some(part) = drawn.request.part => {
+                    if drawn.request.generation == self.generation {
+                        self.parts.take(part, drawn);
+                        part_came = true;
                     }
                 }
                 Reply::Page(drawn) => {
@@ -271,6 +293,10 @@ impl PdfEditor {
             }
         }
         self.crop_drawn();
+        // The view may have moved on from the part while it was drawn.
+        if part_came {
+            self.request_visible();
+        }
     }
 
     /// Cut each drawn page to the crop, the ones not cut to it yet, while
@@ -321,6 +347,7 @@ impl PdfEditor {
 
     /// Show `document`, at the page a restored tab was left on.
     pub(super) fn take_document(&mut self, document: Document) {
+        self.markup.revision += 1;
         self.document = Some(document);
         if let Some(page) = self.resume_page.take() {
             self.go_to_page(page - 1);
@@ -344,21 +371,7 @@ impl PdfEditor {
     /// view, and mark it.
     pub(super) fn reveal_mark(&mut self, mark: PdfMark) {
         self.mark = Some(mark);
-        let Some(column) = self.column() else {
-            return;
-        };
-        let Some(rect) = column.pages.get(mark.page) else {
-            return;
-        };
-        let scale = self.scale();
-        let (origin_x, origin_y) = rect.origin();
-        let left = origin_x + mark.left * scale;
-        let x = match left < self.scroll.0 || left > self.scroll.0 + self.pane.0 {
-            true => left - layout::GAP,
-            false => self.scroll.0,
-        };
-        let y = origin_y + mark.top * scale - self.pane.1 * READING_LINE;
-        self.scroll_to((x, y));
+        self.scroll_to_spot(mark.page, mark.left, mark.top);
     }
 
     // --------------------------------------------------------------------
@@ -369,7 +382,7 @@ impl PdfEditor {
     /// still from one look to the next, so a build still writing the file
     /// is not read half done.
     pub(super) fn watch_disk(&mut self) {
-        if self.reload.is_some() {
+        if self.reload.is_some() || self.markup.is_saving() {
             return;
         }
         let now = stamp(&self.path);
@@ -384,7 +397,8 @@ impl PdfEditor {
         }
         self.changed = None;
         self.disk = now;
-        self.reload = Some(Worker::open(self.path.clone()));
+        self.markup.rereading = None;
+        self.reload = Some(Worker::open(self.source()));
     }
 
     /// Take in what the rebuilt file's thread has said: once it has opened,
@@ -399,7 +413,15 @@ impl PdfEditor {
                 Reply::Opened(Ok(opened)) => {
                     self.worker = self.reload.take();
                     self.reload_failures = 0;
-                    self.take_reloaded(Document::new(opened.pdf, opened.sizes, opened.outline));
+                    if !opened.refused.is_empty() {
+                        self.markup.drop_refused(&opened.refused);
+                        self.notice = Some(PdfNotice::ChangesDropped(opened.refused.len()));
+                    }
+                    let document = Document::new(opened.pdf, opened.sizes, opened.outline);
+                    match self.markup.rereading.take() {
+                        Some(touched) => self.take_reread(document, &touched),
+                        None => self.take_reloaded(document),
+                    }
                     return;
                 }
                 Reply::Opened(Err(why)) => {
@@ -427,6 +449,39 @@ impl PdfEditor {
         }
     }
 
+    /// Show the document read again with the viewer's own changes, which are
+    /// on the pages `touched` alone: everything else stays as it is, those
+    /// pages' drawings until they are drawn anew.
+    fn take_reread(&mut self, mut document: Document, touched: &HashSet<usize>) {
+        if let Some(old) = self.document.take() {
+            document.keep_from(old, touched);
+        }
+        self.markup.revision += 1;
+        self.document = Some(document);
+        for (page, drawn) in &mut self.pages {
+            drawn.stale |= touched.contains(page);
+        }
+        self.parts.mark_stale(|page| touched.contains(&page));
+        self.parts.forget_requests();
+        self.requested.clear();
+        self.failed.clear();
+        self.generation += 1;
+        self.markup.forget_saved();
+        self.pointed = None;
+        if let Some(split) = self.sentences.as_mut() {
+            split.retain(|page, _| !touched.contains(page));
+        }
+        if let Some(spelling) = self.spelling.as_mut() {
+            spelling.found.retain(|page, _| !touched.contains(page));
+        }
+        if let Some(thumbs) = self.thumbnails.as_mut() {
+            thumbs.requested.clear();
+            thumbs.drawn.retain(|page, _| !touched.contains(page));
+        }
+        self.read_visible();
+        self.request_visible();
+    }
+
     /// Show the document read again after a rebuild where the reader was:
     /// the same spot of the same page, or the SyncTeX mark being shown. The
     /// pages drawn from the old file stay up until they are drawn anew, and
@@ -434,16 +489,22 @@ impl PdfEditor {
     pub(super) fn take_reloaded(&mut self, document: Document) {
         let place = self.place();
         let count = document.page_count();
+        self.markup.revision += 1;
         self.document = Some(document);
         self.pages.retain(|page, _| *page < count);
         for drawn in self.pages.values_mut() {
             drawn.stale = true;
         }
+        self.parts.mark_stale(|_| true);
+        self.parts.forget_requests();
         self.requested.clear();
         self.failed.clear();
         self.generation += 1;
         self.caret.forget_places();
         self.markup.forget_saved();
+        self.markup.selected = None;
+        self.pointed = None;
+        self.filling = None;
         self.drag_origin = None;
         self.hints = None;
         self.menu_spot = None;
@@ -483,6 +544,12 @@ impl PdfEditor {
         );
         self.split_visible();
         self.check_visible();
+        // The annotation selected is drawn and written about from its page's.
+        if let Some(AnnotationAt::Saved(id)) = &self.markup.selected
+            && let Some(doc) = self.document.as_mut()
+        {
+            doc.annotations(id.page);
+        }
         if !text && !links {
             return;
         }
