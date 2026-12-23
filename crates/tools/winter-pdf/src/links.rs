@@ -4,7 +4,6 @@
 //! page it is followed from.
 
 use pdfty::model;
-use pdfty::{Dictionary, Object, Rect, Store};
 
 use super::file::PdfFile;
 use super::outline::Target;
@@ -12,9 +11,6 @@ use super::outline::Target;
 // ========================================================================
 // Constants
 // ========================================================================
-
-/// The action a link into the document carries.
-const GO_TO: &[u8] = b"GoTo";
 
 /// The most links read from one page: a malformed page listing annotations
 /// without end stops here.
@@ -78,8 +74,6 @@ pub fn page_links(pdf: &PdfFile, page: usize) -> Vec<Found> {
         return Vec::new();
     };
     let links = model::links(pdf.store(), &placed.page).unwrap_or_default();
-    // Looked for only when a link leads nowhere, which few documents have.
-    let mut citations: Option<Vec<Rect>> = None;
     links
         .into_iter()
         .take(MAX_LINKS)
@@ -90,87 +84,16 @@ pub fn page_links(pdf: &PdfFile, page: usize) -> Vec<Found> {
                     LinkTo::Spot(Target::of(pdf, &destination)?)
                 }
                 Some(model::Target::Uri(uri)) => LinkTo::Uri(uri),
-                Some(_) => return None,
-                None => {
-                    let citations = citations
-                        .get_or_insert_with(|| citation_boxes(pdf.store(), &placed.page.dict));
-                    return citations
-                        .contains(&link.rect)
+                Some(model::Target::UnresolvedDestination(name)) => {
+                    return name
+                        .starts_with(CITATION_PREFIX)
                         .then_some(Found::Citation(bounds));
                 }
+                _ => return None,
             };
             Some(Found::Link(Link { bounds, to }))
         })
         .collect()
-}
-
-/// The boxes, in user space, of the links on the page `page` whose
-/// destination is named as a citation's is.
-fn citation_boxes(store: &Store, page: &Dictionary) -> Vec<Rect> {
-    let Some(annotations) = value(store, page, b"Annots") else {
-        return Vec::new();
-    };
-    let annotations = annotations.as_array().unwrap_or_default();
-    annotations
-        .iter()
-        .take(MAX_LINKS)
-        .filter_map(|annotation| {
-            let annotation = store.resolve(annotation).ok()?;
-            let annotation = annotation.as_dict().ok()?;
-            let name = destination_name(store, annotation)?;
-            name.starts_with(CITATION_PREFIX).then_some(())?;
-            rect(store, annotation)
-        })
-        .collect()
-}
-
-/// The name the link `annotation` gives its destination by, as its `/Dest`
-/// or its `GoTo` action's, when it gives one: what is left of a destination
-/// a PDF no longer lists.
-fn destination_name(store: &Store, annotation: &Dictionary) -> Option<Vec<u8>> {
-    let destination = match value(store, annotation, b"Dest") {
-        Some(destination) => destination,
-        None => {
-            let action = value(store, annotation, b"A")?;
-            let action = action.as_dict().ok()?;
-            let kind = value(store, action, b"S")?;
-            (kind.as_name().ok()? == GO_TO).then_some(())?;
-            value(store, action, b"D")?
-        }
-    };
-    match destination {
-        Object::Name(name) => Some(name.as_bytes().to_vec()),
-        Object::String(name) => Some(name.bytes.to_vec()),
-        _ => None,
-    }
-}
-
-/// The `/Rect` of `annotation`, its corners put in order.
-fn rect(store: &Store, annotation: &Dictionary) -> Option<Rect> {
-    let corners = value(store, annotation, b"Rect")?;
-    let corners: Vec<f64> = corners
-        .as_array()
-        .ok()?
-        .iter()
-        .map(|corner| store.resolve(corner).ok()?.as_number().ok())
-        .collect::<Option<_>>()?;
-    let &[a, b, c, d] = corners.as_slice() else {
-        return None;
-    };
-    Some(Rect {
-        x0: a.min(c),
-        x1: a.max(c),
-        y0: b.min(d),
-        y1: b.max(d),
-    })
-}
-
-/// The object `dict` has under `key`, a reference followed.
-fn value(store: &Store, dict: &Dictionary, key: &[u8]) -> Option<Object> {
-    store
-        .get_key(dict, key)
-        .ok()?
-        .map(|found| Object::clone(&found))
 }
 
 // ========================================================================
