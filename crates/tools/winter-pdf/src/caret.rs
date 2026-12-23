@@ -963,12 +963,12 @@ mod tests {
         let texts = pages
             .iter()
             .map(|lines| {
-                let glyphs = lines
+                let lines = lines
                     .iter()
                     .enumerate()
                     .flat_map(|(row, line)| words(line, 20.0, 40.0 + row as f32 * 14.0, 10.0))
                     .collect();
-                PageText::new(glyphs)
+                PageText::new(lines)
             })
             .collect();
         Document::of_text(vec![PAGE; pages.len()], texts)

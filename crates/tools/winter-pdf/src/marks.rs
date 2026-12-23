@@ -14,7 +14,6 @@ use super::document::Document;
 use super::layout::Column;
 use super::links::{Link, LinkTo};
 use super::notice::{PdfNotice, Suggestions, WordFailure};
-use super::text::union;
 use super::{
     Bounds, CARET_WIDTH, LINK_LINE, MIN_CARET_HEIGHT, MIN_MARK_WIDTH, PdfEditor, SENTENCE_TINTS,
     SPELLING_LINE, Spelling, caret, frame, spelling,
@@ -102,10 +101,7 @@ impl PdfEditor {
         let run = *self.spelling.as_ref()?.found.get(&page)?.get(index)?;
         let line = self.document.as_ref()?.read(page)?.lines.get(run.line)?;
         let word = line.text.get(run.from..=run.to)?.iter().collect();
-        let bounds = union(
-            line.boxes.get(run.from)?.bounds(),
-            line.boxes.get(run.to)?.bounds(),
-        );
+        let bounds = line.span(run.from, run.to)?;
         Some((word, bounds))
     }
 
@@ -172,12 +168,9 @@ impl PdfEditor {
                     let Some(line) = text.lines.get(run.line) else {
                         continue;
                     };
-                    let (Some(first), Some(last)) =
-                        (line.boxes.get(run.from), line.boxes.get(run.to))
-                    else {
+                    let Some(bounds) = line.span(run.from, run.to) else {
                         continue;
                     };
-                    let bounds = union(first.bounds(), last.bounds());
                     tiles.push(tint.tile(self.on_screen(column, page, bounds)));
                 }
             }
@@ -357,8 +350,5 @@ pub(super) fn line_bounds(
     to: usize,
 ) -> Option<Bounds> {
     let line = doc.read(page)?.lines.get(line)?;
-    let last = line.boxes.len().checked_sub(1)?;
-    let first = line.boxes[from.min(last)].bounds();
-    let end = line.boxes[to.min(last)].bounds();
-    Some(union(first, end))
+    line.span(from, to)
 }

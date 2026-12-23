@@ -2,11 +2,11 @@
 //! PDF the first time something needs it and kept.
 
 use std::collections::{HashMap, HashSet};
-use std::ops::ControlFlow;
 use std::sync::Arc;
 
-use pdfty::device::{Device, ShowGlyph, draw_page};
-use pdfty::ops::{Point, Transform};
+use pdfty::device::draw_page;
+use pdfty::ops::Transform;
+use pdfty::text::TextDevice;
 
 use super::file::PdfFile;
 use super::forms::{self, Field};
@@ -14,15 +14,11 @@ use super::links::{Found, Link, LinkTo, page_links};
 use super::outline::{Entry, Target};
 use super::references;
 use super::saved::{self, SavedAnnotation};
-use super::text::{Glyph, PageText, union};
+use super::text::{PageText, union};
 
 // ========================================================================
 // Constants
 // ========================================================================
-
-/// How far past the end of a run of glyphs, in font sizes, the next may stand
-/// and still be of the run.
-const MAX_RUN_GAP: f32 = 0.5;
 
 /// How many pages, from the first, the text's box is measured over: enough
 /// to see past a title page, few enough to read at once.
@@ -52,12 +48,6 @@ pub struct Document {
     sizes: Vec<(f32, f32)>,
     /// Each page's text, once read.
     texts: HashMap<usize, PageText>,
-}
-
-/// Collects the glyphs a page draws, and draws nothing.
-#[derive(Default)]
-struct GlyphCollector {
-    glyphs: Vec<Glyph>,
 }
 
 // ========================================================================
@@ -319,73 +309,30 @@ impl Document {
 }
 
 // ========================================================================
-// GlyphCollector
-// ========================================================================
-
-impl GlyphCollector {
-    /// Take `rest`, a glyph of a run the file gives one text for
-    /// (`/ActualText`), into the glyph before it: the run's first has all of
-    /// the text, so its box is the run's.
-    fn extend_last(&mut self, rest: &Glyph) {
-        if let Some(last) = self.glyphs.last_mut()
-            && last.y == rest.y
-            && (rest.x - last.x - last.width).abs() < last.height * MAX_RUN_GAP
-        {
-            last.width = last.width.max(rest.x + rest.width - last.x);
-        }
-    }
-}
-
-impl Device for GlyphCollector {
-    fn supports_glyphs(&self) -> bool {
-        true
-    }
-
-    fn supports_images(&self) -> bool {
-        false
-    }
-
-    fn supports_masks(&self) -> bool {
-        false
-    }
-
-    fn supports_outlines(&self) -> bool {
-        false
-    }
-
-    fn supports_shadings(&self) -> bool {
-        false
-    }
-
-    fn show_glyph(&mut self, glyph: &ShowGlyph<'_>) -> ControlFlow<()> {
-        let Some(text) = glyph.unicode else {
-            return ControlFlow::Continue(());
-        };
-        let place = |x: f32, y: f32| glyph.transform.apply(Point { x, y });
-        let (start, end, up) = (place(0.0, 0.0), place(glyph.advance, 0.0), place(0.0, 1.0));
-        let read = Glyph {
-            height: (up.x - start.x).hypot(up.y - start.y),
-            text: text.to_string(),
-            width: (end.x - start.x).abs(),
-            x: glyph.origin.x,
-            y: glyph.origin.y,
-        };
-        if text.is_empty() {
-            self.extend_last(&read);
-        } else {
-            self.glyphs.push(read);
-        }
-        ControlFlow::Continue(())
-    }
-}
-
-// ========================================================================
 // Free functions
 // ========================================================================
 
-/// The text of page `page` of `pdf`, rebuilt from the glyphs it draws.
+/// The text of page `page` of `pdf`, laid out as the page is shown, turned
+/// and cropped; empty past the last page.
 pub fn page_text(pdf: &PdfFile, page: usize) -> PageText {
-    PageText::new(read_glyphs(pdf, page))
+    let Some(placed) = pdf.pages().get(page) else {
+        return PageText::default();
+    };
+    let height = placed.size.1;
+    let Transform { a, b, c, d, e, f } = placed.to_shown;
+    // As shown, but measured up from the bottom, as pdfty reads a page.
+    let upward = Transform {
+        a,
+        b: -b,
+        c,
+        d: -d,
+        e,
+        f: height - f,
+    };
+    let mut device = TextDevice::new();
+    // A page that stops part-way keeps the text read before it did.
+    let _ = draw_page(pdf.store(), &placed.page, upward, &mut device);
+    PageText::read(&device.finish(), height)
 }
 
 /// The text of each page of the PDF `bytes` hold, a page's lines in reading
@@ -401,18 +348,6 @@ pub fn pages_lines(bytes: Vec<u8>) -> Option<impl Iterator<Item = Vec<String>>> 
             .map(|line| line.text.iter().collect())
             .collect()
     }))
-}
-
-/// The glyphs page `page` of `pdf` draws, placed as the page is shown:
-/// turned and cropped, at scale one, down from its top-left.
-fn read_glyphs(pdf: &PdfFile, page: usize) -> Vec<Glyph> {
-    let Some(placed) = pdf.pages().get(page) else {
-        return Vec::new();
-    };
-    let mut collector = GlyphCollector::default();
-    // A page that stops part-way keeps the text read before it did.
-    let _ = draw_page(pdf.store(), &placed.page, placed.to_shown, &mut collector);
-    collector.glyphs
 }
 
 // ========================================================================

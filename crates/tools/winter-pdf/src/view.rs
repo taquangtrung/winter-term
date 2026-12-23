@@ -6,7 +6,6 @@ use std::time::Instant;
 use super::caret::Pos;
 use super::document::Document;
 use super::layout::Column;
-use super::text::union;
 use super::{
     Bounds, GLIDE, Glide, MIN_CARET_HEIGHT, PdfEditor, READING_LINE, Zoom, layout, outside,
 };
@@ -248,13 +247,8 @@ impl PdfEditor {
         let doc = self.document.as_mut()?;
         if let Some(found) = self.caret.found {
             let line = doc.text(found.at.page)?.lines.get(found.at.line)?;
-            let last = line.boxes.len().checked_sub(1)?;
-            let start = found.at.char.min(last);
-            let end = (found.at.char + found.length.saturating_sub(1)).min(last);
-            return Some((
-                found.at.page,
-                union(line.boxes[start].bounds(), line.boxes[end].bounds()),
-            ));
+            let end = found.at.char + found.length.saturating_sub(1);
+            return Some((found.at.page, line.span(found.at.char, end)?));
         }
         let pos = self.caret.pos?;
         let line = doc.text(pos.page)?.lines.get(pos.line)?;
@@ -357,11 +351,7 @@ impl PdfEditor {
             }
         }
         let (_, line) = best?;
-        let boxes = &text.lines[line].boxes;
-        let char = boxes
-            .iter()
-            .position(|cell| at.0 < cell.x + cell.width)
-            .unwrap_or(boxes.len().saturating_sub(1));
+        let char = text.lines[line].nearest(at.0);
         Some(Pos::new(page, line, char))
     }
 

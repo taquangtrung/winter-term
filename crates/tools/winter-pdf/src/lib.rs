@@ -1,7 +1,7 @@
 //! PDF: one document, drawn by Winter itself.
 //!
 //! The pages are drawn on a thread of their own and placed over the pane as
-//! pictures; their text is rebuilt from the glyphs, for a vim cursor to move
+//! pictures; their text is laid out in lines, for a vim cursor to move
 //! through, search, select, and copy.
 //!
 //! The viewer's state and its types are here; what it does is split by

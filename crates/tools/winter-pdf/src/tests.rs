@@ -35,12 +35,12 @@ fn reader(pages: &[&[&str]]) -> PdfEditor {
     let texts = pages
         .iter()
         .map(|lines| {
-            let glyphs = lines
+            let lines = lines
                 .iter()
                 .enumerate()
                 .flat_map(|(row, line)| words(line, 40.0, 60.0 + row as f32 * 14.0, 10.0))
                 .collect();
-            PageText::new(glyphs)
+            PageText::new(lines)
         })
         .collect();
     let mut pdf = PdfEditor::opening(None, PathBuf::from("/tmp/paper.pdf"));
@@ -833,7 +833,7 @@ fn test_a_restart_brings_the_document_back_at_the_page_it_was_on() {
     let page: &[&str] = &["text"];
     back.take_document(Document::of_text(
         vec![LETTER; 10],
-        vec![PageText::new(words(page[0], 40.0, 60.0, 10.0)); 10],
+        vec![PageText::new(words(page[0], 40.0, 60.0, 10.0).into_iter().collect()); 10],
     ));
     assert_eq!(page_of(&back), "Page 7 / 10");
 }

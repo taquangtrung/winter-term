@@ -80,12 +80,12 @@ mod tests {
     use super::*;
 
     fn page(lines: &[&str]) -> PageText {
-        let glyphs = lines
+        let lines = lines
             .iter()
             .enumerate()
             .flat_map(|(row, line)| words(line, 40.0, 60.0 + row as f32 * 14.0, 10.0))
             .collect();
-        PageText::new(glyphs)
+        PageText::new(lines)
     }
 
     /// The words of `lines` found misspelled.
