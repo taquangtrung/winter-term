@@ -18,55 +18,95 @@ use super::store::CalendarStore;
 
 /// The calendar page's own look, in the theme's colors Winter hands it.
 /// The page is the pane's height whatever the span, never scrolling: the
-/// footer keeps its height, and the span's grid shares the rest evenly, every day of a week or a month the same size and every
-/// month of several the same size. What a day or the footer lists past its
-/// room is cut off, said by a count.
+/// footer keeps its height, and the span's grid shares the rest evenly,
+/// every day of a week or a month the same size and every month of several
+/// the same size. What a day or the footer lists past its room is cut off,
+/// said by a count. An event's bar is a gradient's first stretch, since the
+/// engine draws no border on one side of a rounded box.
 const STYLE: &str = "<style>
+:root { --card: color-mix(in srgb, var(--fg) 5%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 13%, var(--bg)); }
+.hue0 { --hue: var(--info); }
+.hue1 { --hue: var(--success); }
+.hue2 { --hue: var(--purple); }
+.hue3 { --hue: var(--warning); }
+.hue4 { --hue: var(--teal); }
 body { box-sizing: border-box; height: 100vh; overflow: hidden; display: flex;
-  flex-direction: column; gap: 10px; }
-.days { flex: 1 1 0; min-height: 0; display: grid; gap: 4px;
+  flex-direction: column; gap: 12px; }
+.days { flex: 1 1 0; min-height: 0; display: grid; gap: 5px;
   grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.wd { color: var(--muted); font-size: 0.8em; padding: 0 8px; }
+.wd { color: var(--muted); font-size: 0.85em; font-weight: 600; padding: 0 9px; }
+.wd.now { color: var(--accent); }
 .day { box-sizing: border-box; min-height: 0; overflow: hidden; display: flex;
-  flex-direction: column; gap: 3px; padding: 5px 6px; border-radius: 8px;
-  border: 1px solid transparent; background: var(--tint); }
-.day.other { background: transparent; color: var(--muted); }
+  flex-direction: column; gap: 3px; padding: 5px 6px; border-radius: 7px;
+  border: 1px solid var(--line); background: var(--card); }
+.day.weekend { background: transparent; }
+.day.other { background: transparent; border-color: transparent; color: var(--muted); }
+.day.today { background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
 .day.selected { border-color: var(--accent); }
 .num { flex: none; align-self: flex-start; min-width: 22px; height: 22px; line-height: 22px;
-  border-radius: 11px; text-align: center; font-size: 0.9em; font-weight: 600; }
+  border-radius: 11px; text-align: center; font-size: 0.95em; font-weight: 600; }
 .today .num { color: var(--bg); background: var(--accent); }
-.ev { flex: none; font-size: 0.8em; line-height: 1.35; padding: 1px 6px; border-radius: 4px;
-  border-left: 2px solid var(--info); background: var(--bg); white-space: nowrap;
-  overflow: hidden; }
-.ev .at { color: var(--muted); }
-.more { flex: none; font-size: 0.75em; color: var(--muted); padding-left: 6px; }
+.ev { flex: none; font-size: 0.85em; line-height: 1.4; padding: 1px 6px 1px 9px;
+  border-radius: 4px; white-space: nowrap; overflow: hidden;
+  background: linear-gradient(to right, var(--hue) 3px,
+    color-mix(in srgb, var(--hue) 24%, var(--bg)) 3px); }
+.other .ev { opacity: 0.5; }
+.ev .at { font-weight: 600; color: color-mix(in srgb, var(--hue) 70%, var(--fg)); }
+.more { flex: none; font-size: 0.8em; color: var(--muted); padding-left: 9px; }
 .months { flex: 1 1 0; min-height: 0; display: grid; gap: 10px; }
-.mini { min-height: 0; overflow: hidden; display: flex; flex-direction: column; padding: 8px;
-  border-radius: 8px; background: var(--tint); }
-.mini .name { flex: none; font-weight: 600; margin: 0 0 4px 4px; }
-.mini .grid { flex: 1 1 0; min-height: 0; display: grid; gap: 1px; font-size: 0.85em;
+.mini { box-sizing: border-box; min-height: 0; overflow: hidden; display: flex;
+  flex-direction: column; padding: 9px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--card); }
+.mini .name { flex: none; font-weight: 600; margin: 0 0 4px 6px; }
+.mini.now { border-color: color-mix(in srgb, var(--accent) 50%, var(--bg)); }
+.mini.now .name { color: var(--accent); }
+.mini .grid { flex: 1 1 0; min-height: 0; display: grid; gap: 2px; font-size: 0.9em;
   grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .mini .wd { padding: 0; text-align: center; }
 .d { display: flex; align-items: center; justify-content: center; min-height: 0;
-  border-radius: 6px; border: 1px solid transparent; }
+  border-radius: 5px; border: 1px solid transparent; }
+.d.weekend { color: var(--muted); }
 .d.other { visibility: hidden; }
-.d.busy { color: var(--info); font-weight: 600; }
-.d.today { color: var(--bg); background: var(--accent); }
+.d.busy1 { background: color-mix(in srgb, var(--info) 20%, var(--bg)); color: var(--fg); }
+.d.busy2 { background: color-mix(in srgb, var(--info) 38%, var(--bg)); color: var(--fg); }
+.d.busy3 { background: color-mix(in srgb, var(--info) 58%, var(--bg)); color: var(--fg); }
+.d.today { color: var(--bg); background: var(--accent); font-weight: 600; }
 .d.selected { border-color: var(--accent); }
-.foot { flex: none; box-sizing: border-box; height: 9.5em; overflow: hidden; padding-top: 8px;
-  border-top: 1px solid var(--border); }
-.foot .date { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
-.foot .date b { font-weight: 600; }
-.foot .count { color: var(--muted); font-size: 0.9em; }
+.d.today.selected { border-color: var(--fg); }
+.foot { flex: none; box-sizing: border-box; height: 10.2em; overflow: hidden; padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.foot .date { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+.foot .date b { font-size: 1.1em; font-weight: 600; margin-right: 4px; }
+.count { padding: 0 8px; border-radius: 9px; font-size: 0.85em; font-weight: 600;
+  color: color-mix(in srgb, var(--hue) 70%, var(--fg));
+  background: color-mix(in srgb, var(--hue) 22%, var(--bg)); }
 .items { display: grid; grid-auto-flow: column; grid-template-rows: repeat(4, auto);
   grid-auto-columns: minmax(0, 1fr); column-gap: 24px; }
-.item { padding: 2px 0; white-space: nowrap; overflow: hidden; }
-.when { display: inline-block; min-width: 104px; color: var(--muted); }
-.task.done { color: var(--muted); text-decoration: line-through; }
-.prio { color: var(--warning); }
+.item { display: flex; align-items: center; padding: 2px 0; white-space: nowrap;
+  overflow: hidden; }
+.item > * { flex: none; }
+.dot { width: 8px; height: 8px; border-radius: 4px; margin: 0 9px 0 2px; background: var(--hue); }
+.when { min-width: 104px; color: var(--muted); }
+.box { box-sizing: border-box; width: 12px; height: 12px; margin: 0 7px 0 0;
+  border-radius: 3px; border: 2px solid var(--warning); }
+.done .box { background: var(--success); border-color: var(--success); }
+.done .title { color: var(--muted); text-decoration: line-through; }
+.prio { margin-right: 6px; font-weight: 600;
+  color: color-mix(in srgb, var(--warning) 75%, var(--fg)); }
 .note { margin-left: 10px; color: var(--muted); }
 .none { color: var(--muted); }
 </style>";
+
+/// The hues events are told apart by, the classes `hue0` and on.
+const HUES: u32 = 5;
+
+/// The start and the multiplier of the 32-bit FNV-1a hash.
+const FNV_OFFSET: u32 = 0x811c_9dc5;
+const FNV_PRIME: u32 = 0x0100_0193;
+
+/// The most events a day of a small month is shaded deeper for.
+const MAX_SHADE: usize = 3;
 
 /// The days of a week, as the grids head their columns.
 const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -74,11 +114,14 @@ const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /// The weekdays as a small month heads its columns.
 const WEEKDAY_LETTERS: [&str; 7] = ["M", "T", "W", "T", "F", "S", "S"];
 
-/// The weeks a month grid shows, enough for any month.
+/// The weeks a small month shows, enough for any month.
 const MONTH_WEEKS: i64 = 6;
 
 /// The days of a week.
 const WEEK_DAYS: i64 = 7;
+
+/// Saturday, counted from Monday as zero.
+const FIRST_WEEKEND_DAY: u32 = 5;
 
 /// The agenda items the footer has room for, four to a column, two
 /// columns, before it says how many more.
@@ -273,7 +316,8 @@ impl CalendarView {
             Span::Weeks2 => self.day_grid(&mut html, &events, first, 2, None),
             Span::Month => {
                 let start = grid_start(first);
-                self.day_grid(&mut html, &events, start, MONTH_WEEKS, Some(first.month()))
+                let weeks = weeks_between(start, last);
+                self.day_grid(&mut html, &events, start, weeks, Some(first.month()))
             }
             Span::Months3 | Span::Months6 | Span::Year => self.months_grid(&mut html, &events),
         }
@@ -348,8 +392,14 @@ impl CalendarView {
             html,
             "<div class=\"days\" style=\"grid-template-rows: auto repeat({weeks}, minmax(0, 1fr))\">"
         );
-        for name in WEEKDAYS {
-            let _ = write!(html, "<div class=\"wd\">{name}</div>");
+        let today = crate::today();
+        let shows_today = (0..weeks * WEEK_DAYS)
+            .filter_map(|offset| start.add_days(offset))
+            .any(|date| date == today && month.is_none_or(|month| date.month() == month));
+        for (at, name) in WEEKDAYS.into_iter().enumerate() {
+            let now = shows_today && at as u32 == today.weekday().days_from_monday();
+            let class = if now { "wd now" } else { "wd" };
+            let _ = write!(html, "<div class=\"{class}\">{name}</div>");
         }
         for offset in 0..weeks * WEEK_DAYS {
             let date = start.add_days(offset).unwrap_or(start);
@@ -383,7 +433,12 @@ impl CalendarView {
                 (Some(start), true) => format!("<span class=\"at\">{}</span> ", escape(start)),
                 _ => String::new(),
             };
-            let _ = write!(html, "<div class=\"ev\">{at}{}</div>", escape(&event.title));
+            let _ = write!(
+                html,
+                "<div class=\"ev hue{}\">{at}{}</div>",
+                hue_of(&event.title),
+                escape(&event.title)
+            );
         }
         let more = day.map_or(0, Vec::len).saturating_sub(shown);
         if more > 0 {
@@ -392,8 +447,8 @@ impl CalendarView {
         html.push_str("</div>");
     }
 
-    /// The months of the span as small month grids, the days with events
-    /// marked.
+    /// The months of the span as small month grids, a day shaded deeper the
+    /// more events it has.
     fn months_grid(&self, html: &mut String, events: &BTreeMap<String, Vec<CalendarEvent>>) {
         let (first, _) = self.shown_range();
         let (across, down) = self.span.layout();
@@ -404,9 +459,12 @@ impl CalendarView {
         );
         for index in 0..across * down {
             let month = first.add_months(index as i32).unwrap_or(first);
+            let today = crate::today();
+            let now = (month.year(), month.month()) == (today.year(), today.month());
+            let class = if now { "mini now" } else { "mini" };
             let _ = write!(
                 html,
-                "<div class=\"mini\"><div class=\"name\">{}</div>\
+                "<div class=\"{class}\"><div class=\"name\">{}</div>\
                  <div class=\"grid\" style=\"grid-template-rows: auto repeat({MONTH_WEEKS}, minmax(0, 1fr))\">",
                 month.format("%B")
             );
@@ -418,8 +476,9 @@ impl CalendarView {
                 let date = start.add_days(offset).unwrap_or(start);
                 let other = date.month() != month.month();
                 let (mut class, current) = self.day_class("d", date, other);
-                if !other && events.contains_key(&iso(date)) {
-                    class.push_str(" busy");
+                let count = events.get(&iso(date)).map_or(0, Vec::len);
+                if !other && count > 0 {
+                    let _ = write!(class, " busy{}", count.min(MAX_SHADE));
                 }
                 let _ = write!(html, "<div class=\"{class}\"{current}>{}</div>", date.day());
             }
@@ -433,6 +492,9 @@ impl CalendarView {
     /// day is.
     fn day_class(&self, base: &str, date: Date, other: bool) -> (String, &'static str) {
         let mut class = String::from(base);
+        if date.weekday().days_from_monday() >= FIRST_WEEKEND_DAY {
+            class.push_str(" weekend");
+        }
         if other {
             class.push_str(" other");
             return (class, "");
@@ -455,7 +517,7 @@ impl CalendarView {
             .load_agenda_for_date(&iso(self.selected_date), self.selected_date.year());
         let _ = write!(
             html,
-            "<div class=\"foot\"><div class=\"date\"><b>{}</b><span class=\"count\">{}</span></div>",
+            "<div class=\"foot\"><div class=\"date\"><b>{}</b>{}</div>",
             self.selected_date.format("%A, %B %-d, %Y"),
             agenda_count(&agenda)
         );
@@ -511,6 +573,17 @@ fn grid_start(date: Date) -> Date {
         .unwrap_or(date)
 }
 
+/// The weeks from the Monday `start` to the one `last` is in.
+fn weeks_between(start: Date, last: Date) -> i64 {
+    (1..MONTH_WEEKS)
+        .find(|weeks| {
+            start
+                .add_days(weeks * WEEK_DAYS)
+                .is_some_and(|next| next > last)
+        })
+        .unwrap_or(MONTH_WEEKS)
+}
+
 /// `date` as the event files write it: `2026-03-18`.
 fn iso(date: Date) -> String {
     date.format("%Y-%m-%d")
@@ -536,7 +609,7 @@ fn days_title(first: Date, last: Date) -> String {
     format!("{} to {}", first.format("%B %-d"), last.format("%-d, %Y"))
 }
 
-/// How many events and due tasks `agenda` holds, in words.
+/// How many events and due tasks `agenda` holds, in words, each a badge.
 fn agenda_count(agenda: &[AgendaItem]) -> String {
     let events = agenda
         .iter()
@@ -548,11 +621,26 @@ fn agenda_count(agenda: &[AgendaItem]) -> String {
         1 => Some(format!("1 {one}")),
         _ => Some(format!("{count} {one}s")),
     };
-    [counted(events, "event"), counted(tasks, "task")]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(", ")
+    let badge = |hue: &str, count: Option<String>| {
+        count.map(|count| format!("<span class=\"count {hue}\">{count}</span>"))
+    };
+    [
+        badge("hue0", counted(events, "event")),
+        badge("hue3", counted(tasks, "task")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// The hue an event titled `title` is drawn in: the same for the same title,
+/// so one that repeats is told at a glance. FNV-1a, whose high bits, unlike
+/// its low ones, every character reaches.
+fn hue_of(title: &str) -> u32 {
+    let hash = title.to_lowercase().bytes().fold(FNV_OFFSET, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(FNV_PRIME)
+    });
+    (hash >> 16) % HUES
 }
 
 /// One event or due task of the footer.
@@ -574,7 +662,9 @@ fn agenda_item(html: &mut String, item: &AgendaItem) {
             };
             let _ = write!(
                 html,
-                "<div class=\"item\"><span class=\"when\">{}</span>{}{notes}</div>",
+                "<div class=\"item hue{}\"><span class=\"dot\"></span>\
+                 <span class=\"when\">{}</span><span>{}</span>{notes}</div>",
+                hue_of(&event.title),
                 escape(&when),
                 escape(&event.title)
             );
@@ -584,15 +674,15 @@ fn agenda_item(html: &mut String, item: &AgendaItem) {
             priority,
             title,
         } => {
-            let mark = if *checked { "☑" } else { "☐" };
             let priority = priority
                 .as_ref()
-                .map(|p| format!("<span class=\"prio\">#{}</span> ", escape(p)))
+                .map(|p| format!("<span class=\"prio\">#{}</span>", escape(p)))
                 .unwrap_or_default();
             let done = if *checked { " done" } else { "" };
             let _ = write!(
                 html,
-                "<div class=\"item task{done}\"><span class=\"when\">{mark}</span>{priority}{}</div>",
+                "<div class=\"item task{done}\"><span class=\"box\"></span>\
+                 <span class=\"when\">Due</span>{priority}<span class=\"title\">{}</span></div>",
                 escape(title)
             );
         }
@@ -846,7 +936,9 @@ mod tests {
         .expect("written");
         let page = spanning_in(dir.clone(), Span::Month).calendar_page();
         assert!(
-            page.contains("Dentist<span class=\"note\">Bring the card \u{00b7} Room 4</span>"),
+            page.contains(
+                "Dentist</span><span class=\"note\">Bring the card \u{00b7} Room 4</span>"
+            ),
             "{page}"
         );
         assert!(page.contains("1 event<"), "notes are not events");
@@ -856,5 +948,26 @@ mod tests {
     #[test]
     fn test_text_from_the_files_is_never_read_as_markup() {
         assert_eq!(escape("<b>a & b</b>"), "&lt;b&gt;a &amp; b&lt;/b&gt;");
+    }
+
+    #[test]
+    fn test_a_month_takes_only_the_weeks_it_needs() {
+        let weeks = |year, month| {
+            let first = Date::new(year, month, 1).expect("a date");
+            let last = first.add_months(1).and_then(|next| next.add_days(-1));
+            weeks_between(grid_start(first), last.expect("a date"))
+        };
+        assert_eq!(weeks(2027, 2), 4, "February from a Monday");
+        assert_eq!(weeks(2026, 12), 5);
+        assert_eq!(weeks(2026, 8), 6, "31 days from a Saturday");
+        assert_eq!(weeks(2026, 5), 5, "its last day a Sunday");
+    }
+
+    #[test]
+    fn test_an_event_keeps_its_hue_and_titles_take_every_hue() {
+        assert_eq!(hue_of("Team Standup"), hue_of("team standup"));
+        let hues: std::collections::BTreeSet<u32> =
+            (0..40).map(|at| hue_of(&format!("Event {at}"))).collect();
+        assert_eq!(hues, (0..HUES).collect());
     }
 }

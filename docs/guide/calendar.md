@@ -13,6 +13,8 @@ Calendar (`Agenda: Calendar`) shows the events you keep in Markdown files, from 
 
 The buttons in the header do the same, and `Agenda` at its left goes to [GTD Tasks](gtd.md) or Today. The page always fits the tab: when a day holds more events than its box has room for, it says how many more, and so does the footer.
 
+An event keeps one color wherever it shows, picked from its title, so one that repeats stands out. From 3 months up, a day is shaded deeper the more events it has.
+
 Events live in one file a year, `<year>.md`, with a `## ` heading a day and a `- ` line an event:
 
 ```markdown

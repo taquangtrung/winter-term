@@ -3,7 +3,7 @@
 //! with the selected one lit (a thin accent border, as every active item
 //! on a page has) and kept in view, badges, and an empty state, in one look drawn
 //! from the theme Winter hands every page (`--fg`, `--accent`, `--muted`,
-//! `--tint`, `--border`, `--info`, `--warning`, `--error`).
+//! `--border`, `--info`, `--success`, `--warning`, `--error`).
 
 use std::fmt::Write;
 
@@ -13,22 +13,28 @@ use std::fmt::Write;
 
 /// The look every list page shares.
 const LIST_STYLE: &str = "<style>
+:root { --hue: var(--fg); }
 .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
-.tab { padding: 3px 12px; border-radius: 12px; color: var(--muted); border: 1px solid var(--border); }
-.tab.on { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+.tab { padding: 3px 12px; border-radius: 13px; color: var(--muted); border: 1px solid var(--border); }
+.tab.on { color: var(--bg); background: var(--accent); border-color: var(--accent);
+  font-weight: 600; }
 .rows { display: flex; flex-direction: column; gap: 2px; }
 .row { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 6px;
   border: 1px solid transparent; white-space: nowrap; overflow: hidden; }
-.row.selected { background: var(--tint); border-color: var(--accent); }
+.row.selected { background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  border-color: var(--accent); }
 .row > * { flex-shrink: 0; }
-.group { color: var(--muted); font-size: 0.85em; padding: 10px 10px 2px; }
+.group { color: var(--accent); font-size: 0.9em; font-weight: 600; padding: 12px 10px 3px; }
 .group:first-child { padding-top: 0; }
-.badge { padding: 0 7px; border-radius: 9px; font-size: 0.8em; background: var(--tint); }
-.muted { color: var(--muted); }
-.accent { color: var(--accent); }
-.info { color: var(--info); }
-.warning { color: var(--warning); }
-.error { color: var(--error); }
+.muted { --hue: var(--muted); color: var(--muted); }
+.accent { --hue: var(--accent); color: var(--accent); }
+.info { --hue: var(--info); color: var(--info); }
+.success { --hue: var(--success); color: var(--success); }
+.warning { --hue: var(--warning); color: var(--warning); }
+.error { --hue: var(--error); color: var(--error); }
+.badge { padding: 1px 8px; border-radius: 9px; font-size: 0.85em; font-weight: 600;
+  color: color-mix(in srgb, var(--hue) 70%, var(--fg));
+  background: color-mix(in srgb, var(--hue) 22%, var(--bg)); }
 .done { color: var(--muted); text-decoration: line-through; }
 .mono { font-family: monospace; }
 .empty { color: var(--muted); padding: 24px 10px; }
@@ -38,12 +44,14 @@ const LIST_STYLE: &str = "<style>
 const BOARD_STYLE: &str = "<style>
 .board { display: flex; gap: 10px; align-items: flex-start; }
 .column { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px;
-  padding: 6px; border-radius: 8px; border: 1px solid var(--border); }
+  padding: 6px; border-radius: 8px; border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--fg) 3%, var(--bg)); }
 .column-head { display: flex; gap: 6px; padding: 2px 4px; color: var(--muted); }
 .column.on .column-head { color: var(--accent); }
 .card { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px;
   border-radius: 6px; border: 1px solid var(--border); }
-.card.selected { background: var(--tint); border-color: var(--accent); }
+.card.selected { background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  border-color: var(--accent); }
 .card .title { display: flex; gap: 6px; align-items: baseline; }
 .card .meta { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 0.85em; color: var(--muted); }
 .column .empty { padding: 6px 4px; }

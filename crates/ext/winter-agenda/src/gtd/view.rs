@@ -604,7 +604,8 @@ fn task_html(task: &GtdTask, named: bool) -> String {
         GtdKeyword::Next => "accent",
         GtdKeyword::Todo => "",
         GtdKeyword::Waiting => "warning",
-        GtdKeyword::Someday | GtdKeyword::Done | GtdKeyword::Cancelled => "muted",
+        GtdKeyword::Done => "success",
+        GtdKeyword::Someday | GtdKeyword::Cancelled => "muted",
     };
     row.push_str(&badge(keyword, task.keyword.as_str()));
     if let Some(priority) = task.priority {
