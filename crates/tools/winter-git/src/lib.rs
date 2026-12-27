@@ -340,7 +340,8 @@ struct RepoState {
     /// Diffs already read, keyed by the row that asked for one. A file's
     /// working-tree and index diffs are different things, so the section is
     /// part of the key.
-    diffs: HashMap<FileRow, FileDiff>,
+    /// One read before the last status stays shown until it is read again.
+    diffs: HashMap<FileRow, ReadDiff>,
     /// Where the repository keeps its own files, which is where the state of
     /// whatever git is part-way through is written.
     git_dir: Option<PathBuf>,
@@ -359,13 +360,21 @@ struct RepoState {
     /// The stashes, newest first.
     stashes: Vec<Stash>,
     status: Status,
-    /// Counts status reads that threw the diffs away.
+    /// Counts status reads, each of which leaves the diffs to be read again.
     status_reads: u64,
     /// What the upstream has and this branch does not, newest first.
     unpulled: Vec<Commit>,
     /// Every remote, by name, read with each refresh: a ref is split into
     /// its remote and its branch at the longest one it starts with.
     remotes: Vec<String>,
+}
+
+/// A file's diff, and the status read it was read under: a later one makes
+/// it out of date, fit to show but not to build a patch from.
+#[derive(Clone, Debug)]
+struct ReadDiff {
+    diff: FileDiff,
+    under: u64,
 }
 
 /// The menus and questions in progress: the menu waiting for its second key and its switches, the push menu, and what a pick or a confirmation is asking about.
@@ -689,7 +698,7 @@ impl GitEditor {
             &|file| {
                 expanded
                     .contains(file)
-                    .then(|| diffs.get(file).cloned())
+                    .then(|| diffs.get(file).map(|read| read.diff.clone()))
                     .flatten()
             },
         );
@@ -929,7 +938,7 @@ impl GitEditor {
                 Item::File(file) => Some(file.clone()),
                 _ => None,
             })
-            .find(|file| self.expanded.contains(file) && !self.repo.diffs.contains_key(file));
+            .find(|file| self.expanded.contains(file) && self.repo.current_diff(file).is_none());
         match stale {
             Some(file) => {
                 let request = diff_request(&root, &file);
@@ -944,7 +953,8 @@ impl GitEditor {
     }
 
     /// Drop the expansion of a file the status no longer lists: staged away, or
-    /// committed, it has no diff to show.
+    /// committed, it has no diff to show. The diff of a file folded away goes
+    /// too, to be read afresh when it is next unfolded.
     fn forget_unlisted_files(&mut self) {
         let listed: HashSet<FileRow> = self
             .repo
@@ -957,6 +967,8 @@ impl GitEditor {
             })
             .collect();
         self.expanded.retain(|file| listed.contains(file));
+        let expanded = &self.expanded;
+        self.repo.diffs.retain(|file, _| expanded.contains(file));
     }
 
     /// Take the tree watch over once its thread has set it up, saying so
@@ -1145,7 +1157,7 @@ impl GitEditor {
                     .repo
                     .diffs
                     .get(&key)
-                    .and_then(|diff| diff.hunks.get(hunk.index))
+                    .and_then(|read| read.diff.hunks.get(hunk.index))
                     .and_then(|found| found.new_line_at(self.offset_into_item()));
                 Some(at_line_or_top(path, line))
             }
@@ -1818,7 +1830,8 @@ impl Page for GitEditor {
                 // status, so there is nothing to run for it.
                 self.repo.progress = progress::parse(&files);
                 self.rebuild();
-                EditorOutcome::Consumed
+                // The last read of a refresh: the open diffs come after it.
+                self.request_stale_diff()
             }
             // The view asks for no directory walks, no searches, and no
             // listings of the machine.
@@ -2268,6 +2281,18 @@ fn diff_request(root: &std::path::Path, file: &FileRow) -> JobRequest {
 // ========================================================================
 
 impl RepoState {
+    /// The diff of `file`, if it was read since the last status.
+    fn current_diff(&self, file: &FileRow) -> Option<&FileDiff> {
+        let read = self.diffs.get(file)?;
+        (read.under == self.status_reads).then_some(&read.diff)
+    }
+
+    /// Whether `file`'s diff is shown from before the last status, and is
+    /// being read again.
+    fn is_diff_outdated(&self, file: &FileRow) -> bool {
+        self.diffs.contains_key(file) && self.current_diff(file).is_none()
+    }
+
     fn paths_in(&self, section: Section) -> Vec<String> {
         self.status
             .files

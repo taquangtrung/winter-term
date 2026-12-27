@@ -9,7 +9,7 @@ use super::commit::CommitContent;
 use super::notice::{GitFailure, GitNotice};
 use super::progress::Operation;
 use super::requests::{Asked, DiffAsked, SpinOffAsked};
-use super::{COMMIT_TITLE_HASH_LEN, GitEditor, NO_DIFFERENCES, REFS_TITLE, now_unix};
+use super::{COMMIT_TITLE_HASH_LEN, GitEditor, NO_DIFFERENCES, REFS_TITLE, ReadDiff, now_unix};
 use super::{diff, progress, rows, watch};
 use crate::parse;
 
@@ -149,21 +149,22 @@ impl GitEditor {
                 // A read made only to notice a change to the files redraws
                 // nothing when it finds none. An open diff is read from the
                 // files themselves, which the status does not show changing,
-                // so it always reads on; and a change inside git's directory
-                // (a commit, a fetch, a stash) reads everything whatever the
-                // status says, since none of it shows there.
+                // so it is always read again; and a change inside git's
+                // directory (a commit, a fetch, a stash) reads everything
+                // whatever the status says, since none of it shows there.
                 let unchanged = self.repo.last_status.as_deref() == Some(output.stdout.as_str());
                 self.repo.last_status = Some(output.stdout.clone());
                 let files_only = watched == Some(watch::Read::Status);
-                if files_only && unchanged && self.expanded.is_empty() {
-                    return EditorOutcome::Consumed;
+                // Every diff read before now is out of date. It stays shown
+                // until it is read again, so the rows do not come and go
+                // under the reader, but no patch is built from it: it could
+                // apply to the wrong lines.
+                self.repo.status_reads += 1;
+                if files_only && unchanged {
+                    return self.request_stale_diff();
                 }
                 self.repo.status = parse::parse_status(&output.stdout);
                 self.repo.loaded = true;
-                // A diff read before the change is now wrong, and staging a
-                // hunk from a stale diff applies it to the wrong lines.
-                self.repo.diffs.clear();
-                self.repo.status_reads += 1;
                 self.forget_unlisted_files();
                 self.rebuild();
                 // Files changing changes nothing past the status but the open
@@ -189,10 +190,13 @@ impl GitEditor {
                 if let Some(Asked::Diff(DiffAsked { file, under })) = asked
                     && under == self.repo.status_reads
                 {
-                    self.repo
-                        .diffs
-                        .insert(file, diff::parse_diff(&output.stdout));
-                    self.rebuild();
+                    let diff = diff::parse_diff(&output.stdout);
+                    let shown = self.repo.diffs.get(&file);
+                    let changed = shown.is_none_or(|read| read.diff != diff);
+                    self.repo.diffs.insert(file, ReadDiff { diff, under });
+                    if changed {
+                        self.rebuild();
+                    }
                 }
                 self.request_stale_diff()
             }
@@ -264,7 +268,7 @@ impl GitEditor {
                     Some(dir) => {
                         EditorOutcome::Job(JobRequest::ReadFiles(progress::state_files(dir)))
                     }
-                    None => EditorOutcome::Consumed,
+                    None => self.request_stale_diff(),
                 }
             }
             // A blame and a plain read differ only in what the view is called.

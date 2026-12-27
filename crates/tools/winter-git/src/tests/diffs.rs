@@ -175,13 +175,52 @@ fn test_a_diff_asked_for_before_a_new_status_is_read_again() {
 }
 
 #[test]
-fn test_a_new_status_drops_the_diffs_it_invalidated() {
-    // Staging a hunk changes the file's diff; applying a patch built from
-    // the old one would hit the wrong lines.
+fn test_no_patch_is_built_from_a_diff_older_than_the_status() {
+    // The files changed since; applying a patch built from the old diff
+    // would hit the wrong lines, and staging the whole file in its place
+    // would stage more than was asked for.
     let mut editor = editor_with_diff();
-    assert!(!editor.repo.diffs.is_empty());
+    cursor_on(&mut editor, "working.rs");
+    editor.on_key(&press(KeyCode::Char('j')));
+    assert!(matches!(
+        editor.selected().map(|row| &row.item),
+        Some(Item::Hunk(_))
+    ));
+    editor.watch.watching = Some(super::watch::Read::Status);
+    let again = editor.on_job(reply(exec::TAG_STATUS, STATUS_OUTPUT));
+    assert_eq!(command_of(&again).tag, exec::TAG_DIFF, "read again");
+    for key in ['s', 'x'] {
+        let refused = editor.on_key(&press(KeyCode::Char(key)));
+        assert_eq!(refused, EditorOutcome::Consumed, "{key}");
+        assert_eq!(git_notice(&mut editor), Some(GitNotice::DiffOutdated));
+    }
+    answer_job(&mut editor, exec::TAG_DIFF, DIFF_OUTPUT);
+    let staged = editor.on_key(&press(KeyCode::Char('s')));
+    assert!(command_of(&staged).args.contains(&"apply".to_string()));
+}
+
+#[test]
+fn test_an_unfolded_diff_stays_in_place_while_it_is_read_again() {
+    // It used to go with each new status and come back once read, so a tree
+    // written to constantly made the view flash.
+    let mut editor = editor_with_diff();
+    let rows = editor.rows.len();
+    let changed = STATUS_OUTPUT.replace("? new.rs", "? newer.rs");
+    for status in [STATUS_OUTPUT, changed.as_str()] {
+        editor.watch.watching = Some(super::watch::Read::Status);
+        editor.on_job(reply(exec::TAG_STATUS, status));
+        assert_eq!(editor.rows.len(), rows, "shown while it is read");
+        answer_job(&mut editor, exec::TAG_DIFF, DIFF_OUTPUT);
+        assert_eq!(editor.rows.len(), rows, "and after");
+    }
+}
+
+#[test]
+fn test_a_full_refresh_ends_by_reading_the_open_diffs_again() {
+    let mut editor = editor_with_diff();
     editor.on_job(reply(exec::TAG_STATUS, STATUS_OUTPUT));
-    assert!(editor.repo.diffs.is_empty(), "the stale diff is gone");
+    let after = editor.on_job(JobReply::Files(Vec::new()));
+    assert_eq!(command_of(&after).tag, exec::TAG_DIFF);
 }
 
 #[test]

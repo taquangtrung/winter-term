@@ -68,7 +68,7 @@ impl GitEditor {
 
     /// The keymap's `a` and `-`: apply or reverse the hunk under the cursor,
     /// doing nothing when the cursor is not on one.
-    pub(super) fn apply_at_point(&self, target: exec::ApplyTarget) -> EditorOutcome {
+    pub(super) fn apply_at_point(&mut self, target: exec::ApplyTarget) -> EditorOutcome {
         self.apply_revision_at_point(target)
             .or_else(|| self.apply_hunk(target))
             .unwrap_or(EditorOutcome::Consumed)

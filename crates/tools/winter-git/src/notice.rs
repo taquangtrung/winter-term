@@ -73,6 +73,9 @@ pub(crate) enum GitNotice {
     Cancelled,
     /// A change that finished, with the first line git said of it.
     Changed(String),
+    /// The files changed since the diff shown was read, and it is being read
+    /// again.
+    DiffOutdated,
     /// A selection mixes tracked and untracked files, which discard apart.
     DiscardMixed,
     /// A staged change, which discarding would revert the wrong way.
@@ -230,6 +233,7 @@ impl GitNotice {
             Self::Announced(command) => Notice::info(command).unlogged(),
             Self::Cancelled => Notice::info("cancelled"),
             Self::Changed(detail) => Notice::info(detail),
+            Self::DiffOutdated => Notice::refusal("this diff is being read again: try once it is"),
             Self::DiscardMixed => {
                 Notice::refusal("select tracked and untracked files apart to discard them")
             }
@@ -323,6 +327,7 @@ mod tests {
             GitNotice::Announced("git push".to_string()),
             GitNotice::Cancelled,
             GitNotice::Changed("done".to_string()),
+            GitNotice::DiffOutdated,
             GitNotice::DiscardMixed,
             GitNotice::DiscardStaged,
             GitNotice::ExpectedNameAndUrl,

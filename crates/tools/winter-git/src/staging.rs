@@ -52,11 +52,13 @@ impl GitEditor {
             path: hunk.path.clone(),
             section: hunk.section,
         };
+        if self.refuses_outdated_diff(&file) {
+            return EditorOutcome::Consumed;
+        }
         let unstage = act == RowsAct::Unstage;
         let patch = self
             .repo
-            .diffs
-            .get(&file)
+            .current_diff(&file)
             .and_then(|diff| diff.patch_for_lines(hunk.index, lines, unstage));
         let (Some(root), Some(patch)) = (self.repo.root.clone(), patch) else {
             self.notice = Some(GitNotice::NoChangeOnLines);
@@ -154,9 +156,20 @@ impl GitEditor {
         EditorOutcome::Consumed
     }
 
+    /// Whether a patch from `file`'s diff must wait, saying so: the diff
+    /// shown is from before the files last changed, and its lines may have
+    /// moved since.
+    fn refuses_outdated_diff(&mut self, file: &FileRow) -> bool {
+        let outdated = self.repo.is_diff_outdated(file);
+        if outdated {
+            self.notice = Some(GitNotice::DiffOutdated);
+        }
+        outdated
+    }
+
     /// Stage, unstage, or discard the hunk under the cursor by applying its own
     /// patch, which leaves the rest of the file untouched.
-    pub(super) fn apply_hunk(&self, target: exec::ApplyTarget) -> Option<EditorOutcome> {
+    pub(super) fn apply_hunk(&mut self, target: exec::ApplyTarget) -> Option<EditorOutcome> {
         let Some(Item::Hunk(hunk)) = self.selected().map(|row| row.item.clone()) else {
             return None;
         };
@@ -170,18 +183,21 @@ impl GitEditor {
         if hunk.section != from {
             return Some(EditorOutcome::Consumed);
         }
-        let root = self.repo.root.as_ref()?;
         let file = FileRow {
             path: hunk.path.clone(),
             section: hunk.section,
         };
-        let patch = self.repo.diffs.get(&file)?.patch_for(hunk.index)?;
+        if self.refuses_outdated_diff(&file) {
+            return Some(EditorOutcome::Consumed);
+        }
+        let root = self.repo.root.as_ref()?;
+        let patch = self.repo.current_diff(&file)?.patch_for(hunk.index)?;
         Some(EditorOutcome::Job(exec::apply_patch(root, patch, target)))
     }
 
     /// Stage what the cursor is on. Untracked files are staged by the same key,
     /// since "add this" is what the user means either way.
-    pub(super) fn stage(&self, all: bool) -> EditorOutcome {
+    pub(super) fn stage(&mut self, all: bool) -> EditorOutcome {
         if !all && let Some(outcome) = self.apply_hunk(exec::ApplyTarget::Index) {
             return outcome;
         }
@@ -224,7 +240,7 @@ impl GitEditor {
         EditorOutcome::Job(exec::stage(root, &Pathspec::all(&paths)))
     }
 
-    pub(super) fn unstage(&self, all: bool) -> EditorOutcome {
+    pub(super) fn unstage(&mut self, all: bool) -> EditorOutcome {
         if !all && let Some(outcome) = self.apply_hunk(exec::ApplyTarget::IndexReverse) {
             return outcome;
         }
@@ -251,6 +267,15 @@ impl GitEditor {
         if self.section_at_cursor() == Some(Section::Staged) {
             self.notice = Some(GitNotice::DiscardStaged);
             return EditorOutcome::Consumed;
+        }
+        if let Some(Item::Hunk(hunk)) = self.selected().map(|row| row.item.clone()) {
+            let file = FileRow {
+                path: hunk.path,
+                section: hunk.section,
+            };
+            if self.refuses_outdated_diff(&file) {
+                return EditorOutcome::Consumed;
+            }
         }
         let Some(discard) = self.discard_at_point() else {
             return EditorOutcome::Consumed;
@@ -316,8 +341,7 @@ impl GitEditor {
             };
             return self
                 .repo
-                .diffs
-                .get(&file)?
+                .current_diff(&file)?
                 .patch_for(hunk.index)
                 .map(Discard::Hunk);
         }
