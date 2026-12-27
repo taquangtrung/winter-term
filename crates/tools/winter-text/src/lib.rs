@@ -42,6 +42,7 @@ use winter_model::input::{Key, KeyContext, parse_chord_sequence};
 use winter_model::modal::EditMode;
 use winter_model::paint::{Frame as PaintFrame, IconKind, MarkLook, Row, WrapIndent};
 use winter_model::text_file::LoadedFile;
+use winter_model::vim::objects::keyword_at;
 
 use session::DiskChange;
 
@@ -1145,6 +1146,15 @@ impl Page for TextEditor {
         Some(self.cursor_line_column().0)
     }
 
+    fn word_at_cursor(&self) -> Option<String> {
+        let (line, column) = self.cursor_line_column();
+        let text = session::with(|session| {
+            let document = session.editor.document(self.document)?;
+            Some(document.line_text(line)?.chars().collect::<Vec<char>>())
+        })?;
+        keyword_at(&text, column)
+    }
+
     /// A git file's and a draft's own chords, which its document binds.
     fn binds_keys(&self, typed: &[Key]) -> bool {
         self.git_chords()
@@ -2207,6 +2217,23 @@ mod tests {
         assert!(!editor.is_dirty(), "counted saved");
         let _ = std::fs::remove_file(&here);
         let _ = std::fs::remove_file(&there);
+    }
+
+    #[test]
+    fn test_a_search_starts_from_the_whole_word_the_cursor_is_on_and_none_off_one() {
+        let dir = std::env::temp_dir().join(format!("winter-text-word-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let file = dir.join("a.rs");
+        std::fs::write(&file, "let foo_bar = 1;\n\n").expect("written");
+        let mut editor = TextEditor::new(file, None).expect("opens");
+        let mut word_at = |line, column| {
+            editor.move_to(line, column);
+            editor.word_at_cursor()
+        };
+        assert_eq!(word_at(0, 6).as_deref(), Some("foo_bar"));
+        assert_eq!(word_at(0, 11), None, "a blank just past a word");
+        assert_eq!(word_at(1, 0), None, "an empty line");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
