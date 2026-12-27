@@ -5,6 +5,13 @@ use std::path::Path;
 use super::model::{GtdKeyword, GtdPriority, GtdSubtask, GtdTask};
 
 // ========================================================================
+// Constants
+// ========================================================================
+
+/// How long a date is written (`2026-12-08`).
+const DATE_BYTES: usize = 10;
+
+// ========================================================================
 // Functions
 // ========================================================================
 
@@ -159,16 +166,16 @@ fn parse_task_child_line(trimmed: &str, task: &mut GtdTask) {
         if let Some(idx) = lower.find("due:") {
             let date_str = trimmed[idx + 4..].trim();
             let first_word = date_str.split_whitespace().next().unwrap_or("");
-            if first_word.len() >= 10 {
-                task.due = Some(first_word[..10].to_string());
+            if let Some(date) = first_word.get(..DATE_BYTES) {
+                task.due = Some(date.to_string());
             }
         }
     } else if lower.contains("created:") {
         if let Some(idx) = lower.find("created:") {
             let date_str = trimmed[idx + 8..].trim();
             let first_word = date_str.split_whitespace().next().unwrap_or("");
-            if first_word.len() >= 10 {
-                task.created = Some(first_word[..10].to_string());
+            if let Some(date) = first_word.get(..DATE_BYTES) {
+                task.created = Some(date.to_string());
             }
         }
     } else {
@@ -183,6 +190,15 @@ fn parse_task_child_line(trimmed: &str, task: &mut GtdTask) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Regression: a date was cut by its bytes, which panicked inside a
+    /// character.
+    #[test]
+    fn test_a_date_in_another_script_is_no_date_and_no_panic() {
+        let content = "- [ ] TODO Pay\n    + Due: 2026年12月27日\n    + Created: 2026年12月1日\n";
+        let tasks = parse_tasks(content, Path::new("test.md"), None);
+        assert_eq!((&tasks[0].due, &tasks[0].created), (&None, &None));
+    }
 
     #[test]
     fn test_parse_task_line_with_priority_and_tags() {

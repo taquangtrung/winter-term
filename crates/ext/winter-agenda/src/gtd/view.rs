@@ -231,7 +231,10 @@ impl GtdView {
                     stale.store(true, Ordering::Relaxed);
                     host.notify(&format!("Moved to {project}: {}", task.title));
                 }
-                Err(err) => host.notify(&format!("Failed to move the task: {err}")),
+                Err(err) => {
+                    stale.store(true, Ordering::Relaxed);
+                    host.notify(&format!("Failed to move the task: {err}"));
+                }
             },
         );
     }
@@ -259,7 +262,10 @@ impl GtdView {
                     };
                     host.notify(&said);
                 }
-                Err(err) => host.notify(&format!("Failed to set the due date: {err}")),
+                Err(err) => {
+                    stale.store(true, Ordering::Relaxed);
+                    host.notify(&format!("Failed to set the due date: {err}"));
+                }
             },
         );
     }
@@ -275,14 +281,21 @@ impl GtdView {
         };
         if let Err(err) = self.store.set_keyword(&task, keyword) {
             host.notify(&format!("Failed to move the task: {err}"));
+            self.reload();
             return;
         }
         self.reload();
         if self.layout == Layout::Board {
             let column = board::column_of(keyword);
-            let row = self.board_columns()[column].iter().position(|card| {
-                card.file_path == task.file_path && card.line_number == task.line_number
-            });
+            let cards = &self.board_columns()[column];
+            let same =
+                |card: &&GtdTask| card.file_path == task.file_path && card.title == task.title;
+            // By its line first, as titles repeat; by its title alone where
+            // the file changed since and its line moved.
+            let row = cards
+                .iter()
+                .position(|card| same(card) && card.line_number == task.line_number)
+                .or_else(|| cards.iter().position(same));
             self.board.column = column;
             self.board.rows[column] = row.unwrap_or_default();
         }
@@ -467,9 +480,8 @@ impl View for GtdView {
                 if let Some(task) = self.selected_task() {
                     if let Err(err) = self.store.toggle_task_done(task) {
                         host.notify(&format!("Failed to toggle task: {err}"));
-                    } else {
-                        self.reload();
                     }
+                    self.reload();
                 }
             }
             "open" => {

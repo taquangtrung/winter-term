@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::gtd::GtdStore;
+use crate::save::save;
 use winter_date::Date;
 
 use super::model::{AgendaItem, CalendarEvent};
@@ -111,7 +112,7 @@ impl CalendarStore {
         let start_line = updated.lines().count() + 2;
         updated.push_str(&new_entry);
 
-        fs::write(&file_path, updated)?;
+        save(&file_path, &updated)?;
         Ok((file_path, start_line))
     }
 }
@@ -179,7 +180,7 @@ impl CalendarStore {
         };
         let mut updated = lines.join("\n");
         updated.push('\n');
-        fs::write(&file_path, updated)?;
+        save(&file_path, &updated)?;
         Ok((file_path, at + 1))
     }
 }

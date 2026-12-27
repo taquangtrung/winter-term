@@ -16,6 +16,7 @@
 pub mod calendar;
 pub mod gtd;
 pub mod places;
+mod save;
 pub mod today;
 
 use std::path::{Path, PathBuf};

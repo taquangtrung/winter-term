@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::model::{GtdKeyword, GtdList, GtdTask};
 use super::parser::{parse_project_front_matter, parse_tasks};
+use crate::save::save;
 
 // ========================================================================
 // Constants
@@ -136,20 +137,14 @@ impl GtdStore {
 
     /// Toggles a task between done and open in its source Markdown file.
     pub fn toggle_task_done(&self, task: &GtdTask) -> Result<(), std::io::Error> {
-        self.rewrite_task_line(task, |line| {
-            Some(if task.checked {
-                line.replacen("- [x]", "- [ ]", 1)
-                    .replacen("- [X]", "- [ ]", 1)
-                    .replacen("DONE", "NEXT", 1)
-                    .replacen("CANCELLED", "TODO", 1)
-            } else {
-                line.replacen("- [ ]", "- [x]", 1)
-                    .replacen("TODO", "DONE", 1)
-                    .replacen("NEXT", "DONE", 1)
-                    .replacen("WAITING", "DONE", 1)
-                    .replacen("SOMEDAY", "DONE", 1)
-            })
-        })
+        let keyword = match (task.checked, task.keyword) {
+            (true, GtdKeyword::Done) => GtdKeyword::Next,
+            (true, GtdKeyword::Cancelled) => GtdKeyword::Todo,
+            (true, open) => open,
+            (false, GtdKeyword::Cancelled) => GtdKeyword::Cancelled,
+            (false, _) => GtdKeyword::Done,
+        };
+        self.set_keyword(task, keyword)
     }
 
     /// Gives `task` the keyword `keyword` in its file, its box checked when
@@ -176,13 +171,7 @@ impl GtdStore {
     pub fn set_due(&self, task: &GtdTask, due: Option<&str>) -> Result<(), std::io::Error> {
         let content = fs::read_to_string(&task.file_path)?;
         let mut lines: Vec<String> = content.lines().map(str::to_string).collect();
-        let Some(start) = task
-            .line_number
-            .checked_sub(1)
-            .filter(|at| *at < lines.len())
-        else {
-            return Ok(());
-        };
+        let start = line_of(task, &content)?;
         let children = lines[start + 1..]
             .iter()
             .take_while(|line| line.starts_with("    ") || line.starts_with('\t'))
@@ -202,7 +191,7 @@ impl GtdStore {
         if content.ends_with('\n') {
             result.push('\n');
         }
-        fs::write(&task.file_path, result)
+        save(&task.file_path, &result)
     }
 
     /// Whether `task` is in a file under `Archive/`, put away.
@@ -211,8 +200,7 @@ impl GtdStore {
     }
 
     /// Writes `task`'s line as `rewrite` makes it from what its file holds;
-    /// a line no longer there is left alone, and one `rewrite` cannot read
-    /// is an error.
+    /// a task no longer there, or a line `rewrite` cannot read, is an error.
     fn rewrite_task_line(
         &self,
         task: &GtdTask,
@@ -220,24 +208,13 @@ impl GtdStore {
     ) -> Result<(), std::io::Error> {
         let content = fs::read_to_string(&task.file_path)?;
         let mut lines: Vec<String> = content.lines().map(|s| s.to_string()).collect();
-        let Some(line) = task
-            .line_number
-            .checked_sub(1)
-            .and_then(|at| lines.get_mut(at))
-        else {
-            return Ok(());
-        };
-        *line = rewrite(line).ok_or_else(|| {
-            std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                format!("line {} no longer holds the task", task.line_number),
-            )
-        })?;
+        let line = &mut lines[line_of(task, &content)?];
+        *line = rewrite(line).ok_or_else(|| task_moved(task))?;
         let mut result = lines.join("\n");
         if content.ends_with('\n') {
             result.push('\n');
         }
-        fs::write(&task.file_path, result)
+        save(&task.file_path, &result)
     }
 
     /// Ensures `Inbox.md` exists and returns its path and last line index.
@@ -280,7 +257,7 @@ impl GtdStore {
         for line in lines.filter(|line| !line.trim().is_empty()) {
             content.push_str(&format!("    {}\n", line.trim_end()));
         }
-        fs::write(file, content)
+        save(file, &content)
     }
 
     /// Moves `task` out of its file to the end of `file`: its line and the
@@ -293,13 +270,7 @@ impl GtdStore {
         }
         let content = fs::read_to_string(&task.file_path)?;
         let mut lines: Vec<&str> = content.lines().collect();
-        let Some(start) = task
-            .line_number
-            .checked_sub(1)
-            .filter(|at| *at < lines.len())
-        else {
-            return Ok(());
-        };
+        let start = line_of(task, &content)?;
         let children = lines[start + 1..]
             .iter()
             .take_while(|line| line.starts_with("    ") || line.starts_with('\t'))
@@ -313,12 +284,12 @@ impl GtdStore {
             moved.push_str(line);
             moved.push('\n');
         }
-        fs::write(file, moved)?;
+        save(file, &moved)?;
         let mut left = lines.join("\n");
         if content.ends_with('\n') && !left.is_empty() {
             left.push('\n');
         }
-        fs::write(&task.file_path, left)
+        save(&task.file_path, &left)
     }
 
     /// Makes a project named `name`: `Projects/<name>.md`, its name in its
@@ -485,7 +456,7 @@ impl GtdStore {
             archive_content.push_str(&block.text);
             archive_content.push('\n');
         }
-        fs::write(&archive_file, archive_content)?;
+        save(&archive_file, &archive_content)?;
 
         for block in &blocks {
             lines.drain(block.start..block.end);
@@ -495,7 +466,7 @@ impl GtdStore {
         if content.ends_with('\n') && !new_source.is_empty() {
             new_source.push('\n');
         }
-        fs::write(source_path, new_source)?;
+        save(source_path, &new_source)?;
 
         Ok(count)
     }
@@ -504,6 +475,46 @@ impl GtdStore {
 // ========================================================================
 // Helper Functions
 // ========================================================================
+
+/// The line of `content`, its file read now, that `task` is on, from zero:
+/// where it was read, or where it went since, as lines above it came and
+/// went. An error when it is gone, or when it moved and several like it
+/// leave no telling which is it, rather than another task's line.
+fn line_of(task: &GtdTask, content: &str) -> Result<usize, std::io::Error> {
+    let same: Vec<usize> = parse_tasks(content, &task.file_path, None)
+        .iter()
+        .filter(|found| is_same_task(found, task))
+        .map(|found| found.line_number)
+        .collect();
+    let line = match same.as_slice() {
+        lines if lines.contains(&task.line_number) => task.line_number,
+        [only] => *only,
+        _ => return Err(task_moved(task)),
+    };
+    Ok(line - 1)
+}
+
+/// Whether two tasks were read from the same line, their projects aside: a
+/// project's file names it for the tasks that do not.
+fn is_same_task(one: &GtdTask, other: &GtdTask) -> bool {
+    one.checked == other.checked
+        && one.contexts == other.contexts
+        && one.keyword == other.keyword
+        && one.priority == other.priority
+        && one.title == other.title
+}
+
+/// Why nothing was written: `task` is not where it was read.
+fn task_moved(task: &GtdTask) -> std::io::Error {
+    let file = task.file_path.file_name().unwrap_or_default();
+    std::io::Error::new(
+        std::io::ErrorKind::InvalidData,
+        format!(
+            "it changed in {} since it was read; try again",
+            file.to_string_lossy()
+        ),
+    )
+}
 
 fn sanitize_archive_name(name: &str) -> String {
     name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_")
@@ -516,6 +527,78 @@ fn sanitize_archive_name(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Regression: a task was written by the line it was read on alone, so
+    /// one added above it since had the change land on the task before it.
+    #[test]
+    fn test_a_task_is_found_where_it_went_since_it_was_read() {
+        let dir = std::env::temp_dir().join(format!("gtd-moved-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("the folder");
+        let store = GtdStore::new(dir.clone());
+        let (inbox, other) = (dir.join(INBOX_FILE), dir.join(NEXT_ACTIONS_FILE));
+        let read = "- [ ] TODO Mine\n- [ ] TODO Other\n";
+        let grown = format!("- [ ] TODO New\n{read}");
+        let after = |change: &dyn Fn(&GtdTask) -> Result<(), std::io::Error>, now: &str| {
+            fs::write(&other, "").expect("the other list");
+            fs::write(&inbox, read).expect("the inbox");
+            let task = store.load_all_tasks().remove(0);
+            fs::write(&inbox, now).expect("the inbox");
+            let changed = change(&task).is_ok();
+            (changed, fs::read_to_string(&inbox).expect("reads"))
+        };
+
+        let (_, toggled) = after(&|task| store.toggle_task_done(task), &grown);
+        assert_eq!(
+            toggled,
+            "- [ ] TODO New\n- [x] DONE Mine\n- [ ] TODO Other\n"
+        );
+        let (_, due) = after(&|task| store.set_due(task, Some("2026-12-30")), &grown);
+        assert_eq!(
+            due,
+            "- [ ] TODO New\n- [ ] TODO Mine\n    + Due: 2026-12-30\n- [ ] TODO Other\n"
+        );
+        let (_, left) = after(&|task| store.move_task(task, &other), &grown);
+        assert_eq!(left, "- [ ] TODO New\n- [ ] TODO Other\n");
+
+        let gone = "- [ ] TODO New\n- [ ] TODO Other\n";
+        assert_eq!(
+            after(&|task| store.toggle_task_done(task), gone),
+            (false, gone.to_string()),
+            "one that is gone changes nothing, and says so"
+        );
+        let twice = format!("- [ ] TODO New\n- [ ] TODO Mine\n{read}");
+        let (_, first) = after(&|task| store.toggle_task_done(task), &twice[15..]);
+        assert_eq!(
+            first,
+            "- [x] DONE Mine\n- [ ] TODO Mine\n- [ ] TODO Other\n"
+        );
+        assert!(
+            !after(&|task| store.toggle_task_done(task), &twice).0,
+            "two alike, neither where it was, leave no telling"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Regression: marking a task done rewrote keywords in its title too.
+    #[test]
+    fn test_marking_a_task_done_leaves_its_title_alone() {
+        let dir = std::env::temp_dir().join(format!("gtd-title-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("the folder");
+        let store = GtdStore::new(dir.clone());
+        let inbox = dir.join(INBOX_FILE);
+        let line = "- [ ] NEXT Sort the TODO list\n";
+        fs::write(&inbox, line).expect("the inbox");
+        let toggle = || {
+            let task = store.load_all_tasks().remove(0);
+            store.toggle_task_done(&task).expect("toggles");
+            fs::read_to_string(&inbox).expect("reads")
+        };
+        assert_eq!(toggle(), "- [x] DONE Sort the TODO list\n");
+        assert_eq!(toggle(), line);
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn test_a_due_date_is_added_changed_and_taken_away_under_its_task() {
