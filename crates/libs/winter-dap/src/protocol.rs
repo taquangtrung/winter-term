@@ -10,6 +10,9 @@ use serde_json::{Map, Value};
 // Constants
 // ========================================================================
 
+/// What a failure with the calls it came through starts with, in Python.
+const TRACEBACK: &str = "Traceback (most recent call last)";
+
 /// What starts the line an adapter tells of its console's mode by.
 const CONSOLE_MODE: &str = "Console is in '";
 
@@ -181,6 +184,56 @@ pub struct Instruction {
     pub text: String,
 }
 
+/// What a program stopped at an exception says of it.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Exception {
+    /// What kind it is (`ValueError`).
+    pub kind: String,
+    /// What it says.
+    pub message: String,
+    /// The calls it came through, as its language writes them.
+    pub trace: Option<String>,
+}
+
+/// A place a thread can be sent to: a line to go on from, or one of the
+/// calls a line makes.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Destination {
+    /// What it is asked for by.
+    pub id: i64,
+    /// What it is called.
+    pub label: String,
+}
+
+/// A way to go on with what is typed.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Completion {
+    /// How many characters it takes the place of.
+    pub length: usize,
+    /// The character it starts at, from 0, where the adapter says so.
+    pub start: Option<usize>,
+    /// What is put there.
+    pub text: String,
+}
+
+// ========================================================================
+// Exception Implementations
+// ========================================================================
+
+impl Exception {
+    /// It in one phrase: its kind, and what it says.
+    pub fn said(&self) -> String {
+        let Self { kind, message, .. } = self;
+        let message = message.trim();
+        let repeats = message.to_lowercase().starts_with(&kind.to_lowercase());
+        match (message.is_empty(), repeats) {
+            (true, _) => kind.clone(),
+            (false, true) => message.to_string(),
+            (false, false) => format!("{kind}: {message}"),
+        }
+    }
+}
+
 // ========================================================================
 // Capabilities Implementations
 // ========================================================================
@@ -331,6 +384,52 @@ fn held(value: &Value) -> Variable {
     }
 }
 
+/// What `body` says of the exception stopped at.
+pub fn exception(body: &Value) -> Exception {
+    let details = body.get("details").unwrap_or(&Value::Null);
+    let said = |value: &Value, name: &str| some_text(value, name);
+    Exception {
+        kind: said(details, "typeName")
+            .or_else(|| said(body, "exceptionId"))
+            .unwrap_or_default(),
+        message: said(details, "message")
+            .or_else(|| said(body, "description"))
+            .unwrap_or_default(),
+        trace: said(details, "stackTrace"),
+    }
+}
+
+/// What to ask to stop at a change of a variable by, or why it cannot be.
+pub fn data_id(body: &Value) -> Result<String, String> {
+    let why = || some_text(body, "description").unwrap_or_else(|| "it cannot be".to_string());
+    some_text(body, "dataId").ok_or_else(why)
+}
+
+/// The places `body` offers to send a thread to.
+pub fn destinations(body: &Value) -> Vec<Destination> {
+    list(body.get("targets"))
+        .map(|target| Destination {
+            id: id(target, "id"),
+            label: text(target, "label"),
+        })
+        .collect()
+}
+
+/// The ways `body` offers to go on with what is typed.
+pub fn completions(body: &Value) -> Vec<Completion> {
+    list(body.get("targets"))
+        .map(|target| Completion {
+            length: number(target, "length") as usize,
+            start: target
+                .get("start")
+                .and_then(Value::as_u64)
+                .and_then(|start| usize::try_from(start).ok()),
+            text: some_text(target, "text").unwrap_or_else(|| text(target, "label")),
+        })
+        .filter(|completion| !completion.text.is_empty())
+        .collect()
+}
+
 /// Where the breakpoints asked for went, in the order asked.
 pub fn placed_all(body: &Value) -> Vec<Placed> {
     list(body.get("breakpoints")).map(placed).collect()
@@ -416,9 +515,19 @@ pub fn failure(message: &Value) -> String {
         }
         Some(words)
     });
-    worded
+    let why = worded
         .or_else(|| some_text(message, "message"))
-        .unwrap_or_else(|| "it gave no reason".to_string())
+        .unwrap_or_else(|| "it gave no reason".to_string());
+    if !why.starts_with(TRACEBACK) {
+        return why;
+    }
+    // Of the debugger's own Python failing, what failed comes after the
+    // calls, which are set in; it may go on over more lines.
+    let mut lines = why.lines().skip(1);
+    match lines.find(|line| !line.starts_with(' ') && !line.is_empty()) {
+        Some(failed) => failed.to_string(),
+        None => why,
+    }
 }
 
 /// The members of the list `value`, if it is one.
@@ -472,6 +581,8 @@ mod tests {
         assert_eq!(failure(&message), "no such file: /a");
         assert_eq!(failure(&json!({"message": "cancelled"})), "cancelled");
         assert_eq!(failure(&json!({})), "it gave no reason");
+        let traced = "Traceback (most recent call last):\n  File x\nNameError: no 'a'\n";
+        assert_eq!(failure(&json!({"message": traced})), "NameError: no 'a'");
     }
 
     #[test]

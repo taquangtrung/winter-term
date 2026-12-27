@@ -28,11 +28,12 @@ This document is the design for Winter's debugger: programs run under a debug ad
 - **Values belong to a stop.** DAP's references die when the program goes on, so the tree of variables is read again at each stop. What was open is remembered by name and opened again, and a value that differs is marked.
 - **Steps wait for the step before.** A key held down asks for one step at a time. `F11` stays the debugger's while the program runs, so a fast second press never turns into full screen.
 - **The adapter's order is respected.** GDB runs a program as soon as it is told of it, so it is told last, after its breakpoints; the others are told first.
+- **A jump stays in the file, from the innermost call.** Sent into another function, a native program crashes, so Winter refuses the request itself.
 - **js-debug starts more programs.** It asks its client to debug each child process as well. Those are sessions with a parent, and the sidebar lists them under Programs.
 - **Full debug information is asked for.** Where a project's `dev` profile leaves it out, Cargo is told to build with it for debugging alone.
 
 ## Left out
 
-- **Breaking on a change of data**, and moving where the program goes on from.
-- **Go and JavaScript over `ssh`.** Delve and js-debug listen on a port, which would need a tunnel. `connect` reaches one already listening.
+- **JavaScript over `ssh`.** js-debug is not something a machine has installed. `connect` reaches `node --inspect` through a port forwarded by hand.
+- **A value under the mouse.** The text editor cannot yet tell which character the pointer is over. `K` shows the value at the cursor.
 - **Going back in time with every debugger.** The commands work where the adapter offers it. GDB 15 does not over DAP, so there it is `record full` and `reverse-next` typed in the Debug Console.

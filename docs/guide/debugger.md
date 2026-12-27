@@ -11,13 +11,19 @@ The debugger runs a program, stops it where you say, and shows what it holds. Pr
 | `S-F5` / `C-S-F5` | Stop, start again |
 | `F6` | Pause the running program |
 | `F10` / `F11` / `S-F11` | Step over, into, out |
+| `C-F11` | Step into one of the line's calls, chosen from a list |
 | `C-F10` | Run to the cursor |
+| `C-S-F10` | Jump to the cursor, leaving out what is between |
+| `M-S-Up` / `M-S-Down` | Look at the caller, the callee |
 | `F9` | Put a breakpoint on this line, or take it away |
 | `S-F9` | Edit this line's breakpoint |
 | `K` | Show the value under the cursor, or of the selection |
 
 - `F10` and `F11` step only while a program is debugged; `F11` is full screen the rest of the time.
 - In a terminal, every key but `S-F5` and `C-S-F5` stays the program's own.
+
+- Right-click the text for the same actions on that line.
+- The status bar names the program, with a symbol for running or paused. Click it to show the Debug sidebar.
 
 ## Starting
 
@@ -40,15 +46,16 @@ Click left of a line's number, or press `F9`. Breakpoints follow the text as you
 | Part | The program |
 |---|---|
 | Condition | Stops only where an expression is true |
-| Hit Count | Stops from the nth time on |
+| Hit Count | Stops from the nth time on; `==3` is that time only, and `%3` every third, where the debugger can |
 | Log Message | Writes the message to the Debug Console and goes on; `{name}` is a value |
 
 - `Debug: Add Function Breakpoint` stops at a function by name.
+- `Debug: Stop When Value Changes` stops when the variable at the cursor changes. CodeLLDB and Delve can; it lasts until the program ends.
 - `Debug: Choose Exceptions to Stop At` chooses which panics and exceptions stop the program.
 
 ## While stopped
 
-The line the program is at is lit, with the values of its variables at the line ends. The Debug sidebar opens by itself, and the keyboard stays where it was.
+The line the program is at is lit, with the values of its variables at the line ends, and the exception, if one stopped it. The Debug sidebar opens by itself, and the keyboard stays where it was.
 
 ### The Debug sidebar
 
@@ -56,9 +63,10 @@ It shows the variables, the watched expressions, the call stack, and every break
 
 | Shortcut key | Action |
 |---|---|
-| `e` | Change the value, or edit the breakpoint |
+| `e` | Change the value, watched expression, or breakpoint |
 | `a` | Watch an expression |
 | `w` | Watch this variable |
+| `c` | Stop when the value changes |
 | `d` | Remove the watch or breakpoint |
 | `SPC` | Turn the breakpoint on or off |
 | `y` | Copy the value |
@@ -66,12 +74,13 @@ It shows the variables, the watched expressions, the call stack, and every break
 
 ### The Debug Console
 
-This view of the bottom panel shows what the build and the program write. `i` types an expression, and `Enter` shows its value; `Up` and `Down` bring back earlier ones. Start a line with `>` to give the debugger itself a command, such as `> info registers` in GDB.
+This view of the bottom panel shows what the build and the program write. `i` types an expression, and `Enter` shows its value; `TAB` finishes a name, or lists the names that fit. `Up` and `Down` bring back earlier ones. Start a line with `>` to give the debugger itself a command, such as `> info registers` in GDB.
 
 ### Further down
 
 | Command | Action |
 |---|---|
+| `Debug: Copy Call Stack` | Copy the calls, with their files and lines |
 | `Debug: Restart Frame` | Run the chosen call again from its start |
 | `Debug: Step Back`, `Debug: Run Backward` | Go back in time, where the debugger offers it |
 | `Debug: Show Disassembly` | The instructions around where the program is |
@@ -100,6 +109,7 @@ debug = [
   { name = "worker", attach = "worker" }
   { name = "board", program = "out/board.elf", connect = "localhost:3333" }
   { name = "on the server", program = "app/main.py", host = "server", host-dir = "/srv/app" }
+  { name = "everything", all = ["serve", "worker"] }
 ]
 ```
 
@@ -112,6 +122,7 @@ Each entry has a `name` and one of these:
 | `module` | A Python module |
 | `package` | The Go package in a folder |
 | `attach` | A running process: its id, its name, or `ask` |
+| `all` | Several other entries, started together in this order |
 | `connect` | What listens for a debugger at `host:port`, such as `gdbserver` or `debugpy --listen` |
 
 The rest are optional:
@@ -126,4 +137,6 @@ The rest are optional:
 | `paths` | Folders here and their names where the program runs |
 | `options` | More for the debugger, in its own words |
 
-Over `ssh`, Winter runs GDB for native programs and debugpy for Python, which must be installed there. It needs a login that asks for no password.
+Python skips library code: `options = { justMyCode = false }` steps into it.
+
+Over `ssh`, Winter runs GDB for native programs, debugpy for Python, and Delve for Go, which must be installed there. For JavaScript, run `node --inspect` there, forward its port, and use `connect`. It needs a login that asks for no password.

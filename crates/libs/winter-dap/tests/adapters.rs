@@ -5,16 +5,17 @@
 #![cfg(unix)]
 
 use std::fs;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use winter_dap::adapters::{self, Language};
 use winter_dap::breakpoints::{Breakpoint, Breakpoints};
 use winter_dap::client::{Adapter, Incoming, Reach, SessionId};
-use winter_dap::launch::{Config, Run};
-use winter_dap::protocol::OutputFrom;
+use winter_dap::launch::{Config, Host, Run};
+use winter_dap::protocol::{self, Frame, OutputFrom};
 use winter_dap::session::{Change, Phase, RowKind, Session, Step, Target};
 
 /// How long any one thing awaited may take.
@@ -78,6 +79,8 @@ struct Debugged {
     breakpoints: Breakpoints,
     events: Sender<Incoming>,
     heard: Receiver<Incoming>,
+    /// All that was said, by the program and the adapter.
+    said: String,
     sessions: Vec<(Adapter, Session)>,
     wrote: String,
 }
@@ -90,6 +93,7 @@ impl Debugged {
             breakpoints,
             events,
             heard,
+            said: String::new(),
             sessions: Vec::new(),
             wrote: String::new(),
         };
@@ -133,8 +137,11 @@ impl Debugged {
                         let address = self.sessions[at].0.address().expect("listens");
                         self.begin(&Reach::Listening(address), (**target).clone());
                     }
-                    Change::Wrote(output) if output.from != OutputFrom::Adapter => {
-                        self.wrote.push_str(&output.text);
+                    Change::Wrote(output) => {
+                        self.said.push_str(&output.text);
+                        if output.from != OutputFrom::Adapter {
+                            self.wrote.push_str(&output.text);
+                        }
                     }
                     _ => {}
                 }
@@ -255,6 +262,116 @@ fn debug(config: &Config, built: Option<&Path>, source: &Path, line: u32) {
     assert!(debugged.wrote.contains("found 103"), "{:?}", debugged.wrote);
 }
 
+/// Debug `config` again, by the other ways to stop: a message written on
+/// the way into the loop, a stop from the second round on, and a run to
+/// `last`, the line after it, whose breakpoint would not stop there.
+fn debug_by_counts(config: &Config, source: &Path, line: u32, last: u32) {
+    let mut breakpoints = Breakpoints::default();
+    let logged = Breakpoint {
+        log: Some("total is {total}".to_string()),
+        ..Breakpoint::at(line - 1)
+    };
+    let second = Breakpoint {
+        hits: Some("2".to_string()),
+        ..Breakpoint::at(line)
+    };
+    let never = Breakpoint {
+        condition: Some("total == 999".to_string()),
+        ..Breakpoint::at(last)
+    };
+    for one in [logged, second, never] {
+        breakpoints.set(source, one);
+    }
+    let mut debugged = Debugged::start(config, None, breakpoints);
+    for total in ["5", "7"] {
+        debugged.until_at(line);
+        assert_eq!(debugged.value("total"), total, "from the second round on");
+        if total == "5" {
+            debugged.session().resume();
+        }
+    }
+    debugged.until("the message", |it, _| it.said.contains("total is 4"));
+    let breakpoints = debugged.breakpoints.clone();
+    debugged.session().run_to(source, last, &breakpoints);
+    debugged.until_at(last);
+    assert_eq!(debugged.value("total"), "10");
+    debugged.session().resume();
+    debugged.until_ended();
+}
+
+/// Debug `config` once more, by what only some adapters do: what is typed
+/// completed, a change of `total` stopped at, and the program sent on to
+/// `last`, the line after the loop.
+fn debug_by_moves(config: &Config, source: &Path, line: u32, last: u32) {
+    let mut breakpoints = Breakpoints::default();
+    breakpoints.toggle(source, line);
+    let mut debugged = Debugged::start(config, None, breakpoints);
+    debugged.until_at(line);
+    assert_eq!(debugged.value("total"), "4");
+    // CodeLLDB completes its own commands alone.
+    let completes = config.adapter.as_deref() != Some("codelldb");
+    if completes && debugged.session().can("supportsCompletionsRequest") {
+        let token = debugged.session().complete("tot").expect("asked");
+        let mut found = Vec::new();
+        debugged.until("the completions", |_, changes| {
+            changes.iter().any(|change| match change {
+                Change::Answered { token: of, result } if *of == token => {
+                    found = protocol::completions(result.as_ref().expect("completed"));
+                    true
+                }
+                _ => false,
+            })
+        });
+        assert!(found.iter().any(|it| it.text == "total"), "{found:?}");
+    }
+    debugged.breakpoints.clear();
+    let none = debugged.breakpoints.clone();
+    debugged.session().set_lines(source, &none);
+    if debugged.session().can("supportsDataBreakpoints") {
+        let rows = debugged.session().variable_rows().into_iter();
+        let (variable, holder) = rows
+            .filter_map(|row| match row.what {
+                RowKind::Variable(variable, holder) => Some((variable, holder)),
+                _ => None,
+            })
+            .find(|(variable, _)| variable.name == "total")
+            .expect("the row of total");
+        debugged.session().stop_at_change(holder, &variable);
+        debugged.until("the change placed", |debugged, _| {
+            let stops = debugged.session().data_stops();
+            stops.first().is_some_and(|stop| stop.placed.verified)
+        });
+        debugged.session().resume();
+        debugged.until("the change", |_, changes| {
+            changes.iter().any(|it| matches!(it, Change::Showing(_)))
+        });
+        // Rust adds in a call of its own.
+        let frames = debugged.session().thread().map_or(&[][..], |it| &it.frames);
+        let ours = |frame: &&Frame| frame.source.path.as_deref() == Some(source);
+        if !frames.first().is_some_and(|top| ours(&top)) {
+            assert!(debugged.session().jump_to(source, last).is_err());
+            debugged.session().step(Step::Out);
+            debugged.until("our own call", |debugged, _| {
+                let frame = debugged.session().frame();
+                frame.is_some_and(|frame| frame.source.path.as_deref() == Some(source))
+            });
+        }
+        // Delve passes over a change made on the way off a breakpoint.
+        let total = debugged.value("total");
+        assert!(["5", "7"].contains(&total.as_str()), "{total}");
+        debugged.session().forget_change("total");
+    }
+    if debugged.session().can("supportsGotoTargetsRequest") {
+        let total = debugged.value("total");
+        let sent = debugged.session().jump_to(source, last);
+        assert_eq!(sent, Ok(()));
+        debugged.until_at(last);
+        assert_eq!(debugged.value("total"), total, "the rest was left out");
+    }
+    debugged.session().resume();
+    debugged.until_ended();
+}
+
 /// Debug the Rust program with `adapter`.
 fn debug_rust(adapter: &str) {
     if !is_here(adapter) {
@@ -272,6 +389,8 @@ fn debug_rust(adapter: &str) {
     let mut config = Config::new("prog", Language::Native, run, &dir);
     config.adapter = Some(adapter.to_string());
     debug(&config, None, &source, 5);
+    debug_by_counts(&config, &source, 5, 7);
+    debug_by_moves(&config, &source, 5, 7);
     let _ = fs::remove_dir_all(dir);
 }
 
@@ -294,12 +413,10 @@ fn test_debugpy_debugs_python() {
     let source = dir.join("a.py");
     fs::write(&source, PYTHON).expect("written");
     let run = Run::Program(source.clone());
-    debug(
-        &Config::new("a.py", Language::Python, run, &dir),
-        None,
-        &source,
-        3,
-    );
+    let config = Config::new("a.py", Language::Python, run, &dir);
+    debug(&config, None, &source, 3);
+    debug_by_counts(&config, &source, 3, 4);
+    debug_by_moves(&config, &source, 3, 4);
     let _ = fs::remove_dir_all(dir);
 }
 
@@ -313,12 +430,10 @@ fn test_delve_debugs_go() {
     fs::write(&source, GO).expect("written");
     fs::write(dir.join("go.mod"), "module probe\n\ngo 1.21\n").expect("written");
     let run = Run::Package(dir.clone());
-    debug(
-        &Config::new("probe", Language::Go, run, &dir),
-        None,
-        &source,
-        7,
-    );
+    let config = Config::new("probe", Language::Go, run, &dir);
+    debug(&config, None, &source, 7);
+    debug_by_counts(&config, &source, 7, 9);
+    debug_by_moves(&config, &source, 7, 9);
     let _ = fs::remove_dir_all(dir);
 }
 
@@ -331,11 +446,225 @@ fn test_js_debug_debugs_node() {
     let source = dir.join("a.js");
     fs::write(&source, NODE).expect("written");
     let run = Run::Program(source.clone());
-    debug(
-        &Config::new("a.js", Language::JavaScript, run, &dir),
-        None,
-        &source,
-        3,
-    );
+    let config = Config::new("a.js", Language::JavaScript, run, &dir);
+    debug(&config, None, &source, 3);
+    debug_by_counts(&config, &source, 3, 5);
+    debug_by_moves(&config, &source, 3, 5);
     let _ = fs::remove_dir_all(dir);
+}
+
+/// Debug the program `argv` starts in `dir`, which waits for a debugger at
+/// `address`: stopped at `line` of `source`, then let end.
+fn debug_waiting(argv: &[&str], mut config: Config, address: &str, source: &Path, line: u32) {
+    config.run = Run::Connect(address.to_string());
+    let mut waiting = Command::new(argv[0])
+        .args(&argv[1..])
+        .current_dir(&config.cwd)
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("starts");
+    let port = address.rsplit(':').next().expect("a port");
+    let listening = format!(":{:04X}", port.parse::<u16>().expect("a number"));
+    let deadline = Instant::now() + WAIT;
+    // Looked at rather than tried: one connection is all some take.
+    while !["/proc/net/tcp", "/proc/net/tcp6"].iter().any(|table| {
+        let table = fs::read_to_string(table).unwrap_or_default();
+        let mut lines = table.lines().map(|line| line.split_whitespace());
+        lines.any(|mut line| line.nth(1).is_some_and(|at| at.ends_with(&listening)))
+    }) {
+        assert!(Instant::now() < deadline, "it never listened");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let mut breakpoints = Breakpoints::default();
+    breakpoints.toggle(source, line);
+    let program = config.cwd.join("prog");
+    let built = program.is_file().then_some(program.as_path());
+    let mut debugged = Debugged::start(&config, built, breakpoints);
+    // Found held at its start, it is let on to the breakpoint.
+    debugged.until("the stop", |debugged, changes| {
+        let shown = changes.iter().find_map(|change| match change {
+            Change::Showing(frame) => Some(frame.line == line),
+            _ => None,
+        });
+        if shown == Some(false) {
+            debugged.session().resume();
+        }
+        shown == Some(true)
+    });
+    assert_eq!(debugged.value("total"), "4");
+    debugged.breakpoints.clear();
+    let none = debugged.breakpoints.clone();
+    debugged.session().set_lines(source, &none);
+    debugged.session().resume();
+    debugged.until("the end", |debugged, _| {
+        debugged.session().phase() == Phase::Ended
+    });
+    for (adapter, _) in &mut debugged.sessions {
+        adapter.close();
+    }
+    let _ = waiting.kill();
+    let _ = waiting.wait();
+}
+
+/// An address nothing listens at yet.
+fn free_address() -> String {
+    let free = TcpListener::bind("127.0.0.1:0").and_then(|it| it.local_addr());
+    free.expect("a free port").to_string()
+}
+
+/// The interpreter and the folder debugpy is in, as its adapter is started.
+fn debugpy() -> Option<(String, PathBuf)> {
+    let argv = adapters::named("debugpy")?.command()?;
+    let adapter = PathBuf::from(argv.get(1)?);
+    let libs = adapter.parent()?.parent()?.to_path_buf();
+    libs.is_dir().then(|| (argv[0].clone(), libs))
+}
+
+#[test]
+fn test_connects_to_python_waiting_for_a_debugger() {
+    let Some((python, libs)) = debugpy() else {
+        return;
+    };
+    let dir = folder("connect-python");
+    let source = dir.join("a.py");
+    fs::write(&source, PYTHON).expect("written");
+    let address = free_address();
+    let debugpy = libs.join("debugpy");
+    let debugpy = debugpy.to_string_lossy();
+    let argv = [
+        python.as_str(),
+        &debugpy,
+        "--listen",
+        &address,
+        "--wait-for-client",
+        "a.py",
+    ];
+    let config = Config::new("a.py", Language::Python, Run::Program(source.clone()), &dir);
+    debug_waiting(&argv, config, &address, &source, 3);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn test_connects_to_a_native_program_under_a_server() {
+    let argv = adapters::named("codelldb").and_then(|it| it.command());
+    let server = argv.and_then(|argv| {
+        let server = Path::new(&argv[0])
+            .parent()?
+            .parent()?
+            .join("lldb/bin/lldb-server");
+        server.is_file().then_some(server)
+    });
+    let Some(server) = server else {
+        eprintln!("no lldb-server: passed over");
+        return;
+    };
+    {
+        let dir = folder("connect-native");
+        let source = dir.join("main.rs");
+        fs::write(&source, RUST).expect("written");
+        let built = Command::new("rustc")
+            .args(["-g", "-o", "prog", "main.rs"])
+            .current_dir(&dir)
+            .status();
+        assert!(built.is_ok_and(|status| status.success()), "built");
+        let address = free_address();
+        let server = server.to_string_lossy();
+        let argv = [&*server, "gdbserver", &address, "--", "./prog"];
+        let run = Run::Program(dir.join("prog"));
+        let mut config = Config::new("prog", Language::Native, run, &dir);
+        config.adapter = Some("codelldb".to_string());
+        debug_waiting(&argv, config, &address, &source, 5);
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
+fn test_connects_to_go_waiting_for_a_debugger() {
+    let Some(argv) = adapters::named("delve").and_then(|it| it.command()) else {
+        return;
+    };
+    let dir = folder("connect-go");
+    let source = dir.join("main.go");
+    fs::write(&source, GO).expect("written");
+    fs::write(dir.join("go.mod"), "module probe\n\ngo 1.21\n").expect("written");
+    let address = free_address();
+    let listen = format!("--listen={address}");
+    let argv = [
+        &argv[0],
+        "debug",
+        "--headless",
+        "--accept-multiclient",
+        &listen,
+        ".",
+    ];
+    let config = Config::new("probe", Language::Go, Run::Package(dir.clone()), &dir);
+    debug_waiting(&argv, config, &address, &source, 7);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn test_connects_to_node_waiting_for_a_debugger() {
+    if !is_here("js-debug") {
+        return;
+    }
+    let dir = folder("connect-node");
+    let source = dir.join("a.js");
+    fs::write(&source, NODE).expect("written");
+    let address = free_address();
+    let inspect = format!("--inspect-brk={address}");
+    let run = Run::Program(source.clone());
+    let config = Config::new("a.js", Language::JavaScript, run, &dir);
+    debug_waiting(&["node", &inspect, "a.js"], config, &address, &source, 3);
+    let _ = fs::remove_dir_all(dir);
+}
+
+/// Over `ssh` to the machine `WINTER_TEST_SSH_HOST` names, which has the
+/// same files and the three debuggers.
+#[test]
+fn test_debugs_over_ssh() {
+    let Ok(host) = std::env::var("WINTER_TEST_SSH_HOST") else {
+        eprintln!("no machine named: passed over");
+        return;
+    };
+    let folders = |name: &str| {
+        (
+            folder(&format!("{name}-here")),
+            folder(&format!("{name}-there")),
+        )
+    };
+    let over = |config: Config, there: &Path| Config {
+        host: Some(Host {
+            dir: there.to_path_buf(),
+            name: host.clone(),
+        }),
+        ..config
+    };
+    let (here, there) = folders("ssh-python");
+    for dir in [&here, &there] {
+        fs::write(dir.join("main.py"), PYTHON).expect("written");
+    }
+    let run = Run::Program(here.join("main.py"));
+    let config = Config::new("main", Language::Python, run, &here);
+    debug(&over(config, &there), None, &here.join("main.py"), 3);
+
+    let (here, there) = folders("ssh-go");
+    for dir in [&here, &there] {
+        fs::write(dir.join("main.go"), GO).expect("written");
+        fs::write(dir.join("go.mod"), "module probe\n\ngo 1.21\n").expect("written");
+    }
+    let config = Config::new("main", Language::Go, Run::Package(here.clone()), &here);
+    debug(&over(config, &there), None, &here.join("main.go"), 7);
+
+    let (here, there) = folders("ssh-native");
+    for dir in [&here, &there] {
+        fs::write(dir.join("main.rs"), RUST).expect("written");
+    }
+    let built = Command::new("rustc")
+        .args(["-g", "-o", "prog", "main.rs"])
+        .current_dir(&there)
+        .status();
+    assert!(built.is_ok_and(|status| status.success()), "built");
+    let run = Run::Program(here.join("prog"));
+    let config = Config::new("prog", Language::Native, run, &here);
+    debug(&over(config, &there), None, &here.join("main.rs"), 5);
 }

@@ -27,6 +27,7 @@ use misty::{CursorIcon, EventCx, Font, Frame, Input, Point, PointerButton, Rect,
 use winter_base::edit_wait::EditWaiter;
 use winter_base::remote;
 use winter_base::watch::FileWatch;
+use winter_dap::adapters::Language;
 use winter_field::misty_key;
 use winter_lsp::diagnostics;
 use winter_lsp::protocol::TextEdit;
@@ -103,6 +104,19 @@ pub const DIRTY_MARK: &str = " [+]";
 /// their labels: over a selection, and elsewhere.
 const SELECTION_MENU: [(&str, &str); 2] = [("y", "Copy"), ("d", "Cut")];
 const TEXT_MENU: [(&str, &str); 3] = [("p", "Paste"), ("u", "Undo"), ("C-r", "Redo")];
+
+/// The debugger's entries in that menu, as the window's commands: in any
+/// file it reads, and while a program is stopped.
+const DEBUG_MENU: [(&str, &str); 2] = [
+    (TOGGLE_BREAKPOINT, "Toggle Breakpoint"),
+    ("edit_breakpoint", "Edit Breakpoint\u{2026}"),
+];
+const STOPPED_MENU: [(&str, &str); 4] = [
+    ("run_to_cursor", "Run to Cursor"),
+    ("jump_to_cursor", "Jump to Cursor"),
+    ("watch_expression", "Watch Expression\u{2026}"),
+    ("stop_when_value_changes", "Stop When Value Changes"),
+];
 
 /// How long typing pauses before a language server is handed the text.
 const FLUSH_DELAY: Duration = Duration::from_millis(150);
@@ -1337,7 +1351,20 @@ impl Page for TextEditor {
                 Some(EditorMenuItem::typed(keys, *label))
             })
             .collect();
-        menu_groups([items])
+        let commands = |entries: &[(&'static str, &'static str)]| {
+            let items = entries.iter();
+            items
+                .map(|(id, label)| EditorMenuItem::command(id, *label))
+                .collect::<Vec<_>>()
+        };
+        let mut debugging = Vec::new();
+        if Language::of(&self.path).is_some() {
+            debugging.extend(commands(&DEBUG_MENU));
+            if self.has_values() {
+                debugging.extend(commands(&STOPPED_MENU));
+            }
+        }
+        menu_groups([items, debugging])
     }
 
     /// Git's answers: to the read of the file as last committed, and to

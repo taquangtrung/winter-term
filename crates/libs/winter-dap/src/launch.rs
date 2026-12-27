@@ -44,6 +44,13 @@ const PYTHONS: [&str; 4] = [
     "venv/Scripts/python.exe",
 ];
 
+/// What `ssh` carries to an adapter that listens on the other machine.
+const PORT_THERE: &str = "{port}:127.0.0.1:{port-there}";
+
+/// Why Node is not debugged over `ssh`, and what does it.
+const NODE_OVER_SSH: &str = "JavaScript is not started over ssh: run node --inspect there, \
+     forward its port with ssh -L, and give the entry connect in place of host";
+
 /// What makes Cargo write everything a debugger reads, over a profile that
 /// leaves some of it out to build sooner.
 const FULL_DEBUG_INFO: (&str, &str) = ("CARGO_PROFILE_DEV_DEBUG", "full");
@@ -81,6 +88,17 @@ pub struct Config {
     pub stop_on_entry: bool,
     /// Whether it runs in a terminal of its own, to be typed at.
     pub terminal: bool,
+    /// What is debugged along with it.
+    pub together: Option<Together>,
+}
+
+/// What is debugged along with something else.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Together {
+    /// What they are called as one.
+    pub name: String,
+    /// The others, in the order they are started.
+    pub others: Vec<Config>,
 }
 
 /// What is debugged.
@@ -160,10 +178,11 @@ struct DebugFile {
 }
 
 /// One entry of the list.
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
 struct Entry {
     adapter: Option<String>,
+    all: Vec<String>,
     args: Vec<String>,
     attach: Option<Plain>,
     build: Option<String>,
@@ -184,7 +203,7 @@ struct Entry {
 }
 
 /// Text, or a number or switch written as itself.
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq)]
 #[serde(untagged)]
 enum Plain {
     Number(i64),
@@ -213,7 +232,20 @@ impl Config {
             run,
             stop_on_entry: false,
             terminal: false,
+            together: None,
         }
+    }
+
+    /// What people call it, with all it is debugged along with.
+    pub fn title(&self) -> &str {
+        let together = self.together.as_ref();
+        together.map_or(&self.name, |together| &together.name)
+    }
+
+    /// What is debugged along with it.
+    pub fn others(&self) -> Vec<Self> {
+        let together = self.together.as_ref();
+        together.map_or_else(Vec::new, |together| together.others.clone())
     }
 
     /// The program and arguments `line` types, run in `cwd`.
@@ -324,21 +356,27 @@ impl Config {
                 (Some(id), _) => id,
                 (None, Language::Native) => "gdb",
                 (None, Language::Python) => "debugpy",
-                (None, Language::Go | Language::JavaScript) => {
-                    let language = self.language.title();
-                    return Err(format!("{language} is not debugged over ssh"));
-                }
+                (None, Language::Go) => "delve",
+                (None, Language::JavaScript) => return Err(NODE_OVER_SSH.to_string()),
             };
             let there = match id {
                 "gdb" => "gdb -q -i dap",
                 "debugpy" => "python3 -m debugpy.adapter",
+                "delve" => "dlv dap --listen 127.0.0.1:{port-there}",
                 "lldb-dap" => "lldb-dap",
                 _ => return Err(format!("{id} is not started over ssh")),
             };
             let line = format!("cd {} && exec {there}", quoted(&host.dir.to_string_lossy()));
             // Not to stop and ask for a password nobody would see asked.
-            let ssh = ["ssh", "-T", "-o", "BatchMode=yes", "--", &host.name, &line];
-            return Ok((id.to_string(), ssh.map(str::to_string).to_vec()));
+            let mut ssh = vec!["ssh", "-T", "-o", "BatchMode=yes"];
+            // Delve is spoken to over the network: its port there is this
+            // one here.
+            if id == "delve" {
+                ssh.extend(["-o", "ExitOnForwardFailure=yes", "-L", PORT_THERE]);
+            }
+            ssh.extend(["--", &host.name, &line]);
+            let ssh = ssh.into_iter().map(str::to_string);
+            return Ok((id.to_string(), ssh.collect()));
         }
         let (adapter, argv) = match self.adapter.as_deref() {
             Some(id) => {
@@ -358,7 +396,7 @@ impl Config {
     /// The adapter `adapter`, started with `argv`, or already listening
     /// where the program is one to connect to that is its own adapter.
     fn reach(&self, adapter: &str, argv: Vec<String>) -> Result<Reach, String> {
-        if let (Run::Connect(address), "delve") = (&self.run, adapter) {
+        if let (Run::Connect(address), "debugpy" | "delve") = (&self.run, adapter) {
             let found = address.to_socket_addrs().map(|mut found| found.next());
             return match found {
                 Ok(Some(address)) => Ok(Reach::Listening(address)),
@@ -463,12 +501,8 @@ impl Config {
 
     /// What Python's debugger is told.
     fn python_options(&self, program: Option<&Path>) -> Result<Value, String> {
-        if let Run::Connect(address) = &self.run {
-            let (host, port) = host_and_port(address)?;
-            return Ok(json!({
-                "type": "python", "justMyCode": true,
-                "connect": { "host": host, "port": port },
-            }));
+        if let Run::Connect(_) = &self.run {
+            return Ok(json!({ "type": "python", "justMyCode": true }));
         }
         if let Some(pid) = self.pid()? {
             return Ok(json!({ "type": "python", "justMyCode": true, "processId": pid }));
@@ -515,12 +549,12 @@ impl Config {
         };
         Ok(json!({
             "args": self.args,
-            "cwd": self.cwd,
+            "cwd": self.dir(),
             "env": self.env_object(),
             "mode": mode,
             // Else what the program prints goes to Delve's own output.
             "outputMode": "remote",
-            "program": program,
+            "program": self.there(program),
             "stopOnEntry": self.stop_on_entry,
         }))
     }
@@ -576,13 +610,24 @@ fn read_list(text: &str, root: &Path) -> Result<Vec<Config>, String> {
         |problem: darl_file::ConfigProblem| format!("line {}: {}", problem.line, problem.message);
     let value = darl_file::read(text).map_err(said)?;
     let file: DebugFile = darl_file::deserialize(&value, text).map_err(said)?;
-    file.debug
+    let (groups, entries): (Vec<Entry>, Vec<Entry>) = file
+        .debug
         .into_iter()
-        .map(|entry| {
-            let name = entry.name.clone();
-            entry.config(root).map_err(|why| format!("{name:?}: {why}"))
-        })
-        .collect()
+        .partition(|entry| !entry.all.is_empty());
+    let configs = entries.into_iter().map(|entry| {
+        let name = entry.name.clone();
+        entry.config(root).map_err(|why| format!("{name:?}: {why}"))
+    });
+    let mut configs: Vec<Config> = configs.collect::<Result<_, _>>()?;
+    let groups = groups.into_iter().map(|group| {
+        let name = group.name.clone();
+        group
+            .together(&configs)
+            .map_err(|why| format!("{name:?}: {why}"))
+    });
+    let groups: Vec<Config> = groups.collect::<Result<_, _>>()?;
+    configs.extend(groups);
+    Ok(configs)
 }
 
 /// What the files of the project at `root` make obvious, `file` being the
@@ -715,6 +760,33 @@ impl Build {
 }
 
 impl Entry {
+    /// The first of `configs` it names, along with the rest it names.
+    fn together(self, configs: &[Config]) -> Result<Config, String> {
+        let plain = Self {
+            all: self.all.clone(),
+            name: self.name.clone(),
+            ..Self::default()
+        };
+        if self != plain {
+            return Err("beside all, it takes only a name".to_string());
+        }
+        let named = self.all.iter().map(|name| {
+            let found = configs.iter().find(|config| config.name == *name);
+            found
+                .cloned()
+                .ok_or_else(|| format!("nothing in the list is called {name}"))
+        });
+        let mut named = named.collect::<Result<Vec<_>, _>>()?.into_iter();
+        let first = named.next().ok_or("it names nothing")?;
+        Ok(Config {
+            together: Some(Together {
+                name: self.name,
+                others: named.collect(),
+            }),
+            ..first
+        })
+    }
+
     /// What it says is debugged in the project at `root`.
     fn config(self, root: &Path) -> Result<Config, String> {
         let cwd = self
@@ -792,6 +864,7 @@ impl Entry {
             run,
             stop_on_entry: self.stop_on_entry,
             terminal: self.terminal,
+            together: None,
         })
     }
 }
@@ -1126,6 +1199,43 @@ mod tests {
         assert_eq!(configs[3].run, Run::Process(Process::Id(42)));
         assert_eq!(configs[4].run, Run::Connect("localhost:3333".to_string()));
         assert_eq!(configs[4].options["x"], json!([1, true]));
+    }
+
+    #[test]
+    fn test_an_entry_of_several_starts_them_in_the_order_it_names_them() {
+        let list = |all: &str| {
+            let text = format!(
+                "debug = [\n\
+                    {{ name = \"both\", all = [{all}] }}\n\
+                    {{ name = \"client\", module = \"c\" }}\n\
+                    {{ name = \"server\", module = \"s\" }}\n\
+                ]\n"
+            );
+            read_list(&text, Path::new("/p"))
+        };
+        let configs = list("\"server\", \"client\"").expect("reads");
+        let both = configs.last().expect("the group");
+        assert_eq!((both.title(), both.name.as_str()), ("both", "server"));
+        let others = both.others();
+        assert_eq!(others.len(), 1);
+        assert_eq!(others[0].name, "client");
+        let why = list("\"server\", \"other\"").expect_err("refused");
+        assert!(why.contains("both") && why.contains("other"), "{why}");
+    }
+
+    #[test]
+    fn test_go_on_another_machine_is_reached_through_ssh_by_its_paths_there() {
+        let text =
+            "debug = [{ name = \"x\", package = \"cmd\", host = \"box\", host-dir = \"/srv\" }]";
+        let config = read_list(text, Path::new("/p")).expect("reads").remove(0);
+        let start = config.start(None).expect("starts");
+        let Reach::Start(command) = start.reach else {
+            panic!("ssh is started");
+        };
+        assert_eq!(command.argv[0], "ssh");
+        assert!(command.argv.iter().any(|arg| arg == PORT_THERE));
+        assert_eq!(start.target.options["program"], json!("/srv/cmd"));
+        assert_eq!(start.target.options["cwd"], json!("/srv"));
     }
 
     #[test]

@@ -220,6 +220,23 @@ impl Adapter {
         }
     }
 
+    /// `hits`, a count a breakpoint stops from or a comparison with one
+    /// (`%3`), as this adapter takes it. A bare number is the `n`th stop
+    /// alone to some, and how many to pass over to GDB.
+    pub fn hit_condition(&self, hits: &str) -> Result<String, String> {
+        let hits = hits.trim();
+        let count = hits.strip_prefix(">=").unwrap_or(hits).trim();
+        match (count.parse::<u64>(), self.id) {
+            (Ok(count), "gdb") => Ok(count.saturating_sub(1).to_string()),
+            (Ok(count), "codelldb" | "lldb-dap") => Ok(count.to_string()),
+            (Ok(count), _) => Ok(format!(">={count}")),
+            (Err(_), "gdb" | "lldb-dap") => {
+                Err(format!("{} takes a number as a hit count", self.title))
+            }
+            (Err(_), _) => Ok(hits.to_string()),
+        }
+    }
+
     /// The shell script that installs it into Winter's own folder.
     pub fn install_script(&self) -> Option<String> {
         let dir = own_dir()?;
@@ -339,6 +356,16 @@ mod tests {
     use std::fs;
 
     use super::*;
+
+    #[test]
+    fn test_a_hit_count_means_from_then_on_to_every_adapter() {
+        let taken = |id: &str, hits: &str| named(id).expect("known").hit_condition(hits);
+        assert_eq!(taken("gdb", "3").as_deref(), Ok("2"), "passed over");
+        assert_eq!(taken("codelldb", ">= 3").as_deref(), Ok("3"));
+        assert_eq!(taken("debugpy", " 3 ").as_deref(), Ok(">=3"));
+        assert_eq!(taken("delve", "%3").as_deref(), Ok("%3"));
+        assert!(taken("gdb", "%3").is_err());
+    }
 
     #[test]
     fn test_another_editor_s_newest_copy_is_used_and_winter_s_own_before_it() {

@@ -150,6 +150,9 @@ pub enum StatusSegmentKind {
     /// What the editor that has the keyboard says about where its keys stand
     /// (`12:5`, `340 lines`), then its icon.
     Editor,
+    /// Whether the program being debugged runs or is stopped; shown only
+    /// while one is debugged.
+    Debugger,
     /// How many agents work and how many wait for you, by kind on hover;
     /// shown only while an agent runs.
     Agents,
@@ -159,10 +162,10 @@ pub enum StatusSegmentKind {
 
 impl StatusSegmentKind {
     /// Every built-in segment, in the order the right side shows them.
-    pub const ALL: [Self; 2] = [Self::Editor, Self::Agents];
+    pub const ALL: [Self; 3] = [Self::Editor, Self::Debugger, Self::Agents];
 
     /// Every segment, in the order the right side shows them: the tool
-    /// first, then the agents, then the extensions' (an agent's quota beside
+    /// first, then the debugger, the agents, then the extensions' (an agent's quota beside
     /// them).
     pub fn shown() -> Vec<Self> {
         let extensions = crate::extensions::registry()
@@ -177,6 +180,7 @@ impl StatusSegmentKind {
         match name {
             "tool" => Some(Self::Editor),
             "agents" => Some(Self::Agents),
+            "debugger" => Some(Self::Debugger),
             other => crate::extensions::segment(other).map(Self::Extension),
         }
     }
@@ -186,6 +190,7 @@ impl StatusSegmentKind {
         match self {
             Self::Editor => "tool",
             Self::Agents => "agents",
+            Self::Debugger => "debugger",
             Self::Extension(id) => id,
         }
     }

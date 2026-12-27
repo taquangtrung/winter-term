@@ -9,10 +9,10 @@
 pub(in crate::window) mod act;
 pub(in crate::window) mod console;
 pub(in crate::window) mod notice;
-mod shown;
+pub(in crate::window) mod shown;
 pub(in crate::window) mod start;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Instant;
@@ -24,7 +24,7 @@ use winter_dap::adapters::Language;
 use winter_dap::breakpoints::{Breakpoint, Breakpoints};
 use winter_dap::client::{Adapter, Incoming, Reach, SessionId};
 use winter_dap::launch::{Config, Run};
-use winter_dap::protocol::{Frame, Stop, TerminalRequest, Variable};
+use winter_dap::protocol::{Exception, Frame, Stop, TerminalRequest, Variable};
 use winter_dap::session::{Change, Phase, RowKind, Session, Target, VarRow, watch_path};
 use winter_model::editor::OpenTarget;
 use winter_model::layout::{BottomPanelKind, Region, SidebarKind, TabId};
@@ -68,6 +68,8 @@ const STOPPED: &str = "Stopped";
 pub(in crate::window) struct DebugState {
     /// What each question put to a program was for.
     asked: HashMap<(SessionId, u64), Asked>,
+    /// What was last begun, with all it starts together.
+    begun: Option<Config>,
     pub(in crate::window) breakpoints: Breakpoints,
     building: Option<Building>,
     /// What the open list offers to debug, and the project it is for.
@@ -87,6 +89,8 @@ pub(in crate::window) struct DebugState {
     /// What the files were last marked by.
     marked: Option<(u64, u64)>,
     next_id: SessionId,
+    /// What is still to be started along with what runs.
+    queued: VecDeque<Config>,
     /// What to start once what runs has ended.
     restarting: Option<Config>,
     /// Counts the changes to what is shown.
@@ -124,6 +128,8 @@ struct Inbox {
 enum Editing {
     Breakpoint(PathBuf, u32),
     Value(i64, Box<Variable>),
+    /// The watched expression that is to be another.
+    Watch(String),
 }
 
 // ========================================================================
@@ -136,6 +142,7 @@ impl DebugState {
     pub(in crate::window) fn new(waker: &Waker) -> Self {
         Self {
             asked: HashMap::new(),
+            begun: None,
             breakpoints: Breakpoints::default(),
             building: None,
             choices: None,
@@ -148,6 +155,7 @@ impl DebugState {
             loaded: false,
             marked: None,
             next_id: 1,
+            queued: VecDeque::new(),
             restarting: None,
             revision: 0,
             running: Vec::new(),
@@ -275,6 +283,7 @@ impl DebugState {
                 line: frame.line,
                 top: first.is_some_and(|first| first.id == frame.id),
                 values,
+                why: session.exception().map(Exception::said),
             });
         }
         marks
@@ -469,6 +478,10 @@ impl App {
                     }
                 }
                 Change::Ended(exit) => self.debugged_ended(id, exit),
+                Change::Excepted(exception) => {
+                    let console = &mut self.host.debug.console;
+                    console.say(LineKind::Error, &exception.said());
+                }
                 Change::Failed(why) => {
                     let why = notice::explain(&why);
                     self.host.debug.console.say(LineKind::Error, &why);
@@ -595,7 +608,10 @@ impl App {
                     session,
                     stopped: false,
                 });
-                debug.current = Some(id);
+                // One stopped already goes on being looked at.
+                if !debug.is_stopped() {
+                    debug.current = Some(id);
+                }
                 debug.stepping = false;
                 debug.revision += 1;
             }
@@ -679,7 +695,7 @@ impl App {
     }
 
     /// Show the Debug sidebar, leaving the keyboard where it is.
-    fn show_debug_sidebar(&mut self) {
+    pub(in crate::window) fn show_debug_sidebar(&mut self) {
         let focused = self.layout().focused();
         self.show_sidebar_view(SidebarKind::Debug);
         if self.layout().focused() != focused {
@@ -733,6 +749,7 @@ mod tests {
 
     use serde_json::Value;
     use winter_dap::client::{AdapterCommand, Said};
+    use winter_dap::launch::Together;
 
     use super::*;
     use crate::window::editor::EditorKind;
@@ -784,6 +801,46 @@ mod tests {
         let sidebar = app.sidebar_view(SidebarKind::Debug).expect("the sidebar");
         assert!(app.layout().shown_tabs().contains(&sidebar));
         assert_eq!(app.layout().focused(), focused);
+    }
+
+    #[test]
+    fn test_an_exception_says_what_it_is_in_the_status_bar_and_at_the_line() {
+        let mut app = app_with_tabs(1);
+        assert_eq!(app.debug_standing(), None);
+        let id = debug(&mut app, "demo");
+        assert!(!app.debug_standing().expect("debugged").stopped);
+        let exception = Exception {
+            kind: "ValueError".to_string(),
+            message: "no such port".to_string(),
+            trace: None,
+        };
+        app.apply_debug(id, vec![Change::Excepted(exception)]);
+        let last = app.host.debug.console.lines().last().expect("a line");
+        assert_eq!(last.text, "ValueError: no such port");
+        stops(&mut app, id);
+        let standing = app.debug_standing().expect("debugged");
+        assert!(standing.stopped);
+        assert!(standing.tooltip().starts_with("Debugging demo: Stopped"));
+    }
+
+    #[test]
+    fn test_a_group_that_cannot_start_its_first_starts_none_and_is_begun_again_whole() {
+        let mut app = app_with_tabs(1);
+        let one = |name: &str| {
+            let run = Run::Program(PathBuf::from("/none/such"));
+            let mut config = Config::new(name, Language::Native, run, Path::new("/"));
+            config.adapter = Some("no such debugger".to_string());
+            config
+        };
+        let mut group = one("server");
+        group.together = Some(Together {
+            name: "all".to_string(),
+            others: vec![one("client")],
+        });
+        app.begin_debugging(group.clone());
+        assert!(app.host.debug.queued.is_empty());
+        assert!(!app.host.debug.is_on());
+        assert_eq!(app.host.debug.begun, Some(group));
     }
 
     #[test]

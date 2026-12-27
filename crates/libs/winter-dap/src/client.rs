@@ -46,8 +46,16 @@ const QUIT_GRACE: Duration = Duration::from_millis(500);
 /// How often an adapter told to disconnect is looked at.
 const CLOSE_POLL: Duration = Duration::from_millis(20);
 
+/// The program that carries an adapter's port here from another machine,
+/// and how long it takes to say that nothing listens there.
+const TUNNEL: &str = "ssh";
+const DROP_WAIT: Duration = Duration::from_secs(1);
+
 /// What stands for the port in the arguments of an adapter that listens.
 pub const PORT_BLANK: &str = "{port}";
+
+/// What stands for the port it listens at on another machine.
+const PORT_THERE_BLANK: &str = "{port-there}";
 
 // ========================================================================
 // Data Structures
@@ -206,7 +214,7 @@ impl Adapter {
         match reach {
             Reach::Listening(address) => {
                 listens = Some(*address);
-                converse_over(*address, outgoing, tail, tell);
+                converse_over(*address, false, outgoing, tail, tell);
             }
             Reach::Start(command) => {
                 let (mut running, address) = spawn(command)?;
@@ -223,7 +231,8 @@ impl Adapter {
                         if let Some(stdout) = stdout {
                             keep_tail(stdout, Arc::clone(&tail));
                         }
-                        converse_over(address, outgoing, tail, tell);
+                        let tunnelled = command.argv.first().is_some_and(|it| it == TUNNEL);
+                        converse_over(address, tunnelled, outgoing, tail, tell);
                     }
                     (None, (Some(stdin), Some(stdout))) => {
                         start_writer(stdin, outgoing);
@@ -294,13 +303,19 @@ fn spawn(command: &AdapterCommand) -> Result<(Child, Option<SocketAddr>), String
     let mut argv = command.argv.clone();
     let mut address = None;
     if argv.iter().any(|arg| arg.contains(PORT_BLANK)) {
-        // A port free now: asked of the system, then let go of for the
-        // adapter to take.
-        let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-            .and_then(|listener| listener.local_addr())
-            .map_err(|error| format!("no free port: {error}"))?;
+        // Ports free now: asked of the system, then let go of for the
+        // adapter to take. The other machine may be this one, so the one
+        // there is not the same.
+        let free = || TcpListener::bind((Ipv4Addr::LOCALHOST, 0));
+        let found = free().and_then(|here| {
+            let there = free()?;
+            Ok((here.local_addr()?, there.local_addr()?))
+        });
+        let (free, there) = found.map_err(|error| format!("no free port: {error}"))?;
         for arg in &mut argv {
-            *arg = arg.replace(PORT_BLANK, &free.port().to_string());
+            *arg = arg
+                .replace(PORT_BLANK, &free.port().to_string())
+                .replace(PORT_THERE_BLANK, &there.port().to_string());
         }
         address = Some(free);
     }
@@ -324,10 +339,19 @@ fn spawn(command: &AdapterCommand) -> Result<(Child, Option<SocketAddr>), String
     Ok((child, address))
 }
 
+/// Whether `stream` is closed by the other end within a moment.
+fn is_dropped(stream: &TcpStream) -> bool {
+    let _ = stream.set_read_timeout(Some(DROP_WAIT));
+    let dropped = matches!(stream.peek(&mut [0]), Ok(0));
+    let _ = stream.set_read_timeout(None);
+    dropped
+}
+
 /// Talk with the adapter listening at `address` once it does, on threads
 /// of its own.
 fn converse_over(
     address: SocketAddr,
+    tunnelled: bool,
     outgoing: Receiver<Value>,
     tail: Tail,
     tell: impl Fn(Said) + Send + 'static,
@@ -336,6 +360,11 @@ fn converse_over(
         let deadline = Instant::now() + CONNECT_WAIT;
         let stream = loop {
             match TcpStream::connect_timeout(&address, CONNECT_WAIT) {
+                // Through a tunnel, taken here before anything listens at
+                // the other end, and dropped at once.
+                Ok(stream) if tunnelled && is_dropped(&stream) && Instant::now() < deadline => {
+                    thread::sleep(CONNECT_POLL);
+                }
                 Ok(stream) => break Ok(stream),
                 Err(error) if Instant::now() >= deadline => break Err(error),
                 Err(_) => thread::sleep(CONNECT_POLL),

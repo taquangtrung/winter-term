@@ -9,8 +9,8 @@ use misty::picker::{Resume, Row, RowKey};
 use serde_json::{Value, json};
 use winter_dap::breakpoints::{Breakpoint, Breakpoints};
 use winter_dap::client::SessionId;
-use winter_dap::protocol::{self, Frame, Instruction, Variable};
-use winter_dap::session::{Session, Step};
+use winter_dap::protocol::{self, Completion, Destination, Frame, Instruction, Variable};
+use winter_dap::session::{RowKind, Session, Step};
 use winter_model::editor::OpenTarget;
 use winter_model::layout::TabId;
 use winter_text::TextEditor;
@@ -33,6 +33,9 @@ use crate::window::picker::sources::{Entry, Listing, Typed};
 /// The adapters whose consoles take commands of their own, so that what is
 /// typed is asked as an expression unless it says otherwise.
 const COMMAND_CONSOLES: [&str; 3] = ["codelldb", "gdb", "lldb-dap"];
+
+/// The adapter that finishes only its own commands, and no expression.
+const COMMAND_COMPLETER: &str = "codelldb";
 
 /// What starts a line typed for the debugger itself.
 const COMMAND_MARK: char = '>';
@@ -61,6 +64,10 @@ const CHOSEN: &str = "\u{2713} stops here";
 pub(super) enum Asked {
     /// Where in memory a variable of this name is.
     Address(String),
+    /// The calls the line stopped at makes, to step into one.
+    Calls,
+    /// How what is typed in the Debug Console, this, may go on.
+    Completions(String),
     /// The instructions around an address, for the call of this name;
     /// asked again from the address alone where the debugger cannot look
     /// before it.
@@ -132,6 +139,83 @@ impl App {
         self.on_stopped(|session, _| session.step(step));
     }
 
+    /// Step into one of the calls the line makes, chosen where there are
+    /// several.
+    pub(in crate::window) fn step_into_target(&mut self) {
+        if !self.host.debug.is_stopped() {
+            self.step_debugged(Step::Into);
+            return;
+        }
+        if !self.debugger_can(
+            "supportsStepInTargetsRequest",
+            "say which calls a line makes",
+        ) {
+            return;
+        }
+        let frame = self.host.debug.session().and_then(Session::frame);
+        let frame = frame.map(|frame| frame.id);
+        self.ask_debugged(Asked::Calls, |session| {
+            session.ask("stepInTargets", json!({ "frameId": frame? }))
+        });
+    }
+
+    /// Step into the only one of `calls`, or offer them all.
+    fn offer_calls(&mut self, calls: Vec<Destination>) {
+        match calls.as_slice() {
+            [] => self.step_debugged(Step::Into),
+            [only] => self.on_stopped(|session, _| session.step_into(only.id)),
+            _ => {
+                let title = "Step into";
+                let mut listing = Listing::new("step-into", title).resume(Resume::Never);
+                for call in calls {
+                    let row = Row::new(RowKey(0), call.label);
+                    let choice = DebugChoice::StepInto(call.id);
+                    listing.push(Entry::new(row, WindowOutcome::Debug(choice)));
+                }
+                self.open_picker(Box::new(listing));
+            }
+        }
+    }
+
+    /// Go on from the cursor's line, leaving out what is between.
+    pub(in crate::window) fn jump_to_cursor(&mut self) {
+        let Some((path, line, _)) = self.debug_subject() else {
+            self.notify(DebugNotice::NotDebuggable);
+            return;
+        };
+        if !self.debugger_can("supportsGotoTargetsRequest", "go on from another line") {
+            return;
+        }
+        let mut sent = Ok(());
+        self.on_stopped(|session, _| sent = session.jump_to(&path, line));
+        if let Err(why) = sent {
+            self.notify(DebugNotice::Refused(why));
+        }
+    }
+
+    /// Look at the call that made the one looked at, or with `inner` the
+    /// one it made.
+    pub(in crate::window) fn select_debugged_call(&mut self, inner: bool) {
+        let mut changes = Vec::new();
+        self.on_stopped(|session, _| changes = session.select_beside(inner));
+        if let Some(id) = self.host.debug.current {
+            self.apply_debug(id, changes);
+        }
+    }
+
+    /// Copy the calls the program is in, innermost first.
+    pub(in crate::window) fn copy_call_stack(&mut self) {
+        let mut calls = Vec::new();
+        self.on_stopped(|session, _| {
+            let frames = session.thread().map_or(&[][..], |thread| &thread.frames);
+            calls = frames.iter().map(call_line).collect();
+        });
+        if !calls.is_empty() {
+            self.copy_quietly(&calls.join("\n"));
+            self.notify(DebugNotice::CopiedCalls(calls.len()));
+        }
+    }
+
     /// Let the program run back to the breakpoint before.
     pub(in crate::window) fn reverse_debugged(&mut self) {
         if self.debugger_can("supportsStepBack", "run backward") {
@@ -178,7 +262,8 @@ impl App {
         let (root, _) = self.compile_context();
         let config = debug
             .alive()
-            .find_map(|running| running.config.clone())
+            .next()
+            .and(debug.begun.clone())
             .or_else(|| debug.building.as_ref().map(|it| it.config.clone()))
             .or_else(|| debug.last.get(&root).cloned());
         match config {
@@ -189,6 +274,7 @@ impl App {
 
     /// End every program debugged, those another started first.
     pub(super) fn end_debugging(&mut self) {
+        self.host.debug.queued.clear();
         self.host.debug.cancel_build();
         let mut ids: Vec<(bool, SessionId)> = self
             .host
@@ -474,6 +560,37 @@ impl App {
         self.keep_breakpoints();
     }
 
+    /// Stop when what the name at the cursor holds changes.
+    pub(in crate::window) fn stop_when_value_changes(&mut self, tab: TabId) {
+        let expression = self.with_text(tab, |text| text.expression_here());
+        let Some(expression) = expression.flatten() else {
+            return;
+        };
+        let rows = self.host.debug.session().map(Session::variable_rows);
+        let known = rows.into_iter().flatten().find_map(|row| match row.what {
+            RowKind::Variable(variable, holder) => {
+                let written = variable.evaluate.as_ref().unwrap_or(&variable.name);
+                (*written == expression).then_some((holder, variable))
+            }
+            RowKind::Failed(_) | RowKind::More(..) | RowKind::Reading | RowKind::Scope(_) => None,
+        });
+        let (holder, variable) = known.unwrap_or_else(|| {
+            let variable = Variable {
+                name: expression,
+                ..Variable::default()
+            };
+            (0, variable)
+        });
+        self.stop_at_change(holder, &variable);
+    }
+
+    /// Stop when `variable`, a part of `holder`, changes.
+    fn stop_at_change(&mut self, holder: i64, variable: &Variable) {
+        if self.debugger_can("supportsDataBreakpoints", "stop when a value changes") {
+            self.on_stopped(|session, _| session.stop_at_change(holder, variable));
+        }
+    }
+
     // --------------------------------------------------------------------
     // Values
     // --------------------------------------------------------------------
@@ -516,6 +633,46 @@ impl App {
         self.ask_debugged(asked, |session| session.evaluate(expression, context));
     }
 
+    /// Finish what is typed in the Debug Console, `typed`: by the debugger
+    /// where it can, else by the names of the variables here.
+    pub(in crate::window) fn complete_in_console(&mut self, typed: &str) {
+        let Some(session) = self.host.debug.session() else {
+            return;
+        };
+        let command = typed.strip_prefix(COMMAND_MARK).map(str::trim_start);
+        // CodeLLDB finishes its own commands alone.
+        let by_debugger = session.can("supportsCompletionsRequest")
+            && (command.is_some() || session.target().adapter != COMMAND_COMPLETER);
+        if by_debugger {
+            let text = command.unwrap_or(typed).to_string();
+            let asked = Asked::Completions(typed.to_string());
+            self.ask_debugged(asked, |session| session.complete(&text));
+            return;
+        }
+        let locals = session.locals().into_iter();
+        let names = locals.map(|(name, _)| Completion {
+            text: name.to_string(),
+            ..Completion::default()
+        });
+        self.offer_completions(typed, names.collect());
+    }
+
+    /// Finish `typed` as far as the `ways` to go on with it agree, and list
+    /// them where they do not.
+    fn offer_completions(&mut self, typed: &str, ways: Vec<Completion>) {
+        let marked = typed.strip_prefix(COMMAND_MARK).map(str::trim_start);
+        let text = marked.unwrap_or(typed);
+        let mark = &typed[..typed.len() - text.len()];
+        let (finished, offered) = completed(text, &ways);
+        if finished == text && offered.len() > 1 {
+            let console = &mut self.host.debug.console;
+            console.say(LineKind::Aside, &offered.join("  "));
+        }
+        let finished = format!("{mark}{finished}");
+        self.finish_in_console(typed, finished);
+        self.dirty = true;
+    }
+
     /// Put a question to the program looked at, its answer being for
     /// `asked`.
     fn ask_debugged(&mut self, asked: Asked, ask: impl FnOnce(&mut Session) -> Option<u64>) {
@@ -543,6 +700,7 @@ impl App {
                 };
                 if value.reference == 0 {
                     self.show_answer(shown, &head);
+                    self.read_after(shown);
                     return;
                 }
                 let parts = json!({ "variablesReference": value.reference });
@@ -564,7 +722,13 @@ impl App {
                 let parts = result.map(|body| protocol::variables(&body));
                 let said = with_parts(&head, &parts.unwrap_or_default());
                 self.show_answer(shown, &said);
+                self.read_after(shown);
             }
+            (Asked::Calls, Ok(body)) => self.offer_calls(protocol::destinations(&body)),
+            (Asked::Completions(typed), Ok(body)) => {
+                self.offer_completions(&typed, protocol::completions(&body));
+            }
+            (Asked::Completions(_), Err(_)) => {}
             (Asked::Source(name, line), Ok(body)) => {
                 let text = body.get("content").and_then(Value::as_str);
                 let lines = text.unwrap_or_default().lines().map(str::to_string);
@@ -602,9 +766,22 @@ impl App {
                 let lines = memory_lines(text("address").unwrap_or_default(), &bytes);
                 self.show_debug_lines(&format!("Memory of {name}"), lines, 1);
             }
-            (Asked::Source(..) | Asked::Instructions(..) | Asked::Memory(_), Err(why)) => {
+            (
+                Asked::Calls | Asked::Source(..) | Asked::Instructions(..) | Asked::Memory(_),
+                Err(why),
+            ) => {
                 self.notify(DebugNotice::Refused(why));
             }
+        }
+    }
+
+    /// Read the variables again after what was typed in the console, which
+    /// may have changed them.
+    fn read_after(&mut self, shown: ShownIn) {
+        if shown == ShownIn::Console
+            && let Some(session) = self.host.debug.session_mut()
+        {
+            session.read_again();
         }
     }
 
@@ -716,6 +893,33 @@ impl App {
         }
     }
 
+    /// Ask what is to be watched in place of `expression`.
+    fn ask_other_watch(&mut self, expression: String) {
+        let typed = Typed::new("debug-watch", "Change the expression", |typed| {
+            let typed = typed.trim();
+            let choice = DebugChoice::ReplaceWatch(typed.to_string());
+            (!typed.is_empty()).then_some(WindowOutcome::Debug(choice))
+        })
+        .placeholder("Expression");
+        self.host.debug.editing = Some(Editing::Watch(expression.clone()));
+        self.open_typed(typed, &expression);
+    }
+
+    /// Watch `expression` in place of the one asked about.
+    fn replace_watch(&mut self, expression: String) {
+        let Some(Editing::Watch(before)) = self.host.debug.editing.take() else {
+            return;
+        };
+        let mut watches = self.host.debug.watches.clone();
+        if watches.contains(&expression) {
+            return;
+        }
+        if let Some(watch) = watches.iter_mut().find(|watch| **watch == before) {
+            *watch = expression;
+            self.host.debug.set_watches(watches);
+        }
+    }
+
     /// Ask what `variable`, a part of `holder`, is to hold.
     fn ask_value(&mut self, holder: i64, variable: Variable) {
         if !self.host.debug.is_stopped() {
@@ -764,7 +968,9 @@ impl App {
             DebugChoice::EditBreakpoint(part) => self.ask_breakpoint_part(part),
             DebugChoice::Exception(id) => self.toggle_exception(&id),
             DebugChoice::Install(id) => self.install_debugger(id),
+            DebugChoice::ReplaceWatch(expression) => self.replace_watch(expression),
             DebugChoice::SetValue(value) => self.set_value(&value),
+            DebugChoice::StepInto(id) => self.on_stopped(|session, _| session.step_into(id)),
             DebugChoice::WriteFile => self.edit_debug_file(),
         }
     }
@@ -779,6 +985,10 @@ impl App {
             DebugRequest::Copy(text) => self.copy_quietly(&text),
             DebugRequest::EditBreakpoint(path, line) => self.edit_breakpoint_at(&path, line),
             DebugRequest::EditValue(holder, variable) => self.ask_value(holder, *variable),
+            DebugRequest::EditWatch(expression) => self.ask_other_watch(expression),
+            DebugRequest::ForgetChange(name) => {
+                self.on_debugged(|session, _| session.forget_change(&name));
+            }
             DebugRequest::Frame(id) => {
                 let mut changes = Vec::new();
                 self.on_debugged(|session, _| changes = session.select_frame(id));
@@ -818,6 +1028,9 @@ impl App {
                 let focused = self.layout().focused();
                 self.run_command(command, focused);
             }
+            DebugRequest::StopAtChange(holder, variable) => {
+                self.stop_at_change(holder, &variable);
+            }
             DebugRequest::Thread(id) => self.on_debugged(|it, _| it.select_thread(id)),
             DebugRequest::ToggleBreakpoint(path, line) => {
                 self.host.debug.breakpoints.toggle_enabled(&path, line);
@@ -843,6 +1056,47 @@ impl App {
 fn part_typed(part: BreakpointPart, typed: &str) -> Option<WindowOutcome> {
     let edit = BreakpointEdit::Part(part, typed.to_string());
     Some(WindowOutcome::Debug(DebugChoice::Breakpoint(edit)))
+}
+
+/// `frame` as a line to be read elsewhere: its name, and where it is.
+fn call_line(frame: &Frame) -> String {
+    match &frame.source.path {
+        Some(path) => format!("{} ({}:{})", frame.name, path.display(), frame.line),
+        None => frame.name.clone(),
+    }
+}
+
+/// `typed` as far as the `ways` to go on with it agree, and what each way
+/// puts there. A way that does not say what it takes the place of finishes
+/// the name typed last.
+fn completed(typed: &str, ways: &[Completion]) -> (String, Vec<String>) {
+    let chars: Vec<char> = typed.chars().collect();
+    let is_name = |c: &char| c.is_alphanumeric() || *c == '_';
+    let named = chars.iter().rev().take_while(|c| is_name(c)).count();
+    let offers = ways.iter().filter_map(|way| {
+        let start = match (way.start, way.length) {
+            (Some(start), _) => start,
+            (None, 0) => chars.len() - named,
+            (None, length) => chars.len().saturating_sub(length),
+        };
+        let (kept, replaced) = chars.split_at_checked(start)?;
+        let replaced: String = replaced.iter().collect();
+        // Some offer more than fits; what is typed is never taken back.
+        way.text.starts_with(&replaced).then(|| {
+            let whole: String = kept.iter().collect();
+            (format!("{whole}{}", way.text), way.text.clone())
+        })
+    });
+    let (wholes, offered): (Vec<String>, Vec<String>) = offers.unzip();
+    let agreed = wholes
+        .iter()
+        .skip(1)
+        .fold(wholes.first().cloned(), |so_far, next| {
+            let so_far = so_far?;
+            let same = so_far.chars().zip(next.chars()).take_while(|(a, b)| a == b);
+            Some(same.map(|(a, _)| a).collect())
+        });
+    (agreed.unwrap_or_else(|| typed.to_string()), offered)
 }
 
 /// `variable` as a card says it: its name, type and value.
@@ -961,6 +1215,26 @@ mod tests {
             "0x0000000000000010  48 65 6c 6c 6f 2c 20 57 6f 72 6c 64 21 00 01 ff  Hello, World!..."
         );
         assert!(lines[1].starts_with("0x0000000000000020  7a "));
+    }
+
+    #[test]
+    fn test_what_is_typed_is_finished_as_far_as_the_ways_agree() {
+        let named = |text: &str| Completion {
+            text: text.to_string(),
+            ..Completion::default()
+        };
+        let ways = [named("total"), named("totals"), named("point")];
+        let (finished, offered) = completed("1 + to", &ways);
+        assert_eq!(finished, "1 + total");
+        assert_eq!(offered, ["total", "totals"]);
+        assert_eq!(completed("zz", &ways).0, "zz", "nothing fits");
+        // One that says what it takes the place of.
+        let way = Completion {
+            length: 2,
+            start: Some(6),
+            text: "xs".to_string(),
+        };
+        assert_eq!(completed("point.x", &[way]).0, "point.xs");
     }
 
     #[test]

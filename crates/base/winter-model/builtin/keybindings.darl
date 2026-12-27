@@ -389,6 +389,10 @@ bindings = [
   { command = step_over, keys = "F10", when = "debugging && !terminal" }
   { command = step_into, keys = "F11", when = "debugging && !terminal" }
   { command = step_out, keys = "S-F11", when = "debugging && !terminal" }
+  { command = step_into_target, keys = "C-F11", when = "debugging && !terminal" }
+  { command = jump_to_cursor, keys = "C-S-F10", when = "editor && paused" }
+  { command = go_to_caller, keys = "M-S-<up>", when = "paused && !terminal" }
+  { command = go_to_callee, keys = "M-S-<down>", when = "paused && !terminal" }
 
   # The completion menu: TAB and RET take the highlighted entry, or the
   # first. A record of yours with the same condition wins over this one, so

@@ -30,6 +30,8 @@ pub(in crate::window) enum DebugNotice {
     Installing(String),
     /// The program's debugger does not do this, by what it is called.
     NotAble(&'static str),
+    /// The calls the program is in were copied, by how many.
+    CopiedCalls(usize),
     /// Nothing is being debugged.
     NotDebugging,
     /// The tab in front is no file a debugger reads.
@@ -70,6 +72,11 @@ impl From<DebugNotice> for Notice {
             }
             Failed(why) => Notice::error(why),
             Installing(name) => Notice::info(format!("installing {name} in a new tab")),
+            CopiedCalls(count) => Notice::info(format!(
+                "copied {count} {}",
+                if count == 1 { "call" } else { "calls" }
+            ))
+            .unlogged(),
             NotAble(what) => Notice::refusal(format!("this debugger does not {what}")),
             NotDebugging => Notice::refusal("nothing is being debugged"),
             NotDebuggable => Notice::refusal("the tab in front is not a file Winter can debug"),

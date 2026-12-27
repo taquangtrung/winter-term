@@ -104,6 +104,8 @@ pub struct StoppedAt {
     pub top: bool,
     /// The variables there and what each holds.
     pub values: Vec<(String, String)>,
+    /// The exception it is stopped at, in a phrase.
+    pub why: Option<String>,
 }
 
 /// What is laid in a document, so it is laid again only when it changes.
@@ -218,7 +220,21 @@ impl Session {
             };
             wash.push(Decoration::new(start..end, id(look)));
             let lines = self.lines(document);
-            for (at, text) in values_by_line(&lines, line, &stopped.values) {
+            let mut said = values_by_line(&lines, line, &stopped.values);
+            if let Some(why) = &stopped.why {
+                let why: String = why
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .chars()
+                    .take(LINE_CHARS)
+                    .collect();
+                match said.iter_mut().find(|(at, _)| *at == line) {
+                    Some((_, text)) => text.insert_str(0, &format!("{VALUE_GAP}{why}")),
+                    None => said.push((line, format!("{VALUE_GAP}{why}"))),
+                }
+            }
+            for (at, text) in said {
                 let end = lines.get(at).map_or(0, |line| line.chars().count());
                 inlays.push(Inlay::new(self.offset_of(document, at, end), text));
             }

@@ -36,7 +36,7 @@ pub(super) const KEYS: KeyTable<DebugAct> = KeyTable {
             action: DebugAct::Edit,
             id: "edit",
             keys: &["e"],
-            label: "Change the Value or Breakpoint",
+            label: "Change the Value, Watch or Breakpoint",
         },
         Binding {
             action: DebugAct::AddWatch,
@@ -49,6 +49,12 @@ pub(super) const KEYS: KeyTable<DebugAct> = KeyTable {
             id: "watch_variable",
             keys: &["w"],
             label: "Watch This Variable",
+        },
+        Binding {
+            action: DebugAct::StopAtChange,
+            id: "stop_at_change",
+            keys: &["c"],
+            label: "Stop When the Value Changes",
         },
         Binding {
             action: DebugAct::Remove,
@@ -110,6 +116,7 @@ pub(in crate::window) enum DebugAct {
     Edit,
     Memory,
     Remove,
+    StopAtChange,
     Toggle,
     Watch,
 }
@@ -122,6 +129,9 @@ pub(in crate::window) enum DebugRequest {
     EditBreakpoint(PathBuf, u32),
     /// A variable, and what it is a part of.
     EditValue(i64, Box<Variable>),
+    EditWatch(String),
+    /// Stop no more when the variable of this name changes.
+    ForgetChange(String),
     Frame(i64),
     Memory(Box<Variable>),
     MoreFrames,
@@ -133,6 +143,8 @@ pub(in crate::window) enum DebugRequest {
     RemoveWatch(String),
     /// Run a command of the window's.
     Run(&'static str),
+    /// Stop when a variable changes: what it is a part of, and it.
+    StopAtChange(i64, Box<Variable>),
     Thread(i64),
     ToggleBreakpoint(PathBuf, u32),
     ToggleException(String),
@@ -147,6 +159,8 @@ pub(in crate::window) struct DebugShown {
     pub(in crate::window) breakpoints: Vec<BreakpointShown>,
     /// Whether a program is being built to be debugged.
     pub(in crate::window) building: bool,
+    /// The variables whose change is stopped at.
+    pub(in crate::window) changes: Vec<ChangeShown>,
     /// The kinds of exception that can be stopped at: id, name, whether.
     pub(in crate::window) exceptions: Vec<(String, String, bool)>,
     /// The functions stopped at, and whether each is on.
@@ -162,6 +176,17 @@ pub(in crate::window) struct DebugShown {
     pub(in crate::window) watches: Vec<VarRow>,
     /// Why the program is stopped.
     pub(in crate::window) why: Option<String>,
+    /// More on that: the calls an exception came through.
+    pub(in crate::window) why_more: Option<String>,
+}
+
+/// A variable whose change is stopped at, as the view lists it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(in crate::window) struct ChangeShown {
+    /// Why it is not stopped at, where the debugger says.
+    pub(in crate::window) message: Option<String>,
+    pub(in crate::window) name: String,
+    pub(in crate::window) verified: bool,
 }
 
 /// A breakpoint, as the view lists it.
@@ -224,6 +249,8 @@ enum Section {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum RowId {
     Breakpoint(PathBuf, u32),
+    /// A variable whose change is stopped at, by name.
+    Change(String),
     Exception(String),
     /// A call, by its place: its id is new at every stop.
     Frame(i64, usize),
@@ -324,7 +351,11 @@ impl DebugView {
         let calls = call_rows(&shown.threads);
         self.push_section(&mut rows, Section::Calls, Some(note), calls);
         if let (Some(why), Some(at)) = (&shown.why, self.section_at(&rows, Section::Calls)) {
-            rows[at].tooltip = Some(why.clone());
+            let whole = match &shown.why_more {
+                Some(more) => format!("{why}\n{more}"),
+                None => why.clone(),
+            };
+            rows[at].tooltip = Some(whole.clone());
             let id = self.key_of(RowId::Why);
             if !self.closed.contains(&Section::Calls) {
                 rows.insert(
@@ -334,7 +365,7 @@ impl DebugView {
                         note: true,
                         key: id,
                         label: why.clone(),
-                        tooltip: Some(why.clone()),
+                        tooltip: Some(whole),
                         ..ListRow::default()
                     },
                 );
@@ -448,7 +479,7 @@ impl DebugView {
             }
             RowId::Function(name) => DebugRequest::ToggleFunction(name),
             RowId::MoreFrames => DebugRequest::MoreFrames,
-            RowId::Note(_) | RowId::Section(_) | RowId::Why => return None,
+            RowId::Change(_) | RowId::Note(_) | RowId::Section(_) | RowId::Why => return None,
             RowId::Other(path) => DebugRequest::MoreParts(path),
             RowId::Program(id) => DebugRequest::Program(id),
             RowId::Thread(id) => DebugRequest::Thread(id),
@@ -473,6 +504,11 @@ impl DebugView {
             (DebugAct::Edit, RowId::Breakpoint(path, line)) => {
                 DebugRequest::EditBreakpoint(path, line)
             }
+            (DebugAct::Edit, RowId::Variable(path) | RowId::Other(path))
+                if path.len() == 1 && self.watch_at(&path).is_some() =>
+            {
+                DebugRequest::EditWatch(self.watch_at(&path)?)
+            }
             (DebugAct::Edit, RowId::Variable(path)) => {
                 let (variable, holder) = self.variable(&path)?;
                 DebugRequest::EditValue(holder, Box::new(variable))
@@ -483,9 +519,14 @@ impl DebugView {
             (DebugAct::Remove, RowId::Breakpoint(path, line)) => {
                 DebugRequest::RemoveBreakpoint(path, line)
             }
+            (DebugAct::Remove, RowId::Change(name)) => DebugRequest::ForgetChange(name),
             (DebugAct::Remove, RowId::Function(name)) => DebugRequest::RemoveFunction(name),
             (DebugAct::Remove, RowId::Variable(path) | RowId::Other(path)) => {
                 DebugRequest::RemoveWatch(self.watch_at(&path)?)
+            }
+            (DebugAct::StopAtChange, RowId::Variable(path)) => {
+                let (variable, holder) = self.variable(&path)?;
+                DebugRequest::StopAtChange(holder, Box::new(variable))
             }
             (DebugAct::Toggle, RowId::Breakpoint(path, line)) => {
                 DebugRequest::ToggleBreakpoint(path, line)
@@ -500,6 +541,7 @@ impl DebugView {
                 DebugAct::Edit
                 | DebugAct::Memory
                 | DebugAct::Remove
+                | DebugAct::StopAtChange
                 | DebugAct::Toggle
                 | DebugAct::Watch,
                 _,
@@ -841,6 +883,26 @@ fn breakpoint_rows(shown: &DebugShown) -> Vec<(RowId, ListRow)> {
         };
         (RowId::Function(name.clone()), row)
     });
+    let changes = shown.changes.iter().map(|change| {
+        let ChangeShown {
+            message,
+            name,
+            verified,
+        } = change;
+        let row = ListRow {
+            description: Some("changes".to_string()),
+            icon: dot(*verified, "Stops when the value changes"),
+            label: name.clone(),
+            muted: !verified,
+            tooltip: Some(match (verified, message) {
+                (true, _) => format!("Stops when {name} changes"),
+                (false, Some(message)) => message.clone(),
+                (false, None) => format!("The debugger cannot tell when {name} changes"),
+            }),
+            ..ListRow::default()
+        };
+        (RowId::Change(name.clone()), row)
+    });
     let exceptions = shown.exceptions.iter().map(|(id, name, on)| {
         let row = ListRow {
             icon: dot(*on, if *on { "On" } else { "Off" }),
@@ -854,7 +916,11 @@ fn breakpoint_rows(shown: &DebugShown) -> Vec<(RowId, ListRow)> {
         };
         (RowId::Exception(id.clone()), row)
     });
-    lines.chain(functions).chain(exceptions).collect()
+    lines
+        .chain(functions)
+        .chain(changes)
+        .chain(exceptions)
+        .collect()
 }
 
 /// The mark drawn as the icon `name`, which `meaning` puts in words.
@@ -987,6 +1053,35 @@ mod tests {
         assert!(matches!(asks("total"), Some(DebugRequest::EditValue(7, _))));
         let line = DebugRequest::OpenBreakpoint(PathBuf::from("/p/a.rs"), 3);
         assert_eq!(asks("a.rs:3"), Some(line));
+    }
+
+    #[test]
+    fn test_a_watch_is_edited_as_an_expression_and_a_change_is_taken_away() {
+        let mut view = DebugView::default();
+        let mut shown = stopped();
+        shown.watches = vec![VarRow {
+            path: winter_dap::session::watch_path("a + b"),
+            ..variable(&["a + b"], "3", None)
+        }];
+        shown.changes = vec![ChangeShown {
+            name: "count".to_string(),
+            verified: true,
+            ..ChangeShown::default()
+        }];
+        view.set_shown(shown, (1, 0));
+        let mut asks = |label: &str, act| {
+            select(&mut view, label);
+            let id = view.selected().expect("a row");
+            view.asked_of(act, id)
+        };
+        let edit = DebugRequest::EditWatch("a + b".to_string());
+        assert_eq!(asks("a + b", DebugAct::Edit), Some(edit));
+        let edit = asks("total", DebugAct::Edit);
+        assert!(matches!(edit, Some(DebugRequest::EditValue(7, _))));
+        let forget = DebugRequest::ForgetChange("count".to_string());
+        assert_eq!(asks("count", DebugAct::Remove), Some(forget));
+        let stop = asks("total", DebugAct::StopAtChange);
+        assert!(matches!(stop, Some(DebugRequest::StopAtChange(7, _))));
     }
 
     #[test]

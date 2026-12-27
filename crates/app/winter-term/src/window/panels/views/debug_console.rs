@@ -55,17 +55,23 @@ pub(super) const KEYS: KeyTable<ConsoleAct> = KeyTable {
 
 /// The keys the field hands on while it is typed in, block
 /// `debug_expression`.
-pub(super) const FIELD_KEYS: KeyTable<Recall> = KeyTable {
+pub(super) const FIELD_KEYS: KeyTable<FieldAct> = KeyTable {
     block: "debug_expression",
     bindings: &[
         Binding {
-            action: Recall::Older,
+            action: FieldAct::Complete,
+            id: "complete_expression",
+            keys: &["TAB"],
+            label: "Finish the Name",
+        },
+        Binding {
+            action: FieldAct::Recall(Recall::Older),
             id: "older_expression",
             keys: &["<up>"],
             label: "Earlier Expression",
         },
         Binding {
-            action: Recall::Newer,
+            action: FieldAct::Recall(Recall::Newer),
             id: "newer_expression",
             keys: &["<down>"],
             label: "Later Expression",
@@ -110,6 +116,13 @@ pub(in crate::window) enum ConsoleAct {
     Type,
 }
 
+/// What a key does while an expression is typed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::window) enum FieldAct {
+    Complete,
+    Recall(Recall),
+}
+
 /// Which way to go through the expressions entered before.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::window) enum Recall {
@@ -124,6 +137,8 @@ pub(in crate::window) struct DebugConsoleView {
     asked: Option<String>,
     /// Whether the lines are to be forgotten, until the window is told.
     clear: bool,
+    /// What is typed that is to be finished, until the window takes it.
+    completing: Option<String>,
     /// The expressions entered before, and how far back `Up` has gone.
     entered: Vec<String>,
     /// The revision of the lines shown; `None` to be shown again.
@@ -143,6 +158,7 @@ impl Default for DebugConsoleView {
         Self {
             asked: None,
             clear: false,
+            completing: None,
             entered: Vec::new(),
             fed: None,
             field: PanelField::new(FIELD_ID),
@@ -182,6 +198,18 @@ impl DebugConsoleView {
     /// The expression entered, taken once.
     pub(in crate::window) fn take_expression(&mut self) -> Option<String> {
         self.asked.take()
+    }
+
+    /// What is typed that is to be finished, taken once.
+    pub(in crate::window) fn take_completing(&mut self) -> Option<String> {
+        self.completing.take()
+    }
+
+    /// Have `finished` where `typed` was, unless more was typed since.
+    pub(in crate::window) fn finish(&mut self, typed: &str, finished: String) {
+        if self.typed == typed {
+            self.typed = finished;
+        }
     }
 
     /// Whether the lines were to be forgotten, taken once.
@@ -308,11 +336,11 @@ impl DebugConsoleView {
             .borderless()
             .placeholder(PLACEHOLDER)
             .on_key(
-                |key| recall_of(key).is_some(),
-                |view: &mut Self, key| {
-                    if let Some(way) = recall_of(key) {
-                        view.recall(way);
-                    }
+                |key| field_act(key).is_some(),
+                |view: &mut Self, key| match field_act(key) {
+                    Some(FieldAct::Complete) => view.completing = Some(view.typed.clone()),
+                    Some(FieldAct::Recall(way)) => view.recall(way),
+                    None => {}
                 },
             )
             .on_change(|view: &mut Self, typed| view.typed = typed)
@@ -333,8 +361,8 @@ fn typing_row(parts: [Element<'_, DebugConsoleView>; 2]) -> Element<'_, DebugCon
         .padding_px(FIELD_PADDING_PX.0, FIELD_PADDING_PX.1)
 }
 
-/// Which way `key` goes through the expressions entered before.
-fn recall_of(key: misty::Key) -> Option<Recall> {
+/// What `key` does while an expression is typed.
+fn field_act(key: misty::Key) -> Option<FieldAct> {
     table::find(&FIELD_KEYS, &bound_key(key)?)
 }
 
@@ -407,6 +435,18 @@ mod tests {
         view.recall(Recall::Newer);
         view.recall(Recall::Newer);
         assert_eq!(view.typed, "", "back to a line of one's own");
+    }
+
+    #[test]
+    fn test_a_name_finished_late_does_not_take_back_what_was_typed_since() {
+        let mut view = DebugConsoleView {
+            typed: "tot".to_string(),
+            ..DebugConsoleView::default()
+        };
+        view.finish("tot", "total".to_string());
+        assert_eq!(view.typed, "total");
+        view.finish("tot", "totals".to_string());
+        assert_eq!(view.typed, "total");
     }
 
     #[test]

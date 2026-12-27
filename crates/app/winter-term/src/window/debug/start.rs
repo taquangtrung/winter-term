@@ -76,8 +76,12 @@ pub(in crate::window) enum DebugChoice {
     Exception(String),
     /// Install the debugger with this id.
     Install(&'static str),
+    /// Watch this in place of the expression asked about.
+    ReplaceWatch(String),
     /// Have the variable asked about hold this.
     SetValue(String),
+    /// Step into this one of the calls the line makes.
+    StepInto(i64),
     /// Open the project's list, made where there is none.
     WriteFile,
 }
@@ -325,6 +329,8 @@ impl App {
                 match result {
                     Ok(built) => self.start_debugged(building.config, built.as_deref()),
                     Err(why) => {
+                        // Those it was to run with are of no use without it.
+                        debug.queued.clear();
                         debug.console.say(LineKind::Error, &why);
                         self.notify(DebugNotice::BuildFailed(building.config.name));
                     }
@@ -366,7 +372,7 @@ impl App {
             .placeholder("Program or test")
             .resume(Resume::Never);
         for (index, config) in configs.iter().enumerate() {
-            let row = Row::new(RowKey(0), config.name.clone()).with_description(about(config));
+            let row = Row::new(RowKey(0), config.title()).with_description(about(config));
             let outcome = WindowOutcome::Debug(DebugChoice::Config(index));
             listing.push(Entry::new(row, outcome));
         }
@@ -394,6 +400,7 @@ impl App {
                 [only] => {
                     let mut config = config.clone();
                     config.run = Run::Process(Process::Id(only.pid));
+                    self.host.debug.begun = Some(config.clone());
                     self.start_debugged(config, None);
                     return;
                 }
@@ -426,6 +433,7 @@ impl App {
         }
         config.name = name.to_string();
         config.run = Run::Process(Process::Id(pid));
+        self.host.debug.begun = Some(config.clone());
         self.start_debugged(config, None);
     }
 
@@ -458,7 +466,22 @@ impl App {
             self.end_debugging();
             return;
         }
+        self.host.debug.begun = Some(config.clone());
+        self.host.debug.queued = config.others().into();
         self.save_edited_files();
+        self.build_or_start(config, true);
+    }
+
+    /// Start what is still to be started along with what runs.
+    fn start_queued(&mut self) {
+        if let Some(config) = self.host.debug.queued.pop_front() {
+            self.build_or_start(config, false);
+        }
+    }
+
+    /// Build what `config` says, where it says so, and debug it; `first`
+    /// clears the console.
+    fn build_or_start(&mut self, config: Config, first: bool) {
         if let Run::Process(Process::Ask | Process::Named(_)) = config.run {
             self.find_processes(config);
             return;
@@ -466,7 +489,9 @@ impl App {
         self.show_debug_console();
         match config.build_command() {
             Some(build) => {
-                self.host.debug.console.clear();
+                if first {
+                    self.host.debug.console.clear();
+                }
                 self.build_debugged(config, build);
             }
             None => self.start_debugged(config, None),
@@ -535,13 +560,14 @@ impl App {
         let start = match config.start(built) {
             Ok(start) => start,
             Err(why) => {
+                self.host.debug.queued.clear();
                 self.host.debug.console.say(LineKind::Error, &why);
                 self.notify(DebugNotice::Failed(why));
                 return;
             }
         };
         // A build's words stay over the program's.
-        if config.build.is_none() {
+        if config.build.is_none() && !self.host.debug.is_on() {
             self.host.debug.console.clear();
         }
         let adapter = adapters::named(&start.target.adapter).map_or("", |adapter| adapter.title);
@@ -549,6 +575,7 @@ impl App {
         self.show_debug_console();
         self.host.debug.console.say(LineKind::Aside, &said);
         self.open_debug_session(&start.reach, start.target, Some(config), None);
+        self.start_queued();
     }
 
     /// Offer the debuggers there are, each saying whether it is installed.
@@ -619,6 +646,12 @@ fn start_build(build: &BuildCommand) -> std::io::Result<std::process::Child> {
 
 /// What `config` debugs, in a few words.
 fn about(config: &Config) -> String {
+    if config.together.is_some() {
+        let others = config.others();
+        let names = others.iter().map(|other| other.name.as_str());
+        let names: Vec<&str> = std::iter::once(config.name.as_str()).chain(names).collect();
+        return format!("{} together", names.join(", "));
+    }
     let host = config.host.as_ref();
     let on = host.map_or_else(String::new, |host| format!(" on {}", host.name));
     let what = match &config.run {

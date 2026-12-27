@@ -22,6 +22,7 @@ use winter_ext_api::Status;
 use crate::render::{StatusSearch, THIN_SPACE, Theme, ThemeRgb};
 
 use crate::config::{StatusBarConfig, StatusSegmentKind};
+use crate::window::debug::shown::DebugStanding;
 use winter_model::editor::{EditorStatus, Page};
 use winter_model::layout::TabId;
 use winter_model::modal::EditMode;
@@ -78,6 +79,10 @@ const AGENTS_CLICK_NOTE: &str = "Click to show them in Sessions: Gallery";
 /// tooltip.
 const AGENTS_CLICK_COMMAND: &str = "sessions_gallery";
 const COUNTS_SEPARATOR: &str = " \u{00b7} ";
+
+/// The debugger segment's icons: the program stopped, and running.
+const STOPPED_ICON: &str = "symbols/debug-pause";
+const RUNNING_ICON: &str = "symbols/play-circle";
 
 /// What the progress item's stop button's tooltip says before the task.
 const CANCEL_TASK_TIP: &str = "Stop";
@@ -137,6 +142,8 @@ struct SegmentSources<'a> {
     extensions: &'a HashMap<&'static str, Status>,
     /// How the agents stand.
     agents: AgentSummary,
+    /// The program being debugged, if one is.
+    debugged: Option<DebugStanding>,
 }
 
 /// How the agents in the window's terminals stand, for the agents segment:
@@ -334,6 +341,7 @@ impl App {
         line = line.with_after_primary(progress);
         let sources = SegmentSources {
             agents: self.agent_summary(),
+            debugged: self.debug_standing(),
             editor,
             extension_icons: self.host.extensions.segment_icons(),
             extensions: self.host.extensions.segments(),
@@ -357,7 +365,9 @@ impl App {
                 Some(id)
                     if matches!(
                         kind,
-                        StatusSegmentKind::Extension(_) | StatusSegmentKind::Agents
+                        StatusSegmentKind::Agents
+                            | StatusSegmentKind::Debugger
+                            | StatusSegmentKind::Extension(_)
                     ) =>
                 {
                     segment.with_id(id)
@@ -411,6 +421,7 @@ impl App {
             StatusSegmentKind::Extension(id) => {
                 self.host.extensions.segment_tip(id).map(str::to_owned)
             }
+            StatusSegmentKind::Debugger => Some(self.debug_standing()?.tooltip()),
             StatusSegmentKind::Agents => {
                 let keys = self.keymap.chord_hint(AGENTS_CLICK_COMMAND);
                 Some(
@@ -427,6 +438,7 @@ impl App {
         match self.status_segment_at(idx) {
             Some((StatusSegmentKind::Extension(id), _)) => self.click_extension_segment(id),
             Some((StatusSegmentKind::Agents, _)) => self.open_sessions_overview(),
+            Some((StatusSegmentKind::Debugger, _)) => self.show_debug_sidebar(),
             Some((StatusSegmentKind::Editor, _)) | None => {}
         }
     }
@@ -461,6 +473,7 @@ impl App {
             .map(|slot| FocusedEditor::of(&*slot.page));
         let sources = SegmentSources {
             agents: self.agent_summary(),
+            debugged: self.debug_standing(),
             editor,
             extension_icons: self.host.extensions.segment_icons(),
             extensions: self.host.extensions.segments(),
@@ -741,6 +754,7 @@ fn segments_of(
             let segments = match kind {
                 StatusSegmentKind::Editor => editor_segments(sources),
                 StatusSegmentKind::Agents => agents_segment(sources),
+                StatusSegmentKind::Debugger => debugger_segment(sources),
                 StatusSegmentKind::Extension(id) => extension_segment(sources, id),
             };
             segments
@@ -784,6 +798,20 @@ fn agents_segment(sources: &SegmentSources) -> Vec<StatusSegment> {
         StatusSegment::new(segment_text(&summary.counts())),
         crate::icons::named_svg(AGENTS_ICON),
     )]
+}
+
+/// The debugger's segment: a symbol for whether the program runs or is
+/// stopped, then its name. Nothing while nothing is debugged.
+fn debugger_segment(sources: &SegmentSources) -> Vec<StatusSegment> {
+    let Some(standing) = &sources.debugged else {
+        return Vec::new();
+    };
+    let icon = match standing.stopped {
+        true => STOPPED_ICON,
+        false => RUNNING_ICON,
+    };
+    let segment = StatusSegment::new(segment_text(&standing.name));
+    vec![with_icon(segment, crate::icons::named_svg(icon))]
 }
 
 /// What the extension segment `id` was last told to show, if anything:
@@ -956,6 +984,7 @@ mod tests {
                     by_kind: BTreeMap::from([("claude".to_string(), counts)]),
                     total: counts,
                 },
+                debugged: None,
                 editor: None,
                 extension_icons: &HashMap::new(),
                 extensions: &HashMap::new(),
@@ -1030,8 +1059,12 @@ mod tests {
         // The tool leads, then the agents, before the extensions' quotas.
         let shown = StatusSegmentKind::shown();
         assert_eq!(
-            shown[..2],
-            [StatusSegmentKind::Editor, StatusSegmentKind::Agents]
+            shown[..3],
+            [
+                StatusSegmentKind::Editor,
+                StatusSegmentKind::Debugger,
+                StatusSegmentKind::Agents
+            ]
         );
     }
 
@@ -1196,6 +1229,7 @@ mod tests {
         let icons = HashMap::new();
         let sources = SegmentSources {
             agents: AgentSummary::default(),
+            debugged: None,
             editor: Some(FocusedEditor {
                 shorts: vec![None, Some("12:5 340L".to_string())],
                 status: EditorStatus {
@@ -1267,6 +1301,7 @@ mod tests {
         let icons = HashMap::from([("probe.quiet", icon)]);
         let sources = SegmentSources {
             agents: AgentSummary::default(),
+            debugged: None,
             editor: None,
             extension_icons: &icons,
             extensions: &extensions,

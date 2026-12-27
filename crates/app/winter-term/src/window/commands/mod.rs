@@ -871,6 +871,26 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Debug: Choose Exceptions to Stop At",
         |app, _| app.choose_exceptions(),
     ),
+    window(
+        "stop_when_value_changes",
+        "Debug: Stop When Value Changes",
+        |app, focused| app.stop_when_value_changes(focused),
+    ),
+    window("step_into_target", "Debug: Step into Target", |app, _| {
+        app.step_into_target()
+    }),
+    window("jump_to_cursor", "Debug: Jump to Cursor", |app, _| {
+        app.jump_to_cursor()
+    }),
+    window("go_to_caller", "Debug: Go to Caller", |app, _| {
+        app.select_debugged_call(false)
+    }),
+    window("go_to_callee", "Debug: Go to Callee", |app, _| {
+        app.select_debugged_call(true)
+    }),
+    window("copy_call_stack", "Debug: Copy Call Stack", |app, _| {
+        app.copy_call_stack()
+    }),
     window("show_value", "Debug: Show Value", |app, focused| {
         app.show_value(focused)
     }),

@@ -507,6 +507,16 @@ impl App {
         }
     }
 
+    /// Have `finished` in the Debug Console's line where `typed` was.
+    pub(in crate::window) fn finish_in_console(&mut self, typed: &str, finished: String) {
+        self.with_view(
+            BottomPanelKind::DebugConsole,
+            |view: &mut DebugConsoleView| {
+                view.finish(typed, finished);
+            },
+        );
+    }
+
     /// Carry out what the Debug sidebar and the Debug Console asked.
     fn take_debug_view_requests(&mut self) {
         let asked = self
@@ -520,6 +530,10 @@ impl App {
         let typed = self.with_view(console, DebugConsoleView::take_expression);
         if let Some(typed) = typed.flatten() {
             self.evaluate_in_console(&typed);
+        }
+        let completing = self.with_view(console, DebugConsoleView::take_completing);
+        if let Some(typed) = completing.flatten() {
+            self.complete_in_console(&typed);
         }
         if self.with_view(console, DebugConsoleView::take_clear) == Some(true) {
             self.host.debug.console.clear();

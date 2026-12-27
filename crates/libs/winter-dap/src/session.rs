@@ -15,8 +15,8 @@ use crate::adapters::{self, Language};
 use crate::breakpoints::Breakpoints;
 use crate::client::{Port, Said, SessionId};
 use crate::protocol::{
-    self, Capabilities, ExceptionFilter, Frame, Output, Placed, Scope, TerminalRequest, Thread,
-    Variable,
+    self, Capabilities, Exception, ExceptionFilter, Frame, Output, Placed, Scope, TerminalRequest,
+    Thread, Variable,
 };
 
 // ========================================================================
@@ -38,6 +38,17 @@ const WATCH_ROOT: &str = "\u{1}watch";
 /// What starts the names of the exceptions of a language Winter does not
 /// debug.
 const ADA: &str = "Ada ";
+
+/// The adapter that quits before it has passed on the last of what a
+/// program wrote, and the command that has it wait for that.
+const GDB: &str = "gdb";
+const GDB_LINGER: &str = "python import time; time.sleep(0.2)";
+
+/// What a breakpoint's hit count is asked for as.
+const HITS: &str = "hitCondition";
+
+/// The reason of a stop at an exception.
+const EXCEPTION: &str = "exception";
 
 // ========================================================================
 // Data Structures
@@ -113,6 +124,8 @@ pub enum Change {
         /// What it returned, or why it failed.
         result: Result<Value, String>,
     },
+    /// What the exception stopped at says of itself.
+    Excepted(Exception),
     /// The program has ended, with what it returned where that is known.
     Ended(Option<i64>),
     /// It could not be debugged, and why.
@@ -180,6 +193,18 @@ pub struct ThreadState {
     pub thread: Thread,
 }
 
+/// A variable the program stops at a change of. It lives no longer than
+/// the program, whose own name for it this holds.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DataStop {
+    /// What the adapter knows it by.
+    id: String,
+    /// The variable's name.
+    pub name: String,
+    /// Where the adapter put it.
+    pub placed: Placed,
+}
+
 /// A watched expression, and what it came to last.
 #[derive(Clone, Debug)]
 struct Watch {
@@ -213,10 +238,19 @@ enum Purpose {
     Breakpoints(PathBuf, Vec<u32>),
     Configure,
     Continue(i64),
+    /// The variables stopped at a change of, by the adapter's names.
+    Data(Vec<String>),
+    /// What to know the variable of this name by.
+    DataId(String),
     Disconnect,
+    Exception,
     Frames(i64),
     Functions(Vec<String>),
     Initialize,
+    /// Go on from another line.
+    Jump,
+    /// Where on a line a thread can go on from.
+    JumpTargets,
     Parts(i64),
     Quiet,
     Scopes,
@@ -232,13 +266,19 @@ enum Purpose {
 #[derive(Debug)]
 pub struct Session {
     capabilities: Capabilities,
+    /// Whether the adapter has been told the breakpoints: those changed
+    /// before then are told with the rest.
+    configured: bool,
     /// The last values seen, by path, to tell what changed.
     before: HashMap<VarPath, String>,
     /// Breakpoint and exception requests not yet answered before the
     /// program may start; `None` once it was let start.
     configuring: Option<HashSet<u64>>,
+    data: Vec<DataStop>,
     /// When a program told to end is made to.
     deadline: Option<Instant>,
+    /// What it is stopped at, where that is an exception.
+    exception: Option<Exception>,
     /// What the program returned.
     exit: Option<i64>,
     /// The frame looked at, by id.
@@ -258,6 +298,8 @@ pub struct Session {
     /// Where each function's breakpoint went.
     placed_functions: HashMap<String, Placed>,
     port: Option<Port>,
+    /// Whether the program goes on once its breakpoints are set.
+    resuming: bool,
     /// A line to stop at once, put there to run to it.
     run_to: Option<(PathBuf, u32)>,
     scopes: Vec<Scope>,
@@ -280,8 +322,11 @@ impl Session {
         let mut session = Self {
             capabilities: Capabilities::default(),
             before: HashMap::new(),
+            configured: false,
             configuring: None,
+            data: Vec::new(),
             deadline: None,
+            exception: None,
             exit: None,
             frame: None,
             id,
@@ -294,6 +339,7 @@ impl Session {
             placed: HashMap::new(),
             placed_functions: HashMap::new(),
             port: Some(port),
+            resuming: false,
             run_to: None,
             scopes: Vec::new(),
             stop: 0,
@@ -391,9 +437,7 @@ impl Session {
                 vec![Change::Refreshed]
             }
             "invalidated" => {
-                if self.phase == Phase::Stopped {
-                    self.read_scopes();
-                }
+                self.read_again();
                 Vec::new()
             }
             "exited" => {
@@ -401,6 +445,10 @@ impl Session {
                 Vec::new()
             }
             "terminated" => {
+                if self.target.adapter == GDB {
+                    let wait = json!({ "expression": GDB_LINGER, "context": "repl" });
+                    self.send("evaluate", wait, Purpose::Quiet);
+                }
                 self.disconnect(false);
                 self.end()
             }
@@ -493,8 +541,55 @@ impl Session {
             (Purpose::Step(thread), Ok(_)) if !stale => {
                 changes.extend(self.resumed(Some(thread)));
             }
-            (Purpose::Continue(_) | Purpose::Step(_) | Purpose::SetVariable(..), Err(why)) => {
+            (
+                Purpose::Continue(_)
+                | Purpose::DataId(_)
+                | Purpose::Jump
+                | Purpose::JumpTargets
+                | Purpose::SetVariable(..)
+                | Purpose::Step(_),
+                Err(why),
+            ) => {
                 changes.push(Change::Refused(why));
+            }
+            (Purpose::DataId(name), Ok(body)) if !stale => match protocol::data_id(&body) {
+                Ok(id) => self.stop_at_data(id, name),
+                Err(why) => changes.push(Change::Refused(format!("{name}: {why}"))),
+            },
+            (Purpose::Data(ids), result) => {
+                let failed = result.as_ref().err().cloned();
+                let placed = placed_or_why(result, ids.len());
+                for (id, placed) in ids.iter().zip(placed) {
+                    let known = self.data.iter_mut().find(|data| data.id == *id);
+                    if let Some(data) = known {
+                        data.placed = placed;
+                    }
+                }
+                changes.extend(failed.map(Change::Refused));
+                changes.push(Change::Refreshed);
+            }
+            (Purpose::Exception, Ok(body)) if !stale => {
+                let exception = protocol::exception(&body);
+                self.exception = Some(exception.clone());
+                changes.push(Change::Excepted(exception));
+            }
+            (Purpose::JumpTargets, Ok(body)) if !stale => {
+                match protocol::destinations(&body).first() {
+                    Some(target) => self.jump(target.id),
+                    None => {
+                        let why = "the program cannot go on from this line".to_string();
+                        changes.push(Change::Refused(why));
+                    }
+                }
+            }
+            (Purpose::Jump, Ok(_)) if !stale => {
+                // An adapter that says no more of it is asked where that is.
+                self.stop += 1;
+                self.forget_frame();
+                if let Some(thread) = self.thread {
+                    self.thread_mut(thread).frames.clear();
+                    self.read_frames(thread, 0);
+                }
             }
             (Purpose::SetVariable(holder, name), Ok(body)) if !stale => {
                 self.take_set(holder, &name, &body);
@@ -529,11 +624,15 @@ impl Session {
                 self.send_configured();
             }
         }
+        if std::mem::take(&mut self.resuming) {
+            self.resume();
+        }
         changes
     }
 
     /// Set every breakpoint, then let the program start.
     fn configure(&mut self, breakpoints: &Breakpoints) {
+        self.configured = true;
         let mut sent = HashSet::new();
         let paths: Vec<PathBuf> = breakpoints
             .files()
@@ -600,13 +699,18 @@ impl Session {
             Purpose::Asked(_)
             | Purpose::Breakpoints(..)
             | Purpose::Configure
+            | Purpose::Data(_)
             | Purpose::Disconnect
             | Purpose::Functions(_)
             | Purpose::Initialize
             | Purpose::Quiet
             | Purpose::Start => None,
             Purpose::Continue(_)
+            | Purpose::DataId(_)
+            | Purpose::Exception
             | Purpose::Frames(_)
+            | Purpose::Jump
+            | Purpose::JumpTargets
             | Purpose::Parts(_)
             | Purpose::Scopes
             | Purpose::SetVariable(..)
@@ -685,6 +789,16 @@ impl Session {
     /// Where the breakpoint on the function `name` went.
     pub fn placed_function(&self, name: &str) -> Option<&Placed> {
         self.placed_functions.get(name)
+    }
+
+    /// The variables the program stops at a change of.
+    pub fn data_stops(&self) -> &[DataStop] {
+        &self.data
+    }
+
+    /// The exception the program is stopped at, once it is known.
+    pub fn exception(&self) -> Option<&Exception> {
+        self.exception.as_ref()
     }
 
     /// The variables directly in the frame's scopes, read so far, with
@@ -852,6 +966,10 @@ impl Session {
             }
             if let Some(id) = thread {
                 self.read_frames(id, 0);
+                if stop.reason == EXCEPTION && self.can("supportsExceptionInfoRequest") {
+                    let arguments = json!({ "threadId": id });
+                    self.send("exceptionInfo", arguments, Purpose::Exception);
+                }
             }
         }
         self.read_threads();
@@ -903,6 +1021,7 @@ impl Session {
 
     /// Drop what a stop gave ids to.
     fn forget_stop(&mut self) {
+        self.resuming = false;
         self.stop += 1;
         self.forget_frame();
     }
@@ -915,6 +1034,7 @@ impl Session {
                 self.before.insert(row.path, variable.value);
             }
         }
+        self.exception = None;
         self.frame = None;
         self.scopes.clear();
         self.parts.clear();
@@ -1169,7 +1289,7 @@ impl Session {
     /// Whether the adapter takes breakpoints: before it says so they wait
     /// to be set all together.
     fn is_configured(&self) -> bool {
-        matches!(self.phase, Phase::Running | Phase::Stopped)
+        self.configured && !matches!(self.phase, Phase::Ended | Phase::Stopping)
     }
 
     /// Send the breakpoints of `path`, and the line run to, if in it.
@@ -1185,6 +1305,7 @@ impl Session {
             }
             return None;
         }
+        let adapter = adapters::named(&self.target.adapter);
         let mut lines = Vec::new();
         let mut asked = Vec::new();
         for one in breakpoints.of(path).iter().filter(|one| !one.disabled) {
@@ -1194,27 +1315,32 @@ impl Session {
                     &one.condition,
                     "supportsConditionalBreakpoints",
                 ),
-                (
-                    "hitCondition",
-                    &one.hits,
-                    "supportsHitConditionalBreakpoints",
-                ),
+                (HITS, &one.hits, "supportsHitConditionalBreakpoints"),
                 ("logMessage", &one.log, "supportsLogPoints"),
             ];
             let mut line = json!({ "line": one.line });
             let mut lacking = None;
+            // The line run to stops whatever its breakpoint waits for.
+            let is_run_to = self.run_to == Some((path.to_path_buf(), one.line));
             for (name, value, capability) in parts {
-                let Some(value) = value else { continue };
-                match self.capabilities.has(capability) {
-                    true => line[name] = value.as_str().into(),
-                    false => lacking = Some(name),
+                let Some(value) = value.as_ref().filter(|_| !is_run_to) else {
+                    continue;
+                };
+                let taken = match (self.capabilities.has(capability), adapter) {
+                    (false, _) => Err(format!("{} has no {name}", self.target.adapter)),
+                    (true, Some(adapter)) if name == HITS => adapter.hit_condition(value),
+                    (true, _) => Ok(value.clone()),
+                };
+                match taken {
+                    Ok(value) => line[name] = value.into(),
+                    Err(why) => lacking = Some(why),
                 }
             }
             // Stopping every time where it was to stop now and then would
             // be worse than not at all, and saying so.
-            if let Some(name) = lacking {
+            if let Some(why) = lacking {
                 let placed = Placed {
-                    message: Some(format!("{} has no {name}", self.target.adapter)),
+                    message: Some(why),
                     ..Placed::default()
                 };
                 self.placed.insert((path.to_path_buf(), one.line), placed);
@@ -1323,6 +1449,7 @@ impl Session {
             .placed
             .values_mut()
             .chain(self.placed_functions.values_mut())
+            .chain(self.data.iter_mut().map(|data| &mut data.placed))
             .find(|placed| placed.id == now.id);
         if let Some(placed) = known {
             // One it says less of now keeps the line it had.
@@ -1337,8 +1464,21 @@ impl Session {
 // ========================================================================
 
 impl Session {
-    /// Let the program go on.
+    /// Let the program go on, once the breakpoints being set are: Node's
+    /// adapter lets it run past one it is still setting. Asked twice, it
+    /// does not wait.
     pub fn resume(&mut self) {
+        let setting = self.pending.values().any(|pending| {
+            matches!(
+                pending.purpose,
+                Purpose::Breakpoints(..) | Purpose::Data(_) | Purpose::Functions(_)
+            )
+        });
+        if setting && !self.resuming {
+            self.resuming = true;
+            return;
+        }
+        self.resuming = false;
         if let Some(thread) = self.stopped_thread() {
             let arguments = json!({ "threadId": thread });
             self.send("continue", arguments, Purpose::Continue(thread));
@@ -1369,6 +1509,123 @@ impl Session {
         if let Some(thread) = self.stopped_thread() {
             let arguments = json!({ "threadId": thread });
             self.send(command, arguments, Purpose::Step(thread));
+        }
+    }
+
+    /// Step into the call `target` of those the line makes.
+    pub fn step_into(&mut self, target: i64) {
+        if let Some(thread) = self.stopped_thread() {
+            let arguments = json!({ "threadId": thread, "targetId": target });
+            self.send("stepIn", arguments, Purpose::Step(thread));
+        }
+    }
+
+    /// Have the thread looked at go on from `line` of `path`, what is
+    /// between left out or run again.
+    ///
+    /// Only within the file it is stopped in, seen from the innermost call:
+    /// sent into another function's code, a native program is as good as
+    /// crashed. Refused otherwise, and why.
+    pub fn jump_to(&mut self, path: &Path, line: u32) -> Result<(), String> {
+        let Some(thread) = self.thread().filter(|_| self.stopped_thread().is_some()) else {
+            return Err("the program is not stopped".to_string());
+        };
+        let top = thread.frames.first();
+        let is_inner = top.is_some_and(|top| {
+            Some(top.id) == self.frame && top.source.path.as_deref() == Some(path)
+        });
+        if !is_inner {
+            return Err("it can go on only from a line of the function it is stopped in".into());
+        }
+        let there = self.there(path);
+        let name = there.file_name().unwrap_or_default().to_string_lossy();
+        let arguments = json!({
+            "source": { "name": name, "path": there }, "line": line,
+        });
+        self.send("gotoTargets", arguments, Purpose::JumpTargets);
+        Ok(())
+    }
+
+    fn jump(&mut self, target: i64) {
+        if let Some(thread) = self.stopped_thread() {
+            let arguments = json!({ "threadId": thread, "targetId": target });
+            self.send("goto", arguments, Purpose::Jump);
+        }
+    }
+
+    /// Stop whenever `variable`, a part of `holder`, changes.
+    pub fn stop_at_change(&mut self, holder: i64, variable: &Variable) {
+        let mut arguments = json!({ "name": variable.name });
+        if holder != 0 {
+            arguments["variablesReference"] = holder.into();
+        }
+        if let Some(frame) = self.frame {
+            arguments["frameId"] = frame.into();
+        }
+        let purpose = Purpose::DataId(variable.name.clone());
+        self.send("dataBreakpointInfo", arguments, purpose);
+    }
+
+    /// Stop no more at a change of the variable `name`.
+    pub fn forget_change(&mut self, name: &str) {
+        self.data.retain(|data| data.name != name);
+        self.send_data();
+    }
+
+    /// Stop at a change of the variable `name`, which the adapter calls
+    /// `id`.
+    fn stop_at_data(&mut self, id: String, name: String) {
+        self.data.retain(|data| data.id != id);
+        self.data.push(DataStop {
+            id,
+            name,
+            placed: Placed::default(),
+        });
+        self.send_data();
+    }
+
+    fn send_data(&mut self) {
+        let ids: Vec<String> = self.data.iter().map(|data| data.id.clone()).collect();
+        let asked: Vec<Value> = ids
+            .iter()
+            .map(|id| json!({ "dataId": id, "accessType": "write" }))
+            .collect();
+        self.send(
+            "setDataBreakpoints",
+            json!({ "breakpoints": asked }),
+            Purpose::Data(ids),
+        );
+    }
+
+    /// Read again what the frame looked at holds, something having changed
+    /// it.
+    pub fn read_again(&mut self) {
+        if self.phase != Phase::Stopped {
+            return;
+        }
+        self.read_scopes();
+        let watched: Vec<String> = self
+            .watches
+            .iter()
+            .map(|watch| watch.expression.clone())
+            .collect();
+        for expression in watched {
+            self.read_watch(expression);
+        }
+    }
+
+    /// Look at the call that made the one looked at, or with `inner` the
+    /// one it made. Nothing at either end.
+    pub fn select_beside(&mut self, inner: bool) -> Vec<Change> {
+        let frames = self.thread().map_or(&[][..], |thread| &thread.frames);
+        let at = frames.iter().position(|frame| Some(frame.id) == self.frame);
+        let beside = at.and_then(|at| match inner {
+            true => at.checked_sub(1),
+            false => Some(at + 1),
+        });
+        match beside.and_then(|at| frames.get(at)).map(|frame| frame.id) {
+            Some(id) => self.select_frame(id),
+            None => Vec::new(),
         }
     }
 
@@ -1560,11 +1817,15 @@ impl Session {
             .map(|watch| watch.expression.clone())
             .collect();
         for expression in unread {
-            let arguments = json!({
-                "expression": expression, "frameId": self.frame, "context": "watch",
-            });
-            self.send("evaluate", arguments, Purpose::Watch(expression));
+            self.read_watch(expression);
         }
+    }
+
+    fn read_watch(&mut self, expression: String) {
+        let arguments = json!({
+            "expression": expression, "frameId": self.frame, "context": "watch",
+        });
+        self.send("evaluate", arguments, Purpose::Watch(expression));
     }
 
     /// Take what the watched `expression` came to.
@@ -1602,6 +1863,15 @@ impl Session {
             arguments["frameId"] = frame.into();
         }
         self.ask("evaluate", arguments)
+    }
+
+    /// Ask how `typed`, the start of an expression, may go on.
+    pub fn complete(&mut self, typed: &str) -> Option<u64> {
+        let mut arguments = json!({ "text": typed, "column": typed.chars().count() + 1 });
+        if let Some(frame) = self.frame {
+            arguments["frameId"] = frame.into();
+        }
+        self.ask("completions", arguments)
     }
 
     /// End the program, or let go of one found running. Asked again, or
@@ -1901,6 +2171,27 @@ mod tests {
     }
 
     #[test]
+    fn test_a_breakpoint_changed_while_the_program_starts_is_told() {
+        let path = Path::new("/a.rs");
+        let mut played = Played::begun(json!({}), Breakpoints::default());
+        played.breakpoints.toggle(path, 3);
+        played.session.set_lines(path, &played.breakpoints);
+        let early = played
+            .sent
+            .try_iter()
+            .any(|it| it["command"] == "setBreakpoints");
+        assert!(!early, "the adapter takes none yet");
+        played.happens("initialized", json!({}));
+        played.request("setBreakpoints");
+        // Nothing has answered the launch: the program is still starting.
+        played.breakpoints.toggle(path, 5);
+        played.session.set_lines(path, &played.breakpoints);
+        let asked = played.request("setBreakpoints");
+        let lines = json!([{"line": 3}, {"line": 5}]);
+        assert_eq!(asked["arguments"]["breakpoints"], lines);
+    }
+
+    #[test]
     fn test_running_to_a_line_leaves_no_breakpoint_there() {
         let mut played = Played::stopped();
         let path = Path::new("/a.rs");
@@ -1908,6 +2199,9 @@ mod tests {
         played.session.run_to(path, 7, &none);
         let asked = played.request("setBreakpoints");
         assert_eq!(asked["arguments"]["breakpoints"], json!([{"line": 7}]));
+        let sent: Vec<Value> = played.sent.try_iter().collect();
+        assert_eq!(sent, [Value::Null; 0], "not until the line is set");
+        played.answer_to(&asked, json!({"breakpoints": [{"verified": true}]}));
         played.answer("continue", json!({}));
         played.happens("stopped", json!({"reason": "breakpoint", "threadId": 1}));
         let asked = played.request("setBreakpoints");
@@ -1980,5 +2274,73 @@ mod tests {
             Some(2),
             "the one still stopped is shown while the other runs"
         );
+    }
+
+    #[test]
+    fn test_an_exception_says_what_it_is_until_the_program_goes_on() {
+        let can = json!({"supportsExceptionInfoRequest": true});
+        let mut played = Played::begun(can, Breakpoints::default());
+        played.happens("initialized", json!({}));
+        let why = json!({"reason": "exception", "threadId": 1, "allThreadsStopped": true});
+        played.happens("stopped", why);
+        let body = json!({
+            "exceptionId": "ValueError", "description": "no such number",
+            "details": {"typeName": "builtins.ValueError"},
+        });
+        let changes = played.answer("exceptionInfo", body);
+        let exception = played.session.exception().cloned().expect("known");
+        assert_eq!(exception.kind, "builtins.ValueError");
+        assert_eq!(exception.message, "no such number");
+        assert_eq!(changes, [Change::Excepted(exception)]);
+        played.happens("continued", json!({"threadId": 1}));
+        assert_eq!(played.session.exception(), None);
+    }
+
+    #[test]
+    fn test_a_variable_is_stopped_at_by_the_adapters_name_until_forgotten() {
+        let mut played = Played::stopped();
+        let total = Variable {
+            name: "total".to_string(),
+            ..Variable::default()
+        };
+        played.session.stop_at_change(100, &total);
+        let changes = played.answer(
+            "dataBreakpointInfo",
+            json!({"dataId": null, "description": "in a register"}),
+        );
+        assert_eq!(
+            changes,
+            [Change::Refused("total: in a register".to_string())]
+        );
+        assert!(played.session.data_stops().is_empty());
+        played.session.stop_at_change(100, &total);
+        played.answer("dataBreakpointInfo", json!({"dataId": "0x10/4"}));
+        let asked = played.request("setDataBreakpoints");
+        assert_eq!(asked["arguments"]["breakpoints"][0]["dataId"], "0x10/4");
+        played.answer_to(&asked, json!({"breakpoints": [{"verified": true}]}));
+        assert!(played.session.data_stops()[0].placed.verified);
+        played.session.forget_change("total");
+        let asked = played.request("setDataBreakpoints");
+        assert_eq!(asked["arguments"]["breakpoints"], json!([]));
+    }
+
+    #[test]
+    fn test_a_jump_goes_to_the_line_or_says_it_cannot() {
+        let mut played = Played::stopped();
+        let path = Path::new("/a.rs");
+        assert!(played.session.jump_to(Path::new("/b.rs"), 9).is_err());
+        assert!(played.session.jump_to(path, 9).is_ok());
+        let changes = played.answer("gotoTargets", json!({"targets": []}));
+        assert!(matches!(changes[..], [Change::Refused(_)]));
+        assert!(played.session.jump_to(path, 5).is_ok());
+        played.answer("gotoTargets", json!({"targets": [{"id": 4, "label": "5"}]}));
+        let asked = played.request("goto");
+        assert_eq!(asked["arguments"], json!({"threadId": 1, "targetId": 4}));
+        played.answer_to(&asked, json!({}));
+        played.request("stackTrace");
+        // Seen from its caller, a call is not where to jump from.
+        played.stops();
+        played.session.select_frame(11);
+        assert!(played.session.jump_to(path, 5).is_err());
     }
 }
