@@ -5,6 +5,7 @@ pub(crate) mod command;
 pub(crate) mod search;
 
 use std::collections::{HashMap, HashSet};
+use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -15,6 +16,7 @@ use winter_dir::ops;
 use winter_model::editor::{
     CommandOutput, FileOps, FileOpsStep, JobReply, JobRequest, SearchResult,
 };
+use winter_model::guard::{describe_panic, install_panic_hook};
 use winter_model::input::{Key, KeyCode};
 use winter_model::layout::TabId;
 use winter_model::monitor::{MonitorAnswer, MonitorQuery, ProcessDetails};
@@ -27,7 +29,7 @@ use self::command::run_command;
 use self::search::{search_tree, walk_size};
 use crate::window::EditorHost;
 use crate::window::editor::buffers::Owner;
-use crate::window::notice::WindowNotice;
+use crate::window::notice::{InternalError, WindowNotice};
 
 // ========================================================================
 // Constants
@@ -62,6 +64,9 @@ pub(in crate::window) const TOO_BUSY: &str = "too many tasks running; try again 
 /// What a request answers with when no thread could be started to run it.
 const NO_WORKER: &str = "could not start a worker thread";
 
+/// What a request whose work panicked answers with.
+const FAILED_INSIDE: &str = "it failed inside Winter";
+
 /// Why work no enabled tool answers was not run: the tool that asks for it
 /// was disabled since.
 const NO_TOOL_ANSWERS: &str = "the tool that answers it is disabled";
@@ -73,6 +78,9 @@ const NO_TOOL_ANSWERS: &str = "the tool that answers it is disabled";
 /// The jobs currently running, and the channel their answers arrive on.
 pub(in crate::window) struct Jobs {
     next_id: u64,
+    /// What the panics of the jobs drained since said, for the window to
+    /// tell: many kinds of answer have no room for why there is none.
+    panics: Vec<String>,
     /// Answers given without running anything: requests turned away at
     /// capacity, or whose worker could not start. Each still answers the editor
     /// that asked, which would otherwise wait for ever on a reply.
@@ -119,6 +127,8 @@ struct Finished {
     id: u64,
     /// Whether it is the job's answer, rather than a step on the way to it.
     last: bool,
+    /// What its work panicked with, where it did.
+    panic: Option<String>,
     reply: JobReply,
 }
 
@@ -132,6 +142,7 @@ impl Jobs {
         let (tx, rx) = mpsc::channel();
         Self {
             next_id: 0,
+            panics: Vec::new(),
             refused: Vec::new(),
             running: HashMap::new(),
             rx,
@@ -251,6 +262,7 @@ impl Jobs {
         // Kept to answer with if the worker cannot start, since the request
         // itself goes with the closure that fails to run.
         let fallback = refusal(&request, NO_WORKER);
+        let failed = refusal(&request, FAILED_INSIDE);
         // A detached worker: nothing joins it, and a cancelled job is left to
         // notice the flag and exit on its own rather than being killed.
         let spawned = thread::Builder::new()
@@ -274,14 +286,19 @@ impl Jobs {
                     let _ = tx.send(Finished {
                         id,
                         last: false,
+                        panic: None,
                         reply,
                     });
                     waker.wake();
                 };
-                let reply = run(request, &cancel, &report, &file_step);
+                // A panic answers too: a job that never does would read as
+                // running for ever, and keep its place from another.
+                let (panic, reply) =
+                    guard_work(failed, || run(request, &cancel, &report, &file_step));
                 let _ = tx.send(Finished {
                     id,
                     last: true,
+                    panic,
                     reply,
                 });
                 waker.wake();
@@ -312,6 +329,7 @@ impl Jobs {
             .map(|(owner, reply)| (owner, reply, Vec::new()))
             .collect();
         while let Ok(finished) = self.rx.try_recv() {
+            self.panics.extend(finished.panic);
             if !finished.last {
                 if let Some(job) = self.running.get(&finished.id) {
                     done.push((job.owner, finished.reply, Vec::new()));
@@ -350,6 +368,13 @@ impl App {
     pub(in crate::window) fn deliver_finished_jobs(&mut self) -> bool {
         let finished = self.host.jobs.drain();
         let mut any = false;
+        for why in std::mem::take(&mut self.host.jobs.panics) {
+            self.notify(WindowNotice::InternalError(InternalError {
+                log: winter_base::crash_log::path(),
+                why,
+            }));
+            any = true;
+        }
         for (owner, reply, touched) in finished {
             if !touched.is_empty() {
                 self.tell_paths_changed(&touched);
@@ -388,6 +413,16 @@ impl App {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// What `work` answers, or `failed` and what it panicked with, which the
+/// crash log then has whole.
+fn guard_work(failed: JobReply, work: impl FnOnce() -> JobReply) -> (Option<String>, JobReply) {
+    install_panic_hook();
+    match panic::catch_unwind(AssertUnwindSafe(work)) {
+        Ok(reply) => (None, reply),
+        Err(payload) => (Some(describe_panic(payload.as_ref())), failed),
+    }
+}
 
 /// The paths file work `request` changes: what it deletes or trashes,
 /// both ends of a move, and where a copy lands. None for other work.
@@ -1078,6 +1113,39 @@ mod tests {
             jobs.spawn(page(1), JobRequest::DirSize(tree.0.clone()));
         }
         assert!(jobs.running.len() <= MAX_IN_FLIGHT);
+    }
+
+    /// Regression: a search whose work panicked never answered, so it read
+    /// as running for ever and kept its place from other work.
+    #[test]
+    fn test_work_that_panics_answers_as_failed_and_says_why() {
+        let failed = JobReply::Processes(Err(FAILED_INSIDE.to_string()));
+        let (panic, reply) = guard_work(failed, || panic!("the work broke"));
+        assert!(panic.is_some_and(|why| why.contains("the work broke")));
+        assert!(matches!(reply, JobReply::Processes(Err(why)) if why == FAILED_INSIDE));
+
+        let mut app = App::new();
+        let id = app.host.jobs.next_id;
+        app.host.jobs = full_runner();
+        let _ = app.host.jobs.tx.send(Finished {
+            id,
+            last: true,
+            panic: Some("the work broke".to_string()),
+            reply: JobReply::Files(Vec::new()),
+        });
+        app.deliver_finished_jobs();
+        assert_eq!(
+            app.host.jobs.running.len(),
+            MAX_IN_FLIGHT - 1,
+            "its place is free again"
+        );
+        let told = app
+            .parts
+            .notifier
+            .log()
+            .iter()
+            .any(|entry| entry.text().contains("the work broke"));
+        assert!(told, "and the user hears of it");
     }
 
     /// A runner whose every slot is taken by a job that never answers.
