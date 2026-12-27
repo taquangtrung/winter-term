@@ -533,13 +533,23 @@ mod system {
                 })
                 .expect("spawned");
             wait.recv().expect("started");
-            let listed = thread_states();
+            // It still runs for a moment after saying it started: read again
+            // until it sleeps.
+            let probe_line = || {
+                thread_states()
+                    .lines()
+                    .find(|line| line.contains(name))
+                    .expect("the probe listed")
+                    .to_string()
+            };
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let mut line = probe_line();
+            while !line.contains(" S ") && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(20));
+                line = probe_line();
+            }
             let _ = done.send(());
             probe.join().expect("joined");
-            let line = listed
-                .lines()
-                .find(|line| line.contains(name))
-                .expect("the probe listed");
             assert!(line.contains(" S "), "asleep on its channel: {line}");
         }
 
