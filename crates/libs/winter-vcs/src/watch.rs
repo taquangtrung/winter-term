@@ -5,7 +5,8 @@
 //! status, since each directory watched costs a watch to set up and keep.
 //! Git says where: a top-level directory it ignores is watched only in the
 //! directories of the files tracked inside it (none, for most), a repository
-//! of its own not at all, and the rest whole while the tree stays within
+//! of its own not at all, and the rest whole, but for what git ignores further
+//! down, whose changes are dropped as they arrive, while the tree stays within
 //! [`MAX_WATCHED_DIRS`], past which a directory too is watched only for its
 //! tracked files. So a repository at `$HOME` that ignores everything but a
 //! few dotfiles watches those few directories, not every one under home.
@@ -39,7 +40,8 @@ use std::sync::{Arc, LazyLock, Mutex, RwLock, Weak, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::event::CreateKind;
+use notify::{Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
 use winter_base::wake::wake_window;
 use winter_base::watch::{Debounce, Pace, is_content_change};
@@ -91,6 +93,9 @@ const GIT_FILES: [&str; 5] = ["index", "HEAD", "ORIG_HEAD", "MERGE_HEAD", "FETCH
 /// Git's own file of packed references, and the directory of loose ones.
 const PACKED_REFS: &str = "packed-refs";
 const REFS_DIR: &str = "refs";
+
+/// The file git reads a directory's ignore rules from.
+const IGNORE_FILE: &str = ".gitignore";
 
 /// What git calls its directory inside a working tree.
 const GIT_DIR: &str = ".git";
@@ -160,8 +165,9 @@ struct RepoWatch {
     /// Whether a plan is being made again on a thread of its own.
     planning: AtomicBool,
     root: PathBuf,
-    /// Set by the watcher's thread on a change at a top-level name the plan
-    /// has not placed, so the next look plans again.
+    /// Set by the watcher's thread on a change the plan has not placed (a
+    /// new top-level name, a new directory, new ignore rules), so the next
+    /// look plans again.
     stale: Arc<AtomicBool>,
     /// The views following the watch, each told of every change.
     subscribers: Arc<Mutex<Vec<Subscriber>>>,
@@ -172,9 +178,12 @@ struct RepoWatch {
 }
 
 /// What a change in the working tree is judged by, from the plan: which
-/// top-level names say nothing, and where only tracked files count.
+/// paths say nothing, and where only tracked files count.
 #[derive(Debug, Default)]
 struct Filter {
+    /// What git ignores at any depth, a directory standing for everything in
+    /// it: ones holding a tracked file are never here.
+    ignored: HashSet<PathBuf>,
     /// Every top-level name the plan placed.
     known: HashSet<OsString>,
     /// Top-level names whose changes never alter the status: ignored with no
@@ -241,7 +250,24 @@ fn matters(path: &Path, root: &Path, git_dir: &Path, filter: &Filter) -> bool {
     if filter.quiet.contains(top) {
         return false;
     }
-    !filter.tracked_only.contains(top) || filter.tracked.contains(path)
+    match filter.tracked_only.contains(top) {
+        true => filter.tracked.contains(path),
+        false => !is_ignored(path, root, filter),
+    }
+}
+
+/// Whether git ignores `path`, or a directory it is in under `root`.
+fn is_ignored(path: &Path, root: &Path, filter: &Filter) -> bool {
+    path.ancestors()
+        .take_while(|above| *above != root)
+        .any(|above| filter.ignored.contains(above))
+}
+
+/// Whether a change of `kind` at `path`, one that matters, may leave the plan
+/// out of date: a directory git may ignore, or new rules for what it does.
+fn is_unplaced(kind: &EventKind, path: &Path) -> bool {
+    matches!(kind, EventKind::Create(CreateKind::Folder))
+        || path.file_name().is_some_and(|name| name == IGNORE_FILE)
 }
 
 /// The first component of `path` under `root`, if it is under it and below.
@@ -372,6 +398,7 @@ impl Plan {
         let ignored = ignored_names(root, &entries);
 
         let mut plan = Self::default();
+        plan.filter.ignored = ignored_paths(root);
         let mut budget = MAX_WATCHED_DIRS;
         for (name, is_dir) in entries {
             let path = root.join(&name);
@@ -447,6 +474,28 @@ fn ignored_names(root: &Path, entries: &[(OsString, bool)]) -> HashSet<OsString>
             let bytes = name_bytes(&name);
             os_string(bytes.strip_suffix(b"/").unwrap_or(&bytes))
         })
+        .collect()
+}
+
+/// What git ignores under `root` at any depth, a directory ignored whole
+/// given once rather than walked; none when git cannot say.
+fn ignored_paths(root: &Path) -> HashSet<PathBuf> {
+    let listed = git_output(
+        root,
+        &[
+            "ls-files",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--directory",
+            "-z",
+        ],
+        None,
+    )
+    .unwrap_or_default();
+    // Joined by components, which drops a directory's trailing slash.
+    nul_separated(&listed)
+        .map(|path| root.join(path).components().collect())
         .collect()
 }
 
@@ -527,6 +576,9 @@ impl RepoWatch {
                     }
                     if matters(path, &watch_root, &watch_git, &filter) {
                         any = true;
+                        if is_unplaced(&event.kind, path) {
+                            unplaced.store(true, Ordering::Release);
+                        }
                         in_git |= path.starts_with(&watch_git);
                     }
                 }
@@ -616,9 +668,11 @@ impl RepoWatch {
     }
 
     /// [`Self::plan`] on a thread of its own, since it runs git and may walk
-    /// a large tree; nothing when a plan is already being made.
+    /// a large tree. While a plan is already being made, the next look asks
+    /// again, since that one may have missed the change.
     fn plan_in_background(self: &Arc<Self>) {
         if self.planning.swap(true, Ordering::AcqRel) {
+            self.stale.store(true, Ordering::Release);
             return;
         }
         let repo = Arc::clone(self);
@@ -960,6 +1014,36 @@ mod tests {
         );
         assert!(!at("logs/today.log"));
         assert!(!at("target/debug/winter"));
+    }
+
+    #[test]
+    fn test_what_git_ignores_inside_a_watched_directory_does_not_matter() {
+        // A program writing constantly to an ignored directory beside
+        // tracked files had the status read again for as long as it ran.
+        let (dir, git) = real_repo("nested");
+        std::fs::write(dir.join(".gitignore"), "/fuzz/corpus\n*.log\n").expect("write");
+        std::fs::create_dir_all(dir.join("fuzz/corpus/open")).expect("mkdir");
+        std::fs::write(dir.join("fuzz/corpus/open/a"), "a").expect("write");
+        std::fs::write(dir.join("fuzz/run.log"), "a").expect("write");
+        std::fs::write(dir.join("fuzz/main.rs"), "fn main() {}\n").expect("write");
+        git(&["add", ".gitignore", "fuzz/main.rs"]);
+
+        let plan = Plan::make(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        let at = |path: &str| matters(&dir.join(path), &dir, &dir.join(".git"), &plan.filter);
+        assert!(at("fuzz/main.rs"));
+        assert!(at("fuzz/new.rs"), "untracked, and not ignored");
+        assert!(!at("fuzz/corpus/open/b"), "new in an ignored directory");
+        assert!(!at("fuzz/run.log"), "an ignored file");
+    }
+
+    #[test]
+    fn test_new_ignore_rules_and_directories_are_planned_for_again() {
+        let folder = EventKind::Create(CreateKind::Folder);
+        let file = EventKind::Create(CreateKind::File);
+        assert!(is_unplaced(&folder, Path::new("/repo/src/node_modules")));
+        assert!(is_unplaced(&file, Path::new("/repo/src/.gitignore")));
+        assert!(!is_unplaced(&file, Path::new("/repo/src/main.rs")));
     }
 
     #[test]
