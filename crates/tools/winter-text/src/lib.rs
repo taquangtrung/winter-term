@@ -13,7 +13,7 @@
 #![deny(missing_docs)]
 
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -23,7 +23,7 @@ use cherry::markup::Format;
 use cherry::misty::keys::to_cherry;
 use cherry::misty::{ChangeNotes, EditorResponse, EditorView, MarkLook as Look, clock};
 use cherry::{CommandError, DocumentId, Handled, HostRequest, Mode, ViewId};
-use misty::{CursorIcon, EventCx, Font, Frame, Input, Point, Rect, Theme};
+use misty::{CursorIcon, EventCx, Font, Frame, Input, Point, PointerButton, Rect, Theme};
 use winter_base::edit_wait::EditWaiter;
 use winter_base::remote;
 use winter_base::watch::FileWatch;
@@ -36,7 +36,7 @@ use winter_model::editor::{
     Editor, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, FILE_REVERT, FileEdit,
     Freshness, JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Nav, Notice, OpenTarget, Page,
     PaletteCommand, PromptReply, SAVE_ALL, SAVE_AS_ROOT, SearchReport, SharedText, ShownWatch,
-    TargetStyles, TokenInspectData, menu_groups,
+    TOGGLE_BREAKPOINT, TargetStyles, TokenInspectData, menu_groups,
 };
 use winter_model::input::{Key, KeyContext, parse_chord_sequence};
 use winter_model::modal::EditMode;
@@ -51,6 +51,7 @@ mod commands;
 mod compare;
 mod completing;
 mod conflict;
+mod debugging;
 pub mod diff;
 mod draft;
 mod git_changes;
@@ -79,6 +80,9 @@ mod swatch;
 mod symbols;
 
 pub use cherry::misty::HighlightStyle;
+pub use debugging::{
+    BreakpointLook, BreakpointMark, DebugMarks, StoppedAt, mark_debugging, take_moved_breakpoints,
+};
 pub use draft::DraftEnd;
 pub use inline::{InlineAsk, InlineCall, InlineTold};
 pub use keys::{KEY_TABLES, is_cherry_block, set_user_keys};
@@ -156,6 +160,8 @@ pub struct TextEditor {
     symbols: symbols::Symbols,
     /// The extensions' inline suggestions at the cursor.
     inline: inline::Inline,
+    /// The left edge the view was last drawn from.
+    left: Cell<f32>,
     /// What the tab is waiting on its language server for.
     lsp: requests::Lsp,
     /// Where the cursor was before Skim's preview moved it, to go back to
@@ -273,6 +279,7 @@ impl TextEditor {
             counted: RefCell::default(),
             format_on_save: false,
             jump_origin: None,
+            left: Cell::default(),
             hints: hints::Hints::default(),
             symbols: symbols::Symbols::default(),
             inline: inline::Inline::default(),
@@ -545,6 +552,7 @@ impl TextEditor {
         mut styles: Vec<HighlightStyle>,
         focused: bool,
     ) {
+        self.left.set(area.x);
         let band = styles.len();
         styles.push(conflict::band_style(theme.raised));
         session::with(|session| {
@@ -555,6 +563,8 @@ impl TextEditor {
             session.lay_conflicts(self.document, band);
             let swatches = session.lay_swatches(self.document, styles.len());
             styles.extend(swatches);
+            let marks = session.lay_debugging(self.document, styles.len(), theme);
+            styles.extend(marks);
         });
         let generation = diagnostics::generation();
         if self.problems_seen != Some(generation) {
@@ -604,6 +614,14 @@ impl TextEditor {
         });
         self.send_asks();
         self.inline_after_key(before);
+        // A press on the signs put the cursor on their line.
+        if let Input::PointerButton(press) = input
+            && press.pressed
+            && press.button == PointerButton::Left
+            && self.is_over_signs(press.position.x)
+        {
+            return EditorOutcome::RunActionHere(TOGGLE_BREAKPOINT.to_string());
+        }
         match response {
             EditorResponse::Handled => EditorOutcome::Consumed,
             EditorResponse::Ignored => EditorOutcome::Ignored,

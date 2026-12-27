@@ -62,7 +62,7 @@ const STABLE_SETS: [&str; 3] = ["apps", SYMBOL_SET, TAB_SET];
 
 /// Editor kind to the packed icon naming it. A kind not listed gets
 /// [`FALLBACK_EDITOR_ICON`].
-const EDITOR_ICONS: [(&str, &str); 32] = [
+const EDITOR_ICONS: [(&str, &str); 34] = [
     ("agents", "tabs/agents"),
     ("bib", "file/file_bibtex"),
     ("bibliography", "file/file_bibtex"),
@@ -70,6 +70,8 @@ const EDITOR_ICONS: [(&str, &str); 32] = [
     ("annotations", "tabs/annotations"),
     ("calendar", "tabs/calendar"),
     ("compile", "tabs/compile"),
+    ("debug", "tabs/debug"),
+    ("debug-console", "tabs/debug-console"),
     ("diff", "file/file_diff"),
     ("dir", "file/default_folder"),
     ("docker", "file/file_docker"),

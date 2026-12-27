@@ -41,6 +41,7 @@ crates/ext       extensions shipped with Winter, on the sdk alone
 | `tools` | `winter-preview` | The Markdown preview, and the web engine (Blitz) it and extensions' views are drawn with. |
 | `tools` | `winter-terminal` | The terminal runtime: PTY sessions, the parser, blocks, charts, image protocols. |
 | `tools` | `winter-text` | The text editor, diff and merge. |
+| `libs` | `winter-dap` | Debug adapters, and a program being debugged: breakpoints, stepping, its values. |
 | `libs` | `winter-field` | Text fields (prompts, search boxes, renames in place) as Cherry documents. |
 | `libs` | `winter-lsp` | Language servers, and the problems they report. |
 | `libs` | `winter-spell` | Hunspell dictionaries and spelling suggestions. |
@@ -66,7 +67,7 @@ crates/ext       extensions shipped with Winter, on the sdk alone
 
 A crate's directory is named for its package, such as `crates/base/winter-emulator`. The exception is `winter-client`, in `clients/client-rs` beside the Python and shell clients. Pseudo-terminals are Winter's own, in `crates/libs/winter-pty`: Unix PTYs and Windows' ConPTY, and the hand-over of a terminal across `exec` that reloading in place uses.
 
-The protocol, emulator, keys, theme, spell, lsp, and client crates forbid `unsafe`. The app denies it, allowing it only around a few system calls and the environment `main` sets up before any other thread starts, each with a `SAFETY` comment. Every crate outside `sdk` and `ext` denies missing docs, except `winter-dir`, `winter-monitor`, `winter-synctex`, `winter-vcs`, and `winter-wasm`.
+The protocol, emulator, keys, theme, spell, lsp, dap, and client crates forbid `unsafe`. The app denies it, allowing it only around a few system calls and the environment `main` sets up before any other thread starts, each with a `SAFETY` comment. Every crate outside `sdk` and `ext` denies missing docs, except `winter-dir`, `winter-monitor`, `winter-synctex`, `winter-vcs`, and `winter-wasm`.
 
 ## The byte pipeline
 

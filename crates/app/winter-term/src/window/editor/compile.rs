@@ -446,7 +446,7 @@ impl App {
     }
 
     /// Write every file a text editor holds edits to.
-    fn save_edited_files(&mut self) {
+    pub(in crate::window) fn save_edited_files(&mut self) {
         // Shown or buried: a build reads what is on disk.
         let edited: Vec<BufferId> = self
             .open_tabs
@@ -510,7 +510,7 @@ impl App {
 
     /// The project a build asked for now belongs to, and the file the
     /// focused text editor has open there.
-    fn compile_context(&self) -> (PathBuf, Option<PathBuf>) {
+    pub(in crate::window) fn compile_context(&self) -> (PathBuf, Option<PathBuf>) {
         let file = self.focused_file();
         let start = file
             .as_deref()

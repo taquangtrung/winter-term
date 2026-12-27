@@ -375,6 +375,21 @@ bindings = [
   { command = send_to_terminal, keys = "C-S-RET", context = editor }
   { command = look_up_word, keys = "S-M-t", context = editor }
 
+  # The debugger. F10 and F11 step only while a program is debugged, so F11
+  # stays full screen the rest of the time. A terminal's own keys stay its
+  # program's.
+  { command = start_or_continue, keys = "F5", when = "!terminal" }
+  { command = choose_what_to_debug, keys = "C-F5", when = "!terminal" }
+  { command = stop_debugging, keys = "S-F5", when = "debugging" }
+  { command = restart_debugging, keys = "C-S-F5", when = "debugging" }
+  { command = pause_program, keys = "F6", when = "debugging && !terminal && !paused" }
+  { command = toggle_breakpoint, keys = "F9", when = "editor" }
+  { command = edit_breakpoint, keys = "S-F9", when = "editor" }
+  { command = run_to_cursor, keys = "C-F10", when = "editor && paused" }
+  { command = step_over, keys = "F10", when = "debugging && !terminal" }
+  { command = step_into, keys = "F11", when = "debugging && !terminal" }
+  { command = step_out, keys = "S-F11", when = "debugging && !terminal" }
+
   # The completion menu: TAB and RET take the highlighted entry, or the
   # first. A record of yours with the same condition wins over this one, so
   # RET breaks the line while the menu is open with

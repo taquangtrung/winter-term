@@ -41,6 +41,7 @@ winter-model.workspace = true
 log.workspace = true
 winter-field.workspace = true
 winter-compile.workspace = true
+winter-dap.workspace = true
 winter-dir.workspace = true
 winter-git.workspace = true
 winter-preview.workspace = true

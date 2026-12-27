@@ -24,8 +24,8 @@ Use these words in code, comments, docs, commit messages, and replies. When some
 | Launcher | What a new split pane opens with: a terminal, a file, a directory, or git. |
 | Main area | The window's split tree of panes. |
 | Panel | A sidebar or the bottom panel: outside the split tree, showing views, not tabs. |
-| Sidebar | The panel at the left or right (Files, Git, Outline, Annotations, Todo, Extensions). |
-| Bottom panel | The panel under the main area (Sessions, Output, Problems, Search). |
+| Sidebar | The panel at the left or right (Files, Git, Outline, Annotations, Todo, Debug, Extensions). |
+| Bottom panel | The panel under the main area (Sessions, Output, Problems, Search, Debug Console). |
 | View | What a panel shows: a list or a tile grid drawn by misty. Never a tab. |
 | Workspace | A project the window switches to and back from. |
 | Picker | A list fed by **sources**, made of **rows** (never "candidates"), each with **actions**. One opening is a **picker session**. |
@@ -35,6 +35,7 @@ Use these words in code, comments, docs, commit messages, and replies. When some
 | Gallery | A popup of tiles to choose from, over the window. Never a picker. |
 | Tile | One item of a gallery or tile grid. Never a row. |
 | Tool | A feature with its own guide page (Dir, Git, Compile). Never a kind of tab. |
+| Breakpoint | A line or function a debugged program stops at. |
 | Agent | A coding agent running in a terminal. A managed one (`Agent: New`) has its own branch, worktree, and mux session. |
 
 A design doc may add terms for its plans; add them here once built.

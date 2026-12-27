@@ -176,7 +176,7 @@ impl App {
     }
 
     /// The text tabs a pane shows, each with the body it is drawn in.
-    fn shown_text_editors(&self) -> Vec<(TabId, Rect)> {
+    pub(in crate::window) fn shown_text_editors(&self) -> Vec<(TabId, Rect)> {
         self.pane_rects()
             .into_iter()
             .filter(|(tab, _)| {

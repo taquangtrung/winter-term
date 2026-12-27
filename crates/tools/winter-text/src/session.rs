@@ -23,6 +23,7 @@ use winter_model::text_file::{self, FileShape, FileStamp, LoadedFile};
 
 use super::completing::Asks;
 use super::conflict::{self, Conflicts};
+use super::debugging::Debugging;
 use super::draft;
 use super::git_changes::GitBase;
 use super::git_files;
@@ -58,6 +59,8 @@ thread_local! {
 
 /// The editor and the file behind each of its documents.
 pub(crate) struct Session {
+    /// What the debugger shows in the files.
+    pub(crate) debugging: Debugging,
     /// The editor.
     pub(crate) editor: Editor,
     /// The file each document came from, by document.
@@ -183,6 +186,7 @@ impl Session {
         keys::yield_nav_keys(&mut editor);
         Self {
             editor,
+            debugging: Debugging::default(),
             files: HashMap::new(),
             keeper: None,
             servers: Servers::default(),

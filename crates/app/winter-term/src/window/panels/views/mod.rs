@@ -12,6 +12,8 @@
 //! ([`PanelView`]).
 
 mod cards;
+pub(in crate::window) mod debug;
+pub(in crate::window) mod debug_console;
 pub(in crate::window) mod extensions;
 pub(in crate::window) mod files;
 pub(in crate::window) mod git;
@@ -37,6 +39,7 @@ use misty::{Rect, Svg, Theme, ThemeToken};
 use winter_model::editor::{EditorOutcome, EditorStatus, JobReply, Nav, Notice, Page, PageView};
 use winter_model::input::Key;
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, TableMatch};
+use winter_model::modal::EditMode;
 use winter_model::paint::{Frame, IconKind, Row};
 
 use crate::icons;
@@ -118,6 +121,9 @@ const KEYS: KeyTable<ListAct> = KeyTable {
 pub(crate) const KEY_TABLES: &[&dyn Listed] = &[
     &KEYS,
     &sessions::KEYS,
+    &debug::KEYS,
+    &debug_console::KEYS,
+    &debug_console::FIELD_KEYS,
     &files::KEYS,
     &git::KEYS,
     &output::KEYS,
@@ -221,6 +227,8 @@ pub(in crate::window) struct PanelList {
     /// How many rows showed in the last frame: a page of the navigation
     /// keys.
     page: usize,
+    /// Whether a row was pressed since the page last looked.
+    pressed: bool,
     rows: Vec<ListRow>,
     /// The row the cursor is on, never a heading while any row is not one.
     selected: usize,
@@ -236,6 +244,8 @@ pub(in crate::window) struct PanelList {
 /// One row of a view's list.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::window) struct ListRow {
+    /// The color its words are in, where not the text's.
+    pub(in crate::window) color: Option<ThemeToken>,
     /// How far it is set in: a folder's depth in a tree.
     pub(in crate::window) depth: usize,
     /// What it says right after its label, muted, giving way first when the
@@ -305,6 +315,22 @@ struct Columns {
     mark: Option<f32>,
 }
 
+/// A field a view has beside its list, and whether the keys go to it. The
+/// view gives and takes the keyboard; its page carries that out.
+#[derive(Debug)]
+pub(in crate::window) struct PanelField {
+    /// Whether the field is to be given the keyboard, or to lose it, until
+    /// the page does so.
+    asked: Option<bool>,
+    /// The name of its element.
+    id: &'static str,
+    /// Whether the panel has the keyboard, as the window last said.
+    keyboard: bool,
+    typing: bool,
+    /// Whether the keys go to it once the panel has the keyboard.
+    wanted: bool,
+}
+
 /// A view as a page: its state, which the view is built from.
 pub(in crate::window) struct PanelPage<S: PanelView> {
     view: PageView<S>,
@@ -347,6 +373,16 @@ pub(in crate::window) trait PanelView: HostedView + 'static {
     /// for.
     fn own_key(&mut self, _key: &Key) -> Option<EditorOutcome> {
         None
+    }
+
+    /// The field it has beside its list, where it has one.
+    fn field(&mut self) -> Option<&mut PanelField> {
+        None
+    }
+
+    /// Whether the keys go to that field.
+    fn is_typing(&self) -> bool {
+        false
     }
 
     /// Whether one click on the row of `key` opens it, as a double click
@@ -440,6 +476,22 @@ impl PanelList {
         if following {
             self.selected = self.rows.len().saturating_sub(1);
         }
+    }
+
+    /// Put `rows` in place of those from `from` on, as the end of a stream
+    /// is written again: the cursor follows the end as
+    /// [`Self::extend_rows`] has it.
+    pub(in crate::window) fn replace_rows(&mut self, from: usize, rows: Vec<ListRow>) {
+        let following = self.selected + 1 >= self.rows.len();
+        self.rows.truncate(from);
+        if from == 0 {
+            self.columns = Columns::default();
+        }
+        self.extend_rows(rows);
+        self.selected = match following {
+            true => self.rows.len().saturating_sub(1),
+            false => self.selected.min(self.rows.len().saturating_sub(1)),
+        };
     }
 
     /// The row the cursor is on.
@@ -586,6 +638,7 @@ impl PanelList {
         let Some(row) = self.rows.get(at) else {
             return;
         };
+        self.pressed = true;
         self.clicked = match (row.fold, at_once, press.clicks >= DOUBLE_CLICK) {
             (_, true, _) | (None, false, true) => Some(ListAct::Open),
             (Some(true), false, _) => Some(ListAct::Collapse),
@@ -622,6 +675,62 @@ enum KeyResult {
 }
 
 // ========================================================================
+// PanelField Implementations
+// ========================================================================
+
+impl PanelField {
+    /// The field whose element is named `id`, the keys not in it.
+    pub(in crate::window) fn new(id: &'static str) -> Self {
+        Self {
+            asked: None,
+            id,
+            // Until told otherwise, so that being told has it let go of
+            // the focus a view starts with.
+            keyboard: true,
+            typing: false,
+            wanted: false,
+        }
+    }
+
+    /// Put the keys in it.
+    pub(in crate::window) fn enter(&mut self) {
+        self.wanted = true;
+        if self.keyboard {
+            self.typing = true;
+            self.asked = Some(true);
+        }
+    }
+
+    /// Note whether the panel has the keyboard: the field gives up its
+    /// caret without it, and takes it back with it.
+    pub(in crate::window) fn hold_keyboard(&mut self, keyboard: bool) {
+        if std::mem::replace(&mut self.keyboard, keyboard) == keyboard {
+            return;
+        }
+        match keyboard {
+            true if self.wanted => self.enter(),
+            true => {}
+            false => {
+                self.typing = false;
+                self.asked = Some(false);
+            }
+        }
+    }
+
+    /// Whether the keys go to it.
+    pub(in crate::window) fn typing(&self) -> bool {
+        self.typing
+    }
+
+    /// Hand the keys back to the list.
+    pub(in crate::window) fn leave(&mut self) {
+        self.wanted = false;
+        self.typing = false;
+        self.asked = Some(false);
+    }
+}
+
+// ========================================================================
 // PanelPage Implementations
 // ========================================================================
 
@@ -630,7 +739,23 @@ impl<S: PanelView> PanelPage<S> {
     pub(in crate::window) fn new(mut view: S) -> Self {
         view.list_mut().title = view.title();
         Self {
-            view: PageView::new(view),
+            view: match view.field().is_some() {
+                true => PageView::with_keys(view),
+                false => PageView::new(view),
+            },
+        }
+    }
+
+    /// Give the view's field the keyboard or take it away, as it asked.
+    fn sync_field(&mut self) {
+        let Some(field) = self.view.state_mut().field() else {
+            return;
+        };
+        let id = field.id;
+        match field.asked.take() {
+            Some(true) => self.view.focus(id),
+            Some(false) => self.view.blur(),
+            None => {}
         }
     }
 
@@ -679,6 +804,7 @@ impl<S: PanelView> Page for PanelPage<S> {
     }
 
     fn draw_view(&mut self, frame: &mut MistyFrame, area: Rect, theme: &Theme) {
+        self.sync_field();
         self.view.draw_view(frame, area, theme);
     }
 
@@ -687,7 +813,19 @@ impl<S: PanelView> Page for PanelPage<S> {
     }
 
     fn view_input(&mut self, input: &Input, cx: &mut EventCx<'_>) -> Option<EditorOutcome> {
+        let key = matches!(input, Input::Key(_) | Input::KeyReleased(_) | Input::Ime(_));
+        if key && !self.view.state().is_typing() {
+            return None;
+        }
         let used = self.view.view_input(input, cx);
+        let state = self.view.state_mut();
+        // The keys follow a press on a row to the list.
+        if std::mem::take(&mut state.list_mut().pressed)
+            && let Some(field) = state.field()
+        {
+            field.leave();
+        }
+        self.sync_field();
         self.take_click()
             .or(used.then_some(EditorOutcome::Consumed))
     }
@@ -741,7 +879,7 @@ impl<S: PanelView> Page for PanelPage<S> {
 
     fn status(&self) -> EditorStatus {
         EditorStatus {
-            mode: None,
+            mode: self.view.state().is_typing().then_some(EditMode::Insert),
             segments: Vec::new(),
         }
     }
@@ -892,7 +1030,7 @@ fn row_view<S: PanelView>(list: &PanelList, at: usize) -> Element<'_, S> {
     let columns = list.columns;
     let leading_fold = columns.fold.then(|| match shown.fold {
         Some(open) => fold_button(open, at, FOLD_PX),
-        None => blank(Extent::Px(FOLD_PX)),
+        None => blank(Extent::Px(FOLD_PX)).shrink(0.0),
     });
     let leading_icon = columns.icon.then(|| {
         let icon = shown.icon.as_ref().and_then(|icon| {
@@ -900,6 +1038,7 @@ fn row_view<S: PanelView>(list: &PanelList, at: usize) -> Element<'_, S> {
             Some(icon_view(&list.icons, art, icon.color, &icon.name))
         });
         icon.unwrap_or_else(|| blank(Extent::Px(ICON_PX)))
+            .shrink(0.0)
     });
     let label = match shown.heading {
         true if shown.note => text(shown.label.as_str()).muted(),
@@ -908,6 +1047,10 @@ fn row_view<S: PanelView>(list: &PanelList, at: usize) -> Element<'_, S> {
         false if shown.cells => text(shown.label.as_str()).monospace(),
         false if shown.muted => text(shown.label.as_str()).muted(),
         false => text(shown.label.as_str()),
+    };
+    let label = match shown.color {
+        Some(color) => label.color(color),
+        None => label,
     };
     let trailing_mark = columns.mark.map(|cells| {
         let mark = shown

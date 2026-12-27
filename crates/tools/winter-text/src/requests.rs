@@ -23,7 +23,7 @@ use winter_model::editor::{
     EditorOutcome, EditorRequest, LSP_CODE_ACTION, LSP_DECLARATION, LSP_DEFINITION, LSP_FORMAT,
     LSP_HOVER, LSP_IMPLEMENTATION, LSP_PEEK_DEFINITION, LSP_PEEK_REFERENCES, LSP_REFERENCES,
     LSP_RENAME, LSP_SIGNATURE, LSP_TYPE_DEFINITION, NAVIGATE_BACK, NAVIGATE_FORWARD, OpenTarget,
-    PickPlacement, PickRequest, PromptMode, PromptReply, PromptRequest,
+    PickPlacement, PickRequest, PromptMode, PromptReply, PromptRequest, SHOW_VALUE,
 };
 
 use super::{TextEditor, file_edit, session};
@@ -63,7 +63,7 @@ pub(super) struct Lsp {
     /// What each request in flight was for, by server and request id.
     asked: HashMap<(ServerId, u64), Asked>,
     /// The card open at the cursor.
-    card: Option<Card>,
+    pub(super) card: Option<Card>,
     /// The fixes on offer, by their titles, with the server offering them.
     fixes: Vec<(String, ServerId, CodeAction)>,
     /// The places last listed, by their labels.
@@ -130,6 +130,12 @@ struct Jumps {
 // ========================================================================
 
 impl TextEditor {
+    /// Asks the language server what the name at the cursor is.
+    pub fn ask_hover(&mut self) -> EditorOutcome {
+        let params = self.here_params();
+        self.ask("textDocument/hover", "hoverProvider", params, Asked::Hover)
+    }
+
     /// Runs the language server command `name`; `None` for another name.
     pub(super) fn run_lsp_command(&mut self, name: &str) -> Option<EditorOutcome> {
         let goto = |this: &mut Self, method, capability, what| {
@@ -177,10 +183,11 @@ impl TextEditor {
                     Asked::References,
                 )
             }
-            LSP_HOVER => {
-                let params = self.here_params();
-                self.ask("textDocument/hover", "hoverProvider", params, Asked::Hover)
+            // Of a program stopped, what a name holds is what to say of it.
+            LSP_HOVER if self.has_values() && self.expression_here().is_some() => {
+                EditorOutcome::RunActionHere(SHOW_VALUE.to_owned())
             }
+            LSP_HOVER => self.ask_hover(),
             LSP_SIGNATURE => {
                 let params = self.here_params();
                 self.ask(

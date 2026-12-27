@@ -51,6 +51,7 @@ Around the panes sit three panels: a left sidebar, a right sidebar, and a bottom
 | `Sidebar: Outline` | The headings and symbols of the file you work on, nested as they are: each kind's icon, its name, its type dimmed after it where a language server gives one, and its line number at the right; `l` and `h` open and close one holding others |
 | `Sidebar: Annotations` | The annotations in the PDF you read, each with its page at the right; `RET` goes to one ([PDF](pdf.md#annotating)) |
 | `Sidebar: Todo` | The project's TODO comments, by file ([Todo](todo.md)) |
+| `Sidebar: Debug` | The variables, watches, call stack, and breakpoints of the program being debugged ([Debugger](debugger.md#the-debug-sidebar)) |
 | `Sidebar: Extensions` | Every extension, enabled or not; `RET` enables or disables one ([Extensions](extensions.md#disabling-one)) |
 | `Sidebar: Sessions` | The project's managed agents and every open terminal across workspaces, by what each runs or last ran ([Agents](agents.md)) |
 
@@ -65,6 +66,7 @@ Around the panes sit three panels: a left sidebar, a right sidebar, and a bottom
 | `Bottom Panel: Output` | The builds run, newest first, and the end of the one under the cursor; `l` reads the whole of it there, `h` goes back, and `]` and `[` read the next and previous build ([Compile](compile.md)) |
 | `Bottom Panel: Problems` | The errors and warnings the builds, the language servers, and extensions found in the project, by file; the row along its top narrows them to one of those, and `]` and `[` step through it |
 | `Bottom Panel: Search` | The latest project search or picker rows saved; a new one replaces it, and `t` keeps it as a saved list |
+| `Bottom Panel: Debug Console` | What the program being debugged writes, and a line for expressions ([Debugger](debugger.md#the-debug-console)) |
 
 - Empty, the bottom panel opens with Sessions, its first view.
 - A shell has no place here: open one among the panes.

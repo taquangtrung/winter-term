@@ -127,6 +127,11 @@ impl ListEditor {
         }
     }
 
+    /// Put the cursor on the `line`th line, from 1.
+    pub(crate) fn go_to_line(&mut self, line: usize) {
+        self.list.set_cursor(line.saturating_sub(1));
+    }
+
     /// The list as a session keeps it: what it is called, and its lines.
     pub fn saved(&self) -> SavedListSession {
         SavedListSession {

@@ -106,7 +106,7 @@ While a server serves the file, in Normal mode:
 | `C-c C-/` | List the references |
 | `M-F12` / `S-M-F12` | Peek at the definition, the references, in a card |
 | `C-c C-[` / `C-c C-]` / `C-c C-\` | Type definition, implementation, declaration |
-| `M-,`, `M-0`, or `K` | Describe the name under the cursor |
+| `M-,`, `M-0`, or `K` | Describe the name under the cursor; its value, while [debugging](debugger.md) |
 | `C-S-SPC` | Show the call's signature |
 | `C-c C-r` or `F2` | Rename everywhere |
 | `M-\` or `C-.` | Fixes and refactorings |

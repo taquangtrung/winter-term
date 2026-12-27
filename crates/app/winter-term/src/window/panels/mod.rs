@@ -33,6 +33,8 @@ use crate::window::agents::overview::Overviewed;
 use crate::window::editor::EditorKind;
 use crate::window::editor::buffers::BufferId;
 use crate::window::notice::WindowNotice;
+use views::debug::DebugView;
+use views::debug_console::DebugConsoleView;
 use views::extensions::{ExtensionEntry, ExtensionsRequest, ExtensionsView};
 use views::files::FilesView;
 use views::git::GitView;
@@ -54,22 +56,24 @@ use winter_compile::{CompileEditor, Problem};
 const LANGUAGE_SERVER: &str = "Language server";
 
 /// Every sidebar view, in the order each sidebar lists those it starts with.
-const SIDEBAR_KINDS: [SidebarKind; 7] = [
+const SIDEBAR_KINDS: [SidebarKind; 8] = [
     SidebarKind::Sessions,
     SidebarKind::Files,
     SidebarKind::Git,
     SidebarKind::Outline,
     SidebarKind::Annotations,
     SidebarKind::Todo,
+    SidebarKind::Debug,
     SidebarKind::Extensions,
 ];
 
 /// Every bottom panel view, in the order the bottom panel lists them.
-const BOTTOM_KINDS: [BottomPanelKind; 4] = [
+const BOTTOM_KINDS: [BottomPanelKind; 5] = [
     BottomPanelKind::Sessions,
     BottomPanelKind::Output,
     BottomPanelKind::Problems,
     BottomPanelKind::Search,
+    BottomPanelKind::DebugConsole,
 ];
 
 // ========================================================================
@@ -91,10 +95,12 @@ impl ViewKind {
     /// What the session and the icon tables call it.
     pub(in crate::window) fn name(self) -> &'static str {
         match self {
+            ViewKind::Bottom(BottomPanelKind::DebugConsole) => "debug-console",
             ViewKind::Bottom(BottomPanelKind::Output) => "output",
             ViewKind::Bottom(BottomPanelKind::Problems) => "problems",
             ViewKind::Bottom(BottomPanelKind::Search) => "search",
             ViewKind::Bottom(BottomPanelKind::Sessions) => "sessions",
+            ViewKind::Sidebar(SidebarKind::Debug) => "debug",
             ViewKind::Sidebar(SidebarKind::Files) => "files",
             ViewKind::Sidebar(SidebarKind::Git) => "git",
             ViewKind::Sidebar(SidebarKind::Outline) => "outline",
@@ -108,10 +114,12 @@ impl ViewKind {
     /// The command that shows it, whose keys its tooltip names.
     pub(in crate::window) fn command(self) -> &'static str {
         match self {
+            ViewKind::Bottom(BottomPanelKind::DebugConsole) => "debug_console_panel",
             ViewKind::Bottom(BottomPanelKind::Output) => "output_panel",
             ViewKind::Bottom(BottomPanelKind::Problems) => "problems_panel",
             ViewKind::Bottom(BottomPanelKind::Search) => "search_panel",
             ViewKind::Bottom(BottomPanelKind::Sessions) => "sessions_panel",
+            ViewKind::Sidebar(SidebarKind::Debug) => "debug_sidebar",
             ViewKind::Sidebar(SidebarKind::Files) => "files_sidebar",
             ViewKind::Sidebar(SidebarKind::Git) => "git_sidebar",
             ViewKind::Sidebar(SidebarKind::Outline) => "outline_sidebar",
@@ -125,10 +133,12 @@ impl ViewKind {
     /// How the switcher and the title bar name it.
     pub(in crate::window) fn title(self) -> &'static str {
         match self {
+            ViewKind::Bottom(BottomPanelKind::DebugConsole) => "Debug Console",
             ViewKind::Bottom(BottomPanelKind::Output) => "Output",
             ViewKind::Bottom(BottomPanelKind::Problems) => "Problems",
             ViewKind::Bottom(BottomPanelKind::Search) => "Search",
             ViewKind::Bottom(BottomPanelKind::Sessions) => "Sessions",
+            ViewKind::Sidebar(SidebarKind::Debug) => "Debug",
             ViewKind::Sidebar(SidebarKind::Files) => "Files",
             ViewKind::Sidebar(SidebarKind::Git) => "Git",
             ViewKind::Sidebar(SidebarKind::Outline) => "Outline",
@@ -172,6 +182,20 @@ impl App {
         self.ready_views();
         let tab = self.held_sidebar_view(kind);
         self.layout_mut().focus(tab);
+        self.after_panel_change();
+    }
+
+    /// Show the sidebar view `kind`, wherever it is, leaving the keyboard
+    /// where it is.
+    pub(in crate::window) fn show_sidebar_view(&mut self, kind: SidebarKind) {
+        self.ready_views();
+        let tab = self.held_sidebar_view(kind);
+        let Some(edge) = self.layout().sidebar_of(kind) else {
+            return;
+        };
+        self.layout_mut().bring_to_front(tab);
+        self.layout_mut()
+            .set_panel_shown(Panel::Sidebar(edge), true);
         self.after_panel_change();
     }
 
@@ -243,6 +267,7 @@ impl App {
         self.sync_outline(Subject::Outline);
         self.sync_outline(Subject::Annotations);
         self.sync_builds();
+        self.sync_debug_views();
         self.take_view_requests();
     }
 
@@ -447,6 +472,59 @@ impl App {
         self.take_sessions_view_requests();
         self.take_session_tiles_requests();
         self.take_extensions_view_requests();
+        self.take_debug_view_requests();
+    }
+
+    /// Hand the Debug sidebar and the Debug Console what they show, each
+    /// while it is in sight and only once it has changed.
+    fn sync_debug_views(&mut self) {
+        let revision = self.host.debug.revision();
+        let sidebar = self.sidebar_view(SidebarKind::Debug);
+        if let Some(tab) = sidebar.filter(|tab| self.is_shown(*tab))
+            && self.view_mut(tab, |view: &mut DebugView| view.is_fed(revision)) == Some(false)
+        {
+            let shown = self.debug_shown();
+            self.view_mut(tab, |view: &mut DebugView| view.set_shown(shown, revision));
+        }
+        let console = self
+            .layout()
+            .bottom_panel()
+            .tab_of(BottomPanelKind::DebugConsole);
+        if let Some(tab) = console.filter(|tab| self.is_shown(*tab)) {
+            let keyboard = self.input.focus.window && self.active_pane() == Some(tab);
+            let said = &self.host.debug.console;
+            let (lines, revision) = (said.lines(), said.revision());
+            if let Some(slot) = self.open_tabs.page_mut(&tab) {
+                slot.page
+                    .with_kind_mut(|page: &mut PanelPage<DebugConsoleView>| {
+                        let view = page.state_mut();
+                        view.hold_keyboard(keyboard);
+                        if !view.is_fed(revision) {
+                            view.set_lines(lines, revision);
+                        }
+                    });
+            }
+        }
+    }
+
+    /// Carry out what the Debug sidebar and the Debug Console asked.
+    fn take_debug_view_requests(&mut self) {
+        let asked = self
+            .sidebar_view(SidebarKind::Debug)
+            .and_then(|tab| self.view_mut(tab, DebugView::take_request))
+            .flatten();
+        if let Some(request) = asked {
+            self.carry_out_debug_request(request);
+        }
+        let console = BottomPanelKind::DebugConsole;
+        let typed = self.with_view(console, DebugConsoleView::take_expression);
+        if let Some(typed) = typed.flatten() {
+            self.evaluate_in_console(&typed);
+        }
+        if self.with_view(console, DebugConsoleView::take_clear) == Some(true) {
+            self.host.debug.console.clear();
+            self.dirty = true;
+        }
     }
 
     /// What the Extensions view asked: an extension enabled or disabled, or
@@ -833,7 +911,7 @@ impl App {
     // --------------------------------------------------------------------
 
     /// The id of the sidebar view `kind`, wherever it is.
-    fn sidebar_view(&self, kind: SidebarKind) -> Option<TabId> {
+    pub(in crate::window) fn sidebar_view(&self, kind: SidebarKind) -> Option<TabId> {
         let edge = self.layout().sidebar_of(kind)?;
         self.layout().sidebar(edge).tab_of(kind)
     }
@@ -889,6 +967,10 @@ impl App {
     fn build_view(&self, kind: ViewKind) -> Box<dyn Page> {
         let root = project::root(&self.working_dir());
         match kind {
+            ViewKind::Bottom(BottomPanelKind::DebugConsole) => {
+                Box::new(PanelPage::new(DebugConsoleView::default()))
+            }
+            ViewKind::Sidebar(SidebarKind::Debug) => Box::new(PanelPage::new(DebugView::default())),
             ViewKind::Bottom(BottomPanelKind::Output) => {
                 Box::new(PanelPage::new(OutputView::default()))
             }
@@ -1044,7 +1126,8 @@ impl App {
 fn start_edge(kind: SidebarKind) -> Edge {
     match kind {
         SidebarKind::Annotations | SidebarKind::Outline => Edge::Right,
-        SidebarKind::Extensions
+        SidebarKind::Debug
+        | SidebarKind::Extensions
         | SidebarKind::Files
         | SidebarKind::Git
         | SidebarKind::Sessions
@@ -1251,6 +1334,7 @@ mod tests {
                 SidebarKind::Sessions,
                 SidebarKind::Git,
                 SidebarKind::Todo,
+                SidebarKind::Debug,
                 SidebarKind::Extensions
             ],
             "Files left the left sidebar"
@@ -1398,6 +1482,7 @@ mod tests {
                 SidebarKind::Files,
                 SidebarKind::Git,
                 SidebarKind::Todo,
+                SidebarKind::Debug,
                 SidebarKind::Extensions
             ]
         );
@@ -1439,6 +1524,7 @@ mod tests {
                 SidebarKind::Sessions,
                 SidebarKind::Git,
                 SidebarKind::Todo,
+                SidebarKind::Debug,
                 SidebarKind::Extensions
             ]
         );

@@ -104,6 +104,8 @@ pub struct DockSnapshot<K> {
 pub enum SidebarKind {
     /// The annotations in the main tab last worked in.
     Annotations,
+    /// The program being debugged: its variables, calls, and breakpoints.
+    Debug,
     /// Every extension, enabled or not.
     Extensions,
     /// The project's folders as a tree.
@@ -121,6 +123,8 @@ pub enum SidebarKind {
 /// What the bottom panel shows.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum BottomPanelKind {
+    /// What the program being debugged writes, and a line to ask it things.
+    DebugConsole,
     /// The builds run, one shown.
     Output,
     /// The errors and warnings the builds found.

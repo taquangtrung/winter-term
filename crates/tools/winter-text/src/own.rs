@@ -429,7 +429,7 @@ fn toggle_option(change: impl FnOnce(&mut cherry::EditorOptions) -> bool) -> boo
 
 /// The chars a visual mode in `view` selects: from the first to past the
 /// last, whole lines in Visual Line mode; `None` outside the visual modes.
-fn selected(view: &View, document: &Document) -> Option<Range<usize>> {
+pub(crate) fn selected(view: &View, document: &Document) -> Option<Range<usize>> {
     let anchor = view.visual_anchor()?;
     let (start, end) = (anchor.min(view.cursor()), anchor.max(view.cursor()));
     match view.mode() {

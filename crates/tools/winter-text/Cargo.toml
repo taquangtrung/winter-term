@@ -17,6 +17,7 @@ cherry = { workspace = true, features = ["misty", "syntax-textmate"] }
 winter-field.workspace = true
 unicode-width.workspace = true
 winter-base.workspace = true
+winter-dap.workspace = true
 winter-lsp.workspace = true
 winter-model.workspace = true
 winter-ext-api.workspace = true

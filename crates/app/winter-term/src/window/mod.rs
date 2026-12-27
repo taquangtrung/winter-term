@@ -32,6 +32,7 @@
 pub(in crate::window) mod agents;
 mod appearance;
 pub(crate) mod commands;
+mod debug;
 mod editor;
 mod extension_folder;
 mod extension_host;
@@ -522,6 +523,8 @@ pub(in crate::window) struct EditorHost {
     pub(in crate::window) commit_companions: HashMap<TabId, TabId>,
     /// The builds the Compile tabs run, and which was started last.
     pub(in crate::window) compile: editor::compile::Builds,
+    /// The programs being debugged, and the breakpoints kept for them.
+    pub(in crate::window) debug: debug::DebugState,
     /// The Vim-style text cursor over an editor, while one is up. At most one
     /// exists: it belongs to whichever editor tab `v` was pressed in.
     pub(in crate::window) editor_cursor: Option<EditorCursor>,

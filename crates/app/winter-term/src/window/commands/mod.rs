@@ -15,6 +15,8 @@ use std::sync::LazyLock;
 use crate::config::ThemeSetting;
 use crate::window::runtime::diagnostics::Capture;
 use misty::picker::{MatchOn, PreviewKind, Row, RowKey};
+use winter_dap::adapters;
+use winter_dap::session::Step as DebugStep;
 use winter_lsp::servers::INSTALL_COMMAND_TITLE;
 use winter_model::editor::{PaletteCommand, SAVE_AS_ROOT};
 use winter_model::input::{self, KeyContext, Keymap, WhenMap, format_key, window_action_by_name};
@@ -95,6 +97,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("annotations_sidebar", "Sidebar: Annotations", |app, _| {
         app.open_sidebar_view(SidebarKind::Annotations)
     }),
+    window("debug_sidebar", "Sidebar: Debug", |app, _| {
+        app.open_sidebar_view(SidebarKind::Debug)
+    }),
     window("extensions_sidebar", "Sidebar: Extensions", |app, _| {
         app.open_sidebar_view(SidebarKind::Extensions)
     }),
@@ -104,6 +109,13 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("sessions_sidebar", "Sidebar: Sessions", |app, _| {
         app.open_sidebar_view(SidebarKind::Sessions)
     }),
+    window(
+        "debug_console_panel",
+        "Bottom Panel: Debug Console",
+        |app, _| {
+            app.open_bottom_view(BottomPanelKind::DebugConsole, true);
+        },
+    ),
     window("output_panel", "Bottom Panel: Output", |app, _| {
         app.open_bottom_view(BottomPanelKind::Output, true);
     }),
@@ -795,6 +807,102 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Mode: Toggle Insert and Normal",
         |app, focused| app.toggle_terminal_mode(focused),
     ),
+    window("start_or_continue", "Debug: Start or Continue", |app, _| {
+        app.start_or_continue()
+    }),
+    window(
+        "choose_what_to_debug",
+        "Debug: Choose What to Debug",
+        |app, _| app.choose_what_to_debug(),
+    ),
+    window("stop_debugging", "Debug: Stop Debugging", |app, _| {
+        app.stop_debugging()
+    }),
+    window("restart_debugging", "Debug: Restart Debugging", |app, _| {
+        app.restart_debugging()
+    }),
+    window("pause_program", "Debug: Pause Program", |app, _| {
+        app.pause_debugged()
+    }),
+    window("step_over", "Debug: Step Over", |app, _| {
+        app.step_debugged(DebugStep::Over)
+    }),
+    window("step_into", "Debug: Step Into", |app, _| {
+        app.step_debugged(DebugStep::Into)
+    }),
+    window("step_out", "Debug: Step Out", |app, _| {
+        app.step_debugged(DebugStep::Out)
+    }),
+    window("step_back", "Debug: Step Back", |app, _| {
+        app.step_debugged(DebugStep::Back)
+    }),
+    window("run_backward", "Debug: Run Backward", |app, _| {
+        app.reverse_debugged()
+    }),
+    window("run_to_cursor", "Debug: Run to Cursor", |app, _| {
+        app.run_debugged_to_cursor()
+    }),
+    window("restart_frame", "Debug: Restart Frame", |app, _| {
+        app.restart_debugged_frame()
+    }),
+    window("toggle_breakpoint", "Debug: Toggle Breakpoint", |app, _| {
+        app.toggle_breakpoint()
+    }),
+    window("edit_breakpoint", "Debug: Edit Breakpoint", |app, _| {
+        app.edit_breakpoint()
+    }),
+    window(
+        "add_function_breakpoint",
+        "Debug: Add Function Breakpoint",
+        |app, _| app.ask_function_breakpoint(),
+    ),
+    window(
+        "turn_all_breakpoints_on_or_off",
+        "Debug: Turn All Breakpoints On or Off",
+        |app, _| app.toggle_all_breakpoints(),
+    ),
+    window(
+        "remove_all_breakpoints",
+        "Debug: Remove All Breakpoints",
+        |app, _| app.remove_all_breakpoints(),
+    ),
+    window(
+        "choose_exceptions_to_stop_at",
+        "Debug: Choose Exceptions to Stop At",
+        |app, _| app.choose_exceptions(),
+    ),
+    window("show_value", "Debug: Show Value", |app, focused| {
+        app.show_value(focused)
+    }),
+    window(
+        "watch_expression",
+        "Debug: Watch Expression",
+        |app, focused| app.ask_watch(focused),
+    ),
+    window("attach_to_process", "Debug: Attach to Process", |app, _| {
+        app.attach_to_process()
+    }),
+    window(
+        "debug_test_at_cursor",
+        "Debug: Debug Test at Cursor",
+        |app, _| app.debug_test_at_cursor(),
+    ),
+    window(
+        "debug_command_line",
+        "Debug: Debug Command Line",
+        |app, _| app.ask_debug_command_line(),
+    ),
+    window(
+        "install_debugger",
+        adapters::INSTALL_COMMAND_TITLE,
+        |app, _| app.offer_debugger_installs(),
+    ),
+    window("show_disassembly", "Debug: Show Disassembly", |app, _| {
+        app.show_disassembly()
+    }),
+    window("edit_debug_file", "Debug: Edit Debug File", |app, _| {
+        app.edit_debug_file()
+    }),
     window("zoom_pane", "Pane: Zoom", |app, _| app.toggle_pane_zoom()),
     window(
         "toggle_rainbow_parentheses",
@@ -1173,7 +1281,7 @@ impl App {
 
 /// The chord that runs `command` in `context`: a binding with a condition
 /// that holds there, else the one bound everywhere.
-fn palette_hint(
+pub(in crate::window) fn palette_hint(
     keymap: &Keymap,
     when_keys: &WhenMap,
     context: &KeyContext,

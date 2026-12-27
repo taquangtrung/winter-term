@@ -11,6 +11,7 @@ use winter_model::layout::TabId;
 use crate::window::App;
 use crate::window::agents::Agent;
 use crate::window::agents::tmux::TmuxTarget;
+use crate::window::debug::start::DebugChoice;
 use crate::window::editor::buffers::BufferId;
 #[cfg(feature = "wasm-extensions")]
 use crate::window::extension_installs::ExtensionRequest;
@@ -65,6 +66,8 @@ pub(in crate::window) enum WindowOutcome {
     ChangeDirectory(String),
     /// Make a new, empty file and open it.
     CreateFile(PathBuf),
+    /// Something to debug, or a change to a breakpoint, watch or value.
+    Debug(DebugChoice),
     /// Install an extension as a file, or change what one may reach.
     #[cfg(feature = "wasm-extensions")]
     Extension(ExtensionRequest),
@@ -188,6 +191,7 @@ impl App {
             WindowOutcome::AnswerEditor(_) => {}
             WindowOutcome::ChangeDirectory(dir) => self.change_directory(&dir, focused),
             WindowOutcome::CreateFile(path) => self.create_and_open(path),
+            WindowOutcome::Debug(choice) => self.carry_out_debug(choice),
             #[cfg(feature = "wasm-extensions")]
             WindowOutcome::Extension(asked) => self.carry_out_extension(asked),
             WindowOutcome::ExtensionChosen(choice) => self.tell_extension_choice(choice, focused),

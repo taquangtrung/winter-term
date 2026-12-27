@@ -596,6 +596,11 @@ impl App {
         if self.deliver_lsp() {
             self.dirty = true;
         }
+        // What the debuggers and what they work for said, and the marks it
+        // leaves on the files.
+        if self.deliver_debug() {
+            self.dirty = true;
+        }
         // Editors that keep themselves current (the process monitor) ask for
         // their next refresh here, and the loop wakes for the earliest.
         let editor_tick = self.tick_editors(Instant::now());
@@ -690,6 +695,7 @@ impl App {
             live_layout,
             self.auto_scroll_deadline(),
             self.host.jobs.next_long_at(),
+            self.host.debug.deadline(),
             self.runtime.output_frame_due,
             mux,
         ]

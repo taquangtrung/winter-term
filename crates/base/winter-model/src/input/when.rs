@@ -8,8 +8,9 @@
 //! `focus == git` (or the focus alone, `git`), `mode == insert` (or the mode
 //! alone, `insert`), `lang == rust`, `selection`, `lsp`, `floating` (the
 //! Floating Terminal has the keys), `agent` (the terminal with the keys runs
-//! an agent), and `completion` (the completion menu open); `name != value` is the negation of
-//! `name == value`. A compared value may list names joined by `|`, any of
+//! an agent), `completion` (the completion menu open), `debugging` (a program
+//! is being debugged), and `paused` (it is stopped, to be stepped);
+//! `name != value` is the negation of `name == value`. A compared value may list names joined by `|`, any of
 //! which holds (`lang == latex|bibtex`); other either-or is two lines.
 
 use super::Key;
@@ -40,6 +41,8 @@ const LSP: &str = "lsp";
 const COMPLETION: &str = "completion";
 const FLOATING: &str = "floating";
 const AGENT: &str = "agent";
+const DEBUGGING: &str = "debugging";
+const PAUSED: &str = "paused";
 
 /// The modes a mode's name alone stands for.
 const MODES: [&str; 4] = ["insert", "normal", "replace", "visual"];
@@ -55,6 +58,8 @@ pub struct KeyContext {
     pub agent: bool,
     /// Whether the completion menu is open.
     pub completion: bool,
+    /// Whether a program is being debugged, or built to be.
+    pub debugging: bool,
     /// Whether the Floating Terminal has the keys.
     pub floating: bool,
     /// What has the keys: `terminal`, `picker`, or an editor's block
@@ -67,6 +72,8 @@ pub struct KeyContext {
     /// The mode of what has the keys: `insert`, `normal`, `replace`,
     /// `visual`.
     pub mode: Option<String>,
+    /// Whether the program being debugged is stopped, to be stepped.
+    pub paused: bool,
     /// Whether something is selected.
     pub selection: bool,
 }
@@ -89,11 +96,13 @@ struct Term {
 enum Test {
     Agent,
     Completion,
+    Debugging,
     Floating,
     Focus(Vec<String>),
     Lang(Vec<String>),
     Lsp,
     Mode(Vec<String>),
+    Paused,
     Selection,
 }
 
@@ -137,12 +146,14 @@ impl Condition {
         self.terms.iter().all(|term| {
             let held = match &term.test {
                 Test::Completion => context.completion,
+                Test::Debugging => context.debugging,
                 Test::Floating => context.floating,
                 Test::Agent => context.agent,
                 Test::Focus(focuses) => focuses.contains(&context.focus),
                 Test::Lang(langs) => is_any(context.lang.as_deref(), langs),
                 Test::Lsp => context.lsp,
                 Test::Mode(modes) => is_any(context.mode.as_deref(), modes),
+                Test::Paused => context.paused,
                 Test::Selection => context.selection,
             };
             held != term.negated
@@ -304,6 +315,8 @@ fn parse_term(text: &str) -> Result<Term, String> {
         COMPLETION => Test::Completion,
         FLOATING => Test::Floating,
         AGENT => Test::Agent,
+        DEBUGGING => Test::Debugging,
+        PAUSED => Test::Paused,
         mode if MODES.contains(&mode) => Test::Mode(vec![mode.to_string()]),
         FOCUS | MODE | LANG => return Err(format!("`{name}` is compared: `{name} == …`")),
         focus if is_word(focus) => Test::Focus(vec![focus.to_string()]),
@@ -536,6 +549,44 @@ mod tests {
         }
         let f6 = parse_chord_sequence("F6").expect("a chord")[0];
         assert_eq!(map.lookup(&f6, &context("terminal", "insert")), None);
+    }
+
+    #[test]
+    fn test_the_step_keys_are_the_debugger_s_only_while_a_program_is_debugged() {
+        let map = WhenMap::new(default_when_bindings(), Vec::new());
+        let at = |focus: &str, debugging, paused| KeyContext {
+            debugging,
+            paused,
+            ..context(focus, "normal")
+        };
+        let idle = at("editor", false, false);
+        let running = at("editor", true, false);
+        let paused = at("editor", true, true);
+        let shell = at("terminal", true, true);
+        let cases = [
+            ("F5", &idle, Some("start_or_continue")),
+            ("F5", &shell, None),
+            ("S-F5", &idle, None),
+            // From a terminal too: it may be the program's own.
+            ("S-F5", &shell, Some("stop_debugging")),
+            ("F6", &running, Some("pause_program")),
+            ("F6", &paused, None),
+            ("F9", &idle, Some("toggle_breakpoint")),
+            // Full screen, by the window's own table.
+            ("F11", &idle, None),
+            // One pressed again before the step is over is no full screen.
+            ("F11", &running, Some("step_into")),
+            ("F11", &paused, Some("step_into")),
+            ("F11", &shell, None),
+        ];
+        for (spec, context, expected) in cases {
+            let key = parse_chord_sequence(spec).expect("a chord")[0];
+            assert_eq!(
+                map.lookup(&key, context).map(|b| b.command.as_str()),
+                expected,
+                "{spec} in {context:?}"
+            );
+        }
     }
 
     #[test]

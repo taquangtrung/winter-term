@@ -64,6 +64,12 @@ pub const LSP_PEEK_DEFINITION: &str = "peek_definition";
 /// Show every place the name is used in a card, stepped through.
 pub const LSP_PEEK_REFERENCES: &str = "peek_references";
 
+/// Have the debugger stop at the cursor's line, or no more.
+pub const TOGGLE_BREAKPOINT: &str = "toggle_breakpoint";
+
+/// Show what the name at the cursor holds, of a program stopped.
+pub const SHOW_VALUE: &str = "show_value";
+
 /// Say what it is, and the problems found there.
 pub const LSP_HOVER: &str = "show_hover";
 
