@@ -13,6 +13,9 @@ use winter_model::paint::IconKind;
 use winter_model::path::expand_home;
 use winter_mux::protocol::SessionInfo;
 
+use super::model::{
+    BackgroundEntry, Ran, Standing, TabPlace, TerminalEntry, agent_icon_kind, by_place,
+};
 use super::tmux::{TmuxAnswer, TmuxEntry, tmux_entries};
 use super::{Agent, AgentRow, Done, ensure_mux_server, list_agents, mux_session_infos};
 use crate::icons;
@@ -20,9 +23,6 @@ use crate::window::App;
 use crate::window::editor::buffers::BufferId;
 use crate::window::input::overlay::Overlay;
 use crate::window::notice::WindowNotice;
-use crate::window::panels::views::sessions::{
-    BackgroundEntry, Ran, Standing, TabPlace, TerminalEntry, agent_icon_kind, by_place,
-};
 use crate::window::picker::{AgentRequest, WindowOutcome};
 
 // ========================================================================

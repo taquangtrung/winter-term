@@ -25,8 +25,8 @@ use winter_model::paint::IconKind;
 use super::sidebar::{SidebarBar, SidebarResponse};
 use super::{StripHit, TabDrop};
 use crate::window::App;
+use crate::window::agents::model::Standing;
 use crate::window::frame::view_tree::WindowPart;
-use crate::window::panels::views::sessions::Standing;
 
 // ========================================================================
 // Constants

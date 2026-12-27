@@ -24,7 +24,7 @@ use winter_model::path::abbreviate_home;
 use super::super::App;
 use super::super::editor::buffers::{BufferId, Owner};
 use super::super::notice::WindowNotice;
-use super::super::panels::views::sessions::{Background, Detected, Standing};
+use super::model::{Background, Detected, Standing};
 use super::{record, subagents};
 use crate::config::AgentKind;
 use crate::control::{AgentReport, AgentState, AskKind};

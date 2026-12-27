@@ -27,9 +27,9 @@ use winter_model::list::{ListView, Viewport};
 use winter_model::paint::{Frame, Row};
 use winter_model::vim::nav::{VimKey, VimNav};
 
+use super::model::{Managed, Standing};
 use super::{Agent, AgentAction, Done, git, list_agents, mux_sessions};
 use crate::window::App;
-use crate::window::panels::views::sessions::{Managed, Standing};
 use crate::window::picker::AgentRequest;
 
 // ========================================================================
@@ -657,12 +657,12 @@ mod tests {
     }
 
     fn managed(branch: &str, standing: Standing) -> Managed {
-        use crate::window::panels::views::sessions::Background;
+        use crate::window::agents::model::{Background, Subagents};
         Managed {
             agent: agent(branch),
             background: Background::default(),
             place: None,
-            subagents: crate::window::panels::views::sessions::Subagents::default(),
+            subagents: Subagents::default(),
             standing,
             task: None,
             unread: false,

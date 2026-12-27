@@ -17,7 +17,7 @@ use winter_terminal::session::Terminal;
 use super::super::App;
 use super::super::editor::buffers::BufferId;
 use super::super::notice::WindowNotice;
-use super::super::panels::views::sessions::{BackgroundEntry, Ran, Standing, TerminalEntry};
+use super::model::{BackgroundEntry, Ran, Standing, TerminalEntry};
 use super::record;
 
 // ========================================================================

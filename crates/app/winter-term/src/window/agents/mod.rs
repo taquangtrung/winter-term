@@ -14,6 +14,7 @@
 
 mod land;
 mod manage;
+pub(in crate::window) mod model;
 pub(in crate::window) mod overview;
 mod page;
 mod record;
@@ -37,6 +38,7 @@ use winter_model::path::abbreviate_home;
 use winter_mux::protocol::SessionInfo;
 
 pub(in crate::window) use land::{AgentAction, Allowed};
+use model::{Standing, TabPlace, agent_icon_kind};
 use page::Work;
 pub(in crate::window) use page::{AgentsPage, KEY_TABLES};
 pub(in crate::window) use record::Agent;
@@ -48,7 +50,6 @@ use tmux::{TmuxAnswer, TmuxTarget};
 use super::App;
 use super::editor::buffers::{BufferId, Owner};
 use super::notice::WindowNotice;
-use super::panels::views::sessions::{Standing, TabPlace, agent_icon_kind};
 use super::picker::sources::listing::ListingAction;
 use super::picker::sources::{Entry, IconRow, Listing};
 use super::picker::{AgentRequest, WindowOutcome};

@@ -29,8 +29,8 @@ use winter_model::mode::Mode;
 use winter_terminal::session::Host;
 
 use crate::window::App;
+use crate::window::agents::model::Standing;
 use crate::window::notices::{BELL_ICON, BELL_UNREAD_ICON};
-use crate::window::panels::views::sessions::Standing;
 use crate::window::tabbar::with_keys;
 
 // ========================================================================
@@ -413,7 +413,10 @@ impl App {
             }
             StatusSegmentKind::Agents => {
                 let keys = self.keymap.chord_hint(AGENTS_CLICK_COMMAND);
-                Some(self.agent_summary().tooltip(&with_keys(AGENTS_CLICK_NOTE, &keys)))
+                Some(
+                    self.agent_summary()
+                        .tooltip(&with_keys(AGENTS_CLICK_NOTE, &keys)),
+                )
             }
         }
     }

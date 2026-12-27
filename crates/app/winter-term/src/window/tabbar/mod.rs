@@ -16,11 +16,11 @@ use winter_model::path::abbreviate_home;
 use winter_terminal::session::TitleFacts;
 
 use crate::window::App;
+use crate::window::agents::model::Standing;
 use crate::window::editor::EditorKind;
 use crate::window::editor::buffers::{BufferId, Owner, shown_path};
 use crate::window::layout::bands::{HeaderButton, header_button};
 use crate::window::panels::ViewKind;
-use crate::window::panels::views::sessions::Standing;
 use crate::window::status::mode_label_and_name;
 use crate::window::strip::StripHit;
 use crate::window::strip::view::MISSING_NOTE;

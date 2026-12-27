@@ -810,7 +810,7 @@ fn test_an_agent_s_terminal_buried_and_shown_again_keeps_everything_kept_about_i
     assert_eq!(app.tabs.name(Owner::Buffer(terminal)), Some("agent"));
     assert_eq!(
         app.tab_standing(shown),
-        Some(crate::window::panels::views::sessions::Standing::Working),
+        Some(crate::window::agents::model::Standing::Working),
         "still at work"
     );
     assert_eq!(
