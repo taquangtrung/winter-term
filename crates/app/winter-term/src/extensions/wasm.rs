@@ -187,7 +187,7 @@ pub(super) fn with_installed(
             found,
         };
     }
-    let runtime = match Runtime::new(crate::config::state_file(CACHE_DIR).as_deref()) {
+    let runtime = match Runtime::new(crate::paths::state_file(CACHE_DIR).as_deref()) {
         Ok(runtime) => runtime,
         Err(error) => {
             problems.push(LoadProblem::general(format!(
@@ -342,7 +342,7 @@ fn load(
     runtime: &Runtime,
     component: ToLoad,
 ) -> Result<(Box<dyn Extension>, Option<UserFolder>), String> {
-    let data_dir = crate::config::state_file(DATA_DIR)
+    let data_dir = crate::paths::state_file(DATA_DIR)
         .ok_or("there is no state directory to keep its files in")?
         .join(&component.id);
     let granted = component.granted;

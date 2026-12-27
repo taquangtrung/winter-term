@@ -24,6 +24,7 @@ pub(crate) mod manage;
 #[cfg(feature = "wasm-extensions")]
 pub(crate) mod package;
 pub(crate) mod secret;
+pub(crate) mod switches;
 #[cfg(feature = "wasm-extensions")]
 mod wasm;
 
@@ -251,9 +252,9 @@ fn disabled_list() -> HashSet<String> {
     if !READS_DISABLED.load(Ordering::Relaxed) {
         return HashSet::new();
     }
-    let path = crate::config::config_dir().join("settings.darl");
+    let path = crate::paths::config_dir().join("settings.darl");
     let text = std::fs::read_to_string(path).unwrap_or_default();
-    crate::config::disabled_in(&text).into_iter().collect()
+    switches::disabled_in(&text).into_iter().collect()
 }
 
 /// The extensions disabled when the registry was built.

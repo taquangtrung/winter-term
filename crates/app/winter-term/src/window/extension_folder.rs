@@ -57,7 +57,7 @@ impl App {
         self.host.extensions.asking = Some(FolderQuestion { command, focused });
         // Winter's own data directory is made to open in, so the
         // extension's folder is one `Enter` away; it is Winter's to make.
-        let start = crate::config::data_dir()
+        let start = crate::paths::data_dir()
             .filter(|dir| std::fs::create_dir_all(dir).is_ok())
             .or_else(winter_base::paths::home_dir)
             .unwrap_or_else(|| PathBuf::from("/"));
@@ -133,7 +133,7 @@ impl App {
     /// Whether `dir` may keep an extension's files, made if missing; says
     /// why where not.
     fn may_keep_folder(&mut self, dir: &Path) -> bool {
-        if dir.starts_with(crate::config::config_dir()) {
+        if dir.starts_with(crate::paths::config_dir()) {
             self.notify(WindowNotice::FolderInConfig(dir.to_path_buf()));
             return false;
         }
@@ -158,7 +158,7 @@ impl App {
 /// The folder offered for `extension`'s files: one of its own, named for
 /// it, under Winter's data directory.
 fn default_folder(extension: &str) -> Option<PathBuf> {
-    crate::config::data_dir().map(|dir| dir.join(extension))
+    crate::paths::data_dir().map(|dir| dir.join(extension))
 }
 
 // ========================================================================
@@ -218,7 +218,7 @@ mod tests {
         unchosen(&mut app);
         let focused = app.layout().focused();
         app.run_extension_command(note(), focused);
-        let inside = crate::config::config_dir().join("notes");
+        let inside = crate::paths::config_dir().join("notes");
 
         app.choose_extension_folder(&inside.to_string_lossy());
 
@@ -230,6 +230,6 @@ mod tests {
     fn test_nothing_typed_keeps_the_folder_offered() {
         let offered = default_folder("keeper").expect("a data directory");
         assert!(offered.ends_with("keeper"));
-        assert!(!offered.starts_with(crate::config::config_dir()));
+        assert!(!offered.starts_with(crate::paths::config_dir()));
     }
 }

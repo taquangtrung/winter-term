@@ -5,14 +5,15 @@ use std::collections::HashSet;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use crate::render::{ColorOverrides, MenuStyle};
+use super::MenuStyle;
+use crate::extensions::switches::switches_in;
+use crate::render::ColorOverrides;
 
 use winter_model::layout::NewTabPlace;
 use winter_model::paint::{GutterSide, HideMarkup, MarkLook, WrapIndent};
 
 use super::agents::{merge_agents, read_agents};
 use super::bindings::KEYBINDINGS_FILE;
-use super::config_dir;
 use super::extensions;
 use super::schema::{
     SettingsFile, controls_side_from_value, cursor_config_from_file, parse_keys, parse_when_keys,
@@ -24,6 +25,7 @@ use super::{
     ServerSetting, StatusBarConfig, StatusSegmentKind, TabsConfig, TerminalHeader, ThemeSetting,
     TitleBarStyle,
 };
+use crate::paths::config_dir;
 use winter_model::darl_file;
 
 // ========================================================================
@@ -163,7 +165,7 @@ impl Config {
         let (servers, server_slips) = read_servers(&root, text);
         let (agents, agent_slips) = read_agents(&root, text);
         let (mut config, unknown_segments) = read_settings(file, servers, agents, &base);
-        let (switches, switch_slips) = extensions::switches_in(&root);
+        let (switches, switch_slips) = switches_in(&root);
         if let Some(switches) = switches {
             config.extensions = switches;
         }

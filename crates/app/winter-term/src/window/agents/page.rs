@@ -321,7 +321,7 @@ impl Page for AgentsPage {
         agents.shown = true;
         agents.stale = true;
         let _ = agents.watch.show(|| {
-            crate::config::state_file(winter_mux::persist::DEFS_FILE_NAME)
+            crate::paths::state_file(winter_mux::persist::DEFS_FILE_NAME)
                 .and_then(|path| FileWatch::start(&path))
         });
         EditorOutcome::Consumed

@@ -11,8 +11,8 @@ use winter_model::input::{
     BINDINGS_LIST, BindingRecord, CONTEXT_FIELD, Keys, PLATFORM_FIELD, read_records,
 };
 
-use super::config_dir;
 use super::schema::{darl_key, darl_string};
+use crate::paths::config_dir;
 
 // ========================================================================
 // Constants

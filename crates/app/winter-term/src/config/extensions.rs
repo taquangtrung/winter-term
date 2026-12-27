@@ -15,14 +15,11 @@ use serde::de::{self, Deserialize, Visitor};
 use winter_ext_api::{Registry, SettingValue, Settings};
 
 use super::schema::{SettingsFile, darl_bool, darl_key, darl_string};
-use winter_model::darl_file::{entry_text, filtered, member, members};
+use winter_model::darl_file::{entry_text, filtered, members};
 
 // ========================================================================
 // Constants
 // ========================================================================
-
-/// The block switching extensions on and off by id.
-const EXTENSIONS_BLOCK: &str = "extensions";
 
 /// The names of Winter's own top-level settings.
 static OWN_SETTINGS: LazyLock<&'static [&'static str]> = LazyLock::new(own_settings);
@@ -236,39 +233,6 @@ pub(super) fn read(
     (read, said)
 }
 
-/// The `extensions` block of `root`, a `settings.darl`, when it has one:
-/// each extension it names by id, enabled (`true`) or not, in its order,
-/// and what to say of an entry that is no switch.
-pub(super) fn switches_in(root: &Value) -> (Option<Vec<(String, bool)>>, Vec<String>) {
-    let Some(block) = member(root, EXTENSIONS_BLOCK) else {
-        return (None, Vec::new());
-    };
-    let mut switches = Vec::new();
-    let mut slips = Vec::new();
-    for (id, entry) in members(block) {
-        match entry.value.kind {
-            ValueKind::Bool(enabled) => switches.push((id.to_string(), enabled)),
-            _ => slips.push(format!("extensions: {id} takes true or false")),
-        }
-    }
-    (Some(switches), slips)
-}
-
-/// The extensions `text`, a `settings.darl`, disables; none when it does
-/// not parse.
-pub(crate) fn disabled_in(text: &str) -> Vec<String> {
-    let Ok(root) = winter_model::darl_file::read(text) else {
-        return Vec::new();
-    };
-    switches_in(&root)
-        .0
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|(_, enabled)| !enabled)
-        .map(|(id, _)| id)
-        .collect()
-}
-
 /// `value` as the kind of value `default` is, if it is one.
 fn value_as(value: &Value, default: &SettingValue) -> Option<SettingValue> {
     match (&value.kind, default) {
@@ -397,14 +361,6 @@ mod tests {
             written.contains("gone {\n  x = 1 # mine\n}"),
             "written back as written: {written}"
         );
-        assert_eq!(
-            disabled_in("extensions {\n  a = false\n  b = true\n  c = false\n}\n"),
-            ["a", "c"]
-        );
-        let root =
-            winter_model::darl_file::read("extensions {\n  a = \"no\"\n}\n").expect("parses");
-        let (_, slips) = switches_in(&root);
-        assert_eq!(slips, ["extensions: a takes true or false"]);
     }
 
     #[test]

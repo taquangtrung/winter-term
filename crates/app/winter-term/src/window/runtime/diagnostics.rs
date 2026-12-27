@@ -75,14 +75,14 @@ impl App {
             self.notify(WindowNotice::AlreadyGathering);
             return;
         }
-        let Some(dir) = crate::config::state_file(REPORTS_DIR) else {
+        let Some(dir) = crate::paths::state_file(REPORTS_DIR) else {
             self.notify(WindowNotice::NoReportDir);
             return;
         };
         let files = ReportFiles {
             crash_log: winter_base::crash_log::path(),
             log: crate::logging::log_path(),
-            settings: crate::config::config_dir().join("settings.darl"),
+            settings: crate::paths::config_dir().join("settings.darl"),
         };
         let (tx, rx) = mpsc::channel();
         let waker = self.runtime.waker.clone();

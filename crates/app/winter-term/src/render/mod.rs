@@ -1,6 +1,6 @@
 //! The window's drawing layer under misty: each pane resolved into cells
-//! and shapes ([`renderer`]), the pictures' textures, Markdown laid out for
-//! a picture, and the title bar's styles. The theme and the syntax scopes
+//! and shapes ([`renderer`]), the pictures' textures, and Markdown laid out
+//! for a picture. The theme and the syntax scopes
 //! come from `winter-theme`, and the views of what floats over the panes
 //! from `winter_model::view`; both are re-exported here, so the window
 //! reaches everything it draws from through `crate::render`.
@@ -9,7 +9,6 @@ mod image;
 mod markdown;
 mod raster;
 pub(crate) mod renderer;
-mod tabbar;
 mod theme;
 
 pub use image::ImagePlacement;
@@ -19,7 +18,6 @@ pub use renderer::{
     THIN_SPACE, bold_weight, cell_at, cell_box, clamp_font_size, grid_area, pane_track,
     pane_track_across, regular_weight, start_font_load, text_area,
 };
-pub use tabbar::{ControlsSide, MenuStyle};
 pub use theme::Themes;
 pub(crate) use theme::mix;
 pub use winter_model::view::{
@@ -30,7 +28,7 @@ pub use winter_model::view::{
 };
 pub use winter_theme::{
     ColorOverrides, DIM_FACTOR, FileColors, PAGE_DETAIL_MIX, PAGE_DIM_MIX, Rgb as ThemeRgb,
-    SCOPE_RULES, SENTENCE_TINT_ALPHAS, Theme, darl_key, darl_string, parse_theme_file, theme_darl,
+    SCOPE_RULES, SENTENCE_TINT_ALPHAS, Theme, parse_theme_file, theme_darl,
 };
 
 /// Horizontal inset from each edge of a pane's rect to where its content

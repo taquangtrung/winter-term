@@ -1,17 +1,17 @@
 //! Writing a [`Config`] back as `settings.darl` text, which reads back as
 //! the same settings.
 
-use crate::render::MenuStyle;
+use super::MenuStyle;
 
 use super::Config;
 use super::agents::write_agents;
-use super::config_dir;
 use super::read::SECS_PER_MINUTE;
 use super::read::SETTINGS_FILE;
 use super::schema::{
     controls_side_as_value, cursor_shape_as_value, darl_bool, darl_key, darl_string,
 };
 use super::servers::write_servers;
+use crate::paths::config_dir;
 
 // ========================================================================
 // Config

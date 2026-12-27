@@ -6,7 +6,7 @@
 
 use std::cell::RefCell;
 
-use crate::render::{ControlsSide, MenuStyle};
+use crate::config::{ControlsSide, MenuStyle};
 use misty::view::{Overlay as Layer, canvas, overlay};
 use misty::widgets::{
     Popup, TitleAlign, TitleBar, TitleBarHit, TitleBarResponse, TooltipPlacement, WindowButtons,

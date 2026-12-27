@@ -8,7 +8,7 @@ use std::sync::mpsc;
 
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 
-use super::config_dir;
+use crate::paths::config_dir;
 use winter_base::watch::is_content_change;
 
 // ========================================================================

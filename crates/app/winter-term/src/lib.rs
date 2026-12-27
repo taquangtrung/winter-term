@@ -27,6 +27,7 @@ pub mod logging;
 #[cfg(feature = "wasm-extensions")]
 pub use extensions::cli as extension_cli;
 pub(crate) mod icons;
+pub(crate) mod paths;
 pub(crate) mod render;
 pub mod session;
 pub mod watchdog;

@@ -151,7 +151,7 @@ impl App {
         purpose: Purpose,
         fields: Vec<Field>,
     ) {
-        let Some(path) = crate::config::state_file(&format!("{DRAFTS}/{draft}.md")) else {
+        let Some(path) = crate::paths::state_file(&format!("{DRAFTS}/{draft}.md")) else {
             return;
         };
         let mut text = match TextEditor::draft(path, initial) {

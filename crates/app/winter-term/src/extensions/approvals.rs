@@ -21,8 +21,8 @@ use std::path::Path;
 use serde::Deserialize;
 
 use super::package::{GrantKind, Grants};
-use crate::config::schema::{darl_key, darl_string};
 use winter_model::darl_file::{deserialize, member, members, read};
+use winter_theme::{darl_key, darl_string};
 
 // ========================================================================
 // Constants

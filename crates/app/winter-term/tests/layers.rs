@@ -177,6 +177,33 @@ fn test_no_crate_depends_on_a_layer_above_its_own() {
     );
 }
 
+/// The settings ask the extensions what they declare, so an extension's
+/// code asking the settings back would tie the two together.
+#[test]
+fn test_the_extensions_take_nothing_from_the_settings() {
+    let mut folders = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src/extensions")];
+    let mut files = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).expect("a source folder") {
+            let path = entry.expect("an entry").path();
+            match path.is_dir() {
+                true => folders.push(path),
+                false => files.push(path),
+            }
+        }
+    }
+    assert!(files.len() > 1, "the extensions' sources are found");
+    let wrong: Vec<_> = files
+        .iter()
+        .filter(|path| {
+            std::fs::read_to_string(path)
+                .expect("a source file")
+                .contains("crate::config")
+        })
+        .collect();
+    assert!(wrong.is_empty(), "import the settings: {wrong:?}");
+}
+
 #[test]
 fn test_an_upward_dependency_is_caught() {
     let member = |name: &str, layer, dependencies: &[&str]| Member {

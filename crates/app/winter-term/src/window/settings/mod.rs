@@ -11,7 +11,7 @@ use crate::config::{
     Config, InsertModeKeys, MAX_SCROLL_MARGIN, OptionAsAlt, Placement, PromptEditBindings,
     TerminalHeader, TitleBarStyle,
 };
-use crate::render::{ControlsSide, MenuStyle};
+use crate::config::{ControlsSide, MenuStyle};
 use winter_model::layout::NewTabPlace;
 use winter_model::paint::{GutterSide, HideMarkup, MarkLook, WrapIndent};
 use winter_model::settings_page::{ChoiceOption, SettingsField, SettingsPage};

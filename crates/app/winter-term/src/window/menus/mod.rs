@@ -8,7 +8,7 @@ pub(in crate::window) mod context;
 
 use std::cell::RefCell;
 
-use crate::render::MenuStyle;
+use crate::config::MenuStyle;
 use misty::widgets::{Menu, MenuEntry, MenuItem, PopupSide};
 
 use winter_model::input::{Keymap, format_key};
@@ -380,7 +380,7 @@ impl App {
 mod tests {
     use std::collections::HashMap;
 
-    use crate::render::MenuStyle;
+    use crate::config::MenuStyle;
 
     use crate::window::App;
 

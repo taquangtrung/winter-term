@@ -45,8 +45,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::str::FromStr;
 
-use crate::config::schema::present_list;
-use winter_model::darl_file::{self, ConfigProblem};
+use winter_model::darl_file::{self, ConfigProblem, present_list};
 
 // ========================================================================
 // Constants

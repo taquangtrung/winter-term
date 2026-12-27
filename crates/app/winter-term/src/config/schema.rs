@@ -1,13 +1,13 @@
 //! The settings file's schema and the readers that turn it into settings.
 
 use std::collections::HashMap;
-use std::fmt;
 
-use crate::render::{ControlsSide, FileColors};
-use serde::de::{self, Deserializer, SeqAccess, Visitor};
+use crate::render::FileColors;
+use serde::de::{self, Deserializer};
 use winter_emulator::CursorShape;
+use winter_model::darl_file::present_list;
 
-use super::CursorConfig;
+use super::{ControlsSide, CursorConfig};
 
 // ========================================================================
 // Constants
@@ -43,7 +43,7 @@ pub(super) struct SettingsFile {
     /// tests that list the settings from this struct pass it over.
     #[serde(rename = "editor-markup-markers")]
     pub(super) retired_markup_markers: Option<String>,
-    /// Read by hand (`extensions::switches_in`), its keys being extensions'
+    /// Read by hand (`switches::switches_in`), its keys being extensions'
     /// ids; named here so the block is Winter's own, not an extension's.
     #[serde(default, rename = "extensions")]
     _extensions: de::IgnoredAny,
@@ -119,9 +119,6 @@ pub(super) struct StatusBarBlock {
     pub(crate) show: Option<bool>,
     pub(crate) show_mode: Option<bool>,
 }
-/// Reads [`StatusBarBlock::priority`] and [`SettingsFile::todo_keywords`]: see
-/// [`present_list`].
-struct PresentList;
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub(super) struct CompileBlock {
@@ -181,11 +178,7 @@ pub(super) struct Names(pub(crate) Vec<String>);
 
 impl<'de> serde::Deserialize<'de> for Names {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Ok(Names(
-            deserializer
-                .deserialize_any(PresentList)?
-                .unwrap_or_default(),
-        ))
+        Ok(Names(present_list(deserializer)?.unwrap_or_default()))
     }
 }
 #[derive(serde::Deserialize)]
@@ -199,48 +192,12 @@ pub(super) struct TabsBlock {
     pub(crate) bury_after: Option<u64>,
     pub(crate) new_tab: Option<String>,
 }
-/// A list of names that is there even when it holds none: `true` for an
-/// empty one, one name on its own, or a list of them.
-pub(crate) fn present_list<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<Vec<String>>, D::Error> {
-    deserializer.deserialize_any(PresentList)
-}
-
-// ========================================================================
-// PresentList Implementations
-// ========================================================================
-
-impl<'de> Visitor<'de> for PresentList {
-    type Value = Option<Vec<String>>;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        formatter.write_str("a list of names")
-    }
-
-    fn visit_bool<E: de::Error>(self, present: bool) -> Result<Self::Value, E> {
-        Ok(present.then(Vec::new))
-    }
-
-    fn visit_str<E: de::Error>(self, name: &str) -> Result<Self::Value, E> {
-        Ok(Some(vec![name.to_string()]))
-    }
-
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-        let mut names = Vec::new();
-        while let Some(name) = seq.next_element()? {
-            names.push(name);
-        }
-        Ok(Some(names))
-    }
-}
-
 /// `value` as Darl writes it.
 pub(crate) fn darl_bool(value: bool) -> &'static str {
     if value { "true" } else { "false" }
 }
 
-pub(crate) use crate::render::{darl_key, darl_string};
+pub(crate) use winter_theme::{darl_key, darl_string};
 /// Interpret a `window-controls-side` config value: `"left"` (the default)
 /// or `"right"`. Unknown values fall back to the default left side.
 pub(super) fn controls_side_from_value(value: &str) -> ControlsSide {

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use crate::render::{Theme, parse_theme_file, theme_darl};
 
-use super::config_dir;
+use crate::paths::config_dir;
 
 // ========================================================================
 // Constants

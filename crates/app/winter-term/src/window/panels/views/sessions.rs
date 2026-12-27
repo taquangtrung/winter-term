@@ -621,7 +621,7 @@ impl PanelView for SessionsView {
         self.stale = true;
         self.projects.clear();
         let _ = self.watch.show(|| {
-            crate::config::state_file(winter_mux::persist::DEFS_FILE_NAME)
+            crate::paths::state_file(winter_mux::persist::DEFS_FILE_NAME)
                 .and_then(|path| FileWatch::start(&path))
         });
         self.follow_subagents();
