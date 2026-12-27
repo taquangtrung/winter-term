@@ -7,7 +7,6 @@
 //! - [`client`]: a running server, the [`Port`] an editor talks to it
 //!   through, and the [`Hub`] of every server the window started.
 //! - [`protocol`]: what the messages say, read into plain values.
-//! - `rpc`: the framing on the wire.
 //! - [`diagnostics`]: what is wrong in the files, from every back-end that
 //!   checks them, servers and others alike, in one store.
 //!
@@ -20,7 +19,6 @@
 pub mod client;
 pub mod diagnostics;
 pub mod protocol;
-mod rpc;
 pub mod servers;
 
 pub use client::{Busy, Event, Hub, Incoming, Port, ServerId, Work};

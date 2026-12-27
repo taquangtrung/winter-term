@@ -13,9 +13,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use winter_base::framed;
 
 use super::protocol;
-use super::rpc;
 use super::servers::Plan;
 use crate::diagnostics::{self, Backend};
 
@@ -645,7 +645,7 @@ fn spawn_writer(stdin: ChildStdin, outgoing: Receiver<Value>) {
         .spawn(move || {
             let mut out = BufWriter::new(stdin);
             while let Ok(message) = outgoing.recv() {
-                if rpc::write_message(&mut out, &message).is_err() {
+                if framed::write_message(&mut out, &message).is_err() {
                     return;
                 }
             }
@@ -672,7 +672,7 @@ fn spawn_reader(
                 });
             };
             let reason = loop {
-                let message = match rpc::read_message(&mut input) {
+                let message = match framed::read_message(&mut input) {
                     Ok(Some(message)) => message,
                     Ok(None) => break "it closed its output".to_string(),
                     Err(e) => break e.to_string(),
@@ -1256,7 +1256,11 @@ mod tests {
             }
         };
         let begun = json!({"kind": "begin", "title": "Indexing", "cancellable": true});
-        assert_eq!(token_after(begun), Some(json!(7)), "a number stays a number");
+        assert_eq!(
+            token_after(begun),
+            Some(json!(7)),
+            "a number stays a number"
+        );
         assert_eq!(
             token_after(json!({"kind": "report", "message": "3/9"})),
             Some(json!(7)),

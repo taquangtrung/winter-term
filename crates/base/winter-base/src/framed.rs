@@ -1,6 +1,5 @@
-//! The wire a language server speaks: JSON-RPC messages, each a JSON body
-//! after a `Content-Length` header, over the server's standard input and
-//! output.
+//! The wire language servers and debug adapters speak: messages, each a
+//! JSON body after a `Content-Length` header.
 
 use std::io::{self, BufRead, Write};
 
@@ -15,7 +14,7 @@ const LENGTH_HEADER: &str = "content-length";
 
 /// The longest body read, past which the stream is taken as broken rather
 /// than a message: a server that wrote this much in one message is not
-/// talking LSP.
+/// talking the protocol.
 const MAX_BODY: usize = 256 * 1024 * 1024;
 
 // ========================================================================
@@ -23,7 +22,7 @@ const MAX_BODY: usize = 256 * 1024 * 1024;
 // ========================================================================
 
 /// Write `message` to `out` as one framed message.
-pub(super) fn write_message(out: &mut impl Write, message: &Value) -> io::Result<()> {
+pub fn write_message(out: &mut impl Write, message: &Value) -> io::Result<()> {
     let body = message.to_string();
     write!(out, "Content-Length: {}\r\n\r\n", body.len())?;
     out.write_all(body.as_bytes())?;
@@ -33,7 +32,7 @@ pub(super) fn write_message(out: &mut impl Write, message: &Value) -> io::Result
 /// Read the next framed message from `input`, or `None` once the stream has
 /// ended between messages. A header without a length, or a body that is
 /// not JSON, is an error: the stream cannot be resynchronized past it.
-pub(super) fn read_message(input: &mut impl BufRead) -> io::Result<Option<Value>> {
+pub fn read_message(input: &mut impl BufRead) -> io::Result<Option<Value>> {
     let mut length = None;
     let mut line = String::new();
     loop {
@@ -67,10 +66,7 @@ pub(super) fn read_message(input: &mut impl BufRead) -> io::Result<Option<Value>
 
 /// An error for a stream that no longer reads as messages.
 fn broken(what: &str) -> io::Error {
-    io::Error::new(
-        io::ErrorKind::InvalidData,
-        format!("language server sent {what}"),
-    )
+    io::Error::new(io::ErrorKind::InvalidData, format!("it sent {what}"))
 }
 
 // ========================================================================
