@@ -21,9 +21,9 @@ use crate::window::App;
 /// flashed line, since it covers the whole panel.
 const FLASH_PEAK_ALPHA: f32 = 32.0;
 
-/// How thick the line along the panel's edge is, in logical pixels: thicker
-/// than the lines between panes, which it is told from.
-const LINE_WIDTH: f32 = 3.0;
+/// How thick the line along the panel's edge is, in logical pixels: as thin
+/// as the lines between panes, told from them by its color alone.
+const LINE_WIDTH: f32 = 1.0;
 
 /// What screen readers call the layer.
 const PANEL_FOCUS_NAME: &str = "Panel Focus";
@@ -187,7 +187,7 @@ mod tests {
         for panel in PANELS {
             app.toggle_panel(panel);
             let focus = app.panel_focus(Instant::now()).expect("marked");
-            let line = focus.line(3.0);
+            let line = focus.line(LINE_WIDTH);
             let main = app.layout().main_return();
             let (_, pane) = app
                 .layout()
