@@ -309,7 +309,7 @@ impl App {
             );
             // The accent takes over the border along the strip's top.
             if let StripKind::Tabs(tabs) = &mut strip.kind {
-                tabs.set_accent_overhang(border_above(rect, &self.parts.drawn_separators));
+                tabs.set_accent_overhang(border_above(rect, &self.parts.last_frame.separators));
             }
             strip.rect = rect;
             strips.push(strip);

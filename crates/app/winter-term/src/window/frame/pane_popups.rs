@@ -43,7 +43,7 @@ impl App {
     /// Each pane's popups as a layer of the window's tree, under the
     /// Floating Terminal, which covers them. They only paint.
     pub(in crate::window) fn pane_popups_layer(&self) -> Option<Layer<'_, App>> {
-        if self.parts.pane_popups.is_empty() {
+        if self.parts.last_frame.pane_popups.is_empty() {
             return None;
         }
         let popups =
@@ -54,7 +54,7 @@ impl App {
     /// Draw each pane's popups over `frame` in `theme`.
     fn draw_pane_popups(&self, frame: &mut Frame, theme: &Theme) {
         let bounds = frame.bounds();
-        for popups in &self.parts.pane_popups {
+        for popups in &self.parts.last_frame.pane_popups {
             if let Some(view) = &popups.drop_list {
                 let (left, top) = view.origin;
                 let (cell_width, cell_height) = view.cell;
@@ -157,7 +157,7 @@ mod tests {
             spans: Vec::new(),
             text: "fn main()".to_string(),
         };
-        app.parts.pane_popups = vec![PanePopups {
+        app.parts.last_frame.pane_popups = vec![PanePopups {
             info: Some(info),
             ..PanePopups::default()
         }];

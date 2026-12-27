@@ -508,6 +508,7 @@ impl App {
         let point = misty::Point::new(x, y);
         let (tab, strip) = self
             .parts
+            .last_frame
             .gutter_strips
             .iter()
             .find(|(_, strip)| strip.contains(point))?;
@@ -519,7 +520,12 @@ impl App {
     /// terminal command's status, or what an editor's mark means.
     fn gutter_tooltip(&self, x: f32, y: f32) -> Option<(String, Rect)> {
         let (tab, row) = self.gutter_row_at(x, y)?;
-        let (_, strip) = self.parts.gutter_strips.iter().find(|(at, _)| *at == tab)?;
+        let (_, strip) = self
+            .parts
+            .last_frame
+            .gutter_strips
+            .iter()
+            .find(|(at, _)| *at == tab)?;
         let cell_h = self.renderer.as_ref()?.cell_size().1;
         let text = match self.open_tabs.terminal(&tab) {
             Some(terminal) => crate::window::terminal::command_marks::mark_tooltip(terminal, row)?,

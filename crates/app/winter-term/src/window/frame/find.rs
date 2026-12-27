@@ -41,7 +41,7 @@ impl App {
     /// window's tree draws it in `frame`, or put it away when no search is
     /// typed.
     pub(in crate::window) fn dress_find(&mut self, frame: &Frame) {
-        let Some(view) = &self.parts.drawn_find else {
+        let Some(view) = &self.parts.last_frame.find else {
             self.parts.find_card = None;
             return;
         };
@@ -85,7 +85,7 @@ mod tests {
     fn test_the_find_card_takes_a_press_on_it_and_leaves_the_rest_to_the_window() {
         let mut app = App::new();
         let mut window = TestWindow::new(1000, 700);
-        app.parts.drawn_find = Some(FindView {
+        app.parts.last_frame.find = Some(FindView {
             caret: 2,
             caret_visible: true,
             count: Some("1/3".to_string()),

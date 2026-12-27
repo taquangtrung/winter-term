@@ -125,7 +125,7 @@ impl App {
     /// the window has focus (a background window holds it shown, as it does
     /// the cursor).
     pub(in crate::window) fn is_text_blink_active(&self) -> bool {
-        self.input.focus.window && self.parts.drawn_panes.iter().any(|pane| pane.blinks)
+        self.input.focus.window && self.parts.last_frame.panes.iter().any(|pane| pane.blinks)
     }
 }
 

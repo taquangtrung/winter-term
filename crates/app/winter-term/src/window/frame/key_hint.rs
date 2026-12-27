@@ -73,7 +73,7 @@ impl App {
     /// Hand the key-hint dialog what the last frame worked out, before the
     /// window's tree draws it, or put it away when none is up.
     pub(in crate::window) fn dress_key_hint(&mut self) {
-        let Some(view) = &self.parts.drawn_key_hint else {
+        let Some(view) = &self.parts.last_frame.key_hint else {
             self.parts.key_hint.shown = false;
             return;
         };
@@ -133,7 +133,8 @@ impl App {
             KeyHintResponse::Activated(index) => {
                 let key = self
                     .parts
-                    .drawn_key_hint
+                    .last_frame
+                    .key_hint
                     .as_ref()
                     .and_then(|view: &KeyHintView| view.items.get(index))
                     .map(|(key, _)| key.clone());
@@ -158,7 +159,7 @@ impl App {
     /// Turn the open dialog's page on toward the end for `forward`;
     /// whether a dialog was up to turn.
     pub(in crate::window) fn turn_key_hint_page(&mut self, forward: bool) -> bool {
-        if self.parts.drawn_key_hint.is_none() {
+        if self.parts.last_frame.key_hint.is_none() {
             return false;
         }
         let mut popup = self.parts.key_hint.popup.borrow_mut();
@@ -335,7 +336,7 @@ mod tests {
         if help {
             app.parts.key_help = Some(view.clone());
         }
-        app.parts.drawn_key_hint = Some(view);
+        app.parts.last_frame.key_hint = Some(view);
         draw(app, window)
     }
 

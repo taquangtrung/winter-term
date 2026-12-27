@@ -42,7 +42,7 @@ impl App {
     /// the window's tree draws it: the card already up when it is the same
     /// menu, a new one otherwise.
     pub(in crate::window) fn dress_action_menu(&mut self) {
-        let Some(view) = &self.parts.drawn_action_menu else {
+        let Some(view) = &self.parts.last_frame.action_menu else {
             self.parts.action_menu = None;
             return;
         };
@@ -89,7 +89,7 @@ impl App {
                 app.escape_clicked_outside();
                 app.dirty = true;
             });
-        let anchor = self.parts.drawn_action_menu.as_ref()?.anchor_rect;
+        let anchor = self.parts.last_frame.action_menu.as_ref()?.anchor_rect;
         Some(match anchor {
             Some((x, y, width, height)) => layer.over_rect(Rect::new(x, y, width, height)),
             None => layer,
@@ -100,7 +100,7 @@ impl App {
     /// outside the card puts the menu away, and the row under the pointer
     /// is selected, as the arrows select it.
     fn answer_action_menu(&mut self, answer: MenuAnswer) {
-        let Some(view) = &self.parts.drawn_action_menu else {
+        let Some(view) = &self.parts.last_frame.action_menu else {
             return;
         };
         let switches = view.switches.len();

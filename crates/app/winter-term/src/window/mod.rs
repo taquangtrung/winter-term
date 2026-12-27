@@ -368,6 +368,9 @@ pub(in crate::window) struct TerminalState {
 /// picks from, rather than what a tab holds.
 #[derive(Default)]
 pub(in crate::window) struct WindowParts {
+    /// What the last frame worked out, for misty to draw and the pointer to
+    /// be read by.
+    pub(in crate::window) last_frame: LastFrame,
     /// The labels laid over the focused pane to jump with one key, and the
     /// last `f`/`t` jump.
     pub(in crate::window) labels: JumpLabels,
@@ -395,17 +398,9 @@ pub(in crate::window) struct WindowParts {
     /// The tooltip that hangs off the pointer, as what it says and where
     /// the pointer first rested, so it stays put while the pointer moves.
     pub(in crate::window) pointer_tip: Option<(String, misty::Rect)>,
-    /// Where each pane's gutter lanes were last drawn, whose tab, for a
-    /// mark's tooltip.
-    pub(in crate::window) gutter_strips: Vec<(TabId, misty::Rect)>,
-    /// Where the editors' spinners go this frame, each a row icon's square,
-    /// for misty to draw as it draws a busy tab's.
-    pub(in crate::window) spinner_slots: Vec<misty::Rect>,
     /// When the editors' spinners started turning, so they turn in step;
     /// `None` while none shows.
     pub(in crate::window) spinner_epoch: Option<Instant>,
-    /// The dialog the last frame worked out, for misty to draw.
-    pub(in crate::window) drawn_dialog: Option<crate::render::InputView>,
     /// The window's own view tree, drawn over the panes (see
     /// `frame::view_tree`); out of its place only while it draws or takes
     /// an input.
@@ -413,29 +408,11 @@ pub(in crate::window) struct WindowParts {
     /// The element of the tree asked to take the keyboard while the tree
     /// was out of its place, handed to it once back.
     pub(in crate::window) tree_focus: Option<String>,
-    /// The card the tree's dialog opens on, as the last frame placed it.
-    pub(in crate::window) tree_dialog_card: Option<misty::Rect>,
-    /// The token inspector's card the last frame worked out, for misty to
-    /// draw.
-    pub(in crate::window) drawn_token_inspect: Option<crate::render::TokenInspectView>,
-    /// The pane toolbars the last frame worked out, for misty to draw.
-    pub(in crate::window) drawn_toolbars: Vec<crate::render::ToolbarView>,
-    /// Where misty drew the toolbars' buttons, for the pointer.
-    pub(in crate::window) toolbar_hits: RefCell<Vec<frame::toolbar::ToolbarHits>>,
     /// Bundled icons cached for pane toolbars and headers.
     pub(in crate::window) toolbar_icons: misty::IconSet,
-    /// The find card the last frame worked out, for misty to draw.
-    pub(in crate::window) drawn_find: Option<crate::render::FindView>,
-    /// Whether the last frame showed the status bar: a tab's search showing
-    /// or ending changes it, and the panes are sized again when it does.
-    pub(in crate::window) status_bar_shown: bool,
     /// The find card the window's tree draws, and the pane it hangs over;
     /// `None` while no search is typed.
     pub(in crate::window) find_card: Option<frame::find::ShownFind>,
-    /// Each pane's cells as the last frame resolved them, for misty to draw.
-    pub(in crate::window) drawn_panes: Vec<crate::render::PanePaint>,
-    /// The separators between the panes the last frame drew.
-    pub(in crate::window) drawn_separators: Vec<misty::SolidFill>,
     /// The Floating Terminals: the window's terminal tabs in a strip of
     /// their own, over the middle of the window.
     pub(in crate::window) floating: terminal::floating::FloatingTerminals,
@@ -444,9 +421,6 @@ pub(in crate::window) struct WindowParts {
     /// would have with the terminal still shown (see
     /// [`App::working_dir`]).
     pub(in crate::window) floating_made_way: Option<TabId>,
-    /// The shown Floating Terminal as the last frame resolved it, for misty to
-    /// draw.
-    pub(in crate::window) drawn_floating: Option<terminal::floating::FloatingPaint>,
     /// Each tab's scrollbar, for the tabs Winter draws the grid of
     /// (terminals and grid pages): misty's, holding its fade, its light and
     /// the pointer's hold on it between frames.
@@ -463,23 +437,11 @@ pub(in crate::window) struct WindowParts {
     pub(in crate::window) action_menu: Option<Rc<RefCell<misty::widgets::ActionMenu>>>,
     /// The title of the key menu up, to tell a new menu from the same one.
     pub(in crate::window) action_menu_title: Option<String>,
-    /// The key menu as the last frame worked it out, for misty to draw and
-    /// take the pointer by.
-    pub(in crate::window) drawn_action_menu: Option<crate::render::ActionMenuView>,
     /// The window-centered key-hint dialog.
     pub(in crate::window) key_hint: frame::key_hint::KeyHintDialog,
-    /// The key-hint popup as the last frame worked it out, for misty to
-    /// draw and take clicks by.
-    pub(in crate::window) drawn_key_hint: Option<crate::render::KeyHintView>,
     /// The focused tab's shortcut keys, while `Help: Available Shortcut Keys` shows them in
     /// the key-hint dialog.
     pub(in crate::window) key_help: Option<crate::render::KeyHintView>,
-    /// Each pane's popups as the last frame worked them out, for misty to
-    /// draw.
-    pub(in crate::window) pane_popups: Vec<frame::pane_popups::PanePopups>,
-    /// The status bar the last frame built, and its parts' tooltips, for
-    /// misty's bar to draw.
-    pub(in crate::window) drawn_status: Option<status::DrawnStatus>,
     /// What holds the keyboard over the panes, if anything: a palette, a
     /// question, a name being typed, the settings page (see [`Overlay`]).
     pub(in crate::window) overlay: Option<Overlay>,
@@ -495,6 +457,54 @@ pub(in crate::window) struct WindowParts {
     /// The action menu a key just closed, whose card the list its choice asks
     /// for is drawn on.
     pub(in crate::window) action_menu_card: Option<ActionMenuCard>,
+}
+
+/// What the last frame worked out: what misty draws from, and where things
+/// landed, for the pointer. Kept until the next frame replaces it, or until
+/// what it shows is put away, and never a place to keep state in.
+#[derive(Default)]
+pub(in crate::window) struct LastFrame {
+    /// The key menu as the last frame worked it out, for misty to draw and
+    /// take the pointer by.
+    pub(in crate::window) action_menu: Option<crate::render::ActionMenuView>,
+    /// The dialog the last frame worked out, for misty to draw.
+    pub(in crate::window) dialog: Option<crate::render::InputView>,
+    /// The card the tree's dialog opens on, as the last frame placed it.
+    pub(in crate::window) dialog_card: Option<misty::Rect>,
+    /// The find card the last frame worked out, for misty to draw.
+    pub(in crate::window) find: Option<crate::render::FindView>,
+    /// The shown Floating Terminal as the last frame resolved it, for misty to
+    /// draw.
+    pub(in crate::window) floating: Option<terminal::floating::FloatingPaint>,
+    /// Where each pane's gutter lanes were last drawn, whose tab, for a
+    /// mark's tooltip.
+    pub(in crate::window) gutter_strips: Vec<(TabId, misty::Rect)>,
+    /// The key-hint popup as the last frame worked it out, for misty to
+    /// draw and take clicks by.
+    pub(in crate::window) key_hint: Option<crate::render::KeyHintView>,
+    /// Each pane's popups as the last frame worked them out, for misty to
+    /// draw.
+    pub(in crate::window) pane_popups: Vec<frame::pane_popups::PanePopups>,
+    /// Each pane's cells as the last frame resolved them, for misty to draw.
+    pub(in crate::window) panes: Vec<crate::render::PanePaint>,
+    /// The separators between the panes the last frame drew.
+    pub(in crate::window) separators: Vec<misty::SolidFill>,
+    /// Where the editors' spinners go this frame, each a row icon's square,
+    /// for misty to draw as it draws a busy tab's.
+    pub(in crate::window) spinner_slots: Vec<misty::Rect>,
+    /// The status bar the last frame built, and its parts' tooltips, for
+    /// misty's bar to draw.
+    pub(in crate::window) status: Option<status::DrawnStatus>,
+    /// Whether the last frame showed the status bar: a tab's search showing
+    /// or ending changes it, and the panes are sized again when it does.
+    pub(in crate::window) status_bar_shown: bool,
+    /// The token inspector's card the last frame worked out, for misty to
+    /// draw.
+    pub(in crate::window) token_inspect: Option<crate::render::TokenInspectView>,
+    /// Where misty drew the toolbars' buttons, for the pointer.
+    pub(in crate::window) toolbar_hits: RefCell<Vec<frame::toolbar::ToolbarHits>>,
+    /// The pane toolbars the last frame worked out, for misty to draw.
+    pub(in crate::window) toolbars: Vec<crate::render::ToolbarView>,
 }
 
 /// What the window keeps for its editors beyond the tabs themselves: the

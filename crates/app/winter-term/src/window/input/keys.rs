@@ -386,7 +386,7 @@ impl App {
     /// does, and every other key is its own.
     fn route_key_hint_key(&mut self, press: &KeyPress) -> KeyRoute {
         let help = self.parts.key_help.is_some();
-        if !help && self.parts.drawn_key_hint.is_none() {
+        if !help && self.parts.last_frame.key_hint.is_none() {
             return KeyRoute::Pass;
         }
         if help && self.key_help_typing() {

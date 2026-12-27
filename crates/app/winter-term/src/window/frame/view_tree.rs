@@ -187,7 +187,7 @@ impl App {
 
     /// The dialog up that the tree shows.
     fn tree_dialog(&self) -> Option<&InputView> {
-        self.parts.drawn_dialog.as_ref()
+        self.parts.last_frame.dialog.as_ref()
     }
 
     /// The popup up that the tree shows, as a layer over the window: the
@@ -207,7 +207,7 @@ impl App {
             return Some(picker);
         }
         let view = self.tree_dialog()?;
-        let card = self.parts.tree_dialog_card;
+        let card = self.parts.last_frame.dialog_card;
         Some(match &view.field {
             Some(field) => field_layer(view, field, card),
             None => dialog_layer(view, card),
@@ -323,9 +323,9 @@ impl App {
     /// says it: a key may have opened or answered one since the last frame,
     /// or typed into it. Where it opens stays as the last frame placed it.
     fn sync_tree_dialog(&mut self) {
-        self.parts.drawn_dialog = self.input_view();
-        if self.parts.drawn_dialog.is_none() {
-            self.parts.tree_dialog_card = None;
+        self.parts.last_frame.dialog = self.input_view();
+        if self.parts.last_frame.dialog.is_none() {
+            self.parts.last_frame.dialog_card = None;
         }
     }
 
@@ -389,7 +389,7 @@ impl App {
     /// Draw the window's tree over `frame`.
     pub(in crate::window) fn draw_view_tree(&mut self, frame: &mut Frame) {
         self.lend_view_tree(|tree, app| {
-            app.parts.tree_dialog_card = app
+            app.parts.last_frame.dialog_card = app
                 .tree_dialog()
                 .and_then(|view| card_of(view, frame.cell_metrics()));
             let theme = ui_theme(app.renderer.as_ref()).clone();
@@ -601,7 +601,7 @@ pub(in crate::window) mod test_support {
     /// Work out `app`'s dialog and draw its tree into `window`'s frame, as a
     /// frame does; the words drawn.
     pub(in crate::window) fn draw(app: &mut App, window: &TestWindow) -> Vec<String> {
-        app.parts.drawn_dialog = app.input_view();
+        app.parts.last_frame.dialog = app.input_view();
         let mut frame = window.frame();
         app.dress_tree(&mut frame);
         app.draw_view_tree(&mut frame);
@@ -697,7 +697,7 @@ mod tests {
             "only the menus and the views take keys"
         );
         app.close_menu();
-        app.parts.drawn_key_hint = Some(crate::render::KeyHintView {
+        app.parts.last_frame.key_hint = Some(crate::render::KeyHintView {
             anchor_rect: None,
             headings: Vec::new(),
             items: vec![("g".to_string(), "Go to top".to_string())],
@@ -711,7 +711,7 @@ mod tests {
     /// into `window`'s frame; the words drawn.
     fn erring(app: &mut App, window: &TestWindow) -> Vec<String> {
         app.notify(HostNotice::RootSaveFailed("disk full".to_string()));
-        app.parts.drawn_dialog = app.input_view();
+        app.parts.last_frame.dialog = app.input_view();
         let mut frame = window.frame();
         app.draw_view_tree(&mut frame);
         drawn_text(&frame)
@@ -801,7 +801,7 @@ mod tests {
             "no setting `slow`".to_string(),
         ));
         app.sync_notice_routing();
-        app.parts.drawn_token_inspect = Some(crate::render::TokenInspectView {
+        app.parts.last_frame.token_inspect = Some(crate::render::TokenInspectView {
             anchor: (10.0, 10.0, 26.0),
             character: "'a' (U+0061)".to_string(),
             color_rule: None,
@@ -812,7 +812,7 @@ mod tests {
             style: None,
         });
         test_support::draw(&mut app, &window);
-        app.parts.drawn_token_inspect = None;
+        app.parts.last_frame.token_inspect = None;
         app.view_tree_deadline(&mut window.cx());
         let drawn = test_support::draw(&mut app, &window);
         assert!(
@@ -845,7 +845,7 @@ mod tests {
         let mut app = App::new();
         let mut window = TestWindow::new(SIZE.0, SIZE.1);
         app.notify(HostNotice::RootSaveFailed("disk full".to_string()));
-        app.parts.drawn_dialog = app.input_view();
+        app.parts.last_frame.dialog = app.input_view();
         let mut frame = window.frame();
         app.draw_view_tree(&mut frame);
         let tree = misty::testing::access_tree(&frame, "t");

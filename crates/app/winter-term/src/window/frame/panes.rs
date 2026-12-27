@@ -64,7 +64,7 @@ impl App {
     /// Start the editors' spinners' clock when the first shows, and stop it
     /// when the last goes, before the tree draws them.
     pub(in crate::window) fn sync_spinners(&mut self) {
-        match self.parts.spinner_slots.is_empty() {
+        match self.parts.last_frame.spinner_slots.is_empty() {
             true => self.parts.spinner_epoch = None,
             false => {
                 self.parts.spinner_epoch.get_or_insert_with(Instant::now);
@@ -93,7 +93,7 @@ impl App {
         frame.clear(Rgba::new(background.r, background.g, background.b, alpha));
         let font = renderer.grid_font();
         let now = Instant::now();
-        for paint in &self.parts.drawn_panes {
+        for paint in &self.parts.last_frame.panes {
             let origin = Point::new(paint.origin.0, paint.origin.1);
             frame.draw_cells_in(paint, origin, &font, theme);
             for fill in &paint.fills {
@@ -104,7 +104,7 @@ impl App {
         for placement in hits.pictures() {
             draw_placement(frame, placement, renderer.image_texture(placement.id));
         }
-        for paint in &self.parts.drawn_panes {
+        for paint in &self.parts.last_frame.panes {
             for bar in paint.scrollbar.iter().chain(&paint.scrollbar_across) {
                 bar.draw(frame, theme, now);
             }
@@ -122,7 +122,7 @@ impl App {
         let theme = renderer.theme();
         // The cell grid's dim mixes in the background's share; this the text's.
         let color = mix(theme.foreground, theme.background, 1.0 - PAGE_DIM_MIX);
-        for slot in &self.parts.spinner_slots {
+        for slot in &self.parts.last_frame.spinner_slots {
             frame.draw_spinner(epoch, *slot, slot.y, color);
         }
     }
@@ -137,7 +137,7 @@ impl App {
     /// the window's tree over the strips, which each pane's runs through as
     /// well as its body, so a split divides the strips too. They only paint.
     pub(in crate::window) fn separators_layer(&self) -> Option<Layer<'_, App>> {
-        if self.parts.drawn_separators.is_empty() {
+        if self.parts.last_frame.separators.is_empty() {
             return None;
         }
         let lines = canvas(|frame, _, _| self.draw_separators(frame)).name(SEPARATORS_NAME);
@@ -154,7 +154,7 @@ impl App {
             .iter()
             .filter_map(|strip| strip.accent_rect())
             .collect();
-        for fill in &self.parts.drawn_separators {
+        for fill in &self.parts.last_frame.separators {
             for part in uncovered(fill.rect, &accents) {
                 frame.fill_rect(part, fill.color);
             }

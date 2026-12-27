@@ -249,7 +249,7 @@ impl App {
             Some((paint.tab, area, paint.icons.as_slice(), row_slot_w))
         });
         // Kept for the pointer, which a mark's tooltip hangs off.
-        self.parts.gutter_strips = gutters
+        self.parts.last_frame.gutter_strips = gutters
             .iter()
             .flat_map(|gutter| {
                 gutter.lanes.iter().map(move |lane| {
@@ -268,7 +268,7 @@ impl App {
             })
         });
         let mut placements = Vec::new();
-        self.parts.spinner_slots.clear();
+        self.parts.last_frame.spinner_slots.clear();
         for (tab, pane_rect, icons, slot_w) in content.chain(gutter) {
             let alpha = alpha_of(tab);
             for icon in icons {
@@ -283,7 +283,7 @@ impl App {
                     if slot.y + ch <= pane_rect.y + pane_rect.height
                         && slot.x + spinner_w <= pane_rect.x + pane_rect.width
                     {
-                        self.parts.spinner_slots.push(slot);
+                        self.parts.last_frame.spinner_slots.push(slot);
                     }
                     continue;
                 }

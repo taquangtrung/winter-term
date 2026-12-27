@@ -1019,7 +1019,7 @@ mod tests {
             winter_git::GitEditor::new(std::path::PathBuf::from("/repo"), git_editor_command());
         let tab = app.show_editor(crate::window::editor::EditorKind::Git, Box::new(editor));
         app.offer_key_to_editor(tab, &Key::plain(KeyCode::Char('c')));
-        app.parts.drawn_action_menu = app.action_menu_popup(tab);
+        app.parts.last_frame.action_menu = app.action_menu_popup(tab);
         let text = view_tree::test_support::draw(&mut app, &window);
         assert!(text.iter().any(|shown| shown == "Commit"), "{text:?}");
         let (x, y, _, height) = app.action_menu_card_rect().expect("the tree drew it");

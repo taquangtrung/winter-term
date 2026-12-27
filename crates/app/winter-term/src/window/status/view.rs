@@ -34,7 +34,7 @@ impl App {
     /// segment tells what said it, the progress item shows the tasks as
     /// cards, and its stop button stops the oldest.
     pub(in crate::window) fn status_bar_layer(&self) -> Option<Layer<'_, App>> {
-        let drawn = self.parts.drawn_status.as_ref()?;
+        let drawn = self.parts.last_frame.status.as_ref()?;
         let mut bar = status_bar(drawn.line.clone())
             .background(ThemeToken::Background)
             .icons(&self.parts.status_icons)
@@ -108,7 +108,7 @@ mod tests {
         let mut app = App::new();
         let mut window = TestWindow::new(WIDTH, HEIGHT);
         let focused = app.input_tab();
-        app.parts.drawn_status =
+        app.parts.last_frame.status =
             Some(app.build_status_bar(None, &Theme::default(), None, &focused));
         // The bell is the bar's last part, at the window's bottom-right
         // corner, clear of the edge a press resizes the window from.

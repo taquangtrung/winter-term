@@ -257,7 +257,7 @@ impl App {
     fn show_floating_front(&mut self) {
         self.parts.floating.shown = true;
         self.leave_floating_header();
-        self.parts.drawn_floating = None;
+        self.parts.last_frame.floating = None;
         self.input.pointer.hovered_link = None;
         self.resize_floating_terminal();
         self.sync_focus_reports();
@@ -307,7 +307,7 @@ impl App {
     pub(in crate::window) fn hide_floating_terminal(&mut self) {
         let hidden = self.floating_terminal_shown();
         self.parts.floating.shown = false;
-        self.parts.drawn_floating = None;
+        self.parts.last_frame.floating = None;
         if let Some(tab) = hidden {
             // Its bar lets go of the pointer, held or over it.
             if let Some(bar) = self.parts.scrollbars.get_mut(&tab) {
@@ -324,7 +324,7 @@ impl App {
     fn take_floating_tab(&mut self, tab: TabId) {
         let was_front = self.parts.floating.front() == Some(tab);
         self.parts.floating.remove(tab);
-        self.parts.drawn_floating = None;
+        self.parts.last_frame.floating = None;
         if self.parts.floating.front().is_none() {
             self.hide_floating_terminal();
         } else if was_front && self.parts.floating.shown {
@@ -653,7 +653,7 @@ impl App {
     /// the terminal's background. The tree takes the close button; the
     /// window hands the strip and the cells the pointer.
     pub(in crate::window) fn floating_terminal_layer(&self) -> Option<Layer<'_, App>> {
-        let drawn = self.parts.drawn_floating.as_ref()?;
+        let drawn = self.parts.last_frame.floating.as_ref()?;
         let scale = self
             .renderer
             .as_ref()
@@ -689,7 +689,8 @@ impl App {
     /// Draw the cells the last frame resolved for the Floating Terminal on
     /// its background, filling `room`, its panel's body.
     fn draw_floating_cells(&self, frame: &mut Frame, room: Rect) {
-        let (Some(floating), Some(renderer)) = (&self.parts.drawn_floating, &self.renderer) else {
+        let (Some(floating), Some(renderer)) = (&self.parts.last_frame.floating, &self.renderer)
+        else {
             return;
         };
         let theme = renderer.misty_theme();
@@ -1278,7 +1279,7 @@ mod tests {
     /// Where the shown Floating Terminal's close button was drawn, its
     /// panel drawn at `frame` in `window`, as a frame draws the tree.
     fn drawn_close(app: &mut App, window: &TestWindow, frame: Rect) -> Point {
-        app.parts.drawn_floating = Some(FloatingPaint {
+        app.parts.last_frame.floating = Some(FloatingPaint {
             frame,
             paint: PanePaint {
                 blinks: false,

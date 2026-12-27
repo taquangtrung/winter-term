@@ -1161,8 +1161,8 @@ impl App {
         // A tab's search, read from the tab, may have shown or ended since:
         // the status bar it forces on gives the panes a row back or takes one.
         let status_bar_shown = self.status_bar_visible();
-        if status_bar_shown != self.parts.status_bar_shown {
-            self.parts.status_bar_shown = status_bar_shown;
+        if status_bar_shown != self.parts.last_frame.status_bar_shown {
+            self.parts.last_frame.status_bar_shown = status_bar_shown;
             self.resize_all_panes();
         }
         self.mark_agents_seen();
@@ -1316,7 +1316,7 @@ impl App {
         // Built only for a bar that shows: building it reads the disk.
         // Misty's status bar draws it over the frame.
         let _ = notice;
-        self.parts.drawn_status = status_enabled
+        self.parts.last_frame.status = status_enabled
             .then(|| self.build_status_bar(mode, renderer.theme(), search, &input_tab));
         // As tall as misty draws it in its font, so the line above it lands
         // on its top edge.
@@ -1324,18 +1324,18 @@ impl App {
             self.status_bar_height()
                 .unwrap_or_else(|| crate::render::status_bar_height_px(ch))
         });
-        self.parts.drawn_find = self.find_popup(&rects);
+        self.parts.last_frame.find = self.find_popup(&rects);
         // The key menus are sized to, and centred in, the focused pane: the
         // whole of it, its gutter and header too, not just its text.
         let focused_pane = pane_rect_of(&bounds, focused);
         // Misty draws the key menu over the frame, centred in the focused
         // pane, holding where it was dragged and the size it grew to.
-        self.parts.drawn_action_menu = self
+        self.parts.last_frame.action_menu = self
             .action_menu_popup(focused)
             .map(|tr| tr.with_anchor_rect(focused_pane));
         // Misty draws the key-hint dialog centered over the whole window.
-        self.parts.drawn_key_hint = self.key_hint_popup(focused);
-        self.parts.drawn_token_inspect =
+        self.parts.last_frame.key_hint = self.key_hint_popup(focused);
+        self.parts.last_frame.token_inspect =
             rects
                 .iter()
                 .find(|(id, _)| *id == focused)
@@ -1357,7 +1357,7 @@ impl App {
         // Only where the keys go: a completion list in a pane typed into no
         // longer would answer nothing.
         let keyed = (self.input.focus.window).then_some(focused);
-        self.parts.pane_popups = editor_paints
+        self.parts.last_frame.pane_popups = editor_paints
             .iter()
             .map(|paint| PanePopups {
                 completion: paint
@@ -1387,7 +1387,7 @@ impl App {
         // terminal cursor or editor caret. The clock runs only while one is
         // drawn.
         let popup_caret =
-            palette_view.is_some() || input_view.is_some() || self.parts.drawn_find.is_some();
+            palette_view.is_some() || input_view.is_some() || self.parts.last_frame.find.is_some();
         let pane_cursor = active.is_some_and(|tab| {
             editor_cursors.contains_key(&tab) || self.open_tabs.terminal(&tab).is_some()
         });
@@ -1455,7 +1455,7 @@ impl App {
         // Misty's quick pick draws the picker over the frame.
         self.pickers.drawn = palette_view.take();
         renderer.prepare(status, &placements);
-        self.parts.drawn_dialog = input_view.take();
+        self.parts.last_frame.dialog = input_view.take();
         // Misty draws the toolbars and the panes from what the renderer
         // resolved of them.
         // Each bar runs up to the separator at its pane's right, not under it.
@@ -1472,21 +1472,21 @@ impl App {
             self.input.focus.window,
             now,
         );
-        self.parts.drawn_toolbars = views
+        self.parts.last_frame.toolbars = views
             .iter()
             .filter_map(|view| view.toolbar.cloned())
             .chain(terminal_headers)
             .collect();
-        self.parts.drawn_panes = views
+        self.parts.last_frame.panes = views
             .iter()
             .flat_map(|view| renderer.paint_pane(view))
             .collect();
-        self.parts.drawn_separators = renderer.paint_separators(&views);
+        self.parts.last_frame.separators = renderer.paint_separators(&views);
         let blinks = floating::Blinks {
             cursor: self.blink.phase,
             text: self.blink.text.is_visible(),
         };
-        self.parts.drawn_floating = floating.and_then(|(tab, frame, text)| {
+        self.parts.last_frame.floating = floating.and_then(|(tab, frame, text)| {
             let marks = floating::FloatingMarks {
                 bracket_colors: &overlays.bracket_colors[floating_marks],
                 find_labels: &overlays.find_labels,

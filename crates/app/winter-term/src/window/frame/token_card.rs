@@ -48,7 +48,7 @@ impl App {
     /// the window's tree hung by the cursor: it only paints, so every press
     /// goes on to what is under it.
     pub(in crate::window) fn token_card_layer(&self) -> Option<Layer<'_, App>> {
-        let view = self.parts.drawn_token_inspect.as_ref()?;
+        let view = self.parts.last_frame.token_inspect.as_ref()?;
         let card = canvas(move |frame, area, theme| {
             let mut card = card_of(view, frame.cell_metrics().width);
             card.draw(frame, area, theme);
@@ -287,7 +287,7 @@ mod tests {
     fn test_the_tree_draws_the_card_and_it_names_its_rule_and_place() {
         let mut app = App::new();
         let window = TestWindow::new(1000, 700);
-        app.parts.drawn_token_inspect = Some(view());
+        app.parts.last_frame.token_inspect = Some(view());
         let text = crate::window::frame::view_tree::test_support::draw(&mut app, &window);
         for words in ["Scopes", "keyword", "Rust \u{b7} ln 1, col 1"] {
             assert!(

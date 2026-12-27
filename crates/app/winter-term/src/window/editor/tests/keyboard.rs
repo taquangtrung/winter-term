@@ -71,7 +71,7 @@ fn test_the_tab_s_key_list_turns_pages_and_q_puts_it_away() {
     let mut app = App::new();
     let tab = show_resource_monitor(&mut app);
     app.open_shortcut_keys(tab);
-    app.parts.drawn_key_hint = app.key_hint_popup(tab);
+    app.parts.last_frame.key_hint = app.key_hint_popup(tab);
     app.route_key(true, Key::plain(KeyCode::Char('j')));
     assert!(
         app.parts.key_help.is_some(),
@@ -144,7 +144,7 @@ fn test_the_tab_s_key_list_is_grouped_and_slash_filters_it_until_esc() {
     let view = app.key_hint_popup(tab).expect("the list");
     assert_eq!(view.headings[0], (0, "Resource Monitor".to_string()));
     assert!(view.headings.len() > 1, "the motions under their own");
-    app.parts.drawn_key_hint = Some(view);
+    app.parts.last_frame.key_hint = Some(view);
     let drawn = draw(&mut app, &window);
     assert!(drawn.iter().any(|text| text == "Vim Motions"), "{drawn:?}");
 

@@ -115,14 +115,17 @@ impl App {
     /// Load the icons the toolbars the last frame worked out show, before
     /// the tree draws them.
     pub(in crate::window) fn sync_toolbar_icons(&mut self) {
-        load_toolbar_icons(&mut self.parts.toolbar_icons, &self.parts.drawn_toolbars);
+        load_toolbar_icons(
+            &mut self.parts.toolbar_icons,
+            &self.parts.last_frame.toolbars,
+        );
     }
 
     /// The toolbars the last frame worked out, as a layer of the window's
     /// tree; the window hands them the pointer.
     pub(in crate::window) fn toolbars_layer(&self) -> Option<Layer<'_, App>> {
-        if self.parts.drawn_toolbars.is_empty() {
-            self.parts.toolbar_hits.borrow_mut().clear();
+        if self.parts.last_frame.toolbars.is_empty() {
+            self.parts.last_frame.toolbar_hits.borrow_mut().clear();
             return None;
         }
         let bars = canvas(|frame, _, theme| self.draw_toolbars(frame, theme)).name(TOOLBARS_NAME);
@@ -135,17 +138,18 @@ impl App {
         let icons = &self.parts.toolbar_icons;
         let hits = self
             .parts
-            .drawn_toolbars
+            .last_frame
+            .toolbars
             .iter()
             .map(|bar| draw_toolbar(frame, bar, theme, icons, hovered))
             .collect();
-        *self.parts.toolbar_hits.borrow_mut() = hits;
+        *self.parts.last_frame.toolbar_hits.borrow_mut() = hits;
     }
 
     /// Where button `button` of `owner`'s bar was last drawn, for its
     /// tooltip to hang under.
     pub(in crate::window) fn toolbar_button_rect(&self, owner: u64, button: u16) -> Option<Rect> {
-        let all = self.parts.toolbar_hits.borrow();
+        let all = self.parts.last_frame.toolbar_hits.borrow();
         let hits = all.iter().find(|hits| hits.owner == owner)?;
         let (left, right, _) = hits.buttons.iter().find(|(_, _, id)| *id == button)?;
         let (top, bottom) = hits.band;
@@ -156,6 +160,7 @@ impl App {
     /// it is, and what the button is told back as.
     pub(in crate::window) fn toolbar_button_at(&self, x: f32, y: f32) -> Option<(u64, u16)> {
         self.parts
+            .last_frame
             .toolbar_hits
             .borrow()
             .iter()
