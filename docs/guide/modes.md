@@ -12,7 +12,7 @@ Insert is the default, so Winter acts like a plain terminal until you leave it. 
 
 ## Getting into Normal mode
 
-Press `M-ESC` anywhere. `Esc` enters Normal mode at the shell's prompt, while a program prints on the screen (a build, a server, `tail -f`), and in a coding agent (one named in the `agents` block of `settings.darl`, such as Claude Code or Codex), so you can read and copy the output with Vim's shortcut keys. A full-screen program (Vim, `less`, htop, fzf) gets `Esc` itself, and so does a completion menu the shell opened with `Tab` or `S-Tab`, until `RET`, `Esc`, `C-c`, or `C-g` ends it; there only `M-ESC` enters Normal mode.
+Press `M-ESC` anywhere. `Esc` enters Normal mode at the shell's prompt, while a program prints on the screen (a build, a server, `tail -f`), and in a coding agent (one named in the `agents` block of `settings.darl`, such as Claude Code or Codex), so you can read and copy the output with Vim's shortcut keys. A full-screen program (Vim, `less`, htop, fzf) gets `Esc` itself, and so does a menu the shell opened with `Tab`, `S-Tab`, `C-r`, or `C-o` (completions, a history or file picker), until `RET`, `Esc`, `C-c`, or `C-g` ends it; there only `M-ESC` enters Normal mode. Winter goes by the key, so if it opened nothing, press `Esc` twice.
 
 ## Getting out
 

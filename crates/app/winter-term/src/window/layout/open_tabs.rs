@@ -74,11 +74,10 @@ pub(in crate::window) struct TerminalBuffer {
     pub(in crate::window) mode: Mode,
     /// The Normal and Visual traversal cursor, while it has one.
     pub(in crate::window) nav_cursor: Option<(usize, usize)>,
-    /// Whether the last key forwarded in Insert was Tab, so the shell may be
-    /// mid its own completion (zsh's menu-select, say). Lets a bare Escape
-    /// in Normal, with nothing of Winter's to cancel, reach the PTY and close
-    /// it: see `escape_forwarded_to_pty`.
-    pub(in crate::window) pending_tab_completion: bool,
+    /// Whether the keys forwarded in Insert suggest the shell has a menu of
+    /// its own open (zsh's completions, a history picker). Lets a bare Escape
+    /// reach the PTY and close it: see `escape_forwarded_to_pty`.
+    pub(in crate::window) pending_shell_menu: bool,
     /// The model of the editable prompt line behind `C-/` undo and
     /// `C-\` redo, made on the first key typed at the prompt.
     pub(in crate::window) prompt_shadow: Option<PromptShadow>,
@@ -111,7 +110,7 @@ impl OpenTabs {
             folded_blocks: HashSet::new(),
             mode: Mode::default(),
             nav_cursor: None,
-            pending_tab_completion: false,
+            pending_shell_menu: false,
             prompt_shadow: None,
             terminal,
             viewer: Some(id),

@@ -114,14 +114,17 @@ pub(in crate::window) fn forwarded_to_pty(action: &Action) -> bool {
     matches!(action, Action::SendBytes(bytes) if !bytes.is_empty())
 }
 
-/// Whether the shell may still be mid a completion after `key`, given whether
-/// it was before: one opens on Tab or Shift-Tab (zsh's menu, a fuzzy picker
-/// a plugin draws) and stays open while the user types to filter it or moves
-/// through it, until Enter, Escape, `C-c`, or `C-g` ends it. The shell never
-/// says a menu is open, so this is what its keys suggest.
-fn completion_after(open: bool, key: &input::Key) -> bool {
+/// Whether the shell may still have a menu open after `key`, given whether it
+/// had before: one opens on Tab or Shift-Tab (zsh's completions, a fuzzy
+/// picker a plugin draws), and on `C-r` or `C-o` (a history search, a file
+/// picker) but in an `agent`, which has uses of its own for those. It stays
+/// open while the user types to filter it or moves through it, until Enter,
+/// Escape, `C-c`, or `C-g` ends it. The shell never says a menu is open, so
+/// this is what its keys suggest.
+fn shell_menu_after(open: bool, key: &input::Key, agent: bool) -> bool {
     match key.chord() {
         (Mods::NONE | Mods::SHIFT, KeyCode::Tab) => true,
+        (Mods::CTRL, KeyCode::Char('o' | 'r')) if !agent => true,
         (Mods::NONE, KeyCode::Enter | KeyCode::Escape) => false,
         (Mods::CTRL, KeyCode::Char('c' | 'g')) => false,
         _ => open,
@@ -134,28 +137,28 @@ fn completion_after(open: bool, key: &input::Key) -> bool {
 /// main screen (a build, a server, `tail -f`), whose output is in the
 /// scrollback to read in Normal mode; and over an agent `settings.darl` names,
 /// whichever screen. A program on the alternate screen (vim, `less`, fzf)
-/// has it direct, as does the shell mid a completion, which needs the real
+/// has it direct, as does the shell with a menu open, which needs the real
 /// ESC byte to close it. A normal-first program's second Escape reaches it.
 fn escape_enters_normal(
     running: bool,
     full_screen: bool,
     agent: bool,
-    pending_tab_completion: bool,
+    pending_shell_menu: bool,
 ) -> bool {
-    !pending_tab_completion && (!running || !full_screen || agent)
+    !pending_shell_menu && (!running || !full_screen || agent)
 }
 
 /// Whether a bare Escape (no modifiers) in Normal mode, which Winter has
 /// nothing to do with, should be written to the PTY as `0x1b`: a foreground
-/// process owns the pane (a full-screen app, an agent CLI), or the pane is mid
-/// the shell's own tab-completion (e.g. zsh's menu-select), shell-internal
+/// process owns the pane (a full-screen app, an agent CLI), or the shell
+/// has a menu of its own open (zsh's completions, a picker), shell-internal
 /// state this app has no other way to observe, so it needs the real ESC byte
 /// to close itself.
 pub(in crate::window) fn escape_forwarded_to_pty(
     has_foreground_process: bool,
-    pending_tab_completion: bool,
+    pending_shell_menu: bool,
 ) -> bool {
-    has_foreground_process || pending_tab_completion
+    has_foreground_process || pending_shell_menu
 }
 
 /// Whether a plain Escape should clear a mouse-drag selection instead of
@@ -665,11 +668,11 @@ impl App {
     /// In Insert mode a bare Escape is normal-first or direct: at the shell's
     /// prompt, over a program printing on the main screen, and over an agent
     /// `settings.darl` names it switches to Normal mode first; a program on
-    /// the alternate screen (vim, fzf, less), or the shell mid a completion,
+    /// the alternate screen (vim, fzf, less), or the shell with a menu open,
     /// gets it directly. In Normal mode, a bare Escape first goes to whatever Winter is holding
     /// open (a half-typed command, a search, a quick-select); only when there
-    /// is none, and a program is running (or the shell is mid
-    /// tab-completion), is it written to the PTY. So an agent CLI like
+    /// is none, and a program is running (or the shell has a
+    /// menu open), is it written to the PTY. So an agent CLI like
     /// Claude Code gets its Escape with a second press. In a Floating Terminal
     /// with no program on the alternate screen, that Escape puts it away
     /// instead.
@@ -687,11 +690,11 @@ impl App {
                 .open_tabs
                 .buffer_of(&focused)
                 .is_some_and(|shown| self.runs_agent(shown));
-            let pending_tab_completion = self
+            let pending_shell_menu = self
                 .open_tabs
                 .terminal_buffer_mut(&focused)
-                .is_some_and(|tab| tab.pending_tab_completion);
-            if !escape_enters_normal(running, full_screen, agent, pending_tab_completion) {
+                .is_some_and(|tab| tab.pending_shell_menu);
+            if !escape_enters_normal(running, full_screen, agent, pending_shell_menu) {
                 return KeyRoute::Pass;
             }
             let switch = input::Action::SwitchMode(Mode::Insert.apply(ModeEvent::EnterNormal));
@@ -701,21 +704,18 @@ impl App {
         if press.mode != Mode::Normal || self.escape_has_winter_target() {
             return KeyRoute::Pass;
         }
-        let pending_tab_completion = self
+        let pending_shell_menu = self
             .open_tabs
             .terminal_buffer_mut(&focused)
-            .is_some_and(|tab| std::mem::take(&mut tab.pending_tab_completion));
+            .is_some_and(|tab| std::mem::take(&mut tab.pending_shell_menu));
         let terminal = self.open_tabs.terminal(&focused);
         let has_foreground_process = terminal.is_some_and(|p| p.has_foreground_process());
         let full_screen = terminal.is_some_and(|p| p.grid().is_alt_screen());
-        if self.floating_terminal_shown() == Some(focused)
-            && !full_screen
-            && !pending_tab_completion
-        {
+        if self.floating_terminal_shown() == Some(focused) && !full_screen && !pending_shell_menu {
             self.hide_floating_terminal();
             return KeyRoute::Handled;
         }
-        if !escape_forwarded_to_pty(has_foreground_process, pending_tab_completion) {
+        if !escape_forwarded_to_pty(has_foreground_process, pending_shell_menu) {
             return KeyRoute::Pass;
         }
         if let Some(terminal) = self.open_tabs.terminal_mut(&focused) {
@@ -814,14 +814,18 @@ impl App {
         action: &Action,
         at_prompt: bool,
     ) {
+        let agent = self
+            .open_tabs
+            .buffer_of(&focused)
+            .is_some_and(|terminal| self.runs_agent(terminal));
         if let Some(tab) = self.open_tabs.terminal_buffer_mut(&focused) {
             tab.prompt_shadow
                 .get_or_insert_with(PromptShadow::default)
                 .apply_insert_key(key, at_prompt);
-            // Tracks whether the tab may now be mid the shell's own
-            // completion, so a bare Escape can cancel it: see
+            // Tracks whether the shell may now have a menu of its own
+            // open, so a bare Escape can cancel it: see
             // `escape_forwarded_to_pty`.
-            tab.pending_tab_completion = completion_after(tab.pending_tab_completion, key);
+            tab.pending_shell_menu = shell_menu_after(tab.pending_shell_menu, key, agent);
         }
         if let Action::SendBytes(bytes) = action {
             self.vim
@@ -1213,6 +1217,55 @@ mod tests {
     }
 
     #[test]
+    fn test_escape_closes_a_picker_the_shell_opened_and_then_enters_normal_mode() {
+        for opens in ['r', 'o'] {
+            let (mut app, id) = app_pane_and_id();
+            app.config.status_bar.enabled = false;
+            app.route_key(true, input::Key::with_ctrl(KeyCode::Char(opens)));
+            app.route_key(true, typed('x'));
+
+            app.route_key(true, esc());
+            assert_eq!(
+                app.open_tabs.mode(&id).unwrap(),
+                Mode::Insert,
+                "C-{opens}: still Insert"
+            );
+            assert!(
+                echoed_escape(&mut app, id, Duration::from_secs(2)),
+                "C-{opens}: the shell had the Escape"
+            );
+
+            app.route_key(true, esc());
+            assert_eq!(
+                app.open_tabs.mode(&id).unwrap(),
+                Mode::Normal,
+                "C-{opens}: nothing is open now"
+            );
+        }
+    }
+
+    #[test]
+    fn test_escape_is_normal_first_over_an_agent_after_keys_a_shell_opens_a_picker_with() {
+        // Claude Code has uses of its own for them: an Escape sent on to it
+        // would interrupt it.
+        for pressed in ['r', 'o'] {
+            let (mut app, id) = app_pane_and_id();
+            app.config.status_bar.enabled = false;
+            let terminal = app.open_tabs.buffer_of(&id).expect("a terminal");
+            app.set_agent_state(terminal, crate::control::AgentState::Working);
+            app.route_key(true, input::Key::with_ctrl(KeyCode::Char(pressed)));
+
+            app.route_key(true, esc());
+
+            assert_eq!(
+                app.open_tabs.mode(&id).unwrap(),
+                Mode::Normal,
+                "C-{pressed}"
+            );
+        }
+    }
+
+    #[test]
     fn test_first_escape_is_normal_first_over_an_agent() {
         // `cat`, in a tab known to hold an agent, stands in for Claude Code:
         // Winter takes its first Escape.
@@ -1531,18 +1584,24 @@ mod tests {
             shift: true,
             ..input::Key::plain(KeyCode::Tab)
         };
-        assert!(completion_after(false, &key(KeyCode::Tab)), "Tab opens one");
-        assert!(completion_after(false, &shift_tab), "so does Shift-Tab");
+        assert!(
+            shell_menu_after(false, &key(KeyCode::Tab), false),
+            "Tab opens one"
+        );
+        assert!(
+            shell_menu_after(false, &shift_tab, false),
+            "so does Shift-Tab"
+        );
         for typed in [
             key(KeyCode::Char('d')),
             key(KeyCode::Down),
             key(KeyCode::Backspace),
         ] {
             assert!(
-                completion_after(true, &typed),
+                shell_menu_after(true, &typed, false),
                 "typing filters it: {typed:?}"
             );
-            assert!(!completion_after(false, &typed), "and opens none");
+            assert!(!shell_menu_after(false, &typed, false), "and opens none");
         }
         for ending in [
             key(KeyCode::Enter),
@@ -1550,7 +1609,10 @@ mod tests {
             ctrl('c'),
             ctrl('g'),
         ] {
-            assert!(!completion_after(true, &ending), "{ending:?} ends it");
+            assert!(
+                !shell_menu_after(true, &ending, false),
+                "{ending:?} ends it"
+            );
         }
     }
 
