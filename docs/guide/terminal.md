@@ -88,7 +88,17 @@ With `mux-terminals: true` in [`settings.darl`](settings.md) (or Settings, `Keep
 `Sessions: Gallery` (`C-S-a`) lists tmux sessions under **tmux**: this machine's, and those on every host a terminal is logged in to with `ssh`. Remote ones appear as each host answers. `Enter` attaches one in a new tab, and closing that tab detaches it.
 
 - The host needs only tmux, not Winter.
-- Winter logs in a second time, the way your `ssh` did, and never asks for a password: use a key, or `ControlMaster` in `~/.ssh/config`. A host it cannot ask shows a tile saying why, and `Enter` there shows its terminal.
+- Winter logs in a second time, the way your `ssh` did, and never asks for a password: use a key, or [share the login](#sharing-ssh-logins). A host it cannot ask shows a tile saying why, and `Enter` there shows its terminal.
 - Only the first host counts: Winter cannot see an `ssh` you run inside another. `ssh -J` works.
 - Finding `ssh` in a terminal works on Linux only.
 - Inside the tab it is plain tmux: its windows and older output are reached with tmux's own keys.
+
+### Sharing SSH logins
+
+With `share-ssh-connections = true` in [`settings.darl`](settings.md) (or Settings, `Share SSH connections`), Winter reuses the login of an `ssh` you type in a terminal, so a host you gave a password lists its tmux sessions too. It is off by default.
+
+- It needs the [shell integration](#shell-integration), and works in terminals opened after you turn it on.
+- A login stays open for 10 minutes after its last use, even once you log out. Any program running as you can use it meanwhile.
+- It takes the place of `ControlMaster` and `ControlPath` in your `~/.ssh/config`. If those already share your logins, leave this off.
+- It covers `ssh` typed at the prompt, not one a script or `git` runs. An `ssh` function of your own is left alone.
+- Windows' `ssh` cannot share logins.

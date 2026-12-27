@@ -31,6 +31,12 @@ theme = "dark"
 # (default off).
 mux-terminals = false
 
+# Whether `ssh` in a new terminal shares its connection, so Winter reuses that
+# login for the host's tmux sessions and files instead of making its own. Needs
+# the shell integration. A connection stays open 10 minutes after its last use
+# (default off).
+share-ssh-connections = false
+
 # ── Font ──────────────────────────────────────────────────────────────────────
 # Font family. Falls back to the system monospace font when not set.
 # font: "FiraCode Nerd Font"

@@ -13,7 +13,7 @@ use crate::session::{Session, TerminalPlace};
 use winter_base::edit_wait::EditWaiter;
 use winter_base::wake::Waker;
 use winter_model::layout::{Layout, TabId};
-use winter_terminal::session::{MUX_COMMAND_PREFIX, Terminal};
+use winter_terminal::session::{MUX_COMMAND_PREFIX, Terminal, share_ssh_connections};
 
 use super::jobs::Jobs;
 use crate::window::appearance::SessionOverrides;
@@ -166,6 +166,7 @@ impl App {
     /// An app holding its first tab and pane, before any window or GPU exists.
     pub fn new() -> Self {
         let (config, config_error) = Config::load_checked();
+        share_ssh_connections(config.share_ssh_connections);
         let (keymap, keymap_error) = keymap_from_blocks(&config.keybindings);
         let settings_rejected = config_error.is_some();
         let when_keys = when_keys_of(&config);

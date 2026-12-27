@@ -2,9 +2,8 @@
 //! `ssh`, each running one script from [`super::scripts`], under a deadline
 //! so a host that stops answering cannot hold the window for ever.
 
-use std::ffi::OsString;
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
@@ -79,6 +78,21 @@ pub const SSH_LOGIN_OPTIONS: [&str; 4] =
 
 /// Where the shared connections' sockets live, under the private directory.
 const SSH_SOCKETS: &str = "ssh";
+
+/// What SSH names a shared connection's socket: a hash of how it is logged
+/// in.
+const SSH_SOCKET_NAME: &str = "%C";
+
+/// The longest a socket's address may be, its end included: macOS's, the
+/// shorter.
+const SOCKET_PATH_MAX: usize = 104;
+
+/// What SSH adds to the directory: a slash, the hash, and while it opens the
+/// socket, a dot and sixteen letters.
+const SOCKET_NAME_LEN: usize = 1 + 40 + 17;
+
+/// What SSH reads in a path as more than itself.
+const SSH_PATH_SPECIAL: &str = "%\"'\\$~#";
 
 /// What the far side prints before the script's own output, so whatever a
 /// login shell says first (a banner, a message of the day) can be dropped.
@@ -249,10 +263,10 @@ fn command_for(method: &Method, script: &str, args: &[&str]) -> Command {
         Method::Ssh(host) => {
             let mut command = command(SSH);
             command.args(SSH_OPTIONS);
-            if let Some(sockets) = sockets_dir() {
-                let mut path = OsString::from("ControlPath=");
-                path.push(sockets.join("%C"));
-                command.args(SSH_SHARING).arg("-o").arg(path);
+            if let Some(path) = shared_control_path() {
+                command
+                    .args(SSH_SHARING)
+                    .args(["-o", &format!("ControlPath={path}")]);
             }
             if let Some(port) = host.port {
                 command.arg("-p").arg(port.to_string());
@@ -304,13 +318,23 @@ fn sh_quote(word: &str) -> String {
     }
 }
 
-/// The directory for SSH's shared-connection sockets, private to this user.
-/// `None` where there is none, or the platform's SSH cannot share.
-fn sockets_dir() -> Option<PathBuf> {
+/// The `ControlPath` under which SSH connections are shared, one socket a
+/// login in a directory private to this user. `None` where there is no such
+/// directory SSH can use, or the platform's SSH cannot share.
+pub fn shared_control_path() -> Option<String> {
     match cfg!(unix) {
-        true => paths::private_subdir(SSH_SOCKETS),
+        true => control_path_in(&paths::private_subdir(SSH_SOCKETS)?),
         false => None,
     }
+}
+
+/// The `ControlPath` for sockets in `dir`; `None` for one SSH would end over,
+/// too long for a socket's address or holding what it reads as its own.
+fn control_path_in(dir: &Path) -> Option<String> {
+    let dir = dir.to_str()?;
+    let is_plain = !dir.contains(|c: char| c.is_whitespace() || SSH_PATH_SPECIAL.contains(c));
+    let fits = dir.len() + SOCKET_NAME_LEN < SOCKET_PATH_MAX;
+    (is_plain && fits).then(|| format!("{dir}/{SSH_SOCKET_NAME}"))
 }
 
 /// What follows the marker line in `stdout`, or all of it where the marker
@@ -467,6 +491,18 @@ mod tests {
         assert_eq!(sh_quote("it's"), "'it'\\''s'");
         assert_eq!(sh_quote(""), "''");
         assert_eq!(sh_quote("$(rm -rf ~)"), "'$(rm -rf ~)'");
+    }
+
+    #[test]
+    fn test_connections_are_shared_only_where_ssh_can_open_the_socket() {
+        let path = |dir: &str| control_path_in(Path::new(dir));
+        assert_eq!(
+            path("/run/user/1000/ssh").as_deref(),
+            Some("/run/user/1000/ssh/%C")
+        );
+        // SSH ends at once over either, rather than connect unshared.
+        assert_eq!(path(&format!("/{}", "d".repeat(60))), None, "too long");
+        assert_eq!(path("/home/a b/.run/ssh"), None, "read as two words");
     }
 
     // Run by a local `sh`, which Windows does not have.

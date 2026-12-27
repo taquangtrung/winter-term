@@ -248,3 +248,68 @@ fn test_fish_integration_marks_command_blocks() {
     let term = run_probe("fish", &format!("source {script}"));
     assert_blocks_formed("fish", &term);
 }
+
+#[test]
+fn test_ssh_shares_its_connection_only_when_winter_says_where() {
+    use std::os::unix::fs::PermissionsExt;
+    // An `ssh` that says what it was run with, found before the real one.
+    let dir = std::env::temp_dir().join(format!("winter-fake-ssh-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    let fake = dir.join("ssh");
+    std::fs::write(&fake, "#!/bin/sh\necho \"ran: $*\"\n").expect("written");
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).expect("runnable");
+    let path = format!(
+        "{}:{}",
+        dir.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let shells: [(&str, &[&str], &str); 3] = [
+        (
+            "bash",
+            &["--norc", "--noprofile", "-i"],
+            "function ssh { echo own; }",
+        ),
+        ("zsh", &["-f", "-i"], "function ssh { echo own; }"),
+        (
+            "fish",
+            &["--no-config", "-i"],
+            "function ssh; echo own; end",
+        ),
+    ];
+    for (shell, flags, own) in shells {
+        if !shell_available(shell) {
+            eprintln!("skipping: {shell} not installed");
+            continue;
+        }
+        let ran = |control_path: &str, before: &str| {
+            let script = format!(
+                "{before}\n. {}/../../../clients/shell-integration/winter.{shell}\nssh -p 22 'a b'",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let output = Command::new(shell)
+                .args(flags)
+                .args(["-c", &script])
+                .env("PATH", &path)
+                .env("WINTER", "1")
+                .env_remove("WINTER_SHELL_INTEGRATION")
+                .env("WINTER_SSH_CONTROL_PATH", control_path)
+                .stdin(std::process::Stdio::null())
+                .output()
+                .expect("the shell runs");
+            String::from_utf8_lossy(&output.stdout).into_owned()
+        };
+        let shared = ran("/run/ssh/%C", "");
+        assert!(
+            shared.contains(
+                "ran: -o ControlMaster=auto -o ControlPersist=10m \
+                 -o ControlPath=/run/ssh/%C -p 22 a b"
+            ),
+            "{shell}: {shared:?}"
+        );
+        let plain = ran("", "");
+        assert!(plain.contains("ran: -p 22 a b"), "{shell}: {plain:?}");
+        let users = ran("/run/ssh/%C", own);
+        assert!(users.contains("own"), "{shell}: the user's own: {users:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

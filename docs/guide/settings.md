@@ -49,6 +49,7 @@ The page is in Normal mode until `i`, `RET`, or `/`, or a click into a text box,
 | `display-line-motions` | `j` and `k` move by display lines, the screen rows a wrapped line takes, in every editor, as Vim's `gj` and `gk` do (on) |
 | `scrollback-lines` | How much scrollback to keep |
 | `mux-terminals` | Run every new terminal in a [mux session](terminal.md#multiplexer), so it outlives the window |
+| `share-ssh-connections` | Let Winter reuse the login of an `ssh` you run in a new terminal, for its [tmux sessions](terminal.md#sharing-ssh-logins) and files (off) |
 | `shell`, `shell-linux`, `shell-macos`, `shell-windows` | The shell to run |
 | `window-title-template` | The window title, such as `"Winter - {{ name }}"` |
 | `rainbow-parens` | Color brackets by depth |

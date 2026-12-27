@@ -339,6 +339,11 @@ mod tests {
             some("box", "-p 22"),
             "a login made again reads as the first"
         );
+        assert_eq!(
+            login("ssh -o ControlMaster=auto -o ControlPath=/run/ssh/%C me@box"),
+            some("me@box", "-o ControlMaster=auto -o ControlPath=/run/ssh/%C"),
+            "a shared connection is found again"
+        );
         assert_eq!(login("vim ssh"), None);
         assert_eq!(login("ssh -V"), None, "connects nowhere");
     }

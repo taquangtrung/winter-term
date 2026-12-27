@@ -15,6 +15,7 @@ use crate::config::{ControlsSide, MenuStyle};
 use winter_model::layout::NewTabPlace;
 use winter_model::paint::{GutterSide, HideMarkup, MarkLook, WrapIndent};
 use winter_model::settings_page::{ChoiceOption, SettingsField, SettingsPage};
+use winter_terminal::session::share_ssh_connections;
 
 use super::{
     App, FONT_SIZE_STEP, MAX_FONT_SIZE, MAX_OPACITY, MAX_PANE_BORDER, MAX_SCROLLBACK,
@@ -367,6 +368,8 @@ impl App {
             .with_note("Applied to new panes"),
             SettingsField::toggle("mux_terminals", "Keep terminals running", self.config.mux_terminals)
                 .with_note("New terminals run in mux sessions, which outlive the window"),
+            SettingsField::toggle("share_ssh_connections", "Share SSH connections", self.config.share_ssh_connections)
+                .with_note("Winter reuses the login of ssh run in a new terminal; needs the shell integration"),
             SettingsField::toggle("rainbow_parens", "Rainbow Parentheses", self.config.rainbow_parens)
                 .in_section("Terminal")
                 .with_note("Depth-color matching bracket pairs and highlight unmatched closers"),
@@ -658,6 +661,10 @@ impl App {
             return true;
         }
         match key {
+            "share_ssh_connections" => {
+                self.config.share_ssh_connections = value == "true";
+                share_ssh_connections(self.config.share_ssh_connections);
+            }
             "theme" => {
                 self.config.theme = ThemeSetting::from_value(value);
                 self.rebuild_theme();

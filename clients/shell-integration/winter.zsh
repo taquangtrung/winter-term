@@ -99,6 +99,20 @@ __winter_preexec() {
 }
 
 # =============================================================================
+# SSH
+# =============================================================================
+
+# With `share-ssh-connections` on, Winter says where shared connections go, and
+# `ssh` typed here leaves its login there for Winter to use. An `ssh` function
+# of the user's own is left alone, and so is an alias, which runs this one.
+if [[ -n "${WINTER_SSH_CONTROL_PATH:-}" ]] && (( ! ${+functions[ssh]} )); then
+    function ssh {
+        command ssh -o ControlMaster=auto -o ControlPersist=10m \
+            -o "ControlPath=$WINTER_SSH_CONTROL_PATH" "$@"
+    }
+fi
+
+# =============================================================================
 # Installation
 # =============================================================================
 

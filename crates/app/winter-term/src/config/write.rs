@@ -42,6 +42,10 @@ impl Config {
             "mux-terminals = {}\n",
             darl_bool(self.mux_terminals)
         ));
+        out.push_str(&format!(
+            "share-ssh-connections = {}\n",
+            darl_bool(self.share_ssh_connections)
+        ));
         if let Some(shell) = &self.shell {
             out.push_str(&format!("shell = {}\n", darl_string(shell)));
         }

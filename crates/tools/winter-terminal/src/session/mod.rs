@@ -40,7 +40,7 @@ use winter_emulator::{DecMode, Grid, Scrollback};
 use super::block_queue::{BlockBand, BlockQueue};
 use winter_base::paths::{CONTROL_SOCKET_ENV, own_control_socket_path};
 use winter_base::process::spawn_pty_writer;
-use winter_base::remote::SshLogin;
+use winter_base::remote::{SshLogin, shared_control_path};
 use winter_model::guard::{describe_panic, install_panic_hook};
 use winter_mux::protocol::{AgentState, Geometry, ServerMessage};
 use winter_mux::resilience::ResilientClient;
@@ -1858,6 +1858,28 @@ pub enum Reach {
 /// or replaced.
 const DELETED_EXE_NOTE: &str = " (deleted)";
 
+/// The variable that tells the shell integration to share the connections of
+/// `ssh` run in a terminal, and where their sockets go; empty for not to.
+const SSH_CONTROL_PATH_ENV: &str = "WINTER_SSH_CONTROL_PATH";
+
+/// Whether terminals started from now on share their SSH connections.
+static SHARES_SSH: AtomicBool = AtomicBool::new(false);
+
+/// Have `ssh` run in the terminals started from now on share its connection
+/// with Winter, or not.
+pub fn share_ssh_connections(share: bool) {
+    SHARES_SSH.store(share, Ordering::Relaxed);
+}
+
+/// What tells the shell integration where `shared` SSH connections go. Not
+/// sharing, it takes back what Winter itself was started with (`inherited`),
+/// from a terminal of a Winter that shares.
+fn ssh_sharing_env(shared: Option<String>, inherited: bool) -> Option<(String, String)> {
+    shared
+        .or_else(|| inherited.then(String::new))
+        .map(|path| (SSH_CONTROL_PATH_ENV.to_string(), path))
+}
+
 /// The `GIT_EDITOR` that makes `git commit` in a terminal edit its message in
 /// Winter's own editor: this binary's `--edit-wait`, aimed at this window's
 /// own control socket so the editor opens in the window the commit started
@@ -1900,6 +1922,13 @@ pub fn program_env(reach: Reach) -> Vec<(String, String)> {
     if reach == Reach::ThisWindow {
         env.push((CONTROL_SOCKET_ENV.to_string(), own_control_socket_path()));
     }
+    env.extend(ssh_sharing_env(
+        SHARES_SSH
+            .load(Ordering::Relaxed)
+            .then(shared_control_path)
+            .flatten(),
+        std::env::var_os(SSH_CONTROL_PATH_ENV).is_some(),
+    ));
     if let Some(editor) = git_editor_reaching(reach) {
         env.push(("GIT_EDITOR".to_string(), editor));
         // Git announces that it is waiting for an editor it does not know
@@ -2130,6 +2159,19 @@ mod tests {
             "/usr/bin/winter"
         );
         assert_eq!(replaced_exe_path("/usr/bin/winter"), "/usr/bin/winter");
+    }
+
+    #[test]
+    fn test_a_terminal_not_sharing_ssh_takes_back_what_winter_was_started_with() {
+        let value = |shared: Option<&str>, inherited| {
+            ssh_sharing_env(shared.map(str::to_string), inherited).map(|(_, value)| value)
+        };
+        assert_eq!(
+            value(Some("/run/ssh/%C"), true).as_deref(),
+            Some("/run/ssh/%C")
+        );
+        assert_eq!(value(None, false), None, "nothing to say");
+        assert_eq!(value(None, true).as_deref(), Some(""), "set to nothing");
     }
 
     #[test]

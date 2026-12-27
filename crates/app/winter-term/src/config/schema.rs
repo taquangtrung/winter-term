@@ -61,6 +61,7 @@ pub(super) struct SettingsFile {
     pub(crate) mux_terminals: Option<bool>,
     pub(crate) open: Option<OpenBlock>,
     pub(crate) scroll_margin: Option<u64>,
+    pub(crate) share_ssh_connections: Option<bool>,
     pub(crate) line_crossing_char_motions: Option<bool>,
     /// Read under its old name too, so a settings file written before
     /// keeps loading.

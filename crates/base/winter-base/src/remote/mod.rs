@@ -33,7 +33,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-pub use run::SSH_LOGIN_OPTIONS;
+pub use run::{SSH_LOGIN_OPTIONS, shared_control_path};
 pub use tmux::{SshLogin, TmuxServer, TmuxSession};
 
 // ========================================================================

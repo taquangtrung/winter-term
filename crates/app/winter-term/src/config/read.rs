@@ -364,6 +364,9 @@ fn read_settings(
                 _ => MenuStyle::Modern,
             }),
         mux_terminals: file.mux_terminals.unwrap_or(base.mux_terminals),
+        share_ssh_connections: file
+            .share_ssh_connections
+            .unwrap_or(base.share_ssh_connections),
         completion,
         extension_settings: base.extension_settings.clone(),
         agents,

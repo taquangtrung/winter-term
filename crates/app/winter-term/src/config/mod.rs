@@ -501,6 +501,9 @@ pub struct Config {
     /// keeps running when Winter closes, and comes back when it opens
     /// again. Default: off.
     pub mux_terminals: bool,
+    /// Whether `ssh` run in a new terminal shares its connection, for Winter
+    /// to use that login rather than make its own. Default: off.
+    pub share_ssh_connections: bool,
     /// How notices are shown.
     pub notifications: NotificationsConfig,
     /// How the panes' tabs are kept.
@@ -935,6 +938,7 @@ impl Config {
             clipboard_read: false,
             menu_style: MenuStyle::default(),
             mux_terminals: false,
+            share_ssh_connections: false,
             notifications: NotificationsConfig { toasts: false },
             tabs: TabsConfig::default(),
             open: OpenConfig::default(),

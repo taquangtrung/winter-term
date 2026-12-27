@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use misty::Confirmation;
 
-use winter_terminal::session::{Presentation, ThemeColors};
+use winter_terminal::session::{Presentation, ThemeColors, share_ssh_connections};
 
 use crate::config::Config;
 use crate::render::renderer::GpuRenderer;
@@ -128,6 +128,7 @@ impl App {
     /// the file said.
     pub(in crate::window) fn adopt_config(&mut self, config: Config) {
         self.config = config;
+        share_ssh_connections(self.config.share_ssh_connections);
         if let Some(message) = self.config.keybindings_error.clone() {
             // A keybindings.darl that does not read is reported, and the keys
             // in force stay: the defaults it would fall back to are not what

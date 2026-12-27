@@ -60,6 +60,20 @@ function __winter_postexec --on-event fish_postexec
 end
 
 # =============================================================================
+# SSH
+# =============================================================================
+
+# With `share-ssh-connections` on, Winter says where shared connections go, and
+# `ssh` typed here leaves its login there for Winter to use. An `ssh` function
+# of the user's own is left alone; so is an alias, which fish keeps as one.
+if test -n "$WINTER_SSH_CONTROL_PATH"; and not functions -q ssh
+    function ssh --wraps ssh
+        command ssh -o ControlMaster=auto -o ControlPersist=10m \
+            -o "ControlPath=$WINTER_SSH_CONTROL_PATH" $argv
+    end
+end
+
+# =============================================================================
 # Installation
 # =============================================================================
 
