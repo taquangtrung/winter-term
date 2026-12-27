@@ -20,16 +20,21 @@
 //! - [`run`]: starting the commands, with a deadline.
 //! - [`scripts`]: what runs on the far side, and reading what it prints.
 //! - [`targets`](mod@targets): the containers running and the hosts configured.
+//! - [`tmux`]: the tmux sessions here or where a terminal is logged in.
 //! - [`uri`]: reading and printing the URIs.
 
 mod run;
 mod scripts;
 mod targets;
+mod tmux;
 mod uri;
 
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
+
+pub use run::SSH_LOGIN_OPTIONS;
+pub use tmux::{SshLogin, TmuxServer, TmuxSession};
 
 // ========================================================================
 // Constants

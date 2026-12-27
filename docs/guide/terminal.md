@@ -82,3 +82,13 @@ A session's size follows its smallest attached window.
 With `mux-terminals: true` in [`settings.darl`](settings.md) (or Settings, `Keep terminals running`), every new terminal runs as a session of its own, named `term-…`. What runs in it keeps running when Winter quits or crashes, and with `restore-session: true` its tab comes back attached next time. Closing a tab for good ends its session; quitting without `restore-session` ends only the sessions whose shell waits at its prompt, and leaves the rest for `winter mux list`.
 
 `winter mux attach` works from any terminal, not only Winter's: the session runs as it does in a tab, full-screen programs included, and follows the terminal's size. `C-\` detaches and leaves it running. With its input piped, `attach` sends a line at a time instead.
+
+## tmux sessions
+
+`Sessions: Gallery` (`C-S-a`) lists tmux sessions under **tmux**: this machine's, and those on every host a terminal is logged in to with `ssh`. Remote ones appear as each host answers. `Enter` attaches one in a new tab, and closing that tab detaches it.
+
+- The host needs only tmux, not Winter.
+- Winter logs in a second time, the way your `ssh` did, and never asks for a password: use a key, or `ControlMaster` in `~/.ssh/config`. A host it cannot ask shows a tile saying why, and `Enter` there shows its terminal.
+- Only the first host counts: Winter cannot see an `ssh` you run inside another. `ssh -J` works.
+- Finding `ssh` in a terminal works on Linux only.
+- Inside the tab it is plain tmux: its windows and older output are reached with tmux's own keys.

@@ -421,10 +421,12 @@ impl App {
     /// The program running in each terminal among `buffers` that has one
     /// beyond its shell, named as the system names it. A program in a mux
     /// session runs on past the window, and past its tab unless
-    /// `mux-terminals` started the session: it is not counted.
+    /// `mux-terminals` started the session: it is not counted. Nor is a tmux
+    /// session the gallery opened, which closing its tab only detaches from.
     fn running_in(&self, buffers: &[BufferId], going: Going) -> Vec<String> {
         buffers
             .iter()
+            .filter(|buffer| self.tmux_label(**buffer).is_none())
             .filter_map(|buffer| self.open_tabs.terminal_of(*buffer))
             .filter(|terminal| match terminal.mux_session() {
                 None => true,

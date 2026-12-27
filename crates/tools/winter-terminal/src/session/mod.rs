@@ -40,6 +40,7 @@ use winter_emulator::{DecMode, Grid, Scrollback};
 use super::block_queue::{BlockBand, BlockQueue};
 use winter_base::paths::{CONTROL_SOCKET_ENV, own_control_socket_path};
 use winter_base::process::spawn_pty_writer;
+use winter_base::remote::SshLogin;
 use winter_model::guard::{describe_panic, install_panic_hook};
 use winter_mux::protocol::{AgentState, Geometry, ServerMessage};
 use winter_mux::resilience::ResilientClient;
@@ -1711,6 +1712,31 @@ impl Terminal {
                 .process_id()
                 .and_then(foreground_command)
                 .map_or(Host::Local, |argv| host::host_of_command(&argv)),
+        }
+    }
+
+    /// How this terminal is logged in to a host over ssh, to log in there
+    /// again: by the `ssh` in its foreground, or the one it was opened to
+    /// run, or the host its remote mux session is on. `None` while it is
+    /// logged in to none; only Linux says for an `ssh`.
+    pub fn ssh_login(&self) -> Option<SshLogin> {
+        if let TerminalTransport::Mux { client, .. } = &self.transport
+            && let Some(host) = client.remote_host()
+        {
+            let argv = ["ssh", "--", host].map(str::to_string);
+            return host::login_of_command(&argv);
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let leader = self.foreground_pid().or_else(|| self.child_pid())?;
+            let cmdline = std::fs::read(format!("/proc/{leader}/cmdline")).ok()?;
+            let mut login = host::login_of_command(&command_args(&cmdline))?;
+            login.dir = std::fs::read_link(format!("/proc/{leader}/cwd")).ok();
+            Some(login)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            None
         }
     }
 }

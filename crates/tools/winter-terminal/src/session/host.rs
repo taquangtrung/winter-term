@@ -1,15 +1,29 @@
 //! Where a terminal's commands run: this machine, a host reached over ssh, or
 //! a container, read from the command line of the program in the foreground.
 
+use winter_base::remote::{SSH_LOGIN_OPTIONS, SshLogin};
+
 use super::program::unwrapped;
 
 // ========================================================================
 // Constants
 // ========================================================================
 
+/// The ssh program.
+const SSH: &str = "ssh";
+
 /// The ssh options that take a value as the next argument, so the value is
 /// never read as the destination.
 const SSH_VALUE_FLAGS: &str = "BbcDEeFIiJLlmOoPpQRSWw";
+
+/// Those of them that say how to reach the host and log in to it, which a
+/// second login there needs too. The rest are the first one's own business:
+/// its forwardings, its log, its escape key.
+const SSH_LOGIN_FLAGS: &str = "BbcFIiJlmoPpS";
+
+/// The ssh options without a value that a second login needs too: which
+/// Internet protocol to use.
+const SSH_LOGIN_SWITCHES: &str = "46";
 
 /// The scheme of ssh's URI form of a destination, `ssh://user@host:port`.
 const SSH_SCHEME: &str = "ssh://";
@@ -97,8 +111,8 @@ pub fn host_of_command(argv: &[String]) -> Host {
         return Host::Local;
     };
     let name = program.rsplit('/').next().unwrap_or(program);
-    if name == "ssh" {
-        return ssh_destination(args).map_or(Host::Local, Host::Ssh);
+    if name == SSH {
+        return login_of_command(argv).map_or(Host::Local, |login| Host::Ssh(login.host));
     }
     if CONTAINER_PROGRAMS.contains(&name) {
         return container_of(args).map_or(Host::Local, |container| {
@@ -108,25 +122,63 @@ pub fn host_of_command(argv: &[String]) -> Host {
     Host::Local
 }
 
-/// The host an ssh command line connects to, without its user: the first
-/// argument that is not an option or an option's value.
-fn ssh_destination(args: &[String]) -> Option<String> {
+/// How the ssh command line `argv` logs in to its host, to log in there
+/// again; `None` for any other program, or an ssh that connects nowhere.
+pub(super) fn login_of_command(argv: &[String]) -> Option<SshLogin> {
+    let (program, args) = unwrapped(argv).split_first()?;
+    let name = program.rsplit('/').next().unwrap_or(program);
+    if name != SSH {
+        return None;
+    }
+    let mut options = Vec::new();
+    let mut destination = None;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         if arg == "--" {
-            return args.next().map(|arg| bare_host(arg));
+            destination = destination.or_else(|| args.next());
+            break;
         }
         let Some(flags) = arg.strip_prefix('-') else {
-            return Some(bare_host(arg));
+            // Options may follow the destination too; the next word after
+            // it starts the command the host runs.
+            if destination.is_some() {
+                break;
+            }
+            destination = Some(arg);
+            continue;
         };
         // Flags bundle (`-tt`, `-p22`): the first one taking a value takes
         // the rest of the argument, or the next one when nothing is left.
-        let value_at = flags.find(|flag| SSH_VALUE_FLAGS.contains(flag));
-        if value_at.is_some_and(|at| at + 1 == flags.len()) {
-            args.next();
+        for (at, flag) in flags.char_indices() {
+            if SSH_LOGIN_SWITCHES.contains(flag) {
+                options.push(format!("-{flag}"));
+            }
+            if !SSH_VALUE_FLAGS.contains(flag) {
+                continue;
+            }
+            let rest = &flags[at + flag.len_utf8()..];
+            let value = match rest.is_empty() {
+                true => args.next().map(String::as_str),
+                false => Some(rest),
+            };
+            // Winter's own options, in a login it made again, are not part
+            // of how the first one was made.
+            if let Some(value) = value
+                && SSH_LOGIN_FLAGS.contains(flag)
+                && !SSH_LOGIN_OPTIONS.contains(&value)
+            {
+                options.extend([format!("-{flag}"), value.to_string()]);
+            }
+            break;
         }
     }
-    None
+    let destination = destination?.clone();
+    Some(SshLogin {
+        dir: None,
+        host: bare_host(&destination),
+        destination,
+        options,
+    })
 }
 
 /// `destination` without its scheme, user, and port: `ssh://me@box:22` is
@@ -268,6 +320,27 @@ mod tests {
             host("docker run -it ubuntu"),
             Host::Container("docker".into())
         );
+    }
+
+    #[test]
+    fn test_a_login_keeps_how_it_connects_and_leaves_the_rest() {
+        let login = |line: &str| {
+            let argv: Vec<String> = line.split_whitespace().map(str::to_string).collect();
+            login_of_command(&argv).map(|login| (login.destination, login.options.join(" ")))
+        };
+        let some = |to: &str, options: &str| Some((to.to_string(), options.to_string()));
+        assert_eq!(
+            login("ssh -vA4p2222 -L 80:x:80 -i key -J hop me@box -l ann top -p 1"),
+            some("me@box", "-4 -p 2222 -i key -J hop -l ann"),
+            "options after the host count, the command's own do not"
+        );
+        assert_eq!(
+            login("ssh -o ClearAllForwardings=yes -o RemoteCommand=none -p 22 -t -- box tmux"),
+            some("box", "-p 22"),
+            "a login made again reads as the first"
+        );
+        assert_eq!(login("vim ssh"), None);
+        assert_eq!(login("ssh -V"), None, "connects nowhere");
     }
 
     #[test]

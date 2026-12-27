@@ -168,7 +168,11 @@ impl App {
         let running = terminal.command_running() || facts.program.is_some();
         // Waiting at its prompt, it is named after its shell, as before it
         // ran anything; what it ran last goes under the name.
-        let idle = || shell_name(terminal).unwrap_or_else(|| self.buffer_full_name(buffer));
+        let idle = || {
+            self.tmux_label(buffer)
+                .or_else(|| shell_name(terminal))
+                .unwrap_or_else(|| self.buffer_full_name(buffer))
+        };
         let (task, last, ran) = match (running, last) {
             // The processes say what runs exactly; the shell's own word, as
             // it echoed the line being edited, can hold its redraws.

@@ -15,7 +15,7 @@ use crate::paths;
 use crate::process::command;
 
 use super::scripts::EXIT_MEANINGS;
-use super::{Method, Remote, RemoteError};
+use super::{Method, Remote, RemoteError, SshHost, SshLogin};
 
 // ========================================================================
 // Constants
@@ -41,7 +41,7 @@ const CHUNK: usize = 64 * 1024;
 
 const SUDO: &str = "sudo";
 const DOCKER: &str = "docker";
-const SSH: &str = "ssh";
+pub(super) const SSH: &str = "ssh";
 
 /// Asks sudo to fail rather than ask for a password: it could only ask on a
 /// terminal, and there is none.
@@ -60,8 +60,8 @@ const LOCALE: (&str, &str) = ("LC_ALL", "C");
 
 /// How a script is run on the far side: `sh -c SCRIPT sh ARGS…`, the
 /// second `sh` being `$0`.
-const SHELL: &str = "sh";
-const SHELL_SCRIPT: &str = "-c";
+pub(super) const SHELL: &str = "sh";
+pub(super) const SHELL_SCRIPT: &str = "-c";
 
 /// What SSH is always given: never a prompt (there is nobody to answer it),
 /// and not long to wait for a host that is not there.
@@ -70,6 +70,12 @@ const SSH_OPTIONS: [&str; 4] = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"
 /// One connection kept open per host for ten minutes after its last use,
 /// so a listing after the first costs a round trip, not a handshake.
 const SSH_SHARING: [&str; 4] = ["-o", "ControlMaster=auto", "-o", "ControlPersist=10m"];
+
+/// What a login made again is given before its own options, the first of a
+/// kind being the one SSH keeps: none of the port forwardings the terminal's
+/// own `ssh` holds, nor a command its configuration runs in place of ours.
+pub const SSH_LOGIN_OPTIONS: [&str; 4] =
+    ["-o", "ClearAllForwardings=yes", "-o", "RemoteCommand=none"];
 
 /// Where the shared connections' sockets live, under the private directory.
 const SSH_SOCKETS: &str = "ssh";
@@ -138,6 +144,48 @@ pub(super) fn script(
         return Err(RemoteError::NeedsPassword);
     }
     Err(RemoteError::Failed(reason(&remote.method, &finished)))
+}
+
+/// Run `script` on the host `login` reaches, never prompting, and give back
+/// what it printed. How connections are shared is left to the user's own
+/// configuration, so one already open there is used.
+pub(super) fn login_script(
+    login: &SshLogin,
+    script: &str,
+    deadline: Duration,
+) -> Result<Vec<u8>, RemoteError> {
+    let mut command = command(SSH);
+    command
+        .args(SSH_OPTIONS)
+        .args(login_args(login))
+        .args(["-T", "--", &login.destination])
+        .arg(remote_command(script, &[]));
+    if let Some(dir) = &login.dir {
+        command.current_dir(dir);
+    }
+    let finished = run(&mut command, None, deadline)?;
+    if finished.success {
+        return Ok(after_marker(finished.stdout));
+    }
+    let method = Method::Ssh(SshHost {
+        host: login.host.clone(),
+        port: None,
+        user: None,
+    });
+    Err(RemoteError::Failed(reason(&method, &finished)))
+}
+
+/// What `ssh` is given before the destination to log in as `login` did.
+pub(super) fn login_args(login: &SshLogin) -> impl Iterator<Item = String> {
+    SSH_LOGIN_OPTIONS
+        .into_iter()
+        .map(str::to_string)
+        .chain(login.options.iter().cloned())
+}
+
+/// What `command` prints, run on this machine.
+pub(super) fn output(command: &mut Command, deadline: Duration) -> Result<Vec<u8>, RemoteError> {
+    run(command, None, deadline).map(|finished| finished.stdout)
 }
 
 /// Whether `sudo` would act now without asking for a password.
@@ -230,6 +278,17 @@ fn remote_command(script: &str, args: &[&str]) -> String {
         .map(sh_quote)
         .collect();
     format!("printf '%s\\n' {SSH_MARKER}; {}", words.join(" "))
+}
+
+/// The line that has a host's login shell run `script` with `args` in place
+/// of itself, every word quoted for that shell, in the user's own locale.
+pub(super) fn shell_line(script: &str, args: &[&str]) -> String {
+    let words: Vec<String> = ["exec", SHELL, SHELL_SCRIPT, script, SHELL]
+        .into_iter()
+        .chain(args.iter().copied())
+        .map(sh_quote)
+        .collect();
+    words.join(" ")
 }
 
 /// `word` as a POSIX shell reads it back unchanged: as it is where nothing

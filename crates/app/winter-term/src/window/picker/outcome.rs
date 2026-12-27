@@ -10,6 +10,7 @@ use winter_model::layout::TabId;
 
 use crate::window::App;
 use crate::window::agents::Agent;
+use crate::window::agents::tmux::TmuxTarget;
 use crate::window::editor::buffers::BufferId;
 #[cfg(feature = "wasm-extensions")]
 use crate::window::extension_installs::ExtensionRequest;
@@ -44,6 +45,8 @@ pub(in crate::window) enum AgentRequest {
     AskEndSession(String),
     /// Attach a mux session no tab shows in a tab of its own, by its name.
     AttachSession(String),
+    /// Attach a tmux session, here or on a host, in a tab of its own.
+    AttachTmux(TmuxTarget),
     /// Show this terminal, an agent's started by hand or one running none,
     /// going to the workspace put aside it is in first, or showing it in a
     /// tab, buried.

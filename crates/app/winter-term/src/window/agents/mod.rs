@@ -21,6 +21,7 @@ mod server;
 mod status;
 pub(in crate::window) mod subagents;
 mod terminals;
+pub(in crate::window) mod tmux;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -42,6 +43,7 @@ pub(in crate::window) use record::Agent;
 use record::DEFAULT_WORKTREES;
 use server::ensure_mux_server;
 pub(in crate::window) use status::AgentStates;
+use tmux::{TmuxAnswer, TmuxTarget};
 
 use super::App;
 use super::editor::buffers::{BufferId, Owner};
@@ -171,6 +173,9 @@ pub(in crate::window) enum Done {
     ServerStarted(u32),
     /// An agent's worktree is ready: start it there.
     Start(Start),
+    /// What a host said of its tmux sessions, for the open
+    /// `Sessions: Gallery`.
+    Tmux(TmuxAnswer),
 }
 
 /// An agent to start in a session of its own.
@@ -208,6 +213,9 @@ pub(in crate::window) struct Inbox {
     /// Every session of the mux server, as the Sessions view last found
     /// them: its Background section shows those no tab shows.
     sessions: Vec<SessionInfo>,
+    /// The terminals opened to attach to a tmux session, with which. One
+    /// closed since may linger: a buffer's id is never given out again.
+    tmux_tabs: HashMap<BufferId, TmuxTarget>,
     tx: Sender<Done>,
 }
 
@@ -251,6 +259,7 @@ impl Default for Inbox {
             asked: None,
             rx,
             sessions: Vec::new(),
+            tmux_tabs: HashMap::new(),
             tx,
         }
     }
@@ -310,6 +319,7 @@ impl App {
                 self.new_mux_tab(&session);
                 self.sync_live_views();
             }
+            AgentRequest::AttachTmux(target) => self.attach_tmux(target),
             AgentRequest::ShowTerminal(terminal) => self.reveal_terminal(terminal),
         }
     }
@@ -338,6 +348,7 @@ impl App {
                 Done::Viewed(agents, sessions) => self.fill_agents_view(agents, sessions),
                 Done::ServerStarted(pid) => self.runtime.strays.push(pid),
                 Done::Start(start) => self.start_agent(start, focused),
+                Done::Tmux(answer) => self.add_tmux_tiles(answer),
             }
         }
         any

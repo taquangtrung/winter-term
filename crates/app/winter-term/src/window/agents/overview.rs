@@ -1,5 +1,5 @@
 //! `Sessions: Gallery`: agents and terminal sessions
-//! (including detached mux sessions) as a gallery of tiles over the window,
+//! (including detached mux sessions and tmux's) as a gallery of tiles over the window,
 //! status badge, details, and a spinner while working or running. Typing
 //! filters the tiles; `Enter` or a double click opens or attaches one.
 
@@ -8,13 +8,16 @@ use misty::widgets::{RowContent, RowIcon, Tile, TileSource};
 use misty::{Span, StyledText, Svg, ThemeToken};
 
 use winter_base::project;
+use winter_base::remote::TmuxServer;
 use winter_model::paint::IconKind;
 use winter_model::path::expand_home;
 use winter_mux::protocol::SessionInfo;
 
+use super::tmux::{TmuxAnswer, TmuxEntry, tmux_entries};
 use super::{Agent, AgentRow, Done, ensure_mux_server, list_agents, mux_session_infos};
 use crate::icons;
 use crate::window::App;
+use crate::window::editor::buffers::BufferId;
 use crate::window::input::overlay::Overlay;
 use crate::window::notice::WindowNotice;
 use crate::window::panels::views::sessions::{
@@ -66,16 +69,26 @@ const TERMINAL_FAILED: StateBadge = ("error", ThemeToken::Danger, "Exited with c
 /// Subtitle line for a detached mux session tile.
 const MUX_SESSION_LABEL: &str = "mux session";
 
+/// The second line of a tmux session's tile, and of a host's that did not
+/// say what sessions it has.
+const TMUX_SESSION_LABEL: &str = "tmux session";
+const TMUX_UNKNOWN_LABEL: &str = "tmux sessions unknown";
+
+/// The badge of a host that did not say what tmux sessions it has.
+const HOST_FAILED: StateBadge = ("error", ThemeToken::Warning, "Could not ask");
+
 /// Extra filter keywords for terminal and background tiles.
 const FILTER_TERMINAL: &str = "terminal";
 const FILTER_FLOATING: &str = "floating";
 const FILTER_BACKGROUND: &str = "background terminal mux";
+const FILTER_TMUX: &str = "tmux";
 
 /// Section headings in `Sessions: Gallery`.
 const SECTION_AGENTS: &str = "Agents";
 const SECTION_TERMINALS: &str = "Terminals";
 const SECTION_FLOATING: &str = "Floating";
 const SECTION_BACKGROUND: &str = "Background";
+const SECTION_TMUX: &str = "tmux";
 
 // ========================================================================
 // Data Structures
@@ -101,6 +114,8 @@ pub(in crate::window) struct SessionTiles {
 pub(in crate::window) struct Overviewed {
     pub(in crate::window) agents: Vec<Agent>,
     pub(in crate::window) sessions: Vec<SessionInfo>,
+    /// This machine's tmux sessions.
+    pub(in crate::window) tmux: Vec<TmuxEntry>,
 }
 
 /// The gallery's tiles, which the query filters, while it is open over
@@ -145,6 +160,7 @@ enum Section {
     Background,
     Floating,
     Terminals,
+    Tmux,
 }
 
 // ========================================================================
@@ -163,14 +179,35 @@ impl Overview {
         }
     }
 
+    /// Take in tmux `tiles` found since it opened, the last section, but for
+    /// those it has: the tiles shown stay where they are, the cursor too.
+    fn add_tmux(&mut self, tiles: Vec<OverviewTile>) {
+        for tile in tiles {
+            let is_known = self
+                .all
+                .iter()
+                .any(|known| known.section == Section::Tmux && known.open == tile.open);
+            if !is_known {
+                self.all.push(tile);
+            }
+        }
+        self.filter();
+    }
+
     /// Show only the tiles holding every word of `query`, in any case.
     fn set_query(&mut self, query: String) {
+        self.query = query;
+        self.cursor = 0;
+        self.filter();
+    }
+
+    /// Show the tiles the query lets through.
+    fn filter(&mut self) {
+        let query = &self.query;
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
         self.shown = (0..self.all.len())
             .filter(|&at| words.iter().all(|word| self.all[at].words.contains(word)))
             .collect();
-        self.query = query;
-        self.cursor = 0;
     }
 
     /// What is typed into the filter field.
@@ -249,6 +286,7 @@ impl Section {
             Self::Background => SECTION_BACKGROUND,
             Self::Floating => SECTION_FLOATING,
             Self::Terminals => SECTION_TERMINALS,
+            Self::Tmux => SECTION_TMUX,
         }
     }
 
@@ -259,6 +297,7 @@ impl Section {
             Self::Terminals => 1,
             Self::Floating => 2,
             Self::Background => 3,
+            Self::Tmux => 4,
         }
     }
 }
@@ -277,7 +316,13 @@ impl App {
             let sessions = mux_session_infos().unwrap_or_default();
             let names: Vec<String> = sessions.iter().map(|info| info.name.clone()).collect();
             let agents = list_agents(&dir, &names).unwrap_or_default();
-            Ok(Done::Overviewed(Overviewed { agents, sessions }))
+            // A tmux that does not answer leaves its section out.
+            let tmux = tmux_entries(TmuxServer::Local).unwrap_or_default();
+            Ok(Done::Overviewed(Overviewed {
+                agents,
+                sessions,
+                tmux,
+            }))
         });
     }
 
@@ -305,6 +350,7 @@ impl App {
                     .into_iter()
                     .map(tile_of_background),
             );
+            tiles.extend(self.tmux_tiles(found.tmux));
         }
         if tiles.is_empty() {
             self.notify(WindowNotice::NoAgents);
@@ -312,6 +358,30 @@ impl App {
         }
         let overview = Overview::new(tiles);
         self.open_overlay(Overlay::Gallery(Box::new(overview)));
+        self.ask_hosts_for_tmux();
+    }
+
+    /// Add what a host said of its tmux sessions to the gallery, if it is
+    /// still open.
+    pub(super) fn add_tmux_tiles(&mut self, answer: TmuxAnswer) {
+        let tiles = match answer.said {
+            Ok(entries) => self.tmux_tiles(entries),
+            Err(why) => vec![tile_of_silent_host(answer.from, &answer.host, &why)],
+        };
+        if let Some(overview) = self.parts.overview_mut() {
+            overview.add_tmux(tiles);
+            self.dirty = true;
+        }
+    }
+
+    /// The tiles of the tmux sessions `entries` no tab was opened for: one
+    /// that was has its terminal's tile.
+    fn tmux_tiles(&self, entries: Vec<TmuxEntry>) -> Vec<OverviewTile> {
+        entries
+            .into_iter()
+            .filter(|entry| !self.has_tmux_tab(&entry.target))
+            .map(tile_of_tmux)
+            .collect()
     }
 
     /// The tiles of `agents`, the managed agents found, and of the agents
@@ -542,6 +612,62 @@ fn tile_of_background(entry: BackgroundEntry) -> OverviewTile {
     }
 }
 
+/// The tile of a tmux session `entry`, attached in a new tab when opened:
+/// its name and then its host, and how many windows and clients it has.
+fn tile_of_tmux(entry: TmuxEntry) -> OverviewTile {
+    let host = entry.target.server.host().unwrap_or_default();
+    let holds = match entry.clients {
+        0 => counted(entry.windows, "window"),
+        clients => format!("{}, {clients} attached", counted(entry.windows, "window")),
+    };
+    let title = project_title(&entry.target.name, host);
+    let mut tile = with_state(Tile::styled(title), BACKGROUND_BADGE, BACKGROUND_BADGE.2)
+        .with_line(TMUX_SESSION_LABEL)
+        .with_line(holds)
+        .with_line("");
+    if let Some(icon) = terminal_symbol_icon(ThemeToken::Muted) {
+        tile = tile.with_icon(icon);
+    }
+    let words = [entry.target.name.as_str(), host, FILTER_TMUX]
+        .join(" ")
+        .to_lowercase();
+    OverviewTile {
+        open: WindowOutcome::Agent(AgentRequest::AttachTmux(entry.target)),
+        place: None,
+        section: Section::Tmux,
+        tile,
+        words,
+    }
+}
+
+/// The tile of a `host` that did not say what tmux sessions it has, and
+/// `why`; opening it shows the terminal logged in there.
+fn tile_of_silent_host(terminal: BufferId, host: &str, why: &str) -> OverviewTile {
+    let mut tile = with_state(Tile::new(host), HOST_FAILED, HOST_FAILED.2)
+        .with_line(TMUX_UNKNOWN_LABEL)
+        .with_line(why)
+        .with_line("")
+        .with_tooltip(why);
+    if let Some(icon) = terminal_symbol_icon(ThemeToken::Muted) {
+        tile = tile.with_icon(icon);
+    }
+    OverviewTile {
+        open: WindowOutcome::Agent(AgentRequest::ShowTerminal(terminal)),
+        place: None,
+        section: Section::Tmux,
+        tile,
+        words: format!("{host} {FILTER_TMUX}").to_lowercase(),
+    }
+}
+
+/// `count` of `noun`: `1 window`, `3 windows`.
+fn counted(count: usize, noun: &str) -> String {
+    match count {
+        1 => format!("1 {noun}"),
+        _ => format!("{count} {noun}s"),
+    }
+}
+
 /// A tile's title: its `name`, then its `project` muted, when known.
 fn project_title(name: &str, project: &str) -> StyledText {
     let title = StyledText::plain(name, ThemeToken::Foreground.into());
@@ -659,8 +785,9 @@ fn symbol_icon(symbol: &'static str, color: ThemeToken) -> Option<RowIcon> {
 mod tests {
     use super::*;
     use misty::widgets::Badge;
+    use winter_base::remote::SshLogin;
 
-    use crate::window::editor::buffers::BufferId;
+    use crate::window::agents::tmux::TmuxTarget;
     use crate::window::frame::view_tree::test_support;
     use misty::TextColor;
 
@@ -880,6 +1007,7 @@ mod tests {
             TERMINAL_DONE,
             TERMINAL_FAILED,
             BACKGROUND_BADGE,
+            HOST_FAILED,
         ];
         for (symbol, color, _) in badges {
             assert!(
@@ -957,6 +1085,7 @@ mod tests {
         app.show_overview(Overviewed {
             agents: Vec::new(),
             sessions: Vec::new(),
+            tmux: Vec::new(),
         });
 
         assert!(
@@ -991,6 +1120,62 @@ mod tests {
         let tile = overview.tile(0);
         assert_eq!(state_of(&tile), Some("Background"));
         assert_eq!(tile.lines.len(), TILE_LINES);
+    }
+
+    #[test]
+    fn test_a_host_s_tmux_sessions_join_the_open_gallery_under_the_cursor() {
+        let session = |id: &str, name: &str| TmuxEntry {
+            clients: 0,
+            target: TmuxTarget {
+                id: id.to_string(),
+                name: name.to_string(),
+                server: TmuxServer::Ssh(SshLogin {
+                    destination: "me@box".to_string(),
+                    dir: None,
+                    host: "box".to_string(),
+                    options: Vec::new(),
+                }),
+            },
+            windows: 2,
+        };
+        let answer = |said| TmuxAnswer {
+            from: BufferId(1),
+            host: "box".to_string(),
+            said,
+        };
+        let (mut app, ..) = gallery_app(Overview::new(vec![
+            agent_tile("fix-login", "winter", Standing::Working),
+            agent_tile("docs", "misty", Standing::Waiting),
+        ]));
+        app.parts.overview_mut().expect("open").cursor = 1;
+        let both = vec![session("$0", "work"), session("$1", "logs")];
+        app.add_tmux_tiles(answer(Ok(both.clone())));
+        app.add_tmux_tiles(answer(Ok(both)));
+        app.add_tmux_tiles(answer(Err("needs a key".to_string())));
+        let overview = app.parts.overview_mut().expect("open");
+        assert_eq!(overview.tile_count(), 5, "a second answer adds nothing");
+        assert_eq!(overview.cursor, 1, "where it was");
+        assert_eq!(overview.section_before(2), Some(SECTION_TMUX));
+        assert_eq!(
+            overview.outcome(4),
+            Some(WindowOutcome::Agent(AgentRequest::ShowTerminal(BufferId(
+                1
+            )))),
+            "a host that did not say leads to its terminal"
+        );
+        overview.set_query("box logs".to_string());
+        assert_eq!(
+            overview.outcome(0),
+            Some(WindowOutcome::Agent(AgentRequest::AttachTmux(
+                session("$1", "logs").target
+            )))
+        );
+        app.dismiss_overlay();
+        app.add_tmux_tiles(answer(Ok(vec![session("$2", "late")])));
+        assert!(
+            app.parts.overview().is_none(),
+            "a late answer opens nothing"
+        );
     }
 
     #[test]
