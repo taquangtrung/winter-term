@@ -170,6 +170,7 @@ fn misty_theme(theme: &Theme) -> MistyTheme {
     // A list's selected row in the menus' band color, apart from selected
     // text, as Winter's own lists drew it.
     misty.selected_row = rgb(theme.menu_hover_bg);
+    misty.inactive_selected_row = Some(rgb(theme.inactive_selected_bg));
     misty.selection = rgb(theme.selection_bg);
     misty.surface = rgb(theme.tabbar_bg);
     misty.warning = rgb(theme.ansi[ANSI_YELLOW]);
@@ -243,6 +244,22 @@ mod tests {
         assert!(is_light(&Theme::light()));
         assert!(!is_light(&dark));
         assert_eq!(light.surface, rgb(Theme::light().tabbar_bg));
+    }
+
+    /// Regression: the selected item looked nearly the same with the keyboard
+    /// as without it, so nobody noticed which panel had it.
+    #[test]
+    fn test_a_selected_item_plainly_says_whether_its_view_has_the_keyboard() {
+        for theme in [Theme::dark(), Theme::light()] {
+            let focused = misty_theme(&theme);
+            let unfocused = focused.unfocused();
+            let apart = focused.selected_row.contrast(unfocused.selected_row);
+            assert!(apart >= 1.35, "told apart: {apart}");
+            let place = unfocused.selected_row.contrast(focused.background);
+            assert!((1.1..1.3).contains(&place), "in sight, faintly: {place}");
+            let text = focused.foreground.contrast(focused.selected_row);
+            assert!(text >= 4.5, "its text reads: {text}");
+        }
     }
 
     #[test]

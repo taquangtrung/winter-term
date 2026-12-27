@@ -76,11 +76,17 @@ const TAB_STRIP_SHADE_LIGHT: f32 = 0.08;
 /// dark text still reads on them.
 const POPUP_BG_DARK: &str = "#252526";
 
-/// Default active background color for selected items on dark themes.
-const MENU_HOVER_DARK: &str = "#2b4466";
+/// The selected item's background on dark themes: strong enough that the eye
+/// finds where the keys go from across the window.
+const MENU_HOVER_DARK: &str = "#274f8a";
 
-/// Default active background color for selected items on light themes.
-const MENU_HOVER_LIGHT: &str = "#d6e2f0";
+/// The selected item's background on light themes.
+const MENU_HOVER_LIGHT: &str = "#9dc3f2";
+
+/// How much of the text color tints the selected item of a view without the
+/// keyboard: a gray that keeps the place, with none of the blue that says
+/// where the keys go.
+const INACTIVE_SELECTED_TINT: f32 = 0.06;
 
 /// How much of the text color tints the cursor's row.
 const CURSOR_LINE_TINT: f32 = 0.06;
@@ -175,6 +181,9 @@ pub struct Theme {
     pub cursor_line_bg: Rgb,
     /// [`Theme::cursor_line_bg`] in a pane without the keyboard, dimmer.
     pub inactive_cursor_line_bg: Rgb,
+    /// [`Theme::menu_hover_bg`] of a selected item in a view without the
+    /// keyboard, a faint gray.
+    pub inactive_selected_bg: Rgb,
     /// Background of the target row during jump preview (e.g. Buffer Jump, Outline, Skim).
     /// Only painted where a cell has no background color of its own.
     pub jump_target_bg: Rgb,
@@ -195,7 +204,7 @@ pub struct Theme {
     /// Elevated surface of the dropdown menu panel, lighter than the terminal so
     /// the menu reads as a card floating above it.
     pub menu_bg: Rgb,
-    /// Highlight behind a hovered dropdown menu item.
+    /// Highlight behind a menu's hovered item and a view's selected one.
     pub menu_hover_bg: Rgb,
     /// The spinner of work under way (a busy tab, an agent at work), or
     /// `None` for [`Self::active_indicator`] brightened toward the
@@ -609,6 +618,7 @@ impl Theme {
             cursor_fg: none,
             cursor_line_bg: none,
             inactive_cursor_line_bg: none,
+            inactive_selected_bg: none,
             jump_target_bg: none,
             divider: none,
             find_label_bg: none,
@@ -670,6 +680,7 @@ impl Theme {
         self.inactive_cursor_line_bg = self
             .background
             .mix(self.foreground, INACTIVE_CURSOR_LINE_TINT);
+        self.inactive_selected_bg = self.background.mix(self.foreground, INACTIVE_SELECTED_TINT);
         let jump_tint = match dark {
             true => JUMP_TARGET_TINT_DARK,
             false => JUMP_TARGET_TINT_LIGHT,
