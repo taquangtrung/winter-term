@@ -38,16 +38,23 @@ const MATCHER_KEY: &str = "matcher";
 /// Each Claude Code event Winter hears of: the event, the tools it is for
 /// (`None` for every one), and the command it runs. A permission, a
 /// question, a plan to approve, and an MCP server's request each stop it
-/// on what it asks; the tool going on, or the request answered, sets it
-/// working again; the turn's end leaves it waiting, as does a session
-/// starting: Claude Code ends one on `/clear` and `/resume` too, and the
+/// on what it asks; the tool finishing, failing, or refused by auto mode, or
+/// the request answered, sets it working again; the turn's end leaves it
+/// waiting, as does an interrupt, which a permission turned down is too, and
+/// a session starting: Claude Code ends one on `/clear` and `/resume` too, and the
 /// agent waits in the next. A compaction starts one mid turn, so it is left
-/// out.
-const CLAUDE_HOOKS: [(&str, Option<&str>, &str); 10] = [
+/// out. A prompt still up after a few seconds is told of again, in case the
+/// screen was misread as answered meanwhile.
+const CLAUDE_HOOKS: [(&str, Option<&str>, &str); 14] = [
     ("UserPromptSubmit", None, "winter agent report working"),
     (
         "PermissionRequest",
         None,
+        "winter agent report asking permission",
+    ),
+    (
+        "Notification",
+        Some("permission_prompt"),
         "winter agent report asking permission",
     ),
     (
@@ -62,7 +69,10 @@ const CLAUDE_HOOKS: [(&str, Option<&str>, &str); 10] = [
     ),
     ("Elicitation", None, "winter agent report asking input"),
     ("PostToolUse", None, "winter agent report working"),
+    ("PostToolUseFailure", None, "winter agent report working"),
+    ("PermissionDenied", None, "winter agent report working"),
     ("ElicitationResult", None, "winter agent report working"),
+    ("Interrupt", None, "winter agent report waiting"),
     ("Stop", None, "winter agent report waiting"),
     ("SessionEnd", None, "winter agent report stopped"),
     (
@@ -382,7 +392,7 @@ mod tests {
         let first = install(&home.0).expect("installed");
         assert_eq!(
             first.agents,
-            [(Agent::ClaudeCode, Outcome::Added(9, 1, settings.clone()))]
+            [(Agent::ClaudeCode, Outcome::Added(13, 1, settings.clone()))]
         );
         let written = fs::read_to_string(&settings).expect("read");
         assert!(
@@ -421,10 +431,9 @@ mod tests {
             started["hooks"][0]["command"],
             "winter agent report waiting"
         );
-        assert!(
-            root["hooks"].get("Notification").is_none(),
-            "the outdated hook, and its event, gone"
-        );
+        let told = &root["hooks"]["Notification"];
+        assert_eq!(told.as_array().map(Vec::len), Some(1), "the outdated gone");
+        assert_eq!(told[0]["matcher"], "permission_prompt");
 
         let again = install(&home.0).expect("installed");
         assert_eq!(again.agents, [(Agent::ClaudeCode, Outcome::Already)]);

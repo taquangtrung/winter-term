@@ -49,7 +49,7 @@ Without hooks, Winter guesses from the terminal: a spinner in the title or on sc
 
 Winter knows an agent runs from the terminal's processes, with or without hooks. Once the agent exits, even by crashing, its tab is a plain terminal again.
 
-Hooks are more accurate. Run `Agent: Install Hooks` once (or `winter agent install-hooks`), then restart running agents. It adds them to Claude Code's and Codex's settings and keeps your own hooks. Any agent can report itself with `winter agent report working`, `waiting`, `stopped`, or `asking permission|question|plan|input`; outside Winter the command does nothing. To add Claude Code's by hand, in `~/.claude/settings.json`:
+Hooks are more accurate. Run `Agent: Install Hooks` once (or `winter agent install-hooks`), then restart running agents. It adds them to Claude Code's and Codex's settings and keeps your own hooks. Run it again after updating Winter, to add any new ones. Any agent can report itself with `winter agent report working`, `waiting`, `stopped`, or `asking permission|question|plan|input`; outside Winter the command does nothing. To add Claude Code's by hand, in `~/.claude/settings.json`:
 
 ```json
 {
@@ -61,7 +61,13 @@ Hooks are more accurate. Run `Agent: Install Hooks` once (or `winter agent insta
       { "matcher": "ExitPlanMode", "hooks": [{ "type": "command", "command": "winter agent report asking plan" }] }
     ],
     "Elicitation": [{ "hooks": [{ "type": "command", "command": "winter agent report asking input" }] }],
+    "Notification": [
+      { "matcher": "permission_prompt", "hooks": [{ "type": "command", "command": "winter agent report asking permission" }] }
+    ],
     "PostToolUse": [{ "hooks": [{ "type": "command", "command": "winter agent report working" }] }],
+    "PostToolUseFailure": [{ "hooks": [{ "type": "command", "command": "winter agent report working" }] }],
+    "PermissionDenied": [{ "hooks": [{ "type": "command", "command": "winter agent report working" }] }],
+    "Interrupt": [{ "hooks": [{ "type": "command", "command": "winter agent report waiting" }] }],
     "ElicitationResult": [{ "hooks": [{ "type": "command", "command": "winter agent report working" }] }],
     "Stop": [{ "hooks": [{ "type": "command", "command": "winter agent report waiting" }] }],
     "SessionEnd": [{ "hooks": [{ "type": "command", "command": "winter agent report stopped" }] }],

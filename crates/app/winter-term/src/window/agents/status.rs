@@ -67,6 +67,9 @@ const LINE_PREFIX: [char; 2] = ['↳', '•'];
 /// shown or buried, it stands as it did.
 #[derive(Debug, Default)]
 pub(in crate::window) struct AgentStates {
+    /// The terminals whose agents ask for permission and have shown the
+    /// prompt since, their spinners gone: one spinning again was answered.
+    prompted: HashSet<BufferId>,
     /// The terminals whose agents report through their hooks, which the
     /// title then never overrules.
     reporting: HashSet<BufferId>,
@@ -98,6 +101,7 @@ impl AgentStates {
 
     /// Forget the agent in `terminal`, let go of.
     pub(in crate::window) fn forget(&mut self, terminal: BufferId) {
+        self.prompted.remove(&terminal);
         self.reporting.remove(&terminal);
         self.states.remove(&terminal);
         self.unseen.remove(&terminal);
@@ -109,6 +113,7 @@ impl AgentStates {
         let states = self
             .states
             .keys()
+            .chain(&self.prompted)
             .chain(&self.reporting)
             .chain(&self.unseen);
         states.copied().collect()
@@ -457,17 +462,43 @@ impl App {
     }
 
     /// What `terminal`'s screen, new output on it, says of the agent in it:
-    /// whether one runs (see [`Self::note_agent_presence`]), and where its
-    /// hooks do not report, working while a line is led by a spinner, as an
+    /// whether one runs (see [`Self::note_agent_presence`]), whether a
+    /// permission it asked for was given, and where its hooks do not report,
+    /// working while a line is led by a spinner, as an
     /// agent that sets no title (Antigravity) draws one, else as its title
     /// says.
     pub(in crate::window) fn note_agent_screen(&mut self, terminal: BufferId) {
         self.note_agent_presence(terminal);
+        if self.tabs.agents.of(terminal) == Some(AgentState::Asking(AskKind::Permission)) {
+            let spinning = self
+                .open_tabs
+                .terminal_of(terminal)
+                .is_some_and(|term| screen_spinning(term.grid()));
+            self.note_permission_screen(terminal, spinning);
+        }
         if self.tabs.agents.reporting.contains(&terminal) || !self.runs_agent(terminal) {
             return;
         }
         let state = self.screen_state(terminal);
         self.set_agent_state(terminal, state);
+    }
+
+    /// What the screen of `terminal`, whose agent asks for permission, says
+    /// of the prompt, a spinner on it when `spinning`. No hook tells that a
+    /// permission was given: the next comes once the tool has finished, which
+    /// can take minutes. The prompt takes the spinner's place, so a spinner
+    /// back after it says the agent works again; one still there from before
+    /// the prompt was drawn says nothing.
+    fn note_permission_screen(&mut self, terminal: BufferId, spinning: bool) {
+        match spinning {
+            true if self.tabs.agents.prompted.contains(&terminal) => {
+                self.set_agent_state(terminal, AgentState::Working);
+            }
+            true => {}
+            false => {
+                self.tabs.agents.prompted.insert(terminal);
+            }
+        }
     }
 
     /// The first of `programs`, a terminal's foreground program and what it
@@ -513,6 +544,7 @@ impl App {
         if before == Some(state) {
             return;
         }
+        self.tabs.agents.prompted.remove(&terminal);
         self.dirty = true;
         // In front of its pane, buried or zoomed out of sight being neither.
         let in_front = self
@@ -890,6 +922,28 @@ mod tests {
             !app.tabs.agents.reporting.contains(&terminal),
             "its hooks speak for it no more"
         );
+    }
+
+    #[test]
+    fn test_a_permission_given_is_known_by_the_spinner_coming_back() {
+        // The shield stayed on the tab for as long as the allowed command
+        // ran, asking for nothing.
+        let mut app = App::new();
+        let tab = focused_terminal(&mut app);
+        let asking = AgentState::Asking(AskKind::Permission);
+        for _ in 0..2 {
+            app.take_hook_state(tab, asking);
+            app.note_permission_screen(tab, true);
+            assert_eq!(
+                app.tabs.agents.of(tab),
+                Some(asking),
+                "the hook runs before the prompt is drawn over the spinner"
+            );
+            app.note_permission_screen(tab, false);
+            assert_eq!(app.tabs.agents.of(tab), Some(asking), "the prompt is up");
+            app.note_permission_screen(tab, true);
+            assert_eq!(app.tabs.agents.of(tab), Some(AgentState::Working));
+        }
     }
 
     #[test]
