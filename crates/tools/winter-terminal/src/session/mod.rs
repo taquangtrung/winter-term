@@ -5,6 +5,7 @@
 
 mod byte_filter;
 mod host;
+mod patient;
 mod performer;
 mod process;
 mod program;
@@ -15,6 +16,7 @@ mod win_process;
 
 use byte_filter::{ByteFilter, Piece, SequenceMatcher};
 pub use host::Host;
+use patient::Patient;
 use performer::CombinedPerformer;
 pub use reports::{Presentation, ThemeColors};
 #[cfg(target_os = "linux")]
@@ -169,7 +171,7 @@ struct Printing {
     seen: u64,
 }
 
-/// [`TitleFacts`] as last read, and when.
+/// The facts read of a terminal's processes, as last read, and when.
 struct ReadFacts {
     facts: TitleFacts,
     read_at: Instant,
@@ -248,6 +250,12 @@ pub struct Terminal {
     /// What the titles last read of the processes (see
     /// [`Terminal::title_facts`]).
     title_facts: RefCell<Option<ReadFacts>>,
+    /// The read of the processes for [`Terminal::title_facts`].
+    facts_read: RefCell<Patient<TitleFacts>>,
+    /// The read of the foreground program's command line (see
+    /// [`Terminal::foreground_command_line`]).
+    #[cfg(target_os = "linux")]
+    command_read: RefCell<Patient<Option<String>>>,
     transport: TerminalTransport,
 }
 
@@ -491,6 +499,9 @@ impl Terminal {
             last_command: RefCell::new(None),
             printing: Printing::default(),
             title_facts: RefCell::new(None),
+            facts_read: RefCell::default(),
+            #[cfg(target_os = "linux")]
+            command_read: RefCell::default(),
             exit_shown: false,
             failure: None,
             filter: ByteFilter::default(),
@@ -591,6 +602,9 @@ impl Terminal {
             last_command: RefCell::new(None),
             printing: Printing::default(),
             title_facts: RefCell::new(None),
+            facts_read: RefCell::default(),
+            #[cfg(target_os = "linux")]
+            command_read: RefCell::default(),
             exit_shown: false,
             failure: None,
             filter: ByteFilter::default(),
@@ -638,6 +652,9 @@ impl Terminal {
             last_command: RefCell::new(None),
             printing: Printing::default(),
             title_facts: RefCell::new(None),
+            facts_read: RefCell::default(),
+            #[cfg(target_os = "linux")]
+            command_read: RefCell::default(),
             exit_shown: false,
             failure: None,
             filter: ByteFilter::default(),
@@ -1435,25 +1452,10 @@ impl Terminal {
         if let Some(cwd) = self.combined.cwd() {
             return Some(cwd);
         }
-        #[cfg(target_os = "windows")]
-        {
-            let TerminalTransport::Local { child, .. } = &self.transport else {
-                return None;
-            };
-            let pid = child.process_id()?;
-            win_process::query_process_cwd(pid)
-        }
-        #[cfg(target_os = "linux")]
-        {
-            let pid = self.child_pid()?;
-            std::fs::read_link(format!("/proc/{pid}/cwd"))
-                .ok()
-                .and_then(|p| p.into_os_string().into_string().ok())
-        }
-        #[cfg(all(not(target_os = "windows"), not(target_os = "linux")))]
-        {
-            None
-        }
+        self.reads_processes()
+            .then(|| self.child_pid())
+            .flatten()
+            .and_then(directory_of)
     }
 
     /// Name of the foreground process running in this terminal, if any: the
@@ -1498,7 +1500,9 @@ impl Terminal {
     pub fn foreground_programs(&self) -> Vec<String> {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
-            self.foreground_processes().programs
+            self.foreground_leader()
+                .map(|leader| process::read_under(leader).programs)
+                .unwrap_or_default()
         }
         #[cfg(target_os = "windows")]
         {
@@ -1513,24 +1517,6 @@ impl Terminal {
         #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
         {
             Vec::new()
-        }
-    }
-
-    /// What runs in this terminal's foreground: its programs, nearest first,
-    /// and the commands Claude Code's shells among them run.
-    fn foreground_processes(&self) -> process::Under {
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
-        {
-            self.foreground_leader()
-                .map(process::read_under)
-                .unwrap_or_default()
-        }
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-        {
-            process::Under {
-                programs: self.foreground_programs(),
-                shells: Vec::new(),
-            }
         }
     }
 
@@ -1599,31 +1585,83 @@ impl Terminal {
             facts.cwd = self.combined.cwd().or(facts.cwd);
             return facts;
         }
-        let under = self.foreground_processes();
-        let facts = TitleFacts {
-            cwd: self.cwd(),
-            host: self.host(),
-            program: under.programs.first().cloned(),
-            programs: under.programs,
-            shells: under.shells,
+        let read = self.facts_read.borrow_mut().ask(self.facts_reader());
+        let mut facts = match (read, self.title_facts.take()) {
+            (Some(facts), _) => facts,
+            // Still reading: what was last read stands until it is done.
+            (None, Some(last)) => last.facts,
+            (None, None) => TitleFacts::unread(self.remote_host()),
         };
         *self.title_facts.borrow_mut() = Some(ReadFacts {
             facts: facts.clone(),
             read_at: now,
         });
+        facts.cwd = self.combined.cwd().or(facts.cwd);
         facts
+    }
+
+    /// Take what a read of the processes too slow to wait for has said
+    /// since; whether that changed what the titles say.
+    pub fn take_late_facts(&mut self) -> bool {
+        let Some(facts) = self.facts_read.get_mut().take_late() else {
+            return false;
+        };
+        let read = ReadFacts {
+            facts,
+            read_at: Instant::now(),
+        };
+        let last = self.title_facts.get_mut();
+        let changed = last.as_ref().is_none_or(|last| last.facts != read.facts);
+        *last = Some(read);
+        changed
+    }
+
+    /// What reads this terminal's facts of its processes, away from it.
+    fn facts_reader(&self) -> impl FnOnce() -> TitleFacts + Send + 'static {
+        let host = self.remote_host();
+        let shell = self.reads_processes().then(|| self.child_pid()).flatten();
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        let leader = self.foreground_leader();
+        move || {
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            let under = leader.map(process::read_under).unwrap_or_default();
+            #[cfg(target_os = "windows")]
+            let under = process::Under {
+                programs: shell.map(process::programs_under_shell).unwrap_or_default(),
+                shells: Vec::new(),
+            };
+            #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+            let under = process::Under::default();
+            TitleFacts {
+                cwd: shell.and_then(directory_of),
+                host: host.unwrap_or_else(|| host_under(shell)),
+                program: under.programs.first().cloned(),
+                programs: under.programs,
+                shells: under.shells,
+            }
+        }
     }
 
     /// Whether the program in the foreground has finished since the last
     /// look, the shell back in its place: the title it set is stale then,
     /// the shell's to set again.
     pub fn take_program_exit(&mut self) -> bool {
-        let running = self.foreground_command_line().is_some();
+        let running = self.is_program_in_foreground();
+        if running {
+            // Noted for [`Self::last_command`].
+            self.foreground_command_line();
+        }
         let exited = std::mem::replace(&mut self.ran_program, running) && !running;
         if exited {
             self.title_facts.take();
         }
         exited
+    }
+
+    /// Whether a program other than the shell owns the foreground. Only
+    /// Linux says.
+    fn is_program_in_foreground(&self) -> bool {
+        self.foreground_group().is_some()
     }
 
     /// The command line of the program in the foreground, its arguments
@@ -1633,13 +1671,15 @@ impl Terminal {
     pub fn foreground_command_line(&self) -> Option<String> {
         #[cfg(target_os = "linux")]
         {
-            let group = self.foreground_group()?;
-            let cmdline = std::fs::read(format!("/proc/{group}/cmdline")).ok()?;
-            let line = command_line(&command_args(&cmdline));
-            let line = match line.is_empty() {
-                true => self.foreground_process_name()?,
-                false => line,
-            };
+            let leader = u32::try_from(self.foreground_group()?).ok()?;
+            let line = self.command_read.borrow_mut().ask(move || {
+                let cmdline = std::fs::read(format!("/proc/{leader}/cmdline")).ok()?;
+                let line = command_line(&command_args(&cmdline));
+                match line.is_empty() {
+                    true => process::program_of(leader),
+                    false => Some(line),
+                }
+            })??;
             *self.last_command.borrow_mut() = Some(line.clone());
             Some(line)
         }
@@ -1701,17 +1741,17 @@ impl Terminal {
     /// a foreground `ssh` reaches, the container a foreground `docker exec`
     /// enters, or else this machine.
     pub fn host(&self) -> Host {
+        self.remote_host()
+            .unwrap_or_else(|| host_under(self.child_pid()))
+    }
+
+    /// The host this terminal's mux session is on, when it is on another.
+    fn remote_host(&self) -> Option<Host> {
         match &self.transport {
-            TerminalTransport::Mux { client, pid, .. } => match client.remote_host() {
-                Some(host) => Host::Ssh(host.to_string()),
-                None => pid
-                    .and_then(foreground_command)
-                    .map_or(Host::Local, |argv| host::host_of_command(&argv)),
-            },
-            TerminalTransport::Local { child, .. } => child
-                .process_id()
-                .and_then(foreground_command)
-                .map_or(Host::Local, |argv| host::host_of_command(&argv)),
+            TerminalTransport::Mux { client, .. } => {
+                client.remote_host().map(|host| Host::Ssh(host.to_string()))
+            }
+            TerminalTransport::Local { .. } => None,
         }
     }
 
@@ -1739,6 +1779,32 @@ impl Terminal {
             None
         }
     }
+}
+
+/// The directory the process `pid` is in, where the system says.
+fn directory_of(pid: u32) -> Option<String> {
+    #[cfg(target_os = "windows")]
+    {
+        win_process::query_process_cwd(pid)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::fs::read_link(format!("/proc/{pid}/cwd"))
+            .ok()
+            .and_then(|dir| dir.into_os_string().into_string().ok())
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
+/// Where the program in the foreground of the shell `shell` runs commands.
+fn host_under(shell: Option<u32>) -> Host {
+    shell
+        .and_then(foreground_command)
+        .map_or(Host::Local, |argv| host::host_of_command(&argv))
 }
 
 /// The command line of the program in the foreground of the shell `shell_pid`
@@ -1836,6 +1902,24 @@ impl Drop for Terminal {
         }
         // A mux terminal detaches implicitly: dropping the client closes the
         // connection, and the session keeps running server-side.
+    }
+}
+
+// ========================================================================
+// TitleFacts
+// ========================================================================
+
+impl TitleFacts {
+    /// What is said before anything is read of a terminal on `host`, this
+    /// machine where there is none.
+    fn unread(host: Option<Host>) -> Self {
+        Self {
+            cwd: None,
+            host: host.unwrap_or(Host::Local),
+            program: None,
+            programs: Vec::new(),
+            shells: Vec::new(),
+        }
     }
 }
 

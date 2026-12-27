@@ -533,6 +533,7 @@ impl App {
         let now = Instant::now();
         for (id, terminal) in self.open_tabs.terminals_mut() {
             any |= terminal.settle_history(now);
+            any |= terminal.take_late_facts();
             for remap in terminal.take_row_remaps() {
                 remapped.push((id, remap));
             }
