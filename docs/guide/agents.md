@@ -88,7 +88,7 @@ Both ask first if the agent is still working.
 
 ## The Sessions sidebar
 
-`Sidebar: Sessions` lists sessions in four sections: **Agents**, **Terminals**, **Floating** ([Floating Terminal](terminal.md#floating-terminal) tabs), and **Background** (mux sessions no tab shows). Each card shows its number, name, project, folder, and a symbol for how it stands, in tab order. A managed agent's card also shows what it is doing and its starting branch.
+`Sidebar: Sessions` lists sessions in five sections: **Agents**, **Terminals**, **Floating** ([Floating Terminal](terminal.md#floating-terminal) tabs), **Background** (mux sessions no tab shows), and **tmux** ([tmux sessions](terminal.md#tmux-sessions) no tab shows). Each card shows its number, name, project, folder, and a symbol for how it stands, in tab order. A managed agent's card also shows what it is doing and its starting branch.
 
 | Shortcut key | Action |
 |---|---|
@@ -96,18 +96,19 @@ Both ask first if the agent is still working.
 | `1`–`9` / `0` | Select that card, or the last |
 | `r` / `m` / `x` / `s` | Review, merge, discard, or stop it |
 
-On a Background card, `Enter` attaches it in a tab and `x` ends it.
+On a Background or tmux card, `Enter` attaches it in a tab. `x` ends a Background session; Winter never ends a tmux one.
 
 ## The Sessions view
 
-`Bottom Panel: Sessions` shows agents and terminals as cards, to watch them while you work: **Agents** first, then **Terminals**, in tab order, with the Floating Terminal's tabs after them in the same row under **Floating**. Each card shows its name and project, its `pane:tab`, its state (a spinner while it works), and what it is doing; point at one for its folder.
+`Bottom Panel: Sessions` shows agents and terminals as cards, to watch them while you work: **Agents** first, then **Terminals**, in tab order, with the Floating Terminal's tabs after them in the same row under **Floating**, and [tmux sessions](terminal.md#tmux-sessions) no tab shows last, under **tmux**. Each card shows its name and project, its `pane:tab`, its state (a spinner while it works), and what it is doing; point at one for its folder.
 
 | Shortcut key | Action |
 |---|---|
 | `h` / `j` / `k` / `l` | Move (the arrows too) |
 | `C-f` / `C-b` | The next or previous tile, on across rows |
 | `g g` / `G` | First or last |
-| `Enter`, or a click | Show its terminal |
+| `Enter`, or a click | Show its terminal, or attach the tmux session |
+| `M-S-r` | Look again |
 
 ## The Agents page
 

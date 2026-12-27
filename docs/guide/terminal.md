@@ -85,10 +85,11 @@ With `mux-terminals: true` in [`settings.darl`](settings.md) (or Settings, `Keep
 
 ## tmux sessions
 
-`Sessions: Gallery` (`C-S-a`) lists tmux sessions under **tmux**: this machine's, and those on every host a terminal is logged in to with `ssh`. Remote ones appear as each host answers. `Enter` attaches one in a new tab, and closing that tab detaches it.
+`Sessions: Gallery` (`C-S-a`), `Sidebar: Sessions`, and `Bottom Panel: Sessions` list tmux sessions under **tmux**: this machine's, and those on every host a terminal is logged in to with `ssh`. Remote ones appear as each host answers. `Enter` attaches one in a new tab, and closing that tab detaches it.
 
 - The host needs only tmux, not Winter.
-- Winter logs in a second time, the way your `ssh` did, and never asks for a password: use a key, or [share the login](#sharing-ssh-logins). A host it cannot ask shows a tile saying why, and `Enter` there shows its terminal.
+- Winter logs in a second time, the way your `ssh` did, and never asks for a password: use a key, or [share the login](#sharing-ssh-logins). In the gallery, a host it cannot ask shows a tile saying why, and `Enter` there shows its terminal.
+- The gallery asks every host as it opens. The sidebar and the bottom panel ask only hosts that have not answered, as they are shown: after logging in to one while they show, press `M-S-r` to ask them all again.
 - Only the first host counts: Winter cannot see an `ssh` you run inside another. `ssh -J` works.
 - Finding `ssh` in a terminal works on Linux only.
 - Inside the tab it is plain tmux: its windows and older output are reached with tmux's own keys.

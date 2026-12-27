@@ -45,7 +45,7 @@ pub(in crate::window) use record::Agent;
 use record::DEFAULT_WORKTREES;
 use server::ensure_mux_server;
 pub(in crate::window) use status::AgentStates;
-use tmux::{TmuxAnswer, TmuxTarget};
+use tmux::{TmuxAnswer, TmuxEntry, TmuxFound, TmuxTarget};
 
 use super::App;
 use super::editor::buffers::{BufferId, Owner};
@@ -155,9 +155,8 @@ pub(in crate::window) enum Done {
     /// The agents found, for the Agents page, with what each did by its
     /// branch.
     Paged(Vec<Agent>, HashMap<String, Work>),
-    /// The agents found, for the Agents view, and every session of the mux
-    /// server, for its Background section.
-    Viewed(Vec<Agent>, Vec<SessionInfo>),
+    /// The agents and sessions found, for the Sessions views.
+    Viewed(overview::Overviewed),
     /// The mux server answering is of another version of Winter, as the
     /// handshake said: ask to restart it.
     Outdated(String),
@@ -174,8 +173,7 @@ pub(in crate::window) enum Done {
     ServerStarted(u32),
     /// An agent's worktree is ready: start it there.
     Start(Start),
-    /// What a host said of its tmux sessions, for the open
-    /// `Sessions: Gallery`.
+    /// What a host said of its tmux sessions.
     Tmux(TmuxAnswer),
 }
 
@@ -214,6 +212,8 @@ pub(in crate::window) struct Inbox {
     /// Every session of the mux server, as the Sessions view last found
     /// them: its Background section shows those no tab shows.
     sessions: Vec<SessionInfo>,
+    /// The tmux sessions found, here and on the hosts logged in to.
+    tmux: TmuxFound,
     /// The terminals opened to attach to a tmux session, with which. One
     /// closed since may linger: a buffer's id is never given out again.
     tmux_tabs: HashMap<BufferId, TmuxTarget>,
@@ -251,6 +251,11 @@ impl Inbox {
     pub(in crate::window) fn set_sessions(&mut self, sessions: Vec<SessionInfo>) {
         self.sessions = sessions;
     }
+
+    /// Keep `sessions`, this machine's tmux sessions as just found.
+    pub(in crate::window) fn set_local_tmux(&mut self, sessions: Vec<TmuxEntry>) {
+        self.tmux.local = sessions;
+    }
 }
 
 impl Default for Inbox {
@@ -260,6 +265,7 @@ impl Default for Inbox {
             asked: None,
             rx,
             sessions: Vec::new(),
+            tmux: TmuxFound::default(),
             tmux_tabs: HashMap::new(),
             tx,
         }
@@ -346,10 +352,10 @@ impl App {
                 Done::Outdated(why) => self.ask_to_restart_server(why),
                 Done::Resume(agents, resumed) => self.resume_agents(agents, &resumed, focused),
                 Done::Paged(agents, work) => self.fill_agents_page(agents, work),
-                Done::Viewed(agents, sessions) => self.fill_agents_view(agents, sessions),
+                Done::Viewed(found) => self.fill_agents_view(found),
                 Done::ServerStarted(pid) => self.runtime.strays.push(pid),
                 Done::Start(start) => self.start_agent(start, focused),
-                Done::Tmux(answer) => self.add_tmux_tiles(answer),
+                Done::Tmux(answer) => self.take_tmux_answer(answer),
             }
         }
         any
@@ -368,20 +374,11 @@ impl App {
         self.open_tabs.tab_of(terminal)
     }
 
-    /// Look for the agents of the project the window works in, for the
-    /// Agents view.
+    /// Look for the agents of the project the window works in and this
+    /// machine's sessions, for the Sessions views.
     pub(in crate::window) fn look_for_agents_view(&mut self) {
         let dir = self.working_dir();
-        self.on_agent_thread(move |_| {
-            let sessions = mux_session_infos().unwrap_or_default();
-            let names: Vec<String> = sessions.iter().map(|info| info.name.clone()).collect();
-            // Outside a repository there are no managed agents, which is
-            // nothing to say: the view still lists the terminals.
-            Ok(Done::Viewed(
-                list_agents(&dir, &names).unwrap_or_default(),
-                sessions,
-            ))
-        });
+        self.on_agent_thread(move |_| Ok(Done::Viewed(overview::Overviewed::look(&dir))));
     }
 
     /// How `agent` stands, as every view shows it: as its terminal stands

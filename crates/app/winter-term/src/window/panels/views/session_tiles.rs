@@ -2,7 +2,8 @@
 //! to watch them work. One grid across the panel, the agents under their
 //! label first, then the terminals under theirs on a fresh row, each in pane
 //! and tab order, a tile in no pane after the rest, and the Floating
-//! Terminal's going on in the same row under a label of their own. A tile is a gallery card:
+//! Terminal's going on in the same row under a label of their own, and the
+//! tmux sessions no tab shows on a row of theirs last. A tile is a gallery card:
 //! its name, its `pane:tab`, how it stands in one cell, and what it is doing.
 //! `Enter` or a click shows it.
 //!
@@ -25,6 +26,7 @@ use winter_model::paint::{Frame, Row};
 use crate::window::App;
 use crate::window::agents::Agent;
 use crate::window::agents::overview::{OpenTile, SessionTiles};
+use crate::window::agents::tmux::Hosts;
 use crate::window::picker::WindowOutcome;
 
 // ========================================================================
@@ -34,10 +36,11 @@ use crate::window::picker::WindowOutcome;
 /// What the panel's switcher calls the view.
 const TITLE: &str = "Sessions";
 
-/// The labels over the two sections.
+/// The labels over the sections.
 const AGENTS: &str = "Agents";
 const TERMINALS: &str = "Terminals";
 const FLOATING: &str = "Floating";
+const TMUX: &str = "tmux";
 
 /// The id the grid is known by, for the keyboard.
 const GRID_ID: &str = "sessions";
@@ -62,12 +65,15 @@ struct Tiles {
     /// How many of `tiles`, from the first, are agents'.
     agents: usize,
     cursor: usize,
-    /// Where in `tiles` the Floating Terminal's start: the end with none.
+    /// Where in `tiles` the Floating Terminal's start: the tmux sessions'
+    /// place with none.
     floating: usize,
     /// The tiles on screen as last drawn: a page of the navigation keys.
     shown: Range<usize>,
     /// Each tile, with what opening it does.
     tiles: Vec<OpenTile>,
+    /// Where in `tiles` the tmux sessions start: the end with none.
+    tmux: usize,
 }
 
 /// What the view shows: the state its grid is built from.
@@ -77,6 +83,8 @@ struct Sessions {
     agents: Option<Vec<Agent>>,
     /// What opening a tile asked, until the window takes it.
     asked: Option<WindowOutcome>,
+    /// The hosts to ask for their tmux sessions, until the window does.
+    hosts: Option<Hosts>,
     shown: bool,
     /// Whether the window is to look for the agents again.
     stale: bool,
@@ -94,13 +102,15 @@ pub(in crate::window) struct SessionTilesPage {
 
 impl Tiles {
     /// Show `tiles` instead, the agents then the terminals then the
-    /// floating ones, the cursor held to them.
+    /// floating ones, then tmux's, the cursor held to them.
     fn set(&mut self, tiles: SessionTiles) {
         self.agents = tiles.agents.len();
         self.floating = self.agents + tiles.terminals.len();
+        self.tmux = self.floating + tiles.floating.len();
         self.tiles = tiles.agents;
         self.tiles.extend(tiles.terminals);
         self.tiles.extend(tiles.floating);
+        self.tiles.extend(tiles.tmux);
         self.cursor = self.cursor.min(self.tiles.len().saturating_sub(1));
     }
 
@@ -127,6 +137,7 @@ impl TileSource for Tiles {
     fn section_before(&self, index: usize) -> Option<&str> {
         match index {
             0 if self.agents > 0 => Some(AGENTS),
+            at if at == self.tmux => Some(TMUX),
             at if at == self.agents && at == self.floating => Some(FLOATING),
             at if at == self.agents => Some(TERMINALS),
             _ => None,
@@ -136,7 +147,8 @@ impl TileSource for Tiles {
     /// The floating terminals' label over their first, going on in the
     /// docked terminals' row.
     fn group_before(&self, index: usize) -> Option<&str> {
-        (index == self.floating && index > self.agents).then_some(FLOATING)
+        let goes_on = index == self.floating && index > self.agents;
+        (goes_on && index < self.tmux).then_some(FLOATING)
     }
 }
 
@@ -184,6 +196,13 @@ impl SessionTilesPage {
         std::mem::take(&mut state.stale) && state.shown
     }
 
+    /// The hosts the window is to ask for their tmux sessions now: taken
+    /// once, and only while shown.
+    pub(in crate::window) fn take_hosts(&mut self) -> Option<Hosts> {
+        let state = self.view.state_mut();
+        state.hosts.take().filter(|_| state.shown)
+    }
+
     /// Have the window look again once the view is shown: an agent started
     /// or ended.
     pub(in crate::window) fn mark_stale(&mut self) {
@@ -219,6 +238,14 @@ impl SessionTilesPage {
 }
 
 impl Page for SessionTilesPage {
+    /// Looks at the sessions again, asking every host.
+    fn read_again(&mut self) -> Option<EditorOutcome> {
+        let state = self.view.state_mut();
+        state.stale = true;
+        state.hosts = Some(Hosts::All);
+        Some(EditorOutcome::Consumed)
+    }
+
     /// The ends and a screen of tiles.
     fn navigate(&mut self, nav: Nav) -> EditorOutcome {
         let tiles = &mut self.view.state_mut().tiles;
@@ -275,6 +302,7 @@ impl Page for SessionTilesPage {
         let state = self.view.state_mut();
         state.shown = true;
         state.stale = true;
+        state.hosts = Some(Hosts::Unanswered);
         self.view.focus(GRID_ID);
         EditorOutcome::Consumed
     }
@@ -299,8 +327,8 @@ impl App {
     /// Carry out what the Sessions view asked, and look for its agents when
     /// it is to: once a frame.
     pub(in crate::window) fn take_session_tiles_requests(&mut self) {
-        let Some((asked, look)) =
-            self.with_session_tiles(|page| (page.take_request(), page.take_stale()))
+        let Some((asked, look, hosts)) = self
+            .with_session_tiles(|page| (page.take_request(), page.take_stale(), page.take_hosts()))
         else {
             return;
         };
@@ -311,6 +339,9 @@ impl App {
         }
         if look {
             self.look_for_agents_view();
+        }
+        if let Some(hosts) = hosts {
+            self.ask_hosts_for_tmux(hosts);
         }
     }
 
@@ -407,6 +438,41 @@ mod tests {
     }
 
     #[test]
+    fn test_hosts_are_asked_only_once_shown_and_every_one_when_read_again() {
+        let mut page = SessionTilesPage::new();
+        let _ = page.read_again();
+        assert_eq!(page.take_hosts(), None, "not shown");
+        let _ = page.on_shown();
+        assert_eq!(page.take_hosts(), Some(Hosts::Unanswered));
+        page.mark_stale();
+        assert_eq!(page.take_hosts(), None, "not for an agent's change");
+        let _ = page.read_again();
+        assert_eq!(page.take_hosts(), Some(Hosts::All));
+    }
+
+    #[test]
+    fn test_the_tmux_sessions_come_last_under_their_label_whatever_is_before_them() {
+        let labels = |agents, terminals, floating| {
+            let mut held = Tiles::default();
+            held.set(SessionTiles {
+                agents: tiles("agent", agents),
+                floating: tiles("floating", floating),
+                terminals: tiles("terminal", terminals),
+                tmux: tiles("tmux", 1),
+            });
+            let at = |at| (held.section_before(at), held.group_before(at));
+            (0..held.tile_count())
+                .filter_map(|index| at(index).0.or(at(index).1).map(str::to_string))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(labels(1, 1, 1), [AGENTS, TERMINALS, FLOATING, TMUX]);
+        assert_eq!(labels(1, 1, 0), [AGENTS, TERMINALS, TMUX]);
+        assert_eq!(labels(1, 0, 1), [AGENTS, FLOATING, TMUX]);
+        assert_eq!(labels(1, 0, 0), [AGENTS, TMUX]);
+        assert_eq!(labels(0, 0, 0), [TMUX]);
+    }
+
+    #[test]
     fn test_the_agents_come_first_and_the_terminals_on_a_row_of_their_own() {
         let mut page = page_with(2, 3);
         let frame = drawn(&mut page, &TestWindow::new(WINDOW_PX.0, WINDOW_PX.1));
@@ -439,6 +505,7 @@ mod tests {
             agents: tiles("agent", 1),
             floating: tiles("floating", 1),
             terminals: tiles("terminal", 1),
+            ..SessionTiles::default()
         });
         let frame = drawn(&mut page, &window);
         let at = |name: &str| {

@@ -1,7 +1,7 @@
-//! The tmux sessions `Sessions: Gallery` offers: this machine's, and those
-//! of every host a terminal of the window is logged in to over SSH. A host
-//! is asked only as the gallery opens, each on a thread of its own, its
-//! sessions joining the gallery as it answers.
+//! The tmux sessions the gallery and the Sessions views offer: this
+//! machine's, and those of every host a terminal of the window is logged in
+//! to over SSH. Asking a host logs in to it once more, so it is asked only as
+//! one of them is shown or told to read again, on a thread of its own.
 
 use std::io;
 
@@ -42,10 +42,37 @@ pub(in crate::window) struct TmuxTarget {
 pub(in crate::window) struct TmuxAnswer {
     /// The terminal logged in there.
     pub(in crate::window) from: BufferId,
-    /// The host asked, by name.
-    pub(in crate::window) host: String,
+    /// How the host was reached.
+    pub(in crate::window) login: SshLogin,
     /// Its sessions, or why it did not say.
     pub(in crate::window) said: Result<Vec<TmuxEntry>, String>,
+}
+
+/// Which hosts to ask for their tmux sessions.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::window) enum Hosts {
+    /// Every one: the user asked.
+    All,
+    /// Those that have not said yet.
+    Unanswered,
+}
+
+/// The tmux sessions found so far.
+#[derive(Default)]
+pub(in crate::window) struct TmuxFound {
+    /// The hosts asked, in the order they first were.
+    hosts: Vec<AskedHost>,
+    /// This machine's.
+    pub(super) local: Vec<TmuxEntry>,
+}
+
+/// A host asked for its tmux sessions.
+struct AskedHost {
+    /// Whether it has yet to answer.
+    asking: bool,
+    login: SshLogin,
+    /// What it last said; `None` before it has, or when it could not.
+    sessions: Option<Vec<TmuxEntry>>,
 }
 
 /// A tmux session as the gallery lists it.
@@ -57,6 +84,79 @@ pub(in crate::window) struct TmuxEntry {
     pub(in crate::window) target: TmuxTarget,
     /// How many windows it has.
     pub(in crate::window) windows: usize,
+}
+
+// ========================================================================
+// TmuxEntry
+// ========================================================================
+
+impl TmuxEntry {
+    /// What it holds: `2 windows, 1 attached`.
+    pub(in crate::window) fn holds(&self) -> String {
+        let windows = match self.windows {
+            1 => "1 window".to_string(),
+            count => format!("{count} windows"),
+        };
+        match self.clients {
+            0 => windows,
+            clients => format!("{windows}, {clients} attached"),
+        }
+    }
+}
+
+// ========================================================================
+// TmuxFound
+// ========================================================================
+
+impl TmuxFound {
+    /// Which of `logins` to ask now, `hosts` saying of which, noted as asked:
+    /// never one that has yet to answer. A host no longer logged in to is
+    /// forgotten.
+    fn start_asking(
+        &mut self,
+        logins: Vec<(BufferId, SshLogin)>,
+        hosts: Hosts,
+    ) -> Vec<(BufferId, SshLogin)> {
+        self.hosts
+            .retain(|host| host.asking || is_among(&logins, &host.login));
+        logins
+            .into_iter()
+            .filter(|(_, login)| {
+                let known = self.hosts.iter_mut().find(|h| h.login.is_same_login(login));
+                let Some(host) = known else {
+                    self.hosts.push(AskedHost {
+                        asking: true,
+                        login: login.clone(),
+                        sessions: None,
+                    });
+                    return true;
+                };
+                let asks = !host.asking && (hosts == Hosts::All || host.sessions.is_none());
+                host.asking |= asks;
+                asks
+            })
+            .collect()
+    }
+
+    /// Keep what a host said.
+    fn keep(&mut self, answer: &TmuxAnswer) {
+        let sessions = answer.said.as_ref().ok().cloned();
+        let known = self
+            .hosts
+            .iter_mut()
+            .find(|host| host.login.is_same_login(&answer.login));
+        match known {
+            Some(host) => {
+                host.asking = false;
+                host.sessions = sessions;
+            }
+            None => self.hosts.push(AskedHost {
+                asking: false,
+                login: answer.login.clone(),
+                sessions,
+            }),
+        }
+    }
 }
 
 // ========================================================================
@@ -78,17 +178,49 @@ impl TmuxTarget {
 // ========================================================================
 
 impl App {
-    /// Ask every host a terminal is logged in to for its tmux sessions, for
-    /// the open gallery.
-    pub(super) fn ask_hosts_for_tmux(&self) {
-        for (from, login) in self.ssh_logins() {
+    /// Ask the hosts terminals are logged in to for their tmux sessions,
+    /// `hosts` saying which.
+    pub(in crate::window) fn ask_hosts_for_tmux(&mut self, hosts: Hosts) {
+        let logins = self.ssh_logins();
+        for (from, login) in self.runtime.agents.tmux.start_asking(logins, hosts) {
             self.on_agent_thread(move |_| {
-                let host = login.host.clone();
-                let said = tmux_entries(TmuxServer::Ssh(login))
+                let said = tmux_entries(TmuxServer::Ssh(login.clone()))
                     .map_err(|error| io::Error::from(error).to_string());
-                Ok(Done::Tmux(TmuxAnswer { from, host, said }))
+                Ok(Done::Tmux(TmuxAnswer { from, login, said }))
             });
         }
+    }
+
+    /// Show what a host said of its tmux sessions, in whichever of the
+    /// gallery and the Sessions views is up.
+    pub(super) fn take_tmux_answer(&mut self, answer: TmuxAnswer) {
+        self.runtime.agents.tmux.keep(&answer);
+        self.add_tmux_tiles(answer);
+        self.sync_live_views();
+    }
+
+    /// The tmux sessions found, as the Sessions views list them: this
+    /// machine's, then those of each host still logged in to, but for one a
+    /// tab was opened for.
+    pub(in crate::window) fn tmux_sessions(&self) -> Vec<TmuxEntry> {
+        let found = &self.runtime.agents.tmux;
+        let logins = match found.hosts.is_empty() {
+            true => Vec::new(),
+            false => self.ssh_logins(),
+        };
+        let remote = found
+            .hosts
+            .iter()
+            .filter(|host| is_among(&logins, &host.login))
+            .filter_map(|host| host.sessions.as_ref())
+            .flatten();
+        found
+            .local
+            .iter()
+            .chain(remote)
+            .filter(|entry| !self.has_tmux_tab(&entry.target))
+            .cloned()
+            .collect()
     }
 
     /// Every way the window's terminals are logged in to a host, once each,
@@ -102,7 +234,7 @@ impl App {
         found.sort_by_key(|(terminal, _)| terminal.0);
         let mut logins: Vec<(BufferId, SshLogin)> = Vec::new();
         for (terminal, login) in found {
-            if !logins.iter().any(|(_, known)| known.is_same_login(&login)) {
+            if !is_among(&logins, &login) {
                 logins.push((terminal, login));
             }
         }
@@ -182,6 +314,11 @@ pub(super) fn tmux_entries(server: TmuxServer) -> Result<Vec<TmuxEntry>, RemoteE
     Ok(server.sessions()?.into_iter().map(entry).collect())
 }
 
+/// Whether `logins` hold one that reaches its host as `login` does.
+fn is_among(logins: &[(BufferId, SshLogin)], login: &SshLogin) -> bool {
+    logins.iter().any(|(_, other)| other.is_same_login(login))
+}
+
 /// Whether `one` and `other` are the same server, reached the same way.
 fn is_same_server(one: &TmuxServer, other: &TmuxServer) -> bool {
     match (one, other) {
@@ -208,6 +345,79 @@ mod tests {
         }
     }
 
+    fn login(destination: &str) -> SshLogin {
+        SshLogin {
+            destination: destination.to_string(),
+            dir: None,
+            host: destination.to_string(),
+            options: Vec::new(),
+        }
+    }
+
+    fn answer(login: &SshLogin, said: Result<&str, &str>) -> TmuxAnswer {
+        TmuxAnswer {
+            from: BufferId(1),
+            login: login.clone(),
+            said: said.map_err(str::to_string).map(|id| {
+                vec![TmuxEntry {
+                    clients: 0,
+                    target: target(id, TmuxServer::Ssh(login.clone())),
+                    windows: 1,
+                }]
+            }),
+        }
+    }
+
+    #[test]
+    fn test_a_host_is_asked_again_only_once_it_failed_or_the_user_says() {
+        let mut found = TmuxFound::default();
+        let logins = || vec![(BufferId(1), login("box")), (BufferId(2), login("den"))];
+        let ask = |found: &mut TmuxFound, hosts| -> Vec<String> {
+            let asked = found.start_asking(logins(), hosts);
+            asked.into_iter().map(|(_, login)| login.host).collect()
+        };
+        assert_eq!(ask(&mut found, Hosts::Unanswered), ["box", "den"]);
+        assert!(ask(&mut found, Hosts::All).is_empty(), "both still asked");
+        found.keep(&answer(&login("box"), Ok("$1")));
+        found.keep(&answer(&login("den"), Err("needs a password")));
+        assert_eq!(ask(&mut found, Hosts::Unanswered), ["den"]);
+        found.keep(&answer(&login("den"), Ok("$1")));
+        assert!(ask(&mut found, Hosts::Unanswered).is_empty(), "both said");
+        assert_eq!(ask(&mut found, Hosts::All), ["box", "den"]);
+    }
+
+    // Only Linux says how a terminal is logged in.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_a_host_s_sessions_are_listed_while_a_terminal_is_logged_in_there() {
+        use std::time::{Duration, Instant};
+        let mut app = App::new();
+        // A program called `ssh` whose one argument reads as its host.
+        let mut command = CommandBuilder::new("bash");
+        command.args(["-c", "exec -a ssh sleep 60"]);
+        let terminal = Terminal::with_command(20, 4, command, MAX_SCROLLBACK).expect("spawned");
+        let tab = app.layout().focused();
+        app.open_tabs.insert_terminal(tab, terminal);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while app.ssh_logins().is_empty() {
+            assert!(Instant::now() < deadline, "never logged in");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        app.take_tmux_answer(answer(&login("60"), Ok("$1")));
+        app.take_tmux_answer(answer(&login("elsewhere"), Ok("$2")));
+        let ids = |app: &App| -> Vec<String> {
+            let listed = app.tmux_sessions().into_iter();
+            listed.map(|entry| entry.target.id).collect()
+        };
+        assert_eq!(ids(&app), ["$1"], "no terminal is logged in elsewhere");
+        let terminal = app.open_tabs.terminal_mut(&tab).expect("a terminal");
+        terminal.write(b"\x03");
+        while !ids(&app).is_empty() {
+            assert!(Instant::now() < deadline, "listed though logged out");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     #[test]
     fn test_a_tab_opened_for_a_session_stands_for_it_and_closes_without_asking() {
         let mut app = App::new();
@@ -218,14 +428,8 @@ mod tests {
         let buffer = app.open_tabs.buffer_of(&tab).expect("a terminal");
         assert_eq!(app.tmux_label(buffer).as_deref(), Some("work"));
         assert!(app.has_tmux_tab(&local));
-        let login = SshLogin {
-            destination: "box".to_string(),
-            dir: None,
-            host: "box".to_string(),
-            options: Vec::new(),
-        };
         assert!(
-            !app.has_tmux_tab(&target("$999999", TmuxServer::Ssh(login))),
+            !app.has_tmux_tab(&target("$999999", TmuxServer::Ssh(login("box")))),
             "another server's session has the same id"
         );
         // Full screen, as tmux is, which counts as a program running.

@@ -22,7 +22,6 @@ use winter_model::layout::{
     BottomPanelKind, DockSnapshot, Edge, Panel, PanelState, Panels, Region, SidebarKind, TabId,
 };
 use winter_model::paint::DiagnosticLevel;
-use winter_mux::protocol::SessionInfo;
 
 use crate::config::PanelSizes;
 use crate::editors::list::ListEditor;
@@ -30,6 +29,7 @@ use crate::session::{DockSession, DocksSession, MAX_SEARCH_LINES, SearchSession,
 use crate::window::App;
 use crate::window::agents::Agent;
 use crate::window::agents::model::{Background, Managed, Subagents, TabPlace};
+use crate::window::agents::overview::Overviewed;
 use crate::window::editor::EditorKind;
 use crate::window::editor::buffers::BufferId;
 use crate::window::notice::WindowNotice;
@@ -514,16 +514,21 @@ impl App {
             self.sync_sessions_view();
             self.look_for_agents_view();
         }
+        if let Some(hosts) = self.view_mut(tab, SessionsView::take_hosts).flatten() {
+            self.ask_hosts_for_tmux(hosts);
+        }
     }
 
-    /// Fill the Sessions view with `agents`, the managed agents found, open
-    /// terminals, and the mux server's `sessions` no tab shows.
-    pub(in crate::window) fn fill_agents_view(
-        &mut self,
-        agents: Vec<Agent>,
-        sessions: Vec<SessionInfo>,
-    ) {
+    /// Fill the Sessions views with the agents and sessions `found` and the
+    /// open terminals.
+    pub(in crate::window) fn fill_agents_view(&mut self, found: Overviewed) {
+        let Overviewed {
+            agents,
+            sessions,
+            tmux,
+        } = found;
         self.runtime.agents.set_sessions(sessions);
+        self.runtime.agents.set_local_tmux(tmux);
         self.fill_session_tiles(&agents);
         let Some(tab) = self.sidebar_view(SidebarKind::Sessions) else {
             return;
@@ -533,11 +538,13 @@ impl App {
         let detected = self.detected_agents();
         let entries = self.terminal_entries();
         let background = self.background_entries();
+        let tmux = self.tmux_sessions();
         self.view_mut(tab, |view: &mut SessionsView| {
             view.set_agents(managed);
             view.set_detected(detected);
             view.set_terminals(entries);
             view.set_background(background);
+            view.set_tmux(tmux);
         });
         self.dirty = true;
     }
@@ -610,6 +617,7 @@ impl App {
         let detected = self.detected_agents();
         let entries = self.terminal_entries();
         let background = self.background_entries();
+        let tmux = self.tmux_sessions();
         self.view_mut(tab, |view: &mut SessionsView| {
             if let Some(managed) = managed {
                 view.set_agents(managed);
@@ -617,6 +625,7 @@ impl App {
             view.set_detected(detected);
             view.set_terminals(entries);
             view.set_background(background);
+            view.set_tmux(tmux);
         });
         self.dirty = true;
     }

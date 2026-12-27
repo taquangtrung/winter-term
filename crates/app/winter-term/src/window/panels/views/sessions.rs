@@ -29,6 +29,7 @@ use crate::window::agents::model::{
     AGENT_FALLBACK_ICON, Background, BackgroundEntry, Detected, Managed, RUNNING, Ran, Standing,
     Subagents, TabPlace, TerminalEntry, WAITING, agent_icon_kind, by_place,
 };
+use crate::window::agents::tmux::{Hosts, TmuxEntry};
 use crate::window::agents::{Agent, AgentAction};
 use crate::window::editor::buffers::BufferId;
 use crate::window::picker::AgentRequest;
@@ -61,9 +62,13 @@ const AGENTS_HEADING: &str = "Agents";
 const TERMINALS_HEADING: &str = "Terminals";
 const FLOATING_HEADING: &str = "Floating";
 const BACKGROUND_HEADING: &str = "Background";
+const TMUX_HEADING: &str = "tmux";
 
 /// What a session in the Background section's tooltip says it is.
 const BACKGROUND_NOTE: &str = "Runs on with no tab: open to attach it, x to end it";
+
+/// What a tmux session's tooltip says it is.
+const TMUX_NOTE: &str = "tmux session: open to attach it in a tab, whose closing detaches it";
 
 /// Bundled symbol icons for sections, fallback avatars, details, states, and
 /// inline card actions.
@@ -162,6 +167,8 @@ pub(in crate::window) struct SessionsView {
     detected: Vec<Detected>,
     /// Ordinary open terminals, in row order; `None` before the first fill.
     entries: Option<Vec<TerminalEntry>>,
+    /// The hosts to ask for their tmux sessions, until the window does.
+    hosts: Option<Hosts>,
     list: PanelList,
     /// The git project each folder a card works in is in, by the folder,
     /// as found; forgotten each time the view is shown again.
@@ -172,6 +179,8 @@ pub(in crate::window) struct SessionsView {
     shown: bool,
     /// Whether the view wants the window to refresh its data.
     stale: bool,
+    /// The tmux sessions no tab was opened for, in row order.
+    tmux: Vec<TmuxEntry>,
     /// The watch on the mux server's list of sessions while the view is
     /// shown, which says when one started or ended.
     watch: ShownWatch<FileWatch>,
@@ -259,6 +268,14 @@ impl SessionsView {
         }
     }
 
+    /// Show `entries`, the tmux sessions no tab was opened for.
+    pub(in crate::window) fn set_tmux(&mut self, entries: Vec<TmuxEntry>) {
+        if entries != self.tmux {
+            self.tmux = entries;
+            self.build_rows();
+        }
+    }
+
     /// The managed agents currently held, or `None` before the first fill.
     pub(in crate::window) fn managed_agents(&self) -> Option<Vec<Agent>> {
         let agents = self.agents.as_ref()?;
@@ -273,6 +290,12 @@ impl SessionsView {
     /// Whether the window should refresh sessions, taken once when shown.
     pub(in crate::window) fn take_stale(&mut self) -> bool {
         std::mem::take(&mut self.stale) && self.shown
+    }
+
+    /// The hosts the window should ask for their tmux sessions, taken once
+    /// when shown.
+    pub(in crate::window) fn take_hosts(&mut self) -> Option<Hosts> {
+        self.hosts.take().filter(|_| self.shown)
     }
 
     /// Ask the window to refresh on the next check while shown.
@@ -351,6 +374,13 @@ impl SessionsView {
         for (at, entry) in self.background.iter().enumerate() {
             rows.push(background_row(first_background + at, entry));
         }
+        let first_tmux = self.first_tmux_key();
+        if !self.tmux.is_empty() {
+            rows.push(section_row(first_tmux, TMUX_HEADING, self.tmux.len()));
+        }
+        for (at, entry) in self.tmux.iter().enumerate() {
+            rows.push(tmux_row(first_tmux + at, entry));
+        }
         self.projects = projects;
         self.list.set_rows(rows);
         self.list.ensure_symbol_icons(CARD_SYMBOL_ICONS);
@@ -414,6 +444,23 @@ impl SessionsView {
     fn background_at(&self, key: usize) -> Option<&BackgroundEntry> {
         let at = key.checked_sub(self.first_background_key())?;
         self.background.get(at)
+    }
+
+    /// First key reserved for the tmux section's rows.
+    fn first_tmux_key(&self) -> usize {
+        self.first_background_key() + self.background.len()
+    }
+
+    /// tmux session corresponding to `key`.
+    fn tmux_at(&self, key: usize) -> Option<&TmuxEntry> {
+        let at = key.checked_sub(self.first_tmux_key())?;
+        self.tmux.get(at)
+    }
+
+    /// Select the tmux session at `key` and attach it.
+    fn click_tmux(&mut self, key: usize) {
+        self.list.select_key(key, false);
+        self.request = self.open_request();
     }
 
     /// Select the background session at `key` and attach it.
@@ -506,8 +553,11 @@ impl SessionsView {
         if let Some(entry) = self.terminal_at(key) {
             return Some(AgentRequest::ShowTerminal(entry.terminal));
         }
-        self.background_at(key)
-            .map(|entry| AgentRequest::AttachSession(entry.name.clone()))
+        if let Some(entry) = self.background_at(key) {
+            return Some(AgentRequest::AttachSession(entry.name.clone()));
+        }
+        self.tmux_at(key)
+            .map(|entry| AgentRequest::AttachTmux(entry.target.clone()))
     }
 }
 
@@ -527,7 +577,10 @@ impl PanelView for SessionsView {
     fn act(&mut self, act: ListAct) -> EditorOutcome {
         match act {
             ListAct::Open => self.request = self.open_request(),
-            ListAct::Refresh => self.stale = true,
+            ListAct::Refresh => {
+                self.stale = true;
+                self.hosts = Some(Hosts::All);
+            }
             // A card shows all it has, so nothing folds.
             ListAct::Collapse
             | ListAct::Expand
@@ -619,6 +672,7 @@ impl PanelView for SessionsView {
     fn on_shown(&mut self) -> EditorOutcome {
         self.shown = true;
         self.stale = true;
+        self.hosts = Some(Hosts::Unanswered);
         self.projects.clear();
         let _ = self.watch.show(|| {
             crate::paths::state_file(winter_mux::persist::DEFS_FILE_NAME)
@@ -642,7 +696,8 @@ impl HostedView for SessionsView {
         let managed = self.managed();
         let entries = self.entries();
         let agent_count = managed.len() + self.detected.len();
-        if agent_count == 0 && entries.is_empty() && self.background.is_empty() {
+        let has_sessions = !self.background.is_empty() || !self.tmux.is_empty();
+        if agent_count == 0 && entries.is_empty() && !has_sessions {
             let empty = match (self.agents.as_ref(), self.entries.as_ref()) {
                 (None, None) => LOOKING,
                 _ => NONE,
@@ -740,6 +795,22 @@ impl HostedView for SessionsView {
                 })
                 .collect();
             items.push(cards::card_group(background_cards));
+        }
+        if !self.tmux.is_empty() {
+            items.push(cards::section_bar(TMUX_HEADING, !items.is_empty()));
+            let first_tmux = self.first_tmux_key();
+            let tmux_cards = self
+                .tmux
+                .iter()
+                .enumerate()
+                .filter_map(|(at, entry)| {
+                    let key = first_tmux + at;
+                    let row = self.list.row_for(key)?;
+                    let selected = selected_key == Some(key);
+                    Some(tmux_card(icons, key, entry, row, number(key), selected))
+                })
+                .collect();
+            items.push(cards::card_group(tmux_cards));
         }
         cards::card_list(items)
     }
@@ -978,6 +1049,63 @@ fn background_card<'a>(
         lines,
         move |view: &mut SessionsView, _| view.click_background(key, session.clone()),
     )
+}
+
+/// Card view for a tmux session: its name and its host's, and what it holds
+/// under them; a press attaches it.
+fn tmux_card<'a>(
+    icons: &'a IconSet,
+    key: usize,
+    entry: &'a TmuxEntry,
+    list_row: &'a ListRow,
+    number: Option<usize>,
+    selected: bool,
+) -> Element<'a, SessionsView> {
+    let id = |part: &str| format!("session-tmux/{key}/{part}");
+    let mut header: Vec<Element<'a, SessionsView>> = Vec::from_iter(number_view(key, number));
+    if let Some(icon) = list_row.icon.as_ref()
+        && let Some(drawn) = cards::leading_icon(icons, icon)
+    {
+        header.push(drawn);
+    }
+    header.extend(name_parts(
+        &entry.target.name,
+        entry.target.server.host(),
+        id,
+    ));
+    let mut lines = vec![row(header).gap(cards::inline_gap())];
+    lines.extend(
+        list_row
+            .subtitle
+            .as_deref()
+            .map(|holds| Element::from(text(holds)).id(id("holds"))),
+    );
+    cards::card_shell(
+        format!("session-tmux/{key}"),
+        selected,
+        list_row.tooltip.as_deref(),
+        lines,
+        move |view: &mut SessionsView, _| view.click_tmux(key),
+    )
+}
+
+/// The row for a tmux session.
+fn tmux_row(key: usize, entry: &TmuxEntry) -> ListRow {
+    ListRow {
+        detail: entry.target.server.host().map(str::to_string),
+        icon: Some(RowIcon::new(
+            IconKind::Symbol {
+                name: TERMINAL_ICON,
+            },
+            "tmux session",
+            ThemeToken::Muted,
+        )),
+        key,
+        label: entry.target.name.clone(),
+        subtitle: Some(entry.holds()),
+        tooltip: Some(TMUX_NOTE.to_string()),
+        ..ListRow::default()
+    }
 }
 
 /// The row for a mux session no tab shows.
@@ -1377,10 +1505,15 @@ fn terminal_mark(ran: Ran) -> Option<Mark> {
 mod tests {
     use std::path::PathBuf;
 
+    use misty::testing::TestWindow;
+    use winter_base::remote::{SshLogin, TmuxServer};
+    use winter_model::editor::test_support::{drawn, text_of};
     use winter_model::input::KeyCode;
 
+    use super::super::PanelPage;
     use super::*;
     use crate::control::AskKind;
+    use crate::window::agents::tmux::TmuxTarget;
 
     fn agent(branch: &str) -> Agent {
         Agent {
@@ -1499,6 +1632,54 @@ mod tests {
             None,
             "an agent's other keys do nothing"
         );
+    }
+
+    #[test]
+    fn test_tmux_sessions_are_listed_last_with_their_host_and_attached_on_open() {
+        let target = TmuxTarget {
+            id: "$3".to_string(),
+            name: "work".to_string(),
+            server: TmuxServer::Ssh(SshLogin {
+                destination: "me@box".to_string(),
+                dir: None,
+                host: "box".to_string(),
+                options: Vec::new(),
+            }),
+        };
+        let mut view = filled();
+        view.set_background(vec![background("build")]);
+        view.set_tmux(vec![TmuxEntry {
+            clients: 1,
+            target: target.clone(),
+            windows: 2,
+        }]);
+        let drawn = {
+            let mut page = PanelPage::new(view);
+            let text = text_of(&drawn(&mut page, &TestWindow::new(420, 1400)));
+            view = std::mem::take(page.state_mut());
+            text
+        };
+        for part in ["work", "box", "2 windows, 1 attached"] {
+            assert!(drawn.contains(part), "{part} in {drawn}");
+        }
+        view.pick(0);
+        view.act(ListAct::Open);
+        assert_eq!(view.take_request(), Some(AgentRequest::AttachTmux(target)));
+        view.own_key(&Key::plain(KeyCode::Char('x')));
+        assert_eq!(view.take_request(), None, "x never ends one");
+    }
+
+    #[test]
+    fn test_hosts_are_asked_only_once_shown_and_every_one_when_read_again() {
+        let mut view = SessionsView::default();
+        view.act(ListAct::Refresh);
+        assert_eq!(view.take_hosts(), None, "not shown");
+        let _ = view.on_shown();
+        assert_eq!(view.take_hosts(), Some(Hosts::Unanswered));
+        view.mark_stale();
+        assert_eq!(view.take_hosts(), None, "not for an agent's change");
+        view.act(ListAct::Refresh);
+        assert_eq!(view.take_hosts(), Some(Hosts::All));
     }
 
     #[test]
