@@ -453,6 +453,7 @@ impl App {
             }
         }
         self.save_app_state();
+        winter_text::drop_recovery_copies();
         self.leave_agents(cx);
         self.leave_terminal_sessions();
         self.open_tabs.clear_terminals();

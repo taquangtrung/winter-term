@@ -64,12 +64,16 @@ pub(crate) enum TextNotice {
     FormatTookTooLong,
     /// Formatting changed the file.
     Formatted,
+    /// An earlier window ended with unsaved edits to the file, by its name.
+    LeftBehind(String),
     /// The conflict carries no ancestor to keep.
     NoAncestor,
     /// No merge conflicts in the file.
     NoConflicts,
     /// The server offered no fixes at the cursor.
     NoFixes,
+    /// No earlier window left unsaved edits to the file.
+    NoneLeftBehind,
     /// The server found no references.
     NoReferences,
     /// The server knows no signature at the cursor.
@@ -219,6 +223,11 @@ impl TextNotice {
                 Notice::info("the server took too long to format: saved as it is").unlogged()
             }
             Self::Formatted => Notice::info("formatted").unlogged(),
+            Self::LeftBehind(name) => Notice::warning(format!(
+                "Winter ended with unsaved edits to {name}; `File: Recover Unsaved Edits` \
+                 brings them back"
+            )),
+            Self::NoneLeftBehind => Notice::info("no unsaved edits to recover"),
             Self::NoAncestor => {
                 Notice::error("this conflict carries no ancestor (merge with conflictStyle diff3)")
             }
@@ -307,6 +316,8 @@ mod tests {
             }),
             TextNotice::FormatTookTooLong,
             TextNotice::Formatted,
+            TextNotice::LeftBehind("a.rs".to_string()),
+            TextNotice::NoneLeftBehind,
             TextNotice::NoAncestor,
             TextNotice::NoConflicts,
             TextNotice::NoFixes,

@@ -104,6 +104,11 @@ const COMMANDS: &[(CommandInfo, Run)] = &[
         |editor| step_problem(editor, false),
     ),
     (
+        CommandInfo::new("recover_unsaved_edits", "File: Recover Unsaved Edits")
+            .keywords(&["crash", "restore", "backup"]),
+        recover_unsaved_edits,
+    ),
+    (
         CommandInfo::new(
             "resolve_conflicts_in_diff",
             "Merge: Resolve Conflicts in Diff",
@@ -196,6 +201,16 @@ pub(crate) fn on_prompt(editor: &mut TextEditor, reply: &PromptReply) -> Option<
         None => {}
     }
     Some(EditorOutcome::Consumed)
+}
+
+/// `recover_unsaved_edits`: the edits an earlier window left unsaved, put in
+/// the text for the user to save, or to undo.
+fn recover_unsaved_edits(editor: &mut TextEditor) -> EditorOutcome {
+    let view = editor.view_id();
+    if !session::with(|session| session.recover(editor.document, view)) {
+        editor.notice = Some(TextNotice::NoneLeftBehind);
+    }
+    EditorOutcome::Consumed
 }
 
 /// `send_to_terminal`: the selection, or the cursor's line, typed into a

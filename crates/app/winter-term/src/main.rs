@@ -42,6 +42,9 @@ const USAGE_ERROR: u8 = 2;
 /// The state file Dir keeps its walked directory sizes in across restarts.
 const DIR_SIZES_FILE_NAME: &str = "dir-sizes.tsv";
 
+/// The folder in the state directory holding copies of unsaved edits.
+const RECOVERY_DIR_NAME: &str = "recovery";
+
 // ============================================================================
 // Entry point
 // ============================================================================
@@ -216,6 +219,9 @@ fn run_window(profiling: bool) -> ExitCode {
     winter_base::crash_log::enable();
     if let Some(path) = winter_base::paths::state_file(DIR_SIZES_FILE_NAME) {
         winter_dir::keep_sizes_in(path);
+    }
+    if let Some(folder) = winter_base::paths::state_file(RECOVERY_DIR_NAME) {
+        winter_text::keep_recovery_copies(folder);
     }
     winter_app::watchdog::start();
     winter_app::diagnose::set_profiling(profiling);

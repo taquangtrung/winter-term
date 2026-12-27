@@ -27,6 +27,7 @@ use super::draft;
 use super::git_changes::GitBase;
 use super::git_files;
 use super::keys;
+use super::recovery::{Keeper, Recovery};
 use super::servers::{Servers, Synced};
 use super::sources::Sources;
 use super::spelling::Spelling;
@@ -61,6 +62,8 @@ pub(crate) struct Session {
     pub(crate) editor: Editor,
     /// The file each document came from, by document.
     pub(crate) files: HashMap<DocumentId, OpenFile>,
+    /// What keeps recovery copies of unsaved edits, where the window does.
+    pub(crate) keeper: Option<Keeper>,
     /// The language servers running.
     pub(crate) servers: Servers,
     /// The completion tickets of the asks sent to servers, by server and
@@ -123,6 +126,8 @@ pub(crate) struct OpenFile {
     /// The name of the server completing it and what typed asks it at
     /// once, once one does.
     pub(crate) server: Option<(String, Vec<char>)>,
+    /// Where the recovery copy of its unsaved edits stands.
+    pub(crate) recovery: Recovery,
     /// The layout a write keeps.
     shape: FileShape,
     /// What its completion providers are made from, once the settings
@@ -179,6 +184,7 @@ impl Session {
         Self {
             editor,
             files: HashMap::new(),
+            keeper: None,
             servers: Servers::default(),
             completions: HashMap::new(),
             spelling: HashMap::new(),
@@ -253,6 +259,7 @@ impl Session {
             && let Some(file) = self.files.remove(&document)
         {
             PRESENCE.with(|presence| presence.borrow_mut().unwatch(&file.path));
+            self.drop_copy(&file.path, &file.recovery);
         }
     }
 
@@ -488,6 +495,7 @@ impl Session {
                 path: path.to_path_buf(),
                 problems: Vec::new(),
                 typed_word: None,
+                recovery: Recovery::default(),
                 server: None,
                 shape,
                 sources: None,

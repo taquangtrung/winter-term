@@ -240,6 +240,7 @@ In a file with conflict markers, `M-n` and `M-p` step between conflicts. With th
 - Saving keeps the file's permissions, line endings, and final newline.
 - A file changed by another program is reloaded if you have no edits, your cursor staying on its line. With edits, they are kept, a notice says the file changed, and saving asks before overwriting.
 - A file deleted or moved away keeps its text, and its tab's title is struck through until you save it back.
+- Unsaved edits are copied to Winter's state directory every few seconds. If Winter dies, a notice says so when you next open the file, and `File: Recover Unsaved Edits` brings them back for you to save or undo. Files over 8 MB and remote files are not copied.
 - `File: Revert` (`M-S-r`) reads the file again from disk. With unsaved edits it asks first; an undo brings them back.
 - A file that is binary or not UTF-8 opens in [Hex](viewers.md#hex). The editor refuses files over 256 MB.
 - A file over 8 MB opens once it is read, and goes without its outline, hidden markup, spelling, merge conflict bands, color swatches, and language server.

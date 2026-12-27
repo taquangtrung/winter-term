@@ -66,6 +66,8 @@ mod markup;
 mod notice;
 mod own;
 pub use own::commands;
+pub use recovery::{drop_recovery_copies, keep_recovery_copies};
+mod recovery;
 mod requests;
 mod searching;
 mod servers;
@@ -803,6 +805,12 @@ impl TextEditor {
         EditorOutcome::Confirm(asked.to_confirmation(&name_of(&self.path)))
     }
 
+    /// Whether unsaved edits here are worth a recovery copy: not those of a
+    /// message for git or a draft, which are made over in a moment.
+    fn keeps_recovery_copy(&self) -> bool {
+        !self.holds_message() && !self.holds_draft()
+    }
+
     /// Reads the file again over the text, saying why where it cannot.
     fn revert(&mut self) {
         if let Err(error) = session::with(|session| session.read_again(self.document)) {
@@ -906,11 +914,20 @@ impl Page for TextEditor {
         if self.disk_watch.show(|| FileWatch::start(&self.path)) == Freshness::Stale {
             self.disk_due = true;
         }
+        if self.keeps_recovery_copy()
+            && session::with(|session| session.find_left_behind(self.document))
+        {
+            self.notice = Some(TextNotice::LeftBehind(name_of(&self.path)));
+        }
         EditorOutcome::Consumed
     }
 
     fn on_hidden(&mut self) {
         self.shown = false;
+        // A buried editor gets no ticks, so its copy is not left for one.
+        if self.keeps_recovery_copy() {
+            session::with(|session| session.copy_now(self.document));
+        }
         self.disk_watch.hide();
     }
 
@@ -1042,9 +1059,12 @@ impl Page for TextEditor {
             )
         });
         let flush = unsynced.then(|| Instant::now() + FLUSH_DELAY);
-        let (git, spelling) = session::with(|session| {
+        let (git, recovery, spelling) = session::with(|session| {
             (
                 session.git_due(self.document),
+                self.keeps_recovery_copy()
+                    .then(|| session.recovery_due(self.document))
+                    .flatten(),
                 session.spelling_due(self.document),
             )
         });
@@ -1055,6 +1075,7 @@ impl Page for TextEditor {
             self.lsp_next_tick(),
             self.inline_next_tick(),
             git,
+            recovery,
             spelling,
         ]
         .into_iter()
@@ -1070,6 +1091,7 @@ impl Page for TextEditor {
         if std::mem::take(&mut self.disk_due) || watched {
             self.check_disk();
         }
+        session::with(|session| session.tick_recovery(self.document, now));
         self.inline_tick(now);
         if let Some(outcome) = self.lsp_tick(now) {
             return outcome;
