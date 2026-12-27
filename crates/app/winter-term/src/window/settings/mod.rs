@@ -652,6 +652,11 @@ impl App {
     /// should be persisted); an unparseable value leaves the config untouched.
     pub(in crate::window) fn apply_setting(&mut self, key: &str, value: &str) -> bool {
         use crate::config::ThemeSetting;
+        if let Some(switch) = plain_switch(&mut self.config, key) {
+            *switch = value == "true";
+            self.dirty = true;
+            return true;
+        }
         match key {
             "theme" => {
                 self.config.theme = ThemeSetting::from_value(value);
@@ -710,14 +715,6 @@ impl App {
                 self.config.status_bar.enabled = value == "true";
                 self.relayout_tabbar();
             }
-            "status.show_mode" => {
-                self.config.status_bar.show_mode = value == "true";
-                self.dirty = true;
-            }
-            "status.progress_details" => {
-                self.config.status_bar.progress_details = value == "true";
-                self.dirty = true;
-            }
             "compile.latex_command" => {
                 let trimmed = value.trim();
                 self.config.compile.latex_command = match trimmed.is_empty() {
@@ -728,9 +725,6 @@ impl App {
             "todo_keywords" => {
                 self.config.todo_keywords =
                     crate::config::todo_keywords_from_names(vec![value.to_string()]);
-            }
-            "compile.jump_to_error" => {
-                self.config.compile.jump_to_error = value == "true";
             }
             "open.agents" | "open.commit_message" | "open.dir" | "open.git" | "open.todo" => {
                 let Some(placement) = Placement::from_value(value) else {
@@ -746,9 +740,6 @@ impl App {
                 };
                 *slot = placement;
             }
-            "completion.auto" => {
-                self.config.completion.auto = value == "true";
-            }
             "completion.delay_ms" => match value.parse::<f32>() {
                 Ok(ms) => {
                     let ms = ms.clamp(0.0, MAX_COMPLETION_DELAY_MS) as u64;
@@ -763,13 +754,6 @@ impl App {
                 }
                 Err(_) => return false,
             },
-            "compile.latex_on_save" => {
-                self.config.compile.latex_on_save = value == "true";
-            }
-            "notifications.toasts" => {
-                self.config.notifications.toasts = value == "true";
-                self.dirty = true;
-            }
             "tabs.new_tab" => {
                 let Some(place) = NewTabPlace::from_value(value) else {
                     return false;
@@ -842,13 +826,6 @@ impl App {
                 }
                 self.dirty = true;
             }
-            "palette_match_underline" => {
-                self.config.palette_match_underline = value == "true";
-                self.dirty = true;
-            }
-            "picker_word_at_point" => {
-                self.config.picker_word_at_point = value == "true";
-            }
             "rainbow_parens" => {
                 self.config.rainbow_parens = value == "true";
                 self.overrides.rainbow_parens = None;
@@ -859,29 +836,8 @@ impl App {
                 self.overrides.sentence_highlight = None;
                 self.dirty = true;
             }
-            "url_underline" => {
-                self.config.url_underline = value == "true";
-                self.dirty = true;
-            }
-            "terminal_sticky_command" => {
-                self.config.terminal_sticky_command = value == "true";
-                self.dirty = true;
-            }
-            // Every pane picks these up on the next drain (see `drain_all_panes`).
-            "wrap_indent" => {
-                self.config.wrap_indent = value == "true";
-                self.dirty = true;
-            }
-            "wrap_words" => {
-                self.config.wrap_words = value == "true";
-                self.dirty = true;
-            }
             "gutter_side" => {
                 self.config.gutter_side = GutterSide::from_value(value);
-                self.dirty = true;
-            }
-            "mux_terminals" => {
-                self.config.mux_terminals = value == "true";
                 self.dirty = true;
             }
             "terminal.show_header" => {
@@ -909,33 +865,12 @@ impl App {
                 self.config.editor_wrap_indent = WrapIndent::from_value(value);
                 self.dirty = true;
             }
-            "editor_wrap_words" => {
-                self.config.editor_wrap_words = value == "true";
-                self.dirty = true;
-            }
             "editor_bracket_look" => {
                 self.config.editor_bracket_look = MarkLook::from_value(value);
                 self.dirty = true;
             }
             "editor_occurrence_look" => {
                 self.config.editor_occurrence_look = MarkLook::from_value(value);
-                self.dirty = true;
-            }
-            "editor_indent_guides" => {
-                self.config.editor_indent_guides = value == "true";
-                self.dirty = true;
-            }
-            "editor_literal_search" => {
-                self.config.editor_literal_search = value == "true";
-            }
-            "editor_format_on_save" => {
-                self.config.editor_format_on_save = value == "true";
-            }
-            "line_crossing_char_motions" => {
-                self.config.line_crossing_char_motions = value == "true";
-            }
-            "display_line_motions" => {
-                self.config.display_line_motions = value == "true";
                 self.dirty = true;
             }
             "window_controls_side" => {
@@ -957,13 +892,6 @@ impl App {
                 };
                 self.update_window_title();
             }
-            "paste_on_right_click" => {
-                self.config.paste_on_right_click = value == "true";
-            }
-            "dim_inactive" => {
-                self.config.dim_inactive = value == "true";
-                self.dirty = true;
-            }
             "popup_input_height" => match value.parse::<f32>() {
                 Ok(rows) => {
                     let (least, most) = crate::render::POPUP_INPUT_HEIGHT_RANGE;
@@ -982,13 +910,6 @@ impl App {
                 }
                 Err(_) => return false,
             },
-            "restore_session" => {
-                self.config.restore_session = value == "true";
-            }
-            "cursor.hide_in_inactive" => {
-                self.config.cursor.hide_in_inactive = value == "true";
-                self.dirty = true;
-            }
             "prompt_edit_bindings" => {
                 self.config.prompt_edit_bindings = PromptEditBindings::from_value(value);
             }
@@ -1004,9 +925,6 @@ impl App {
                 }
                 self.dirty = true;
             }
-            "clipboard_read" => {
-                self.config.clipboard_read = value == "true";
-            }
             other => {
                 return match self.apply_structured_setting(other, value) {
                     Some(applied) => applied,
@@ -1021,6 +939,38 @@ impl App {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// The on/off setting the row `key` edits, where changing it asks for no more
+/// than a new frame; `None` for any other row.
+fn plain_switch<'a>(config: &'a mut Config, key: &str) -> Option<&'a mut bool> {
+    Some(match key {
+        "clipboard_read" => &mut config.clipboard_read,
+        "compile.jump_to_error" => &mut config.compile.jump_to_error,
+        "compile.latex_on_save" => &mut config.compile.latex_on_save,
+        "completion.auto" => &mut config.completion.auto,
+        "cursor.hide_in_inactive" => &mut config.cursor.hide_in_inactive,
+        "dim_inactive" => &mut config.dim_inactive,
+        "display_line_motions" => &mut config.display_line_motions,
+        "editor_format_on_save" => &mut config.editor_format_on_save,
+        "editor_indent_guides" => &mut config.editor_indent_guides,
+        "editor_literal_search" => &mut config.editor_literal_search,
+        "editor_wrap_words" => &mut config.editor_wrap_words,
+        "line_crossing_char_motions" => &mut config.line_crossing_char_motions,
+        "mux_terminals" => &mut config.mux_terminals,
+        "notifications.toasts" => &mut config.notifications.toasts,
+        "palette_match_underline" => &mut config.palette_match_underline,
+        "paste_on_right_click" => &mut config.paste_on_right_click,
+        "picker_word_at_point" => &mut config.picker_word_at_point,
+        "restore_session" => &mut config.restore_session,
+        "status.progress_details" => &mut config.status_bar.progress_details,
+        "status.show_mode" => &mut config.status_bar.show_mode,
+        "terminal_sticky_command" => &mut config.terminal_sticky_command,
+        "url_underline" => &mut config.url_underline,
+        "wrap_indent" => &mut config.wrap_indent,
+        "wrap_words" => &mut config.wrap_words,
+        _ => return None,
+    })
+}
 
 /// A row choosing where a tool read beside the work opens its tabs, in the
 /// Open section.
@@ -1250,6 +1200,36 @@ mod tests {
             .map(|field| field.key.clone())
             .collect();
         assert!(unhandled.is_empty(), "nothing applies: {unhandled:?}");
+    }
+
+    #[test]
+    fn test_each_switch_on_the_page_changes_its_own_row_and_no_other() {
+        let mut app = App::new();
+        let values = |app: &App| -> Vec<(String, String)> {
+            let rows = app.build_settings_page().fields;
+            rows.iter()
+                .map(|row| (row.key.clone(), row_value(row)))
+                .collect()
+        };
+        let switches: Vec<(String, bool)> = app
+            .build_settings_page()
+            .fields
+            .into_iter()
+            .filter_map(|row| match row.control {
+                Control::Toggle(toggle) => Some((row.key, toggle.on)),
+                _ => None,
+            })
+            .collect();
+        for (key, on) in switches {
+            let mut expected = values(&app);
+            for (row, value) in &mut expected {
+                if *row == key {
+                    *value = (!on).to_string();
+                }
+            }
+            assert!(app.apply_setting(&key, &(!on).to_string()), "{key}");
+            assert_eq!(values(&app), expected, "after turning {key} over");
+        }
     }
 
     #[test]
