@@ -6910,6 +6910,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "winter-dap"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "winter-base",
+ "winter-model",
+]
+
+[[package]]
 name = "winter-date"
 version = "0.1.0"
 dependencies = [
