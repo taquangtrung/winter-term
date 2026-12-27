@@ -531,7 +531,7 @@ pub(in crate::window) fn span_style(style: paint::Style, theme: &Theme) -> Style
             ..Style::default()
         },
         // The checked-out branch is bold magenta and other local branches
-        // the same hue unbolded; the remote ones (`origin/main`) are bold
+        // gold, so neither is taken for the other; the remote ones (`origin/main`) are bold
         // green, as Magit draws them, so where the work was shared to reads
         // apart from where it is; tags are cyan.
         paint::Style::RefHead => Style {
@@ -540,7 +540,7 @@ pub(in crate::window) fn span_style(style: paint::Style, theme: &Theme) -> Style
             ..Style::default()
         },
         paint::Style::RefLocal => Style {
-            foreground: color_or(theme, theme.git.ref_local, theme.ansi[ANSI_MAGENTA]),
+            foreground: color_or(theme, theme.git.ref_local, theme.ansi[ANSI_YELLOW]),
             ..Style::default()
         },
         paint::Style::RefRemote => Style {
@@ -840,6 +840,27 @@ mod tests {
             let drawn = span_style(style, &theme);
             assert_eq!(drawn.background, Color::Default, "{style:?}");
             assert_ne!(drawn.foreground, Color::Default, "{style:?} has its hue");
+        }
+    }
+
+    /// Regression: the checked-out branch and every other local one shared
+    /// a hue, told apart only by the bold.
+    #[test]
+    fn test_each_kind_of_ref_has_a_color_of_its_own() {
+        let mut bare = Theme::dark();
+        bare.git = Default::default();
+        for theme in [Theme::dark(), Theme::light(), bare] {
+            let colors = [
+                paint::Style::RefHead,
+                paint::Style::RefLocal,
+                paint::Style::RefRemote,
+                paint::Style::RefTag,
+                paint::Style::Accent,
+            ]
+            .map(|style| span_style(style, &theme).foreground);
+            for (at, color) in colors.iter().enumerate() {
+                assert!(!colors[..at].contains(color), "{at} repeats: {colors:?}");
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 # Winter's built-in light theme: the dark theme's palette on a light
-# surface, its source colors darkened until they read there, and no git
-# colors (the git views derive theirs from the palette). Winter reads its
+# surface, its source colors darkened until they read there, and of the
+# git colors only what the palette is too faint for (the git views derive the
+# rest from it). Winter reads its
 # light preset from this file. The window's bars and menus are derived from the
 # background and foreground, so it has no colors here.
 #
@@ -60,6 +61,9 @@ colors {
         search-current-light = "#368ee680"
         search-match-dark = "#ffd54f80"
         search-match-light = "#ffd54fa6"
+    }
+    git {
+        ref-local = "#986801"
     }
     syntax {
         comment = "#5a6f7f"

@@ -960,7 +960,15 @@ mod tests {
         }
         assert_eq!(colors.get("nonsense"), None);
         assert!(Theme::dark().git.file_band.is_some());
-        assert_eq!(Theme::light().git, GitColors::default());
+        // The light preset leaves the rest to its palette, whose yellow is
+        // too faint on it for a branch's name.
+        let light = Theme::light().git;
+        assert!(light.ref_local.is_some());
+        let rest = GitColors {
+            ref_local: None,
+            ..light
+        };
+        assert_eq!(rest, GitColors::default());
     }
 
     #[test]

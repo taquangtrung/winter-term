@@ -681,7 +681,7 @@ clipboard-read = false
 #         header-untracked: "#63b417"
 #         header: "#51afef"
 #         ref-head: "#cf81f5"
-#         ref-local: "#cf81f5"
+#         ref-local: "#ecbe7b"
 #         ref-remote: "#6e8b3d"
 #         ref-tag: "#2d9574"
 #         unpulled: "#faa213"
