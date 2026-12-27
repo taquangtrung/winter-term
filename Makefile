@@ -108,11 +108,12 @@ extensions: local-crates
 extensions-release: local-crates
 	$(foreach id,$(BUNDLED_EXTENSIONS),$(call bundle_extension,$(id),release))
 
-# Misty's watcher, beside this checkout, rebuilds the binary on each save;
-# without it the app runs once. It never restarts Winter, which would end the
-# programs in its terminals: `Window: Reload` takes up the new build and
-# keeps them. The extensions are built only at the start.
-DEV_WATCH := $(wildcard ../misty/tools/dev/watch.sh)
+# Misty's watcher, in the checkout `.cargo/local.toml` patches in, rebuilds
+# the binary on each save; without it the app runs once. It never restarts
+# Winter, which would end the programs in its terminals: `Window: Reload` takes
+# up the new build and keeps them. The extensions are built only at the start.
+MISTY_DIR := $(if $(LOCAL_CRATES),$(shell sed -n 's/^misty *=.*path *= *"\([^"]*\)".*/\1/p' $(LOCAL_CRATES)))
+DEV_WATCH := $(if $(MISTY_DIR),$(wildcard $(MISTY_DIR)/tools/dev/watch.sh))
 
 dev: extensions
 	$(if $(DEV_WATCH),$(DEV_WATCH) --no-restart winter-term $(CRATE_FLAGS) -- $(FEATURE_FLAGS),cargo run $(CRATE_FLAGS) -p winter-term $(FEATURE_FLAGS))
