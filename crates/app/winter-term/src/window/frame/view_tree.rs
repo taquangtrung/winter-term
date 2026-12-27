@@ -131,7 +131,6 @@ impl HostedView for App {
             // After the pages and the status bar, whose own edges would cover
             // the focused pane's bottom border.
             .overlay_option(self.separators_layer())
-            .overlay_option(self.panel_focus_layer())
             .overlay_option(self.token_card_layer())
             .overlay_option(self.find_layer())
             .overlay_option(self.pane_popups_layer())

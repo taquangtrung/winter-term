@@ -18,7 +18,6 @@ pub(in crate::window) mod menus;
 mod overlays;
 pub(in crate::window) mod page_views;
 pub(in crate::window) mod pane_popups;
-pub(in crate::window) mod panel_focus;
 pub(in crate::window) mod panes;
 pub(in crate::window) mod popups;
 pub(in crate::window) mod text_editors;
