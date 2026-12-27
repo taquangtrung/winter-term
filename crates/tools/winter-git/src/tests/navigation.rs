@@ -666,3 +666,39 @@ fn test_j_and_k_step_through_a_wrapped_diff_line_by_screen_rows() {
     editor.list.set_cursor(removed);
     winter_model::list::test_support::assert_steps_screen_rows(&mut editor, 20, 32);
 }
+
+#[test]
+fn test_plus_and_enter_show_more_files_with_the_cursor_on_the_first_of_them() {
+    let page = rows::FILES_PAGE;
+    let files: String = (0..page * 2 + 1)
+        .map(|at| format!("? {at:05}.txt\n"))
+        .collect();
+    let mut editor = GitEditor::new(PathBuf::from("/repo"), git_editor());
+    editor.on_job(reply(
+        exec::TAG_STATUS,
+        &format!("# branch.head main\n{files}"),
+    ));
+    let listed = |editor: &GitEditor| {
+        let is_file = |row: &&rows::ViewRow| matches!(row.item, Item::File(_));
+        editor.rows.iter().filter(is_file).count()
+    };
+    assert_eq!(listed(&editor), page);
+    for (key, shown) in [
+        (KeyCode::Char('+'), page * 2),
+        (KeyCode::Enter, page * 2 + 1),
+    ] {
+        let more = editor
+            .rows
+            .iter()
+            .position(|row| matches!(row.item, Item::MoreFiles(_)))
+            .expect("a row for the rest");
+        editor.list.set_cursor(more);
+        editor.on_key(&press(key));
+        assert_eq!(listed(&editor), shown);
+        assert_eq!(editor.list.cursor(), more);
+        assert!(matches!(
+            editor.selected().map(|row| &row.item),
+            Some(Item::File(_))
+        ));
+    }
+}

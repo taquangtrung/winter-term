@@ -265,6 +265,8 @@ pub struct GitEditor {
     collapsed: HashSet<Block>,
     /// Files whose diff is showing.
     expanded: HashSet<FileRow>,
+    /// The most files each section shows, more once asked for.
+    files_shown: usize,
     /// The cursor over the status rows, kept on its row across re-reads.
     list: ListView<RowKey>,
     /// What the last command reported, waiting for the status bar to take it.
@@ -527,6 +529,7 @@ impl GitEditor {
             watch: WatchState::default(),
             collapsed: HashSet::new(),
             expanded: HashSet::new(),
+            files_shown: rows::FILES_PAGE,
             list: ListView::new(),
             notice: None,
             log_count: LOG_PAGE,
@@ -685,6 +688,7 @@ impl GitEditor {
         self.rows = rows::build(
             rows::StatusContent {
                 status: &self.repo.status,
+                files_shown: self.files_shown,
                 commits: &self.repo.commits,
                 more_commits: self.repo.more_commits,
                 unpulled: &self.repo.unpulled,
@@ -735,6 +739,7 @@ impl GitEditor {
             | Some(Item::Stash(_))
             | Some(Item::StashHeading)
             | Some(Item::UnpulledHeading)
+            | Some(Item::MoreFiles(_))
             | Some(Item::None)
             | Some(Item::Ref(_))
             | None => Vec::new(),
@@ -865,6 +870,24 @@ impl GitEditor {
         }
     }
 
+    /// Whether the cursor is on the row saying more files can be shown.
+    fn is_on_more_files(&self) -> bool {
+        matches!(
+            self.selected().map(|row| &row.item),
+            Some(Item::MoreFiles(_))
+        )
+    }
+
+    /// Show more files of each section too long to show whole, the cursor
+    /// staying where it is: on the first of those the row under it stood for.
+    fn show_more_files(&mut self) -> EditorOutcome {
+        let at = self.list.cursor();
+        self.files_shown += rows::FILES_PAGE;
+        self.rebuild();
+        self.list.set_cursor(at);
+        self.request_stale_diff()
+    }
+
     fn toggle_block(&mut self, block: Block) {
         if !self.collapsed.remove(&block) {
             self.collapsed.insert(block);
@@ -956,6 +979,10 @@ impl GitEditor {
     /// committed, it has no diff to show. The diff of a file folded away goes
     /// too, to be read afresh when it is next unfolded.
     fn forget_unlisted_files(&mut self) {
+        if self.expanded.is_empty() {
+            self.repo.diffs.clear();
+            return;
+        }
         let listed: HashSet<FileRow> = self
             .repo
             .status
@@ -1181,6 +1208,7 @@ impl GitEditor {
             Item::Commit(_)
             | Item::CommitChanges
             | Item::Heading(_)
+            | Item::MoreFiles(_)
             | Item::None
             | Item::RecentHeading
             | Item::Ref(_)
@@ -1905,7 +1933,7 @@ impl Page for GitEditor {
             // The list of branches and tags answers keys of its own view,
             // which the status's menu entries do not name.
             Some(Item::Ref(_)) => Vec::new(),
-            Some(Item::None) | None => menu_groups([
+            Some(Item::MoreFiles(_)) | Some(Item::None) | None => menu_groups([
                 group([menu_item(Act::CommitInEditor, LABEL_COMMIT)]),
                 group([
                     menu_item(Act::Push, LABEL_PUSH),

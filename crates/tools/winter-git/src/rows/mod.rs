@@ -97,6 +97,11 @@ const LABEL_STATE: &str = "State:";
 /// What the log view says when more commits can be loaded.
 pub(super) const LOG_MORE: &str = "Press '+' to display more commits";
 
+/// How many files of each section are shown at first, and how many more each
+/// time more are asked for: a tree of files git was not told to ignore lists
+/// hundreds of thousands, and a row for each would hold the window up.
+pub(super) const FILES_PAGE: usize = 1000;
+
 /// The one column a diff line's marker takes, which a wrapped continuation
 /// starts past.
 const MARKER_WIDTH: usize = 1;
@@ -150,6 +155,8 @@ pub enum Item {
     /// A hunk of a file's diff, or one of its lines: both act on the hunk, so
     /// a key works anywhere inside it rather than only on its header.
     Hunk(HunkRow),
+    /// The row under a section's files saying more can be shown.
+    MoreFiles(Section),
     /// The header, or a blank line: nothing to act on.
     None,
     /// A branch or a tag in the list of them.
@@ -221,6 +228,7 @@ pub fn build(
 ) -> Vec<ViewRow> {
     let StatusContent {
         status,
+        files_shown,
         commits,
         more_commits,
         unpulled,
@@ -263,7 +271,8 @@ pub fn build(
             Item::Heading(section),
         ));
         if !shut {
-            for file in files {
+            let total = files.len();
+            for file in files.into_iter().take(files_shown) {
                 let key = FileRow {
                     path: file.path.clone(),
                     section: file.section,
@@ -275,6 +284,9 @@ pub fn build(
                 if let Some(diff) = diff {
                     rows.extend(hunk_rows(&key, &diff));
                 }
+            }
+            if total > files_shown {
+                rows.push(more_files_row(section, files_shown, total));
             }
         }
         rows.push(blank_row());
@@ -601,6 +613,17 @@ fn heading_style(section: Section) -> Style {
     }
 }
 
+/// The row under `section`'s files saying `shown` of its `total` are listed.
+fn more_files_row(section: Section, shown: usize, total: usize) -> ViewRow {
+    let text = format!("Press '+' to display more files ({shown} of {total} shown)");
+    ViewRow {
+        icon: None,
+        item: Item::MoreFiles(section),
+        spans: vec![Span::new(Style::Dim, text)],
+        wrap_indent: 0,
+    }
+}
+
 /// A file's row: a band the file's changes sit under, bright while they show
 /// beneath it and receded once folded shut. Its fold mark opens the row, then
 /// the change's name, which says what changed, where the icon says what kind
@@ -711,6 +734,7 @@ pub fn entry_kind(item: &Item) -> Option<&'static str> {
         | Item::CommitHunk(_, _)
         | Item::Heading(_)
         | Item::Hunk(_)
+        | Item::MoreFiles(_)
         | Item::None
         | Item::RecentHeading
         | Item::StashHeading
@@ -969,6 +993,8 @@ pub fn fold_block(item: &Item) -> Option<Block> {
 pub struct StatusContent<'a> {
     /// The working tree, as `git status` reports it.
     pub status: &'a Status,
+    /// The most files a section shows.
+    pub files_shown: usize,
     /// The tail of the log, for the recent-commits section.
     pub commits: &'a [Commit],
     /// Whether the log goes on past `commits`, which the section says so.

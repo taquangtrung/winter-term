@@ -63,6 +63,7 @@ fn built(
 fn content<'a>(status: &'a Status, commits: &'a [Commit]) -> StatusContent<'a> {
     StatusContent {
         status,
+        files_shown: FILES_PAGE,
         commits,
         more_commits: false,
         unpulled: &[],
@@ -72,6 +73,46 @@ fn content<'a>(status: &'a Status, commits: &'a [Commit]) -> StatusContent<'a> {
         now: NOW,
         cols: None,
     }
+}
+
+/// Regression: every file had a row, so a tree of hundreds of thousands git
+/// was not told to ignore held the window up for seconds.
+#[test]
+fn test_a_long_section_shows_some_of_its_files_and_says_so() {
+    let files = (0..5)
+        .map(|at| file(Section::Untracked, &format!("{at}.txt"), '?'))
+        .chain([file(Section::Staged, "one.rs", 'M')])
+        .collect();
+    let status = status_with(files);
+    let drawn = |files_shown: usize| {
+        build(
+            StatusContent {
+                files_shown,
+                ..content(&status, &[])
+            },
+            &open,
+            &no_diffs,
+        )
+    };
+    let listed = |rows: &[ViewRow]| {
+        rows.iter()
+            .filter(|row| matches!(row.item, Item::File(_)))
+            .count()
+    };
+    let more = |rows: &[ViewRow]| -> Vec<String> {
+        rows.iter()
+            .filter(|row| matches!(row.item, Item::MoreFiles(_)))
+            .map(text)
+            .collect()
+    };
+    let some = drawn(3);
+    assert_eq!(listed(&some), 4, "three untracked, and the one staged");
+    assert_eq!(
+        more(&some),
+        ["Press '+' to display more files (3 of 5 shown)"]
+    );
+    let all = drawn(5);
+    assert_eq!((listed(&all), more(&all).len()), (6, 0));
 }
 
 #[test]

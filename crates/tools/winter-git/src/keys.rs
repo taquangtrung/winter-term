@@ -243,7 +243,7 @@ pub(super) const STATUS_KEYS: KeyTable<Act> = KeyTable {
             action: Act::MoreCommits,
             id: "more_commits",
             keys: &["+"],
-            label: "Show more of the recent commits",
+            label: "Show more of the recent commits, or of a section's files",
         },
         Binding {
             action: Act::Custom,
@@ -710,6 +710,7 @@ impl GitEditor {
             Act::Pull => self.open_popup(Popup::Pull),
             Act::QuickPull => self.quick_pull(),
             Act::Fetch => self.open_popup(Popup::Fetch),
+            Act::MoreCommits if self.is_on_more_files() => self.show_more_files(),
             Act::MoreCommits if self.repo.more_commits => {
                 self.recent_count += LOG_PAGE;
                 match &self.repo.root {
@@ -752,6 +753,7 @@ impl GitEditor {
             | Some(Item::Hunk(_))
             | Some(Item::CommitFile(_))
             | Some(Item::CommitHunk(_, _)) => self.open_at_point(),
+            Some(Item::MoreFiles(_)) => self.show_more_files(),
             // A commit has no file to open, so Enter reads it instead:
             // what it changed, and the patch that changed it.
             Some(Item::Commit(hash)) => match (self.repo.root.clone(), Rev::parse(&hash)) {

@@ -58,6 +58,14 @@ const LOOKING: &str = "Asking git…";
 const NO_REPOSITORY: &str = "Not in a git repository";
 const CLEAN: &str = "Nothing changed";
 
+/// The most files listed in each section: a tree git was not told to ignore
+/// holds hundreds of thousands. The Git tool shows the rest.
+const FILES_SHOWN: usize = 1000;
+
+/// The key of the first row telling of files not listed, one a section:
+/// past every place in a status.
+const MORE_KEYS: usize = usize::MAX - 16;
+
 /// What a detached head is called in place of a branch.
 const DETACHED: &str = "(detached)";
 
@@ -196,6 +204,13 @@ impl GitView {
         status.files.get(row.key)
     }
 
+    /// Whether the cursor is on a row telling of files not listed.
+    fn is_on_more_files(&self) -> bool {
+        self.list
+            .selected_row()
+            .is_some_and(|row| !row.heading && row.key >= MORE_KEYS)
+    }
+
     /// Ask git to stage or unstage the file the cursor is on.
     fn change(&mut self, act: GitAct) -> EditorOutcome {
         let (Repo::Found(found), Some(file)) = (&self.repo, self.selected()) else {
@@ -231,7 +246,21 @@ impl GitView {
                 label: section.title().to_string(),
                 ..ListRow::default()
             });
-            rows.extend(files.into_iter().map(|(key, file)| file_row(key, file)));
+            let more = files.len().saturating_sub(FILES_SHOWN);
+            rows.extend(
+                files
+                    .into_iter()
+                    .take(FILES_SHOWN)
+                    .map(|(key, file)| file_row(key, file)),
+            );
+            if more > 0 {
+                rows.push(ListRow {
+                    depth: 1,
+                    key: MORE_KEYS + section as usize,
+                    label: format!("{more} more in the Git tool"),
+                    ..ListRow::default()
+                });
+            }
         }
         self.list.set_rows(rows);
     }
@@ -253,6 +282,7 @@ impl PanelView for GitView {
     fn act(&mut self, act: ListAct) -> EditorOutcome {
         match act {
             ListAct::Open => match (&self.repo, self.selected()) {
+                _ if self.is_on_more_files() => EditorOutcome::RunAction(GIT_COMMAND.to_string()),
                 (Repo::Found(found), Some(file)) => {
                     EditorOutcome::OpenPath(OpenTarget::file(found.root.join(&file.path)))
                 }
@@ -516,6 +546,37 @@ mod tests {
             "--".to_string(),
             "src/lib.rs".to_string()
         ]));
+    }
+
+    /// Regression: a row for each of hundreds of thousands of files held the
+    /// window up at every change.
+    #[test]
+    fn test_a_long_section_lists_some_and_opens_the_tool_for_the_rest() {
+        let mut view = GitView::new(PathBuf::from("/repo"));
+        view.shown = true;
+        view.on_job(reply(TAG_ROOT, "/repo\n/repo/.git\n"));
+        let files: String = (0..FILES_SHOWN + 2)
+            .map(|at| format!("? {at}.txt\n"))
+            .collect();
+        view.on_job(reply(TAG_STATUS, &format!("# branch.head main\n{files}")));
+        let rows = &view.list.rows;
+        assert_eq!(
+            rows.len(),
+            FILES_SHOWN + 2,
+            "a heading, the files, the rest"
+        );
+        assert_eq!(
+            rows.last().map(|row| row.label.as_str()),
+            Some("2 more in the Git tool")
+        );
+        view.list_mut().move_cursor(ListAct::Last);
+        assert!(
+            matches!(view.act(ListAct::Open), EditorOutcome::RunAction(id) if id == GIT_COMMAND)
+        );
+        assert!(matches!(
+            view.change(GitAct::Stage),
+            EditorOutcome::Consumed
+        ));
     }
 
     #[test]
