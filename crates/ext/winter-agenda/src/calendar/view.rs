@@ -20,9 +20,10 @@ use super::store::CalendarStore;
 /// The page is the pane's height whatever the span, never scrolling: the
 /// footer keeps its height, and the span's grid shares the rest evenly,
 /// every day of a week or a month the same size and every month of several
-/// the same size. What a day or the footer lists past its room is cut off,
-/// said by a count. An event's bar is a gradient's first stretch, since the
-/// engine draws no border on one side of a rounded box.
+/// the same size. A day lists the events its box has room for, and both it
+/// and the footer say how many more there are. An event's bar is a
+/// gradient's first stretch, since the engine draws no border on one side of
+/// a rounded box.
 const STYLE: &str = "<style>
 :root { --card: color-mix(in srgb, var(--fg) 5%, var(--bg));
   --line: color-mix(in srgb, var(--fg) 13%, var(--bg)); }
@@ -37,6 +38,7 @@ body { box-sizing: border-box; height: 100vh; overflow: hidden; display: flex;
   grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .wd { color: var(--muted); font-size: 0.85em; font-weight: 600; padding: 0 9px; }
 .wd.now { color: var(--accent); }
+.days .ev, .days .more { display: none; }
 .day { box-sizing: border-box; min-height: 0; overflow: hidden; display: flex;
   flex-direction: column; gap: 3px; padding: 5px 6px; border-radius: 7px;
   border: 1px solid var(--line); background: var(--card); }
@@ -122,6 +124,19 @@ const WEEK_DAYS: i64 = 7;
 
 /// Saturday, counted from Monday as zero.
 const FIRST_WEEKEND_DAY: u32 = 5;
+
+/// What the page spends above and below its grid of days, in CSS pixels: the
+/// body's padding, the weekdays' row, the footer, and the gaps between them.
+const AROUND_DAYS: usize = 200;
+
+/// The gap under a row of days, what a day's box spends before its first
+/// event (its edges and its number), and what an event takes, its gap with it.
+const DAY_GAP: usize = 5;
+const DAY_HEAD: usize = 36;
+const EVENT_HEIGHT: usize = 23;
+
+/// The most lines a day's box is ever fitted with.
+const MAX_DAY_LINES: usize = 40;
 
 /// The agenda items the footer has room for, four to a column, two
 /// columns, before it says how many more.
@@ -237,15 +252,6 @@ impl Span {
             Self::Months3 => Reach::Months(3),
             Self::Months6 => Reach::Months(6),
             Self::Year => Reach::Months(12),
-        }
-    }
-
-    /// The events a day of its grid lists before saying how many more.
-    fn day_events(self) -> usize {
-        match self {
-            Self::Week => 12,
-            Self::Weeks2 => 6,
-            Self::Month | Self::Months3 | Self::Months6 | Self::Year => 2,
         }
     }
 
@@ -388,6 +394,11 @@ impl CalendarView {
         weeks: i64,
         month: Option<u32>,
     ) {
+        fit_days(
+            html,
+            weeks,
+            events.values().map(Vec::len).max().unwrap_or(0),
+        );
         let _ = write!(
             html,
             "<div class=\"days\" style=\"grid-template-rows: auto repeat({weeks}, minmax(0, 1fr))\">"
@@ -409,9 +420,10 @@ impl CalendarView {
         html.push_str("</div>");
     }
 
-    /// One day of a week or a month: its number, then as many of its events
-    /// as the span has room for and how many more, each timed one at its
-    /// time in a span of weeks; `other` for a day of another month.
+    /// One day of a week or a month: its number, then its events, each timed
+    /// one at its time in a span of weeks; `other` for a day of another
+    /// month. An event says from how many lines of room on it shows, and a
+    /// count of the rest which room it is for, as `fit_days` styles them.
     fn day_cell(
         &self,
         html: &mut String,
@@ -425,24 +437,25 @@ impl CalendarView {
             "<div class=\"{class}\"{current}><div class=\"num\">{}</div>",
             date.day()
         );
-        let shown = self.span.day_events();
         let timed = matches!(self.span.reach(), Reach::Weeks(_));
-        let day = events.get(&iso(date));
-        for event in day.into_iter().flatten().take(shown) {
-            let at = match (&event.start_time, timed) {
+        let day = events.get(&iso(date)).map_or(&[][..], Vec::as_slice);
+        for (at, event) in day.iter().enumerate().take(MAX_DAY_LINES) {
+            // All but the last leave a line for the count of those after it.
+            let needs = (at + 2).min(day.len());
+            let time = match (&event.start_time, timed) {
                 (Some(start), true) => format!("<span class=\"at\">{}</span> ", escape(start)),
                 _ => String::new(),
             };
             let _ = write!(
                 html,
-                "<div class=\"ev hue{}\">{at}{}</div>",
+                "<div class=\"ev from{needs} hue{}\">{time}{}</div>",
                 hue_of(&event.title),
                 escape(&event.title)
             );
         }
-        let more = day.map_or(0, Vec::len).saturating_sub(shown);
-        if more > 0 {
-            let _ = write!(html, "<div class=\"more\">+{more} more</div>");
+        for lines in 1..day.len().min(MAX_DAY_LINES + 1) {
+            let more = day.len() + 1 - lines;
+            let _ = write!(html, "<div class=\"more at{lines}\">+{more} more</div>");
         }
         html.push_str("</div>");
     }
@@ -566,6 +579,30 @@ impl CalendarView {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// Style a grid of `weeks` rows of days to show what their boxes have room
+/// for, up to the `most` events any of them holds: at each height of the
+/// page that makes room for a line more, the events needing that many show,
+/// and the count of the rest that goes with it in place of the one before.
+fn fit_days(html: &mut String, weeks: i64, most: usize) {
+    html.push_str("<style>\n.days .from1, .days .at1 { display: block; }\n");
+    for lines in 2..=most.min(MAX_DAY_LINES) {
+        let _ = writeln!(
+            html,
+            "@media (min-height: {}px) {{ .days .from{lines}, .days .at{lines} {{ display: block; }}\
+             .days .at{} {{ display: none; }} }}",
+            page_height_for(weeks as usize, lines),
+            lines - 1
+        );
+    }
+    html.push_str("</style>");
+}
+
+/// The height of a page whose `weeks` rows of days have room for `lines`
+/// lines each, in CSS pixels.
+fn page_height_for(weeks: usize, lines: usize) -> usize {
+    AROUND_DAYS + weeks * (DAY_GAP + DAY_HEAD + lines * EVENT_HEIGHT)
+}
 
 /// The Monday on or before `date`, where a week starts.
 fn grid_start(date: Date) -> Date {
@@ -919,7 +956,16 @@ mod tests {
             .collect();
         fs::write(dir.join("2026.md"), format!("## 2026-03-18\n{events}")).expect("written");
         let page = spanning_in(dir.clone(), Span::Month).calendar_page();
-        assert!(page.contains("+8 more"), "two of ten fit a day of a month");
+        for (lines, more) in [(1, 10), (3, 8), (9, 2)] {
+            let count = format!("<div class=\"more at{lines}\">+{more} more</div>");
+            assert!(page.contains(&count), "{lines} lines, the last the count");
+        }
+        assert!(!page.contains("+1 more"), "its line would show the event");
+        assert_eq!(
+            page.matches("\"ev from10 ").count(),
+            2,
+            "the last two together"
+        );
         assert!(page.contains("+3 more"), "seven of ten fit the footer");
         assert!(page.contains("10 events"));
         let _ = fs::remove_dir_all(&dir);
