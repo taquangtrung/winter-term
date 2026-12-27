@@ -3647,6 +3647,8 @@ dependencies = [
 [[package]]
 name = "pdfty"
 version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "708d1e0bc24093e2528dec6d396889feb656de3604c945fd73bd75b147bd0942"
 dependencies = [
  "aes",
  "bytes",
