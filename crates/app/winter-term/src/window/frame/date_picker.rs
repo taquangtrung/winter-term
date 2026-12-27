@@ -65,7 +65,8 @@ impl DateOverlay {
                     DatePickerResponse::Chosen(day) => Some(Some(day.to_string())),
                     DatePickerResponse::Cleared => Some(Some(String::new())),
                     DatePickerResponse::Closed => Some(None),
-                    DatePickerResponse::Handled | DatePickerResponse::Ignored => None,
+                    // Handled or ignored; misty may add more.
+                    _ => None,
                 },
                 |app: &mut App, answer| app.answer_date_picker(answer),
             );
