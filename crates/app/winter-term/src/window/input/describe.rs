@@ -80,7 +80,9 @@ impl App {
             SequenceStep::Pending => return Described::Pending,
             SequenceStep::Run(action) => return Described::Said(runs(&action)),
             SequenceStep::Editor(name) => {
-                let label = block.and_then(|block| crate::editors::command_label(block, &name));
+                let label = block.and_then(|block| {
+                    crate::window::input::key_tables::command_label(block, &name)
+                });
                 return Described::Said(format!("runs {}", label.unwrap_or(&name)));
             }
             SequenceStep::Miss => {}

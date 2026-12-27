@@ -315,7 +315,7 @@ mod tests {
             EditorKind::Keys,
             Box::new(KeysEditor::new(
                 &Keymap::default(),
-                Vec::new(),
+                Default::default(),
                 &Default::default(),
             )),
         );

@@ -55,7 +55,7 @@ fn test_a_sequence_may_name_a_palette_command_and_run_three_chords() {
 /// The palette's and the editors' commands, as the app checks against.
 const CATALOG: Catalog = Catalog {
     is_command: |name| command_label(name).is_some(),
-    editor_commands: crate::editors::block_commands,
+    editor_commands: crate::window::input::key_tables::block_commands,
 };
 
 fn check(blocks: &Blocks) -> Vec<String> {

@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use crate::editors;
+use super::key_tables;
 use crate::window::commands;
 use winter_model::input::{
     Blocks, Catalog, Key, KeyCode, Keymap, Mods, PendingPrefix, SequenceStep, WhenMap,
@@ -32,7 +32,7 @@ pub(in crate::window) const CATALOG: Catalog = Catalog {
             || crate::extensions::is_unavailable_command(name)
             || crate::built_ins::is_switched_off_command(name)
     },
-    editor_commands: editors::block_commands,
+    editor_commands: key_tables::block_commands,
 };
 
 /// How long a pending key prefix must sit unresolved before the key-hint
@@ -97,14 +97,14 @@ pub(in crate::window) fn keymap_from_blocks(blocks: &Blocks) -> (Keymap, Option<
     // What rebinds an editor's own keys is put in force for every key table,
     // what rebinds Cherry's commands in this thread's text editor, and the
     // rest goes to the keymap; all are reported alike.
-    let split = editors::split_key_overrides(blocks);
+    let split = key_tables::split_key_overrides(blocks);
     table::set_overrides(split.tables);
     let (keymap, keymap_problems) = Keymap::load(&split.keymap, CATALOG);
     let mut problems = split.problems;
     // The keymap lays the defaults under the user's itself; Cherry's keys
     // get the defaults' `in="editor"` lines here, a command the user binds
     // in a block taking the place of its default there.
-    let mut cherry = editors::split_key_overrides(&default_bindings_maps()).cherry;
+    let mut cherry = key_tables::split_key_overrides(&default_bindings_maps()).cherry;
     for (block, commands) in split.cherry {
         cherry.entry(block).or_default().extend(commands);
     }
@@ -135,7 +135,7 @@ pub(in crate::window) fn when_keys_of(config: &crate::config::Config) -> WhenMap
 /// in words.
 pub(in crate::window) fn command_label(editor: Option<&str>, name: &str) -> String {
     let label = match editor {
-        Some(block) => editors::command_label(block, name),
+        Some(block) => key_tables::command_label(block, name),
         None => commands::command_label(name),
     };
     label.map_or_else(|| name.replace('_', " "), str::to_string)
@@ -686,7 +686,7 @@ mod tests {
     #[test]
     fn test_every_editor_command_block_is_an_editor_kind() {
         // The keymap finds an editor's block by its kind's name.
-        for block in editors::COMMAND_BLOCKS {
+        for block in key_tables::COMMAND_BLOCKS {
             assert!(
                 EditorKind::from_name(block.block).is_some(),
                 "{}",
@@ -860,7 +860,7 @@ mod tests {
             notice, None,
             "no editor's block reported, no unknown command"
         );
-        let listed = editors::key_table("dir").expect("Dir's keys").listed();
+        let listed = key_tables::key_table("dir").expect("Dir's keys").listed();
         let archive = listed
             .iter()
             .find(|entry| entry.id == "toggle_archive")

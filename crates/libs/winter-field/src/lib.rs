@@ -645,6 +645,12 @@ pub fn winter_key(key: misty::Key) -> Option<Key> {
     })
 }
 
+/// Winter's key for misty's `key` in the one form key bindings match
+/// ([`Key::canonical`]), for a page that reads keys before misty's controls.
+pub fn bound_key(key: misty::Key) -> Option<Key> {
+    winter_key(key).map(|key| key.canonical())
+}
+
 /// `act` on the window thread's field editor.
 fn with<R>(act: impl FnOnce(&mut FieldEditor) -> R) -> R {
     FIELDS.with(|fields| act(&mut fields.borrow_mut()))
@@ -667,6 +673,22 @@ mod tests {
                 .expect("a key");
             assert_eq!(winter_key(misty_key(&key)), Some(key), "{spec}");
         }
+    }
+
+    #[test]
+    fn test_a_key_for_a_binding_is_in_the_form_bindings_match() {
+        let capital = bound_key(misty::Key::new(misty::KeyCode::Char('S'), Mods::NONE));
+        assert_eq!(
+            capital.map(|key| (key.code, key.shift)),
+            Some((KeyCode::Char('s'), true)),
+            "a layout may report the shifted letter alone"
+        );
+        let shift_space = bound_key(misty::Key::new(misty::KeyCode::Char(' '), Mods::SHIFT));
+        assert_eq!(
+            shift_space.map(|key| (key.code, key.shift)),
+            Some((KeyCode::Space, true)),
+            "S-SPC, a screen up in the PDF viewer"
+        );
     }
 
     /// `code` pressed, with Ctrl when `ctrl` is set.

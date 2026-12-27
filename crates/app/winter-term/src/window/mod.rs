@@ -39,10 +39,6 @@ mod extension_host;
 mod extension_installs;
 mod frame;
 mod input;
-
-/// Winter's key for misty's, for a page that reads keys before misty's
-/// controls see them.
-pub(crate) use input::misty::winter_key;
 mod layout;
 mod macro_record;
 mod menus;
@@ -53,6 +49,8 @@ mod picker;
 mod recent;
 pub(crate) mod runtime;
 
+#[cfg(test)]
+pub(crate) use input::key_tables::listed_commands;
 pub use runtime::init::prepare_environment;
 mod settings;
 mod status;
@@ -92,22 +90,6 @@ use self::layout::open_tabs::OpenTabs;
 use self::layout::tabs::TabsState;
 use self::menus::MenuState;
 use self::picker::PickerMemory;
-
-/// The key tables of the pickers' sources' actions, for the Keys editor's
-/// one list.
-pub(crate) const PICKER_KEY_TABLES: &[&dyn winter_model::input::table::Listed] =
-    picker::sources::KEY_TABLES;
-
-/// The keys every picker answers, for the Keys editor's one list.
-pub(crate) const PICKER_FRAMEWORK_KEY_TABLES: &[&dyn winter_model::input::table::Listed] =
-    picker::keys::KEY_TABLES;
-
-/// The keys the Agents page answers, for the Keys editor's one list.
-pub(crate) const AGENTS_KEY_TABLES: &[&dyn winter_model::input::table::Listed] = agents::KEY_TABLES;
-
-/// The keys the panels' views answer, for the Keys editor's one list.
-pub(crate) const PANEL_KEY_TABLES: &[&dyn winter_model::input::table::Listed] =
-    panels::views::KEY_TABLES;
 use self::recent::RecentLists;
 use self::runtime::jobs::Jobs;
 use self::runtime::lifecycle::ConfigWatch;

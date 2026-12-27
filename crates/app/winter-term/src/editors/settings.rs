@@ -29,6 +29,7 @@ use misty::{
     SettingValue, SettingsSection, Strings, Theme,
 };
 
+use winter_field::bound_key;
 use winter_model::editor::{
     EditorOutcome, EditorRequest, EditorStatus, HeaderPart, Nav, Page, PageView, SettingEdit,
     header_view,
@@ -40,7 +41,6 @@ use winter_model::paint::{Frame, Row};
 use winter_model::settings_page::{Control, Scope, SettingsField, SettingsPage, TextKind};
 
 use super::preferences::{self, SETTINGS};
-use crate::window::winter_key;
 
 // ========================================================================
 // Constants
@@ -251,7 +251,7 @@ impl SettingsEditor {
     /// controls.
     pub fn handle(&mut self, input: &Input, cx: &mut EventCx<'_>) -> bool {
         let key = match input {
-            Input::Key(key) => winter_key(*key),
+            Input::Key(key) => bound_key(*key),
             _ => None,
         };
         let table = match self.mode {

@@ -5,8 +5,8 @@
 use crate::config::save_command_binding;
 use crate::editors::keys::KeysEditor;
 use crate::window::App;
-use crate::window::commands::window_commands;
 use crate::window::editor::notice::{HostNotice, Rebound};
+use crate::window::input::key_tables::listed_commands;
 
 // ========================================================================
 // App: rebinding
@@ -37,7 +37,7 @@ impl App {
     /// List the bindings now in force in every open Keys view, since a
     /// change to `keybindings.darl` changes what they list.
     pub(in crate::window) fn refresh_keys_editors(&mut self) {
-        let commands = window_commands(&self.keymap);
+        let commands = listed_commands(&self.keymap);
         for page in self.open_tabs.own_pages_mut() {
             page.with_kind_mut(|keys: &mut KeysEditor| {
                 keys.refresh(&self.keymap, commands.clone(), &self.config.keybindings)

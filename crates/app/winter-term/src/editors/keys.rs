@@ -20,8 +20,6 @@ use std::time::Instant;
 use super::notice::KeysNotice;
 use super::preferences::{self, SHORTCUT_KEYS};
 use crate::config::schema::WINDOW_BLOCK;
-use crate::editors::{COMMAND_BLOCKS, UNBOUND, key_tables};
-use crate::window::winter_key;
 use misty::layout::Align;
 use misty::picker::Query;
 use misty::view::{
@@ -30,9 +28,10 @@ use misty::view::{
 };
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect};
 use misty::{Confirmation, Paragraph, Svg, TextColor, Theme, ThemeToken};
+use winter_field::bound_key;
 use winter_model::editor::{
-    EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, Nav, Notice, Page, PageView,
-    header_view, menu_groups, present,
+    EditorCommand, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, Nav, Notice, Page,
+    PageView, header_view, menu_groups, present,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, TableMatch};
 use winter_model::input::{Key, KeyCode, Keymap, MAX_SEQUENCE_LEN, Mods, format_sequence};
@@ -221,9 +220,35 @@ const KEYS: KeyTable<Command> = KeyTable {
 /// Every key table of this surface, for the Keys editor to list.
 pub(crate) const KEY_TABLES: &[&dyn Listed] = &[&KEYS];
 
+/// What `keybindings.darl` binds an entry of a key table to, to take its
+/// keys away: `toggle_archive "none" in="dir"`.
+pub const UNBOUND: &str = "none";
+
 // ========================================================================
 // Data Structures
 // ========================================================================
+
+/// Every command and key the page lists.
+#[derive(Clone, Default)]
+pub struct Commands {
+    /// The editors' own commands.
+    pub blocks: &'static [CommandBlock],
+    /// The key tables.
+    pub tables: Vec<&'static dyn Listed>,
+    /// The window's commands.
+    pub window: Vec<WindowCommand>,
+}
+
+/// One editor's block in `keybindings.darl`: the commands it names.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CommandBlock {
+    /// The block's name, the editor kind's own (`git`).
+    pub block: &'static str,
+    /// The commands the editor runs by name.
+    pub commands: &'static [EditorCommand],
+    /// How the Keys editor heads the editor's commands.
+    pub title: &'static str,
+}
 
 /// One of the window's own commands, as the Keys editor lists it.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -432,7 +457,7 @@ impl KeysEditor {
     /// lists them.
     pub fn new(
         keymap: &Keymap,
-        commands: Vec<WindowCommand>,
+        commands: Commands,
         user: &HashMap<String, HashMap<String, String>>,
     ) -> Self {
         Self::of(Keys::new(keymap, commands, user))
@@ -476,7 +501,7 @@ impl KeysEditor {
     pub fn refresh(
         &mut self,
         keymap: &Keymap,
-        commands: Vec<WindowCommand>,
+        commands: Commands,
         user: &HashMap<String, HashMap<String, String>>,
     ) {
         self.view.state_mut().refresh(keymap, commands, user);
@@ -496,7 +521,7 @@ impl Keys {
     /// list.
     pub fn new(
         keymap: &Keymap,
-        commands: Vec<WindowCommand>,
+        commands: Commands,
         user: &HashMap<String, HashMap<String, String>>,
     ) -> Self {
         let bound_by_user = |block: &str, action: &str| {
@@ -511,7 +536,7 @@ impl Keys {
             (false, true) => Source::Unbound,
             (false, false) => Source::Default,
         };
-        let builtin = commands.into_iter().map(|entry| CommandRow {
+        let builtin = commands.window.into_iter().map(|entry| CommandRow {
             source: source(WINDOW_BLOCK, &entry.action, &entry.chord),
             action: entry.action,
             block: WINDOW_BLOCK,
@@ -520,7 +545,7 @@ impl Keys {
             label: entry.label,
             runs_in: None,
         });
-        let editors = COMMAND_BLOCKS.iter().flat_map(|block| {
+        let editors = commands.blocks.iter().flat_map(|block| {
             block.commands.iter().map(|command| {
                 let chord = keymap.editor_chord_hint(block.block, command.name);
                 CommandRow {
@@ -536,7 +561,7 @@ impl Keys {
         });
         // Each editor's own keys, and Vim's motions, the keys in force with
         // where they come from.
-        let tables = key_tables().flat_map(|table| {
+        let tables = commands.tables.into_iter().flat_map(|table| {
             table.listed().into_iter().map(move |entry| CommandRow {
                 action: entry.id.to_string(),
                 block: table.block(),
@@ -560,7 +585,7 @@ impl Keys {
     pub fn refresh(
         &mut self,
         keymap: &Keymap,
-        commands: Vec<WindowCommand>,
+        commands: Commands,
         user: &HashMap<String, HashMap<String, String>>,
     ) {
         let was_on = self
@@ -936,7 +961,7 @@ impl Keys {
         let filtering =
             self.focus == Focus::Filter && self.capture.is_none() && self.recording.is_none();
         filtering
-            && winter_key(key).is_none_or(|key| table::find(&KEYS, &key) != Some(Command::Record))
+            && bound_key(key).is_none_or(|key| table::find(&KEYS, &key) != Some(Command::Record))
     }
 
     /// A key in Normal mode over the list, a sequence of the editor's own
@@ -1339,7 +1364,7 @@ impl Page for KeysEditor {
         // Keys captured or recorded are the page's, every one, ahead of the
         // window's own (`C-,`), so any key can be bound or looked up.
         if let Input::Key(key) = input
-            && let Some(key) = winter_key(*key)
+            && let Some(key) = bound_key(*key)
         {
             let keys = self.view.state_mut();
             if keys.capture.is_some() {
@@ -1556,6 +1581,7 @@ mod tests {
     use misty::testing::TestWindow;
 
     use super::*;
+    use crate::window::listed_commands;
     use winter_model::editor::test_support::{drawn, text_of};
 
     /// The page showing `keys`, lent for `run` and handed back after.
@@ -1688,11 +1714,7 @@ mod tests {
             EditorOutcome::RunAction("new_terminal".to_string())
         );
         let keymap = winter_model::input::test_support::sequence_keymap();
-        let mut editor = Keys::new(
-            &keymap,
-            crate::window::commands::window_commands(&keymap),
-            &HashMap::new(),
-        );
+        let mut editor = Keys::new(&keymap, listed_commands(&keymap), &HashMap::new());
         let index = editor
             .commands
             .iter()
@@ -1820,11 +1842,14 @@ mod tests {
             chord: chord.to_string(),
             label: action.to_string(),
         };
-        let commands = vec![
-            command("new_terminal", "C-S-n"),
-            command("close_tab", "C-w"),
-            command("reload", ""),
-        ];
+        let commands = Commands {
+            window: vec![
+                command("new_terminal", "C-S-n"),
+                command("close_tab", "C-w"),
+                command("reload", ""),
+            ],
+            ..Commands::default()
+        };
         let editor = Keys::new(&Keymap::default(), commands, &user);
         let source = |action: &str| {
             editor
@@ -2256,8 +2281,8 @@ mod tests {
 
     #[test]
     fn test_a_refresh_keeps_the_filter_and_the_selected_command() {
-        let entries = |chord: &str| {
-            ["a_tab", "b_tab", "other"]
+        let entries = |chord: &str| Commands {
+            window: ["a_tab", "b_tab", "other"]
                 .iter()
                 .map(|action| WindowCommand {
                     action: action.to_string(),
@@ -2272,7 +2297,8 @@ mod tests {
                         _ => "Other".to_string(),
                     },
                 })
-                .collect::<Vec<_>>()
+                .collect(),
+            ..Commands::default()
         };
         let mut editor = Keys::new(&Keymap::default(), entries(""), &HashMap::new());
         editor.on_key(&press(KeyCode::Char('i')));
@@ -2330,7 +2356,7 @@ mod tests {
     fn every_command() -> Keys {
         Keys::new(
             &Keymap::default(),
-            crate::window::commands::window_commands(&Keymap::default()),
+            listed_commands(&Keymap::default()),
             &HashMap::new(),
         )
     }

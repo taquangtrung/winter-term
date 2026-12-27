@@ -27,12 +27,12 @@ use misty::picker::{
 };
 use winter_base::remote::{self, Kind, Place, Remote};
 use winter_base::wake::wake_window;
+use winter_field::bound_key;
 use winter_model::input::table::{Binding, KeyTable, find};
 use winter_model::paint::IconKind;
 use winter_model::path::{abbreviate_home, clean_path, expand_home};
 
 use super::subject::Subject;
-use crate::window::input::misty::winter_key;
 use crate::window::picker::Preview;
 use crate::window::picker::WindowOutcome;
 use crate::window::picker::sources::IconRow;
@@ -469,7 +469,7 @@ impl Source<WindowOutcome, Preview> for BrowserSource {
         row: Option<RowKey>,
         query: &str,
     ) -> Option<SourceKey<WindowOutcome>> {
-        let key = &winter_key(*key)?;
+        let key = &bound_key(*key)?;
         let item = row.and_then(|row| self.item(row));
         match find(&KEYS, key) {
             // `./` is where the browser already is.

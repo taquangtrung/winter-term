@@ -19,7 +19,7 @@
 //! Crates outside `crates/` (the clients, an extension in another
 //! repository) are not held to a layer.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::Value;
@@ -30,6 +30,9 @@ use serde_json::Value;
 
 /// The folder under the workspace that holds the layers.
 const CRATES_DIR: &str = "crates";
+
+/// What a source file's tests start with.
+const TESTS_START: &str = "#[cfg(test)]\nmod tests {";
 
 // ========================================================================
 // Data Structures
@@ -148,6 +151,29 @@ fn upward(members: &[Member]) -> Vec<String> {
     wrong
 }
 
+/// The source files under `folder` of the app whose code, their tests aside,
+/// names the module `module`.
+fn naming(folder: &str, module: &str) -> Vec<PathBuf> {
+    let mut folders = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join(folder)];
+    let mut files = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).expect("a source folder") {
+            let path = entry.expect("an entry").path();
+            match path.is_dir() {
+                true => folders.push(path),
+                false => files.push(path),
+            }
+        }
+    }
+    assert!(files.len() > 1, "the sources under {folder} are found");
+    files.retain(|path| {
+        let source = std::fs::read_to_string(path).expect("a source file");
+        let code = source.split(TESTS_START).next().unwrap_or_default();
+        code.contains(module)
+    });
+    files
+}
+
 // ========================================================================
 // Tests
 // ========================================================================
@@ -181,27 +207,16 @@ fn test_no_crate_depends_on_a_layer_above_its_own() {
 /// code asking the settings back would tie the two together.
 #[test]
 fn test_the_extensions_take_nothing_from_the_settings() {
-    let mut folders = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src/extensions")];
-    let mut files = Vec::new();
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder).expect("a source folder") {
-            let path = entry.expect("an entry").path();
-            match path.is_dir() {
-                true => folders.push(path),
-                false => files.push(path),
-            }
-        }
-    }
-    assert!(files.len() > 1, "the extensions' sources are found");
-    let wrong: Vec<_> = files
-        .iter()
-        .filter(|path| {
-            std::fs::read_to_string(path)
-                .expect("a source file")
-                .contains("crate::config")
-        })
-        .collect();
+    let wrong = naming("src/extensions", "crate::config");
     assert!(wrong.is_empty(), "import the settings: {wrong:?}");
+}
+
+/// The window opens the pages and hands each what it shows, so a page
+/// reaching into the window would tie the two together.
+#[test]
+fn test_the_pages_take_nothing_from_the_window() {
+    let wrong = naming("src/editors", "crate::window");
+    assert!(wrong.is_empty(), "import the window: {wrong:?}");
 }
 
 #[test]

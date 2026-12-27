@@ -143,7 +143,7 @@ The Extensions page keeps grants, installing, and removal, and lists the extensi
 | Surface | Today |
 | --- | --- |
 | Commands | One table, `BUILTIN` in `window/commands/mod.rs`, grouped only by title prefix; `run_unlisted` falls back to editor lists, window actions, then extensions; the menus keep their own id lists (`window/menus/mod.rs`) |
-| Tool tables | `COMMAND_BLOCKS` and `KEY_TABLE_GROUPS` in `editors/mod.rs` |
+| Tool tables | `COMMAND_BLOCKS` and `KEY_TABLE_GROUPS` in `window/input/key_tables.rs` |
 | Keys | `Keymap::load` with `CATALOG` (`window/input/sequence.rs`); unknown ids reported; a failed extension's commands tolerated through `UNAVAILABLE` |
 | Panel views | Closed enums `SidebarKind` and `BottomPanelKind`; `ViewKind::build_view`; extensions cannot add one |
 | Tabs | `EditorKind` (21 kinds, `Extension`, `View`) with `KindInfo`; `open_path_editor` routes a directory to Dir, then PDF, Image, Text; `Open With` lists Image, Text, PDF, Hex |

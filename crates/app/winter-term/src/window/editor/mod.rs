@@ -59,7 +59,7 @@ pub(in crate::window) use self::closing::{Closing, PendingClose};
 pub(in crate::window) use self::prompt::{ActivePick, ActivePrompt};
 
 use super::agents::AgentsPage;
-use super::commands::window_commands;
+use super::input::key_tables::listed_commands;
 use super::notices::now_seconds;
 use super::panels::ViewKind;
 use super::{App, SPLIT_RATIO};
@@ -1417,7 +1417,7 @@ impl App {
             EditorKind::Extensions => return None,
             EditorKind::Keys => Box::new(KeysEditor::new(
                 &self.keymap,
-                window_commands(&self.keymap),
+                listed_commands(&self.keymap),
                 &self.config.keybindings,
             )),
             EditorKind::Notifications => Box::new(NotificationsEditor::new(

@@ -395,7 +395,7 @@ mod tests {
     fn test_the_picker_keys_are_listed_with_every_editors() {
         for block in ["picker", "picker.rows", "picker.search", "picker.browser"] {
             assert!(
-                crate::editors::key_table(block).is_some(),
+                crate::window::input::key_tables::key_table(block).is_some(),
                 "{block} is listed"
             );
         }
