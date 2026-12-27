@@ -1,15 +1,14 @@
-//! What says the keyboard is in a panel rather than among the panes: a line
-//! along the panel's edge to the main area and a tint over its switcher while
-//! it has the keyboard, and a flash over the whole of it as it takes it. A
-//! program busy in the main area draws the eye there, so a panel says it at
-//! the edge the two share.
+//! What says the keyboard is in a panel rather than among the panes: the
+//! panes fade a little toward the background for as long as it is, and the
+//! panel flashes as it takes it. The eye is on whatever program is busy in
+//! the main area, so that is where the sign is.
 
 use std::time::Instant;
 
 use misty::view::{Overlay as Layer, canvas, overlay};
 use misty::{Element, Frame, Rect, Rgb, Rgba, Theme};
 
-use winter_model::layout::{Edge, Panel};
+use winter_model::layout::Region;
 
 use crate::window::App;
 
@@ -17,34 +16,33 @@ use crate::window::App;
 // Constants
 // ========================================================================
 
+/// How far the panes' text goes toward the background: enough to see beside
+/// a panel at full strength, and half of what `dim-inactive` takes, since
+/// what a program prints there is still read.
+const FADE_SHARE: f32 = 0.2;
+
 /// How opaque the flash is the moment it lights. Fainter than a terminal's
 /// flashed line, since it covers the whole panel.
-const FLASH_PEAK_ALPHA: f32 = 32.0;
-
-/// How thick the line along the panel's edge is, in logical pixels: as thin
-/// as the lines between panes, told from them by its color alone.
-const LINE_WIDTH: f32 = 1.0;
+const FLASH_PEAK_ALPHA: f32 = 20.0;
 
 /// What screen readers call the layer.
 const PANEL_FOCUS_NAME: &str = "Panel Focus";
-
-/// How opaque the tint over the switcher is: its names stay easy to read.
-const TINT_ALPHA: u8 = 18;
 
 // ========================================================================
 // Data Structures
 // ========================================================================
 
-/// The panel with the keyboard, and where it lies.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The panel with the keyboard and the panes without it.
+#[derive(Clone, Debug, PartialEq)]
 struct PanelFocus {
-    /// The whole panel, its switcher included.
-    area: Rect,
-    /// How strongly it is lit for having just taken the keyboard, 0 to 1.
+    /// The main area's panes to fade, their strips included; none where
+    /// `dim-inactive` dims them already.
+    faded: Vec<Rect>,
+    /// How strongly the panel is lit for having just taken the keyboard, 0
+    /// to 1.
     flash: f32,
-    panel: Panel,
-    /// How tall its switcher is, along its top.
-    switcher_height: f32,
+    /// The whole panel, its switcher included.
+    panel: Rect,
 }
 
 // ========================================================================
@@ -52,41 +50,18 @@ struct PanelFocus {
 // ========================================================================
 
 impl PanelFocus {
-    /// The line, `width` thick, along the edge the panel shares with the
-    /// main area.
-    fn line(&self, width: f32) -> Rect {
-        let Rect {
-            x,
-            y,
-            width: across,
-            height: down,
-        } = self.area;
-        match self.panel {
-            Panel::Bottom => Rect::new(x, y, across, width),
-            Panel::Sidebar(Edge::Left) => Rect::new(x + across - width, y, width, down),
-            Panel::Sidebar(Edge::Right) => Rect::new(x, y, width, down),
+    /// Draw the fade over the panes and the flash over the panel.
+    fn draw(&self, frame: &mut Frame, theme: &Theme) {
+        let veil = theme
+            .background
+            .with_alpha(fade_alpha(theme.foreground, theme.background));
+        for pane in &self.faded {
+            frame.fill_rect(*pane, veil);
         }
-    }
-
-    /// The panel's switcher.
-    fn switcher(&self) -> Rect {
-        Rect::new(
-            self.area.x,
-            self.area.y,
-            self.area.width,
-            self.switcher_height.min(self.area.height),
-        )
-    }
-
-    /// Draw the marks over the panel, in `accent`.
-    fn draw(&self, frame: &mut Frame, accent: Rgb) {
         let flash = (FLASH_PEAK_ALPHA * self.flash).round() as u8;
         if flash > 0 {
-            frame.fill_rect(self.area, accent.with_alpha(flash));
+            frame.fill_rect(self.panel, theme.foreground.with_alpha(flash));
         }
-        frame.fill_rect(self.switcher(), accent.with_alpha(TINT_ALPHA));
-        let width = (LINE_WIDTH * frame.scale_factor() as f32).round().max(1.0);
-        frame.fill_rect(self.line(width), Rgba::from(accent));
     }
 }
 
@@ -95,39 +70,66 @@ impl PanelFocus {
 // ========================================================================
 
 impl App {
-    /// The marks of the panel with the keyboard, as a layer of the window's
-    /// tree; `None` while the keyboard is anywhere else.
+    /// The fade over the panes and the flash of the panel with the keyboard,
+    /// as a layer of the window's tree; `None` while a pane has it.
     pub(in crate::window) fn panel_focus_layer(&self) -> Option<Layer<'_, App>> {
         let focus = self.panel_focus(Instant::now())?;
-        let marks = canvas(move |frame, _, theme: &Theme| focus.draw(frame, theme.accent))
-            .name(PANEL_FOCUS_NAME);
+        let marks =
+            canvas(move |frame, _, theme: &Theme| focus.draw(frame, theme)).name(PANEL_FOCUS_NAME);
         Some(overlay(Element::from(marks)))
     }
 
-    /// The panel keys go to at `now`: none while a pane, a popup, the
-    /// Floating Terminal, or another window has them.
+    /// The panel with the keyboard at `now`. A popup over it or another
+    /// window taking the keys changes nothing: they come back to the panel,
+    /// and the panes would only flicker.
     fn panel_focus(&self, now: Instant) -> Option<PanelFocus> {
-        let tab = self.active_pane().filter(|_| self.input.focus.window)?;
-        let panel = self.layout().panel_of(tab)?;
-        let (_, area) = self
-            .layout()
-            .rects(self.viewport_rect())
+        let focused = self.layout().focused();
+        self.layout().panel_of(focused)?;
+        let shown = self.layout().rects(self.viewport_rect());
+        let panel = shown
+            .iter()
+            .find(|(tab, _)| *tab == focused)
+            .map(|(_, area)| *area)?;
+        let faded = shown
             .into_iter()
-            .find(|(shown, _)| *shown == tab)?;
+            .filter(|_| !self.config.dim_inactive)
+            .filter(|(tab, _)| self.layout().region_of(*tab) == Some(Region::Main))
+            .map(|(_, area)| area)
+            .collect();
         let flash = self
             .input
             .focus
             .flash
-            .filter(|flash| flash.tab == tab)
+            .filter(|flash| flash.tab == focused)
             .and_then(|flash| flash.strength(now))
             .unwrap_or_default();
         Some(PanelFocus {
-            area,
+            faded,
             flash,
             panel,
-            switcher_height: self.strip_height(),
         })
     }
+}
+
+// ========================================================================
+// Functions
+// ========================================================================
+
+/// How opaque a veil of `background` takes `foreground` text
+/// [`FADE_SHARE`] of the way to it. The two blend in linear light, where one
+/// alpha fades dark text on a light page far more than light on dark.
+fn fade_alpha(foreground: Rgb, background: Rgb) -> u8 {
+    let light = |color: Rgb| -> f32 {
+        let [r, g, b, _] = Rgba::from(color).to_linear();
+        r + g + b
+    };
+    let (from, to) = (light(foreground), light(background));
+    let faded = light(foreground.mix(background, FADE_SHARE));
+    let share = match (to - from).abs() > f32::EPSILON {
+        true => (faded - from) / (to - from),
+        false => 0.0,
+    };
+    (share.clamp(0.0, 1.0) * f32::from(u8::MAX)).round() as u8
 }
 
 // ========================================================================
@@ -136,72 +138,67 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use winter_model::layout::{Edge, Panel};
+
     use super::*;
 
-    const PANELS: [Panel; 3] = [
-        Panel::Bottom,
-        Panel::Sidebar(Edge::Left),
-        Panel::Sidebar(Edge::Right),
-    ];
-
     #[test]
-    fn test_only_the_panel_the_keys_go_to_is_marked() {
-        for panel in PANELS {
+    fn test_the_panes_fade_only_while_a_panel_has_the_keyboard() {
+        for panel in [
+            Panel::Bottom,
+            Panel::Sidebar(Edge::Left),
+            Panel::Sidebar(Edge::Right),
+        ] {
             let mut app = App::new();
-            app.input.focus.window = true;
             let main = app.layout().focused();
-            let marked = |app: &App| app.panel_focus(Instant::now()).map(|focus| focus.panel);
-            assert_eq!(marked(&app), None, "the keyboard is in a pane");
+            let faded = |app: &App| app.panel_focus(Instant::now()).map(|focus| focus.faded);
+            assert_eq!(faded(&app), None, "the keyboard is in a pane");
 
             app.toggle_panel(panel);
-            assert_eq!(marked(&app), Some(panel));
-
-            app.input.focus.window = false;
-            assert_eq!(marked(&app), None, "another window has the keys");
-            app.input.focus.window = true;
+            let shown = app.layout().rects(app.viewport_rect());
+            let pane = shown.iter().find(|(tab, _)| *tab == main).expect("shown").1;
+            assert_eq!(faded(&app), Some(vec![pane]), "{panel:?}: the pane alone");
 
             app.set_focus(main);
-            assert_eq!(marked(&app), None, "{panel:?} shows, without the keyboard");
+            assert_eq!(faded(&app), None, "{panel:?} shows, without the keyboard");
         }
     }
 
     #[test]
-    fn test_a_panel_flashes_as_it_takes_the_keyboard_and_stays_marked_after() {
+    fn test_panes_dimmed_by_the_setting_are_not_faded_on_top() {
+        let mut app = App::new();
+        app.config.dim_inactive = true;
+        app.toggle_panel(Panel::Bottom);
+        let focus = app.panel_focus(Instant::now()).expect("in the panel");
+        assert_eq!(focus.faded, []);
+    }
+
+    #[test]
+    fn test_a_panel_flashes_as_it_takes_the_keyboard_and_the_fade_outlasts_it() {
         let mut app = App::new();
         app.input.focus.window = true;
         app.sync_focus_reports();
         app.toggle_panel(Panel::Bottom);
 
-        let lit = app.panel_focus(Instant::now()).expect("marked");
+        let lit = app.panel_focus(Instant::now()).expect("in the panel");
         assert!(lit.flash > 0.0, "lit as it takes the keyboard");
 
-        let later = Instant::now() + std::time::Duration::from_secs(5);
-        let faded = app.panel_focus(later).expect("still marked");
-        assert_eq!(faded.flash, 0.0);
+        let later = Instant::now() + Duration::from_secs(5);
+        let after = app.panel_focus(later).expect("still in the panel");
+        assert_eq!(after.flash, 0.0);
+        assert_eq!(after.faded.len(), 1);
     }
 
     #[test]
-    fn test_the_line_lies_along_the_edge_shared_with_the_main_area() {
-        let mut app = App::new();
-        app.input.focus.window = true;
-        for panel in PANELS {
-            app.toggle_panel(panel);
-            let focus = app.panel_focus(Instant::now()).expect("marked");
-            let line = focus.line(LINE_WIDTH);
-            let main = app.layout().main_return();
-            let (_, pane) = app
-                .layout()
-                .rects(app.viewport_rect())
-                .into_iter()
-                .find(|(tab, _)| *tab == main)
-                .expect("the main pane shows");
-            let gap = match panel {
-                Panel::Bottom => line.y - (pane.y + pane.height),
-                Panel::Sidebar(Edge::Left) => pane.x - (line.x + line.width),
-                Panel::Sidebar(Edge::Right) => line.x - (pane.x + pane.width),
-            };
-            assert!(gap.abs() <= 2.0, "{panel:?}: {gap} from the main area");
-            app.toggle_panel(panel);
+    fn test_text_fades_as_far_on_a_dark_page_as_on_a_light_one() {
+        let (dark, light) = (Rgb::new(30, 30, 30), Rgb::new(230, 230, 230));
+        for (text, page) in [(light, dark), (dark, light)] {
+            let seen = page.with_alpha(fade_alpha(text, page)).over(text);
+            let moved = f32::from(seen.r.abs_diff(text.r));
+            let share = moved / f32::from(page.r.abs_diff(text.r));
+            assert!((share - FADE_SHARE).abs() < 0.03, "{text:?}: {share}");
         }
     }
 }
