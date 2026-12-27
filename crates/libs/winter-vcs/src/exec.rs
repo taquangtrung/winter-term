@@ -49,6 +49,14 @@ const END_OF_REVISIONS: &str = "--";
 /// The pathspec naming the whole tree, for the keys that act on everything.
 const EVERYTHING: &str = ".";
 
+/// The directory a repository keeps its own files in, at its root.
+const GIT_DIR: &str = ".git";
+
+/// The directory in [`GIT_DIR`] holding a directory of files for each linked
+/// worktree, and the file in each naming that worktree's own `.git`.
+const WORKTREES_DIR: &str = "worktrees";
+const WORKTREE_LINK: &str = "gitdir";
+
 /// The environment every request runs in.
 const ENV: [(&str, &str); 3] = [
     ("GIT_OPTIONAL_LOCKS", "0"),
@@ -620,9 +628,31 @@ pub fn summary(request: &CommandRequest) -> String {
 /// working tree's root and the directory holding `HEAD` and the state files
 /// naming whatever git is part-way through. A worktree and a submodule put
 /// the second somewhere the first does not imply, so it is asked for rather
-/// than assumed.
+/// than assumed. Among git's own files (`.git/config` open, or a commit's
+/// message), where git answers nothing, it is asked of their working tree.
 pub fn repo_root(cwd: &Path) -> JobRequest {
-    Git::new(["rev-parse", "--show-toplevel", "--absolute-git-dir"]).job(cwd, TAG_ROOT)
+    let tree = tree_of_git_dir(cwd);
+    Git::new(["rev-parse", "--show-toplevel", "--absolute-git-dir"])
+        .job(tree.as_deref().unwrap_or(cwd), TAG_ROOT)
+}
+
+/// The working tree whose git files `dir` is among: the one holding the
+/// `.git`, or the linked worktree it keeps them for. `None` for a directory
+/// outside any `.git`.
+fn tree_of_git_dir(dir: &Path) -> Option<PathBuf> {
+    let git_dir = dir
+        .ancestors()
+        .find(|dir| dir.file_name().is_some_and(|name| name == GIT_DIR))?;
+    let linked = dir
+        .strip_prefix(git_dir.join(WORKTREES_DIR))
+        .ok()
+        .and_then(|inside| inside.components().next())
+        .and_then(|name| {
+            let files = git_dir.join(WORKTREES_DIR).join(name);
+            let link = std::fs::read_to_string(files.join(WORKTREE_LINK)).ok()?;
+            Some(files.join(link.trim()).parent()?.to_path_buf())
+        });
+    linked.or_else(|| git_dir.parent().map(Path::to_path_buf))
 }
 
 /// The names a question can be answered with, for the reader to pick from
@@ -1902,6 +1932,51 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert!(!output.status.success(), "no branch foo: refused");
         assert_eq!(kept, "work in progress\n", "the file was left alone");
+    }
+
+    /// Regression: with `.git/config` open, the Git page said only "this
+    /// operation must be run in a work tree".
+    #[test]
+    fn test_among_git_s_own_files_the_root_is_their_working_tree_s() {
+        let dir = std::env::temp_dir().join(format!("winter-exec-root-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("main")).expect("temp dir");
+        let dir = dir.canonicalize().expect("temp dir");
+        let (main, linked) = (dir.join("main"), dir.join("linked"));
+        let git = |args: &[&str]| {
+            let output = Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(args)
+                .current_dir(&main)
+                .output()
+                .expect("git runs");
+            assert!(output.status.success(), "{args:?}: {output:?}");
+        };
+        git(&["init", "-q"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "base"]);
+        git(&["worktree", "add", "-q", "../linked"]);
+        let root = |cwd: PathBuf| {
+            let JobRequest::Command(request) = repo_root(&cwd) else {
+                panic!("a command");
+            };
+            let output = run_blocking(&request).expect("git runs");
+            let said = String::from_utf8_lossy(&output.stdout).into_owned();
+            said.lines().next().map(PathBuf::from)
+        };
+        let found = [
+            main.clone(),
+            main.join(".git"),
+            main.join(".git/refs/heads"),
+            linked.clone(),
+            main.join(".git/worktrees/linked"),
+        ]
+        .map(root);
+        let _ = std::fs::remove_dir_all(&dir);
+        let (main, linked) = (Some(main), Some(linked));
+        assert_eq!(
+            found,
+            [main.clone(), main.clone(), main, linked.clone(), linked]
+        );
     }
 
     #[cfg(unix)]
