@@ -20,6 +20,7 @@ use crate::window::agents::model::Standing;
 use crate::window::editor::EditorKind;
 use crate::window::editor::buffers::{BufferId, Owner, shown_path};
 use crate::window::layout::bands::{HeaderButton, header_button};
+use crate::window::layout::mux_terminals::named_session;
 use crate::window::panels::ViewKind;
 use crate::window::status::mode_label_and_name;
 use crate::window::strip::StripHit;
@@ -178,7 +179,7 @@ impl App {
         let mux = self
             .open_tabs
             .terminal_of(buffer)
-            .is_some_and(|terminal| terminal.mux_session().is_some());
+            .is_some_and(|terminal| named_session(terminal).is_some());
         let name = match program {
             Some(program) if !titled && !mux => program,
             _ => self.buffer_full_name(buffer),
@@ -187,11 +188,11 @@ impl App {
     }
 
     /// The directory `terminal` is in, while its shell waits at its prompt
-    /// with no program of its own running. `None` for a mux terminal, and
+    /// with no program of its own running. `None` for a named session, and
     /// one whose directory is not known.
     fn idle_directory(&self, terminal: BufferId) -> Option<String> {
         let terminal = self.open_tabs.terminal_of(terminal)?;
-        if terminal.mux_session().is_some() || !terminal.is_at_prompt() {
+        if named_session(terminal).is_some() || !terminal.is_at_prompt() {
             return None;
         }
         let facts = terminal.title_facts();
@@ -241,7 +242,7 @@ impl App {
         let (Some(terminal), Some(facts)) = (terminal, facts.as_ref()) else {
             return TERMINAL_NAME.to_string();
         };
-        if let Some(session) = terminal.mux_session() {
+        if let Some(session) = named_session(terminal) {
             return format!("mux: {session}");
         }
         terminal_name(facts, length)

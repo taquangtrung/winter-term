@@ -52,6 +52,19 @@ impl App {
         };
         let want_rows = content_rows(rows);
 
+        // The sessions kept in the mux server come back with it: after a
+        // reboot none runs, and one started now starts them again.
+        let attaches = |command: &Option<String>| {
+            command
+                .as_deref()
+                .is_some_and(|command| command.starts_with(MUX_COMMAND_PREFIX))
+        };
+        if terminal_map.values().any(|(command, _)| attaches(command))
+            || placed.iter().any(|(_, command, _)| attaches(command))
+        {
+            self.mux_server_ready();
+        }
+
         // Spawn a PTY for every pane in the session. A pane whose saved
         // command and the configured-shell fallback both fail to spawn (e.g.
         // the saved command no longer exists on this machine) is dropped

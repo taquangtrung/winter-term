@@ -653,6 +653,7 @@ impl App {
         let focus_flash = self.tick_focus_flash(now);
         let yank_flash = self.expire_yank_flash();
         let hint = self.hint_deadline().filter(|deadline| *deadline > now);
+        let live_layout = self.keep_live_layout(now);
         let sync_hold = self
             .open_tabs
             .terminals()
@@ -686,6 +687,7 @@ impl App {
             hint,
             self.runtime.config_watch.reload_due,
             self.runtime.geometry_save_due,
+            live_layout,
             self.auto_scroll_deadline(),
             self.host.jobs.next_long_at(),
             self.runtime.output_frame_due,

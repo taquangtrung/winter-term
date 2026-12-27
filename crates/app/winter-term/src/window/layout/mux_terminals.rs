@@ -125,6 +125,14 @@ pub(in crate::window) fn is_terminal_session(session: &str) -> bool {
     session.starts_with(SESSION_PREFIX)
 }
 
+/// The session `terminal` shows, where the user or an agent named it: one
+/// `mux-terminals` started goes by what runs in it, as any terminal does.
+pub(in crate::window) fn named_session(terminal: &Terminal) -> Option<&str> {
+    terminal
+        .mux_session()
+        .filter(|session| !is_terminal_session(session))
+}
+
 /// Ask the server at `path` to end `session`; nothing when it cannot be
 /// reached, as then nothing runs there to end.
 fn end_session(path: &str, session: &str) {

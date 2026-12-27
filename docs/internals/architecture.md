@@ -231,7 +231,7 @@ The server never polls: listener, client, and session threads report into one ch
 
 Configuration is Darl: `settings.darl` and `keybindings.darl` under `~/.config/winter-term/` (`%APPDATA%` on Windows). A user theme is a Darl file of its own: an optional `base: dark` or `base: light` and a `colors` block over it.
 
-On a clean exit Winter writes `$XDG_STATE_HOME/winter-term/session.json`; with `restore-session: true` (off by default) the next launch restores the layout, each terminal's directory, and the editors that can say where they were. A reload that replaces the binary hands over through `session-handover-<pid>.json`. Terminals start fresh shells, except `mux:` and `mux-remote:` ones, which reattach to their sessions.
+On a clean exit Winter writes `$XDG_STATE_HOME/winter-term/session.json`. While `restore-session` is on (off by default), each window also keeps its layout in `windows/` as it changes, beside a lock it holds until its process ends (`session/live.rs`). The next launch restores the layout of a window that ended without quitting, else `session.json`: the layout, each terminal's directory, and the editors that can say where they were. A reload that replaces the binary hands over through `session-handover-<pid>.json`. Terminals start fresh shells, except `mux:` and `mux-remote:` ones, which reattach to their sessions.
 
 ## Entry points
 

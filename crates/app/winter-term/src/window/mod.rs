@@ -70,6 +70,7 @@ use misty::Mods;
 
 use crate::config::Config;
 use crate::render::renderer::GpuRenderer;
+use crate::session::live::LiveLayout;
 use winter_base::wake::Waker;
 use winter_model::input::{FindChar, Key, Keymap, VisualKind};
 use winter_model::layout::TabId;
@@ -271,6 +272,12 @@ pub(in crate::window) struct RuntimeState {
     /// moves or resizes the window dozens of times a second, and each write
     /// is a flush to disk on this thread.
     pub(in crate::window) geometry_save_due: Option<Instant>,
+    /// The copy of the layout a crash leaves the next start; `None` before
+    /// the window is up, and with nowhere to keep it.
+    pub(in crate::window) live_layout: Option<LiveLayout>,
+    /// The last frame the layout was looked at after, as only what a frame
+    /// showed can have changed it.
+    pub(in crate::window) live_layout_seen: Option<Instant>,
     /// When the last frame was drawn, so a hint that fell due is given the
     /// one frame that shows it rather than one every tick.
     pub(in crate::window) last_frame_at: Option<Instant>,

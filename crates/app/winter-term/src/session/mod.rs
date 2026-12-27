@@ -1,10 +1,12 @@
 //! Session restore: save and reload pane layouts across restarts.
 //!
-//! On clean exit, Winter writes a session file to
+//! On clean exit, and as the layout changes (see [`live`]), Winter writes a session file to
 //! `$XDG_STATE_HOME/winter-term/session.json` (`%LOCALAPPDATA%\winter-term\session.json`
 //! on Windows). On the next launch Winter automatically restores the split
 //! layout and reopens each pane at its last working directory (PTY children
 //! are spawned fresh, not reattached).
+
+pub mod live;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

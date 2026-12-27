@@ -14,6 +14,7 @@
 //! - [`remote`]: files as root, inside a container, or on a host over SSH.
 //! - [`wake`]: waking the event loop when an answer arrives.
 //! - [`watch`]: what the file watchers share.
+//! - [`window_lock`]: telling the windows still running from those that ended.
 
 #![deny(missing_docs)]
 #![deny(unsafe_code)]
@@ -33,3 +34,4 @@ pub mod remote;
 pub mod tty;
 pub mod wake;
 pub mod watch;
+pub mod window_lock;

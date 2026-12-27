@@ -6,6 +6,7 @@ use crate::config::{ThemeSetting, TitleBarStyle, load_state};
 use crate::render::renderer::GpuRenderer;
 use crate::render::{FontConfig, Theme, bold_weight, regular_weight};
 use crate::session::Session;
+use crate::session::live::LiveLayout;
 use winter_terminal::session::Terminal;
 
 use crate::window::appearance::{terminal_presentation, theme_for};
@@ -155,10 +156,21 @@ impl App {
         // startup files only to be thrown away. A reload that kept the
         // programs running restores whatever the configuration says, since
         // what it restores is not a fresh start.
-        let session = (crate::session::handover_announced()
-            || (cwd_override.is_none() && self.config.restore_session))
-            .then(Session::load)
-            .flatten();
+        // A window that ended without quitting is brought back ahead of the
+        // last one that quit.
+        let mut live = LiveLayout::open();
+        let session = if crate::session::handover_announced() {
+            if let Some(live) = &live {
+                live.forget_reloaded();
+            }
+            Session::load()
+        } else if cwd_override.is_none() && self.config.restore_session {
+            let left = live.as_mut().and_then(LiveLayout::take_left);
+            left.or_else(Session::load)
+        } else {
+            None
+        };
+        self.runtime.live_layout = live;
         // A terminal run as a mux session is started once the window is,
         // as every later one is: the server may have to be started first.
         let mux_terminal = session.is_none() && self.config.mux_terminals;

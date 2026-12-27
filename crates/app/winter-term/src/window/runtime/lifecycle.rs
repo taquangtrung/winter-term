@@ -225,6 +225,8 @@ impl App {
                 ),
                 exit: ExitState::default(),
                 geometry_save_due: None,
+                live_layout: None,
+                live_layout_seen: None,
                 seen_panes: Vec::new(),
                 seen_headers: Vec::new(),
                 seen_programs: HashMap::new(),
@@ -401,6 +403,68 @@ impl App {
             .with_views(views)
     }
 
+    /// What the next start restores: the window as it is now, with the
+    /// terminals no pane holds that go on running without it.
+    fn session_to_restore(&self) -> Session {
+        // A buried or Floating Terminal whose program runs in a mux
+        // session goes on running there: it comes back attached to it,
+        // put away though it showed.
+        let mux = self
+            .placed_terminals()
+            .into_iter()
+            .filter(|(_, terminal, _)| terminal.shell_command().starts_with(MUX_COMMAND_PREFIX))
+            .map(|(tab, terminal, place)| (tab, terminal, place.put_away()))
+            .collect::<Vec<_>>();
+        self.capture_session().with_placed(&mux)
+    }
+
+    /// Keeps the copy of the layout a crash leaves the next start: written a
+    /// moment after the window's tabs or panes changed, while
+    /// `restore-session` is on. Returns when it is next due.
+    pub(in crate::window) fn keep_live_layout(&mut self, now: Instant) -> Option<Instant> {
+        if !self.config.restore_session {
+            self.runtime.live_layout.as_mut()?.forget();
+            self.runtime.live_layout_seen = None;
+            return None;
+        }
+        let frame = self.runtime.last_frame_at;
+        if self.runtime.live_layout.is_some() && self.runtime.live_layout_seen != frame {
+            self.runtime.live_layout_seen = frame;
+            let arrangement = self.arrangement();
+            self.runtime.live_layout.as_mut()?.note(arrangement, now);
+        }
+        if self.runtime.live_layout.as_mut()?.take_due(now) {
+            // Workspaces put aside are restored from their own files.
+            if !self.workspace.parked.is_empty() {
+                self.save_open_workspaces();
+            }
+            let session = self.session_to_restore();
+            if let Err(e) = self.runtime.live_layout.as_mut()?.write(&session) {
+                eprintln!("winter: could not keep a copy of the layout: {e}");
+            }
+        }
+        self.runtime.live_layout.as_ref()?.due()
+    }
+
+    /// How the window is arranged, as text that differs whenever a tab, a
+    /// pane, or a panel does.
+    fn arrangement(&self) -> String {
+        let layouts: Vec<_> = std::iter::once(self.layout())
+            .chain(self.workspace.parked.values())
+            .map(|layout| {
+                let owners: Vec<_> = layout
+                    .members()
+                    .iter()
+                    .map(|tab| self.open_tabs.owner_of(tab))
+                    .collect();
+                (layout.export_tree(), layout.focused(), owners)
+            })
+            .collect();
+        let unplaced = (self.parts.floating.tabs(), self.open_tabs.buried());
+        let window = (self.docks_session(), &self.workspace.active);
+        format!("{:?}", (layouts, unplaced, window))
+    }
+
     /// The terminals of the tabs in `layout`, by tab.
     fn terminal_map_in(&self, layout: &Layout) -> HashMap<TabId, &Terminal> {
         let mut terminals = self.open_tabs.terminal_map();
@@ -437,19 +501,13 @@ impl App {
         // one: going back to it later finds it as it was left.
         self.save_open_workspaces();
         if self.config.restore_session {
-            // A buried or Floating Terminal whose program runs in a mux
-            // session goes on running there: it comes back attached to it.
-            let placed = self.placed_terminals();
-            // It comes back put away, though it showed when quitting.
-            let mux = placed
-                .into_iter()
-                .filter(|(_, terminal, _)| terminal.shell_command().starts_with(MUX_COMMAND_PREFIX))
-                .map(|(tab, terminal, place)| (tab, terminal, place.put_away()))
-                .collect::<Vec<_>>();
-            let saved = self.capture_session().with_placed(&mux).save();
+            let saved = self.session_to_restore().save();
             // The window is going: there is no status bar left to say it in.
             if let Err(e) = saved {
                 eprintln!("winter: could not save the session: {e}");
+            } else if let Some(live) = &mut self.runtime.live_layout {
+                live.forget();
+                live.forget_left();
             }
         }
         self.save_app_state();
@@ -486,6 +544,9 @@ impl App {
         #[cfg(not(unix))]
         {
             let _ = self.capture_session().save();
+            if let Some(live) = &mut self.runtime.live_layout {
+                live.forget();
+            }
             if let Ok(exe) = std::env::current_exe() {
                 let _ = std::process::Command::new(exe)
                     .args(relaunch_args())
@@ -686,7 +747,10 @@ const COMMANDS: &str = "commands";
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+    use crate::session::live::LiveLayout;
     use winter_model::input::Action;
 
     #[test]
@@ -767,5 +831,31 @@ mod tests {
         let focused = app.layout().focused();
         app.handle_action(Action::RunCommand("new_mux_session".to_string()), focused);
         assert_eq!(app.parts.picker().map(|p| p.id()), Some("mux_new"));
+    }
+
+    #[test]
+    fn test_a_changed_layout_is_kept_for_the_next_start_and_a_quiet_window_writes_nothing() {
+        let folder = std::env::temp_dir().join(format!("winter-kept-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let mut app = App::new();
+        app.config.restore_session = true;
+        app.runtime.live_layout = Some(LiveLayout::new(folder.clone()));
+        let start = Instant::now();
+        app.runtime.last_frame_at = Some(start);
+        let due = app.keep_live_layout(start).expect("a new window is kept");
+        assert_eq!(app.keep_live_layout(due), None, "written, then quiet");
+        let later = due + Duration::from_secs(1);
+        app.runtime.last_frame_at = Some(later);
+        assert_eq!(app.keep_live_layout(later), None, "a frame changed no tab");
+
+        app.open_settings();
+        app.runtime.last_frame_at = Some(later + Duration::from_secs(1));
+        let due = app.keep_live_layout(later).expect("a tab more");
+        app.keep_live_layout(due);
+        app.config.restore_session = false;
+        assert_eq!(app.keep_live_layout(due), None);
+        let left = std::fs::read_dir(&folder).expect("made").count();
+        assert_eq!(left, 0, "turned off, nothing stays");
+        let _ = std::fs::remove_dir_all(folder);
     }
 }

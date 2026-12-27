@@ -49,5 +49,6 @@ All of these are in Winter's state directory, `~/.local/state/winter-term` on Li
 |---|---|
 | `crash.log` | Every crash and error Winter recovered from, and while profiling is on, each freeze with stacks. |
 | `winter.log` | While profiling is on, warnings and errors with the time each was said. The one before it is kept as `winter.log.old`. |
+| `windows/` | The layout of each open window, for the next start to restore after a crash (with `restore-session`). |
 | `recovery/` | Copies of unsaved edits, readable by you alone. One goes when its edits are saved or discarded; one left by a crash is kept for 30 days. |
 | `reports/` | What the `Developer:` profiling commands wrote. |

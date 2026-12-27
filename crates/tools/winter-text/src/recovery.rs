@@ -5,15 +5,15 @@
 //! next time its file is shown.
 
 use std::collections::HashSet;
-use std::fs::{self, File, OpenOptions};
-use std::io;
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, TrySendError, channel, sync_channel};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime};
 
 use cherry::{DocumentId, Edit, ViewId};
 use winter_base::persist::write_atomic;
 use winter_base::remote;
+use winter_base::window_lock::{LOCK_EXTENSION, hold, is_running, window_name};
 
 use crate::session::{self, Session};
 
@@ -36,9 +36,6 @@ const QUIT_PATIENCE: Duration = Duration::from_secs(1);
 
 /// What a copy's file name ends with.
 const COPY_EXTENSION: &str = "txt";
-
-/// What the name of the file a window holds locked while it runs ends with.
-const LOCK_EXTENSION: &str = "lock";
 
 // ========================================================================
 // Data Structures
@@ -99,12 +96,7 @@ pub(crate) struct Recovery {
 impl Keeper {
     /// Copies kept in `folder`, which is made with the first of them.
     pub(crate) fn new(folder: PathBuf) -> Self {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH);
-        let window = format!(
-            "{}-{}",
-            std::process::id(),
-            now.unwrap_or_default().as_nanos()
-        );
+        let window = window_name();
         let (work, asked) = sync_channel(MOST_WAITING);
         let lock = folder.join(&window).with_extension(LOCK_EXTENSION);
         let kept_in = folder.clone();
@@ -371,25 +363,6 @@ fn carry_out(folder: &Path, lock: &Path, asked: &Receiver<Work>) {
             Work::Remove(at) => drop(fs::remove_file(at)),
         }
     }
-}
-
-/// Makes and locks the file at `lock`.
-fn hold(lock: &Path) -> io::Result<File> {
-    if let Some(folder) = lock.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let file = File::create(lock)?;
-    file.lock()?;
-    Ok(file)
-}
-
-/// Whether the window named `window` still runs: it holds its lock.
-fn is_running(folder: &Path, window: &str) -> bool {
-    let lock = folder.join(window).with_extension(LOCK_EXTENSION);
-    OpenOptions::new()
-        .write(true)
-        .open(lock)
-        .is_ok_and(|file| file.try_lock().is_err())
 }
 
 /// Removes from `folder` the copies nobody asked for in all the time they

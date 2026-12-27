@@ -149,6 +149,16 @@ pub fn signal_process(pid: libc::pid_t, signal: libc::c_int) {
     unsafe { libc::kill(pid, signal) };
 }
 
+/// Whether a process `pid` exists, another user's too, or one that ended
+/// and was not reaped.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+pub fn exists(pid: libc::pid_t) -> bool {
+    // SAFETY: signal 0 only asks whether the process could be signalled.
+    let asked = unsafe { libc::kill(pid, 0) };
+    asked == 0 || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
 /// The processes this one started that are still its children, read from
 /// `/proc`; empty where the system does not say.
 pub fn child_pids() -> Vec<u32> {
