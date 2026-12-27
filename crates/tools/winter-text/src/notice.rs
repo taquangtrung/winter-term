@@ -224,8 +224,8 @@ impl TextNotice {
             }
             Self::Formatted => Notice::info("formatted").unlogged(),
             Self::LeftBehind(name) => Notice::warning(format!(
-                "Winter ended with unsaved edits to {name}; `File: Recover Unsaved Edits` \
-                 brings them back"
+                "`File: Recover Unsaved Edits` brings back edits to {name} that Winter ended \
+                 without saving"
             )),
             Self::NoneLeftBehind => Notice::info("no unsaved edits to recover"),
             Self::NoAncestor => {
