@@ -172,27 +172,23 @@ fn items_of(
     items
 }
 
-/// The row an item is drawn as on the page.
+/// The row an item is drawn as on the page: what it is, in a column of its
+/// own so the titles line up, then its priority and title.
 fn row_of(item: &TodayItem) -> String {
-    let lead = match &item.kind {
+    let (lead, priority) = match &item.kind {
         TodayKind::Overdue(overdue) => {
-            let mut lead = badge("error", "Overdue");
-            lead.push_str(&span("muted", &overdue.due));
-            if let Some(priority) = &overdue.priority {
-                lead.push_str(&badge("warning", &format!("#{priority}")));
-            }
-            lead
+            let due = span("muted", &overdue.due);
+            (badge("error", "Overdue") + &due, overdue.priority.as_ref())
         }
-        TodayKind::Event(time) => badge("info", time.as_deref().unwrap_or("All day")),
-        TodayKind::Due(priority) => {
-            let mut lead = badge("accent", "Due");
-            if let Some(priority) = priority {
-                lead.push_str(&badge("warning", &format!("#{priority}")));
-            }
-            lead
-        }
+        TodayKind::Event(time) => (badge("info", time.as_deref().unwrap_or("All day")), None),
+        TodayKind::Due(priority) => (badge("accent", "Due"), priority.as_ref()),
     };
-    lead + &span("main", &item.title)
+    let priority = priority.map(|priority| badge("warning", &format!("#{priority}")));
+    format!(
+        "<span class=\"lead\">{lead}</span>{}{}",
+        priority.unwrap_or_default(),
+        span("main", &item.title)
+    )
 }
 
 // ========================================================================

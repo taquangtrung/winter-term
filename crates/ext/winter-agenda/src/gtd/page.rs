@@ -24,6 +24,7 @@ const LIST_STYLE: &str = "<style>
 .row.selected { background: color-mix(in srgb, var(--accent) 14%, var(--bg));
   border-color: var(--accent); }
 .row > * { flex-shrink: 0; }
+.lead { display: flex; align-items: center; gap: 8px; min-width: 176px; }
 .group { color: var(--accent); font-size: 0.9em; font-weight: 600; padding: 12px 10px 3px; }
 .group:first-child { padding-top: 0; }
 .muted { --hue: var(--muted); color: var(--muted); }
