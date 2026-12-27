@@ -827,4 +827,62 @@ mod tests {
         frames.extend(&[0u8; 4096]);
         assert!(frames.buf.is_empty(), "nothing more is buffered");
     }
+
+    /// What a socket hands over is cut anywhere, and may be anything: frames
+    /// must come out whole and in order however they were cut, and garbage
+    /// must break the buffer or be refused, never panic it.
+    #[test]
+    fn test_frames_survive_any_cut_and_garbage_never_panics() {
+        // xorshift64, so a failing round reproduces.
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut below = move |n: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % n as u64) as usize
+        };
+        for round in 0..2000 {
+            let names: Vec<String> = (0..below(6)).map(|at| "é".repeat(at + below(40))).collect();
+            let sent: Vec<u8> = names
+                .iter()
+                .flat_map(|name| {
+                    encode(&ServerMessage::Error {
+                        message: name.clone(),
+                    })
+                })
+                .collect();
+            let mut frames = FrameBuffer::new();
+            let mut heard = Vec::new();
+            let mut rest = sent.as_slice();
+            while !rest.is_empty() {
+                let (now, later) = rest.split_at(1 + below(rest.len()));
+                frames.extend(now);
+                heard.extend(frames.drain::<ServerMessage>());
+                rest = later;
+            }
+            let heard: Vec<String> = heard
+                .into_iter()
+                .filter_map(|msg| match msg {
+                    ServerMessage::Error { message } => Some(message),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(heard, names, "round {round}");
+
+            // The same bytes, some of them changed.
+            let mut garbled = sent;
+            for _ in 0..below(8) {
+                if !garbled.is_empty() {
+                    let at = below(garbled.len());
+                    garbled[at] = below(256) as u8;
+                }
+            }
+            let mut frames = FrameBuffer::new();
+            for chunk in garbled.chunks(1 + below(64)) {
+                frames.extend(chunk);
+                let _ = frames.drain_results::<ServerMessage>();
+                let _ = frames.drain_results::<ClientMessage>();
+            }
+        }
+    }
 }

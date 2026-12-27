@@ -575,6 +575,10 @@ fn run_mux(args: &[String]) -> ExitCode {
 
 /// `winter mux serve`: run the session server in the foreground.
 fn run_mux_serve() -> anyhow::Result<ExitCode> {
+    // Started by a window, its own output goes nowhere: a panic is kept in
+    // the crash log.
+    winter_base::crash_log::enable();
+    winter_model::guard::install_panic_hook();
     let path = winter_mux::server::default_socket_path();
     eprintln!("winter mux: listening on {path}");
     winter_mux::server::MuxServer::new(&path).run()?;

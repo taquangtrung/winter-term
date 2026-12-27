@@ -504,7 +504,8 @@ impl Dispatcher {
         }
     }
 
-    fn reply_error(&mut self, cid: u64, message: String) {
+    /// Tell client `cid` what went wrong.
+    pub(super) fn reply_error(&mut self, cid: u64, message: String) {
         self.reply(cid, &ServerMessage::Error { message });
     }
 }

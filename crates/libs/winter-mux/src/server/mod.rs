@@ -21,6 +21,7 @@ mod size;
 
 #[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -47,6 +48,9 @@ const LIVENESS_PROBE_TIMEOUT: Duration = Duration::from_millis(500);
 /// Out of file descriptors, most likely: retrying at once would spin a core
 /// until one frees up.
 const ACCEPT_RETRY_DELAY: Duration = Duration::from_millis(100);
+
+/// What a client is told whose request panicked the server.
+const FAILED_INSIDE: &str = "the request failed inside the server; its crash log says why";
 
 /// The socket's file name inside the private runtime directory.
 const SOCKET_FILE_NAME: &str = "winter-mux.sock";
@@ -117,7 +121,11 @@ impl MuxServer {
         // `events` stays alive here, so the inbox never runs dry: the loop
         // blocks until something happens and ends only with the process.
         for event in inbox {
-            match event {
+            let asker = match &event {
+                Event::Frame(frame) => Some(frame.cid),
+                Event::Closed(_) | Event::Connected(_) | Event::Session(_) => None,
+            };
+            survive(&mut dispatcher, asker, |dispatcher| match event {
                 Event::Closed(cid) => dispatcher.remove_client(cid),
                 Event::Connected(stream) => {
                     match connection::open(next_client_id, stream, events.clone()) {
@@ -128,9 +136,11 @@ impl MuxServer {
                 }
                 Event::Frame(ClientFrame { cid, frame }) => dispatcher.handle_frame(cid, frame),
                 Event::Session(event) => dispatcher.handle_session_event(event),
-            }
-            dispatcher.reap_doomed();
-            persist_if_changed(&mut dispatcher);
+            });
+            survive(&mut dispatcher, None, |dispatcher| {
+                dispatcher.reap_doomed();
+                persist_if_changed(dispatcher);
+            });
         }
         Ok(())
     }
@@ -146,6 +156,18 @@ impl Drop for MuxServer {
 // ========================================================================
 // Listener
 // ========================================================================
+
+/// Run `handler` so that a panic in it costs what it was doing and not every
+/// session the server holds. The client `asker`, if one asked for it, is
+/// told, since it waits for an answer.
+fn survive(dispatcher: &mut Dispatcher, asker: Option<u64>, handler: impl FnOnce(&mut Dispatcher)) {
+    let ran = panic::catch_unwind(AssertUnwindSafe(|| handler(dispatcher)));
+    if ran.is_err()
+        && let Some(cid) = asker
+    {
+        dispatcher.reply_error(cid, FAILED_INSIDE.to_string());
+    }
+}
 
 /// Hand every accepted connection to the event loop, until it is gone.
 fn accept_connections(listener: UnixListener, events: mpsc::Sender<Event>) {
@@ -367,5 +389,37 @@ mod tests {
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// A panic handling one event ended the server, and with it every
+    /// session it held.
+    #[test]
+    fn test_a_panic_over_one_request_is_answered_and_the_server_goes_on() {
+        let mut dispatcher = Dispatcher::new(SessionManager::new(Arc::new(|_| {})));
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        let (events, _inbox) = mpsc::channel();
+        let outbox = connection::open(1, ours, events).expect("opens");
+        dispatcher.add_client(1, outbox);
+        survive(&mut dispatcher, Some(1), |_| panic!("the request broke"));
+        survive(&mut dispatcher, Some(1), |dispatcher| {
+            dispatcher.handle_frame(1, Ok(ClientMessage::ListSessions));
+        });
+
+        let mut frames = protocol::FrameBuffer::new();
+        let mut told = Vec::new();
+        let mut theirs = theirs;
+        theirs
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .expect("a timeout");
+        while told.len() < 2 {
+            let mut buf = [0u8; 1024];
+            let read = theirs.read(&mut buf).expect("the server answers");
+            frames.extend(&buf[..read]);
+            told.extend(frames.drain_results::<ServerMessage>());
+        }
+        assert!(
+            matches!(&told[0], Ok(ServerMessage::Error { message }) if message == FAILED_INSIDE)
+        );
+        assert!(matches!(&told[1], Ok(ServerMessage::SessionList { .. })));
     }
 }
