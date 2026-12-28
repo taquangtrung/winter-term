@@ -1,8 +1,9 @@
 """Fail when an embedded file path escapes its crate root.
 
 ``cargo package`` copies only the files under a crate's own directory, so an
-``include_str!`` or ``include_bytes!`` that reaches above it resolves fine in
-the workspace and breaks for everyone installing from the registry. A publish
+``include_str!`` or ``include_bytes!`` that reaches above it, or bindings
+generated from a WIT folder above it, resolves fine in the workspace and breaks
+for everyone installing from the registry. A publish
 dry run catches this, but only for crates whose dependencies are already on
 the index, which is never true for the crate at the top of the graph.
 """
@@ -18,6 +19,9 @@ from pathlib import Path
 # ========================================================================
 
 EMBED_MACRO = re.compile(r'include_(?:str|bytes)!\s*\(\s*"([^"]+)"')
+
+# The WIT folder bindings are generated from, relative to the crate's root.
+WIT_PATH = re.compile(r'^\s*path:\s*"([^"]+)",?\s*$')
 
 SOURCE_SUFFIX = "*.rs"
 MANIFEST_NAME = "Cargo.toml"
@@ -46,8 +50,10 @@ def escaping_embeds(crate: Path) -> list[tuple[Path, int, str]]:
         if SKIP_DIRS & set(source.relative_to(crate).parts):
             continue
         for number, line in enumerate(source.read_text().splitlines(), start=1):
-            for embedded in EMBED_MACRO.findall(line):
-                target = (source.parent / embedded).resolve()
+            embeds = [(source.parent, path) for path in EMBED_MACRO.findall(line)]
+            embeds += [(crate, path) for path in WIT_PATH.findall(line)]
+            for base, embedded in embeds:
+                target = (base / embedded).resolve()
                 if not target.is_relative_to(crate.resolve()):
                     found.append((source, number, embedded))
     return found

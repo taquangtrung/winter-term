@@ -51,7 +51,7 @@ An item to go is marked `@deprecated` in the WIT and `#[deprecated]` in Rust, an
 ## Releasing
 
 1. Raise the crates' versions in their `Cargo.toml` files and in the workspace's dependencies: the patch for an addition, and the next line (0.1 to 0.2; from 1.0, the major) for a break.
-2. Raise the WIT package's version in `winter.wit`, and `WIT_VERSION` in `crates/libs/winter-wasm/src/lib.rs` with it.
+2. Raise the WIT package's version in `crates/sdk/winter-ext-api/wit/winter.wit`, and `WIT_VERSION` in `crates/libs/winter-wasm/src/lib.rs` with it. Copy the file over the ones in `crates/libs/winter-wasm/wit/` and `crates/sdk/winter-ext-guest/wit/`: each crate packages its own, and a test fails when they differ.
 3. Build the example: `cargo rustc -p winter-simple-ext --features wasm --release --target wasm32-wasip2 --crate-type cdylib`. Copy `target/wasm32-wasip2/release/winter_simple_ext.wasm` to `crates/libs/winter-wasm/tests/released/example-<version>.wasm`, and list it in `RELEASED` in `tests/released.rs`.
 4. Copy `winter.wit` to `crates/libs/winter-wasm/tests/released/winter-<version>.wit`, and list it in `RELEASED` in `tests/wit.rs`.
 

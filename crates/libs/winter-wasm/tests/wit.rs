@@ -3,6 +3,9 @@
 //! links with every later Winter of its release line. A release adds its WIT here,
 //! and none is ever edited.
 
+use std::fs;
+use std::path::Path;
+
 use wit_parser::Resolve;
 
 // ========================================================================
@@ -13,7 +16,15 @@ use wit_parser::Resolve;
 const RELEASED: [(&str, &str); 1] = [("0.1.0", include_str!("released/winter-0.1.0.wit"))];
 
 /// The WIT now.
-const CURRENT: &str = include_str!("../../../sdk/winter-ext-api/wit/winter.wit");
+const CURRENT: &str = include_str!("../wit/winter.wit");
+
+/// Every copy of the WIT now, from this crate: each crate generating bindings
+/// packages its own, since a published crate reaches no other's files.
+const COPIES: [&str; 3] = [
+    "wit/winter.wit",
+    "../../sdk/winter-ext-api/wit/winter.wit",
+    "../../sdk/winter-ext-guest/wit/winter.wit",
+];
 
 /// The world a component is built for.
 const WORLD: &str = "extension";
@@ -42,6 +53,15 @@ fn grows_from(version: &str, released: &str, current: &str) -> Result<(), String
 // ========================================================================
 // Tests
 // ========================================================================
+
+#[test]
+fn test_every_crate_packages_the_same_wit() {
+    for copy in COPIES {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(copy);
+        let wit = fs::read_to_string(&path).expect("a copy of the WIT");
+        assert!(wit == CURRENT, "{copy} differs from the others");
+    }
+}
 
 #[test]
 fn test_the_wit_only_grows_from_each_release() {

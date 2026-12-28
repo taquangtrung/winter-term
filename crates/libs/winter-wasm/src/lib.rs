@@ -30,7 +30,7 @@ pub use wasmtime::{Error, Result};
 mod bindings {
     wasmtime::component::bindgen!({
         world: "extension",
-        path: "../../sdk/winter-ext-api/wit",
+        path: "wit",
     });
 }
 
@@ -456,7 +456,7 @@ mod tests {
     #[test]
     fn test_the_version_refused_by_name_is_the_one_the_wit_declares() {
         // Bumped in the WIT alone, every current component was refused as old.
-        let wit = include_str!("../../../sdk/winter-ext-api/wit/winter.wit");
+        let wit = include_str!("../wit/winter.wit");
         let declared = format!("package winter:extension@{WIT_VERSION};");
         assert!(wit.contains(&declared), "{declared} in winter.wit");
     }

@@ -49,7 +49,7 @@ extern crate self as winter_ext_guest;
 pub mod bindings {
     wit_bindgen::generate!({
         world: "extension",
-        path: "../winter-ext-api/wit",
+        path: "wit",
         pub_export_macro: true,
         default_bindings_module: "winter_ext_guest::bindings",
         runtime_path: "winter_ext_guest::wit_bindgen::rt",
