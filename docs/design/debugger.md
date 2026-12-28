@@ -35,5 +35,4 @@ This document is the design for Winter's debugger: programs run under a debug ad
 ## Left out
 
 - **JavaScript over `ssh`.** js-debug is not something a machine has installed. `connect` reaches `node --inspect` through a port forwarded by hand.
-- **A value under the mouse.** The text editor cannot yet tell which character the pointer is over. `K` shows the value at the cursor.
 - **Going back in time with every debugger.** The commands work where the adapter offers it. GDB 15 does not over DAP, so there it is `record full` and `reverse-next` typed in the Debug Console.

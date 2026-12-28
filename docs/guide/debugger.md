@@ -22,6 +22,7 @@ The debugger runs a program, stops it where you say, and shows what it holds. Pr
 - `F10` and `F11` step only while a program is debugged; `F11` is full screen the rest of the time.
 - In a terminal, every key but `S-F5` and `C-S-F5` stays the program's own.
 
+- While the program is stopped, rest the mouse on a name to see its value.
 - Right-click the text for the same actions on that line.
 - The status bar names the program, with a symbol for running or paused. Click it to show the Debug sidebar.
 

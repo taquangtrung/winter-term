@@ -577,6 +577,10 @@ impl App {
                 self.run_command(&action, tab_id);
                 true
             }
+            EditorOutcome::ShowValue(expression) => {
+                self.show_pointed_value(tab_id, expression);
+                true
+            }
             EditorOutcome::RunActionInPlace(action) => {
                 self.run_command(&action, tab_id);
                 let shown = self.layout().focused();

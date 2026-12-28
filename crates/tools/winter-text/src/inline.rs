@@ -298,6 +298,7 @@ impl TextEditor {
         if let Some(text) = self.next_edit_card() {
             // The edit's lines are code, on the cell grid.
             let card = Card {
+                at: None,
                 code: true,
                 footer: None,
                 text,

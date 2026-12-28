@@ -225,6 +225,9 @@ pub enum EditorOutcome {
     /// run it: code sent to the REPL or shell there, as Emacs sends a region
     /// to its inferior process.
     SendToTerminal(String),
+    /// Show what this expression holds in the stopped program, at the place
+    /// the editor is waiting to say it.
+    ShowValue(String),
     /// The editor asks the host to copy this to the clipboard.
     Yank(String),
     /// The editor asks the host to put what a delete took on the clipboard,

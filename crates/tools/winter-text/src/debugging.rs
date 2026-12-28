@@ -5,10 +5,11 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use cherry::misty::HighlightStyle;
 use cherry::{Decoration, DecorationKind, DocumentId, GutterLane, HighlightId, Inlay, Sign};
-use misty::{Rgb, Theme};
+use misty::{Point, Rect, Rgb, Theme};
 use winter_dap::adapters::Language;
 
 use super::requests::Card;
@@ -49,6 +50,9 @@ const CALLED_HERE: &str = "In a call made here";
 const LINE_WASH: f32 = 0.22;
 const CALLER_WASH: f32 = 0.10;
 
+/// How long the pointer rests on a name before its value is asked for.
+const REST: Duration = Duration::from_millis(350);
+
 /// How far over the line stopped at a variable is looked for.
 const VALUE_LINES: usize = 200;
 
@@ -63,6 +67,19 @@ const VALUE_GAP: &str = "    ";
 // ========================================================================
 // Data Structures
 // ========================================================================
+
+/// A name the pointer rests on.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Pointed {
+    /// The cell pointed at, which its card hangs from.
+    cell: Rect,
+    /// When its value is to be asked for; `None` once it was.
+    due: Option<Instant>,
+    /// The name, with the path of fields to it.
+    expression: String,
+    /// Where its last word starts in the text.
+    start: usize,
+}
 
 /// What the debugger shows in one file.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -291,10 +308,116 @@ impl TextEditor {
     /// Shows `text`, what an expression came to, in a card at the cursor.
     pub fn show_value(&mut self, text: String) {
         self.lsp.card = Some(Card {
+            at: None,
             code: true,
             footer: None,
             text,
         });
+    }
+
+    /// Follows the pointer to `point`, or out of the text (`None`), while a
+    /// program is stopped: a name it comes to rest on is asked for, and the
+    /// card of one it left goes. Whether a card went.
+    pub(super) fn point_at(&mut self, point: Option<Point>, now: Instant) -> bool {
+        let name = point
+            .filter(|_| self.has_values() && Language::of(&self.path).is_some())
+            .and_then(|point| self.name_under(point));
+        let resting = match (&name, &self.pointed) {
+            (Some(name), Some(pointed)) => {
+                (name.start, &name.expression) == (pointed.start, &pointed.expression)
+            }
+            _ => false,
+        };
+        if resting {
+            return false;
+        }
+        self.pointed = name.map(|name| Pointed {
+            due: Some(now + REST),
+            ..name
+        });
+        self.close_pointed_card()
+    }
+
+    /// Forgets the name the pointer rests on, as a key, a press, or the text
+    /// scrolling under it does. Whether its card was open.
+    pub(super) fn stop_pointing(&mut self) -> bool {
+        self.pointed = None;
+        self.close_pointed_card()
+    }
+
+    fn close_pointed_card(&mut self) -> bool {
+        let open = self.lsp.card.as_ref().is_some_and(|card| card.at.is_some());
+        open && self.close_card()
+    }
+
+    /// When the name the pointer rests on is next to be asked for.
+    pub(super) fn pointed_next_tick(&self) -> Option<Instant> {
+        self.pointed.as_ref()?.due
+    }
+
+    /// The name the pointer has rested on long enough by `now`, once.
+    pub(super) fn pointed_tick(&mut self, now: Instant) -> Option<String> {
+        let pointed = self.pointed.as_mut()?;
+        pointed.due.take_if(|due| *due <= now)?;
+        Some(pointed.expression.clone())
+    }
+
+    /// Shows `text`, what `expression` came to, at the pointer, if it still
+    /// rests there.
+    pub fn show_pointed_value(&mut self, expression: &str, text: String) {
+        let Some(pointed) = self.pointed.as_ref() else {
+            return;
+        };
+        if pointed.expression == expression && pointed.due.is_none() {
+            self.lsp.card = Some(Card {
+                at: Some(pointed.cell),
+                code: true,
+                footer: None,
+                text,
+            });
+        }
+    }
+
+    /// The name under `point`, with the path of fields to it. Only a name,
+    /// never a selection: resting the pointer must not run a call.
+    fn name_under(&self, point: Point) -> Option<Pointed> {
+        let id = self.view_id();
+        let (cell, offset) = self.with_view(|view| {
+            session::with(|session| {
+                let editor = &session.editor;
+                let state = editor.view(id)?;
+                let (cols, rows) = (state.cols(), state.rows());
+                // Any cell of the text drawn tells where every other is.
+                let shown = |column, row| {
+                    let offset = editor.offset_at_cell(id, column, row)?;
+                    Some((view.offset_rect(editor, offset)?, column, row))
+                };
+                let (known, column, row) =
+                    (0..rows).find_map(|row| (0..cols).find_map(|column| shown(column, row)))?;
+                let across = ((point.x - known.x) / known.width).floor() + f32::from(column);
+                let down = ((point.y - known.y) / known.height).floor() + f32::from(row);
+                let inside = (0.0..f32::from(cols)).contains(&across)
+                    && (0.0..f32::from(rows)).contains(&down);
+                if !inside {
+                    return None;
+                }
+                let offset = editor.offset_at_cell(id, across as u16, down as u16)?;
+                Some((view.offset_rect(editor, offset)?, offset))
+            })
+        })?;
+        let (line, column) = session::with(|session| {
+            let document = session.editor.document(self.document)?;
+            let at = document.char_to_position(offset)?;
+            Some((document.line_text(at.line)?.to_string(), at.column))
+        })?;
+        let expression = expression_at(&line, column)?;
+        let chars: Vec<char> = line.chars().collect();
+        Some(Pointed {
+            cell,
+            due: None,
+            expression,
+            start: offset - column + word_start(&chars, column),
+        })
     }
 
     /// Whether the pointer at `x` is over the signs left of the line
@@ -455,21 +578,30 @@ fn cut(text: &str, chars: usize) -> String {
     }
 }
 
+/// Whether `c` may be in a name.
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// Where the word ending before or holding `at` in `chars` starts.
+fn word_start(chars: &[char], at: usize) -> usize {
+    let word = chars[..at].iter().rev();
+    at - word.take_while(|c| is_word(**c)).count()
+}
+
 /// The name at `column` of `line`, with the path of fields to it.
 fn expression_at(line: &str, column: usize) -> Option<String> {
     let chars: Vec<char> = line.chars().collect();
-    let word = |c: &char| c.is_alphanumeric() || *c == '_';
-    chars.get(column).filter(|c| word(c))?;
-    let back = |from: usize| from - chars[..from].iter().rev().take_while(|c| word(c)).count();
-    let mut start = back(column);
-    let end = column + chars[column..].iter().take_while(|c| word(c)).count();
+    chars.get(column).filter(|c| is_word(**c))?;
+    let mut start = word_start(&chars, column);
+    let end = column + chars[column..].iter().take_while(|c| is_word(**c)).count();
     loop {
         let joint = match &chars[..start] {
             [.., '.'] => 1,
             [.., '-', '>'] | [.., ':', ':'] => 2,
             _ => break,
         };
-        let before = back(start - joint);
+        let before = word_start(&chars, start - joint);
         if before == start - joint {
             break;
         }
@@ -485,6 +617,8 @@ fn expression_at(line: &str, column: usize) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use misty::Font;
+    use misty::testing::TestWindow;
     use winter_model::editor::Page;
     use winter_model::input::{Key, KeyCode};
 
@@ -524,6 +658,65 @@ mod tests {
         assert_eq!(here(at("q +")).as_deref(), Some("p->q"));
         assert_eq!(here(at("3.max")), None, "a number");
         assert_eq!(here(at("+")), None);
+    }
+
+    #[test]
+    fn test_a_name_the_pointer_rests_on_is_asked_for_and_its_card_goes_with_it() {
+        let dir = std::env::temp_dir().join(format!("winter-pointed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let path = dir.join("a.rs");
+        std::fs::write(&path, "\nlet y = at.x;\n").expect("written");
+        let mut editor = TextEditor::new(path.clone(), None).expect("opens");
+        let area = Rect::new(20.0, 10.0, 600.0, 200.0);
+        let window = TestWindow::new(700, 300);
+        let theme = Theme::default();
+        let mut frame = window.frame();
+        editor.draw(&mut frame, area, &theme, &Font::default(), Vec::new(), true);
+        // The middle of the cell each char of the text was drawn in.
+        let over = |editor: &TextEditor, offset: usize| {
+            let cell = editor.with_view(|view| {
+                session::with(|session| view.offset_rect(&session.editor, offset))
+            });
+            let cell = cell.expect("drawn");
+            Point::new(cell.x + cell.width / 2.0, cell.y + cell.height / 2.0)
+        };
+        let (field, word) = (over(&editor, 12), over(&editor, 1));
+        let now = Instant::now();
+        editor.point_at(Some(field), now);
+        assert_eq!(editor.pointed_next_tick(), None, "nothing is stopped");
+
+        let stopped = DebugMarks {
+            breakpoints: Vec::new(),
+            stopped: Some(StoppedAt {
+                line: 2,
+                top: true,
+                values: Vec::new(),
+                why: None,
+            }),
+        };
+        mark_debugging(HashMap::from([(path, stopped)]));
+        editor.point_at(Some(field), now);
+        assert_eq!(editor.pointed_tick(now), None, "it has not rested yet");
+        let rested = now + REST;
+        assert_eq!(editor.pointed_tick(rested).as_deref(), Some("at.x"));
+        assert_eq!(editor.pointed_tick(rested), None, "asked once");
+        editor.show_pointed_value("other", "2".to_owned());
+        assert_eq!(editor.lsp.card, None, "an answer come too late");
+        editor.show_pointed_value("at.x", "at.x = 1".to_owned());
+        assert!(
+            editor
+                .lsp
+                .card
+                .as_ref()
+                .is_some_and(|card| card.at.is_some())
+        );
+        assert!(!editor.point_at(Some(field), rested), "still on it");
+        assert!(editor.point_at(Some(word), rested), "the card goes");
+        assert_eq!(editor.lsp.card, None);
+        assert!(!editor.point_at(None, rested));
+        assert_eq!(editor.pointed_next_tick(), None, "idle again");
+        mark_debugging(HashMap::new());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

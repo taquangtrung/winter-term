@@ -189,6 +189,8 @@ pub struct TextEditor {
     /// The title of each entry the outline last listed, by its line, which
     /// its colors are found by.
     outline_titles: HashMap<usize, String>,
+    /// The name the pointer rests on while a program is stopped.
+    pointed: Option<debugging::Pointed>,
     /// The checkers' publications last laid on the text, by their store's
     /// generation.
     problems_seen: Option<u64>,
@@ -296,6 +298,7 @@ impl TextEditor {
             format_on_save: false,
             jump_origin: None,
             left: Cell::default(),
+            pointed: None,
             hints: hints::Hints::default(),
             symbols: symbols::Symbols::default(),
             inline: inline::Inline::default(),
@@ -630,6 +633,15 @@ impl TextEditor {
         });
         self.send_asks();
         self.inline_after_key(before);
+        let went = match input {
+            Input::PointerMoved(point) => self.point_at(Some(*point), Instant::now()),
+            Input::PointerLeft => self.point_at(None, Instant::now()),
+            Input::PointerButton(_) | Input::Wheel(_) => self.stop_pointing(),
+            _ => false,
+        };
+        if went {
+            cx.request_redraw();
+        }
         // A press on the signs put the cursor on their line.
         if let Input::PointerButton(press) = input
             && press.pressed
@@ -1015,6 +1027,7 @@ impl Page for TextEditor {
 
     /// A key closes the card at the cursor first; Escape does nothing else.
     fn on_key(&mut self, key: &Key) -> EditorOutcome {
+        self.pointed = None;
         if self.close_card() && key.code == winter_model::input::KeyCode::Escape {
             return EditorOutcome::Consumed;
         }
@@ -1107,6 +1120,7 @@ impl Page for TextEditor {
             flush,
             self.disk_next_look(),
             self.lsp_next_tick(),
+            self.pointed_next_tick(),
             self.inline_next_tick(),
             git,
             recovery,
@@ -1127,6 +1141,9 @@ impl Page for TextEditor {
         }
         session::with(|session| session.tick_recovery(self.document, now));
         self.inline_tick(now);
+        if let Some(expression) = self.pointed_tick(now) {
+            return EditorOutcome::ShowValue(expression);
+        }
         if let Some(outcome) = self.lsp_tick(now) {
             return outcome;
         }

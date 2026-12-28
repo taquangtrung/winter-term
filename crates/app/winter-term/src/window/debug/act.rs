@@ -74,8 +74,9 @@ pub(super) enum Asked {
     Instructions(String, String, bool),
     /// The memory a variable of this name is at.
     Memory(String),
-    /// The parts of a value, to be shown under what is said of it.
-    Parts(ShownIn, String),
+    /// The parts of what an expression comes to, to be shown under what is
+    /// said of it.
+    Parts(ShownIn, String, String),
     /// The text of a source of this name.
     Source(String, u32),
     /// What an expression comes to.
@@ -88,6 +89,8 @@ pub(super) enum ShownIn {
     /// A card in the text editor of this tab.
     Card(TabId),
     Console,
+    /// A card at the pointer, in the text editor of this tab.
+    Pointer(TabId),
 }
 
 // ========================================================================
@@ -611,6 +614,16 @@ impl App {
         });
     }
 
+    /// Show what `expression`, the name the pointer rests on in the tab
+    /// `tab`, holds: nothing where the program is going on or knows no such
+    /// name, since resting the pointer asked for nothing.
+    pub(in crate::window) fn show_pointed_value(&mut self, tab: TabId, expression: String) {
+        if self.host.debug.is_stopped() {
+            let asked = Asked::Value(ShownIn::Pointer(tab), expression.clone());
+            self.ask_debugged(asked, |it| it.evaluate(&expression, "hover"));
+        }
+    }
+
     /// Ask what is typed in the Debug Console of the program.
     pub(in crate::window) fn evaluate_in_console(&mut self, line: &str) {
         let line = line.trim();
@@ -695,16 +708,16 @@ impl App {
             (Asked::Value(shown, expression), Ok(body)) => {
                 let value = protocol::evaluated(&expression, &body);
                 let head = match shown {
-                    ShownIn::Card(_) => described(&value),
+                    ShownIn::Card(_) | ShownIn::Pointer(_) => described(&value),
                     ShownIn::Console => value.value.trim_end().to_string(),
                 };
                 if value.reference == 0 {
-                    self.show_answer(shown, &head);
+                    self.show_answer(shown, &expression, &head);
                     self.read_after(shown);
                     return;
                 }
                 let parts = json!({ "variablesReference": value.reference });
-                self.ask_debugged(Asked::Parts(shown, head), |session| {
+                self.ask_debugged(Asked::Parts(shown, expression, head), |session| {
                     session.ask("variables", parts)
                 });
             }
@@ -715,13 +728,14 @@ impl App {
                     self.act_on_editor_outcome(tab, outcome);
                 }
             }
+            (Asked::Value(ShownIn::Pointer(_), _), Err(_)) => {}
             (Asked::Value(ShownIn::Console, _), Err(why)) => {
                 self.host.debug.console.say(LineKind::Error, &why);
             }
-            (Asked::Parts(shown, head), result) => {
+            (Asked::Parts(shown, expression, head), result) => {
                 let parts = result.map(|body| protocol::variables(&body));
                 let said = with_parts(&head, &parts.unwrap_or_default());
-                self.show_answer(shown, &said);
+                self.show_answer(shown, &expression, &said);
                 self.read_after(shown);
             }
             (Asked::Calls, Ok(body)) => self.offer_calls(protocol::destinations(&body)),
@@ -785,12 +799,17 @@ impl App {
         }
     }
 
-    fn show_answer(&mut self, shown: ShownIn, said: &str) {
+    fn show_answer(&mut self, shown: ShownIn, expression: &str, said: &str) {
         match shown {
             ShownIn::Card(tab) => {
                 self.with_text(tab, |text| text.show_value(said.to_string()));
             }
             ShownIn::Console => self.host.debug.console.say(LineKind::Result, said),
+            ShownIn::Pointer(tab) => {
+                self.with_text(tab, |text| {
+                    text.show_pointed_value(expression, said.to_string())
+                });
+            }
         }
         self.dirty = true;
     }

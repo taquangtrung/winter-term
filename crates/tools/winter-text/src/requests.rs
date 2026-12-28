@@ -107,9 +107,12 @@ enum Asked {
     Signature,
 }
 
-/// A card at the cursor.
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// A card at the cursor, or at the pointer.
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Card {
+    /// What it hangs from: the cell the pointer rests on, or `None` for the
+    /// cursor.
+    pub(super) at: Option<Rect>,
     /// Whether it is code, set on the cell grid: a signature, an edit.
     pub(super) code: bool,
     /// A line under the text, set apart: where the problems came from.
@@ -383,7 +386,7 @@ impl TextEditor {
         let Some(card) = &self.lsp.card else {
             return false;
         };
-        draw_info_card(frame, card, cursor, bounds, theme);
+        draw_info_card(frame, card, card.at.unwrap_or(cursor), bounds, theme);
         true
     }
 
@@ -540,6 +543,7 @@ impl TextEditor {
                 match protocol::hover_markdown(value) {
                     Some(text) if !text.trim().is_empty() => {
                         self.lsp.card = Some(Card {
+                            at: None,
                             code: false,
                             footer: None,
                             text: text.trim().to_owned(),
@@ -567,6 +571,7 @@ impl TextEditor {
                 match protocol::signature_text(value) {
                     Some(text) => {
                         self.lsp.card = Some(Card {
+                            at: None,
                             code: true,
                             footer: None,
                             text,
