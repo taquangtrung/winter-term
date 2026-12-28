@@ -16,6 +16,7 @@ use winter_model::layout::{FocusDir, PaneArea, Region, TabId};
 use winter_model::paint::IconKind;
 use winter_terminal::session::Terminal;
 
+use crate::icons;
 use crate::window::editor::buffers::BufferId;
 use crate::window::{APPROX_CELL_HEIGHT, APPROX_CELL_WIDTH, App};
 
@@ -199,8 +200,19 @@ impl App {
     pub(in crate::window) fn buffer_icon_kind(&self, buffer: BufferId) -> IconKind {
         match self.open_tabs.buffer_page(buffer) {
             Some(slot) => slot.tab_icon(),
-            None => terminal_icon(self.open_tabs.terminal_of(buffer)),
+            None => match terminal_icon(self.open_tabs.terminal_of(buffer)) {
+                IconKind::Terminal if self.is_floating_buffer(buffer) => IconKind::Named {
+                    name: icons::FLOATING_TERMINAL_ICON.to_string(),
+                },
+                icon => icon,
+            },
         }
+    }
+
+    /// Whether a tab of the Floating Terminal shows `buffer`.
+    fn is_floating_buffer(&self, buffer: BufferId) -> bool {
+        let views = self.open_tabs.views_of_buffer(buffer);
+        views.iter().any(|tab| self.parts.floating.contains(*tab))
     }
 
     /// How a strip names `pane`: the rename being typed while it is the

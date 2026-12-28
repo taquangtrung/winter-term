@@ -42,7 +42,10 @@ const TILE_LINES: usize = 3;
 const PROJECT_SEPARATOR: &str = " · ";
 
 /// Bundled symbol name for an ordinary terminal tile.
-pub(super) const TERMINAL_SYMBOL: &str = "terminal";
+pub(in crate::window) const TERMINAL_SYMBOL: &str = "terminal";
+pub(in crate::window) const BACKGROUND_SYMBOL: &str = "terminal-background";
+pub(in crate::window) const FLOATING_SYMBOL: &str = "terminal-floating";
+pub(in crate::window) const TMUX_SYMBOL: &str = "terminal-tmux";
 
 /// An agent tile's badge for how it stands: the symbol shown, its color,
 /// and what it means, for its tooltip and screen readers.
@@ -566,7 +569,7 @@ fn tile_of_terminal(entry: TerminalEntry, project: Option<String>) -> OverviewTi
     if let Some(tooltip) = tile_tooltip(folder.as_str(), entry.place) {
         tile = tile.with_tooltip(tooltip);
     }
-    if let Some(icon) = terminal_tile_icon(entry.program.as_deref(), entry.ran) {
+    if let Some(icon) = terminal_tile_icon(entry.program.as_deref(), entry.floating, entry.ran) {
         tile = tile.with_icon(icon);
     }
     tile = with_place(
@@ -615,7 +618,7 @@ fn tile_of_background(entry: BackgroundEntry) -> OverviewTile {
     if !entry.command.is_empty() {
         tile = tile.with_tooltip(entry.command.as_str());
     }
-    if let Some(icon) = terminal_symbol_icon(ThemeToken::Muted) {
+    if let Some(icon) = symbol_icon(BACKGROUND_SYMBOL, ThemeToken::Muted) {
         tile = tile.with_icon(icon);
     }
     let words = [
@@ -643,7 +646,7 @@ fn tile_of_tmux(entry: TmuxEntry) -> OverviewTile {
         .with_line(TMUX_SESSION_LABEL)
         .with_line(entry.holds())
         .with_line("");
-    if let Some(icon) = terminal_symbol_icon(ThemeToken::Muted) {
+    if let Some(icon) = symbol_icon(TMUX_SYMBOL, ThemeToken::Muted) {
         tile = tile.with_icon(icon);
     }
     let words = [entry.target.name.as_str(), host, FILTER_TMUX]
@@ -682,7 +685,7 @@ fn tile_of_silent_host(terminal: BufferId, host: &str, why: &str) -> OverviewTil
         .with_line(why)
         .with_line("")
         .with_tooltip(why);
-    if let Some(icon) = terminal_symbol_icon(ThemeToken::Muted) {
+    if let Some(icon) = symbol_icon(TMUX_SYMBOL, ThemeToken::Muted) {
         tile = tile.with_icon(icon);
     }
     OverviewTile {
@@ -775,7 +778,7 @@ fn icon_of(kind: &str) -> Option<AnyIcon> {
 
 /// The icon of a terminal tile: its bundled program icon when recognized,
 /// else the terminal symbol tinted by whether a command is running.
-fn terminal_tile_icon(program: Option<&str>, ran: Ran) -> Option<AnyIcon> {
+fn terminal_tile_icon(program: Option<&str>, floating: bool, ran: Ran) -> Option<AnyIcon> {
     if let Some(program) = program.filter(|name| icons::has_program_icon(name)) {
         let name = icons::name_for(&IconKind::Program {
             name: program.to_string(),
@@ -786,12 +789,15 @@ fn terminal_tile_icon(program: Option<&str>, ran: Ran) -> Option<AnyIcon> {
         Ran::Running | Ran::Waiting => ThemeToken::Foreground,
         Ran::Failed(_) | Ran::Finished | Ran::Idle => ThemeToken::Muted,
     };
-    terminal_symbol_icon(color)
+    symbol_icon(terminal_symbol(floating), color)
 }
 
-/// The monochrome terminal symbol tinted in `color`.
-fn terminal_symbol_icon(color: ThemeToken) -> Option<AnyIcon> {
-    symbol_icon(TERMINAL_SYMBOL, color)
+/// The symbol of an open terminal: a Floating Terminal's own when `floating`.
+pub(in crate::window) fn terminal_symbol(floating: bool) -> &'static str {
+    match floating {
+        true => FLOATING_SYMBOL,
+        false => TERMINAL_SYMBOL,
+    }
 }
 
 /// The bundled monochrome symbol `symbol` tinted in `color`.

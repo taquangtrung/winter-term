@@ -27,6 +27,7 @@ use crate::window::agents::model::{
     Background, BackgroundEntry, Detected, Managed, RUNNING, Ran, Standing, Subagents, TabPlace,
     TerminalEntry, WAITING, agent_icon_kind, by_place,
 };
+use crate::window::agents::overview::{BACKGROUND_SYMBOL, TMUX_SYMBOL, terminal_symbol};
 use crate::window::agents::tmux::{Hosts, TmuxEntry};
 use crate::window::agents::{Agent, AgentAction};
 use crate::window::editor::buffers::BufferId;
@@ -74,14 +75,14 @@ const ACTION_DISCARD_ICON: &str = "trash";
 const ACTION_MERGE_ICON: &str = "git-merge";
 const ACTION_REVIEW_ICON: &str = "diff";
 const ACTION_STOP_ICON: &str = "debug-stop";
-const BASE_ICON: &str = "git-merge";
+const BASE_ICON: &str = "git-branch";
 const DONE_ICON: &str = "check";
 const FAILED_ICON: &str = "error";
 const RUNNING_ICON: &str = "circle-filled";
 const STOPPED_ICON: &str = "circle-outline";
 const TASK_ICON: &str = "comment";
 const TERMINAL_ICON: &str = "terminal";
-const SUBAGENT_ICON: &str = "hubot";
+const SUBAGENT_ICON: &str = "subagent";
 const WAITING_ICON: &str = "bell";
 
 /// The mark of an agent waiting for you whose tab has not been seen since,
@@ -1103,9 +1104,7 @@ fn tmux_row(key: usize, entry: &TmuxEntry) -> ListRow {
     ListRow {
         detail: entry.target.server.host().map(str::to_string),
         icon: Some(RowIcon::new(
-            IconKind::Symbol {
-                name: TERMINAL_ICON,
-            },
+            IconKind::Symbol { name: TMUX_SYMBOL },
             "tmux session",
             ThemeToken::Muted,
         )),
@@ -1122,7 +1121,7 @@ fn background_row(key: usize, entry: &BackgroundEntry) -> ListRow {
     ListRow {
         icon: Some(RowIcon::new(
             IconKind::Symbol {
-                name: TERMINAL_ICON,
+                name: BACKGROUND_SYMBOL,
             },
             "Background session",
             ThemeToken::Muted,
@@ -1179,7 +1178,8 @@ fn agent_icon(name: &str, standing: Standing) -> RowIcon {
 
 /// Leading icon for a terminal: its program's bundled app icon when available,
 /// otherwise a terminal symbol lit while active.
-fn terminal_icon(program: Option<&str>, ran: Ran) -> RowIcon {
+fn terminal_icon(entry: &TerminalEntry) -> RowIcon {
+    let program = entry.program.as_deref();
     if let Some(name) = program.filter(|name| icons::has_program_icon(name)) {
         return RowIcon::new(
             IconKind::Program {
@@ -1189,13 +1189,13 @@ fn terminal_icon(program: Option<&str>, ran: Ran) -> RowIcon {
             ThemeToken::Foreground,
         );
     }
-    let color = match ran {
+    let color = match entry.ran {
         Ran::Running | Ran::Waiting => ThemeToken::Foreground,
         Ran::Failed(_) | Ran::Finished | Ran::Idle => ThemeToken::Muted,
     };
     RowIcon::new(
         IconKind::Symbol {
-            name: TERMINAL_ICON,
+            name: terminal_symbol(entry.floating),
         },
         "Terminal",
         color,
@@ -1272,7 +1272,7 @@ fn terminal_row(
             None,
         )),
         detail: project,
-        icon: Some(terminal_icon(entry.program.as_deref(), entry.ran)),
+        icon: Some(terminal_icon(entry)),
         key,
         label: entry.task.clone(),
         mark: terminal_mark(entry.ran),
@@ -2246,6 +2246,10 @@ mod tests {
             ACTION_STOP_ICON,
             crate::window::agents::model::AGENT_FALLBACK_ICON,
             BASE_ICON,
+            BACKGROUND_SYMBOL,
+            terminal_symbol(true),
+            SUBAGENT_ICON,
+            TMUX_SYMBOL,
             TASK_ICON,
             TERMINAL_ICON,
         ] {

@@ -8,8 +8,9 @@ use winter_model::path::expand_home;
 
 use super::model::{BackgroundEntry, Ran, Standing, TerminalEntry, agent_icon_kind, by_place};
 use super::overview::{
-    FILTER_BACKGROUND, FILTER_FLOATING, FILTER_TERMINAL, FILTER_TMUX, Overviewed, SECTION_AGENTS,
-    SECTION_BACKGROUND, SECTION_FLOATING, SECTION_TERMINALS, SECTION_TMUX, TERMINAL_SYMBOL,
+    BACKGROUND_SYMBOL, FILTER_BACKGROUND, FILTER_FLOATING, FILTER_TERMINAL, FILTER_TMUX,
+    Overviewed, SECTION_AGENTS, SECTION_BACKGROUND, SECTION_FLOATING, SECTION_TERMINALS,
+    SECTION_TMUX, TMUX_SYMBOL, terminal_symbol,
 };
 use super::tmux::{Hosts, TmuxEntry};
 use super::{AgentRow, Done, ROW_ACTIONS, ensure_mux_server};
@@ -119,9 +120,10 @@ fn terminal_entry(entry: TerminalEntry) -> Entry {
         (None, None) if entry.floating => String::new(),
         (None, None) => BURIED_HINT.to_string(),
     };
+    let symbol = terminal_symbol(entry.floating);
     let icon = match entry.program.filter(|name| icons::has_program_icon(name)) {
         Some(name) => IconKind::Program { name },
-        None => terminal_icon(),
+        None => IconKind::Symbol { name: symbol },
     };
     let kind = match entry.floating {
         true => FILTER_FLOATING,
@@ -140,7 +142,9 @@ fn terminal_entry(entry: TerminalEntry) -> Entry {
 /// The row of a mux session no tab shows: its name and what it runs.
 fn background_entry(entry: BackgroundEntry) -> Entry {
     let row = Row::new(RowKey(0), entry.name.as_str())
-        .with_icon_kind(terminal_icon())
+        .with_icon_kind(IconKind::Symbol {
+            name: BACKGROUND_SYMBOL,
+        })
         .with_columns([String::new(), entry.command])
         .with_keywords([FILTER_BACKGROUND]);
     let attach = AgentRequest::AttachSession(entry.name);
@@ -151,18 +155,11 @@ fn background_entry(entry: BackgroundEntry) -> Entry {
 fn tmux_entry(entry: TmuxEntry) -> Entry {
     let host = entry.target.server.host().unwrap_or_default().to_string();
     let row = Row::new(RowKey(0), entry.target.name.as_str())
-        .with_icon_kind(terminal_icon())
+        .with_icon_kind(IconKind::Symbol { name: TMUX_SYMBOL })
         .with_columns([host, entry.holds()])
         .with_keywords([FILTER_TMUX]);
     let attach = AgentRequest::AttachTmux(entry.target);
     Entry::new(row, WindowOutcome::Agent(attach))
-}
-
-/// The icon of a terminal running no program with its own.
-fn terminal_icon() -> IconKind {
-    IconKind::Symbol {
-        name: TERMINAL_SYMBOL,
-    }
 }
 
 // ========================================================================

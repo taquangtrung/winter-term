@@ -102,11 +102,14 @@ const EDITOR_ICONS: [(&str, &str); 35] = [
     ("tests", "tabs/tests"),
     ("today", "tabs/today"),
     ("todo", "tabs/todo"),
-    ("writing", "file/markdown"),
+    ("writing", "tabs/writing"),
 ];
 
 /// The icon for a terminal tab.
 const TERMINAL_ICON: &str = "tabs/terminal";
+
+/// The icon for a Floating Terminal, where it is listed beside other tabs.
+pub(crate) const FLOATING_TERMINAL_ICON: &str = "tabs/terminal-floating";
 
 /// The folder a folder holding a Git repository is drawn as.
 const REPOSITORY_FOLDER: &str = ".git";
@@ -707,6 +710,7 @@ mod tests {
             assert!(contains(icon), "{icon} is not packed");
         }
         assert!(contains(TERMINAL_ICON));
+        assert!(contains(FLOATING_TERMINAL_ICON));
         assert!(contains(FALLBACK_EDITOR_ICON));
         assert_eq!(editor_icon("no-such-tool"), FALLBACK_EDITOR_ICON);
         assert_eq!(editor_icon("magic.meetings"), "tabs/meetings");
