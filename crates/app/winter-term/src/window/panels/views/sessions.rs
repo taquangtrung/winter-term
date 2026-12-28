@@ -2027,7 +2027,8 @@ mod tests {
         let mut view = SessionsView::default();
         let _ = view.on_shown();
         view.set_terminals(vec![idle, terminal(4, "make dev", Ran::Running, None)]);
-        let drawn = misty::testing::drawn_text(&super::super::tests::drawn_view(view));
+        let frame = super::super::tests::drawn_view(view);
+        let drawn = misty::testing::drawn_text(&frame);
         let at = |words: &str| {
             drawn
                 .iter()
@@ -2040,10 +2041,18 @@ mod tests {
             "its number before its name, then its folder and what it ran last under it: \
              {drawn:?}"
         );
-        assert_ne!(
-            drawn.get(at("make dev") + 1).map(String::as_str),
-            Some("/src/app"),
-            "a command running is marked beside the name: {drawn:?}"
+        // The spinner is a picture, so its name says where it is.
+        let read = misty::testing::ui_text(&frame, "sessions");
+        let after_name: Vec<&str> = read
+            .lines()
+            .map(str::trim)
+            .skip_while(|line| *line != r#"Label value="make dev""#)
+            .skip(1)
+            .collect();
+        assert_eq!(
+            after_name,
+            [r#"Canvas "Running""#, r#"Label value="/src/app""#],
+            "a command running is marked beside the name: {read}"
         );
     }
 

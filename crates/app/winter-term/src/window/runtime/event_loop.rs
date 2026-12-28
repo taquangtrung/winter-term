@@ -221,8 +221,8 @@ impl Application for App {
     ) {
         watchdog::busy("access_action");
         self.survive(|app| {
-            if app.key_hint_access_action(action)
-                || app.strips_access_action(action)
+            if app.key_hint_access_action(action.clone())
+                || app.strips_access_action(action.clone())
                 || app.page_views_access_action(action)
             {
                 app.dirty = true;

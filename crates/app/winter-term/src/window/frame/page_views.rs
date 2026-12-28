@@ -37,7 +37,7 @@ impl App {
             let outcome = self
                 .open_tabs
                 .page_mut(&tab)
-                .and_then(|slot| slot.page.view_access_action(action));
+                .and_then(|slot| slot.page.view_access_action(action.clone()));
             if let Some(outcome) = outcome {
                 if let AccessAction::Click(_) = action {
                     self.set_focus(tab);

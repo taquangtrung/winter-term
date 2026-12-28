@@ -428,13 +428,13 @@ impl App {
         for (index, pane) in self.parts.strips.get_mut().iter_mut().enumerate() {
             match &mut pane.kind {
                 StripKind::Sidebar(bar) => {
-                    let response = bar.access_action(strip_id(index), action);
+                    let response = bar.access_action(strip_id(index), action.clone());
                     if response != SidebarResponse::Ignored {
                         return self.act_on_sidebar(response, false);
                     }
                 }
                 StripKind::Tabs(strip) => {
-                    let response = strip.access_action(strip_id(index), action);
+                    let response = strip.access_action(strip_id(index), action.clone());
                     if response != TabStripResponse::Ignored {
                         return self.act_on_strip(index, response, false);
                     }
