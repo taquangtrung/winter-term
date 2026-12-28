@@ -17,6 +17,7 @@
 
 mod commands;
 mod compare;
+mod excerpt;
 mod header;
 mod jobs;
 mod menu;
@@ -51,6 +52,7 @@ use super::picture::{Picture, Tile};
 
 pub use commands::*;
 pub use compare::{CompareRequest, DiffMerge, DiffRequest, DiffText, FileShape, GitViewRequest};
+pub use excerpt::{COMMENT_LABEL, COMMENT_ON_SELECTION, Excerpt};
 pub use header::{
     HEADER_TITLE_SCALE, Header, HeaderPart, HeaderPlace, HeaderSegment, PATH_SEPARATOR, PATH_TRAIL,
     PathPart, header_view, header_view_with_field,
@@ -889,6 +891,14 @@ pub trait Page: AsAny {
         _key: &Key,
         _rows: RangeInclusive<usize>,
     ) -> Option<EditorOutcome> {
+        None
+    }
+
+    /// The lines of a file `selected` covers, the screen rows of a `v` or
+    /// `V` selection the host holds, or without one what the cursor is on or
+    /// the page's own selection covers: what `Agent: Comment on Selection`
+    /// sends an agent. `None` where the page shows no file's lines there.
+    fn excerpt(&self, _selected: Option<RangeInclusive<usize>>) -> Option<Excerpt> {
         None
     }
 

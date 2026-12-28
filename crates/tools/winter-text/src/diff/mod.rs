@@ -17,12 +17,14 @@ mod model;
 mod notice;
 mod paint;
 
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use winter_model::editor::{
-    CompareRequest, DiffRequest, Editor, EditorMenuItem, EditorOutcome, EditorStatus, Nav, Notice,
-    Page, PromptMode, PromptReply, PromptRequest, ScrollPosition, menu_groups, present,
+    COMMENT_LABEL, COMMENT_ON_SELECTION, CompareRequest, DiffRequest, Editor, EditorMenuItem,
+    EditorOutcome, EditorStatus, Excerpt, Nav, Notice, Page, PromptMode, PromptReply,
+    PromptRequest, ScrollPosition, menu_groups, present,
 };
 use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, TableMatch};
 use winter_model::input::{Key, format_sequence};
@@ -1342,6 +1344,40 @@ impl Page for DiffEditor {
         })
     }
 
+    /// The current region: what the file has in place of the other text, or in
+    /// three texts, what the middle one or the merge holds there.
+    fn excerpt(&self, _selected: Option<RangeInclusive<usize>>) -> Option<Excerpt> {
+        let region = self.session.regions.get(self.current?)?;
+        let path = |side: usize| self.session.sides[side].path.clone();
+        let is_diff = self.session.kind == Kind::Compare;
+        // Of a file beside an earlier copy of it, the file, whichever of
+        // the two it is.
+        let (side, other) = match self.session.kind {
+            Kind::Compare if path(B).is_none() => (A, B),
+            Kind::Compare | Kind::Compare3 => (B, A),
+            Kind::Merge => (C, A),
+        };
+        let file = path(side)?;
+        let covered = region.lines[side].clone();
+        let of = |side: usize, mark: &str| -> Vec<String> {
+            let lines = self.session.sides[side].text.lines();
+            let covered = lines.get(region.lines[side].clone()).unwrap_or_default();
+            covered.iter().map(|line| format!("{mark}{line}")).collect()
+        };
+        let text = match is_diff {
+            true => [of(other, "-"), of(side, "+")].concat(),
+            false => of(side, ""),
+        };
+        // Lines gone from this text are told by the line they were before.
+        let first = covered.start + 1;
+        Some(Excerpt {
+            file,
+            is_diff,
+            lines: Some(first..=covered.end.max(first)),
+            text: text.join("\n"),
+        })
+    }
+
     /// What the session can do with the region under the pointer, as its
     /// kind allows, then moving between regions, the view, and writing the
     /// texts back. A text being edited in place takes its own keys, so its
@@ -1399,7 +1435,8 @@ impl Page for DiffEditor {
             .filter(|side| self.session.is_dirty(*side) && self.session.sides[*side].path.is_some())
             .filter_map(|side| key(Act::Write(side), &format!("Write {}", letter_of(side))));
         let end = writes.chain(key(Act::Quit, "Quit")).collect();
-        menu_groups([region, steps, view, end])
+        let comment = EditorMenuItem::command(COMMENT_ON_SELECTION, COMMENT_LABEL);
+        menu_groups([region, steps, vec![comment], view, end])
     }
 
     fn title(&self) -> String {

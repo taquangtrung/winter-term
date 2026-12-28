@@ -12,6 +12,7 @@
 //! tab. Nothing is kept between runs: the record is rebuilt from the
 //! worktrees and the sessions each time (see [`record`]).
 
+mod comment;
 mod land;
 mod manage;
 pub(in crate::window) mod model;
@@ -37,6 +38,7 @@ use winter_model::layout::TabId;
 use winter_model::path::abbreviate_home;
 use winter_mux::protocol::SessionInfo;
 
+pub(in crate::window) use comment::Comment;
 pub(in crate::window) use land::{AgentAction, Allowed};
 use model::{Standing, TabPlace, agent_icon_kind};
 use page::Work;

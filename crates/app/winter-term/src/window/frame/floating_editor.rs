@@ -23,6 +23,7 @@ use winter_text::{DraftEnd, TextEditor};
 
 use crate::window::App;
 use crate::window::TabId;
+use crate::window::agents::Comment;
 use crate::window::frame::text_editors::highlight_styles;
 use crate::window::input::overlay::Overlay;
 use crate::window::notice::WindowNotice;
@@ -112,6 +113,8 @@ enum FieldValue {
 
 /// What the Floating Editor's text is for.
 pub(in crate::window) enum Purpose {
+    /// A comment for an agent, sent after the lines it is on.
+    AgentComment(Comment),
     /// A prompt for the agent in this terminal tab, pasted and run there.
     AgentPrompt(TabId),
     /// An extension's `ask_text`, answered as its picker's choice.
@@ -346,6 +349,7 @@ impl App {
             return;
         };
         match purpose {
+            Purpose::AgentComment(comment) => self.send_comment(&comment, &fields, &sent),
             Purpose::AgentPrompt(tab) => {
                 self.run_in_terminal(tab, &sent);
             }
@@ -451,6 +455,7 @@ mod tests {
 
     use super::*;
     use crate::control::AgentState;
+    use crate::window::editor::EditorKind;
     use crate::window::frame::view_tree::test_support::press;
     use crate::window::test_support::terminal_in;
 
@@ -473,5 +478,42 @@ mod tests {
         assert!(open.title.starts_with("Prompt for "), "{}", open.title);
         press(&mut app, &mut window, &["S-h", "i", "C-c", "C-c"]);
         assert!(app.parts.overlay.is_none(), "put away once sent");
+    }
+
+    #[test]
+    fn test_a_comment_on_a_file_s_line_is_sent_to_an_agent_still_running() {
+        let dir = std::env::temp_dir().join(format!("winter-comment-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let file = dir.join("a.txt");
+        std::fs::write(&file, "one\ntwo\n").expect("written");
+        let mut app = App::new();
+        let agent = app.layout().focused();
+        let terminal = terminal_in(&mut app, agent);
+        let text = TextEditor::new(file, None).expect("opens");
+        app.show_editor(EditorKind::Text, Box::new(text));
+        let tab = app.layout().focused();
+        let says = |app: &App, what: &str| {
+            let text = app.parts.notice_text();
+            assert!(
+                text.as_ref().is_some_and(|text| text.contains(what)),
+                "{text:?}"
+            );
+        };
+        app.comment_on_selection(tab);
+        says(&app, "no agent is running");
+        let mut window = TestWindow::new(800, 600);
+        for (ends, said) in [(false, "comment sent"), (true, "was not sent")] {
+            app.set_agent_state(terminal, AgentState::Waiting);
+            app.comment_on_selection(tab);
+            let open = app.parts.floating_editor().expect("the card");
+            assert!(open.title.ends_with("a.txt:1"), "{}", open.title);
+            assert!(open.fields.is_empty(), "one agent leaves no choice");
+            if ends {
+                app.set_agent_state(terminal, AgentState::Stopped);
+            }
+            press(&mut app, &mut window, &["w", "h", "y", "C-c", "C-c"]);
+            says(&app, said);
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

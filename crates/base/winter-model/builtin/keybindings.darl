@@ -400,6 +400,9 @@ bindings = [
   #   { command: insert_newline, keys: "RET", context: editor, when: "completion" }
   { command = accept_completion, keys = ["TAB", "RET"], context = editor, when = "completion" }
 
+  # Write to an agent about the lines selected, or at the cursor.
+  { command = comment_on_selection, keys = "C-S-e", when = "focus == editor|git|diff" }
+
   # Git: the repository's remote in a browser.
   { command = open_remote, keys = "M-g r", context = git }
 

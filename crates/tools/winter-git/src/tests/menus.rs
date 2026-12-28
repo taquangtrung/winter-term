@@ -18,7 +18,8 @@ fn test_every_menu_entry_runs_a_key_the_view_binds() {
 
     for (items, on_file) in [(over_file, true), (over_header, false)] {
         assert!(!items.is_empty());
-        for item in items.into_iter().filter(|item| !item.is_separator()) {
+        // A line between groups, and a command of the window's, name no key.
+        for item in items.into_iter().filter(|item| !item.keys().is_empty()) {
             let mut probe = loaded_editor();
             match on_file {
                 true => cursor_on(&mut probe, "working.rs"),

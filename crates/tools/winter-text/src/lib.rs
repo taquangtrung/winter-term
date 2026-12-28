@@ -16,6 +16,7 @@ use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::io;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -34,10 +35,11 @@ use winter_lsp::protocol::TextEdit;
 use winter_lsp::{Event, Incoming, Port};
 use winter_model::editor::EditPoint;
 use winter_model::editor::{
-    Editor, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, FILE_REVERT, FileEdit,
-    Freshness, JobReply, JumpStep, JumpTarget, LATEX_FIND_CITATION, Nav, Notice, OpenTarget, Page,
-    PaletteCommand, PromptReply, SAVE_ALL, SAVE_AS_ROOT, SearchReport, SharedText, ShownWatch,
-    TOGGLE_BREAKPOINT, TargetStyles, TokenInspectData, menu_groups,
+    COMMENT_LABEL, COMMENT_ON_SELECTION, Editor, EditorMenuItem, EditorOutcome, EditorRequest,
+    EditorStatus, Excerpt, FILE_REVERT, FileEdit, Freshness, JobReply, JumpStep, JumpTarget,
+    LATEX_FIND_CITATION, Nav, Notice, OpenTarget, Page, PaletteCommand, PromptReply, SAVE_ALL,
+    SAVE_AS_ROOT, SearchReport, SharedText, ShownWatch, TOGGLE_BREAKPOINT, TargetStyles,
+    TokenInspectData, menu_groups,
 };
 use winter_model::input::{Key, KeyContext, parse_chord_sequence};
 use winter_model::modal::EditMode;
@@ -1336,6 +1338,31 @@ impl Page for TextEditor {
         self.move_to(line, 0);
     }
 
+    /// The lines the selection touches, whole, or the cursor's.
+    fn excerpt(&self, _selected: Option<RangeInclusive<usize>>) -> Option<Excerpt> {
+        session::with(|session| {
+            let view = session.editor.view(self.view_id())?;
+            let document = session.editor.document(self.document)?;
+            let chars = own::selected(view, document);
+            let (first, last) = match chars {
+                Some(chars) => (chars.start, chars.end.saturating_sub(1).max(chars.start)),
+                None => (view.cursor(), view.cursor()),
+            };
+            let first = document.char_to_position(first)?.line;
+            let last = document.char_to_position(last)?.line;
+            let text: Vec<String> = (first..=last)
+                .filter_map(|line| document.line_text(line))
+                .map(|line| line.trim_end_matches(['\r', '\n']).to_string())
+                .collect();
+            Some(Excerpt {
+                file: self.path.clone(),
+                is_diff: false,
+                lines: Some(first + 1..=last + 1),
+                text: text.join("\n"),
+            })
+        })
+    }
+
     /// Copy and cut over a selection; paste, undo, and redo elsewhere, each
     /// as the keys that do it, which the menu teaches.
     fn context_items(&self) -> Vec<EditorMenuItem> {
@@ -1364,7 +1391,8 @@ impl Page for TextEditor {
                 debugging.extend(commands(&STOPPED_MENU));
             }
         }
-        menu_groups([items, debugging])
+        let comment = EditorMenuItem::command(COMMENT_ON_SELECTION, COMMENT_LABEL);
+        menu_groups([items, debugging, vec![comment]])
     }
 
     /// Git's answers: to the read of the file as last committed, and to

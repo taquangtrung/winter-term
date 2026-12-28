@@ -217,6 +217,8 @@ In a file with conflict markers, `M-n` and `M-p` step between conflicts. With th
 
 ## Sending code to a terminal
 
+`C-S-e` [sends the selection, or the line, to an agent](agents.md#commenting-on-an-agents-work) with a note of yours.
+
 `C-S-RET` runs the selection, or the line, in a terminal beside the editor, for a REPL or a shell. With nothing selected it moves on to the next line, so pressing it again walks through a script.
 
 ## Writing help

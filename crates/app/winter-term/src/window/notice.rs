@@ -61,6 +61,8 @@ pub(in crate::window) enum WindowNotice {
     ConfigProblem(String),
     /// `Sessions: Gallery` found nothing to show.
     NoAgents,
+    /// `Agent: Comment on Selection` ran where no file's lines are.
+    NothingToComment,
     /// `Agent: Write Prompt` ran where no agent has the keys.
     NotAnAgent,
     /// `Tab: Bury Hidden Tools` found no hidden tool tab to bury.
@@ -476,6 +478,9 @@ impl From<WindowNotice> for Notice {
             ConfigProblem(problem) => Notice::error(problem),
             ConfigSlip(slip) => Notice::warning(slip),
             NoAgents => Notice::info("no agent is running: start one with Agent: New"),
+            NothingToComment => {
+                Notice::info("no file here to comment on: select lines of a diff or a file")
+            }
             NotAnAgent => Notice::info("no agent runs here: focus an agent's terminal first"),
             NoHiddenTools => Notice::info("no hidden tool tab to bury"),
             CreateFailed(FileFailure { error, path }) => {
@@ -711,7 +716,9 @@ impl WindowNotice {
         let extension = |id: &str| Some(extension_source(id));
         match self {
             AgentDone(_) | AgentFailed(_) | AgentMoved(_) | AgentStarted(_) | NoAgents
-            | NotAnAgent | HooksInstalled(_) | HooksNotInstalled(_) => area("Agent"),
+            | NotAnAgent | NothingToComment | HooksInstalled(_) | HooksNotInstalled(_) => {
+                area("Agent")
+            }
             AttachFailed(_)
             | AttachedMux(_)
             | AttachedRemote(_)

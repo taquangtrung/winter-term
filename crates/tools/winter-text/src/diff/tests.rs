@@ -364,3 +364,23 @@ fn test_buried_it_lets_the_colors_go_and_works_them_out_again_when_drawn() {
     editor.content(10, 80, false);
     assert!(!editor.colors[A].1.is_empty(), "colored again");
 }
+
+#[test]
+fn test_an_excerpt_is_the_current_region_as_a_diff_of_the_file() {
+    let (old, new) = ("one\ntwo\nthree", "one\n2\n2b\nthree");
+    let file = Some(PathBuf::from("/work/a.rs"));
+    // The file may be either text: the other is what it was.
+    for texts in [
+        [text("old", old, None), text("a", new, file.clone())],
+        [text("a", new, file.clone()), text("old", old, None)],
+    ] {
+        let editor = DiffEditor::new(DiffRequest {
+            ancestor: None,
+            merge: None,
+            texts: texts.into(),
+        });
+        let excerpt = editor.excerpt(None).expect("the region");
+        assert_eq!(excerpt.text, "-two\n+2\n+2b");
+        assert_eq!(excerpt.lines, Some(2..=3));
+    }
+}

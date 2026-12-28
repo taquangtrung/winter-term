@@ -325,7 +325,7 @@ impl GitEditor {
                     self.notice = Some(GitNotice::NothingToShow);
                 } else {
                     let lines: Vec<String> = output.stdout.lines().map(str::to_string).collect();
-                    self.show_painted("Diff", rows::diff_view_rows(&lines));
+                    self.show_whole_diff(&lines);
                 }
                 EditorOutcome::Consumed
             }

@@ -630,7 +630,7 @@ mod tests {
     }
 
     #[test]
-    fn test_c_s_e_writes_a_prompt_only_in_an_agent_s_terminal() {
+    fn test_c_s_e_writes_to_an_agent_from_its_terminal_or_a_file_s_lines() {
         let map = WhenMap::new(default_when_bindings(), Vec::new());
         let key = parse_chord_sequence("C-S-e").expect("a chord")[0];
         let found = |context: &KeyContext| {
@@ -643,6 +643,12 @@ mod tests {
         };
         assert_eq!(found(&agent).as_deref(), Some("write_agent_prompt"));
         assert_eq!(found(&context("terminal", "insert")), None, "a shell's own");
+        // Over lines of a file, it writes about them; Dir renames with it.
+        for focus in ["editor", "git", "diff"] {
+            let comment = found(&context(focus, "normal"));
+            assert_eq!(comment.as_deref(), Some("comment_on_selection"), "{focus}");
+        }
+        assert_eq!(found(&context("dir", "normal")), None);
     }
 
     #[test]

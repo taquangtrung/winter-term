@@ -26,6 +26,7 @@ Git (`C-S-g`, or `Git: Status`) shows the repository the pane is in as foldable 
 | `C-S-p` | Push the branch, no questions |
 | `C-S-M-f` | Pull with rebase, no questions |
 | `+` | Show more commits, or on the last row of a long section, more files |
+| `C-S-e` | [Comment on the lines to an agent](agents.md#commenting-on-an-agents-work) |
 | `!` | Run any git command |
 | `M-b` | Blame the file |
 | `C-g` | Stop the running git command |

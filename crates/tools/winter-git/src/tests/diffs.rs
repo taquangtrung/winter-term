@@ -699,3 +699,31 @@ fn bench_the_longest_hold_ups() {
     });
     timed("  every row built again", &mut || editor.rebuild());
 }
+
+#[test]
+fn test_an_excerpt_is_the_line_the_hunk_or_the_selection_with_its_place() {
+    let mut editor = editor_with_diff();
+    cursor_on_hunk(&mut editor, 0);
+    let header = editor.list.cursor();
+    let whole = editor.excerpt(None).expect("the hunk");
+    assert!(whole.is_diff);
+    assert!(whole.text.starts_with("@@ "), "{}", whole.text);
+    let hunk_rows = whole.text.lines().count();
+    assert!(hunk_rows > 1, "the whole hunk from its header");
+    editor.list.set_cursor(header + 1);
+    let line = editor.excerpt(None).expect("one line");
+    assert_eq!(line.text.lines().count(), 1);
+    let lines = line.lines.expect("numbered");
+    assert_eq!(lines.start(), lines.end());
+    // The cursor's hunk selected with the rows above it: only the file's
+    // own lines are quoted, a heading's never.
+    editor.cols = 200;
+    let selected = editor.excerpt(Some(0..=header + 1)).expect("a file's");
+    assert!(!selected.text.contains("Unstaged"), "{}", selected.text);
+    cursor_on(&mut editor, "new.rs");
+    let file = editor.excerpt(None).expect("a file");
+    assert_eq!((file.lines, file.text.as_str()), (None, ""));
+    assert!(file.file.ends_with("new.rs"));
+    editor.list.set_cursor(0);
+    assert_eq!(editor.excerpt(None), None, "a heading is no file's");
+}

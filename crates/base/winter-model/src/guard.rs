@@ -19,8 +19,8 @@ use std::time::{Duration, Instant};
 
 use super::editor::{
     Appearance, Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus,
-    Header, JobReply, JumpStep, JumpTarget, Nav, Notice, OpenTarget, Page, PaletteCommand, Popups,
-    PromptReply, ScrollPosition, SearchReport, TargetStyles, TokenInspectData,
+    Excerpt, Header, JobReply, JumpStep, JumpTarget, Nav, Notice, OpenTarget, Page, PaletteCommand,
+    Popups, PromptReply, ScrollPosition, SearchReport, TargetStyles, TokenInspectData,
 };
 use super::input::table::KeyHelp;
 use super::input::{Key, KeyContext};
@@ -563,6 +563,10 @@ impl<H: Held> Page for Guarded<H> {
         rows: RangeInclusive<usize>,
     ) -> Option<EditorOutcome> {
         self.write(|editor| editor.on_selected_rows_key(key, rows.clone()))
+    }
+
+    fn excerpt(&self, selected: Option<RangeInclusive<usize>>) -> Option<Excerpt> {
+        self.read(|editor| editor.excerpt(selected.clone()))
     }
 
     fn token_inspect(&mut self) -> Option<TokenInspectData> {

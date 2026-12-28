@@ -470,6 +470,7 @@ fn runs(line: &str, styles: &[Style]) -> Row {
 #[cfg(test)]
 mod tests {
     use winter_model::editor::Page as _;
+    use winter_model::input::{Key, KeyCode};
 
     use super::*;
 
@@ -487,6 +488,20 @@ mod tests {
     fn cursor(editor: &TextEditor) -> usize {
         let view = editor.view_id();
         session::with(|session| session.editor.view(view).map_or(0, View::cursor))
+    }
+
+    #[test]
+    fn test_an_excerpt_is_the_whole_lines_a_selection_touches_or_the_cursor_s() {
+        let mut editor = editor("excerpt", "one\ntwo\nthree\n");
+        let got = |editor: &TextEditor| {
+            let excerpt = editor.excerpt(None).expect("lines");
+            (excerpt.text, excerpt.lines)
+        };
+        assert_eq!(got(&editor), ("one".to_string(), Some(1..=1)));
+        for c in "lvj".chars() {
+            editor.on_key(&Key::plain(KeyCode::Char(c)));
+        }
+        assert_eq!(got(&editor), ("one\ntwo".to_string(), Some(1..=2)));
     }
 
     #[test]

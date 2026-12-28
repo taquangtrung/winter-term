@@ -30,6 +30,7 @@ mod at_point;
 pub mod commit;
 mod compare;
 pub mod diff;
+mod excerpt;
 mod keys;
 mod notice;
 mod output;
@@ -61,10 +62,11 @@ use winter_base::bytes_text;
 use winter_model::background::Background;
 use winter_model::editor::Nav;
 use winter_model::editor::{
-    CommandRequest, CompareRequest, Editor, EditorCommand, EditorHint, EditorMenuItem,
-    EditorOutcome, EditorStatus, Freshness, GitViewRequest, HIDE_SCOPES, JobReply, JobRequest,
-    JumpStep, JumpTarget, Notice, OpenTarget, Page, PaletteCommand, PickQuestion, PromptReply,
-    SHOW_SCOPES, ScrollPosition, SearchReport, ShownWatch, TokenInspectData, menu_groups,
+    COMMENT_LABEL, COMMENT_ON_SELECTION, CommandRequest, CompareRequest, Editor, EditorCommand,
+    EditorHint, EditorMenuItem, EditorOutcome, EditorStatus, Excerpt, Freshness, GitViewRequest,
+    HIDE_SCOPES, JobReply, JobRequest, JumpStep, JumpTarget, Notice, OpenTarget, Page,
+    PaletteCommand, PickQuestion, PromptReply, SHOW_SCOPES, ScrollPosition, SearchReport,
+    ShownWatch, TokenInspectData, menu_groups,
 };
 use winter_model::input::table::KeyHelp;
 use winter_model::input::{CursorMove, Key, KeyCode, Mods};
@@ -1994,6 +1996,10 @@ impl Page for GitEditor {
         }
     }
 
+    fn excerpt(&self, selected: Option<RangeInclusive<usize>>) -> Option<Excerpt> {
+        self.excerpt_of(selected)
+    }
+
     fn context_items(&self) -> Vec<EditorMenuItem> {
         // What a row offers is what that kind of row can do, which is why the
         // menu is built per item rather than as one list with things greyed
@@ -2016,7 +2022,10 @@ impl Page for GitEditor {
                     menu_item(Act::Unstage(false), LABEL_UNSTAGE),
                     menu_item(Act::Discard, LABEL_DISCARD),
                 ]),
-                group([menu_choice(Popup::Yank, 's', LABEL_COPY_PATH)]),
+                group([
+                    Some(EditorMenuItem::command(COMMENT_ON_SELECTION, COMMENT_LABEL)),
+                    menu_choice(Popup::Yank, 's', LABEL_COPY_PATH),
+                ]),
             ]),
             Some(Item::Hunk(_)) | Some(Item::CommitHunk(_, _)) => menu_groups([
                 group([menu_item(Act::Open, LABEL_OPEN_AT_LINE)]),
@@ -2029,7 +2038,10 @@ impl Page for GitEditor {
                     menu_item(Act::Apply(ApplyTarget::Index), LABEL_APPLY_HUNK),
                     menu_item(Act::Apply(ApplyTarget::IndexReverse), LABEL_REVERSE_HUNK),
                 ]),
-                group([menu_choice(Popup::Yank, 's', LABEL_COPY_PATH)]),
+                group([
+                    Some(EditorMenuItem::command(COMMENT_ON_SELECTION, COMMENT_LABEL)),
+                    menu_choice(Popup::Yank, 's', LABEL_COPY_PATH),
+                ]),
             ]),
             Some(Item::Commit(_)) => menu_groups([
                 group([menu_item(Act::Open, LABEL_READ_COMMIT)]),

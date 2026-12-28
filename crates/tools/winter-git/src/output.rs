@@ -34,6 +34,8 @@ pub struct Output {
     pub(super) folded_files: HashSet<usize>,
     /// `(file, hunk)` pairs of `commit` showing only their header.
     pub(super) folded_hunks: HashSet<(usize, usize)>,
+    /// Whether the lines are a whole diff, told apart by its headers.
+    pub(super) is_whole_diff: bool,
     /// The text a search reads over the view: the lines as they came back,
     /// or one entry per painted row for the views that paint their own.
     pub(super) lines: Vec<String>,
@@ -70,6 +72,7 @@ impl Output {
             commit: None,
             folded_files: HashSet::new(),
             folded_hunks: HashSet::new(),
+            is_whole_diff: false,
             lines,
             list,
             log_commits: None,
@@ -100,6 +103,14 @@ impl GitEditor {
     pub(super) fn show_painted(&mut self, title: &str, rows: Vec<ViewRow>) {
         let lines = rows.iter().map(|row| row_text(&row.spans)).collect();
         self.replace_output(Output::new(title, lines, rows));
+    }
+
+    /// Show the whole diff `lines`, decorated line for line.
+    pub(super) fn show_whole_diff(&mut self, lines: &[String]) {
+        self.show_painted("Diff", rows::diff_view_rows(lines));
+        if let Some(output) = self.output.as_mut() {
+            output.is_whole_diff = true;
+        }
     }
 
     /// Open every file and hunk of the commit showing, for a view whose diff

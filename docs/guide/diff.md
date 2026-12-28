@@ -25,5 +25,6 @@ Each text has its color: A red, B green, the third blue. The current region is m
 | `@` / `\|` / `~` | Hide changed words, stack the texts, swap A and B |
 | `ea` / `eb` / `ec` | Edit a text in place, until `C-c C-c` |
 | `wa` / `wb` / `wc` | Write a text back to its file |
+| `C-S-e` | [Comment on the region to an agent](agents.md#commenting-on-an-agents-work) |
 | `D` | Show a unified diff |
 | `q` | Quit, asking about unwritten texts |

@@ -7,6 +7,7 @@ Winter runs coding agents (Claude Code, Codex, Gemini, or any command-line agent
 | `Agent: New` | Start an agent in this repository |
 | `Agent: List` (`C-M-a`) | Every agent, those waiting for you first |
 | `Agent: Write Prompt` (`C-S-e` in its terminal) | Write a prompt in the [Floating Editor](basics.md#the-floating-editor); `C-c C-c` pastes it and presses `Enter` |
+| `Agent: Comment on Selection` (`C-S-e` in Git, Diff, or a file) | [Write to an agent about these lines](#commenting-on-an-agents-work) |
 | `Sessions: Gallery` (`C-S-a`) | Every agent and terminal, background mux sessions and [tmux sessions](terminal.md#tmux-sessions) included, as tiles |
 | `Agent: Show All` | The [Agents page](#the-agents-page) |
 | `Agent: Review` | Show the agent's work against its starting branch |
@@ -35,6 +36,14 @@ Each agent runs in a [mux session](terminal.md) named after its branch. Closing 
 `Agent: List` shows every agent: its name, project, what it is doing, and folder. Type to filter. `Enter` shows a running agent, or restarts a stopped one with its last conversation.
 
 If the running mux server is from another Winter version, Winter asks to restart it. That ends every session, then reopens your repository's agents.
+
+## Commenting on an agent's work
+
+In Git, `Agent: Review`, [Diff](diff.md), or the text editor, select lines with `v` or `V` and press `C-S-e`. Write your note in the [Floating Editor](basics.md#the-floating-editor), and `C-c C-c` sends it to the agent with the file, the line numbers, and the lines.
+
+- With nothing selected, it is about the line under the cursor, the whole hunk from its header, or the file from its name. In Diff it is about the current region.
+- With several agents running, the card's Agent field chooses one. It starts on the agent working in the file's folder.
+- It is on the right-click menu too, as `Comment to an Agent…`.
 
 ## How an agent stands
 
