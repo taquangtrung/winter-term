@@ -837,6 +837,10 @@ fn test_a_floating_terminal_put_away_is_never_buried() {
     assert!(app.open_tabs.buried().is_empty());
 }
 
+/// How long a job may take to answer: it starts a program, which a busy
+/// machine is slow to do.
+const JOB_WAIT: Duration = Duration::from_secs(10);
+
 /// An editor that notes each job answer it hears.
 struct AnsweredEditor(Rc<RefCell<usize>>);
 
@@ -894,7 +898,7 @@ fn test_a_job_s_answer_reaches_its_buffer_buried_since_it_asked() {
     );
     app.close_editor(tab);
     assert!(app.open_tabs.is_buried(buffer));
-    let end = Instant::now() + TICK_WAIT;
+    let end = Instant::now() + JOB_WAIT;
     while *heard.borrow() == 0 && Instant::now() < end {
         app.deliver_finished_jobs();
         std::thread::sleep(TICK_STEP);
