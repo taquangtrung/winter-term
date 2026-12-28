@@ -133,6 +133,8 @@ pub enum BottomPanelKind {
     Search,
     /// The agents and terminals as tiles, to watch them work.
     Sessions,
+    /// The project's tests, as last run.
+    Tests,
 }
 
 /// Which sidebar.

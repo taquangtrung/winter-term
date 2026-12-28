@@ -45,6 +45,7 @@ crates/ext       extensions shipped with Winter, on the sdk alone
 | `libs` | `winter-field` | Text fields (prompts, search boxes, renames in place) as Cherry documents. |
 | `libs` | `winter-lsp` | Language servers, and the problems they report. |
 | `libs` | `winter-spell` | Hunspell dictionaries and spelling suggestions. |
+| `libs` | `winter-test` | Tests: finding them, the command that runs them, and reading its output. |
 | `libs` | `winter-syntax` | Colors for text: Cherry's grammars styled by the theme's scope table. |
 | `libs` | `winter-synctex` | SyncTeX both ways, between a PDF page and its LaTeX. |
 | `libs` | `winter-mux` | Sessions that outlive the window, over a local socket or SSH. |

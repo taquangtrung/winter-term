@@ -512,7 +512,10 @@ impl Agents {
         let agent = &managed.agent;
         let base = format!("from {}", agent.base.as_deref().unwrap_or(NO_BASE));
         let work = self.work.get(&agent.branch).map(|work| work.said());
-        let detail = [managed.task.clone(), Some(base), work]
+        let tests = managed
+            .tests
+            .map(|tests| format!("tests: {}", tests.in_words()));
+        let detail = [managed.task.clone(), Some(base), work, tests]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()
@@ -665,6 +668,7 @@ mod tests {
             subagents: Subagents::default(),
             standing,
             task: None,
+            tests: None,
             unread: false,
         }
     }

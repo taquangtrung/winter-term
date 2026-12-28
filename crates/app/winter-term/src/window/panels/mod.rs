@@ -44,6 +44,7 @@ use views::problems::{ProblemsView, Source};
 use views::search::{ResultSet, SearchView};
 use views::session_tiles::SessionTilesPage;
 use views::sessions::SessionsView;
+use views::test_results::TestsView;
 use views::todo::TodoView;
 use views::{PanelPage, PanelView};
 use winter_compile::{CompileEditor, Problem};
@@ -68,10 +69,11 @@ const SIDEBAR_KINDS: [SidebarKind; 8] = [
 ];
 
 /// Every bottom panel view, in the order the bottom panel lists them.
-const BOTTOM_KINDS: [BottomPanelKind; 5] = [
+const BOTTOM_KINDS: [BottomPanelKind; 6] = [
     BottomPanelKind::Sessions,
     BottomPanelKind::Output,
     BottomPanelKind::Problems,
+    BottomPanelKind::Tests,
     BottomPanelKind::Search,
     BottomPanelKind::DebugConsole,
 ];
@@ -100,6 +102,7 @@ impl ViewKind {
             ViewKind::Bottom(BottomPanelKind::Problems) => "problems",
             ViewKind::Bottom(BottomPanelKind::Search) => "search",
             ViewKind::Bottom(BottomPanelKind::Sessions) => "sessions",
+            ViewKind::Bottom(BottomPanelKind::Tests) => "tests",
             ViewKind::Sidebar(SidebarKind::Debug) => "debug",
             ViewKind::Sidebar(SidebarKind::Files) => "files",
             ViewKind::Sidebar(SidebarKind::Git) => "git",
@@ -119,6 +122,7 @@ impl ViewKind {
             ViewKind::Bottom(BottomPanelKind::Problems) => "problems_panel",
             ViewKind::Bottom(BottomPanelKind::Search) => "search_panel",
             ViewKind::Bottom(BottomPanelKind::Sessions) => "sessions_panel",
+            ViewKind::Bottom(BottomPanelKind::Tests) => "tests_panel",
             ViewKind::Sidebar(SidebarKind::Debug) => "debug_sidebar",
             ViewKind::Sidebar(SidebarKind::Files) => "files_sidebar",
             ViewKind::Sidebar(SidebarKind::Git) => "git_sidebar",
@@ -138,6 +142,7 @@ impl ViewKind {
             ViewKind::Bottom(BottomPanelKind::Problems) => "Problems",
             ViewKind::Bottom(BottomPanelKind::Search) => "Search",
             ViewKind::Bottom(BottomPanelKind::Sessions) => "Sessions",
+            ViewKind::Bottom(BottomPanelKind::Tests) => "Tests",
             ViewKind::Sidebar(SidebarKind::Debug) => "Debug",
             ViewKind::Sidebar(SidebarKind::Files) => "Files",
             ViewKind::Sidebar(SidebarKind::Git) => "Git",
@@ -268,6 +273,7 @@ impl App {
         self.sync_outline(Subject::Annotations);
         self.sync_builds();
         self.sync_debug_views();
+        self.sync_tests_view();
         self.take_view_requests();
     }
 
@@ -473,6 +479,36 @@ impl App {
         self.take_session_tiles_requests();
         self.take_extensions_view_requests();
         self.take_debug_view_requests();
+        let asked = self
+            .with_view(BottomPanelKind::Tests, TestsView::take_request)
+            .flatten();
+        if let Some(request) = asked {
+            self.carry_out_tests_request(request);
+        }
+    }
+
+    /// Hand the Tests view what is known of the tests of the project in
+    /// front, while it is in sight and only once that has changed.
+    fn sync_tests_view(&mut self) {
+        let view = self.layout().bottom_panel().tab_of(BottomPanelKind::Tests);
+        let Some(tab) = view.filter(|tab| !self.host.tests.is_empty() && self.is_shown(*tab))
+        else {
+            return;
+        };
+        let Some((root, revision)) = self.host.tests.showing(&self.front_root()) else {
+            return;
+        };
+        let is_fed = self.view_ref(tab, |view: &TestsView| view.is_fed(&root, revision));
+        if is_fed != Some(false) {
+            return;
+        }
+        if let Some(shown) = self.host.tests.shown(&root)
+            && let Some(slot) = self.open_tabs.page_mut(&tab)
+        {
+            slot.page.with_kind_mut(|page: &mut PanelPage<TestsView>| {
+                page.state_mut().set_shown(root.clone(), revision, &shown);
+            });
+        }
     }
 
     /// Hand the Debug sidebar and the Debug Console what they show, each
@@ -693,7 +729,7 @@ impl App {
     }
 
     /// Bring the Sessions view up to date, when it is in sight.
-    fn sync_sessions_view(&mut self) {
+    pub(in crate::window) fn sync_sessions_view(&mut self) {
         let Some(tab) = self.sidebar_view(SidebarKind::Sessions) else {
             return;
         };
@@ -741,6 +777,7 @@ impl App {
                     place: terminal.and_then(|terminal| self.terminal_place(terminal)),
                     standing,
                     task: terminal.and_then(|terminal| self.agent_task(terminal)),
+                    tests: self.host.tests.counts_in(&agent.worktree),
                     unread: terminal.is_some_and(|terminal| self.tabs.agents.unseen(terminal)),
                     agent,
                 }
@@ -995,6 +1032,9 @@ impl App {
                 Box::new(PanelPage::new(SearchView::default()))
             }
             ViewKind::Bottom(BottomPanelKind::Sessions) => Box::new(SessionTilesPage::new()),
+            ViewKind::Bottom(BottomPanelKind::Tests) => {
+                Box::new(PanelPage::new(TestsView::default()))
+            }
             ViewKind::Sidebar(SidebarKind::Files) => Box::new(PanelPage::new(FilesView::new(root))),
             ViewKind::Sidebar(SidebarKind::Git) => Box::new(PanelPage::new(GitView::new(root))),
             ViewKind::Sidebar(SidebarKind::Outline) => {
@@ -1075,7 +1115,7 @@ impl App {
     }
 
     /// Run `run` on the Compile editor of tab `tab`.
-    fn compile_editor<R>(
+    pub(in crate::window) fn compile_editor<R>(
         &mut self,
         buffer: BufferId,
         run: impl FnOnce(&CompileEditor) -> R,

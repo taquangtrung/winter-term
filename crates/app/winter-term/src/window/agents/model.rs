@@ -7,6 +7,7 @@ use std::time::SystemTime;
 
 use misty::ThemeToken;
 use winter_model::paint::IconKind;
+use winter_test::Counts;
 
 use super::Agent;
 use crate::control::AskKind;
@@ -103,6 +104,8 @@ pub(in crate::window) struct Managed {
     pub(in crate::window) standing: Standing,
     /// What it is doing, as its terminal's title says, while it has one.
     pub(in crate::window) task: Option<String>,
+    /// How its tests stand, once run.
+    pub(in crate::window) tests: Option<Counts>,
     /// Whether it waits for you and its tab has not been seen since.
     pub(in crate::window) unread: bool,
 }

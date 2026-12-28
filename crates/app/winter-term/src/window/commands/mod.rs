@@ -128,6 +128,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("sessions_panel", "Bottom Panel: Sessions", |app, _| {
         app.open_bottom_view(BottomPanelKind::Sessions, true);
     }),
+    window("tests_panel", "Bottom Panel: Tests", |app, _| {
+        app.open_bottom_view(BottomPanelKind::Tests, true);
+    }),
     window(
         "move_view_to_other_sidebar",
         "View: Move View to the Other Sidebar",
@@ -945,6 +948,22 @@ pub(crate) const BUILTIN: &[Builtin] = &[
     window("edit_debug_file", "Debug: Edit Debug File", |app, _| {
         app.edit_debug_file()
     }),
+    window("run_test_at_cursor", "Test: Run at Cursor", |app, _| {
+        app.run_test_at_cursor()
+    }),
+    window("run_test_file", "Test: Run File", |app, _| {
+        app.run_test_file()
+    }),
+    window("run_all_tests", "Test: Run All", |app, _| {
+        app.run_all_tests()
+    }),
+    window("run_failed_tests", "Test: Run Failed", |app, _| {
+        app.run_failed_tests()
+    }),
+    window("run_tests_again", "Test: Run Again", |app, _| {
+        app.run_tests_again()
+    }),
+    window("stop_tests", "Test: Stop", |app, _| app.stop_tests()),
     window("zoom_pane", "Pane: Zoom", |app, _| app.toggle_pane_zoom()),
     window(
         "toggle_rainbow_parentheses",

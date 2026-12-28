@@ -33,6 +33,7 @@ use super::servers::{Servers, Synced};
 use super::sources::Sources;
 use super::spelling::Spelling;
 use super::swatch::Swatched;
+use super::testing::Testing;
 
 // ========================================================================
 // Constants
@@ -74,6 +75,8 @@ pub(crate) struct Session {
     pub(crate) completions: HashMap<(ServerId, u64), CompletionTicket>,
     /// Where checking each prose document's spelling stands.
     pub(crate) spelling: HashMap<DocumentId, Spelling>,
+    /// What is known of the files' tests.
+    pub(crate) testing: Testing,
     /// Whether the colors files write are drawn on the colors they name.
     pub(crate) swatches_on: bool,
     /// Whether a language server's inlay hints show, in every editor.
@@ -192,6 +195,7 @@ impl Session {
             servers: Servers::default(),
             completions: HashMap::new(),
             spelling: HashMap::new(),
+            testing: Testing::default(),
             swatches_on: true,
             hints_on: true,
         }

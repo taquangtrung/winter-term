@@ -307,7 +307,11 @@ impl App {
     /// edited first, and take it as the newest build.
     pub(in crate::window) fn on_build_start(&mut self, run: BufferId, build: BuildStart) {
         self.save_edited_files();
-        remember_compile_command(&build.root, &build.command);
+        // A run of tests is asked for as one, never as the project's build.
+        if !self.host.tests.is_run(run) {
+            remember_compile_command(&build.root, &build.command);
+        }
+        self.on_test_run_start(run);
         self.host.compile.by_buffer.insert(run, build);
         self.host.compile.newest = Some(run);
         self.host.compile.started.retain(|started| *started != run);
@@ -418,7 +422,7 @@ impl App {
 
     /// The Compile buffer that runs `task` of the project at `root`: the
     /// one that ran it before, else a new one, buried.
-    fn build_buffer(&mut self, root: &Path, task: Task) -> BufferId {
+    pub(in crate::window) fn build_buffer(&mut self, root: &Path, task: Task) -> BufferId {
         let build = task.build_start(root);
         if let Some(run) = self.buffer_running(&build) {
             return run;
@@ -433,7 +437,7 @@ impl App {
     }
 
     /// Have the Compile buffer `run` carry out `command`, shown or buried.
-    fn run_compile_command(&mut self, run: BufferId, command: &str) {
+    pub(in crate::window) fn run_compile_command(&mut self, run: BufferId, command: &str) {
         let owner = Owner::Buffer(run);
         let outcome = self
             .open_tabs

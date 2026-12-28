@@ -36,6 +36,13 @@ const TAG_OFFSET: &str = "offset";
 /// How many rows sticky scroll pins when on.
 const STICKY_ROWS: usize = 3;
 
+/// The window's command that runs the test the cursor is in, which the text
+/// editor's block binds and the editor hands back to the window.
+pub(crate) const RUN_TEST: EditorCommand = EditorCommand {
+    label: "Test: Run at Cursor",
+    name: "run_test_at_cursor",
+};
+
 /// What a command runs.
 type Run = fn(&mut TextEditor) -> EditorOutcome;
 
@@ -147,10 +154,11 @@ const COMMANDS: &[(CommandInfo, Run)] = &[
 
 /// The commands, as the keymap knows them.
 pub fn commands() -> impl Iterator<Item = EditorCommand> {
-    COMMANDS.iter().map(|(info, _)| EditorCommand {
+    let own = COMMANDS.iter().map(|(info, _)| EditorCommand {
         label: info.title,
         name: info.id,
-    })
+    });
+    own.chain([RUN_TEST])
 }
 
 /// The commands the palette lists for a file in `language`.

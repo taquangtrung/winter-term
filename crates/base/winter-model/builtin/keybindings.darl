@@ -376,6 +376,9 @@ bindings = [
   { command = send_to_terminal, keys = "C-S-RET", context = editor }
   { command = look_up_word, keys = "S-M-t", context = editor }
 
+  # Tests: run the one the cursor is in.
+  { command = run_test_at_cursor, keys = "C-c C-t", context = editor }
+
   # The debugger. F10 and F11 step only while a program is debugged, so F11
   # stays full screen the rest of the time. A terminal's own keys stay its
   # program's.

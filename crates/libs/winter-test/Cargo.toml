@@ -1,0 +1,15 @@
+[package]
+name = "winter-test"
+description = "Winter's test runner: tests found in a text, the command that runs them, and its output read into results."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["test", "runner", "cargo", "pytest", "editor"]
+categories = ["development-tools"]
+rust-version.workspace = true
+include = ["Cargo.toml", "src/**/*.rs"]
+
+[dependencies]
+serde_json.workspace = true

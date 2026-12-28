@@ -40,7 +40,7 @@ tasks = [
 ]
 ```
 
-`default = true` is the task the project builds with; `on-save = true` runs on every save.
+`default = true` is the task the project builds with; `on-save = true` runs on every save. A `tests` entry sets how the project's tests run ([Tests](tests.md#arguments-and-environment)).
 
 ## LaTeX
 

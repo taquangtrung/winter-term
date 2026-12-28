@@ -81,6 +81,7 @@ mod sources;
 mod spelling;
 mod swatch;
 mod symbols;
+mod testing;
 
 pub use cherry::misty::HighlightStyle;
 pub use debugging::{
@@ -94,6 +95,7 @@ use notice::{FileFailure, TextConfirmation, TextNotice};
 pub use session::{save_through, take_presence_news};
 pub use settings::history_dir;
 pub use sources::ExtensionCompleter;
+pub use testing::{mark_tests, start_of_tests};
 
 // ========================================================================
 // Constants
@@ -584,6 +586,8 @@ impl TextEditor {
             styles.extend(swatches);
             let marks = session.lay_debugging(self.document, styles.len(), theme);
             styles.extend(marks);
+            let tests = session.lay_testing(self.document, styles.len(), theme);
+            styles.extend(tests);
         });
         let generation = diagnostics::generation();
         if self.problems_seen != Some(generation) {
@@ -1064,6 +1068,9 @@ impl Page for TextEditor {
         }
         if name == LATEX_FIND_CITATION {
             return Some(self.find_citation());
+        }
+        if name == own::RUN_TEST.name {
+            return Some(EditorOutcome::RunActionHere(name.to_string()));
         }
         if let Some(outcome) = own::run(self, name) {
             return Some(outcome);

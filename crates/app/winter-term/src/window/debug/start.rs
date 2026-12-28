@@ -8,10 +8,12 @@ use std::sync::mpsc;
 use std::thread;
 
 use misty::picker::{Resume, Row, RowKey};
+use winter_compile::task::test_options;
 use winter_dap::adapters::{self, INSTALL_COMMAND_TITLE, Language};
 use winter_dap::launch::{self, Build, BuildCommand, Config, Host, PROJECT_DEBUG, Process, Run};
 use winter_dap::session::Phase;
 use winter_model::editor::OpenTarget;
+use winter_test::Selection;
 use winter_text::TextEditor;
 
 use super::DebugState;
@@ -20,6 +22,7 @@ use super::notice::DebugNotice;
 use crate::window::App;
 use crate::window::picker::WindowOutcome;
 use crate::window::picker::sources::{Entry, Listing, Typed};
+use crate::window::testing::notice::TestNotice;
 
 // ========================================================================
 // Constants
@@ -122,8 +125,8 @@ pub(super) enum Work {
     Found(Found),
     /// The user's processes, for a program to attach to.
     Processes(Config, Vec<ProcessRow>),
-    /// The test at the cursor.
-    Test(PathBuf, Option<Config>),
+    /// The test to debug, or what is wrong with the project's list.
+    Test(PathBuf, Result<Option<Config>, String>),
 }
 
 /// What a project has to debug.
@@ -243,8 +246,33 @@ impl App {
             return;
         };
         let (root, _) = self.compile_context();
+        self.debug_test(root, move |root| {
+            Ok(launch::test_at(
+                root,
+                &path,
+                &text,
+                line,
+                &test_options(root)?,
+            ))
+        });
+    }
+
+    /// Debug `test` of the project at `root`, known from a run of it.
+    pub(in crate::window) fn debug_known_test(&mut self, root: PathBuf, test: Selection) {
+        self.debug_test(root, move |root| {
+            Ok(launch::known_tests(root, &test, &test_options(root)?))
+        });
+    }
+
+    /// Debug the test of the project at `root` that `find` works out how to
+    /// run, on another thread.
+    fn debug_test(
+        &mut self,
+        root: PathBuf,
+        find: impl FnOnce(&Path) -> Result<Option<Config>, String> + Send + 'static,
+    ) {
         self.host.debug.work_on(move |say| {
-            let config = launch::test_at(&root, &path, &text, line);
+            let config = find(&root);
             say(Work::Test(root, config));
         });
     }
@@ -338,11 +366,12 @@ impl App {
             }
             Work::Found(found) => self.offer_found(found),
             Work::Processes(config, found) => self.offer_processes(config, found),
-            Work::Test(root, Some(config)) => {
+            Work::Test(root, Ok(Some(config))) => {
                 self.host.debug.last.insert(root, config.clone());
                 self.begin_debugging(config);
             }
-            Work::Test(_, None) => self.notify(DebugNotice::NoTest),
+            Work::Test(_, Ok(None)) => self.notify(DebugNotice::NoTest),
+            Work::Test(_, Err(why)) => self.notify(TestNotice::BadOptions(why)),
         }
     }
 

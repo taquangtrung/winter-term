@@ -16,6 +16,13 @@
 //!   { name = "docs", command = "make html", cwd = "docs", env = { SPHINXOPTS = "-W" } }
 //! ]
 //! ```
+//!
+//! Beside them, `tests` says what the command that runs the project's
+//! tests is given more of:
+//!
+//! ```text
+//! tests = { args = ["--config", ".cargo/local.toml"], env = { RUST_BACKTRACE = 1 } }
+//! ```
 
 use std::fmt;
 use std::fs;
@@ -28,6 +35,7 @@ use winter_model::darl_file;
 
 use super::tex::latex_command;
 use winter_model::editor::BuildStart;
+use winter_test::Options;
 
 // ========================================================================
 // Constants
@@ -69,6 +77,16 @@ const SHELL: (&str, &str) = ("cmd", "/C");
 struct TaskFile {
     #[serde(default)]
     tasks: Vec<TaskEntry>,
+    #[serde(default)]
+    tests: TestsEntry,
+}
+
+/// What running the tests is given, as written.
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct TestsEntry {
+    args: Vec<String>,
+    env: Env,
 }
 
 /// One task of the list as written.
@@ -121,6 +139,9 @@ pub struct Task {
     pub name: String,
     /// Whether saving a file of the project runs it.
     pub on_save: bool,
+    /// Whether it runs tests, whose results are read out of its output: how
+    /// it ended is told by them, and no failure is jumped to.
+    pub tests: bool,
 }
 
 // ========================================================================
@@ -139,6 +160,7 @@ impl Task {
             document: None,
             env: Vec::new(),
             on_save: false,
+            tests: false,
         }
     }
 
@@ -157,6 +179,7 @@ impl Task {
             env: Vec::new(),
             name: format!("LaTeX: {name}"),
             on_save: false,
+            tests: false,
         }
     }
 
@@ -194,6 +217,21 @@ impl Task {
 // ========================================================================
 // Env
 // ========================================================================
+
+impl Env {
+    /// Each variable and its value as text.
+    fn values(self) -> Vec<(String, String)> {
+        let text = |(name, value)| {
+            let value = match value {
+                EnvValue::Text(text) => text,
+                EnvValue::Number(number) => number.to_string(),
+                EnvValue::Switch(on) => on.to_string(),
+            };
+            (name, value)
+        };
+        self.0.into_iter().map(text).collect()
+    }
+}
 
 impl<'de> Deserialize<'de> for Env {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -251,9 +289,31 @@ pub fn tasks_for(root: &Path, file: Option<&Path>, latex: &str) -> (Vec<Task>, O
 /// The tasks `root`'s `.winter/tasks.darl` lists, none where it has no such
 /// file, and why not where the file cannot be read.
 pub fn project_tasks(root: &Path) -> Result<Vec<Task>, String> {
+    let Some(file) = task_file(root)? else {
+        return Ok(Vec::new());
+    };
+    Ok(file
+        .tasks
+        .into_iter()
+        .map(|entry| listed_task(entry, root))
+        .collect())
+}
+
+/// What `root`'s `.winter/tasks.darl` has the tests run with, and why not
+/// where the file cannot be read.
+pub fn test_options(root: &Path) -> Result<Options, String> {
+    let tests = task_file(root)?.map(|file| file.tests).unwrap_or_default();
+    Ok(Options {
+        args: tests.args,
+        env: tests.env.values(),
+    })
+}
+
+/// `root`'s `.winter/tasks.darl`, where it has one.
+fn task_file(root: &Path) -> Result<Option<TaskFile>, String> {
     let path = root.join(PROJECT_TASKS);
     let Ok(text) = fs::read_to_string(&path) else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let said = |problem: darl_file::ConfigProblem| {
         format!(
@@ -264,29 +324,14 @@ pub fn project_tasks(root: &Path) -> Result<Vec<Task>, String> {
         )
     };
     let root_value = darl_file::read(&text).map_err(said)?;
-    let file: TaskFile = darl_file::deserialize(&root_value, &text).map_err(said)?;
-    Ok(file
-        .tasks
-        .into_iter()
-        .map(|entry| listed_task(entry, root))
-        .collect())
+    darl_file::deserialize(&root_value, &text)
+        .map(Some)
+        .map_err(said)
 }
 
 /// A task as the list writes it.
 fn listed_task(entry: TaskEntry, root: &Path) -> Task {
-    let env = entry
-        .env
-        .0
-        .into_iter()
-        .map(|(name, value)| {
-            let value = match value {
-                EnvValue::Text(text) => text,
-                EnvValue::Number(number) => number.to_string(),
-                EnvValue::Switch(on) => on.to_string(),
-            };
-            (name, value)
-        })
-        .collect();
+    let env = entry.env.values();
     Task {
         command: entry.command,
         default: entry.default,
@@ -297,6 +342,7 @@ fn listed_task(entry: TaskEntry, root: &Path) -> Task {
         env,
         name: entry.name,
         on_save: entry.on_save,
+        tests: false,
     }
 }
 
@@ -388,6 +434,22 @@ mod tests {
             Some("ruff check --fix .")
         );
         assert_eq!(command(&["Makefile"]), None, "make knows of no fixes");
+    }
+
+    #[test]
+    fn test_a_projects_tests_run_with_the_arguments_and_variables_it_names() {
+        let root = scratch("test-options");
+        assert_eq!(test_options(&root), Ok(Options::default()), "no list");
+        fs::create_dir_all(root.join(".winter")).expect("creates .winter");
+        let write = |text: &str| fs::write(root.join(PROJECT_TASKS), text).expect("writes it");
+        write("tests = { args = [\"--features\", \"slow\"], env = { LEVEL = \"debug\" } }\n");
+        let named = Options {
+            args: vec!["--features".to_string(), "slow".to_string()],
+            env: vec![("LEVEL".to_string(), "debug".to_string())],
+        };
+        assert_eq!(test_options(&root), Ok(named));
+        write("tests = [\n");
+        assert!(test_options(&root).is_err(), "a broken list is said");
     }
 
     #[test]

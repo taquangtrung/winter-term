@@ -200,6 +200,7 @@ impl App {
                 commit_companions: HashMap::new(),
                 compile: Default::default(),
                 debug: crate::window::debug::DebugState::new(&waker),
+                tests: crate::window::testing::TestState::new(&waker),
                 editor_cursor: None,
                 extensions: Default::default(),
                 jobs: Jobs::new(waker.clone()),

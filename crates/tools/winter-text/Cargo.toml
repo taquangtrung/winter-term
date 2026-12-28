@@ -23,6 +23,7 @@ winter-model.workspace = true
 winter-ext-api.workspace = true
 winter-spell.workspace = true
 winter-syntax.workspace = true
+winter-test.workspace = true
 winter-theme.workspace = true
 winter-vcs.workspace = true
 

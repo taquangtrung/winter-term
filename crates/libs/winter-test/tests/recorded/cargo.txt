@@ -1,0 +1,86 @@
+   Compiling alpha-one v0.1.0 (/w/alpha)
+   Compiling beta v0.1.0 (/w/beta)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.45s
+     Running unittests src/lib.rs (target/debug/build/alpha-one/31a086640cc7cb9f/out/alpha_one-31a086640cc7cb9f)
+
+running 6 tests
+test tests::test_ignored ... ignored, too slow
+test deep::inner::tests::test_same ... FAILED
+test tests::test_same ... ok
+test tests::test_wrong ... FAILED
+test tests::test_panics - should panic ... ok
+test deep::inner::tests::nested::test_far_in ... ok
+
+failures:
+
+---- deep::inner::tests::test_same stdout ----
+Error: "no good"
+
+---- tests::test_wrong stdout ----
+a line it wrote
+
+thread 'tests::test_wrong' (3732987) panicked at alpha/src/lib.rs:27:9:
+assertion `left == right` failed: doubling one
+  left: 2
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    deep::inner::tests::test_same
+    tests::test_wrong
+
+test result: FAILED. 3 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p alpha-one --lib`
+     Running tests/it.rs (target/debug/build/alpha-one/02fc93ef15f48043/out/it-02fc93ef15f48043)
+
+running 1 test
+test test_outside ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/beta/bb87b1a661cb4b23/out/beta-bb87b1a661cb4b23)
+
+running 2 tests
+error: test failed, to rerun pass `-p beta --lib`
+
+Caused by:
+  process didn't exit successfully: `/w/target/debug/build/beta/bb87b1a661cb4b23/out/beta-bb87b1a661cb4b23` (signal: 6, SIGABRT: process abort signal)
+   Doc-tests alpha_one
+
+running 2 tests
+test alpha/src/lib.rs - double (line 10) ... FAILED
+test alpha/src/lib.rs - double (line 6) ... ok
+
+failures:
+
+---- alpha/src/lib.rs - double (line 10) stdout ----
+Test executable failed (exit status: 101).
+
+stderr:
+
+thread 'main' (3733286) panicked at alpha/src/lib.rs:5:1:
+assertion `left == right` failed
+  left: 4
+ right: 5
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+
+failures:
+    alpha/src/lib.rs - double (line 10)
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+error: doctest failed, to rerun pass `-p alpha-one --doc`
+   Doc-tests beta
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 3 targets failed:
+    `-p alpha-one --lib`
+    `-p beta --lib`
+    `-p alpha-one --doc`

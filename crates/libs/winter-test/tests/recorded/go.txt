@@ -1,0 +1,39 @@
+=== RUN   TestGood
+--- PASS: TestGood (0.00s)
+=== RUN   TestBad
+    a_test.go:8: a line
+    a_test.go:9: got 3
+--- FAIL: TestBad (0.00s)
+=== RUN   TestSkip
+    a_test.go:12: not now
+--- SKIP: TestSkip (0.00s)
+=== RUN   TestTable
+=== RUN   TestTable/one_two
+=== RUN   TestTable/three
+    a_test.go:18: three fails
+--- FAIL: TestTable (0.00s)
+    --- PASS: TestTable/one_two (0.00s)
+    --- FAIL: TestTable/three (0.00s)
+FAIL
+FAIL    example.com/thing       0.016s
+=== RUN   TestGood
+--- PASS: TestGood (0.00s)
+=== RUN   TestPanics
+--- FAIL: TestPanics (0.00s)
+panic: assignment to entry in nil map [recovered, repanicked]
+
+goroutine 7 [running]:
+testing.tRunner.func1.2({0x55a7a0, 0x6cee70})
+        /home/trung/.local/share/mise/installs/go/1.26.3/src/testing/testing.go:1974 +0x232
+testing.tRunner.func1()
+        /home/trung/.local/share/mise/installs/go/1.26.3/src/testing/testing.go:1977 +0x349
+panic({0x55a7a0?, 0x6cee70?})
+        /home/trung/.local/share/mise/installs/go/1.26.3/src/runtime/panic.go:860 +0x13a
+example.com/thing/sub.TestPanics(0x21b5c0f12488?)
+        /w/sub/b_test.go:9 +0x28
+testing.tRunner(0x21b5c0f12488, 0x592e38)
+        /home/trung/.local/share/mise/installs/go/1.26.3/src/testing/testing.go:2036 +0xea
+created by testing.(*T).Run in goroutine 1
+        /home/trung/.local/share/mise/installs/go/1.26.3/src/testing/testing.go:2101 +0x4c5
+FAIL    example.com/thing/sub   0.009s
+FAIL

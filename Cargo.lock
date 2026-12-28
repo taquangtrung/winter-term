@@ -7044,6 +7044,7 @@ dependencies = [
  "winter-model",
  "winter-pty",
  "winter-synctex",
+ "winter-test",
 ]
 
 [[package]]
@@ -7064,6 +7065,7 @@ dependencies = [
  "serde_json",
  "winter-base",
  "winter-model",
+ "winter-test",
 ]
 
 [[package]]
@@ -7344,6 +7346,7 @@ dependencies = [
  "winter-synctex",
  "winter-syntax",
  "winter-terminal",
+ "winter-test",
  "winter-text",
  "winter-theme",
  "winter-vcs",
@@ -7372,6 +7375,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "winter-test"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "winter-text"
 version = "0.1.0"
 dependencies = [
@@ -7387,6 +7397,7 @@ dependencies = [
  "winter-model",
  "winter-spell",
  "winter-syntax",
+ "winter-test",
  "winter-theme",
  "winter-vcs",
 ]

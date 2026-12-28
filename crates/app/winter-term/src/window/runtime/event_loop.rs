@@ -631,6 +631,10 @@ impl App {
         // Editors that keep themselves current (the process monitor) ask for
         // their next refresh here, and the loop wakes for the earliest.
         let editor_tick = self.tick_editors(Instant::now());
+        // The builds above took in what the runs of tests wrote.
+        if self.deliver_tests() {
+            self.dirty = true;
+        }
         // What the editors asked of the extensions' inline sources, as typing
         // paused or a key asked.
         if self.call_extension_inlines() {

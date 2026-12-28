@@ -20,6 +20,7 @@ winter-emulator.workspace = true
 winter-model.workspace = true
 winter-pty.workspace = true
 winter-synctex.workspace = true
+winter-test.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

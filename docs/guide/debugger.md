@@ -32,7 +32,7 @@ The debugger runs a program, stops it where you say, and shows what it holds. Pr
 
 | Command | Debugs |
 |---|---|
-| `Debug: Debug Test at Cursor` | The Rust, Python, or Go test the cursor is in |
+| `Debug: Debug Test at Cursor` | The Rust, Python, or Go test the cursor is in; `d` in the [Tests view](tests.md#the-tests-view) debugs one from there |
 | `Debug: Debug Command Line` | A program and its arguments, as typed |
 | `Debug: Attach to Process` | A program already running; stopping lets it go on |
 

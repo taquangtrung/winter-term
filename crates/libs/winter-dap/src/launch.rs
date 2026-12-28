@@ -16,11 +16,12 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::net::ToSocketAddrs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 use winter_model::darl_file;
+use winter_test::project::{cargo_metadata, members, nearest, python};
+use winter_test::{Options, Project, Selection};
 
 use crate::adapters::{self, Language};
 use crate::client::{AdapterCommand, Reach};
@@ -35,14 +36,6 @@ pub const PROJECT_DEBUG: &str = ".winter/debug.darl";
 
 /// The answer in the list that asks which process to attach to.
 const ASK: &str = "ask";
-
-/// Where a Python project keeps an interpreter of its own.
-const PYTHONS: [&str; 4] = [
-    ".venv/bin/python",
-    "venv/bin/python",
-    ".venv/Scripts/python.exe",
-    "venv/Scripts/python.exe",
-];
 
 /// What `ssh` carries to an adapter that listens on the other machine.
 const PORT_THERE: &str = "{port}:127.0.0.1:{port-there}";
@@ -68,6 +61,8 @@ pub struct Config {
     pub args: Vec<String>,
     /// What is run first, to build it.
     pub build: Option<Build>,
+    /// Where it is built, where not as it runs.
+    pub build_place: Option<BuildPlace>,
     /// Where it runs.
     pub cwd: PathBuf,
     /// Variables set for it.
@@ -138,6 +133,15 @@ pub enum Build {
     Cargo(Vec<String>),
     /// By a shell command line.
     Shell(String),
+}
+
+/// Where something is built.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BuildPlace {
+    /// The folder.
+    pub dir: PathBuf,
+    /// Variables set for it.
+    pub env: Vec<(String, String)>,
 }
 
 /// A machine reached over SSH.
@@ -222,6 +226,7 @@ impl Config {
             adapter: None,
             args: Vec::new(),
             build: None,
+            build_place: None,
             cwd: cwd.to_path_buf(),
             env: Vec::new(),
             host: None,
@@ -269,7 +274,8 @@ impl Config {
 
     /// What is run to build it.
     pub fn build_command(&self) -> Option<BuildCommand> {
-        let mut env = Vec::new();
+        let place = self.build_place.as_ref();
+        let mut env = place.map_or_else(Vec::new, |place| place.env.clone());
         let argv = match self.build.as_ref()? {
             Build::Cargo(args) => {
                 if leaves_debug_info_out(&self.cwd) {
@@ -284,7 +290,7 @@ impl Config {
         };
         Some(BuildCommand {
             argv,
-            cwd: self.cwd.clone(),
+            cwd: place.map_or_else(|| self.cwd.clone(), |place| place.dir.clone()),
             env,
         })
     }
@@ -680,56 +686,76 @@ pub fn detected(root: &Path, file: Option<&Path>) -> Vec<Config> {
     configs
 }
 
-/// The test at `line` (from 1) of `file`, whose text is `text`. As slow as
-/// [`detected`].
-pub fn test_at(root: &Path, file: &Path, text: &str, line: u32) -> Option<Config> {
-    let lines: Vec<&str> = text.lines().take(line as usize).collect();
-    let rest: Vec<&str> = text.lines().skip(line as usize).collect();
-    let near = file.parent().unwrap_or(root);
-    match Language::of(file)? {
-        Language::Go => {
-            let name = lines.iter().rev().find_map(|line| {
-                let name = line.strip_prefix("func ")?.split('(').next()?;
-                Some(name.trim().to_string())
-            })?;
-            let is_test = ["Test", "Example", "Fuzz"]
-                .iter()
-                .any(|start| name.starts_with(start));
-            if !is_test {
-                return None;
-            }
-            let dir = nearest(near, "go.mod", root)?;
-            let mut config = Config::new(&name, Language::Go, Run::Tests(near.to_path_buf()), &dir);
-            config.args = vec!["-test.run".to_string(), format!("^{name}$")];
-            Some(config)
+/// The test at `line` (from 1) of `file`, whose text is `text`, in a
+/// project whose tests want `options`. As slow as [`detected`].
+pub fn test_at(
+    root: &Path,
+    file: &Path,
+    text: &str,
+    line: u32,
+    options: &Options,
+) -> Option<Config> {
+    let language = winter_test::Language::of(file)?;
+    let found = language.test_at(text, line)?;
+    let project = Project::open(language, root, file.parent().unwrap_or(root))?;
+    let selection = project.locate(file)?.select(&[found]);
+    test_of(root, &project, &selection, options)
+}
+
+/// The tests of `selection`, known from a run in the project at `root`
+/// whose tests want `options`. As slow as [`detected`].
+pub fn known_tests(root: &Path, selection: &Selection, options: &Options) -> Option<Config> {
+    let suite = &selection.suite;
+    let project = Project::open(suite.language, root, &suite.dir)?;
+    test_of(root, &project, selection, options)
+}
+
+/// The tests of `selection` in `project`, under a debugger.
+fn test_of(
+    root: &Path,
+    project: &Project,
+    selection: &Selection,
+    options: &Options,
+) -> Option<Config> {
+    let suite = &selection.suite;
+    let name = selection.names.first()?;
+    let title = name.rsplit("::").next().unwrap_or(name);
+    let mut config = match project {
+        Project::Go(module) => {
+            let run = Run::Tests(suite.dir.clone());
+            let mut config = Config::new(title, Language::Go, run, &module.dir);
+            let test = name.split('/').next().unwrap_or(name);
+            config.args = vec!["-test.run".to_string(), format!("^{test}$")];
+            config
         }
-        Language::JavaScript => None,
-        Language::Native => {
-            let name = rust_test(&lines, &rest)?;
-            let dir = nearest(near, "Cargo.toml", root)?;
-            let (package, dir, target) = cargo_target_of(&cargo_metadata(&dir)?, file)?;
-            let mut build = vec![
-                "test".into(),
-                "--no-run".into(),
-                "--package".into(),
-                package,
-            ];
-            build.extend(target);
-            let mut config = Config::new(&name, Language::Native, Run::Built, &dir);
-            config.args = vec![name, "--nocapture".to_string()];
-            config.build = Some(Build::Cargo(build));
-            Some(config)
-        }
-        Language::Python => {
-            let name = python_test(&lines)?;
+        Project::Python(_) => {
             let module = Run::Module("pytest".to_string());
-            let title = name.rsplit("::").next().unwrap_or(&name).to_string();
             let mut config = Config::new(title, Language::Python, module, root);
-            let test = format!("{}::{name}", file.display());
-            config.args = vec![test, "-s".to_string()];
-            Some(config)
+            let file = suite.source.as_ref()?.display();
+            config.args = vec![format!("{file}::{name}"), "-s".to_string()];
+            config
         }
-    }
+        Project::Rust(workspace) => {
+            let mut build = vec!["test".to_string()];
+            build.extend(options.args.iter().cloned());
+            build.extend(["--no-run", "--package", &suite.package].map(str::to_string));
+            build.extend(suite.selector.iter().cloned());
+            let mut config = Config::new(title, Language::Native, Run::Built, &suite.dir);
+            config.args = vec![name.clone()];
+            if selection.exact {
+                config.args.push("--exact".to_string());
+            }
+            config.args.push("--nocapture".to_string());
+            config.build = Some(Build::Cargo(build));
+            config.build_place = Some(BuildPlace {
+                dir: workspace.dir.clone(),
+                env: options.env.clone(),
+            });
+            config
+        }
+    };
+    config.env.clone_from(&options.env);
+    Some(config)
 }
 
 /// The program a Cargo build's `output` says it made: a test's where
@@ -846,6 +872,7 @@ impl Entry {
             adapter: self.adapter,
             args: self.args,
             build,
+            build_place: None,
             cwd,
             env: self
                 .env
@@ -883,17 +910,6 @@ impl Plain {
 // ========================================================================
 // Cargo
 // ========================================================================
-
-/// What Cargo says of the workspace `dir` is in.
-fn cargo_metadata(dir: &Path) -> Option<Value> {
-    let output = Command::new("cargo")
-        .args(["metadata", "--no-deps", "--offline", "--format-version=1"])
-        .current_dir(dir)
-        .env_remove("RUSTUP_TOOLCHAIN")
-        .output()
-        .ok()?;
-    serde_json::from_slice(&output.stdout).ok()
-}
 
 /// The programs and examples `metadata` lists, each with its first source
 /// file; the programs come first.
@@ -941,57 +957,6 @@ fn cargo_targets(metadata: &Value) -> Vec<(PathBuf, Config)> {
     found
 }
 
-/// The package `file` is in, its folder, and the arguments naming the
-/// target of it whose tests `file` holds.
-fn cargo_target_of(metadata: &Value, file: &Path) -> Option<(String, PathBuf, Vec<String>)> {
-    // The deepest package over the file: one may sit inside another.
-    let (dir, package) = members(metadata.get("packages"))
-        .filter_map(|package| {
-            let manifest = Path::new(package.get("manifest_path")?.as_str()?);
-            Some((manifest.parent()?.to_path_buf(), package))
-        })
-        .filter(|(dir, _)| file.starts_with(dir))
-        .max_by_key(|(dir, _)| dir.components().count())?;
-    // A target's own file is it; any other belongs to the target whose
-    // first file sits nearest over it, the library before a program.
-    let mut best: Option<(bool, usize, bool, Vec<String>)> = None;
-    for target in members(package.get("targets")) {
-        let Some(source) = target.get("src_path").and_then(Value::as_str) else {
-            continue;
-        };
-        let name = target
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let is = |kind: &str| members(target.get("kind")).any(|it| it == kind);
-        let args = match () {
-            () if is("bin") => vec!["--bin".to_string(), name.to_string()],
-            () if is("test") => vec!["--test".to_string(), name.to_string()],
-            () if is("example") => vec!["--example".to_string(), name.to_string()],
-            () if is("bench") => vec!["--bench".to_string(), name.to_string()],
-            () if is("custom-build") => continue,
-            () => vec!["--lib".to_string()],
-        };
-        let over = Path::new(source)
-            .parent()
-            .filter(|over| file.starts_with(over));
-        let Some(over) = over else { continue };
-        let rank = (
-            Path::new(source) == file,
-            over.components().count(),
-            args.len() == 1,
-        );
-        if best
-            .as_ref()
-            .is_none_or(|(own, deep, lib, _)| rank > (*own, *deep, *lib))
-        {
-            best = Some((rank.0, rank.1, rank.2, args));
-        }
-    }
-    let name = package.get("name")?.as_str()?.to_string();
-    Some((name, dir, best?.3))
-}
-
 /// Whether the Cargo project at or over `dir` builds with less debug
 /// information than a debugger needs to show variables.
 fn leaves_debug_info_out(dir: &Path) -> bool {
@@ -1017,115 +982,8 @@ fn has_little_debug_info(manifest: &str) -> bool {
 }
 
 // ========================================================================
-// Tests at a line
-// ========================================================================
-
-/// The Rust test around the end of `lines`, or, from its attribute, the
-/// one `rest` goes on with.
-fn rust_test(lines: &[&str], rest: &[&str]) -> Option<String> {
-    let is_attribute = |line: &str| line.trim_start().starts_with("#[");
-    let is_test = |line: &str| {
-        let name = line.trim_start().trim_start_matches("#[");
-        let name = name.split(['(', ']']).next().unwrap_or_default();
-        name == "test" || name.ends_with("::test") || name == "rstest" || name == "test_case"
-    };
-    // On the attributes or the blank above them, the function is below.
-    let on_attribute = lines.last().is_some_and(|line| is_attribute(line));
-    let mut all: Vec<&str> = lines.to_vec();
-    if on_attribute {
-        let more = rest.iter().position(|line| rust_function(line).is_some())?;
-        all.extend(&rest[..=more]);
-    }
-    // The nearest function out from the cursor: one nested in a test is
-    // deeper and carries no attribute, so the search goes on past it.
-    let mut depth = usize::MAX;
-    for at in (0..all.len()).rev() {
-        let Some(name) = rust_function(all[at]) else {
-            continue;
-        };
-        let indent = all[at].len() - all[at].trim_start().len();
-        if indent >= depth {
-            continue;
-        }
-        depth = indent;
-        let mut above = all[..at]
-            .iter()
-            .rev()
-            .take_while(|line| is_attribute(line) || line.trim_start().starts_with("//"));
-        if above.any(|line| is_test(line)) {
-            return Some(name);
-        }
-    }
-    None
-}
-
-/// The function `line` starts, in Rust.
-fn rust_function(line: &str) -> Option<String> {
-    let mut words = line.split_whitespace();
-    let function = words.by_ref().take(5).any(|word| word == "fn");
-    let name = words.next().filter(|_| function)?;
-    let name: String = name
-        .chars()
-        .take_while(|c| c.is_alphanumeric() || *c == '_')
-        .collect();
-    (!name.is_empty()).then_some(name)
-}
-
-/// The Python test around the end of `lines`, as pytest names it.
-fn python_test(lines: &[&str]) -> Option<String> {
-    let named = |line: &str, start: &str| {
-        let line = line.trim_start();
-        let line = line.strip_prefix("async ").unwrap_or(line);
-        let name = line.strip_prefix(start)?.split(['(', ':']).next()?;
-        Some(name.trim().to_string())
-    };
-    let indent = |line: &str| line.len() - line.trim_start().len();
-    let (at, name) = lines
-        .iter()
-        .enumerate()
-        .rev()
-        .find_map(|(at, line)| Some((at, named(line, "def ")?)))
-        .filter(|(_, name)| name.starts_with("test"))?;
-    let within = indent(lines[at]);
-    let class = lines[..at]
-        .iter()
-        .rev()
-        .filter(|line| !line.trim().is_empty() && indent(line) < within)
-        .find_map(|line| named(line, "class "));
-    Some(match class {
-        Some(class) => format!("{class}::{name}"),
-        None => name,
-    })
-}
-
-// ========================================================================
 // Functions
 // ========================================================================
-
-/// The nearest folder at or over `dir` with `marker`, no higher than
-/// `root` where `dir` is in it.
-fn nearest(dir: &Path, marker: &str, root: &Path) -> Option<PathBuf> {
-    let from = match dir.starts_with(root) {
-        true => dir,
-        false => root,
-    };
-    from.ancestors()
-        .take_while(|dir| dir.starts_with(root))
-        .find(|dir| dir.join(marker).is_file())
-        .map(Path::to_path_buf)
-}
-
-/// The Python that runs the project at `root`: its own, else the one
-/// Winter was started under.
-fn python(root: &Path) -> PathBuf {
-    let own = PYTHONS.iter().map(|python| root.join(python));
-    let active = std::env::var_os("VIRTUAL_ENV")
-        .into_iter()
-        .map(|dir| Path::new(&dir).join("bin/python"));
-    own.chain(active)
-        .find(|python| python.is_file())
-        .unwrap_or_else(|| PathBuf::from("python3"))
-}
 
 /// The two parts of `address`; the machine is this one where unsaid.
 fn host_and_port(address: &str) -> Result<(&str, u16), String> {
@@ -1166,17 +1024,16 @@ pub fn words(line: &str) -> Vec<String> {
     words
 }
 
-/// The members of the list `value`, if it is one.
-fn members(value: Option<&Value>) -> impl Iterator<Item = &Value> {
-    value.and_then(Value::as_array).into_iter().flatten()
-}
-
 // ========================================================================
 // Tests
 // ========================================================================
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use winter_test::project::{Target, Workspace};
+
     use super::*;
 
     #[test]
@@ -1248,44 +1105,45 @@ mod tests {
     }
 
     #[test]
-    fn test_the_rust_test_around_a_line_is_found() {
-        let text = "\
-#[test]
-fn test_one() {
-    fn helper() {
-        nested();
-    }
-    assert!(true);
-}
-
-fn plain() {
-    body();
-}
-
-#[tokio::test(flavor = \"multi_thread\")]
-// Why it is.
-pub(crate) async fn test_two() {
-    body();
-}
-";
-        let at = |line: usize| {
-            let lines: Vec<&str> = text.lines().collect();
-            rust_test(&lines[..line], &lines[line..])
+    fn test_a_rust_test_is_debugged_by_its_whole_name_and_built_as_the_project_says() {
+        let target = Target {
+            dir: "/w/p".into(),
+            name: "p".to_string(),
+            package: "p".to_string(),
+            selector: vec!["--lib".to_string()],
+            source: "/w/p/src/lib.rs".into(),
         };
-        assert_eq!(at(4).as_deref(), Some("test_one"), "past a nested function");
-        assert_eq!(at(6).as_deref(), Some("test_one"));
-        assert_eq!(at(1).as_deref(), Some("test_one"), "on its attribute");
-        assert_eq!(at(10), None, "in a function that is no test");
-        assert_eq!(at(16).as_deref(), Some("test_two"));
-    }
-
-    #[test]
-    fn test_the_python_test_around_a_line_carries_its_class() {
-        let text = "class TestA:\n    x = 1\n\n    def test_b(self):\n        pass\n\ndef test_c():\n    pass\n\ndef other():\n    pass\n";
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(python_test(&lines[..5]).as_deref(), Some("TestA::test_b"));
-        assert_eq!(python_test(&lines[..8]).as_deref(), Some("test_c"));
-        assert_eq!(python_test(&lines[..11]), None);
+        let mut selection = Selection {
+            exact: true,
+            names: vec!["a::tests::test_x".to_string()],
+            suite: Arc::new(target.suite()),
+        };
+        let project = Project::Rust(Workspace {
+            dir: "/w".into(),
+            targets: vec![target],
+        });
+        let options = Options {
+            args: vec!["--config".to_string(), "local.toml".to_string()],
+            env: vec![("LEVEL".to_string(), "3".to_string())],
+        };
+        let config = test_of(Path::new("/w"), &project, &selection, &options).expect("made");
+        assert_eq!(config.name, "test_x");
+        assert_eq!(config.args, ["a::tests::test_x", "--exact", "--nocapture"]);
+        let build = config.build_command().expect("built");
+        assert_eq!(
+            build.cwd,
+            Path::new("/w"),
+            "where the options' paths count from"
+        );
+        assert!(build.env.contains(&options.env[0]));
+        assert_eq!(
+            build.argv[..8].join(" "),
+            "cargo test --config local.toml --no-run --package p --lib"
+        );
+        assert_eq!(config.cwd, Path::new("/w/p"), "where Cargo runs its tests");
+        selection.exact = false;
+        let config = test_of(Path::new("/w"), &project, &selection, &options).expect("made");
+        assert_eq!(config.args, ["a::tests::test_x", "--nocapture"]);
     }
 
     #[test]
@@ -1302,25 +1160,6 @@ pub(crate) async fn test_two() {
         .join("\n");
         assert_eq!(built_program(&output, true), Some("/t/it-1".into()));
         assert_eq!(built_program(&output, false), Some("/t/tool".into()));
-    }
-
-    #[test]
-    fn test_a_file_s_tests_are_in_the_nearest_target_over_it() {
-        let metadata = json!({"packages": [{
-            "name": "p", "manifest_path": "/w/p/Cargo.toml", "targets": [
-                {"name": "p", "kind": ["bin"], "src_path": "/w/p/src/main.rs"},
-                {"name": "p", "kind": ["lib"], "src_path": "/w/p/src/lib.rs"},
-                {"name": "it", "kind": ["test"], "src_path": "/w/p/tests/it.rs"},
-            ],
-        }]});
-        let of = |file: &str| {
-            let (_, dir, args) = cargo_target_of(&metadata, Path::new(file)).expect("found");
-            assert_eq!(dir, Path::new("/w/p"));
-            args.join(" ")
-        };
-        assert_eq!(of("/w/p/src/a/b.rs"), "--lib");
-        assert_eq!(of("/w/p/src/main.rs"), "--bin p");
-        assert_eq!(of("/w/p/tests/it.rs"), "--test it");
     }
 
     #[test]

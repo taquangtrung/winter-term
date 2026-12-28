@@ -23,6 +23,7 @@ pub(in crate::window) mod problems;
 pub(in crate::window) mod search;
 pub(in crate::window) mod session_tiles;
 pub(in crate::window) mod sessions;
+pub(in crate::window) mod test_results;
 pub(in crate::window) mod todo;
 
 use std::borrow::Cow;
@@ -128,6 +129,7 @@ pub(crate) const KEY_TABLES: &[&dyn Listed] = &[
     &git::KEYS,
     &output::KEYS,
     &problems::KEYS,
+    &test_results::KEYS,
 ];
 
 /// The space around a row's words, in logical pixels across and down.

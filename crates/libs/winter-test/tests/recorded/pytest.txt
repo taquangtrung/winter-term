@@ -1,0 +1,51 @@
+========================================================================================= test session starts ==========================================================================================
+platform linux -- Python 3.13.13, pytest-9.2.0, pluggy-1.7.0 -- /w/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /w
+configfile: pyproject.toml
+collected 6 items
+
+tests/test_a.py::TestThing::test_in_class PASSED                                                                                                                                                 [ 16%]
+tests/test_a.py::test_wrong FAILED                                                                                                                                                               [ 33%]
+tests/test_a.py::test_words[one two] PASSED                                                                                                                                                      [ 50%]
+tests/test_a.py::test_words[three] FAILED                                                                                                                                                        [ 66%]
+tests/test_a.py::test_skipped SKIPPED (not now)                                                                                                                                                  [ 83%]
+tests/test_a.py::test_errors ERROR                                                                                                                                                               [100%]
+
+================================================================================================ ERRORS ================================================================================================
+____________________________________________________________________________________ ERROR at setup of test_errors _____________________________________________________________________________________
+
+    @pytest.fixture
+    def broken():
+>       raise ValueError("no fixture")
+E       ValueError: no fixture
+
+tests/test_a.py:26: ValueError
+=============================================================================================== FAILURES ===============================================================================================
+______________________________________________________________________________________________ test_wrong ______________________________________________________________________________________________
+
+    def test_wrong():
+        print("a line it wrote")
+>       assert 1 + 1 == 3, "sums"
+E       AssertionError: sums
+E       assert (1 + 1) == 3
+
+tests/test_a.py:11: AssertionError
+----------------------------------------------------------------------------------------- Captured stdout call -----------------------------------------------------------------------------------------
+a line it wrote
+__________________________________________________________________________________________ test_words[three] ___________________________________________________________________________________________
+
+word = 'three'
+
+    @pytest.mark.parametrize("word", ["one two", "three"])
+    def test_words(word):
+>       assert word != "three"
+E       AssertionError: assert 'three' != 'three'
+
+tests/test_a.py:16: AssertionError
+======================================================================================= short test summary info ========================================================================================
+FAILED tests/test_a.py::test_wrong - AssertionError: sums
+assert (1 + 1) == 3
+FAILED tests/test_a.py::test_words[three] - AssertionError: assert 'three' != 'three'
+ERROR tests/test_a.py::test_errors - ValueError: no fixture
+=========================================================================== 2 failed, 2 passed, 1 skipped, 1 error in 0.12s ============================================================================

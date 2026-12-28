@@ -1201,12 +1201,16 @@ fn managed_row(key: usize, managed: &Managed, width: usize, project: Option<Stri
         .base
         .as_ref()
         .map(|base| format!("Started from {base}"));
+    let tests = managed
+        .tests
+        .map(|tests| format!("Tests: {}", tests.in_words()));
+    let more: Vec<String> = started.into_iter().chain(tests).collect();
     let tooltip = card_tooltip(
         &agent.branch,
         project.as_deref(),
         Some(&folder),
         managed.place,
-        started,
+        (!more.is_empty()).then(|| more.join("\n")),
     );
     ListRow {
         detail: project,
@@ -1533,6 +1537,7 @@ mod tests {
             subagents: Subagents::default(),
             standing,
             task: None,
+            tests: None,
             unread: false,
         }
     }

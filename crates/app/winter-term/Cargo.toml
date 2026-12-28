@@ -51,6 +51,7 @@ winter-image.workspace = true
 winter-monitor.workspace = true
 winter-pdf.workspace = true
 winter-terminal.workspace = true
+winter-test.workspace = true
 winter-text.workspace = true
 winter-mux.workspace = true
 winter-synctex.workspace = true

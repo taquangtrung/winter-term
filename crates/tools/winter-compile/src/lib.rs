@@ -584,6 +584,10 @@ impl CompileEditor {
             how: ended(done),
             name: name.clone(),
         };
+        // How a run of tests ended is told by their results.
+        if self.task.tests {
+            return;
+        }
         if !matches!(done.end, End::Stopped) {
             self.news = Some(format!("{name} {}", ended(done)));
         }
@@ -604,7 +608,8 @@ impl CompileEditor {
             },
             Phase::Idle | Phase::Running(_) => false,
         };
-        if !self.jump.enabled || self.jump.spent || !failed || self.log.is_some() {
+        let jumps = self.jump.enabled && !self.task.tests;
+        if !jumps || self.jump.spent || !failed || self.log.is_some() {
             return EditorOutcome::Consumed;
         }
         self.jump.spent = true;
@@ -1101,6 +1106,39 @@ impl CompileEditor {
     /// Line `index` of the output, from the oldest still kept.
     pub fn output_line(&self, index: usize) -> String {
         self.transcript.text(index)
+    }
+
+    /// The lines done with since line `from` of the whole output, those let
+    /// go counted, and which line of it the first of them is. None while a
+    /// build is about to start: what is there is the last one's.
+    pub fn output_since(&self, from: usize) -> (usize, Vec<String>) {
+        if self.starting {
+            return (from, Vec::new());
+        }
+        let dropped = self.transcript.dropped();
+        let done = match &self.phase {
+            Phase::Done(_) => self.transcript.len(),
+            Phase::Idle | Phase::Running(_) => self.transcript.finished(),
+        };
+        let from = from.max(dropped);
+        let lines = (from - dropped..done).map(|index| self.transcript.text(index));
+        (from, lines.collect())
+    }
+
+    /// Whether the build last asked for has run and ended.
+    pub fn has_ended(&self) -> bool {
+        !self.starting && matches!(self.phase, Phase::Done(_))
+    }
+
+    /// Put the cursor on line `line` of the whole output, where it is still
+    /// kept.
+    pub fn go_to_output_line(&mut self, line: usize) {
+        self.errors_only = false;
+        self.sync_rows();
+        if let Some(row) = self.row_of_line(line) {
+            self.follow = false;
+            self.rows.set_cursor(row, self.view_len());
+        }
     }
 
     /// Every place the output points at, as the Problems view lists them:

@@ -18,6 +18,7 @@ How to use Winter day to day, one page per tool. For what Winter is and how to i
 - [Dir](dir.md): the directory listing and file manager.
 - [Git](git.md): status, staging, commits, history, and commit messages.
 - [Compile](compile.md): running builds and jumping to their errors.
+- [Tests](tests.md): running tests, and reading what failed.
 - [Debugger](debugger.md): breakpoints, stepping, and looking into a running program.
 - [Todo](todo.md): the TODO comments across the project.
 - [System](system.md): the process, resource, and port monitors, and startup programs.

@@ -60,6 +60,7 @@ mod tabbar;
 pub(crate) mod terminal;
 #[cfg(test)]
 mod test_support;
+mod testing;
 mod workspace;
 
 use std::cell::RefCell;
@@ -542,6 +543,8 @@ pub(in crate::window) struct EditorHost {
     pub(in crate::window) prompts: editor::prompt::Prompts,
     /// Remote files being read off the window's thread, to open once read.
     pub(in crate::window) remote_reads: Vec<editor::remote::RemoteRead>,
+    /// The tests run, and what is known of them.
+    pub(in crate::window) tests: testing::TestState,
     /// The tab currently showing the token / scope inspector, if active.
     pub(in crate::window) token_inspect: Option<TabId>,
 }

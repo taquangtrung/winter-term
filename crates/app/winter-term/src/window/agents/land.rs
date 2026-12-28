@@ -64,6 +64,8 @@ pub(in crate::window) struct Allowed {
     /// Its changes may be thrown away, or the main checkout's left as they
     /// are under a merge.
     changes: bool,
+    /// It may be merged though its tests failed when last run.
+    failing: bool,
     /// The agent may be ended though it is at work.
     working: bool,
 }
@@ -109,6 +111,17 @@ impl App {
         let ends = matches!(action, AgentAction::Merge | AgentAction::Discard);
         if ends && !allowed.working && self.agent_working(&agent) {
             let question = format!("{} is still working. End it?", agent.branch);
+            self.ask_about_agent(action, agent, question);
+            return;
+        }
+        let tests = self.host.tests.counts_in(&agent.worktree);
+        let failing = tests.filter(|tests| tests.failed > 0);
+        if let Some(tests) = failing.filter(|_| action == AgentAction::Merge && !allowed.failing) {
+            let question = format!(
+                "The tests of {} did not pass when last run: {}. Merge it anyway?",
+                agent.branch,
+                tests.in_words()
+            );
             self.ask_about_agent(action, agent, question);
             return;
         }
@@ -224,6 +237,7 @@ impl App {
             Some(Asked::Act(action, agent)) => {
                 let allowed = Allowed {
                     changes: true,
+                    failing: true,
                     working: true,
                 };
                 self.act_on_agent(action, agent, allowed);
@@ -473,6 +487,7 @@ mod tests {
             list_agents(&repo, &[]).expect("listed").remove(0),
             Allowed {
                 changes: true,
+                failing: false,
                 working: true,
             },
         );
