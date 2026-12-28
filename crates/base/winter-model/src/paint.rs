@@ -124,6 +124,11 @@ pub enum IconKind {
         /// The mark's stem, e.g. `marked`.
         mark: &'static str,
     },
+    /// A directory holding a Git repository, whatever its name.
+    Repository {
+        /// Whether the directory's children are listed beneath it.
+        expanded: bool,
+    },
     /// A symbol from the bundled codicons, by its stem (`lightbulb`).
     Symbol {
         /// The symbol's stem, as the bundled set spells it.

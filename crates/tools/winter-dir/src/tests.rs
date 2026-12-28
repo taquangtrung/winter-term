@@ -2056,6 +2056,25 @@ fn test_the_status_names_the_mode_the_editor_is_in_and_what_is_marked() {
     assert_eq!(editor.status().mode, Some(EditMode::Normal));
 }
 
+#[test]
+fn test_a_folder_holding_a_repository_shows_as_one() {
+    let tree = TempTree::new("repository-icon");
+    tree.dir("cloned/.git");
+    tree.dir("worktree");
+    tree.dir("plain");
+    // A linked worktree's `.git` is a file.
+    tree.touch("worktree/.git");
+    let editor = DirEditor::new(tree.0.clone());
+    let icon = |name: &str| {
+        let row = editor.rows.iter().find(|row| row.entry.name == name);
+        super::rows::icon_kind(row.expect("listed"))
+    };
+    let repository = IconKind::Repository { expanded: false };
+    assert_eq!(icon("cloned"), repository);
+    assert_eq!(icon("worktree"), repository);
+    assert_ne!(icon("plain"), repository);
+}
+
 /// A listing whose tree gives the word motions something to step over:
 /// an expanded directory with two children, another directory, two files.
 fn wordy_tree(tag: &str) -> (TempTree, PathBuf) {

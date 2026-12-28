@@ -15,7 +15,7 @@ use std::time::Instant;
 
 use misty::{Element, HostedView, ThemeToken};
 
-use winter_base::project::REPOSITORY_MARKERS;
+use winter_base::project::{REPOSITORY_MARKERS, is_git_top};
 use winter_dir::DirWatch;
 use winter_dir::tree::Folds;
 use winter_dir::vcs::{self, GitMarks, GitStatus, TAG_ROOT, TAG_STATUS};
@@ -116,6 +116,8 @@ struct Entry {
     /// How deep under the root it is, the root's own entries at nought.
     depth: usize,
     is_dir: bool,
+    /// Whether it is a folder holding a Git repository.
+    is_repository: bool,
     path: PathBuf,
 }
 
@@ -276,10 +278,14 @@ impl FilesView {
         let relative = entry.path.strip_prefix(&self.root).unwrap_or(&entry.path);
         let fold = entry.is_dir.then(|| self.folds.is_expanded(&entry.path));
         let status = self.marks.get(&entry.path);
+        let icon = match (entry.is_repository, fold) {
+            (true, Some(expanded)) => RowIcon::of_kind(IconKind::Repository { expanded }),
+            _ => RowIcon::of_path(&name, fold),
+        };
         ListRow {
             depth: entry.depth,
             fold,
-            icon: Some(RowIcon::of_path(&name, fold)),
+            icon: Some(icon),
             key,
             label: name,
             mark: status.and_then(status_mark),
@@ -474,10 +480,15 @@ fn listed(dir: &Path) -> Vec<Entry> {
             let name = entry.file_name();
             !REPOSITORY_MARKERS.contains(&name.to_string_lossy().as_ref())
         })
-        .map(|entry| Entry {
-            depth: 0,
-            is_dir: entry.path().is_dir(),
-            path: entry.path(),
+        .map(|entry| {
+            let path = entry.path();
+            let is_dir = path.is_dir();
+            Entry {
+                depth: 0,
+                is_dir,
+                is_repository: is_dir && is_git_top(&path),
+                path,
+            }
         })
         .collect();
     entries.sort_by_key(|entry| {
@@ -522,6 +533,19 @@ mod tests {
     use winter_model::input::KeyCode;
 
     use super::*;
+
+    #[test]
+    fn test_a_folder_holding_a_repository_is_told_from_the_others() {
+        let root = std::env::temp_dir().join(format!("winter-files-repo-{}", std::process::id()));
+        fs::create_dir_all(root.join("cloned/.git")).expect("temp dir");
+        fs::create_dir_all(root.join("plain")).expect("temp dir");
+        let found: Vec<bool> = listed(&root)
+            .iter()
+            .map(|entry| entry.is_repository)
+            .collect();
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(found, [true, false]);
+    }
 
     /// What git answered `tag` with: `stdout`, and whether it succeeded.
     fn reply(tag: &'static str, ok: bool, stdout: &str) -> JobReply {

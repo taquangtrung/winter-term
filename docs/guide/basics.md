@@ -48,7 +48,7 @@ Around the panes sit three panels: a left sidebar, a right sidebar, and a bottom
 
 | Command | View |
 |---|---|
-| `Sidebar: Files` | The project's folders as a tree, each changed file and its folders marked with git's state; what git ignores is hidden until `.` shows it. See [Dir](dir.md) for the full listing |
+| `Sidebar: Files` | The project's folders as a tree, each changed file and its folders marked with git's state; a folder holding a repository of its own has Git's folder icon; what git ignores is hidden until `.` shows it. See [Dir](dir.md) for the full listing |
 | `Sidebar: Git` | The branch and the changed files; `s` stages and `u` unstages the file under the cursor ([Git](git.md)) |
 | `Sidebar: Outline` | The headings and symbols of the file you work on, nested as they are: each kind's icon, its name, its type dimmed after it where a language server gives one, and its line number at the right; `l` and `h` open and close one holding others |
 | `Sidebar: Annotations` | The annotations in the PDF you read, each with its page at the right; `RET` goes to one ([PDF](pdf.md#annotating)) |

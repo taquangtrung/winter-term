@@ -318,6 +318,9 @@ pub fn name_col(row: &Row) -> usize {
 /// by its name.
 pub fn icon_kind(row: &Row) -> IconKind {
     match row.entry.is_dir() {
+        true if row.entry.is_repository => IconKind::Repository {
+            expanded: row.expanded,
+        },
         true => IconKind::Dir {
             expanded: row.expanded,
             name: row.entry.name.clone(),

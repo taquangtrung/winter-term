@@ -11,6 +11,8 @@ use std::fs::{self, Metadata};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use winter_base::project::is_git_top;
+
 use super::entry::{Entry, EntryKind, Meta};
 use super::listing::{SortKey, is_hidden, sort_entries};
 use super::tree::{Folds, Row};
@@ -314,13 +316,14 @@ fn read_entries(dir: &Path, show_hidden: bool, budget: &mut Budget) -> Vec<Entry
             }
             // Deliberately not following the link: a symlinked directory is
             // shown as a link, so an expanded listing cannot walk a cycle.
-            let metadata = fs::symlink_metadata(dir_entry.path()).ok();
-            Some(Entry::new(
-                kind_of(metadata.as_ref()),
-                meta_of(metadata.as_ref()),
-                name,
-                dir_entry.path(),
-            ))
+            let path = dir_entry.path();
+            let metadata = fs::symlink_metadata(&path).ok();
+            let kind = kind_of(metadata.as_ref());
+            let is_repository = kind == EntryKind::Dir && is_git_top(&path);
+            Some(
+                Entry::new(kind, meta_of(metadata.as_ref()), name, path)
+                    .with_repository(is_repository),
+            )
         })
         .collect()
 }

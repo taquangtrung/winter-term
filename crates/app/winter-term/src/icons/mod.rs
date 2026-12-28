@@ -108,6 +108,9 @@ const EDITOR_ICONS: [(&str, &str); 35] = [
 /// The icon for a terminal tab.
 const TERMINAL_ICON: &str = "tabs/terminal";
 
+/// The folder a folder holding a Git repository is drawn as.
+const REPOSITORY_FOLDER: &str = ".git";
+
 /// Program a terminal runs to the packed icon its tab is drawn with in place
 /// of the terminal's. A program not listed keeps the terminal's.
 const PROGRAM_ICONS: [(&str, &str); 11] = [
@@ -394,6 +397,7 @@ pub(crate) fn name_for(kind: &IconKind) -> Option<String> {
         IconKind::File { name } => file_icon(name),
         IconKind::Git { status } => git_icon(status),
         IconKind::Gutter { mark } => qualified(GUTTER_SET, mark),
+        IconKind::Repository { expanded } => dir_icon(REPOSITORY_FOLDER, *expanded),
         IconKind::Symbol { name } => qualified(SYMBOL_SET, name),
         IconKind::Program { name } => program_icon(name),
         IconKind::Terminal => terminal_icon(),

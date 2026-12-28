@@ -922,6 +922,7 @@ impl RowIcon {
             IconKind::Gutter { .. } => "Mark",
             IconKind::Named { .. } => "Icon",
             IconKind::Program { .. } => "Program",
+            IconKind::Repository { .. } => "Git repository",
             IconKind::Spinner => "Working",
             IconKind::Symbol { name } => name.strip_prefix(SYMBOL_PREFIX).unwrap_or(name),
             IconKind::Terminal => "Terminal",

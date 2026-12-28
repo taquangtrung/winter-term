@@ -84,6 +84,12 @@ pub fn repository_root(start: &Path) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
+/// Whether `dir` is the top of a Git working tree: it holds `.git`, a folder
+/// or, in a linked worktree or a submodule, a file.
+pub fn is_git_top(dir: &Path) -> bool {
+    dir.join(GIT_MARKER).exists()
+}
+
 /// Whether `dir` is the root of a working tree of any version control tool.
 fn is_repository_root(dir: &Path) -> bool {
     REPOSITORY_MARKERS

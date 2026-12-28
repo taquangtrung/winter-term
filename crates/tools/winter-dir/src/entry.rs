@@ -11,6 +11,8 @@ use std::time::SystemTime;
 /// One item in a directory listing.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Entry {
+    /// Whether it is a directory holding a Git repository.
+    pub is_repository: bool,
     /// What the entry is, which decides whether it can be descended into.
     pub kind: EntryKind,
     /// Metadata behind the detail columns.
@@ -53,10 +55,20 @@ impl Entry {
     /// An entry at `path`, named `name`.
     pub fn new(kind: EntryKind, meta: Meta, name: String, path: PathBuf) -> Self {
         Self {
+            is_repository: false,
             kind,
             meta,
             name,
             path,
+        }
+    }
+
+    /// This entry, a directory holding a Git repository where
+    /// `is_repository`.
+    pub fn with_repository(self, is_repository: bool) -> Self {
+        Self {
+            is_repository,
+            ..self
         }
     }
 
