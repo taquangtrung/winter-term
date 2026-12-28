@@ -27,6 +27,11 @@ const ANSI_YELLOW: usize = 3;
 /// How much of the foreground muted text keeps, the rest the background's.
 const MUTED_SHARE: f32 = 0.7;
 
+/// How far the outline of a selected card goes from the border color toward
+/// the text's while its view does not have the keyboard: brighter than the
+/// cards' beside it, with none of the accent.
+const INACTIVE_OUTLINE_SHARE: f32 = 0.4;
+
 /// Minimum WCAG contrast ratio for fuzzy-matched text on a popup surface.
 const MATCH_MIN_CONTRAST: f64 = 4.5;
 
@@ -177,6 +182,16 @@ fn misty_theme(theme: &Theme) -> MistyTheme {
     misty
 }
 
+/// `theme` for a view without the keyboard: its selection gray, with an
+/// outline that still tells the selected card from the others.
+pub(crate) fn unfocused(theme: &MistyTheme) -> MistyTheme {
+    let outline = theme.border.mix(theme.foreground, INACTIVE_OUTLINE_SHARE);
+    MistyTheme {
+        selected_border: Some(outline),
+        ..theme.unfocused()
+    }
+}
+
 /// Whether `theme`'s background is light.
 pub(super) fn is_light(theme: &Theme) -> bool {
     let background = theme.background;
@@ -216,6 +231,8 @@ fn rgb(color: ThemeRgb) -> Rgb {
 
 #[cfg(test)]
 mod tests {
+    use misty::ThemeToken;
+
     use super::*;
 
     #[test]
@@ -252,11 +269,15 @@ mod tests {
     fn test_a_selected_item_plainly_says_whether_its_view_has_the_keyboard() {
         for theme in [Theme::dark(), Theme::light()] {
             let focused = misty_theme(&theme);
-            let unfocused = focused.unfocused();
+            let unfocused = unfocused(&focused);
             let apart = focused.selected_row.contrast(unfocused.selected_row);
-            assert!(apart >= 1.35, "told apart: {apart}");
+            assert!(apart >= 1.3, "told apart: {apart}");
             let place = unfocused.selected_row.contrast(focused.background);
-            assert!((1.1..1.3).contains(&place), "in sight, faintly: {place}");
+            assert!((1.2..1.3).contains(&place), "in sight, quietly: {place}");
+            let outline = unfocused.color(ThemeToken::SelectedBorder);
+            let outlined = outline.contrast(focused.border);
+            assert!(outlined >= 1.5, "outlined apart from the rest: {outlined}");
+            assert_ne!(outline, focused.accent, "the accent is the keyboard's");
             let text = focused.foreground.contrast(focused.selected_row);
             assert!(text >= 4.5, "its text reads: {text}");
         }

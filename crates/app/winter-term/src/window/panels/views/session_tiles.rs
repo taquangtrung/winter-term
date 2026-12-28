@@ -289,7 +289,7 @@ impl Page for SessionTilesPage {
     }
 
     fn draw_view(&mut self, frame: &mut MistyFrame, area: Rect, theme: &Theme) {
-        self.view.draw_view(frame, area, theme);
+        self.view.draw_view(frame, area, &flat_tiles(theme));
     }
 
     fn cursor_at(&self, point: misty::Point) -> Option<misty::CursorIcon> {
@@ -422,6 +422,19 @@ impl App {
             .bottom_panel()
             .tab_of(BottomPanelKind::Sessions)?;
         self.open_tabs.page_mut(&tab)?.page.with_kind_mut(run)
+    }
+}
+
+// ========================================================================
+// Functions
+// ========================================================================
+
+/// `theme` with the tiles flat on the panel, so the selected one's fill is
+/// the only one, with the keyboard or without.
+fn flat_tiles(theme: &Theme) -> Theme {
+    Theme {
+        control: theme.background,
+        ..theme.clone()
     }
 }
 
@@ -605,6 +618,19 @@ mod tests {
             Some(WindowOutcome::Agent(AgentRequest::AttachSession(name))) if name == "1"
         ));
         assert!(page.take_request().is_none(), "taken once");
+    }
+
+    /// Regression: without the keyboard the selected tile was fainter than
+    /// the tiles beside it.
+    #[test]
+    fn test_the_selected_tile_stands_out_without_the_keyboard() {
+        use crate::render::{Theme as WinterTheme, Themes, unfocused};
+        for winter in [WinterTheme::dark(), WinterTheme::light()] {
+            let themes = Themes::new(winter);
+            let theme = flat_tiles(&unfocused(themes.misty()));
+            let apart = theme.selected_row.contrast(theme.control);
+            assert!(apart >= 1.2, "{apart}");
+        }
     }
 
     #[test]

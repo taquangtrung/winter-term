@@ -13,6 +13,7 @@ use misty::{AccessAction, Element, EventCx, Frame, Input, Rect, Theme};
 
 use winter_model::layout::TabId;
 
+use crate::render::unfocused;
 use crate::window::App;
 use crate::window::frame::view_tree::WindowPart;
 use crate::worklog::Stage;
@@ -78,7 +79,7 @@ impl App {
     /// the one with the keyboard in `theme`, the rest in it unfocused, so
     /// their selections dim and say the keys go elsewhere.
     fn draw_page_views(&self, frame: &mut Frame, theme: &Theme) {
-        let unfocused = theme.unfocused();
+        let unfocused = unfocused(theme);
         let keyboard = self.active_pane().filter(|_| self.input.focus.window);
         for (tab, body) in self.shown_page_views() {
             let theme = match keyboard == Some(tab) {

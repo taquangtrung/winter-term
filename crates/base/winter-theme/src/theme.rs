@@ -86,7 +86,7 @@ const MENU_HOVER_LIGHT: &str = "#9dc3f2";
 /// How much of the text color tints the selected item of a view without the
 /// keyboard: a gray that keeps the place, with none of the blue that says
 /// where the keys go.
-const INACTIVE_SELECTED_TINT: f32 = 0.06;
+const INACTIVE_SELECTED_TINT: f32 = 0.11;
 
 /// How much of the text color tints the cursor's row.
 const CURSOR_LINE_TINT: f32 = 0.06;
@@ -182,7 +182,7 @@ pub struct Theme {
     /// [`Theme::cursor_line_bg`] in a pane without the keyboard, dimmer.
     pub inactive_cursor_line_bg: Rgb,
     /// [`Theme::menu_hover_bg`] of a selected item in a view without the
-    /// keyboard, a faint gray.
+    /// keyboard, a gray.
     pub inactive_selected_bg: Rgb,
     /// Background of the target row during jump preview (e.g. Buffer Jump, Outline, Skim).
     /// Only painted where a cell has no background color of its own.

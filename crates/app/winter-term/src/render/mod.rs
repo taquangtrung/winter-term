@@ -19,7 +19,7 @@ pub use renderer::{
     pane_track_across, regular_weight, start_font_load, text_area,
 };
 pub use theme::Themes;
-pub(crate) use theme::mix;
+pub(crate) use theme::{mix, unfocused};
 pub use winter_model::view::{
     ActionMenuView, ButtonView, ColumnAlign, CompletionRow, CompletionView, DropListRow,
     DropListView, FindView, InfoView, InputView, KeyHintView, NoticeKind, PanelView, PickerItem,

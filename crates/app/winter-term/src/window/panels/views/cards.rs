@@ -116,7 +116,7 @@ pub(super) fn card_shell<'a, S: PanelView>(
             .border(ThemeToken::SelectedBorder)
             .keep_in_view(),
         false => card
-            .background(ThemeToken::Surface)
+            .background(ThemeToken::Background)
             .border(ThemeToken::Border)
             .role(misty::Role::Item),
     };
