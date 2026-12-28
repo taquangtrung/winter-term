@@ -37,6 +37,8 @@ use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use misty::widgets::FindCase;
+
 pub use super::notify::Notice;
 pub use misty::Confirmation;
 
@@ -831,6 +833,13 @@ pub trait Page: AsAny {
     /// editor has no use for the key itself. After it,
     /// [`Page::shown_search`] is `None`.
     fn end_search(&mut self) {}
+
+    /// How the page's searches count the case of letters, for one that does
+    /// not follow [`ignores_case`](crate::search::ignores_case): the find
+    /// card shows it, and its button changes nothing.
+    fn own_search_case(&self) -> Option<FindCase> {
+        None
+    }
 
     /// What the status bar shows for the editor while it is focused: its mode
     /// and where its cursor is. An editor with neither shows nothing there.

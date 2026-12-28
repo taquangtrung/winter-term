@@ -1,15 +1,16 @@
 //! In-pane text search: scrolls the viewport to the next/previous match.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use winter_field::Field;
 use winter_model::editor::match_spans;
 use winter_model::input;
 use winter_model::layout::TabId;
+use winter_model::search::ignores_case;
 use winter_model::vim::objects::keyword_at;
 
 use super::App;
 use super::vim::line_chars;
+use crate::window::SEARCH_DEBOUNCE_MILLIS;
 use crate::window::terminal::notice::{PromptOp, TerminalNotice};
 
 // ========================================================================
@@ -49,10 +50,6 @@ pub(in crate::window) struct SearchState {
     /// When the query being typed is next searched for, and in which pane:
     /// the typing pauses first, rather than searching on every key.
     pub(in crate::window) debounce: Option<(Instant, TabId)>,
-    /// The query being typed as a one-line field, for its Emacs keys: it
-    /// keeps the caret and the kill ring between keys, and follows the query
-    /// wherever something else sets it. Made the first time a query is typed.
-    editor: Option<Field>,
     /// The last query searched for, kept after the search is put away with `Esc`
     /// so `n`/`N` can pick it back up from wherever the cursor now is: vim keeps
     /// the pattern the same way across `:nohlsearch`.
@@ -77,41 +74,6 @@ pub(in crate::window) struct SearchState {
 }
 
 // ========================================================================
-// SearchState Implementations
-// ========================================================================
-
-impl SearchState {
-    /// Edit the query being typed with `key`, at its caret, as a one-line
-    /// field takes it. Returns whether the query changed; does nothing when
-    /// no search is being typed.
-    pub(in crate::window) fn edit_query(&mut self, key: &input::Key) -> bool {
-        let Some(query) = self.query.as_mut() else {
-            return false;
-        };
-        let editor = self.editor.get_or_insert_with(|| Field::line(""));
-        if editor.text() != *query {
-            editor.set_text(query);
-        }
-        editor.on_key(&key.typed());
-        if editor.text() == *query {
-            return false;
-        }
-        *query = editor.text().to_string();
-        true
-    }
-
-    /// How many characters of the query sit before the caret: where the
-    /// field's keys left it, or the end when something else set the query.
-    pub(in crate::window) fn caret(&self) -> usize {
-        let query = self.query.as_deref().unwrap_or_default();
-        match &self.editor {
-            Some(editor) if editor.text() == query => editor.col(),
-            _ => query.chars().count(),
-        }
-    }
-}
-
-// ========================================================================
 // App: search
 // ========================================================================
 
@@ -127,6 +89,16 @@ impl App {
         self.search_step(focused, self.search_start_direction(), SearchFrom::Origin);
         self.dirty = true;
         None
+    }
+
+    /// Search terminal `focused` for `query`, as typed so far: its matches are
+    /// counted at once, and the view goes to one when the typing pauses.
+    pub(in crate::window) fn search_as_typed(&mut self, query: String, focused: TabId) {
+        self.term.search.query = Some(query);
+        self.update_search_preview(focused);
+        let pause = Duration::from_millis(SEARCH_DEBOUNCE_MILLIS);
+        self.term.search.debounce = Some((Instant::now() + pause, focused));
+        self.dirty = true;
     }
 
     /// The direction a fresh `/`/`?` search (or a `n` repeat) walks in: forward
@@ -531,9 +503,9 @@ fn row_match_spans(row_str: &str, query: &str) -> Vec<(usize, usize)> {
     if query.is_empty() {
         return vec![];
     }
-    let has_uppercase = query.chars().any(char::is_uppercase);
+    let ignores_case = ignores_case(query);
     if let Ok(re) = regex::RegexBuilder::new(query)
-        .case_insensitive(!has_uppercase)
+        .case_insensitive(ignores_case)
         .build()
     {
         let mut spans = Vec::new();
@@ -548,7 +520,7 @@ fn row_match_spans(row_str: &str, query: &str) -> Vec<(usize, usize)> {
             return spans;
         }
     }
-    if has_uppercase {
+    if !ignores_case {
         let query_chars: Vec<char> = query.chars().collect();
         let row_chars: Vec<char> = row_str.chars().collect();
         let qlen = query_chars.len();
@@ -663,6 +635,7 @@ fn absolute_row_string(grid: &winter_emulator::Grid, abs_row: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::window::frame::find::test_support::type_search_key;
     use crate::window::test_support::*;
     use std::time::Instant;
     use winter_model::mode::Mode;
@@ -871,12 +844,9 @@ mod tests {
 
         app.handle_action(Action::SearchStart, id);
         for c in "ink".chars() {
-            app.handle_action(
-                Action::SearchEdit(input::Key::plain(input::KeyCode::Char(c))),
-                id,
-            );
+            type_search_key(&mut app, id, input::Key::plain(input::KeyCode::Char(c)));
         }
-        app.handle_action(Action::SearchExecute, id);
+        type_search_key(&mut app, id, input::Key::plain(input::KeyCode::Enter));
         assert_eq!(
             (app.term.search.match_index, app.term.search.match_total),
             (1, 3)
@@ -1060,21 +1030,15 @@ mod tests {
         app.handle_action(input::Action::SearchStart, id);
         let typed = |c| input::Key::plain(input::KeyCode::Char(c));
         for c in "ink".chars() {
-            app.handle_action(input::Action::SearchEdit(typed(c)), id);
+            type_search_key(&mut app, id, typed(c));
         }
         let ctrl_a = input::Key {
             ctrl: true,
             ..typed('a')
         };
-        app.handle_action(input::Action::SearchEdit(ctrl_a), id);
-        assert_eq!(app.term.search.caret(), 0);
-        app.handle_action(input::Action::SearchEdit(typed('l')), id);
+        type_search_key(&mut app, id, ctrl_a);
+        type_search_key(&mut app, id, typed('l'));
         assert_eq!(app.term.search.query.as_deref(), Some("link"));
-        assert_eq!(
-            app.term.search.caret(),
-            1,
-            "after what was typed, not at the end"
-        );
     }
 
     #[test]
@@ -1087,10 +1051,7 @@ mod tests {
         assert_eq!(app.term.search.origin, Some((id, (0, 5))));
 
         // Typing updates match count immediately without touching jumplist
-        app.handle_action(
-            input::Action::SearchEdit(input::Key::plain(input::KeyCode::Char('i'))),
-            id,
-        );
+        type_search_key(&mut app, id, input::Key::plain(input::KeyCode::Char('i')));
         assert_eq!(app.term.search.match_total, 3);
         let jumps_during = app.vim.tab(id).map(|vim| vim.jump_list.len()).unwrap_or(0);
         assert_eq!(
@@ -1098,14 +1059,8 @@ mod tests {
             "typing does not push to jumplist"
         );
 
-        app.handle_action(
-            input::Action::SearchEdit(input::Key::plain(input::KeyCode::Char('n'))),
-            id,
-        );
-        app.handle_action(
-            input::Action::SearchEdit(input::Key::plain(input::KeyCode::Char('k'))),
-            id,
-        );
+        type_search_key(&mut app, id, input::Key::plain(input::KeyCode::Char('n')));
+        type_search_key(&mut app, id, input::Key::plain(input::KeyCode::Char('k')));
         assert_eq!(app.term.search.match_total, 3);
         assert_eq!(app.term.search.match_index, 1);
         assert_eq!(app.term.search.current, Some((id, (1, 0))));
@@ -1131,9 +1086,10 @@ mod tests {
         assert!(app.term.search.debounce.is_none());
 
         // Typing a character schedules debounce
-        app.handle_action(
-            input::Action::SearchEdit(input::Key::plain(input::KeyCode::Char('f'))),
+        type_search_key(
+            &mut app,
             focused,
+            input::Key::plain(input::KeyCode::Char('f')),
         );
         assert_eq!(app.term.search.query, Some("f".to_string()));
         assert!(app.term.search.debounce.is_some());
@@ -1142,22 +1098,24 @@ mod tests {
         assert!(deadline > Instant::now());
 
         // Backspace reschedules debounce
-        app.handle_action(
-            input::Action::SearchEdit(input::Key::plain(input::KeyCode::Backspace)),
+        type_search_key(
+            &mut app,
             focused,
+            input::Key::plain(input::KeyCode::Backspace),
         );
         assert_eq!(app.term.search.query, Some(String::new()));
         assert!(app.term.search.debounce.is_some());
 
         // SearchExecute clears debounce
-        app.handle_action(input::Action::SearchExecute, focused);
+        type_search_key(&mut app, focused, input::Key::plain(input::KeyCode::Enter));
         assert!(app.term.search.debounce.is_none());
 
         // Start again and test SearchCancel clears debounce
         app.handle_action(input::Action::SearchStart, focused);
-        app.handle_action(
-            input::Action::SearchEdit(input::Key::plain(input::KeyCode::Char('x'))),
+        type_search_key(
+            &mut app,
             focused,
+            input::Key::plain(input::KeyCode::Char('x')),
         );
         assert!(app.term.search.debounce.is_some());
         app.handle_action(input::Action::SearchCancel, focused);

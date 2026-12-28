@@ -380,7 +380,7 @@ impl App {
     /// tree shows nothing.
     pub(in crate::window) fn view_tree_cursor(&self, point: Point) -> Option<CursorIcon> {
         if !self.shows_popup() {
-            return None;
+            return self.find_cursor(point);
         }
         let shape = self.parts.view_tree.as_ref()?.cursor_at(point);
         Some(shape.unwrap_or(CursorIcon::Default))
@@ -443,7 +443,7 @@ impl App {
         // The find card and the notifier's cards are not modal: they take a
         // press on them, and leave the rest to the window.
         let modal_up = self.shows_popup();
-        if !modal_up && self.parts.find_card.is_none() && !self.shows_cards() {
+        if !modal_up && !self.parts.find.is_open() && !self.shows_cards() {
             return false;
         }
         // A picker's, the key hint's, and the action menu's keys are the

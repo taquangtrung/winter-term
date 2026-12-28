@@ -143,7 +143,7 @@ Unread warnings and errors light the bell. Click it, or run `Notifications: Open
 
 - `gg` and `G` (or `C-Home` and `C-End`, or `M-S-,` and `M-S-.`) go to the top and bottom, and Page Up and Page Down move a page, in every page and editor; `H` `M` `L` and `C-d` `C-u` `C-f` `C-b` work as in Vim.
 - `M-S-r` (`Tab: Read Again`) reads again what the tab or view shows: a listing, the status, a process table; many pages read again on `C-r` too. In the text editor `M-S-r` reverts the file to what is on disk, asking first when you have unsaved edits; there `C-r` is redo. In Compile, `C-r` runs the build again.
-- `/` (or `?`) searches with a find box at the pane's top right; `n` and `N` step through matches. A lower-case query matches any case; a capital makes it exact.
+- `/` (or `?`) searches with a find box at the pane's top right; `n` and `N` step through matches. A lower-case query matches any case; a capital makes it exact, unless the box's case button says otherwise.
 - `Help: Available Shortcut Keys` (`C-S-/` or `F1 h`) shows the shortcut keys that work where the keyboard is (a tab, a panel's view, the Floating Terminal), grouped under headings: the tab's own first, then those bound only there (`In Context`, such as an agent's `C-S-e`), then the window's. A key is listed once, for what it runs. It shows a page at a time: `]` and `[` (or Page Down and Page Up) turn the pages, `/` filters them as you type (Enter keeps the filter, `Esc` clears it), and `q` or `Esc` closes it.
 - A right click opens the editor's own menu, each entry showing its shortcut key.
 - In any menu, `j` and `k` (or the arrows) move, `Home` and `End` go to the first and last entry, Page Up and Page Down move a page, and a letter goes to the next entry starting with it.

@@ -9,7 +9,7 @@ use crate::window::commands::COMMANDS_PICKER;
 use crate::window::terminal::navigation::search::SearchFrom;
 use crate::window::terminal::notice::TerminalNotice;
 use crate::window::terminal::prompt_edit::PromptDelete;
-use crate::window::{App, FONT_SIZE_STEP, SEARCH_DEBOUNCE_MILLIS};
+use crate::window::{App, FONT_SIZE_STEP};
 
 /// Skim's picker name: its chord closes it when it is open.
 const SKIM: &str = "skim";
@@ -315,20 +315,7 @@ impl App {
             }
             Action::SearchStart => self.start_search(false, focused),
             Action::SearchStartBackward => self.start_search(true, focused),
-            Action::SearchEdit(key) => {
-                // A key that only moved the caret has nothing to search again.
-                self.dirty = true;
-                if !self.term.search.edit_query(&key) {
-                    return;
-                }
-                self.update_search_preview(focused);
-                self.term.search.debounce = Some((
-                    std::time::Instant::now()
-                        + std::time::Duration::from_millis(SEARCH_DEBOUNCE_MILLIS),
-                    focused,
-                ));
-                self.dirty = true;
-            }
+            Action::SearchEdit(key) => self.type_on_find(key),
             Action::SearchExecute => {
                 self.term.search.debounce = None;
                 // Enter accepts the match the incremental search already landed
@@ -476,6 +463,7 @@ impl App {
     /// Open an empty `/` (or `?`, when `reverse`) search anchored at the
     /// focused pane's cursor.
     fn start_search(&mut self, reverse: bool, focused: TabId) {
+        self.input.keys.prefix = input::PendingPrefix::SearchInput;
         self.term.search.query = Some(String::new());
         self.term.search.reverse = reverse;
         self.set_search_origin(focused);

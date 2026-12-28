@@ -24,6 +24,7 @@ use cherry::markup::Format;
 use cherry::misty::keys::to_cherry;
 use cherry::misty::{ChangeNotes, EditorResponse, EditorView, MarkLook as Look, clock};
 use cherry::{CommandError, DocumentId, Handled, HostRequest, Mode, ViewId};
+use misty::widgets::FindCase;
 use misty::{CursorIcon, EventCx, Font, Frame, Input, Point, PointerButton, Rect, Theme};
 use winter_base::edit_wait::EditWaiter;
 use winter_base::remote;
@@ -1483,6 +1484,11 @@ impl Page for TextEditor {
 
     fn end_search(&mut self) {
         session::with(|session| session.editor.hide_search());
+    }
+
+    /// Cherry's searches always follow the case of the pattern.
+    fn own_search_case(&self) -> Option<FindCase> {
+        Some(FindCase::Smart)
     }
 
     /// The mode; the source of the ghost text on screen, the file's errors

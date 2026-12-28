@@ -222,6 +222,7 @@ impl Application for App {
         watchdog::busy("access_action");
         self.survive(|app| {
             if app.key_hint_access_action(action.clone())
+                || app.find_access_action(action.clone())
                 || app.strips_access_action(action.clone())
                 || app.page_views_access_action(action)
             {
@@ -388,7 +389,8 @@ impl App {
             // A dialog or gallery the window's tree shows is over all the
             // rest, and takes every input while it is up.
             // Then the window's parts, in the order the tree stacks them.
-            self.offer_to_view_tree(input, &mut ecx)
+            self.compose_on_find(input, &mut ecx)
+                || self.offer_to_view_tree(input, &mut ecx)
                 || moved && self.offer_to_title_bar(input, &mut ecx)
                 || self.offer_to_window_parts(input, &mut ecx)
         });
@@ -463,9 +465,10 @@ impl App {
             // Input misty adds later is none Winter acts on yet.
             _ => {}
         }
-        // What was typed into an open picker's query reaches it now, with
-        // the window's context.
+        // What was typed on the find card, then into an open picker's query,
+        // reaches it now, with the window's context.
         if let Some(window) = window {
+            self.type_into_find(&mut cx.event_cx(window));
             self.type_into_picker(&mut cx.event_cx(window));
         }
         // A key, a click, or the window's own focus may have moved the

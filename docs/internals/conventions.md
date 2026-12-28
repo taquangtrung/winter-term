@@ -111,6 +111,7 @@ A search lives in the tab it searches, and the window only reads it, so the stat
 
 - **The tab owns it.** A page reports the search it shows through `Page::shown_search` (what it looks for, its direction, which match of how many), and `None` once it ends. The window keeps no copy: `App::shown_search` reads the focused tab each frame, and the status bar and the find card draw only that. A terminal's search is the window's own, since the window runs it.
 - **Count once.** A page counts when its search runs or steps, or when its text or cursor moves, never in `shown_search`, which is asked every frame. A list keeps its search in `RowSearch`; the PDF viewer and the text editor keep the count they last worked out.
+- **One rule for case.** Match through `winter_model::search::match_spans`, or ask `ignores_case`, so the find card's case button holds for the page. A page that cannot follow it says what it does through `Page::own_search_case`.
 - **`Esc` ends it everywhere.** `Page::end_search` stops showing the search and keeps its text for `n` and `N`, as Vim's `:nohlsearch` does. The window calls it for an `Esc` the page leaves alone; a page that keeps `Esc` for itself ends its search there too.
 - **Test it.** A page that searches calls `winter_model::editor::test_support::assert_shows_search` after a search: it fails on a search not shown or not counted, one that changes when asked again, one still shown after it ends, and an `n` that does not bring it back.
 

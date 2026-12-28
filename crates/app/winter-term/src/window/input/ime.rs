@@ -98,6 +98,14 @@ impl App {
     /// candidate window opens beside the text being composed. Only sent
     /// when the cursor has moved since it was last told.
     pub(in crate::window) fn update_ime_anchor(&mut self, focused: TabId) {
+        if let Some(caret) = self.parts.find.caret_area() {
+            if let Some(window) = &self.window {
+                window.set_ime_cursor_area(caret);
+            }
+            // Told again once the search is no longer typed.
+            self.input.ime.anchor = None;
+            return;
+        }
         let Some(anchor) = self.ime_anchor(focused) else {
             return;
         };

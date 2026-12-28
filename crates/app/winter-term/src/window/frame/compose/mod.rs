@@ -28,6 +28,7 @@ use super::inspect::token_inspect_popup;
 use super::popups::{PickerLook, card_runs, key_hint_title, key_hint_view, session_view};
 use crate::watchdog;
 use crate::window::editor::buffers::ScreenSkip;
+use crate::window::frame::find::TERMINAL_SEARCH;
 use crate::window::frame::pane_popups::PanePopups;
 use crate::window::input::sequence::KEY_HINT_DELAY;
 use crate::window::layout::bands::{PaneBands, header_bar, part_button};
@@ -968,20 +969,19 @@ fn pane_cursor(
 // App: rendering
 // ========================================================================
 
-/// A search the find card shows: what it searches, which way, what has been
-/// typed, and where the caret is in it while it is typed.
+/// A search the find card shows: what it searches, which way, and what has
+/// been typed.
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::window) struct FindTarget {
-    /// Where the caret is in the query, drawn only while it is typed.
-    pub(in crate::window) caret: usize,
     /// `/` down the text, `?` back up it.
     pub(in crate::window) label: String,
     pub(in crate::window) query: String,
     /// The tab being searched, whose pane the popup hangs from.
     pub(in crate::window) tab: TabId,
-    /// Whether the query is being typed, rather than stepped through with
-    /// `n` and `N` once it ran.
-    pub(in crate::window) typing: bool,
+    /// The question the query answers while it is typed, whose earlier
+    /// answers Up and Down bring back; `None` once it ran, while `n` and `N`
+    /// step through it.
+    pub(in crate::window) typing: Option<&'static str>,
 }
 
 impl App {
@@ -997,21 +997,19 @@ impl App {
                 false => "/",
             };
             return Some(FindTarget {
-                caret: self.term.search.caret(),
                 label: label.to_string(),
                 query: self.term.search.query.clone().unwrap_or_default(),
                 tab: self.tabs.layout.focused(),
-                typing: true,
+                typing: Some(TERMINAL_SEARCH),
             });
         }
         if let Some(prompt) = self.parts.editor_prompt() {
             prompt.typed_search()?;
             return Some(FindTarget {
-                caret: prompt.field.col(),
                 label: prompt.request.label.clone(),
                 query: prompt.field.text().to_string(),
                 tab: prompt.tab,
-                typing: true,
+                typing: Some(prompt.request.tag),
             });
         }
         if self.parts.overlay.is_some() {
@@ -1023,11 +1021,10 @@ impl App {
             false => "/",
         };
         Some(FindTarget {
-            caret: shown.query.chars().count(),
             label: label.to_string(),
             query: shown.query,
             tab: self.tabs.layout.focused(),
-            typing: false,
+            typing: None,
         })
     }
 
@@ -1603,12 +1600,12 @@ impl App {
         let count = match_count(shown.index, shown.total)
             .or_else(|| (!target.query.is_empty()).then(|| NO_MATCHES.to_string()));
         Some(FindView {
-            caret: target.caret,
-            caret_visible: target.typing && self.caret_lit(),
+            case: self.search_case_of(target.tab),
             count,
             label: target.label,
             pane: (pane.x, pane.y, pane.width),
             query: target.query,
+            typing: target.typing.is_some(),
         })
     }
 

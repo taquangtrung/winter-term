@@ -440,6 +440,9 @@ impl App {
         // following the pointer while it shows: what they last held (a tab
         // clicked before `C-j`) would speak up from under it.
         let main_area = self.floating_terminal_shown().is_none();
+        if let Some((rect, text)) = self.parts.find.tooltip().filter(|_| main_area) {
+            return Some(below(text, Some(rect)));
+        }
         let strip = || self.strip_part_rect(cx, cy);
         let keyed = |label: &str, command: &str| with_keys(label, &self.keymap.chord_hint(command));
         let strip_hover = match main_area {

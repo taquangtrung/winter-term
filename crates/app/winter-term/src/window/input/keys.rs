@@ -1138,6 +1138,7 @@ mod tests {
         );
         let press = |app: &mut App, key: input::Key| {
             assert!(!app.route_key(true, key));
+            crate::window::frame::find::test_support::settle_find(app);
         };
         // The folder is read on a thread of its own, which a busy machine
         // may be slow to answer from.

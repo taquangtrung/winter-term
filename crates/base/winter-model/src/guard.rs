@@ -17,6 +17,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Once;
 use std::time::{Duration, Instant};
 
+use misty::widgets::FindCase;
+
 use super::editor::{
     Appearance, Editor, EditorHint, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus,
     Excerpt, Header, JobReply, JumpStep, JumpTarget, Nav, Notice, OpenTarget, Page, PaletteCommand,
@@ -519,6 +521,10 @@ impl<H: Held> Page for Guarded<H> {
 
     fn end_search(&mut self) {
         self.write(|editor| editor.end_search());
+    }
+
+    fn own_search_case(&self) -> Option<FindCase> {
+        self.read(|editor| editor.own_search_case())
     }
 
     fn status(&self) -> EditorStatus {

@@ -1,6 +1,16 @@
 //! Finding text in the file: what was last looked for, and where the next
 //! occurrence of it lies.
 
+use std::cell::Cell;
+
+use misty::widgets::FindCase;
+
+thread_local! {
+    /// How searches count the case of letters. Every page runs its searches
+    /// on the window's thread, as the window does a terminal's.
+    static CASE: Cell<FindCase> = const { Cell::new(FindCase::Smart) };
+}
+
 // ========================================================================
 // Data Structures
 // ========================================================================
@@ -45,9 +55,7 @@ impl Search {
     /// Where the next match lies from `at`, going `forward` or back, wrapping
     /// around the file once. `None` when the text is nowhere in it.
     ///
-    /// A pattern typed in lower case matches either case, and one typed with
-    /// a capital in it matches exactly, so searching for a name finds it and
-    /// searching for a word does not care how it was written.
+    /// The case of letters counts as [`ignores_case`] says.
     pub fn next(
         &self,
         lines: &[String],
@@ -106,12 +114,34 @@ impl Search {
 // Functions
 // ========================================================================
 
+/// How the window's searches count the case of letters, as the find card's
+/// button last set it.
+pub fn search_case() -> FindCase {
+    CASE.get()
+}
+
+/// Has every search of the window count the case of letters as `case`.
+pub fn set_search_case(case: FindCase) {
+    CASE.set(case);
+}
+
+/// Whether a search for `query` matches letters in either case. Unless the
+/// find card says otherwise, one typed in lower case does, and one with a
+/// capital in it does not.
+pub fn ignores_case(query: &str) -> bool {
+    match search_case() {
+        FindCase::Insensitive => true,
+        FindCase::Sensitive => false,
+        FindCase::Smart => !query.chars().any(char::is_uppercase),
+    }
+}
+
 /// Every place `query` occurs in `text`, as `(start, end)` character columns,
-/// overlapping ones included. A query typed in lower case matches either
-/// case, and one with a capital in it matches exactly: the rule every editor
-/// searches by, so what a search lands on is what is highlighted.
+/// overlapping ones included, the case of letters counting as
+/// [`ignores_case`] says: the rule every editor searches by, so what a search
+/// lands on is what is highlighted.
 pub fn match_spans(text: &str, query: &str) -> Vec<(usize, usize)> {
-    let folded = !query.chars().any(char::is_uppercase);
+    let folded = ignores_case(query);
     // Folded a character at a time, so a column of the folded text is a
     // column of the text even where lowering a letter would lengthen it.
     let fold = |s: &str| -> Vec<char> {

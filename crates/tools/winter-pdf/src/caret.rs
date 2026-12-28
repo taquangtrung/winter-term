@@ -5,6 +5,8 @@
 //! Everything here takes an already-resolved motion and count; the grammar
 //! that produces them is the viewer's.
 
+use winter_model::search::ignores_case;
+
 use super::document::Document;
 use super::notice::CaretRefusal;
 use super::text::PageText;
@@ -517,7 +519,7 @@ impl FindKind {
 impl Needle {
     /// The needle `pattern` is, or `None` for an empty one.
     fn new(pattern: &str) -> Option<Self> {
-        let folded = !pattern.chars().any(char::is_uppercase);
+        let folded = ignores_case(pattern);
         let chars: Vec<char> = pattern.chars().map(|ch| fold(ch, folded)).collect();
         (!chars.is_empty()).then_some(Self { chars, folded })
     }

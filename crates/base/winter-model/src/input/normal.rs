@@ -224,22 +224,6 @@ fn resolve_chord(key: &Key, pending: &mut PendingPrefix, window: &Keymap) -> Opt
     })
 }
 
-/// A key typed into the `/` search line: `Enter` searches, `Esc` and `C-g`
-/// put it away, and every other key edits the query, the line staying open.
-fn resolve_search_input(key: &Key, pending: &mut PendingPrefix) -> Action {
-    match key.chord() {
-        (Mods::NONE, KeyCode::Escape) | (Mods::CTRL, KeyCode::Char('g')) => {
-            *pending = PendingPrefix::None;
-            Action::SearchCancel
-        }
-        (Mods::NONE, KeyCode::Enter) => {
-            *pending = PendingPrefix::None;
-            Action::SearchExecute
-        }
-        _ => Action::SearchEdit(*key),
-    }
-}
-
 /// Resolve a key typed with no sequence open: the operators, motions, and
 /// mode switches that start from a bare Normal-mode keystroke. Keys that open
 /// a multi-key sequence set `pending` and yield [`Action::Ignore`].
@@ -324,7 +308,7 @@ pub(super) fn resolve_normal(key: &Key, pending: &mut PendingPrefix, window: &Ke
     // The search line being typed is a field, and takes every key a field
     // does, chords included, ahead of what they mean in Normal mode.
     if *pending == PendingPrefix::SearchInput {
-        return resolve_search_input(key, pending);
+        return Action::SearchEdit(*key);
     }
     if let Some(action) = resolve_chord(key, pending, window) {
         return action;
@@ -1173,18 +1157,15 @@ mod tests {
         assert_eq!(pending, PendingPrefix::SearchInput);
     }
     #[test]
-    fn test_search_input_enter_executes() {
-        let mut pending = PendingPrefix::SearchInput;
-        let action = resolve(Mode::Normal, &key(KeyCode::Enter), &mut pending, 0);
-        assert_eq!(action, Action::SearchExecute);
-        assert_eq!(pending, PendingPrefix::None);
-    }
-    #[test]
-    fn test_search_input_escape_cancels() {
-        let mut pending = PendingPrefix::SearchInput;
-        let action = resolve(Mode::Normal, &key(KeyCode::Escape), &mut pending, 0);
-        assert_eq!(action, Action::SearchCancel);
-        assert_eq!(pending, PendingPrefix::None);
+    fn test_the_find_card_takes_the_keys_that_end_a_search() {
+        // The card says when the search ends, so the line stays open until
+        // it has.
+        for code in [KeyCode::Enter, KeyCode::Escape] {
+            let mut pending = PendingPrefix::SearchInput;
+            let action = resolve(Mode::Normal, &key(code), &mut pending, 0);
+            assert_eq!(action, Action::SearchEdit(Key::plain(code)));
+            assert_eq!(pending, PendingPrefix::SearchInput);
+        }
     }
     #[test]
     fn test_a_chord_edits_the_search_line_rather_than_acting_in_normal_mode() {
@@ -1198,9 +1179,6 @@ mod tests {
         let action = resolve(Mode::Normal, &ctrl('d'), &mut pending, 0);
         assert_eq!(action, Action::SearchEdit(ctrl('d')));
         assert_eq!(pending, PendingPrefix::SearchInput, "the line stays open");
-        let action = resolve(Mode::Normal, &ctrl('g'), &mut pending, 0);
-        assert_eq!(action, Action::SearchCancel, "C-g puts it away as Esc does");
-        assert_eq!(pending, PendingPrefix::None);
     }
 
     #[test]

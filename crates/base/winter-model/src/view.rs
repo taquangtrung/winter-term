@@ -3,6 +3,7 @@
 //! and the window draws.
 
 use misty::StyledText;
+use misty::widgets::FindCase;
 use winter_theme::{Rgb, Theme};
 
 use crate::paint::IconKind;
@@ -151,15 +152,12 @@ impl PickerView {
     }
 }
 
-/// A search being typed, drawn on a small card at the top-right of the pane
-/// it searches.
+/// A search typed or stepped through, drawn on a small card at the top-right
+/// of the pane it searches.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FindView {
-    /// How many characters of the query sit before the caret.
-    pub caret: usize,
-    /// Whether the caret is in its shown phase (see
-    /// [`PickerView::caret_visible`]).
-    pub caret_visible: bool,
+    /// How the search counts the case of letters.
+    pub case: FindCase,
     /// Which match the search is on of how many, drawn at the card's right
     /// as it is typed, or that it found none; `None` before anything is
     /// typed.
@@ -171,6 +169,8 @@ pub struct FindView {
     pub pane: (f32, f32, f32),
     /// What has been typed.
     pub query: String,
+    /// Whether the query is being typed, rather than stepped through.
+    pub typing: bool,
 }
 
 /// One row of a drop-down list.

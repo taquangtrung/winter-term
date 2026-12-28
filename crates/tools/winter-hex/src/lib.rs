@@ -31,6 +31,7 @@ use misty::view::{
     text,
 };
 use misty::view::{Press, Space};
+use misty::widgets::FindCase;
 use misty::{
     AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect, Theme, ThemeToken,
 };
@@ -1141,6 +1142,11 @@ impl Page for HexEditor {
         if let Some(search) = self.search.as_mut() {
             search.shown = false;
         }
+    }
+
+    /// Bytes are looked for as they are.
+    fn own_search_case(&self) -> Option<FindCase> {
+        Some(FindCase::Sensitive)
     }
 
     fn visit_viewports(&mut self, visit: &mut dyn FnMut(&mut Viewport)) {

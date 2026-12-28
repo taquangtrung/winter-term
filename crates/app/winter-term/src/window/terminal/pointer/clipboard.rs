@@ -390,6 +390,9 @@ impl App {
     pub(in crate::window) fn paste_into_focus(&mut self, text: &str) {
         let line = text.lines().next().unwrap_or_default();
         self.dirty = true;
+        if self.is_search_typed() {
+            return self.paste_on_find(line);
+        }
         match &mut self.parts.overlay {
             Some(Overlay::Confirm(_) | Overlay::DatePicker(_) | Overlay::Error(_)) => {}
             Some(Overlay::Picker(_)) => self.paste_into_palette(line),
@@ -400,9 +403,10 @@ impl App {
             Some(Overlay::Secret(input)) => input.text.push_str(line),
             Some(Overlay::ThemeName(name)) => name.push_str(line),
             Some(Overlay::EditorPrompt(prompt)) => match prompt.request.mode {
-                PromptMode::QueryReplace => {}
+                // A search is pasted on the find card, above.
+                PromptMode::QueryReplace | PromptMode::Search { .. } => {}
                 PromptMode::Secret => prompt.field.paste(text),
-                PromptMode::Search { .. } | PromptMode::Text => {
+                PromptMode::Text => {
                     prompt.field.paste(text);
                     let tab = prompt.tab;
                     self.host.debounce_prompt_input(tab);

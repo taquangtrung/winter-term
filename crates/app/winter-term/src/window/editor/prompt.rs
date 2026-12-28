@@ -10,7 +10,6 @@ use winter_model::button::ButtonGroup;
 use winter_model::editor::{PickPlacement, PromptMode, PromptReply, PromptRequest, SearchReport};
 use winter_model::input::{Key, KeyCode, Mods};
 use winter_model::layout::TabId;
-use winter_model::modal::EditOutcome;
 use winter_model::recall::{Answers, Recall};
 use winter_model::view::FieldView;
 
@@ -86,6 +85,23 @@ pub(in crate::window) struct ActionMenuCard {
     pub(in crate::window) rect: (f32, f32, f32, f32),
     /// The editor whose action menu it was.
     pub(in crate::window) tab: TabId,
+}
+
+// ========================================================================
+// Prompts Implementations
+// ========================================================================
+
+impl Prompts {
+    /// What the question tagged `tag` was answered with before, the latest
+    /// first.
+    pub(in crate::window) fn answered(&self, tag: &str) -> impl Iterator<Item = &String> {
+        self.answers.of(tag).iter().rev()
+    }
+
+    /// Keep `answer` to the question tagged `tag`, for the arrow keys.
+    pub(in crate::window) fn record(&mut self, tag: &'static str, answer: &str) {
+        self.answers.record(tag, answer);
+    }
 }
 
 // ========================================================================
@@ -199,16 +215,17 @@ impl App {
     }
 
     /// Route one key into the open search or query replace: a search is
-    /// typed in the find card, where `Enter` answers and `Esc` cancels, and
-    /// a query replace resolves on the first key it sees. A question typed
-    /// into a dialog is the window's view tree's (see [`App::answer_prompt`]).
+    /// typed on the find card, which answers it (see
+    /// [`App::type_on_find`]), and a query replace resolves on the first
+    /// key it sees. A question typed into a dialog is the window's view
+    /// tree's (see [`App::answer_prompt`]).
     pub(in crate::window) fn handle_prompt_key(&mut self, key: &Key) {
-        let key = &key.typed();
+        let typed = &key.typed();
         let Some(Overlay::EditorPrompt(prompt)) = &mut self.parts.overlay else {
             return;
         };
         self.dirty = true;
-        let answer = match (prompt.request.mode, key.chord()) {
+        let answer = match (prompt.request.mode, typed.chord()) {
             (PromptMode::QueryReplace, chord) => match chord {
                 (Mods::NONE, KeyCode::Escape)
                 | (Mods::CTRL, KeyCode::Char('g'))
@@ -224,28 +241,16 @@ impl App {
                 _ => prompt
                     .query_buttons
                     .as_mut()
-                    .and_then(|buttons| buttons.on_key(key))
+                    .and_then(|buttons| buttons.on_key(typed))
                     .map(Some),
             },
+            // Typed on the find card.
+            (PromptMode::Search { .. }, _) => {
+                self.type_on_find(*key);
+                return;
+            }
             // The dialog's own, edited in the window's view tree.
             (PromptMode::Secret | PromptMode::Text, _) => None,
-            (PromptMode::Search { .. }, (Mods::NONE, KeyCode::Escape)) => Some(None),
-            (PromptMode::Search { .. }, _) if recall_step(key).is_some() => {
-                self.recall_prompt_answer(recall_step(key) == Some(true));
-                None
-            }
-            // The search is a line of text like any other, so it takes the
-            // same Emacs keys a file does while typing.
-            (PromptMode::Search { .. }, _) => match prompt.field.on_key(key) {
-                EditOutcome::Submit => Some(Some(prompt.field.text().to_string())),
-                EditOutcome::Cancel => Some(None),
-                EditOutcome::Ignored => None,
-                _ => {
-                    let tab = prompt.tab;
-                    self.host.debounce_prompt_input(tab);
-                    None
-                }
-            },
         };
         if let Some(answer) = answer {
             self.answer_prompt(answer);
@@ -293,7 +298,7 @@ impl App {
             PromptMode::Search { .. } | PromptMode::Text
         );
         if let (true, Some(answer)) = (kept, &answer) {
-            self.host.prompts.answers.record(prompt.request.tag, answer);
+            self.host.prompts.record(prompt.request.tag, answer);
         }
         let tab_id = prompt.tab;
         let reply = PromptReply {

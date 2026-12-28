@@ -439,7 +439,7 @@ fn test_the_find_card_shows_a_search_stepped_through_until_it_ends() {
             target.tab,
             target.typing
         ),
-        ("/", "mod", searching, false),
+        ("/", "mod", searching, None),
         "shown, not typed: no caret"
     );
 
@@ -551,9 +551,9 @@ fn test_questions_are_asked_in_the_dialog_and_searches_in_the_find_popup() {
             target.tab,
             target.label.as_str(),
             target.query.as_str(),
-            target.caret
+            target.typing
         ),
-        (TabId(3), "?", "needle", 6)
+        (TabId(3), "?", "needle", Some("search-back"))
     );
 
     // And so is the terminal's own `/` line.
@@ -564,7 +564,6 @@ fn test_questions_are_asked_in_the_dialog_and_searches_in_the_find_popup() {
     let target = app.find_target().expect("forward search");
     assert_eq!(target.label, "/");
     assert_eq!(target.query, "term");
-    assert_eq!(target.caret, 4);
 
     app.term.search.reverse = true;
     assert_eq!(app.find_target().expect("reverse search").label, "?");

@@ -237,8 +237,8 @@ pub enum Action {
     QuickSelect,
     /// Abandon the search and restore the prior position.
     SearchCancel,
-    /// Edit the search query being typed with this key, as a one-line field
-    /// takes it: typing, and the Emacs keys of editing a line.
+    /// Type this key on the find card, which edits the query with it, runs
+    /// the search, or puts it away.
     SearchEdit(Key),
     /// Run the search and jump to the first match.
     SearchExecute,

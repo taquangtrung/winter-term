@@ -415,9 +415,8 @@ pub(in crate::window) struct WindowParts {
     /// The element of the tree asked to take the keyboard while the tree
     /// was out of its place, handed to it once back.
     pub(in crate::window) tree_focus: Option<String>,
-    /// The find card the window's tree draws, and the pane it hangs over;
-    /// `None` while no search is typed.
-    pub(in crate::window) find_card: Option<frame::find::ShownFind>,
+    /// The card a search is typed on, which the window's tree draws.
+    pub(in crate::window) find: frame::find::Find,
     /// The Floating Terminals: the window's terminal tabs in a strip of
     /// their own, over the middle of the window.
     pub(in crate::window) floating: terminal::floating::FloatingTerminals,
