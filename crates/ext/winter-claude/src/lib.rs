@@ -370,9 +370,7 @@ mod tests {
         let two_hours_ahead = |_| 2 * 3600;
         assert_eq!(
             describe(&windows, &two_hours_ahead).as_deref(),
-            Some(
-                "42%\u{2009}16:05 \u{00b7} 10%\u{2009}Mon\u{2009}11:00 \u{00b7} 3%\u{2009}--"
-            )
+            Some("42%\u{2009}16:05 \u{00b7} 10%\u{2009}Mon\u{2009}11:00 \u{00b7} 3%\u{2009}--")
         );
         assert_eq!(
             describe_compact(&windows).as_deref(),

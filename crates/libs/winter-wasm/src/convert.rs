@@ -2,10 +2,10 @@
 
 use winter_ext_api::{
     CompletionItem, CompletionRequest, Completions, Diagnostic, Document, Event, FetchError,
-    Fetched, Field, HeaderItem, HeaderPlace, Icon, InlineAnswer, InlineEdit, InlineKind, InlineOffer,
-    InlineRequest, Install, Line, PathStep, PickerEvent, PickerRow, PickerSpec, Platform, Ran,
-    Request, RunError, ServerSaid, ServerSpec, SettingValue, Severity, Status, Styled,
-    TextPosition, TextRange, Tone, ViewHeader, ViewKey,
+    Fetched, Field, HeaderItem, HeaderPlace, Icon, InlineAnswer, InlineEdit, InlineKind,
+    InlineOffer, InlineRequest, Install, Line, PathStep, PickerEvent, PickerRow, PickerSpec,
+    Platform, Ran, Request, RunError, ServerSaid, ServerSpec, SettingValue, Severity, Status,
+    Styled, TextPosition, TextRange, Tone, ViewHeader, ViewKey,
 };
 
 use super::bindings::winter::extension::types;

@@ -2585,7 +2585,11 @@ mod tests {
         let (text, read) = decode_form(&sent, 2);
         assert_eq!(text, "Water\nthe roses");
         assert_eq!(read, ["Garden", "ab"], "a separator typed is left out");
-        assert_eq!(encode_form("Plain", &[]), "Plain", "no fields, the text alone");
+        assert_eq!(
+            encode_form("Plain", &[]),
+            "Plain",
+            "no fields, the text alone"
+        );
         assert_eq!(
             decode_form("Plain", 1),
             ("Plain".to_string(), vec![String::new()]),

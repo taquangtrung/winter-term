@@ -25,11 +25,11 @@ use std::time::Duration;
 
 use winter_ext_api::{
     CompletionRequest, Completions, Diagnostic, Document, Event, Extension, FetchError, Fetched,
-    Field, FieldKind, Host, ID_SEPARATOR, Icon, InlineAnswer, InlineEdit, InlineKind, InlineOffer, InlineRequest,
-    Line, PickerChoice, PickerEvent, PickerEvents, PickerId, PickerRow, PickerSpec, Platform,
-    ProgramOutput, Ran, Registry, Repaint, Reply, Request, Response, RunError, ServerAnswer,
-    ServerEvent, ServerSaid, ServerSpec, ServerStatus, SettingValue, Settings, Severity, Status,
-    TextPosition, TextRange, Tone, View, ViewHeader, Work,
+    Field, FieldKind, Host, ID_SEPARATOR, Icon, InlineAnswer, InlineEdit, InlineKind, InlineOffer,
+    InlineRequest, Line, PickerChoice, PickerEvent, PickerEvents, PickerId, PickerRow, PickerSpec,
+    Platform, ProgramOutput, Ran, Registry, Repaint, Reply, Request, Response, RunError,
+    ServerAnswer, ServerEvent, ServerSaid, ServerSpec, ServerStatus, SettingValue, Settings,
+    Severity, Status, TextPosition, TextRange, Tone, View, ViewHeader, Work,
 };
 
 use self::bindings::exports::winter::extension::guest::{self, Guest, GuestView};
