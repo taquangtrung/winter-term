@@ -26,6 +26,7 @@ use winter_text::settings::EditorSettings;
 use super::frame_grid::{build_frame_grid, build_outlined_grid, screen_row_starts};
 use super::inspect::token_inspect_popup;
 use super::popups::{PickerLook, card_runs, key_hint_title, key_hint_view, session_view};
+use crate::watchdog;
 use crate::window::editor::buffers::ScreenSkip;
 use crate::window::frame::pane_popups::PanePopups;
 use crate::window::input::sequence::KEY_HINT_DELAY;
@@ -41,6 +42,7 @@ use crate::window::terminal::navigation::search::{
     painted_match_spans, query_match_spans, visible_match_cells,
 };
 use crate::window::{App, Selection};
+use crate::worklog::Stage;
 
 // ========================================================================
 // Constants
@@ -1154,6 +1156,7 @@ impl App {
         {
             self.tabs.layout.set_scale(scale as f32);
         }
+        watchdog::stage(Stage::new("draw: catch up the views"));
         // What came into sight or went since the last frame hears so; the
         // views shown then show the window as it is now: the outline of the
         // tab worked in, the builds.
@@ -1186,6 +1189,7 @@ impl App {
         // `resize_all_panes` via `status_bar_visible` so pane geometry and the
         // PTY's row count always agree with what's drawn here.
         let status_enabled = self.status_bar_visible();
+        watchdog::stage(Stage::new("draw: work out the panes"));
         // Built before the renderer is borrowed too: it fills the palette's
         // icon cache, which needs the app mutably.
         let mut palette_view = self.palette_popup();
@@ -1313,6 +1317,7 @@ impl App {
             .then(|| self.hovered_pane(&bounds))
             .flatten();
         let search = self.status_search();
+        watchdog::stage(Stage::new("draw: status bar"));
         // Built only for a bar that shows: building it reads the disk.
         // Misty's status bar draws it over the frame.
         let _ = notice;
@@ -1324,6 +1329,7 @@ impl App {
             self.status_bar_height()
                 .unwrap_or_else(|| crate::render::status_bar_height_px(ch))
         });
+        watchdog::stage(Stage::new("draw: work out the panes"));
         self.parts.last_frame.find = self.find_popup(&rects);
         // The key menus are sized to, and centred in, the focused pane: the
         // whole of it, its gutter and header too, not just its text.
@@ -1402,6 +1408,7 @@ impl App {
         let Some(renderer) = self.renderer.as_mut() else {
             return;
         };
+        watchdog::stage(Stage::new("draw: the panes"));
         refresh_block_textures(
             &mut self.term.image_blocks,
             &self.open_tabs,

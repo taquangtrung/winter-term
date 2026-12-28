@@ -22,6 +22,7 @@ use winter_model::layout::TabId;
 use winter_model::monitor::{MonitorAnswer, MonitorQuery, ProcessDetails};
 use winter_model::units::format_size;
 
+use crate::watchdog;
 use crate::window::App;
 use winter_base::wake::Waker;
 
@@ -30,6 +31,7 @@ use self::search::{search_tree, walk_size};
 use crate::window::EditorHost;
 use crate::window::editor::buffers::Owner;
 use crate::window::notice::{InternalError, WindowNotice};
+use crate::worklog::Stage;
 
 // ========================================================================
 // Constants
@@ -382,7 +384,8 @@ impl App {
             let Some(slot) = self.open_tabs.owner_page_mut(owner) else {
                 continue;
             };
-            let outcome = slot.page.on_job(reply);
+            let stage = Stage::for_page("job reply", slot.page.type_name());
+            let outcome = watchdog::within(stage, || slot.page.on_job(reply));
             self.act_on_owner_outcome(owner, outcome);
             any = true;
         }

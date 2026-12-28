@@ -15,6 +15,7 @@ use winter_model::layout::TabId;
 
 use crate::window::App;
 use crate::window::frame::view_tree::WindowPart;
+use crate::worklog::Stage;
 
 // ========================================================================
 // Constants
@@ -86,9 +87,12 @@ impl App {
             };
             if let Some(mut page) = self.open_tabs.page_to_draw(&tab) {
                 // Named while it draws, for a hang's report.
-                crate::watchdog::drawing(Some(page.type_name()));
+                let name = page.type_name();
+                crate::watchdog::drawing(Some(name));
                 // A page laid out taller than its pane stops at its edges.
-                frame.clipped(body, |frame| page.draw_view(frame, body, theme));
+                crate::watchdog::within(Stage::for_page("draw page", name), || {
+                    frame.clipped(body, |frame| page.draw_view(frame, body, theme));
+                });
                 crate::watchdog::drawing(None);
             }
         }

@@ -603,6 +603,8 @@ impl App {
             return;
         }
         let (handover, announced) = crate::session::handover_env();
+        // The time spent is this image's to tell: the new one begins afresh.
+        crate::watchdog::log_period(|| self.held());
         let error = std::process::Command::new(&exe)
             .args(relaunch_args())
             .env(handover, announced)

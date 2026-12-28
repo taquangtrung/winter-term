@@ -41,6 +41,7 @@ use crate::editors::notifications::NotificationsEditor;
 use crate::editors::settings::SettingsEditor;
 use crate::editors::todo::TodoPage;
 use crate::session::EditorSession;
+use crate::watchdog;
 use winter_base::edit_wait::EditWaiter;
 use winter_base::project;
 use winter_dir::DirEditor;
@@ -65,6 +66,7 @@ use super::panels::ViewKind;
 use super::{App, SPLIT_RATIO};
 use crate::window::editor::buffers::{BufferId, Owner};
 use crate::window::editor::notice::HostNotice;
+use crate::worklog::Stage;
 use buffers::PageRef;
 
 // ========================================================================
@@ -945,7 +947,8 @@ impl App {
                 continue;
             };
             *slot.tick_at = None;
-            let outcome = slot.page.on_tick(now);
+            let stage = Stage::for_page("page tick", slot.page.type_name());
+            let outcome = watchdog::within(stage, || slot.page.on_tick(now));
             self.act_on_owner_outcome(owner, outcome);
         }
         let pages = self

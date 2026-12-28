@@ -32,6 +32,7 @@ pub(crate) mod render;
 pub mod session;
 pub mod watchdog;
 pub mod window;
+pub mod worklog;
 pub mod workspace;
 
 pub use extensions::read_disabled;

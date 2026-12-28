@@ -21,6 +21,7 @@ use crate::window::frame::canvas::Textures;
 use crate::window::input::sequence::is_hint_redraw_due;
 use crate::window::notice::{InternalError, WindowNotice};
 use crate::window::{App, CURSOR_BLINK_PERIOD};
+use crate::worklog::{self, Stage};
 
 // ========================================================================
 // Constants
@@ -158,6 +159,7 @@ impl Application for App {
         // The window's parts step under the guard too: a panic in one is
         // told and drawn past, and the turn still ends below.
         if let Some(window) = window {
+            watchdog::stage(Stage::new("the window's parts"));
             self.survive(|app| {
                 let tooltip = app
                     .parts
@@ -180,7 +182,7 @@ impl Application for App {
         }
         self.flush_window(cx);
         // The window waits next: the turn is over.
-        watchdog::idle(|| self.turn_detail());
+        watchdog::idle(|| self.turn_detail(), || self.held());
         wakeup
     }
 
@@ -197,12 +199,16 @@ impl Application for App {
     }
 
     fn cursor_at(&self, _window: WindowId, point: Point) -> CursorIcon {
-        self.cursor_icon_at(point.x, point.y)
+        watchdog::within(Stage::new("pointer shape"), || {
+            self.cursor_icon_at(point.x, point.y)
+        })
     }
 
     fn render(&mut self, _window: WindowId, frame: &mut Frame) {
         watchdog::busy("render");
         self.survive(|app| app.draw_into(frame));
+        // What misty does with the frame, until it calls Winter again.
+        watchdog::stage(Stage::new("hand the frame to the GPU"));
     }
 
     /// A screen reader's action goes to what described the node it names:
@@ -279,6 +285,20 @@ impl App {
         }
     }
 
+    /// What the window has open and the memory it takes, for the log of
+    /// where its time goes: what grows is what a slow window has more of.
+    pub(in crate::window) fn held(&self) -> String {
+        let memory = worklog::memory_mb()
+            .map(|mb| format!(", {mb} MB"))
+            .unwrap_or_default();
+        format!(
+            "{} tabs, {} terminals, {} buffers{memory}",
+            self.layout().members().len(),
+            self.open_tabs.terminals().count(),
+            self.open_tabs.editor_buffers().count(),
+        )
+    }
+
     /// Hand what the window was asked to misty.
     fn flush_window(&mut self, cx: &mut AppContext<'_, crate::window::WindowMessage>) {
         if let Some(window) = &self.window {
@@ -315,7 +335,9 @@ impl App {
             self.resize_window((width, height), scale_factor);
         }
         self.render_frame();
+        watchdog::stage(Stage::new("draw: lay out the window's parts"));
         self.dress_tree(frame);
+        watchdog::stage(Stage::new("draw: the window's parts"));
         self.draw_view_tree(frame);
     }
 
@@ -475,6 +497,7 @@ impl App {
         }
 
         self.reap_dead_panes();
+        watchdog::stage(Stage::new("extensions"));
         // What extensions' slow work handed back, run on this thread; the
         // queries their pickers settled on; what the editors show that
         // extensions have not heard of; and a repaint an extension asked for
@@ -494,7 +517,9 @@ impl App {
         if self.quit_if_requested(cx) {
             return None;
         }
+        watchdog::stage(Stage::new("read the terminals"));
         let any_output = self.drain_all_panes();
+        watchdog::stage(Stage::new("timers"));
 
         if any_output {
             // A Vim prompt edit just echoed back: re-seed the nav cursor onto the
@@ -569,6 +594,7 @@ impl App {
             self.save_app_state();
         }
 
+        watchdog::stage(Stage::new("job replies"));
         // Answers from editor jobs. Each worker wakes the loop as it answers,
         // so a running job needs no faster poll to be heard.
         if self.deliver_finished_jobs() {
@@ -583,6 +609,7 @@ impl App {
         if self.announce_stopped_editors() {
             self.dirty = true;
         }
+        watchdog::stage(Stage::new("agents"));
         // What the managed agents' thread found: a worktree made, the agents
         // listed. It wakes the loop as it answers.
         if self.take_agent_work() {
@@ -592,15 +619,18 @@ impl App {
         if self.take_remote_reads() {
             self.dirty = true;
         }
+        watchdog::stage(Stage::new("language servers"));
         // What the language servers said, handed to the editors it is for.
         if self.deliver_lsp() {
             self.dirty = true;
         }
+        watchdog::stage(Stage::new("debuggers"));
         // What the debuggers and what they work for said, and the marks it
         // leaves on the files.
         if self.deliver_debug() {
             self.dirty = true;
         }
+        watchdog::stage(Stage::new("page ticks"));
         // Editors that keep themselves current (the process monitor) ask for
         // their next refresh here, and the loop wakes for the earliest.
         let editor_tick = self.tick_editors(Instant::now());
@@ -609,6 +639,7 @@ impl App {
         if self.call_extension_inlines() {
             self.dirty = true;
         }
+        watchdog::stage(Stage::new("pickers and spinners"));
         let picker_tick = self.tick_picker(Instant::now());
         // A busy row's spinner in the open picker turns as the tabs' do: a
         // frame once its turn is due, never one each time the loop wakes,
@@ -626,8 +657,10 @@ impl App {
             self.dirty = true;
         }
         let spinner_tick = self.update_spinners(Instant::now());
+        watchdog::stage(Stage::new("subagents"));
         let subagent_tick = self.follow_subagents(Instant::now());
 
+        watchdog::stage(Stage::new("deadlines"));
         // Typing into a search or an editor's question, handed on once it
         // pauses.
         let search_tick = self.settle_search(Instant::now());

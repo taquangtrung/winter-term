@@ -605,9 +605,9 @@ impl From<WindowNotice> for Notice {
             OutputReset(why) => Notice::error(format!(
                 "a terminal's output hit an internal error and its reading was reset: {why}"
             )),
-            Profiling(true) => Notice::info(
-                "Profiling on: slow moments and freezes are recorded, warnings kept in winter.log",
-            ),
+            Profiling(true) => {
+                Notice::info("Profiling on: frames are counted, warnings kept in winter.log")
+            }
             Profiling(false) => Notice::info("Profiling off"),
             RainbowParens(on) => Notice::info(format!("rainbow parens {}", toggle_word(on))),
             ReattachFailed(Failure { error, what }) => Notice::error(format!(

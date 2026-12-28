@@ -1,12 +1,12 @@
 //! Profiling, off by default, and what a running window says about itself.
 //!
 //! Profiling is turned on for a window by launching it with [`PROFILE_FLAG`]
-//! or by the command that toggles it ([`set_profiling`]): the watchdog then
-//! keeps the window's slow turns and writes its threads when it freezes
-//! ([`crate::watchdog`]), and warnings go to `winter.log` too
-//! ([`crate::logging`]), and the window counts its frames, how long each
-//! took to draw, and which tabs' output asked for them ([`note_frame`],
-//! [`note_output`]). Off, none of it does any work.
+//! or by the command that toggles it ([`set_profiling`]): warnings then go to
+//! `winter.log` too ([`crate::logging`]), and the window counts its frames,
+//! how long each took to draw, and which tabs' output asked for them
+//! ([`note_frame`], [`note_output`]). Off, none of it does any work. Slow
+//! turns, freezes ([`crate::watchdog`]), and where the time goes
+//! ([`crate::worklog`]) are recorded either way.
 //!
 //! What a running window says about itself for `winter profile`: its version,
 //! GPU, the programs under it, its recent slow turns, and every thread's
@@ -74,6 +74,10 @@ pub struct Diagnosis {
     pub turns: String,
     /// Its version.
     pub version: String,
+    /// Where its thread's time went in the period under way; empty from a
+    /// window too old to say.
+    #[serde(default)]
+    pub work: String,
 }
 
 /// The frames drawn in the last [`FRAME_WINDOW`], and the tabs whose output
@@ -93,6 +97,9 @@ pub struct ReportFiles {
     pub log: Option<PathBuf>,
     /// `settings.darl`.
     pub settings: PathBuf,
+    /// The log of where the window's time went, when there is a state
+    /// directory.
+    pub time_log: Option<PathBuf>,
 }
 
 // ========================================================================
@@ -100,11 +107,10 @@ pub struct ReportFiles {
 // ========================================================================
 
 /// Turn profiling on or off for the rest of the process, or until turned
-/// again: the watchdog's record of slow turns and freezes, and the log file.
+/// again: the count of frames, and the log file.
 pub fn set_profiling(on: bool) {
     PROFILING.store(on, Ordering::Relaxed);
     crate::logging::set_file(on);
-    crate::watchdog::set_watching(on);
 }
 
 /// Whether profiling is on.
@@ -122,6 +128,7 @@ pub(crate) fn take() -> Diagnosis {
         threads: threads(),
         turns: crate::watchdog::recent_turns(),
         version: env!("WINTER_BUILD_VERSION").to_string(),
+        work: crate::watchdog::work_so_far(),
     }
 }
 
@@ -257,6 +264,7 @@ pub fn report(diagnosis: Result<Diagnosis, String>, files: &ReportFiles) -> Stri
             let gpu = window.gpu.as_deref().unwrap_or("(not opened yet)");
             let _ = writeln!(out, "GPU: {gpu}");
             section(&mut out, "Programs under the window", &window.processes);
+            section(&mut out, "Where the window's time goes", &window.work);
             section(&mut out, "Frames", &window.frames);
             section(&mut out, "Recent slow turns", &window.turns);
             section(&mut out, "Threads", &window.threads);
@@ -266,7 +274,11 @@ pub fn report(diagnosis: Result<Diagnosis, String>, files: &ReportFiles) -> Stri
         }
     }
     section(&mut out, "settings.darl", &read_or_say(&files.settings));
-    for (name, path) in [("winter.log", &files.log), ("crash.log", &files.crash_log)] {
+    for (name, path) in [
+        ("time.log", &files.time_log),
+        ("winter.log", &files.log),
+        ("crash.log", &files.crash_log),
+    ] {
         let body = match path {
             Some(path) => tail(&read_or_say(path), LOG_TAIL_LINES),
             None => "(no state directory)".to_string(),
@@ -693,6 +705,7 @@ mod tests {
             crash_log: Some(dir.join("crash.log")),
             log: Some(log),
             settings,
+            time_log: None,
         };
         let report = report(Err("connection refused".to_string()), &files);
         let _ = std::fs::remove_dir_all(&dir);

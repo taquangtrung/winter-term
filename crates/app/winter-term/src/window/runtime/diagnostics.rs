@@ -83,6 +83,7 @@ impl App {
             crash_log: winter_base::crash_log::path(),
             log: crate::logging::log_path(),
             settings: crate::paths::config_dir().join("settings.darl"),
+            time_log: crate::worklog::path(),
         };
         let (tx, rx) = mpsc::channel();
         let waker = self.runtime.waker.clone();

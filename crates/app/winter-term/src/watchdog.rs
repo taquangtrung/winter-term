@@ -9,24 +9,25 @@
 //!   ([`restart`]), its programs in mux sessions living on, unless it was
 //!   itself started after a hang within [`RESTART_GUARD`], so a page that
 //!   hangs each time cannot start Winter over and over.
-//! - **Slow turns**, while profiling is on ([`set_watching`], from
-//!   [`crate::diagnose::set_profiling`]): each turn of the event loop that
-//!   runs past [`SLOW_TURN`] is kept (what it handled, how long, the tab it
-//!   ended on), the last [`MAX_SLOW_TURNS`] of them, for a crash or `winter
-//!   profile` to show what the window was doing; one past [`LOGGED_TURN`] is
-//!   logged too. Off, marking a turn is one atomic read.
+//! - **Turns**, always: each turn of the event loop is split into stages
+//!   whose time is added up ([`crate::worklog`]), and one that runs past
+//!   [`SLOW_TURN`] is kept (what it handled, how long, the stage that took
+//!   longest, the tab it ended on), the last [`MAX_SLOW_TURNS`] of them, for
+//!   a crash or `winter profile` to show what the window was doing; one past
+//!   [`LOGGED_TURN`] is logged too.
 //!
 //! Nothing is watched until the program starts it ([`start`]), so tests
 //! never write to the user's crash log or start Winter again.
 
 use std::collections::VecDeque;
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use misty::{HangReport, HangWatch};
 use winter_date::DateTime;
+
+use crate::worklog::{self, Stage, Worklog};
 
 // ========================================================================
 // Constants
@@ -58,12 +59,14 @@ const LOGGED_TURN: Duration = Duration::from_secs(1);
 /// How many slow turns are kept, the oldest dropped first.
 const MAX_SLOW_TURNS: usize = 200;
 
+/// The thread writing a period's entry, as `/proc` and a debugger show it.
+const LOG_THREAD: &str = "winter-worklog";
+
 /// How many kinds of work one turn records.
 const MAX_KINDS: usize = 8;
 
-/// What a report says of the turns while profiling is off.
-const NOT_WATCHING: &str = "(profiling is off: turn it on with Developer: Toggle Window Profiling, \
-                            or launch Winter with `winter --profile`)\n";
+/// What a report says of the turns before the watchdog starts.
+const NOT_WATCHING: &str = "(the watchdog is not running)\n";
 
 /// The watchdog, once the program starts it.
 static WATCH: OnceLock<Arc<Watch>> = OnceLock::new();
@@ -78,9 +81,7 @@ static DRAWING: Mutex<Option<&'static str>> = Mutex::new(None);
 
 /// The window's turns, shared with the thread a hang is told on.
 struct Watch {
-    /// Whether it watches: profiling is on.
-    watching: AtomicBool,
-    /// The turn under way and the slow ones kept.
+    /// The turn under way, the slow ones kept, and the time spent.
     state: Mutex<State>,
 }
 
@@ -96,13 +97,14 @@ enum HangAction {
     Wait,
 }
 
-/// The turn under way and the slow ones kept.
-#[derive(Default)]
+/// The turn under way, the slow ones kept, and the time spent.
 struct State {
     /// The slow turns kept, oldest first.
     slow: VecDeque<SlowTurn>,
     /// The turn under way.
     turn: Turn,
+    /// Where the period's time went.
+    work: Worklog,
 }
 
 /// The window's turn under way, if any.
@@ -112,6 +114,8 @@ struct Turn {
     began: Option<Instant>,
     /// What it has handled so far (`input: key`, `render`), each once.
     kinds: Vec<&'static str>,
+    /// The stage that ran longest at once so far, and how long.
+    longest: Option<(Stage, Duration)>,
 }
 
 /// A turn that ran past [`SLOW_TURN`].
@@ -122,6 +126,8 @@ struct SlowTurn {
     detail: String,
     /// What it handled.
     kinds: Vec<&'static str>,
+    /// The stage that ran longest at once, and how long.
+    longest: Option<(Stage, Duration)>,
     /// How long it ran.
     took: Duration,
 }
@@ -134,65 +140,99 @@ impl Watch {
     /// A watch with the window waiting.
     fn new() -> Self {
         Self {
-            watching: AtomicBool::new(false),
-            state: Mutex::new(State::default()),
-        }
-    }
-
-    /// Watch from now on, or stop: a turn under way is let go, its end
-    /// unreported.
-    fn set_watching(&self, on: bool) {
-        self.watching.store(on, Ordering::Relaxed);
-        if !on && let Ok(mut state) = self.state.lock() {
-            state.turn = Turn::default();
+            state: Mutex::new(State {
+                slow: VecDeque::new(),
+                turn: Turn::default(),
+                work: Worklog::new(Instant::now(), worklog::thread_cpu()),
+            }),
         }
     }
 
     /// Mark a turn handling `kind` begun, or `kind` added to the one under
     /// way.
     fn busy(&self, kind: &'static str) {
-        if !self.watching.load(Ordering::Relaxed) {
-            return;
-        }
+        let now = Instant::now();
         let Ok(mut state) = self.state.lock() else {
             return;
         };
+        state.enter(Some(Stage::new(kind)), now);
         let turn = &mut state.turn;
         if turn.began.is_none() {
-            *turn = Turn {
-                began: Some(Instant::now()),
-                kinds: vec![kind],
-            };
-        } else if !turn.kinds.contains(&kind) && turn.kinds.len() < MAX_KINDS {
+            turn.began = Some(now);
+        }
+        if !turn.kinds.contains(&kind) && turn.kinds.len() < MAX_KINDS {
             turn.kinds.push(kind);
         }
     }
 
+    /// Mark the turn under way as doing `stage` from now on. Between turns
+    /// it marks nothing.
+    fn stage(&self, stage: Stage) {
+        if let Ok(mut state) = self.state.lock()
+            && state.turn.began.is_some()
+        {
+            state.enter(Some(stage), Instant::now());
+        }
+    }
+
+    /// Run `work` as `stage`, then go back to what was under way before, or
+    /// to waiting.
+    fn within<T>(&self, stage: Stage, work: impl FnOnce() -> T) -> T {
+        let before = self.state.lock().ok().and_then(|mut state| {
+            let before = state.work.running();
+            state.enter(Some(stage), Instant::now());
+            before
+        });
+        let answer = work();
+        if let Ok(mut state) = self.state.lock() {
+            state.enter(before, Instant::now());
+        }
+        answer
+    }
+
     /// Mark the window waiting, keeping the turn when it was slow, with
-    /// `detail` asked for only then.
-    fn idle(&self, detail: impl FnOnce() -> String) {
-        if !self.watching.load(Ordering::Relaxed) {
-            return;
-        }
-        let Ok(mut state) = self.state.lock() else {
-            return;
-        };
+    /// `detail` asked for only then. A period that has run its time is
+    /// handed back as an entry for the log, with `held` asked for only then.
+    fn idle(
+        &self,
+        detail: impl FnOnce() -> String,
+        held: impl FnOnce() -> String,
+    ) -> Option<String> {
+        let now = Instant::now();
+        let mut state = self.state.lock().ok()?;
+        state.enter(None, now);
         let turn = std::mem::take(&mut state.turn);
+        let took = now.saturating_duration_since(turn.began?);
+        state.work.count_turn(took);
+        let over = state.work.is_over(now);
         drop(state);
-        let Some(began) = turn.began else {
-            return;
-        };
-        let took = began.elapsed();
-        if took < SLOW_TURN {
-            return;
+        // The window's facts are asked for with nothing locked.
+        let entry = over.then(|| self.end_period(held)).flatten();
+        if took >= SLOW_TURN {
+            self.keep_slow(SlowTurn {
+                at: DateTime::now_local(),
+                detail: detail(),
+                kinds: turn.kinds,
+                longest: turn.longest,
+                took,
+            });
         }
-        let slow = SlowTurn {
-            at: DateTime::now_local(),
-            detail: detail(),
-            kinds: turn.kinds,
-            took,
-        };
-        if took >= LOGGED_TURN {
+        entry
+    }
+
+    /// Begin a new period, handing the one ended back as an entry when it
+    /// was busy enough to log, `held` asked for only then.
+    fn end_period(&self, held: impl FnOnce() -> String) -> Option<String> {
+        let (now, cpu) = (Instant::now(), worklog::thread_cpu());
+        let ended = std::mem::replace(&mut self.state.lock().ok()?.work, Worklog::new(now, cpu));
+        ended
+            .is_worth_logging()
+            .then(|| ended.describe(now, cpu, &held()))
+    }
+
+    /// Keep `slow`, the oldest kept dropped for it, and log one long enough.
+    fn keep_slow(&self, slow: SlowTurn) {
+        if slow.took >= LOGGED_TURN {
             log::warn!("a slow turn of the window: {}", slow.describe());
         }
         let Ok(mut state) = self.state.lock() else {
@@ -219,9 +259,14 @@ impl Watch {
         {
             let _ = writeln!(
                 out,
-                "now, for {:.2}s: {}",
+                "now, for {:.2}s: {}{}",
                 began.elapsed().as_secs_f64(),
-                state.turn.kinds.join(", ")
+                state.turn.kinds.join(", "),
+                state
+                    .work
+                    .running()
+                    .map(|stage| format!(", at {}", stage.describe()))
+                    .unwrap_or_default()
             );
         }
         match out.is_empty() {
@@ -232,15 +277,36 @@ impl Watch {
 }
 
 // ========================================================================
+// State Implementations
+// ========================================================================
+
+impl State {
+    /// Go from the stage under way to `stage`, or to waiting, at `now`,
+    /// keeping the turn's longest.
+    fn enter(&mut self, stage: Option<Stage>, now: Instant) {
+        let ended = self.work.enter(stage, now);
+        if let Some((_, took)) = ended
+            && self.turn.longest.is_none_or(|(_, longest)| took > longest)
+        {
+            self.turn.longest = ended;
+        }
+    }
+}
+
+// ========================================================================
 // SlowTurn Implementations
 // ========================================================================
 
 impl SlowTurn {
-    /// One line: when it ended, how long it ran, what it handled, and the
-    /// tab it ended on.
+    /// One line: when it ended, how long it ran, what it handled, the tab
+    /// it ended on, and the stage that took longest.
     fn describe(&self) -> String {
+        let longest = self
+            .longest
+            .map(|(stage, took)| format!(", {:.2}s of it {}", took.as_secs_f64(), stage.describe()))
+            .unwrap_or_default();
         format!(
-            "{} {:>6.2}s {} (in {})",
+            "{} {:>6.2}s {} (in {}){longest}",
             self.at.format("%H:%M:%S%.3f"),
             self.took.as_secs_f64(),
             self.kinds.join(", "),
@@ -284,27 +350,57 @@ pub fn busy(kind: &'static str) {
     }
 }
 
-/// Mark the window waiting for its next event: called last before it
-/// waits. `detail`, the focused tab, is asked for only for a slow turn.
-pub fn idle(detail: impl FnOnce() -> String) {
+/// Mark the turn under way as doing `stage` from now on, until the next
+/// mark.
+pub(crate) fn stage(stage: Stage) {
     if let Some(watch) = WATCH.get() {
-        watch.idle(detail);
+        watch.stage(stage);
+    }
+}
+
+/// Run `work` as `stage`, then go back to the stage that was under way.
+pub(crate) fn within<T>(stage: Stage, work: impl FnOnce() -> T) -> T {
+    match WATCH.get() {
+        Some(watch) => watch.within(stage, work),
+        None => work(),
+    }
+}
+
+/// Mark the window waiting for its next event: called last before it
+/// waits. `detail`, the focused tab, is asked for only for a slow turn, and
+/// `held`, what the window has open, only as a period's time is logged,
+/// which a thread of its own writes.
+pub fn idle(detail: impl FnOnce() -> String, held: impl FnOnce() -> String) {
+    let entry = WATCH.get().and_then(|watch| watch.idle(detail, held));
+    if let Some(entry) = entry {
+        let _ = std::thread::Builder::new()
+            .name(LOG_THREAD.to_string())
+            .spawn(move || worklog::append(&entry));
+    }
+}
+
+/// Log the period under way now, before a reload ends this image with it.
+pub(crate) fn log_period(held: impl FnOnce() -> String) {
+    if let Some(entry) = WATCH.get().and_then(|watch| watch.end_period(held)) {
+        worklog::append(&entry);
+    }
+}
+
+/// Where the time of the period under way went so far, for a report.
+pub(crate) fn work_so_far() -> String {
+    let state = WATCH.get().and_then(|watch| watch.state.lock().ok());
+    match state {
+        // The reader's processor time is not the window's, so none is told.
+        Some(state) => state.work.describe(Instant::now(), None, ""),
+        None => NOT_WATCHING.to_string(),
     }
 }
 
 /// The slow turns kept and the one under way, for a report.
 pub(crate) fn recent_turns() -> String {
     match WATCH.get() {
-        Some(watch) if watch.watching.load(Ordering::Relaxed) => watch.describe(),
-        Some(_) | None => NOT_WATCHING.to_string(),
-    }
-}
-
-/// Watch the window's turns from now on, or stop: only turning profiling on
-/// or off calls it.
-pub(crate) fn set_watching(on: bool) {
-    if let Some(watch) = WATCH.get() {
-        watch.set_watching(on);
+        Some(watch) => watch.describe(),
+        None => NOT_WATCHING.to_string(),
     }
 }
 
@@ -393,7 +489,7 @@ fn restart(report: &HangReport) {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::AtomicBool;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::thread;
 
     use misty::HangPhase;
@@ -445,24 +541,38 @@ mod tests {
     }
 
     #[test]
-    fn test_nothing_is_kept_while_profiling_is_off() {
+    fn test_work_between_turns_begins_none_and_work_within_one_goes_back_to_its_stage() {
         let watch = Watch::new();
-        watch.busy("input");
-        thread::sleep(SLOW_TURN + SLOW_TURN / 4);
-        watch.idle(String::new);
-        assert_eq!(watch.describe(), "(none)\n", "no slow turn kept");
+        let running = || watch.state.lock().expect("held").work.running();
+        watch.stage(Stage::new("stray"));
+        assert_eq!(running(), None, "no turn to be a stage of");
+        watch.within(Stage::new("pointer"), || {
+            assert_eq!(running(), Some(Stage::new("pointer")));
+        });
+        assert_eq!(running(), None, "waiting again");
+        watch.busy("render");
+        watch.within(Stage::new("page"), || {});
+        assert_eq!(running(), Some(Stage::new("render")));
+        assert_eq!(
+            watch.idle(String::new, String::new),
+            None,
+            "period not over"
+        );
+        assert_eq!(running(), None);
     }
 
     #[test]
     fn test_a_slow_turn_is_kept_with_what_it_handled_and_a_quick_one_never_asks_for_detail() {
         let watch = Watch::new();
-        watch.set_watching(true);
         let asked = AtomicBool::new(false);
         watch.busy("input: key");
-        watch.idle(|| {
-            asked.store(true, Ordering::SeqCst);
-            String::new()
-        });
+        watch.idle(
+            || {
+                asked.store(true, Ordering::SeqCst);
+                String::new()
+            },
+            String::new,
+        );
         assert!(
             !asked.load(Ordering::SeqCst),
             "a quick turn asks for nothing"
@@ -472,11 +582,12 @@ mod tests {
         watch.busy("render");
         watch.busy("input: key");
         thread::sleep(SLOW_TURN + SLOW_TURN / 4);
-        watch.idle(|| "terminal running claude".to_string());
+        watch.idle(|| "terminal running claude".to_string(), String::new);
         let kept = watch.describe();
         assert!(
-            kept.contains("input: key, render (in terminal running claude)"),
+            kept.contains("input: key, render (in terminal running claude), 0."),
             "{kept}"
         );
+        assert!(kept.trim_end().ends_with("s of it input: key"), "{kept}");
     }
 }

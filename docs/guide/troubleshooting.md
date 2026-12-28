@@ -10,6 +10,20 @@ Winter watches for this itself, with profiling on or off:
 - Still frozen after a minute, Winter starts again. Programs in [mux sessions](terminal.md) keep running; those in other terminals end.
 - A window that freezes again within ten minutes of such a restart is not restarted again. Close it, then open the page that froze only once it is fixed.
 
+## When the window feels slow
+
+Winter always keeps count of where its time goes. Every ten minutes in which it was busy, and at each `Window: Reload`, it adds an entry to `time.log`, so a slow window can be looked into after a reload cured it.
+
+```text
+2026-12-28 09:29, 10.0 min: 21.0% busy (14.2% on a processor), 2627 turns, 23 over 16 ms, longest 81 ms; 9 tabs, 8 terminals, 1 buffers, 105 MB
+   15.8%    94.80 s     1720 times,    55.0 ms at most  hand the frame to the GPU
+    1.1%     6.60 s     2627 times,     5.9 ms at most  read the terminals
+```
+
+- **Busy** is the share of the time the window worked. Much of it off a processor means the machine is overloaded, not Winter.
+- The lines under it are what took the longest, the longest first.
+- `Developer: Write a Profiling Report` shows the time since the last entry too.
+
 ## Profiling
 
 Profiling is off by default. Turn it on to have Winter record what goes wrong, then leave it on until the problem shows again.
@@ -21,14 +35,13 @@ Profiling is off by default. Turn it on to have Winter record what goes wrong, t
 
 While profiling is on:
 
-- A moment the window took longer than a tenth of a second is kept, with what it was doing and the tab in front.
 - Warnings and errors go to `winter.log`.
 - The report says how many frames the window drew in the last ten seconds, how long they took, and which tabs' output asked for them. If Winter uses a lot of CPU while you are not typing, write a report then.
 - It stays on through `Window: Reload`.
 
 ## Looking into a window
 
-These work whether profiling is on or not; the slow moments are there only once it is on.
+These work whether profiling is on or not. The slow moments are those the window took longer than a tenth of a second, with what it was doing and the tab in front.
 
 | Command | What it does |
 |---|---|
@@ -47,7 +60,8 @@ All of these are in Winter's state directory, `~/.local/state/winter-term` on Li
 
 | File | Holds |
 |---|---|
-| `crash.log` | Every crash and error Winter recovered from, and while profiling is on, each freeze with stacks. |
+| `crash.log` | Every crash and error Winter recovered from, and each freeze with stacks. |
+| `time.log` | Where the window's time went, an entry for every ten minutes it was busy in. The one before it is kept as `time.log.old`. |
 | `winter.log` | While profiling is on, warnings and errors with the time each was said. The one before it is kept as `winter.log.old`. |
 | `windows/` | The layout of each open window, for the next start to restore after a crash (with `restore-session`). |
 | `recovery/` | Copies of unsaved edits, readable by you alone. One goes when its edits are saved or discarded; one left by a crash is kept for 30 days. |

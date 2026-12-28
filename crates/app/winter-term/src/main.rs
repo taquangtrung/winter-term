@@ -138,9 +138,8 @@ USAGE:
                                   (working, waiting, stopped), from its hook
     winter agent install-hooks    Add those hooks to Claude Code's and
                                   Codex's settings
-    winter --profile              Open a window with profiling on: slow
-                                  moments and freezes recorded, warnings
-                                  kept in winter.log
+    winter --profile              Open a window with profiling on: frames
+                                  counted, warnings kept in winter.log
     winter --reload               Reload config in a running instance
     winter --edit-wait [--socket <path>] <file>
                                   Edit a file in a running instance and wait
@@ -375,6 +374,7 @@ fn run_profile(args: &[String]) -> ExitCode {
                 crash_log: winter_base::crash_log::path(),
                 log: winter_app::logging::log_path(),
                 settings: winter_base::paths::config_dir().join("settings.darl"),
+                time_log: winter_app::worklog::path(),
             };
             let report = winter_app::diagnose::report(window, &files);
             if let Err(error) = std::fs::write(&target, report) {
