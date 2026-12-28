@@ -39,6 +39,10 @@ pub(in crate::window) struct WindowHandle {
     measure: Cell<Option<MeasureCx>>,
     /// Physical pixels per logical pixel, as the last frame drew.
     scale_factor: Cell<f64>,
+    /// The font last asked the cells of, the scale asked at, and the cells:
+    /// measuring shapes text, and a bar's height is asked for many times a
+    /// frame.
+    measured: RefCell<Option<(Font, f64, CellMetrics)>>,
     /// The window's inner width and height in physical pixels, as the last
     /// frame drew.
     size: Cell<(u32, u32)>,
@@ -96,6 +100,7 @@ impl WindowHandle {
             ime_focus: RefCell::new(ImeFocus::new()),
             maximized: Cell::new(false),
             measure: Cell::new(None),
+            measured: RefCell::new(None),
             requests: RefCell::new(Vec::new()),
             scale_factor: Cell::new(scale_factor),
             size: Cell::new(size),
@@ -124,6 +129,22 @@ impl WindowHandle {
     /// The cells misty's widgets draw in, once a frame has measured them.
     pub(in crate::window) fn cell_metrics(&self) -> Option<CellMetrics> {
         self.measure.get().map(|cx| cx.cell)
+    }
+
+    /// The cells `font` draws in at the window's scale, measured again only
+    /// for another font or scale.
+    pub(in crate::window) fn cells_of(&self, font: &Font) -> CellMetrics {
+        let scale_factor = self.scale_factor.get();
+        let mut measured = self.measured.borrow_mut();
+        if let Some((kept, scale, cells)) = &*measured
+            && kept == font
+            && *scale == scale_factor
+        {
+            return *cells;
+        }
+        let cells = font.cell_metrics(scale_factor);
+        *measured = Some((font.clone(), scale_factor, cells));
+        cells
     }
 
     /// What misty's widgets are measured in, once a frame has measured it:

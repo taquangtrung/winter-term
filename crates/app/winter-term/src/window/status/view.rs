@@ -79,9 +79,11 @@ impl App {
     /// window's scale; `None` before the window opens.
     pub(in crate::window) fn status_bar_height(&self) -> Option<f32> {
         let window = self.window.as_ref()?;
-        let scale_factor = window.scale_factor();
-        let metrics = self.small_ui_font().cell_metrics(scale_factor);
-        Some(misty::widgets::StatusBar::height(metrics, scale_factor))
+        let metrics = window.cells_of(&self.small_ui_font());
+        Some(misty::widgets::StatusBar::height(
+            metrics,
+            window.scale_factor(),
+        ))
     }
 }
 
