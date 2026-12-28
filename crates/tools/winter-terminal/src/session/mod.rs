@@ -252,6 +252,10 @@ pub struct Terminal {
     title_facts: RefCell<Option<ReadFacts>>,
     /// The read of the processes for [`Terminal::title_facts`].
     facts_read: RefCell<Patient<TitleFacts>>,
+    /// When the command line in the foreground was last asked for, to be
+    /// noted.
+    #[cfg(target_os = "linux")]
+    command_noted_at: Option<Instant>,
     /// The read of the foreground program's command line (see
     /// [`Terminal::foreground_command_line`]).
     #[cfg(target_os = "linux")]
@@ -501,6 +505,8 @@ impl Terminal {
             title_facts: RefCell::new(None),
             facts_read: RefCell::default(),
             #[cfg(target_os = "linux")]
+            #[cfg(target_os = "linux")]
+            command_noted_at: None,
             command_read: RefCell::default(),
             exit_shown: false,
             failure: None,
@@ -604,6 +610,8 @@ impl Terminal {
             title_facts: RefCell::new(None),
             facts_read: RefCell::default(),
             #[cfg(target_os = "linux")]
+            #[cfg(target_os = "linux")]
+            command_noted_at: None,
             command_read: RefCell::default(),
             exit_shown: false,
             failure: None,
@@ -654,6 +662,8 @@ impl Terminal {
             title_facts: RefCell::new(None),
             facts_read: RefCell::default(),
             #[cfg(target_os = "linux")]
+            #[cfg(target_os = "linux")]
+            command_noted_at: None,
             command_read: RefCell::default(),
             exit_shown: false,
             failure: None,
@@ -1585,7 +1595,12 @@ impl Terminal {
             facts.cwd = self.combined.cwd().or(facts.cwd);
             return facts;
         }
-        let read = self.facts_read.borrow_mut().ask(self.facts_reader());
+        let known = self.title_facts.borrow().is_some();
+        let reader = self.facts_reader();
+        let read = match known {
+            true => self.facts_read.borrow_mut().ask_ahead(reader),
+            false => self.facts_read.borrow_mut().ask(reader),
+        };
         let mut facts = match (read, self.title_facts.take()) {
             (Some(facts), _) => facts,
             // Still reading: what was last read stands until it is done.
@@ -1647,15 +1662,37 @@ impl Terminal {
     /// the shell's to set again.
     pub fn take_program_exit(&mut self) -> bool {
         let running = self.is_program_in_foreground();
-        if running {
-            // Noted for [`Self::last_command`].
-            self.foreground_command_line();
-        }
+        // Noted for [`Self::last_command`], now and then: this is asked at
+        // each output, and an agent's spinner prints many times a second.
+        #[cfg(target_os = "linux")]
+        self.note_command(running);
         let exited = std::mem::replace(&mut self.ran_program, running) && !running;
         if exited {
             self.title_facts.take();
         }
         exited
+    }
+
+    /// Note the command line of the program in the foreground, if one is
+    /// `running`, without waiting for it to be read.
+    #[cfg(target_os = "linux")]
+    fn note_command(&mut self, running: bool) {
+        let mut line = self.command_read.get_mut().take_late();
+        let now = Instant::now();
+        let is_due = self
+            .command_noted_at
+            .is_none_or(|at| now >= at + TITLE_FACTS_FOR);
+        if let Some(leader) = self.foreground_leader().filter(|_| running && is_due) {
+            self.command_noted_at = Some(now);
+            let read = self
+                .command_read
+                .get_mut()
+                .ask_ahead(move || command_line_of(leader));
+            line = read.or(line);
+        }
+        if let Some(Some(line)) = line {
+            *self.last_command.get_mut() = Some(line);
+        }
     }
 
     /// Whether a program other than the shell owns the foreground. Only
@@ -1672,14 +1709,15 @@ impl Terminal {
         #[cfg(target_os = "linux")]
         {
             let leader = u32::try_from(self.foreground_group()?).ok()?;
-            let line = self.command_read.borrow_mut().ask(move || {
-                let cmdline = std::fs::read(format!("/proc/{leader}/cmdline")).ok()?;
-                let line = command_line(&command_args(&cmdline));
-                match line.is_empty() {
-                    true => process::program_of(leader),
-                    false => Some(line),
-                }
-            })??;
+            let read = self
+                .command_read
+                .borrow_mut()
+                .ask(move || command_line_of(leader));
+            // Still being read: what was last noted stands until it is.
+            let Some(line) = read else {
+                return self.last_command();
+            };
+            let line = line?;
             *self.last_command.borrow_mut() = Some(line.clone());
             Some(line)
         }
@@ -1821,6 +1859,18 @@ fn foreground_command(shell_pid: u32) -> Option<Vec<String>> {
     {
         let _ = shell_pid;
         None
+    }
+}
+
+/// The command line of the process `pid`, or its program's name where it
+/// has none.
+#[cfg(target_os = "linux")]
+fn command_line_of(pid: u32) -> Option<String> {
+    let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    let line = command_line(&command_args(&cmdline));
+    match line.is_empty() {
+        true => process::program_of(pid),
+        false => Some(line),
     }
 }
 

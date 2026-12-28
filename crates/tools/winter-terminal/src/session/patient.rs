@@ -49,6 +49,21 @@ impl<T: Send + 'static> Patient<T> {
     /// What `read` says, or what the read still running said, done since.
     /// `None` when neither is ready; the window is woken once it is.
     pub(super) fn ask(&mut self, read: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        self.ask_within(PATIENCE, read)
+    }
+
+    /// The same without waiting at all, for one whose last answer will do
+    /// meanwhile: on a busy machine the worker is slow to get its turn, and
+    /// waiting for it is felt in typing.
+    pub(super) fn ask_ahead(&mut self, read: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        self.ask_within(Duration::ZERO, read)
+    }
+
+    fn ask_within(
+        &mut self,
+        patience: Duration,
+        read: impl FnOnce() -> T + Send + 'static,
+    ) -> Option<T> {
         if self.running.is_some() {
             // One that ended without an answer is asked again next time.
             return self.take_late();
@@ -62,11 +77,14 @@ impl<T: Send + 'static> Patient<T> {
                 winter_base::wake::wake_window();
             }
         }));
-        match rx.recv_timeout(PATIENCE) {
+        match rx.recv_timeout(patience) {
             Ok(said) => Some(said),
             Err(RecvTimeoutError::Disconnected) => None,
             Err(RecvTimeoutError::Timeout) => {
-                forget_worker();
+                // One not waited for is no sign that the worker hangs.
+                if !patience.is_zero() {
+                    forget_worker();
+                }
                 late.store(true, Ordering::SeqCst);
                 self.running = Some(rx);
                 // Sent between the wait's end and the flag, it woke nothing.
@@ -139,6 +157,24 @@ mod tests {
 
     /// Long enough for a thread to be scheduled on a loaded machine.
     const LONG: Duration = Duration::from_secs(10);
+
+    /// Regression: with many agents printing, the window waited for the
+    /// worker at each output, and typing lagged.
+    #[test]
+    fn test_a_read_asked_ahead_is_not_waited_for() {
+        let (release, held) = mpsc::channel::<()>();
+        let mut patient = Patient::default();
+        let said = patient.ask_ahead(move || held.recv().is_ok());
+        assert_eq!(said, None, "it returned with the read still held");
+        release.send(()).expect("the read still runs");
+        let end = Instant::now() + LONG;
+        let mut late = None;
+        while late.is_none() && Instant::now() < end {
+            thread::sleep(Duration::from_millis(5));
+            late = patient.take_late();
+        }
+        assert_eq!(late, Some(true));
+    }
 
     /// Regression: a process whose command line would not read froze the
     /// window for as long as it hung.
