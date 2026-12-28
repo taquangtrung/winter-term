@@ -64,6 +64,7 @@ colors {
     }
     git {
         ref-local = "#986801"
+        ref-remote = "#3b7a1e"
     }
     syntax {
         comment = "#5a6f7f"

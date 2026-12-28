@@ -688,7 +688,7 @@ clipboard-read = false
 #         header: "#51afef"
 #         ref-head: "#cf81f5"
 #         ref-local: "#ecbe7b"
-#         ref-remote: "#6e8b3d"
+#         ref-remote: "#74b244"
 #         ref-tag: "#2d9574"
 #         unpulled: "#faa213"
 #         unpushed: "#7bdd0b"

@@ -80,7 +80,7 @@ colors {
         header = "#51afef"
         ref-head = "#cf81f5"
         ref-local = "#ecbe7b"
-        ref-remote = "#6e8b3d"
+        ref-remote = "#74b244"
         ref-tag = "#2d9574"
         removed-text = "#8f3f3fdf"
         removed-line = "#512b3299"
