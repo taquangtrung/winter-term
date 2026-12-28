@@ -871,7 +871,7 @@ dependencies = [
 
 [[package]]
 name = "cherry"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "cherry-engine",
  "cherry-misty",
@@ -879,7 +879,7 @@ dependencies = [
 
 [[package]]
 name = "cherry-engine"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "regex",
  "ropey",
@@ -894,7 +894,7 @@ dependencies = [
 
 [[package]]
 name = "cherry-misty"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "cherry-engine",
  "misty",
