@@ -242,4 +242,4 @@ Vim's motions are built in and cannot be rebound.
 
 ## Typing into every pane
 
-`Terminal: Toggle Broadcast Input to Every Pane` sends what you type to every terminal on screen at once, like tmux's synchronized panes. The mode shows `[ALL PANES]` while it is on. Bind `toggle_broadcast_input` to give it a shortcut key.
+`Terminal: Toggle Broadcast Input to Every Pane` sends what you type to every terminal on screen at once, like tmux's synchronized panes. A broadcast icon shows before the mode in the status bar while it is on. Bind `toggle_broadcast_input` to give it a shortcut key.

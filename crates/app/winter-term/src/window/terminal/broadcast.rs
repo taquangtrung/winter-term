@@ -10,13 +10,6 @@ use crate::window::App;
 use crate::window::terminal::notice::TerminalNotice;
 
 // ========================================================================
-// Constants
-// ========================================================================
-
-/// What the status bar's mode wears while typing goes to every pane.
-pub(in crate::window) const BROADCAST_MARK: &str = " [ALL PANES]";
-
-// ========================================================================
 // App: typing into every pane
 // ========================================================================
 

@@ -22,7 +22,7 @@ use crate::window::editor::buffers::{BufferId, Owner, shown_path};
 use crate::window::layout::bands::{HeaderButton, header_button};
 use crate::window::layout::mux_terminals::named_session;
 use crate::window::panels::ViewKind;
-use crate::window::status::mode_label_and_name;
+use crate::window::status::mode_look;
 use crate::window::strip::StripHit;
 use crate::window::strip::view::MISSING_NOTE;
 use winter_model::editor::PATH_TRAIL;
@@ -56,11 +56,6 @@ pub(in crate::window) const NO_BREAK_SPACE: &str = "\u{a0}";
 
 /// What follows a tab's news while it wears the attention dot for it.
 const NOT_SEEN: &str = " (not seen)";
-
-/// What the mode's tooltip adds of the marks beside it: a macro being
-/// recorded, and typing going to every pane.
-const RECORDING: &str = "recording a macro";
-const BROADCASTING: &str = "typing into every pane";
 
 // ========================================================================
 // Data Structures
@@ -620,25 +615,13 @@ impl App {
         }
     }
 
-    /// What the mode's place in the status bar means: the mode in full,
-    /// and the marks beside it.
+    /// What the mode's icon in the status bar means: the mode in full.
     pub(in crate::window) fn mode_tooltip(&self) -> Option<String> {
         let focused = self.layout().focused();
         let editor = self.open_tabs.page(&focused).map(|slot| slot.page.status());
         let editor_mode = editor.as_ref().and_then(|status| status.mode);
-        let mode = self.open_tabs.mode(&focused);
-        let mut said: Vec<String> = mode_label_and_name(mode, editor_mode)
-            .map(|(_, name)| format!("{name} mode"))
-            .into_iter()
-            .collect();
-        // The marks that share the mode's place say what they mean.
-        if self.input.macro_state.is_recording() {
-            said.push(RECORDING.to_string());
-        }
-        if self.term.broadcast {
-            said.push(BROADCASTING.to_string());
-        }
-        (!said.is_empty()).then(|| said.join(", "))
+        mode_look(self.open_tabs.mode(&focused), editor_mode)
+            .map(|look| format!("{} mode", look.name))
     }
 
     /// Pixel height of the title bar's band along the window's top.

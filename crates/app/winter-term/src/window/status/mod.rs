@@ -88,8 +88,22 @@ const HOST_ID: &str = "winter.status.host";
 const PROJECT_ID: &str = "winter.status.project";
 const BRANCH_ID: &str = "winter.status.branch";
 
-/// What a macro being recorded adds to the mode segment.
-const RECORDING_MARK: &str = " [REC]";
+/// The ids of the marks before the mode: typing goes to every pane, and a
+/// macro is being recorded.
+pub(in crate::window) const BROADCAST_ID: &str = "winter.status.broadcast";
+pub(in crate::window) const RECORDING_ID: &str = "winter.status.recording";
+
+/// The marks' icons, and what their tooltips say.
+const BROADCAST_ICON: &str = "symbols/broadcast";
+const BROADCAST_TIP: &str = "Typing into every pane";
+const RECORDING_ICON: &str = "symbols/record";
+const RECORDING_TIP: &str = "Recording a macro";
+
+/// The icon of each mode.
+const INSERT_ICON: &str = "symbols/cursor-text";
+const NORMAL_ICON: &str = "symbols/cursor";
+const REPLACE_ICON: &str = "symbols/replace";
+const VISUAL_ICON: &str = "symbols/select-all";
 
 /// The ids of the right side's segments, by their index: misty names a
 /// clickable segment by a static id.
@@ -176,6 +190,15 @@ struct FocusedPlace {
     cwd: Option<PathBuf>,
     host: Host,
     project: String,
+}
+
+/// How the bar shows a mode: its icon, in a color of the theme's palette, and
+/// the name its tooltip says.
+pub(in crate::window) struct ModeLook {
+    /// The index of its color in the terminal's palette.
+    ansi: usize,
+    icon: &'static str,
+    pub(in crate::window) name: &'static str,
 }
 
 /// The project and branch the status bar last read off the disk, for the
@@ -294,12 +317,14 @@ impl App {
                 .map(|tip| (StatusSegment::CANCEL_TASK_ID, tip)),
         );
         tips.push((BELL_ID, self.parts.bell_tooltip()));
-        let mut marks = String::new();
+        let mut marks = Vec::new();
         if self.term.broadcast {
-            marks.push_str(crate::window::terminal::broadcast::BROADCAST_MARK);
+            marks.push(mark(BROADCAST_ID, BROADCAST_ICON, ThemeToken::Warning));
+            tips.push((BROADCAST_ID, BROADCAST_TIP.to_string()));
         }
         if self.input.macro_state.is_recording() {
-            marks.push_str(RECORDING_MARK);
+            marks.push(mark(RECORDING_ID, RECORDING_ICON, ThemeToken::Danger));
+            tips.push((RECORDING_ID, RECORDING_TIP.to_string()));
         }
         // A search being typed is shown in the find popup; the bar keeps
         // only how far it has got.
@@ -308,7 +333,7 @@ impl App {
             editor_mode,
             theme,
             host_segment(&host),
-            &marks,
+            marks,
             None,
             search,
             &self.config.status_bar,
@@ -588,25 +613,27 @@ impl Counts {
     }
 }
 
-/// The symbol and display name for `(mode, editor_mode)`.
-pub(in crate::window) fn mode_label_and_name(
+/// How `(mode, editor_mode)` is shown: a terminal's mode, or the same one of
+/// an editor. `None` for an editor with no mode of its own.
+pub(in crate::window) fn mode_look(
     mode: Option<Mode>,
     editor_mode: Option<EditMode>,
-) -> Option<(&'static str, &'static str)> {
-    match (mode, editor_mode) {
-        (Some(Mode::Insert), _) | (None, Some(EditMode::Insert)) => Some(("▲", "Insert")),
-        (Some(Mode::Normal), _) | (None, Some(EditMode::Normal)) => Some(("●", "Normal")),
-        (Some(Mode::Visual), _) | (None, Some(EditMode::Visual)) => Some(("❖", "Visual")),
-        (None, Some(EditMode::Replace)) => Some(("↻", "Replace")),
-        (None, None) => None,
-    }
+) -> Option<ModeLook> {
+    let (ansi, icon, name) = match (mode, editor_mode) {
+        (Some(Mode::Insert), _) | (None, Some(EditMode::Insert)) => (12, INSERT_ICON, "Insert"),
+        (Some(Mode::Normal), _) | (None, Some(EditMode::Normal)) => (4, NORMAL_ICON, "Normal"),
+        (Some(Mode::Visual), _) | (None, Some(EditMode::Visual)) => (6, VISUAL_ICON, "Visual"),
+        (None, Some(EditMode::Replace)) => (12, REPLACE_ICON, "Replace"),
+        (None, None) => return None,
+    };
+    Some(ModeLook { ansi, icon, name })
 }
 
 /// The status bar's left side, for a terminal in `mode`, or an editor in
 /// `editor_mode` (`None` for both: an editor with no mode of its own, showing
 /// no mode label): `host` where commands run, then the mode after `marks`
 /// (broadcasting, recording), with `prompt` (its label, what is typed, and
-/// the caret) or `search` in the primary text's place. The letters and
+/// the caret) or `search` in the primary text's place. The icons and
 /// colors are shared, so an editor in Insert reads as a terminal in Insert
 /// does.
 #[allow(clippy::too_many_arguments)]
@@ -615,23 +642,12 @@ fn status_bar(
     editor_mode: Option<EditMode>,
     theme: &Theme,
     host: Option<StatusSegment>,
-    marks: &str,
+    marks: Vec<StatusSegment>,
     prompt: Option<(&str, &str, usize)>,
     search: Option<StatusSearch>,
     config: &StatusBarConfig,
 ) -> StatusLine {
-    let (mode_symbol, accent) = match (mode, editor_mode) {
-        (Some(Mode::Insert), _) | (None, Some(EditMode::Insert)) => ("▲", theme.ansi[12]),
-        (Some(Mode::Normal), _) | (None, Some(EditMode::Normal)) => ("●", theme.ansi[4]),
-        (Some(Mode::Visual), _) | (None, Some(EditMode::Visual)) => ("❖", theme.ansi[6]),
-        (None, Some(EditMode::Replace)) => ("↻", theme.ansi[12]),
-        (None, None) => ("", theme.foreground),
-    };
-    let mode_label = if config.show_mode && prompt.is_none() && !mode_symbol.is_empty() {
-        format!("{marks} {mode_symbol}")
-    } else {
-        marks.to_string()
-    };
+    let prompted = prompt.is_some();
     let mut line = StatusLine::new(search_text(search));
     if let Some((label, text, caret)) = prompt {
         line = line.with_prompt(label, text, caret);
@@ -639,11 +655,25 @@ fn status_bar(
     if let Some(host) = host {
         line = line.with_left(host);
     }
-    if !mode_label.is_empty() {
-        let text = StyledText::from(Span::new(mode_label.trim(), color(accent)));
-        line = line.with_left(StatusSegment::new(text).with_name(MODE_ID));
+    for mark in marks {
+        line = line.with_left(mark);
+    }
+    let look = mode_look(mode, editor_mode).filter(|_| config.show_mode && !prompted);
+    if let Some(look) = look {
+        // An icon alone takes the color of its text, though it has none.
+        let tint = StyledText::from(Span::new("", color(theme.ansi[look.ansi])));
+        let segment = StatusSegment::new(tint).with_icon(look.icon);
+        line = line.with_left(segment.with_name(MODE_ID));
     }
     line
+}
+
+/// A mark of the bar's left side, `icon` alone in the color `tint`: a state
+/// that lasts until it is turned off.
+fn mark(id: &'static str, icon: &str, tint: ThemeToken) -> StatusSegment {
+    StatusSegment::new(segment_text(""))
+        .with_icon(AnyIcon::from(icon).tinted(tint))
+        .with_name(id)
 }
 
 /// Which match a search is on of how many it found, `3/17`, as the status
@@ -1061,46 +1091,46 @@ mod tests {
     }
 
     fn bar(mode: Option<Mode>, editor_mode: Option<EditMode>, cfg: &StatusBarConfig) -> StatusLine {
-        status_bar(mode, editor_mode, &Theme::dark(), None, "", None, None, cfg)
+        status_bar(
+            mode,
+            editor_mode,
+            &Theme::dark(),
+            None,
+            Vec::new(),
+            None,
+            None,
+            cfg,
+        )
     }
 
-    /// The mode segment's label, if `line` has one.
+    /// The icon of `line`'s part `id`, if it has the part.
+    fn icon_of(line: &StatusLine, id: &str) -> Option<String> {
+        let segment = line.left().iter().find(|it| it.id() == Some(id))?;
+        segment.icon()?.name().map(str::to_string)
+    }
+
+    /// The mode's icon, if `line` shows a mode.
     fn mode(line: &StatusLine) -> Option<String> {
-        mode_span(line).map(|span| span.text)
+        icon_of(line, MODE_ID)
     }
 
-    /// The color the mode segment is drawn in, if `line` has one.
+    /// The color the mode's icon takes, if `line` shows a mode.
     fn accent(line: &StatusLine) -> Option<TextColor> {
-        mode_span(line).map(|span| span.color)
-    }
-
-    fn mode_span(line: &StatusLine) -> Option<Span> {
-        let segment = line
-            .left()
-            .iter()
-            .find(|segment| segment.id() == Some(MODE_ID))?;
-        segment.text().spans().first().cloned()
+        let segment = line.left().iter().find(|it| it.id() == Some(MODE_ID))?;
+        segment.text().spans().first().map(|span| span.color)
     }
 
     #[test]
-    fn test_status_bar_labels_each_mode() {
+    fn test_status_bar_shows_each_mode_by_its_icon() {
         let cfg = shown_mode();
-        assert_eq!(
-            mode(&bar(Some(Mode::Insert), None, &cfg)).as_deref(),
-            Some("▲")
-        );
-        assert_eq!(
-            mode(&bar(Some(Mode::Normal), None, &cfg)).as_deref(),
-            Some("●")
-        );
-        assert_eq!(
-            mode(&bar(Some(Mode::Visual), None, &cfg)).as_deref(),
-            Some("❖")
-        );
-        assert_eq!(
-            mode(&bar(None, Some(EditMode::Replace), &cfg)).as_deref(),
-            Some("↻")
-        );
+        for (terminal, editor, icon) in [
+            (Some(Mode::Insert), None, INSERT_ICON),
+            (Some(Mode::Normal), None, NORMAL_ICON),
+            (Some(Mode::Visual), None, VISUAL_ICON),
+            (None, Some(EditMode::Replace), REPLACE_ICON),
+        ] {
+            assert_eq!(mode(&bar(terminal, editor, &cfg)).as_deref(), Some(icon));
+        }
         assert_ne!(
             accent(&bar(Some(Mode::Insert), None, &cfg)),
             accent(&bar(Some(Mode::Normal), None, &cfg))
@@ -1110,10 +1140,10 @@ mod tests {
     #[test]
     fn test_a_focused_editor_puts_its_own_mode_in_the_bar() {
         // An editor in Insert reads as a terminal in Insert does, and an
-        // editor with no mode of its own shows no mode label.
+        // editor with no mode of its own shows none.
         let cfg = shown_mode();
         let insert = bar(None, Some(EditMode::Insert), &cfg);
-        assert_eq!(mode(&insert).as_deref(), Some("▲"));
+        assert_eq!(mode(&insert).as_deref(), Some(INSERT_ICON));
         assert_eq!(
             accent(&insert),
             accent(&bar(Some(Mode::Insert), None, &cfg))
@@ -1122,22 +1152,38 @@ mod tests {
     }
 
     #[test]
-    fn test_marks_lead_the_mode_and_show_without_one() {
-        let theme = Theme::dark();
-        let cfg = shown_mode();
-        let marked = status_bar(
-            Some(Mode::Normal),
-            None,
-            &theme,
-            None,
-            " [REC]",
-            None,
-            None,
-            &cfg,
+    fn test_marks_lead_the_mode_and_say_what_they_mean() {
+        let (mut app, tab) = crate::window::test_support::app_pane_and_id();
+        app.term.broadcast = true;
+        app.input.macro_state.recording = Some('a');
+        let drawn = app.build_status_bar(Some(Mode::Normal), &Theme::dark(), None, &tab);
+        let ids: Vec<_> = drawn.line.left().iter().filter_map(|it| it.id()).collect();
+        assert!(
+            ids.starts_with(&[BROADCAST_ID, RECORDING_ID, MODE_ID]),
+            "{ids:?}"
         );
-        assert_eq!(mode(&marked).as_deref(), Some("[REC] ●"));
-        let unmoded = status_bar(None, None, &theme, None, " [REC]", None, None, &cfg);
-        assert_eq!(mode(&unmoded).as_deref(), Some("[REC]"));
+        for id in [BROADCAST_ID, RECORDING_ID] {
+            assert!(icon_of(&drawn.line, id).is_some(), "{id}");
+            assert!(drawn.tips.iter().any(|(tip, _)| *tip == id), "{id}");
+        }
+    }
+
+    #[test]
+    fn test_no_part_of_the_status_bar_spells_an_icon_as_a_character() {
+        // A character's size and place are its font's, never the icons'.
+        let symbols = '\u{2190}'..='\u{2bff}';
+        let (mut app, tab) = crate::window::test_support::app_pane_and_id();
+        app.term.broadcast = true;
+        app.input.macro_state.recording = Some('a');
+        for mode in [Mode::Insert, Mode::Normal, Mode::Visual] {
+            let line = app
+                .build_status_bar(Some(mode), &Theme::dark(), None, &tab)
+                .line;
+            for part in line.left().iter().chain(line.right()) {
+                let said = plain_text(part.text());
+                assert!(!said.contains(|c| symbols.contains(&c)), "{said}");
+            }
+        }
     }
 
     #[test]
@@ -1150,7 +1196,7 @@ mod tests {
         assert_eq!(mode(&bar(Some(Mode::Normal), None, &hidden)), None);
         assert_eq!(
             mode(&bar(Some(Mode::Normal), None, &shown)).as_deref(),
-            Some("●")
+            Some(NORMAL_ICON)
         );
     }
 
@@ -1164,7 +1210,7 @@ mod tests {
             None,
             &theme,
             None,
-            "",
+            Vec::new(),
             prompt,
             None,
             &cfg,
@@ -1192,13 +1238,22 @@ mod tests {
             None,
             &theme,
             None,
-            "",
+            Vec::new(),
             None,
             Some(search),
             &cfg,
         );
         assert_eq!(plain_text(bar.primary()), "/foo  1/3");
-        let unsearched = status_bar(Some(Mode::Normal), None, &theme, None, "", None, None, &cfg);
+        let unsearched = status_bar(
+            Some(Mode::Normal),
+            None,
+            &theme,
+            None,
+            Vec::new(),
+            None,
+            None,
+            &cfg,
+        );
         assert_eq!(plain_text(unsearched.primary()), "");
     }
 
@@ -1333,8 +1388,14 @@ mod tests {
             BELL_ICON,
             BELL_UNREAD_ICON,
             BRANCH_ICON,
+            BROADCAST_ICON,
             CONTAINER_HOST_ICON,
+            INSERT_ICON,
+            NORMAL_ICON,
+            RECORDING_ICON,
+            REPLACE_ICON,
             SSH_HOST_ICON,
+            VISUAL_ICON,
         ] {
             assert!(icons.get(name).is_some(), "{name}");
         }
