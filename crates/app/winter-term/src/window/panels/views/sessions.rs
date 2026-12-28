@@ -12,7 +12,7 @@ use winter_base::project;
 use winter_base::watch::FileWatch;
 
 use misty::view::{row, text};
-use misty::{Element, HostedView, IconSet, ThemeToken};
+use misty::{Element, HostedView, ThemeToken};
 
 use winter_model::editor::{EditorOutcome, ShownWatch};
 use winter_model::input::Key;
@@ -21,13 +21,11 @@ use winter_model::paint::IconKind;
 use winter_model::path::{abbreviate_home, expand_home};
 
 use super::cards;
-use super::{
-    ListAct, ListRow, Mark, PanelList, PanelView, RowIcon, art_name, icon_view, mark_view,
-};
+use super::{ListAct, ListRow, Mark, PanelList, PanelView, RowIcon, icon_view, mark_view};
 use crate::icons;
 use crate::window::agents::model::{
-    AGENT_FALLBACK_ICON, Background, BackgroundEntry, Detected, Managed, RUNNING, Ran, Standing,
-    Subagents, TabPlace, TerminalEntry, WAITING, agent_icon_kind, by_place,
+    Background, BackgroundEntry, Detected, Managed, RUNNING, Ran, Standing, Subagents, TabPlace,
+    TerminalEntry, WAITING, agent_icon_kind, by_place,
 };
 use crate::window::agents::tmux::{Hosts, TmuxEntry};
 use crate::window::agents::{Agent, AgentAction};
@@ -89,17 +87,6 @@ const WAITING_ICON: &str = "bell";
 /// The mark of an agent waiting for you whose tab has not been seen since,
 /// as its tab's dot marks it.
 const UNREAD_DOT: &str = "●";
-
-/// Symbol icons always kept loaded for card action buttons and empty state.
-const CARD_SYMBOL_ICONS: &[&str] = &[
-    ACTION_DISCARD_ICON,
-    ACTION_MERGE_ICON,
-    ACTION_REVIEW_ICON,
-    ACTION_STOP_ICON,
-    AGENT_FALLBACK_ICON,
-    SUBAGENT_ICON,
-    TERMINAL_ICON,
-];
 
 /// The clicks that open a stopped managed agent's card, which starts the
 /// agent again: a double click, so a stray click starts nothing.
@@ -383,7 +370,6 @@ impl SessionsView {
         }
         self.projects = projects;
         self.list.set_rows(rows);
-        self.list.ensure_symbol_icons(CARD_SYMBOL_ICONS);
     }
 
     /// Cells available for a flush-left subtitle path.
@@ -692,7 +678,6 @@ impl PanelView for SessionsView {
 
 impl HostedView for SessionsView {
     fn view(&self) -> Element<'_, Self> {
-        let icons = self.list.icons();
         let managed = self.managed();
         let entries = self.entries();
         let agent_count = managed.len() + self.detected.len();
@@ -702,7 +687,7 @@ impl HostedView for SessionsView {
                 (None, None) => LOOKING,
                 _ => NONE,
             };
-            return cards::empty_state(icons, TERMINAL_ICON, empty);
+            return cards::empty_state(TERMINAL_ICON, empty);
         }
         let spinner_epoch = self.list.spinner_epoch();
         let number = |key| self.number_of(key);
@@ -722,7 +707,6 @@ impl HostedView for SessionsView {
                     continue;
                 };
                 agent_cards.push(managed_card(
-                    icons,
                     spinner_epoch,
                     key,
                     entry,
@@ -737,7 +721,6 @@ impl HostedView for SessionsView {
                     continue;
                 };
                 agent_cards.push(detected_card(
-                    icons,
                     spinner_epoch,
                     key,
                     entry,
@@ -761,7 +744,6 @@ impl HostedView for SessionsView {
                     continue;
                 };
                 terminal_cards.push(terminal_card(
-                    icons,
                     spinner_epoch,
                     key,
                     entry,
@@ -785,7 +767,6 @@ impl HostedView for SessionsView {
                     let key = first_background + at;
                     let row = self.list.row_for(key)?;
                     Some(background_card(
-                        icons,
                         key,
                         entry,
                         row,
@@ -807,7 +788,7 @@ impl HostedView for SessionsView {
                     let key = first_tmux + at;
                     let row = self.list.row_for(key)?;
                     let selected = selected_key == Some(key);
-                    Some(tmux_card(icons, key, entry, row, number(key), selected))
+                    Some(tmux_card(key, entry, row, number(key), selected))
                 })
                 .collect();
             items.push(cards::card_group(tmux_cards));
@@ -823,7 +804,6 @@ impl HostedView for SessionsView {
 /// Card view for a managed agent: brand icon, branch, status icon, flush-left
 /// worktree path, expandable details, and quick inline action buttons.
 fn managed_card<'a>(
-    icons: &'a IconSet,
     spinner_epoch: Option<Instant>,
     key: usize,
     managed: &'a Managed,
@@ -834,29 +814,26 @@ fn managed_card<'a>(
     let agent = &managed.agent;
     let mut header: Vec<Element<'a, SessionsView>> = Vec::from_iter(number_view(key, number));
     if let Some(icon) = list_row.icon.as_ref()
-        && let Some(drawn) = cards::leading_icon(icons, icon)
+        && let Some(drawn) = cards::leading_icon(icon)
     {
         header.push(drawn);
     }
     let id = |part: &str| format!("session-agent/{}/{part}", agent.branch);
     header.extend(name_parts(&agent.branch, list_row.detail.as_deref(), id));
     if let Some(mark) = list_row.mark.as_ref() {
-        header.push(mark_view(icons, spinner_epoch, mark));
+        header.push(mark_view(spinner_epoch, mark));
     }
 
     let mut lines: Vec<Element<'a, SessionsView>> = vec![row(header).gap(cards::inline_gap())];
     let id = |part: &str| format!("session-card/{key}/{part}");
     lines.extend(folder_line(list_row.subtitle.as_deref(), id));
-    lines.extend(background_view(icons, &managed.background));
-    lines.extend(subagents_view(icons, &managed.subagents));
+    lines.extend(background_view(&managed.background));
+    lines.extend(subagents_view(&managed.subagents));
     if let Some(task) = managed.task.as_deref() {
-        lines.push(cards::detail_line(
-            icons, TASK_ICON, "Task", task, TASK_NOTE,
-        ));
+        lines.push(cards::detail_line(TASK_ICON, "Task", task, TASK_NOTE));
     }
     if let Some(base) = agent.base.as_deref() {
         lines.push(cards::detail_line(
-            icons,
             BASE_ICON,
             "Base branch",
             base,
@@ -866,7 +843,6 @@ fn managed_card<'a>(
     let mut actions: Vec<Element<'a, SessionsView>> = Vec::new();
     let review_agent = agent.clone();
     if let Some(btn) = cards::action_button(
-        icons,
         ACTION_REVIEW_ICON,
         "Review (r)",
         ThemeToken::Muted,
@@ -878,7 +854,6 @@ fn managed_card<'a>(
     }
     let merge_agent = agent.clone();
     if let Some(btn) = cards::action_button(
-        icons,
         ACTION_MERGE_ICON,
         "Merge (m)",
         ThemeToken::Muted,
@@ -891,7 +866,6 @@ fn managed_card<'a>(
     if managed.standing != Standing::Stopped {
         let stop_agent = agent.clone();
         if let Some(btn) = cards::action_button(
-            icons,
             ACTION_STOP_ICON,
             "Stop (s)",
             ThemeToken::Muted,
@@ -904,7 +878,6 @@ fn managed_card<'a>(
     }
     let discard_agent = agent.clone();
     if let Some(btn) = cards::action_button(
-        icons,
         ACTION_DISCARD_ICON,
         "Discard (x)",
         ThemeToken::Danger,
@@ -928,7 +901,6 @@ fn managed_card<'a>(
 
 /// Card view for a hand-started terminal agent.
 fn detected_card<'a>(
-    icons: &'a IconSet,
     spinner_epoch: Option<Instant>,
     key: usize,
     detected: &'a Detected,
@@ -938,25 +910,23 @@ fn detected_card<'a>(
 ) -> Element<'a, SessionsView> {
     let mut header: Vec<Element<'a, SessionsView>> = Vec::from_iter(number_view(key, number));
     if let Some(icon) = list_row.icon.as_ref()
-        && let Some(drawn) = cards::leading_icon(icons, icon)
+        && let Some(drawn) = cards::leading_icon(icon)
     {
         header.push(drawn);
     }
     let id = |part: &str| format!("session-detected/{}/{part}", detected.terminal.0);
     header.extend(name_parts(&detected.agent, list_row.detail.as_deref(), id));
     if let Some(mark) = list_row.mark.as_ref() {
-        header.push(mark_view(icons, spinner_epoch, mark));
+        header.push(mark_view(spinner_epoch, mark));
     }
 
     let mut lines: Vec<Element<'a, SessionsView>> = vec![row(header).gap(cards::inline_gap())];
     let id = |part: &str| format!("session-card/{key}/{part}");
     lines.extend(folder_line(list_row.subtitle.as_deref(), id));
-    lines.extend(background_view(icons, &detected.background));
-    lines.extend(subagents_view(icons, &detected.subagents));
+    lines.extend(background_view(&detected.background));
+    lines.extend(subagents_view(&detected.subagents));
     if let Some(task) = detected.task.as_deref() {
-        lines.push(cards::detail_line(
-            icons, TASK_ICON, "Task", task, TASK_NOTE,
-        ));
+        lines.push(cards::detail_line(TASK_ICON, "Task", task, TASK_NOTE));
     }
     cards::card_shell(
         format!("session-detected/{}", detected.terminal.0),
@@ -970,7 +940,6 @@ fn detected_card<'a>(
 /// Card view for an open terminal: app or terminal icon, command/task label,
 /// optional status icon, and flush-left cwd path.
 fn terminal_card<'a>(
-    icons: &'a IconSet,
     spinner_epoch: Option<Instant>,
     key: usize,
     entry: &'a TerminalEntry,
@@ -984,7 +953,7 @@ fn terminal_card<'a>(
     let id = |part: &str| format!("session-term/{}/{part}", terminal.0);
     let mut header: Vec<Element<'a, SessionsView>> = Vec::from_iter(number_view(key, number));
     if let Some(icon) = list_row.icon.as_ref()
-        && let Some(drawn) = cards::leading_icon(icons, icon)
+        && let Some(drawn) = cards::leading_icon(icon)
     {
         header.push(drawn.id(id("icon")));
     }
@@ -994,7 +963,7 @@ fn terminal_card<'a>(
     let mark = list_row
         .mark
         .as_ref()
-        .map(|mark| mark_view(icons, spinner_epoch, mark).id(id("mark")));
+        .map(|mark| mark_view(spinner_epoch, mark).id(id("mark")));
     let mut last = entry
         .last
         .as_deref()
@@ -1023,7 +992,6 @@ fn terminal_card<'a>(
 /// Card view for a mux session no tab shows: its name, and what it runs
 /// under it; a press attaches it.
 fn background_card<'a>(
-    icons: &'a IconSet,
     key: usize,
     entry: &'a BackgroundEntry,
     list_row: &'a ListRow,
@@ -1032,7 +1000,7 @@ fn background_card<'a>(
 ) -> Element<'a, SessionsView> {
     let mut header: Vec<Element<'a, SessionsView>> = Vec::from_iter(number_view(key, number));
     if let Some(icon) = list_row.icon.as_ref()
-        && let Some(drawn) = cards::leading_icon(icons, icon)
+        && let Some(drawn) = cards::leading_icon(icon)
     {
         header.push(drawn);
     }
@@ -1054,7 +1022,6 @@ fn background_card<'a>(
 /// Card view for a tmux session: its name and its host's, and what it holds
 /// under them; a press attaches it.
 fn tmux_card<'a>(
-    icons: &'a IconSet,
     key: usize,
     entry: &'a TmuxEntry,
     list_row: &'a ListRow,
@@ -1064,7 +1031,7 @@ fn tmux_card<'a>(
     let id = |part: &str| format!("session-tmux/{key}/{part}");
     let mut header: Vec<Element<'a, SessionsView>> = Vec::from_iter(number_view(key, number));
     if let Some(icon) = list_row.icon.as_ref()
-        && let Some(drawn) = cards::leading_icon(icons, icon)
+        && let Some(drawn) = cards::leading_icon(icon)
     {
         header.push(drawn);
     }
@@ -1335,26 +1302,15 @@ fn number_view<'a>(key: usize, number: Option<usize>) -> Option<Element<'a, Sess
 /// The line of a card saying how many shells its agent keeps running in
 /// the background, a terminal before it, saying what they run on
 /// hover; `None` for none.
-fn background_view<'a>(
-    icons: &'a IconSet,
-    background: &'a Background,
-) -> Option<Element<'a, SessionsView>> {
+fn background_view<'a>(background: &'a Background) -> Option<Element<'a, SessionsView>> {
     if background.is_empty() {
         return None;
     }
     let mut parts: Vec<Element<'a, SessionsView>> = Vec::new();
-    if let Some(art) = art_name(
-        icons,
-        &IconKind::Symbol {
-            name: TERMINAL_ICON,
-        },
-    ) {
-        parts.push(icon_view(
-            icons,
-            art,
-            ThemeToken::Foreground,
-            &background.note,
-        ));
+    if let Some(art) = icons::name_for(&IconKind::Symbol {
+        name: TERMINAL_ICON,
+    }) {
+        parts.push(icon_view(art, ThemeToken::Foreground, &background.note));
     }
     parts.push(Element::from(text(background.summary.as_str())).grow(1.0));
     Some(
@@ -1367,26 +1323,15 @@ fn background_view<'a>(
 /// The line of a card saying how many subagents its agent runs in the
 /// background, saying what each was asked to do on hover; `None`
 /// for none.
-fn subagents_view<'a>(
-    icons: &'a IconSet,
-    subagents: &'a Subagents,
-) -> Option<Element<'a, SessionsView>> {
+fn subagents_view<'a>(subagents: &'a Subagents) -> Option<Element<'a, SessionsView>> {
     if subagents.descriptions.is_empty() {
         return None;
     }
     let mut parts: Vec<Element<'a, SessionsView>> = Vec::new();
-    if let Some(art) = art_name(
-        icons,
-        &IconKind::Symbol {
-            name: SUBAGENT_ICON,
-        },
-    ) {
-        parts.push(icon_view(
-            icons,
-            art,
-            ThemeToken::Foreground,
-            &subagents.note,
-        ));
+    if let Some(art) = icons::name_for(&IconKind::Symbol {
+        name: SUBAGENT_ICON,
+    }) {
+        parts.push(icon_view(art, ThemeToken::Foreground, &subagents.note));
     }
     parts.push(Element::from(text(subagents.summary.as_str())).grow(1.0));
     Some(
@@ -2230,7 +2175,7 @@ mod tests {
             ACTION_MERGE_ICON,
             ACTION_REVIEW_ICON,
             ACTION_STOP_ICON,
-            AGENT_FALLBACK_ICON,
+            crate::window::agents::model::AGENT_FALLBACK_ICON,
             BASE_ICON,
             TASK_ICON,
             TERMINAL_ICON,

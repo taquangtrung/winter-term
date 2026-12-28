@@ -1251,7 +1251,6 @@ fn problem_of(path: &Path, diagnostic: &Diagnostic) -> Problem {
 
 #[cfg(test)]
 mod tests {
-    use misty::Svg;
 
     use winter_model::layout::Direction;
     use winter_model::paint::IconKind;
@@ -1650,11 +1649,9 @@ mod tests {
                 name.is_some() && name != fallback,
                 "{kind:?} falls back instead of carrying its own icon"
             );
-            let bytes = icons::svg_of(&icon).expect("panel view icon is packed");
-            assert!(
-                Svg::parse(&bytes).is_ok(),
-                "{kind:?} icon SVG fails to parse"
-            );
+            icons::load(name.as_deref().unwrap_or_default());
+            let is_drawn = name.is_some_and(|name| icons::icon_set().get(&name).is_some());
+            assert!(is_drawn, "{kind:?} icon SVG fails to parse");
         }
     }
 }

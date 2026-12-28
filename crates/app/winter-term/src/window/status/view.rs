@@ -37,7 +37,6 @@ impl App {
         let drawn = self.parts.last_frame.status.as_ref()?;
         let mut bar = status_bar(drawn.line.clone())
             .background(ThemeToken::Background)
-            .icons(&self.parts.status_icons)
             .notifier(&self.parts.notifier)
             .on_click(|app: &mut App, id| app.click_status_part(id))
             .on_cancel_task(|app: &mut App, task| app.cancel_task(task))

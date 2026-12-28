@@ -822,7 +822,7 @@ test result: FAILED. 2 passed; 1 failed; 1 ignored
         ] {
             let icon = state_icon(state);
             assert!(!icon.name.is_empty());
-            let is_bundled = crate::icons::svg_of(&icon.kind).is_some();
+            let is_bundled = crate::icons::name_for(&icon.kind).is_some();
             assert!(is_bundled, "{state:?} is drawn");
         }
     }

@@ -248,7 +248,7 @@ impl Source<WindowOutcome, Preview> for Listing {
             .zip(&entry.outcomes)
             .filter(|(_, outcome)| outcome.is_some())
             .map(|(action, _)| Action {
-                button: action.button.as_ref().and_then(crate::icons::name_for),
+                button: action.button.as_ref().and_then(crate::icons::colored_icon),
                 id: action.id,
                 title: action.title.to_string(),
             })

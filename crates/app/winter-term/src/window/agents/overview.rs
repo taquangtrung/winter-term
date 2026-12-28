@@ -6,8 +6,8 @@
 use std::path::Path;
 
 use misty::view::{Overlay as Layer, gallery};
-use misty::widgets::{RowContent, RowIcon, Tile, TileSource};
-use misty::{Span, StyledText, ThemeToken};
+use misty::widgets::{RowContent, Tile, TileSource};
+use misty::{AnyIcon, Span, StyledText, ThemeToken};
 
 use winter_base::project;
 use winter_base::remote::TmuxServer;
@@ -764,24 +764,23 @@ fn with_state(tile: Tile, badge: StateBadge, name: impl Into<String>) -> Tile {
 
 /// The icon of the agent `kind`: its bundled app icon in its own colors,
 /// else the robot symbol in the words' color.
-fn icon_of(kind: &str) -> Option<RowIcon> {
+fn icon_of(kind: &str) -> Option<AnyIcon> {
     let icon = agent_icon_kind(kind);
-    let svg = icons::parsed_svg(&icons::name_for(&icon)?)?;
+    let drawn = AnyIcon::from(icons::name_for(&icon)?);
     Some(match icons::has_program_icon(kind) {
-        true => RowIcon::colored(svg),
-        false => RowIcon::tinted(svg, ThemeToken::Foreground),
+        true => drawn.colored(),
+        false => drawn.tinted(ThemeToken::Foreground),
     })
 }
 
 /// The icon of a terminal tile: its bundled program icon when recognized,
 /// else the terminal symbol tinted by whether a command is running.
-fn terminal_tile_icon(program: Option<&str>, ran: Ran) -> Option<RowIcon> {
+fn terminal_tile_icon(program: Option<&str>, ran: Ran) -> Option<AnyIcon> {
     if let Some(program) = program.filter(|name| icons::has_program_icon(name)) {
         let name = icons::name_for(&IconKind::Program {
             name: program.to_string(),
         })?;
-        let svg = icons::parsed_svg(&name)?;
-        return Some(RowIcon::colored(svg));
+        return Some(AnyIcon::from(name).colored());
     }
     let color = match ran {
         Ran::Running | Ran::Waiting => ThemeToken::Foreground,
@@ -791,15 +790,14 @@ fn terminal_tile_icon(program: Option<&str>, ran: Ran) -> Option<RowIcon> {
 }
 
 /// The monochrome terminal symbol tinted in `color`.
-fn terminal_symbol_icon(color: ThemeToken) -> Option<RowIcon> {
+fn terminal_symbol_icon(color: ThemeToken) -> Option<AnyIcon> {
     symbol_icon(TERMINAL_SYMBOL, color)
 }
 
 /// The bundled monochrome symbol `symbol` tinted in `color`.
-fn symbol_icon(symbol: &'static str, color: ThemeToken) -> Option<RowIcon> {
+fn symbol_icon(symbol: &'static str, color: ThemeToken) -> Option<AnyIcon> {
     let name = icons::name_for(&IconKind::Symbol { name: symbol })?;
-    let svg = icons::parsed_svg(&name)?;
-    Some(RowIcon::tinted(svg, color))
+    Some(AnyIcon::from(name).tinted(color))
 }
 
 // ========================================================================

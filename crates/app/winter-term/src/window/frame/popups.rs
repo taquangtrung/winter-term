@@ -56,19 +56,12 @@ pub(in crate::window) fn session_view(
         .iter()
         .map(|shown| PickerItem {
             action: String::new(),
-            buttons: shown
-                .buttons
-                .iter()
-                .filter_map(|action| action.button.as_deref())
-                .filter_map(crate::icons::named_svg)
-                .collect(),
             description: shown.row.description.clone(),
             description_colors: Vec::new(),
             description_matches: shown.lit.description.clone(),
             detail: shown.row.detail.clone(),
             detail_matches: shown.lit.detail.clone(),
             hint: shown.row.hint.clone(),
-            icon: shown.row.icon.as_deref().and_then(crate::icons::named_svg),
             label: shown.row.label.clone(),
             match_positions: shown.lit.label.clone(),
         })

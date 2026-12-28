@@ -45,6 +45,7 @@ pub(in crate::window) use skim::{LiveLines, color_live_rows};
 pub(in crate::window) use symbols::{SYMBOLS_PICKER, SymbolSource};
 pub(in crate::window) use typed::Typed;
 
+use misty::AnyIcon;
 use misty::picker::{ActionId, PickerSession, Row, Source};
 use winter_model::input::Key;
 use winter_model::input::table::{Binding, KeyTable, Listed, find};
@@ -94,7 +95,7 @@ pub(in crate::window) trait IconRow {
 impl IconRow for Row {
     fn with_icon_kind(self, kind: IconKind) -> Self {
         match crate::icons::name_for(&kind) {
-            Some(name) => self.with_icon(name),
+            Some(name) => self.with_icon(AnyIcon::from(name).colored()),
             None => self,
         }
     }

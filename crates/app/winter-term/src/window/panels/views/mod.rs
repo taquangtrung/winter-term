@@ -34,7 +34,7 @@ use misty::view::{
     Corners, Extent, LazySource, Press, SectionHeader, Space, canvas, column, divider, lazy_column,
     row, section_header, text,
 };
-use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, IconSet, Input};
+use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input};
 use misty::{Rect, Theme, ThemeToken};
 
 use winter_model::editor::{EditorOutcome, EditorStatus, JobReply, Nav, Notice, Page, PageView};
@@ -43,7 +43,7 @@ use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, Table
 use winter_model::modal::EditMode;
 use winter_model::paint::{Frame, IconKind, Row};
 
-use crate::icons::{self, Ink};
+use crate::icons;
 
 // ========================================================================
 // Constants
@@ -184,9 +184,6 @@ pub(super) const UNFOLD_TIP: &str = "Expand";
 /// (`symbol-class`), left out of the words it is called by.
 const SYMBOL_PREFIX: &str = "symbol-";
 
-/// The bundled codicons' set, drawn in the text's color as symbols are.
-const SYMBOL_SET: &str = "symbols/";
-
 /// The widest a detail's column grows, in cells; a longer detail is cut.
 const MAX_DETAIL_CELLS: f32 = 30.0;
 
@@ -224,10 +221,6 @@ pub(in crate::window) struct PanelList {
     clicked: Option<ListAct>,
     /// The slots every row keeps, so the rows' parts line up.
     columns: Columns,
-    /// The artwork of the rows' icons, by name.
-    icons: IconSet,
-    /// The colors `icons` was filled in.
-    ink: Ink,
     /// How many rows showed in the last frame: a page of the navigation
     /// keys.
     page: usize,
@@ -450,8 +443,8 @@ impl PanelList {
     pub(in crate::window) fn set_rows(&mut self, rows: Vec<ListRow>) {
         let was = self.selected_row().map(|row| (row.key, row.heading));
         self.rows = rows;
-        self.load_icons();
-        self.columns = Columns::of(&self.rows, &self.icons);
+        load_row_icons(&self.rows);
+        self.columns = Columns::of(&self.rows);
         match has_spinner(&self.rows) {
             true => {
                 self.spinner_epoch.get_or_insert_with(Instant::now);
@@ -469,26 +462,13 @@ impl PanelList {
         self.settle(1);
     }
 
-    /// Put the artwork of every row's icon in `icons`, in the colors in use.
-    fn load_icons(&mut self) {
-        self.ink = icons::ink();
-        load_row_icons(&mut self.icons, &self.rows);
-    }
-
-    /// Draw the rows' icons in the theme's colors, where it changed.
-    fn follow_theme(&mut self) {
-        if self.ink != icons::ink() {
-            self.load_icons();
-        }
-    }
-
     /// Add `rows` at the end, as a stream of them grows: the cursor on the
     /// last row before follows to the new last, and otherwise stays where
     /// it is, as do the rows built.
     pub(in crate::window) fn extend_rows(&mut self, rows: Vec<ListRow>) {
         let following = self.selected + 1 >= self.rows.len();
-        load_row_icons(&mut self.icons, &rows);
-        self.columns.widen(&rows, &self.icons);
+        load_row_icons(&rows);
+        self.columns.widen(&rows);
         self.rows.extend(rows);
         if following {
             self.selected = self.rows.len().saturating_sub(1);
@@ -522,22 +502,9 @@ impl PanelList {
         self.rows.iter().find(|row| !row.heading && row.key == key)
     }
 
-    /// Loaded icons for custom panel views.
-    pub(super) fn icons(&self) -> &IconSet {
-        &self.icons
-    }
-
     /// When active spinners in this list started turning.
     pub(super) fn spinner_epoch(&self) -> Option<Instant> {
         self.spinner_epoch
-    }
-
-    /// Ensure the named bundled symbol icons are loaded into this list's icon
-    /// set (for custom card views with extra action or empty-state icons).
-    pub(super) fn ensure_symbol_icons(&mut self, names: &[&'static str]) {
-        for &name in names {
-            load_icon(&mut self.icons, &IconKind::Symbol { name });
-        }
     }
 
     /// When the list next needs a redraw to advance a spinner, or `None` while
@@ -822,7 +789,6 @@ impl<S: PanelView> Page for PanelPage<S> {
 
     fn draw_view(&mut self, frame: &mut MistyFrame, area: Rect, theme: &Theme) {
         self.sync_field();
-        self.view.state_mut().list_mut().follow_theme();
         self.view.draw_view(frame, area, theme);
     }
 
@@ -969,16 +935,16 @@ impl RowIcon {
 // ========================================================================
 
 impl Columns {
-    /// The slots `rows` need, their icons' artwork loaded in `icons`.
-    fn of(rows: &[ListRow], icons: &IconSet) -> Self {
+    /// The slots `rows` need.
+    fn of(rows: &[ListRow]) -> Self {
         let mut columns = Self::default();
-        columns.widen(rows, icons);
+        columns.widen(rows);
         columns
     }
 
     /// Widen these slots to what `rows` need as well: rows added to a list,
     /// measured without the ones it held.
-    fn widen(&mut self, rows: &[ListRow], icons: &IconSet) {
+    fn widen(&mut self, rows: &[ListRow]) {
         let widest =
             |cells: Option<f32>, wide: f32| Some(cells.map_or(wide, |cells| cells.max(wide)));
         for row in rows {
@@ -986,11 +952,7 @@ impl Columns {
             self.icon |= row.icon.is_some() && !row.heading;
             if let Some(mark) = &row.mark {
                 let is_icon = mark.icon == Some(IconKind::Spinner)
-                    || mark
-                        .icon
-                        .as_ref()
-                        .and_then(|kind| art_name(icons, kind))
-                        .is_some();
+                    || mark.icon.as_ref().and_then(icons::name_for).is_some();
                 let wide = match is_icon {
                     true => ICON_CELLS,
                     false => cells_of(&mark.text),
@@ -1052,8 +1014,8 @@ fn row_view<S: PanelView>(list: &PanelList, at: usize) -> Element<'_, S> {
     });
     let leading_icon = columns.icon.then(|| {
         let icon = shown.icon.as_ref().and_then(|icon| {
-            let art = art_name(&list.icons, &icon.kind)?;
-            Some(icon_view(&list.icons, art, icon.color, &icon.name))
+            let art = icons::name_for(&icon.kind)?;
+            Some(icon_view(art, icon.color, &icon.name))
         });
         icon.unwrap_or_else(|| blank(Extent::Px(ICON_PX)))
             .shrink(0.0)
@@ -1074,7 +1036,7 @@ fn row_view<S: PanelView>(list: &PanelList, at: usize) -> Element<'_, S> {
         let mark = shown
             .mark
             .as_ref()
-            .map(|mark| mark_view(&list.icons, list.spinner_epoch, mark));
+            .map(|mark| mark_view(list.spinner_epoch, mark));
         let slot = mark.unwrap_or_else(|| blank(Extent::Px(ICON_PX)));
         row([slot]).width(Extent::Text(cells))
     });
@@ -1142,12 +1104,12 @@ fn heading_view<S: PanelView>(list: &PanelList, at: usize) -> Element<'_, S> {
             .on_pointer_press(move |state: &mut S, _| state.list_mut().click_fold(at));
     }
     if let Some(icon) = &shown.icon
-        && let Some(art) = art_name(&list.icons, &icon.kind)
+        && let Some(art) = icons::name_for(&icon.kind)
     {
-        header = header.leading(icon_view(&list.icons, art, icon.color, &icon.name));
+        header = header.leading(icon_view(art, icon.color, &icon.name));
     }
     if let Some(mark) = &shown.mark {
-        header = header.trailing(mark_view(&list.icons, list.spinner_epoch, mark));
+        header = header.trailing(mark_view(list.spinner_epoch, mark));
     }
     if let Some(tooltip) = &shown.tooltip {
         header = header.tooltip(tooltip.as_str());
@@ -1224,7 +1186,6 @@ fn fold_button<S: PanelView>(open: bool, at: usize, width: f32) -> Element<'stat
 /// `mark` as a live spinner, its bundled icon, or its fallback text, in its
 /// color either way.
 pub(super) fn mark_view<'a, S: PanelView>(
-    icons: &'a IconSet,
     spinner_epoch: Option<Instant>,
     mark: &'a Mark,
 ) -> Element<'a, S> {
@@ -1233,9 +1194,9 @@ pub(super) fn mark_view<'a, S: PanelView>(
     {
         return spinner_view(epoch, mark.color, &mark.meaning);
     }
-    let art = mark.icon.as_ref().and_then(|kind| art_name(icons, kind));
+    let art = mark.icon.as_ref().and_then(icons::name_for);
     match art {
-        Some(art) => icon_view(icons, art, mark.color, &mark.meaning),
+        Some(art) => icon_view(art, mark.color, &mark.meaning),
         None => {
             Element::from(text(mark.text.as_str()).color(mark.color)).tooltip(mark.meaning.as_str())
         }
@@ -1277,10 +1238,9 @@ fn has_spinner(rows: &[ListRow]) -> bool {
     })
 }
 
-/// The icon `art` of `icons`, a row square, tinted `color` where it takes
+/// The icon named `art`, a row square, tinted `color` where it takes
 /// one, called `name` to a screen reader and to the pointer.
 pub(super) fn icon_view<'a, S: PanelView>(
-    icons: &'a IconSet,
     art: String,
     color: ThemeToken,
     name: &'a str,
@@ -1293,7 +1253,7 @@ pub(super) fn icon_view<'a, S: PanelView>(
             side,
             side,
         );
-        frame.draw_named_icon(icons, &art, square, theme.color(color));
+        frame.draw_icon(art.as_str(), square, theme, theme.color(color));
     })
     .name(name);
     Element::from(drawn)
@@ -1308,42 +1268,16 @@ fn blank<'a, S: PanelView>(width: Extent) -> Element<'a, S> {
     Element::from(text("").monospace()).width(width)
 }
 
-/// The name `kind`'s artwork has in `icons`, where it was loaded.
-pub(super) fn art_name(icons: &IconSet, kind: &IconKind) -> Option<String> {
-    icons::name_for(kind).filter(|name| icons.get(name).is_some())
-}
-
-/// Put the artwork of every icon `rows` show in `icons`.
-fn load_row_icons(icons: &mut IconSet, rows: &[ListRow]) {
+/// Load the icon of every row of `rows`, for the next frame to draw.
+fn load_row_icons(rows: &[ListRow]) {
     for row in rows {
         let mark = row.mark.as_ref().and_then(|mark| mark.icon.as_ref());
         for kind in row.icon.iter().map(|icon| &icon.kind).chain(mark) {
-            load_icon(icons, kind);
+            if let Some(name) = icons::name_for(kind) {
+                icons::load(&name);
+            }
         }
     }
-}
-
-/// Put the bundled artwork of `kind` in `icons` under its name, in the colors
-/// in use: a symbol tinted as words are, the rest in their
-/// own colors.
-fn load_icon(icons: &mut IconSet, kind: &IconKind) {
-    let Some(name) = icons::name_for(kind) else {
-        return;
-    };
-    let tinted = match kind {
-        IconKind::Symbol { .. } => true,
-        IconKind::Named { name: named } => named.starts_with(SYMBOL_SET),
-        IconKind::Dir { .. }
-        | IconKind::Editor { .. }
-        | IconKind::File { .. }
-        | IconKind::Git { .. }
-        | IconKind::Gutter { .. }
-        | IconKind::Program { .. }
-        // Drawn from the font, so never named, and never reaches here.
-        | IconKind::Spinner
-        | IconKind::Terminal => false,
-    };
-    icons::add_missing(icons, &name, tinted);
 }
 
 /// How many cells `words` take, near enough for a column of them.
@@ -1514,22 +1448,5 @@ mod tests {
         list.select_key(3, false);
         list.set_rows(vec![item(0), item(3), item(4)]);
         assert_eq!(list.selected_row().map(|row| row.key), Some(3));
-    }
-
-    #[test]
-    fn test_the_rows_icons_follow_a_theme_turned_light() {
-        let kind = IconKind::File {
-            name: "main.rs".to_string(),
-        };
-        let name = icons::name_for(&kind).expect("bundled");
-        let mut list = PanelList::default();
-        list.set_rows(vec![ListRow {
-            icon: Some(RowIcon::of_kind(kind)),
-            ..item(1)
-        }]);
-        let dark = list.icons.get(&name).cloned().expect("loaded");
-        icons::set_ink(Ink::Light);
-        list.follow_theme();
-        assert_ne!(list.icons.get(&name), Some(&dark), "with no new rows");
     }
 }

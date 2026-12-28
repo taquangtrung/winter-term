@@ -388,6 +388,7 @@ impl App {
 
     /// Draw the window's tree over `frame`.
     pub(in crate::window) fn draw_view_tree(&mut self, frame: &mut Frame) {
+        frame.set_icons(&crate::icons::icon_set());
         self.lend_view_tree(|tree, app| {
             app.parts.last_frame.dialog_card = app
                 .tree_dialog()

@@ -2,8 +2,6 @@
 //! dialogs, the action menu, the toolbars), which editors and the window build
 //! and the window draws.
 
-use std::sync::Arc;
-
 use misty::StyledText;
 use winter_theme::{Rgb, Theme};
 
@@ -44,9 +42,6 @@ impl NoticeKind {
 pub struct PickerItem {
     /// Command id or action payload dispatched when this entry is chosen.
     pub action: String,
-    /// The icons of the entry's actions that are buttons, drawn at the
-    /// selected entry's right and clicked to run them.
-    pub buttons: Vec<Arc<[u8]>>,
     /// Drawn dimmer after the label, on its line. Empty for none.
     pub description: String,
     /// Char indices in `description` that matched the query.
@@ -62,10 +57,6 @@ pub struct PickerItem {
     /// A lightweight hint drawn dim on the entry's right: a command's key
     /// binding (`"C-S-t"`), a pane's digit, `"up"`. Empty for none.
     pub hint: String,
-    /// SVG drawn before the label, naming what the entry is (a file's type,
-    /// a folder). Shared, so a list of a thousand `.rs` files holds one copy
-    /// of the artwork and comparing views stays a pointer check.
-    pub icon: Option<Arc<[u8]>>,
     /// Human-readable entry text shown in the list.
     pub label: String,
     /// Char indices in `label` that matched the query, used to highlight them.

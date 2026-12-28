@@ -29,7 +29,6 @@ use crate::window::layout::tabs::TabsState;
 use crate::window::notice::{Failure, WindowNotice};
 use crate::window::picker::PickerMemory;
 use crate::window::recent::RecentLists;
-use crate::window::status::status_bar_icons;
 use crate::window::strip::busy::Busy;
 use crate::window::strip::news::News;
 use crate::window::terminal::navigation::{SearchState, VimState};
@@ -192,7 +191,6 @@ impl App {
                     misty::widgets::Tooltip::new()
                         .with_placement(misty::widgets::TooltipPlacement::CenteredAbove),
                 ),
-                status_icons: status_bar_icons(),
                 view_tree: Some(crate::window::frame::view_tree::new_view_tree()),
                 ..WindowParts::default()
             },

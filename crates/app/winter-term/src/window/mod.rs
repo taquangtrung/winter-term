@@ -391,8 +391,6 @@ pub(in crate::window) struct WindowParts {
     /// The font the status bar's words are set in, a step smaller than the
     /// UI's; `None` before the first frame.
     pub(in crate::window) status_font: Option<misty::Font>,
-    /// The icons the status bar's segments name.
-    pub(in crate::window) status_icons: misty::IconSet,
     /// Whether the tree last heard of the pointer over the status bar, so
     /// it is told when the pointer moves off it.
     pub(in crate::window) status_lit: bool,
@@ -417,8 +415,6 @@ pub(in crate::window) struct WindowParts {
     /// The element of the tree asked to take the keyboard while the tree
     /// was out of its place, handed to it once back.
     pub(in crate::window) tree_focus: Option<String>,
-    /// Bundled icons cached for pane toolbars and headers.
-    pub(in crate::window) toolbar_icons: misty::IconSet,
     /// The find card the window's tree draws, and the pane it hangs over;
     /// `None` while no search is typed.
     pub(in crate::window) find_card: Option<frame::find::ShownFind>,

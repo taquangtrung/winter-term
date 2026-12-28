@@ -22,13 +22,14 @@ use misty::widgets::{
     TabId as MistyTab, TabStrip, TabStripHit, TabStripResponse, TabStyle, TabWidth,
     frame_header_height,
 };
-use misty::{CellMetrics, Element, EventCx, FocusId, Frame, Input, MeasureCx, Point, Rect, Widget};
+use misty::{
+    AnyIcon, CellMetrics, Element, EventCx, FocusId, Frame, Input, MeasureCx, Point, Rect, Widget,
+};
 
 use winter_model::input::Action;
 use winter_model::layout::{Region, TabId};
 use winter_terminal::session::Terminal;
 
-use crate::icons;
 use crate::render::PanePaint;
 use crate::window::App;
 use crate::window::editor::Closing;
@@ -98,13 +99,11 @@ pub(in crate::window) struct FloatingPaint {
 impl Default for FloatingTerminals {
     /// No tabs, put away.
     fn default() -> Self {
-        let mut strip = floating_strip();
-        icons::add_to(strip.icons_mut(), &[TERMINAL_SYMBOL.to_string()]);
         Self {
             close_tip: HIDE_LABEL.to_string(),
             front: None,
             shown: false,
-            strip: RefCell::new(strip),
+            strip: RefCell::new(floating_strip()),
             tabs: Vec::new(),
         }
     }
@@ -134,7 +133,7 @@ impl FloatingTerminals {
             .map_or(self.tabs.len(), |at| at + 1);
         let strip = self.strip.get_mut();
         let id = strip.insert(at, String::new());
-        strip.set_icon(id, Some(TERMINAL_SYMBOL.to_string()));
+        strip.set_icon(id, Some(AnyIcon::from(TERMINAL_SYMBOL).colored()));
         self.tabs.insert(at, (tab, id));
         self.bring_to_front(tab);
     }
@@ -1048,16 +1047,6 @@ mod tests {
         let tabs: Vec<TabId> = (0..3)
             .map(|_| app.show_floating_terminal(idle_terminal()))
             .collect();
-        assert!(
-            app.parts
-                .floating
-                .strip
-                .borrow_mut()
-                .icons_mut()
-                .get(TERMINAL_SYMBOL)
-                .is_some(),
-            "dedicated terminal symbol is loaded on the strip"
-        );
         let ctrl = |ch| Key {
             alt: false,
             code: KeyCode::Char(ch),

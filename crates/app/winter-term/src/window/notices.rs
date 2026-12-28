@@ -8,9 +8,9 @@ use std::time::{Instant, SystemTime};
 use crate::render::{NoticeKind, StatusBell, StatusNotice};
 
 use crate::editors::notifications::NotificationsEditor;
+use misty::Routing;
 use misty::view::{Overlay as Layer, toasts};
 use misty::widgets::{Corner, SeverityMark, Toasts};
-use misty::{Routing, Svg};
 use winter_model::input::Key;
 use winter_model::layout::TabId;
 use winter_model::notify::{LoggedNotice, Notice, Severity};
@@ -65,9 +65,7 @@ fn toast_cards() -> Toasts {
         .with_corner(Corner::TopRight)
         .with_severity_mark(SeverityMark::Icon);
     for (severity, name) in TOAST_SEVERITY_ICONS {
-        if let Some(svg) = crate::icons::named_svg(name).and_then(|bytes| Svg::parse(&bytes).ok()) {
-            cards = cards.with_icon(severity, svg);
-        }
+        cards = cards.with_icon(severity, name);
     }
     cards
 }
@@ -764,12 +762,8 @@ mod tests {
     #[test]
     fn test_every_toast_severity_icon_is_bundled() {
         for (severity, name) in TOAST_SEVERITY_ICONS {
-            let bytes = crate::icons::named_svg(name)
-                .unwrap_or_else(|| panic!("missing bundled icon {name} for {severity:?}"));
-            assert!(
-                Svg::parse(&bytes).is_ok(),
-                "bundled icon {name} failed to parse as SVG"
-            );
+            let is_loaded = crate::icons::icon_set().get(name).is_some();
+            assert!(is_loaded, "no icon {name} for {severity:?}");
         }
     }
 }

@@ -10,11 +10,11 @@ use std::time::Instant;
 
 use misty::view::{Overlay as Layer, canvas, overlay};
 use misty::widgets::{
-    DropZone, RowIcon, TabBadge, TabClose, TabDrag, TabId as MistyTab, TabStrip, TabStripHit,
+    DropZone, TabBadge, TabClose, TabDrag, TabId as MistyTab, TabStrip, TabStripHit,
     TabStripResponse, TabStyle, TabWidth, draw_drop_target,
 };
 use misty::{
-    AccessAction, Element, EventCx, FocusId, Frame, Input, Point, Rect, SolidFill, Svg, Theme,
+    AccessAction, AnyIcon, Element, EventCx, FocusId, Frame, Input, Point, Rect, SolidFill, Theme,
     ThemeToken, Widget,
 };
 
@@ -236,7 +236,7 @@ impl PaneStrip {
                 }
             };
             strip.set_title(id, tab.title.as_str());
-            strip.set_icon(id, tab.icon.clone());
+            strip.set_icon(id, tab_icon(tab));
             strip.set_modified(id, tab.modified);
             strip.set_attention(id, tab.attention);
             strip.set_badge(id, tab.badge.clone());
@@ -244,8 +244,6 @@ impl PaneStrip {
             strip.set_struck(id, tab.missing.then(|| MISSING_NOTE.to_string()));
             strip.set_busy(id, tab.busy);
         }
-        let names: Vec<String> = shown.iter().filter_map(|tab| tab.icon.clone()).collect();
-        crate::icons::add_to(strip.icons_mut(), &names);
         self.tabs.sort_by_key(|(winter, _)| {
             shown
                 .iter()
@@ -820,6 +818,14 @@ pub(in crate::window) fn asking_badge(standing: Standing) -> Option<TabBadge> {
     )
 }
 
+/// The icon `tab` is drawn with, in its own colors, loaded for the next frame
+/// to draw.
+fn tab_icon(tab: &StripTab) -> Option<AnyIcon> {
+    let name = tab.icon.as_deref()?;
+    crate::icons::load(name);
+    Some(AnyIcon::from(name).colored())
+}
+
 /// A badge of the bundled symbol `name` in `color`, `note` its words;
 /// `None` for a symbol not bundled.
 fn symbol_badge(
@@ -828,8 +834,7 @@ fn symbol_badge(
     note: impl Into<String>,
 ) -> Option<TabBadge> {
     let name = crate::icons::name_for(&IconKind::Symbol { name })?;
-    let svg = crate::icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok())?;
-    Some(TabBadge::new(RowIcon::tinted(svg, color), note))
+    Some(TabBadge::new(AnyIcon::from(name).tinted(color), note))
 }
 
 /// A strip of tabs as Winter draws every one: pill tabs of one width, the

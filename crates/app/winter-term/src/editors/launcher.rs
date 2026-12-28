@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use misty::layout::{Align, Justify};
 use misty::view::{Corners, Extent, Space, canvas, column, divider, row, text};
-use misty::{AccessAction, Element, EventCx, HostedView, IconSet, Input, Rect, Theme, ThemeToken};
+use misty::{AccessAction, Element, EventCx, HostedView, Input, Rect, Theme, ThemeToken};
 
 use winter_model::editor::{Editor, EditorOutcome, Launch, Nav, OpenTarget, Page, PageView};
 use winter_model::input::Key;
@@ -84,9 +84,6 @@ const DESC_FILES: &str = "Find and open a file";
 const DESC_GIT: &str = "Inspect status, diff, and commits";
 const DESC_TERMINAL: &str = "Open a shell in this folder";
 
-/// Packed icon set prefix for monochrome symbols tinted from the theme.
-const SYMBOL_PREFIX: &str = "symbols/";
-
 /// Bundled editor icon names for the non-terminal launch choices.
 const ICON_DIR: &str = "dir";
 const ICON_FILES: &str = "files";
@@ -147,8 +144,6 @@ struct Choices {
     chosen: Option<Launch>,
     /// Where what is chosen opens.
     dir: PathBuf,
-    /// Bundled artwork for the header and choice rows.
-    icons: IconSet,
     /// Index of the currently selected choice.
     selected: usize,
 }
@@ -196,10 +191,8 @@ impl Choices {
             false => ThemeToken::Muted,
         };
         let mut parts: Vec<Element<'_, Self>> = Vec::new();
-        if let Some(art) = icons::name_for(&choice_icon_kind(launch))
-            && self.icons.get(&art).is_some()
-        {
-            parts.push(icon_view(&self.icons, art, icon_color, CHOICE_ICON_PX));
+        if let Some(art) = icons::name_for(&choice_icon_kind(launch)) {
+            parts.push(icon_view(art, icon_color, CHOICE_ICON_PX));
         }
         let body = column([
             text(label).emphasized().into(),
@@ -270,7 +263,6 @@ impl LauncherEditor {
             view: PageView::new(Choices {
                 chosen: None,
                 dir,
-                icons: IconSet::new(),
                 selected: 0,
             }),
         }
@@ -279,6 +271,7 @@ impl LauncherEditor {
 
 impl Page for LauncherEditor {
     fn on_shown(&mut self) -> EditorOutcome {
+        load_launcher_icons();
         EditorOutcome::Consumed
     }
 
@@ -304,7 +297,6 @@ impl Page for LauncherEditor {
     }
 
     fn draw_view(&mut self, frame: &mut misty::Frame, area: Rect, theme: &Theme) {
-        load_launcher_icons(&mut self.view.state_mut().icons);
         self.view.draw_view(frame, area, theme);
     }
 
@@ -426,36 +418,17 @@ fn header_labels(dir: &Path) -> (String, Option<String>) {
     }
 }
 
-/// Put the bundled icons of the four launch choices in `icons`, in the colors
-/// in use.
-fn load_launcher_icons(icons: &mut IconSet) {
-    let kinds = [
-        choice_icon_kind(Launch::Terminal),
-        choice_icon_kind(Launch::Files),
-        choice_icon_kind(Launch::Dir),
-        choice_icon_kind(Launch::Git),
-    ];
-    for kind in &kinds {
-        insert_icon(icons, kind);
+/// Load the icons of the launch choices, for the next frame to draw.
+fn load_launcher_icons() {
+    for (launch, _, _) in launch_choices() {
+        if let Some(name) = icons::name_for(&choice_icon_kind(launch)) {
+            icons::load(&name);
+        }
     }
 }
 
-/// Insert `kind`'s SVG into `icons`, preserving color for artwork and tinting
-/// monochrome symbols.
-fn insert_icon(icons: &mut IconSet, kind: &IconKind) {
-    let Some(name) = icons::name_for(kind) else {
-        return;
-    };
-    icons::add_missing(icons, &name, name.starts_with(SYMBOL_PREFIX));
-}
-
-/// Draw a square icon from `icons` centered inside a `size_px` box.
-fn icon_view<'a>(
-    icons: &'a IconSet,
-    art: String,
-    color: ThemeToken,
-    size_px: f32,
-) -> Element<'a, Choices> {
+/// The icon named `art`, square and centered inside a `size_px` box.
+fn icon_view<'a>(art: String, color: ThemeToken, size_px: f32) -> Element<'a, Choices> {
     let drawn = canvas(move |frame: &mut misty::Frame, area: Rect, theme: &Theme| {
         let side = area.width.min(area.height);
         let square = Rect::new(
@@ -464,7 +437,7 @@ fn icon_view<'a>(
             side,
             side,
         );
-        frame.draw_named_icon(icons, &art, square, theme.color(color));
+        frame.draw_icon(art.as_str(), square, theme, theme.color(color));
     });
     Element::from(drawn)
         .width(Extent::Px(size_px))

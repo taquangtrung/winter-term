@@ -27,7 +27,7 @@ use misty::view::{
     lazy_column, row, text, text_field, untitled_page,
 };
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect};
-use misty::{Confirmation, Paragraph, Svg, TextColor, Theme, ThemeToken};
+use misty::{Confirmation, Paragraph, TextColor, Theme, ThemeToken};
 use winter_field::bound_key;
 use winter_model::editor::{
     EditorCommand, EditorMenuItem, EditorOutcome, EditorRequest, EditorStatus, Nav, Notice, Page,
@@ -385,8 +385,6 @@ pub struct Keys {
     shown: Vec<ShownRow>,
     /// The keys pressed so far of a sequence of the editor's own (`g g`).
     typed: Vec<Key>,
-    /// The symbol marking a binding of the user's own, if it is bundled.
-    user_symbol: Option<Svg>,
     /// What a button asked of the window, until the window takes it.
     outcome: Option<EditorOutcome>,
 }
@@ -633,8 +631,6 @@ impl Keys {
             selected: 0,
             shown,
             typed: Vec::new(),
-            user_symbol: crate::icons::named_svg(USER_SYMBOL)
-                .and_then(|bytes| Svg::parse(&bytes).ok()),
         }
     }
 
@@ -1194,8 +1190,8 @@ impl Keys {
                 false => text(chord).into(),
             })
             .collect();
-        let source = match (command.source, &self.user_symbol) {
-            (Source::User, Some(symbol)) => symbol_view(symbol, ThemeToken::Accent)
+        let source = match command.source {
+            Source::User => symbol_view(USER_SYMBOL, ThemeToken::Accent)
                 .image_name(USER_SYMBOL_TOOLTIP)
                 .tooltip(USER_SYMBOL_TOOLTIP),
             _ => column(Vec::new()),
@@ -1475,12 +1471,12 @@ fn contested(commands: &[CommandRow]) -> HashSet<usize> {
         .collect()
 }
 
-/// `symbol` tinted `color`, a line of text square.
-fn symbol_view(symbol: &Svg, color: ThemeToken) -> Element<'_, Keys> {
+/// The icon named `symbol` tinted `color`, a line of text square.
+fn symbol_view(symbol: &'static str, color: ThemeToken) -> Element<'static, Keys> {
     let drawn = canvas(move |frame: &mut MistyFrame, area: Rect, theme: &Theme| {
         let side = area.width.min(area.height);
         let square = Rect::new(area.x, area.y + (area.height - side) / 2.0, side, side);
-        frame.draw_icon(symbol, square, theme.color(color));
+        frame.draw_icon(symbol, square, theme, theme.color(color));
     });
     Element::from(drawn)
         .width(Extent::Text(1.0))
@@ -2104,7 +2100,10 @@ mod tests {
         let mut none = row("reload", "", "Reload");
         none.source = Source::Unbound;
         let mut editor = Keys::from_rows(vec![mine, row("close_tab", "C-w", "Close Tab"), none]);
-        assert!(editor.user_symbol.is_some(), "{USER_SYMBOL} is bundled");
+        assert!(
+            crate::icons::contains(USER_SYMBOL),
+            "{USER_SYMBOL} is bundled"
+        );
         let window = TestWindow::new(1400, 900);
         let frame = as_page(&mut editor, |page| drawn(page, &window));
         let tree = misty::testing::access_tree(&frame, "page");

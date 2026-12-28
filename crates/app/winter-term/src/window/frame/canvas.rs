@@ -5,7 +5,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::icons::Ink;
 use crate::render::renderer::GpuRenderer;
 use crate::render::{
     Decoding, ImagePlacement, halvings, pane_track_across, raster_size, text_area,
@@ -50,7 +49,7 @@ pub(in crate::window) struct Textures {
     /// The pixel box `icons` was filled for.
     pub(in crate::window) icon_box: (u32, u32),
     /// The colors `icons` was filled in.
-    pub(in crate::window) icon_ink: Ink,
+    pub(in crate::window) icons_light: bool,
     /// What the GPU holds for what each editor shows over its pane, by tab
     /// and the key the editor gave it.
     pub(in crate::window) editors: HashMap<(TabId, u64), EditorTexture>,

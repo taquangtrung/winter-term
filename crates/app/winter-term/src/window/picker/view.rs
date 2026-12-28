@@ -7,11 +7,10 @@
 use std::collections::HashMap;
 
 use crate::render::PickerPlacement;
-use misty::Rgb;
 use misty::picker::{PickerAct, RowKey};
 use misty::view::{Overlay as Layer, held, overlay};
 use misty::widgets;
-use misty::{Element, Frame, Rect};
+use misty::{AnyIcon, Element, Frame, Rect, Rgb};
 use winter_model::layout::TabId;
 
 use super::keys::KEYS;
@@ -80,8 +79,7 @@ impl App {
                 .map(|panel| panel.lines.clone())
                 .unwrap_or_default(),
         );
-        let names = icon_names(&quick);
-        crate::icons::add_to(quick.icons_mut(), &names);
+        load_shown_icons(&quick);
     }
 
     /// The open picker as a modal layer of the window's tree, over the whole
@@ -145,21 +143,24 @@ fn runs(colors: &[(usize, crate::render::ThemeRgb)]) -> Vec<(usize, Rgb)> {
         .collect()
 }
 
-/// Every icon name the picker's rows and their buttons draw.
-fn icon_names(quick: &QuickPick) -> Vec<String> {
-    quick
-        .picker()
-        .view()
-        .rows
-        .iter()
-        .flat_map(|shown| {
-            let buttons = shown
-                .buttons
-                .iter()
-                .filter_map(|action| action.button.clone());
-            shown.row.icon.clone().into_iter().chain(buttons)
-        })
-        .collect()
+/// Load every icon the picker's rows on screen and their buttons are drawn
+/// with. Rows off screen name theirs without loading them.
+fn load_shown_icons(quick: &QuickPick) {
+    for shown in &quick.picker().view().rows {
+        let buttons = shown
+            .buttons
+            .iter()
+            .filter_map(|action| action.button.as_ref());
+        for name in shown
+            .row
+            .icon
+            .iter()
+            .chain(buttons)
+            .filter_map(AnyIcon::name)
+        {
+            crate::icons::load(name);
+        }
+    }
 }
 
 // ========================================================================

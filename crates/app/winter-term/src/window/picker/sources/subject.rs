@@ -180,7 +180,7 @@ impl RowAct {
     /// The action as the picker's menu and buttons show it.
     fn action(self) -> Action {
         Action {
-            button: self.button().as_ref().and_then(crate::icons::name_for),
+            button: self.button().as_ref().and_then(crate::icons::colored_icon),
             id: self.id(),
             title: self.title().to_string(),
         }

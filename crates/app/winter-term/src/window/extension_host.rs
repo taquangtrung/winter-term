@@ -1000,6 +1000,8 @@ fn as_problem(found: Diagnostic, extension: &str) -> protocol::Diagnostic {
 mod tests {
     use super::*;
 
+    use misty::AnyIcon;
+
     use crate::config::Config;
     use crate::config::StatusSegmentKind;
     use crate::extensions::tests::{
@@ -1555,7 +1557,12 @@ mod tests {
             "its hint, after its label"
         );
         assert!(
-            view.rows[0].row.icon
+            view.rows[0]
+                .row
+                .icon
+                .as_ref()
+                .and_then(AnyIcon::name)
+                .map(str::to_owned)
                 == crate::icons::name_for(&IconKind::File {
                     name: "first.md".to_string()
                 }),

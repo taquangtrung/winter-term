@@ -7,7 +7,7 @@ use misty::grid::CellColor;
 use misty::view::{Overlay as Layer, canvas, overlay};
 use misty::widgets::{draw_styled_label, styled_label_width};
 use misty::{
-    BoxStyle, ControlSize, Element, Frame, IconSet, MeasureCx, Point, Rect, Rgba, Span, StyledText,
+    BoxStyle, ControlSize, Element, Frame, MeasureCx, Point, Rect, Rgba, Span, StyledText,
     TextColor, TextSize, Theme, ThemeToken,
 };
 use winter_model::editor::HEADER_TITLE_SCALE;
@@ -68,9 +68,6 @@ const PILL_RADIUS: f32 = 4.0;
 /// separators (chevrons, vertical rules) so they sit quietly between items.
 const SEPARATOR_FADE_SHARE: f32 = 0.45;
 
-/// Prefix of bundled monochrome symbol icons, tinted to the text color.
-const SYMBOL_PREFIX: &str = "symbols/";
-
 // ========================================================================
 // Data Structures
 // ========================================================================
@@ -114,11 +111,8 @@ struct BandMetrics {
 impl App {
     /// Load the icons the toolbars the last frame worked out show, before
     /// the tree draws them.
-    pub(in crate::window) fn sync_toolbar_icons(&mut self) {
-        load_toolbar_icons(
-            &mut self.parts.toolbar_icons,
-            &self.parts.last_frame.toolbars,
-        );
+    pub(in crate::window) fn sync_toolbar_icons(&self) {
+        load_toolbar_icons(&self.parts.last_frame.toolbars);
     }
 
     /// The toolbars the last frame worked out, as a layer of the window's
@@ -135,13 +129,12 @@ impl App {
     /// Draw the toolbars over `frame`, keeping where their buttons went.
     fn draw_toolbars(&self, frame: &mut Frame, theme: &Theme) {
         let hovered = self.input.pointer.hovered_toolbar_button;
-        let icons = &self.parts.toolbar_icons;
         let hits = self
             .parts
             .last_frame
             .toolbars
             .iter()
-            .map(|bar| draw_toolbar(frame, bar, theme, icons, hovered))
+            .map(|bar| draw_toolbar(frame, bar, theme, hovered))
             .collect();
         *self.parts.last_frame.toolbar_hits.borrow_mut() = hits;
     }
@@ -186,7 +179,6 @@ fn draw_toolbar(
     frame: &mut Frame,
     bar: &ToolbarView,
     theme: &Theme,
-    icons: &IconSet,
     hovered: Option<(u64, u16)>,
 ) -> ToolbarHits {
     let (x, y, width, height) = bar.rect;
@@ -228,7 +220,7 @@ fn draw_toolbar(
         let text = text.as_str();
         let styled = item_styled(item, text, is_hovered, theme);
         let text_w = room.unwrap_or_else(|| styled_label_width(frame, theme, &styled));
-        let icon_name = item_icon_name(item, icons);
+        let icon_name = item_icon_name(item);
         let icon_advance = icon_advance(icon_name.is_some(), text, &metrics);
         let h_pad = match item.button.is_some() {
             true => metrics.pill_h_pad,
@@ -250,7 +242,7 @@ fn draw_toolbar(
             );
             frame.clipped(clip, |frame| {
                 let tint = item_color(item, is_hovered, theme).resolve(theme);
-                frame.draw_named_icon(icons, &name, icon_rect, tint);
+                frame.draw_icon(name.as_str(), icon_rect, theme, tint);
             });
         }
         draw_styled_label(
@@ -277,7 +269,7 @@ fn draw_toolbar(
     let right_total: f32 = bar
         .right
         .iter()
-        .map(|item| slot_width(frame, theme, icons, item, &item.text, &metrics))
+        .map(|item| slot_width(frame, theme, item, &item.text, &metrics))
         .sum::<f32>()
         + metrics.gap * bar.right.len().saturating_sub(1) as f32
         + group_extra * bar.right_groups.len() as f32;
@@ -356,7 +348,7 @@ fn draw_toolbar(
     let room = (left_end - metrics.gap - left_start).max(0.0);
     let gaps = metrics.gap * bar.left.len().saturating_sub(1) as f32;
     let texts = fit_left_texts(&bar.left, room, gaps, |item, text| {
-        slot_width(frame, theme, icons, item, text, &metrics)
+        slot_width(frame, theme, item, text, &metrics)
     });
 
     let left_clip_right = x + (left_end - metrics.gap).max(left_start);
@@ -483,26 +475,21 @@ fn band_metrics(frame: &Frame, theme: &Theme, y: f32, height: f32) -> BandMetric
     }
 }
 
-/// Ensure every icon referenced by `bars` is loaded into `icons`.
-fn load_toolbar_icons(icons: &mut IconSet, bars: &[ToolbarView]) {
+/// Load every icon `bars` show, for the next frame to draw.
+fn load_toolbar_icons(bars: &[ToolbarView]) {
     for item in bars
         .iter()
         .flat_map(|bar| bar.left.iter().chain(&bar.right))
     {
-        let Some(kind) = item.icon.as_ref() else {
-            continue;
-        };
-        let Some(name) = icons::name_for(kind) else {
-            continue;
-        };
-        icons::add_missing(icons, &name, name.starts_with(SYMBOL_PREFIX));
+        if let Some(name) = item_icon_name(item) {
+            icons::load(&name);
+        }
     }
 }
 
-/// Bundled icon name for `item`, when it has one loaded in `icons`.
-fn item_icon_name(item: &ToolbarItem, icons: &IconSet) -> Option<String> {
-    let kind = item.icon.as_ref()?;
-    icons::name_for(kind).filter(|name| icons.get(name).is_some())
+/// Bundled icon name for `item`, when it has one.
+fn item_icon_name(item: &ToolbarItem) -> Option<String> {
+    item.icon.as_ref().and_then(icons::name_for)
 }
 
 /// The color `item` is drawn in, its icon and its words: dim buttons lifted
@@ -542,7 +529,6 @@ fn item_styled(item: &ToolbarItem, text: &str, hovered: bool, theme: &Theme) -> 
 fn slot_width(
     frame: &Frame,
     theme: &Theme,
-    icons: &IconSet,
     item: &ToolbarItem,
     text: &str,
     metrics: &BandMetrics,
@@ -550,7 +536,7 @@ fn slot_width(
     let text_w = fixed_room(item, metrics).unwrap_or_else(|| {
         styled_label_width(frame, theme, &item_styled(item, text, false, theme))
     });
-    let icon_advance = icon_advance(item_icon_name(item, icons).is_some(), text, metrics);
+    let icon_advance = icon_advance(item_icon_name(item).is_some(), text, metrics);
     let h_pad = match item.button.is_some() {
         true => metrics.pill_h_pad,
         false => 0.0,

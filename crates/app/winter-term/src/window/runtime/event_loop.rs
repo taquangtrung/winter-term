@@ -835,8 +835,6 @@ mod bench {
     use winter_pty::CommandBuilder;
     use winter_terminal::session::Terminal;
 
-    use crate::icons::{self, Ink};
-    use crate::render::Theme;
     use crate::render::renderer::{FontConfig, GpuRenderer};
     use crate::window::App;
     use crate::window::editor::EditorKind;
@@ -920,6 +918,50 @@ mod bench {
     }
 
     #[test]
+    fn test_the_first_frame_of_every_part_has_the_icons_it_names() {
+        // An icon is loaded before the frame that draws it, or that frame
+        // shows a gap where it goes.
+        let Some(mut app) = window(2) else {
+            // No GPU to draw a frame with: nothing to test.
+            return;
+        };
+        let probe = misty::testing::TestWindow::new(SIZE.0, SIZE.1);
+        let draw = |app: &mut App, what: &str| {
+            app.dirty = true;
+            let mut frame = probe.frame();
+            app.draw_into(&mut frame);
+            let missing = misty::testing::missing_icons(&frame);
+            assert!(missing.is_empty(), "{what}: {missing:?}");
+        };
+        draw(&mut app, "terminals");
+        // The panels before the pages, whose own icons are some of theirs.
+        for command in [
+            "toggle_left_sidebar",
+            "toggle_right_sidebar",
+            "toggle_bottom_panel",
+            "toggle_floating_terminal",
+            "show_all_agents",
+            "quick_open",
+            "switch_to_session",
+        ] {
+            let focused = app.layout().focused();
+            app.run_command(command, focused);
+            draw(&mut app, command);
+        }
+        for kind in [
+            "launcher",
+            "keys",
+            "settings",
+            "notifications",
+            "proc",
+            "agents",
+        ] {
+            app.open_built_page(EditorKind::BuiltIn(kind));
+            draw(&mut app, kind);
+        }
+    }
+
+    #[test]
     fn test_the_cursor_clock_runs_only_while_a_frame_draws_a_cursor() {
         let Some(mut app) = window(1) else {
             // No GPU to draw a frame with: nothing to test.
@@ -933,18 +975,6 @@ mod bench {
         // Before, a page with no cursor drew the whole window twice a
         // second for a phase nothing read.
         assert!(!app.blink.cursor_shown, "the Process Monitor has none");
-    }
-
-    #[test]
-    fn test_icons_turn_light_and_dark_with_the_theme() {
-        let Some(mut app) = window(1) else {
-            // No GPU to draw a frame with: nothing to test.
-            return;
-        };
-        app.use_theme(Theme::light());
-        assert_eq!(icons::ink(), Ink::Light);
-        app.use_theme(Theme::dark());
-        assert_eq!(icons::ink(), Ink::Dark);
     }
 
     #[test]

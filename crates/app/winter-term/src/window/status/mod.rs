@@ -11,11 +11,10 @@ mod view;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use misty::widgets::{StatusLine, StatusSegment};
-use misty::{Rgba, Span, StyledText, TextColor, ThemeToken};
+use misty::{AnyIcon, Rgba, Span, StyledText, TextColor, ThemeToken};
 use winter_base::paths::is_local_host;
 use winter_ext_api::Status;
 
@@ -32,7 +31,7 @@ use winter_terminal::session::Host;
 
 use crate::window::App;
 use crate::window::agents::model::Standing;
-use crate::window::notices::{BELL_ICON, BELL_UNREAD_ICON};
+
 use crate::window::tabbar::with_keys;
 
 // ========================================================================
@@ -51,17 +50,6 @@ const CONTAINER_HOST_ICON: &str = "symbols/container";
 /// names it, and by its full name, as the status bar does.
 pub(in crate::window) const BRANCH_SYMBOL: &str = "git-branch";
 const BRANCH_ICON: &str = "symbols/git-branch";
-
-/// Every icon the status bar names, drawn from the bundled SVGs rather than
-/// a font, since the bar's proportional font has no codicons and another
-/// font's glyph at the same private-use codepoint would show in its place.
-const STATUS_ICONS: [&str; 5] = [
-    BELL_ICON,
-    BELL_UNREAD_ICON,
-    BRANCH_ICON,
-    CONTAINER_HOST_ICON,
-    SSH_HOST_ICON,
-];
 
 /// The icon drawn before the project's name: the project symbol icon.
 const PROJECT_ICON: &str = "symbols/project";
@@ -326,9 +314,8 @@ impl App {
             &self.config.status_bar,
         );
         if !project.is_empty() {
-            let icon = crate::icons::named_svg(PROJECT_ICON);
             let segment = StatusSegment::new(segment_text(&project)).with_name(PROJECT_ID);
-            line = line.with_left(with_icon(segment, icon));
+            line = line.with_left(with_icon(segment, PROJECT_ICON));
         }
         if let Some(branch) = branch.filter(|branch| !branch.is_empty()) {
             let segment = StatusSegment::new(segment_text(&branch))
@@ -723,18 +710,6 @@ fn host_segment(host: &Host) -> Option<StatusSegment> {
     )
 }
 
-/// The icons the status bar names, tinted in the bar's text color.
-pub(in crate::window) fn status_bar_icons() -> misty::IconSet {
-    let mut icons = misty::IconSet::new();
-    for name in STATUS_ICONS {
-        let svg = crate::icons::named_svg(name).and_then(|bytes| misty::Svg::parse(&bytes).ok());
-        if let Some(svg) = svg {
-            icons.insert(name, svg);
-        }
-    }
-    icons
-}
-
 /// The right side's segments for `kinds`, in their order, each beside the
 /// kind it is for. A kind with nothing to say (an extension's told nothing,
 /// no editor focused) shows nothing. Each
@@ -797,7 +772,7 @@ fn agents_segment(sources: &SegmentSources) -> Vec<StatusSegment> {
     }
     vec![with_icon(
         StatusSegment::new(segment_text(&summary.counts())),
-        crate::icons::named_svg(AGENTS_ICON),
+        AGENTS_ICON,
     )]
 }
 
@@ -812,7 +787,7 @@ fn debugger_segment(sources: &SegmentSources) -> Vec<StatusSegment> {
         false => RUNNING_ICON,
     };
     let segment = StatusSegment::new(segment_text(&standing.name));
-    vec![with_icon(segment, crate::icons::named_svg(icon))]
+    vec![with_icon(segment, icon)]
 }
 
 /// What the extension segment `id` was last told to show, if anything:
@@ -825,13 +800,11 @@ fn extension_segment(sources: &SegmentSources, id: &str) -> Vec<StatusSegment> {
         .get(id)
         .map(|status| {
             let segment = StatusSegment::new(segment_text(&widened(&status.text)));
-            let segment = with_icon(
-                segment,
-                sources
-                    .extension_icons
-                    .get(id)
-                    .and_then(crate::icons::svg_of),
-            );
+            let icon = sources.extension_icons.get(id);
+            let segment = match icon.and_then(crate::icons::colored_icon) {
+                Some(icon) => segment.with_icon(icon),
+                None => segment,
+            };
             match &status.short {
                 Some(short) => segment.with_short(segment_text(&widened(short))),
                 None => segment,
@@ -841,12 +814,9 @@ fn extension_segment(sources: &SegmentSources, id: &str) -> Vec<StatusSegment> {
         .collect()
 }
 
-/// `segment` after `icon`, drawn in its own colors, when it has one.
-fn with_icon(segment: StatusSegment, icon: Option<Arc<[u8]>>) -> StatusSegment {
-    match icon {
-        Some(icon) => segment.with_svg_icon(icon),
-        None => segment,
-    }
+/// `segment` after the icon named `icon`, drawn in its own colors.
+fn with_icon(segment: StatusSegment, icon: &str) -> StatusSegment {
+    segment.with_icon(AnyIcon::from(icon).colored())
 }
 
 /// `text` as a segment of the bar shows it, in the text color.
@@ -964,6 +934,8 @@ fn resolve_git_branch(dot_git: &Path, repo_root: &Path) -> Option<String> {
 mod tests {
     use super::*;
 
+    use crate::window::notices::{BELL_ICON, BELL_UNREAD_ICON};
+
     #[test]
     fn test_a_mercurial_project_is_named_for_its_root_with_no_branch() {
         let base = std::env::temp_dir().join(format!("winter-sb-hg-{}", std::process::id()));
@@ -1006,7 +978,7 @@ mod tests {
             *segment(2, 1)[0].text(),
             segment_text("2 working \u{00b7} 1 waiting")
         );
-        assert!(crate::icons::named_svg(AGENTS_ICON).is_some(), "bundled");
+        assert!(crate::icons::contains(AGENTS_ICON), "bundled");
     }
 
     #[test]
@@ -1078,7 +1050,7 @@ mod tests {
     #[test]
     fn test_the_project_icon_is_one_the_icon_set_has() {
         // A name the set lacks would draw the glyph instead, silently.
-        assert!(crate::icons::named_svg(PROJECT_ICON).is_some());
+        assert!(crate::icons::contains(PROJECT_ICON));
     }
 
     fn shown_mode() -> StatusBarConfig {
@@ -1328,7 +1300,7 @@ mod tests {
             "shortened as told"
         );
         assert!(!segment.is_stale(), "never dimmed, out of date or not");
-        assert!(segment.svg_icon().is_some(), "after its icon");
+        assert!(segment.icon().is_some(), "after its icon");
     }
 
     #[test]
@@ -1337,7 +1309,7 @@ mod tests {
         let shown = |host: Host| {
             let segment = host_segment(&host).expect("a segment");
             (
-                segment.icon().map(str::to_string),
+                segment.icon().and_then(AnyIcon::name).map(str::to_string),
                 plain_text(segment.text()),
             )
         };
@@ -1356,8 +1328,14 @@ mod tests {
 
     #[test]
     fn test_every_icon_the_status_bar_names_is_bundled_and_parses() {
-        let icons = status_bar_icons();
-        for name in STATUS_ICONS {
+        let icons = crate::icons::icon_set();
+        for name in [
+            BELL_ICON,
+            BELL_UNREAD_ICON,
+            BRANCH_ICON,
+            CONTAINER_HOST_ICON,
+            SSH_HOST_ICON,
+        ] {
             assert!(icons.get(name).is_some(), "{name}");
         }
         assert_eq!(

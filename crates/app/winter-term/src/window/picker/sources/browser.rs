@@ -690,6 +690,7 @@ fn join(dir: &Path, query: &str) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    use misty::AnyIcon;
     use winter_field::misty_key;
     use winter_model::input::{Key, KeyCode};
 
@@ -721,7 +722,10 @@ mod tests {
     fn test_the_dot_row_takes_the_plain_folder_icon_and_others_their_own() {
         let root = tree();
         let items = listing(&root, false).unwrap();
-        let icon = |at: usize| item_row(RowKey(at as u64), &items[at], false).icon;
+        let icon = |at: usize| {
+            let icon = item_row(RowKey(at as u64), &items[at], false).icon;
+            icon.as_ref().and_then(AnyIcon::name).map(str::to_owned)
+        };
         let plain = IconKind::Dir {
             expanded: false,
             name: String::new(),

@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use crate::render::renderer::GpuRenderer;
 use crate::render::{ImagePlacement, Theme, text_area};
 use misty::Rect;
 use winter_model::layout::TabId;
@@ -184,8 +185,9 @@ impl App {
         box_w: u32,
         box_h: u32,
     ) -> Option<u64> {
-        let ink = crate::icons::ink();
-        if self.textures.icon_box != full || self.textures.icon_ink != ink {
+        let theme = self.renderer.as_ref().map(GpuRenderer::misty_theme);
+        let is_light = theme.is_some_and(misty::Theme::is_light);
+        if self.textures.icon_box != full || self.textures.icons_light != is_light {
             for id in self.textures.icons.values().flatten() {
                 if let Some(renderer) = self.renderer.as_mut() {
                     renderer.free_image(*id);
@@ -193,14 +195,14 @@ impl App {
             }
             self.textures.icons.clear();
             self.textures.icon_box = full;
-            self.textures.icon_ink = ink;
+            self.textures.icons_light = is_light;
         }
         let key = (name.to_string(), box_w, box_h);
         if let Some(cached) = self.textures.icons.get(&key) {
             return *cached;
         }
         let id = self.textures.next_image_id;
-        let uploaded = crate::icons::named_svg(name).is_some_and(|svg| {
+        let uploaded = crate::icons::document(name, is_light).is_some_and(|svg| {
             self.renderer
                 .as_mut()
                 .is_some_and(|renderer| renderer.upload_svg_in_box(id, &svg, box_w, box_h))

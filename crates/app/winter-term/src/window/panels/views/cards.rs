@@ -3,11 +3,12 @@
 //! compact icon action buttons.
 
 use misty::view::{Corners, Extent, Press, Space, column, row, section_header, text};
-use misty::{Element, IconSet, ThemeToken};
+use misty::{Element, ThemeToken};
 
 use winter_model::paint::IconKind;
 
-use super::{PanelView, RowIcon, art_name, icon_view};
+use super::{PanelView, RowIcon, icon_view};
+use crate::icons;
 
 // ========================================================================
 // Constants
@@ -61,15 +62,12 @@ pub(super) fn card_group<'a, S: PanelView>(cards: Vec<Element<'a, S>>) -> Elemen
 
 /// An empty-state message with a leading icon.
 pub(super) fn empty_state<'a, S: PanelView>(
-    icons: &'a IconSet,
     icon_name: &'static str,
     message: &'a str,
 ) -> Element<'a, S> {
     let mut parts: Vec<Element<'a, S>> = Vec::new();
-    if let Some(art) = art_name(icons, &IconKind::Symbol { name: icon_name }) {
-        parts.push(
-            icon_view(icons, art, ThemeToken::Muted, message).id(format!("empty/{icon_name}")),
-        );
+    if let Some(art) = icons::name_for(&IconKind::Symbol { name: icon_name }) {
+        parts.push(icon_view(art, ThemeToken::Muted, message).id(format!("empty/{icon_name}")));
     }
     parts.push(Element::from(text(message).muted()));
     row(parts)
@@ -129,24 +127,20 @@ pub(super) fn card_shell<'a, S: PanelView>(
 }
 
 /// A leading icon for a card title or detail row, if its artwork is loaded.
-pub(super) fn leading_icon<'a, S: PanelView>(
-    icons: &'a IconSet,
-    icon: &'a RowIcon,
-) -> Option<Element<'a, S>> {
-    let art = art_name(icons, &icon.kind)?;
-    Some(icon_view(icons, art, icon.color, &icon.name))
+pub(super) fn leading_icon<'a, S: PanelView>(icon: &'a RowIcon) -> Option<Element<'a, S>> {
+    let art = icons::name_for(&icon.kind)?;
+    Some(icon_view(art, icon.color, &icon.name))
 }
 
 /// A compact icon button for an inline card action, with a key-hint tooltip.
 pub(super) fn action_button<'a, S: PanelView>(
-    icons: &'a IconSet,
     icon_name: &'static str,
     tooltip: &'static str,
     color: ThemeToken,
     on_press: impl Fn(&mut S, Press) + 'static,
 ) -> Option<Element<'a, S>> {
-    let art = art_name(icons, &IconKind::Symbol { name: icon_name })?;
-    let icon = icon_view(icons, art, color, tooltip);
+    let art = icons::name_for(&IconKind::Symbol { name: icon_name })?;
+    let icon = icon_view(art, color, tooltip);
     Some(
         row([icon])
             .width(Extent::Auto)
@@ -160,15 +154,14 @@ pub(super) fn action_button<'a, S: PanelView>(
 
 /// A metadata line inside an expanded card, led by a symbol icon.
 pub(super) fn detail_line<'a, S: PanelView>(
-    icons: &'a IconSet,
     icon_name: &'static str,
     icon_label: &'static str,
     value: &'a str,
     tooltip: &'static str,
 ) -> Element<'a, S> {
     let mut parts: Vec<Element<'a, S>> = Vec::new();
-    if let Some(art) = art_name(icons, &IconKind::Symbol { name: icon_name }) {
-        parts.push(icon_view(icons, art, ThemeToken::Foreground, icon_label));
+    if let Some(art) = icons::name_for(&IconKind::Symbol { name: icon_name }) {
+        parts.push(icon_view(art, ThemeToken::Foreground, icon_label));
     }
     parts.push(Element::from(text(value)).grow(1.0));
     row(parts).gap(Space::Px(INLINE_GAP_PX)).tooltip(tooltip)

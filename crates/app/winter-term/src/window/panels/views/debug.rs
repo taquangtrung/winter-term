@@ -20,9 +20,9 @@ use winter_model::input::table::{self, Binding, KeyTable};
 use winter_model::paint::IconKind;
 use winter_text::BreakpointLook;
 
-use super::{
-    ListAct, ListRow, Mark, PanelList, PanelView, RowIcon, art_name, icon_view, list_view,
-};
+use crate::icons;
+
+use super::{ListAct, ListRow, Mark, PanelList, PanelView, RowIcon, icon_view, list_view};
 
 // ========================================================================
 // Constants
@@ -587,14 +587,14 @@ impl DebugView {
 
     fn button_view(&self, button: &Button) -> Option<Element<'_, Self>> {
         let kind = IconKind::Symbol { name: button.icon };
-        let art = art_name(self.list.icons(), &kind)?;
+        let art = icons::name_for(&kind)?;
         let tip = self.shown.tips.get(button.command)?.as_str();
         let color = match button.enabled {
             true => button.color,
             false => ThemeToken::Border,
         };
         let command = button.command;
-        let shown = row([icon_view(self.list.icons(), art, color, tip)])
+        let shown = row([icon_view(art, color, tip)])
             .width(Extent::Auto)
             .padding_px(BUTTON_PADDING_PX.0, BUTTON_PADDING_PX.1)
             .corners(Corners::Control)
@@ -614,15 +614,6 @@ impl PanelView for DebugView {
     /// The window feeds it again, whatever it missed.
     fn on_shown(&mut self) -> EditorOutcome {
         self.fed = None;
-        self.list.ensure_symbol_icons(&[
-            "debug-pause",
-            "debug-restart",
-            "debug-step-into",
-            "debug-step-out",
-            "debug-step-over",
-            "debug-stop",
-            "play-circle",
-        ]);
         EditorOutcome::Consumed
     }
 

@@ -1,6 +1,7 @@
 //! The window's editor tests: buffers: burying, views, and the buffer list.
 
 use super::*;
+use misty::AnyIcon;
 use winter_model::editor::Nav;
 
 #[test]
@@ -347,7 +348,7 @@ fn test_every_buffer_list_row_draws_the_icon_its_tab_would() {
                 Some(WindowOutcome::ShowBuffer(_))
             )
         })
-        .map(|row| row.icon)
+        .map(|row| row.icon.as_ref().and_then(AnyIcon::name).map(str::to_owned))
         .collect();
     assert_eq!(
         buffers,

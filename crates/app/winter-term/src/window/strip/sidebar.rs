@@ -3,8 +3,7 @@
 
 use misty::accesskit::{Action, Node, Role};
 use misty::{
-    AccessAction, BoxStyle, EventCx, FocusId, Frame, IconSet, Input, Point, PointerButton, Rect,
-    Rgba, Theme,
+    AccessAction, BoxStyle, EventCx, FocusId, Frame, Input, Point, PointerButton, Rect, Rgba, Theme,
 };
 
 use winter_model::layout::TabId;
@@ -72,8 +71,6 @@ pub(super) struct SidebarBar {
     focused: bool,
     /// View currently under the pointer, if any.
     hovered: Option<TabId>,
-    /// Bundled icons used by this sidebar's views.
-    icons: IconSet,
     /// Views shown left to right.
     items: Vec<SidebarItem>,
     /// Last laid-out button geometry, in sync with `items`.
@@ -149,8 +146,9 @@ impl SidebarBar {
                 title: tab.title.clone(),
             })
             .collect();
-        let names: Vec<String> = shown.iter().filter_map(|tab| tab.icon.clone()).collect();
-        crate::icons::add_to(&mut self.icons, &names);
+        for name in shown.iter().filter_map(|tab| tab.icon.as_deref()) {
+            crate::icons::load(name);
+        }
         self.active = Some(active);
         self.focused = focused;
         self.window_focused = window_focused;
@@ -220,7 +218,7 @@ impl SidebarBar {
                     side,
                     side,
                 );
-                frame.draw_named_icon(&self.icons, name, icon_rect, icon_color);
+                frame.draw_icon(name, icon_rect, theme, icon_color);
             }
 
             if item.attention {
