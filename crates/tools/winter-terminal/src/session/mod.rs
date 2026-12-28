@@ -2919,31 +2919,37 @@ mod tests {
         // running foreground command instead of switching straight to Normal
         // mode, so `has_foreground_process` must actually track a command
         // that isn't a full-screen (alt-screen) app.
+        //
+        // The prompt is waited for, and the command outlasts every wait, so
+        // a machine too busy to start `bash` at once changes nothing.
+        let mut shell = CommandBuilder::new("bash");
+        shell.args(["--norc", "--noprofile"]);
+        shell.env("PS1", "ready>");
         let mut terminal =
-            Terminal::with_command(40, 10, CommandBuilder::new("bash"), MAX_SCROLLBACK)
-                .expect("test pane spawn");
-        for _ in 0..100 {
-            terminal.drain_output();
-            if !terminal.has_foreground_process() {
-                break;
+            Terminal::with_command(40, 10, shell, MAX_SCROLLBACK).expect("test pane spawn");
+        let deadline = Instant::now() + std::time::Duration::from_secs(20);
+        let wait_until = |terminal: &mut Terminal, done: &dyn Fn(&Terminal) -> bool| {
+            while Instant::now() < deadline {
+                terminal.drain_output();
+                if done(terminal) {
+                    return true;
+                }
+                thread::sleep(std::time::Duration::from_millis(20));
             }
-            thread::sleep(std::time::Duration::from_millis(20));
-        }
+            false
+        };
+        assert!(wait_until(&mut terminal, &|it| it
+            .grid()
+            .to_text()
+            .contains("ready>")));
+        wait_until(&mut terminal, &|it| !it.has_foreground_process());
         assert!(
             !terminal.has_foreground_process(),
             "an idle shell prompt has no foreground process"
         );
 
-        terminal.write(b"sleep 2\n");
-        let mut detected = false;
-        for _ in 0..100 {
-            terminal.drain_output();
-            if terminal.has_foreground_process() {
-                detected = true;
-                break;
-            }
-            thread::sleep(std::time::Duration::from_millis(20));
-        }
+        terminal.write(b"sleep 60\n");
+        let detected = wait_until(&mut terminal, &|it| it.has_foreground_process());
         assert!(
             detected,
             "a running `sleep` should count as a foreground process"

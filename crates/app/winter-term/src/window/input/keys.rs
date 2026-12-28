@@ -1139,6 +1139,19 @@ mod tests {
         let press = |app: &mut App, key: input::Key| {
             assert!(!app.route_key(true, key));
         };
+        // The folder is read on a thread of its own, which a busy machine
+        // may be slow to answer from.
+        let tab = app.layout().focused();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let page = &mut app.open_tabs.page_mut(&tab).expect("the page").page;
+            page.on_tick(Instant::now());
+            if page.jump_targets().is_some_and(|rows| rows.len() == 3) {
+                break;
+            }
+            assert!(Instant::now() < deadline, "the folder was read");
+            std::thread::sleep(Duration::from_millis(5));
+        }
 
         for c in "/alpha".chars() {
             press(&mut app, typed(c));
