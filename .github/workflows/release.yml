@@ -80,7 +80,7 @@ jobs:
           cargo rustc -p winter-copilot --features wasm --release --target wasm32-wasip2 --crate-type cdylib
           mkdir -p target/release/extensions/copilot
           cp target/wasm32-wasip2/release/winter_copilot.wasm target/release/extensions/copilot/copilot.wasm
-          cp crates/ext/winter-copilot/package.kdl target/release/extensions/copilot/package.kdl
+          cp crates/ext/winter-copilot/package.darl target/release/extensions/copilot/package.darl
       - name: Read version
         id: version
         shell: bash

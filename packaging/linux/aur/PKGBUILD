@@ -74,8 +74,8 @@ package() {
         install -Dm644 "clients/shell-integration/winter.$shell" \
             "$pkgdir/usr/share/winter-term/shell-integration/winter.$shell"
     done
-    install -Dm644 "crates/app/winter-term/builtin/settings.kdl" \
-        "$pkgdir/usr/share/doc/$pkgname/examples/settings.kdl"
-    install -Dm644 "crates/base/winter-model/builtin/keybindings.kdl" \
-        "$pkgdir/usr/share/doc/$pkgname/examples/keybindings.kdl"
+    install -Dm644 "crates/app/winter-term/builtin/settings.darl" \
+        "$pkgdir/usr/share/doc/$pkgname/examples/settings.darl"
+    install -Dm644 "crates/base/winter-model/builtin/keybindings.darl" \
+        "$pkgdir/usr/share/doc/$pkgname/examples/keybindings.darl"
 }

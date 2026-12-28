@@ -51,5 +51,5 @@ body:
     id: config
     attributes:
       label: Relevant config
-      description: Anything non-default from `settings.kdl` or `keybindings.kdl`.
-      render: kdl
+      description: Anything non-default from `settings.darl` or `keybindings.darl`.
+      render: text

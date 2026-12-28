@@ -50,8 +50,8 @@ SetupIconFile=..\..\crates\app\winter-term\assets\icons\winter-terminal.ico
 Source: "..\..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 ; The extensions Winter ships, beside the program where it looks for them.
 Source: "..\..\target\release\extensions\*"; DestDir: "{app}\extensions"; Flags: ignoreversion recursesubdirs
-Source: "..\..\crates\app\winter-term\builtin\settings.kdl"; DestDir: "{app}\examples"; Flags: ignoreversion
-Source: "..\..\crates\base\winter-model\builtin\keybindings.kdl"; DestDir: "{app}\examples"; Flags: ignoreversion
+Source: "..\..\crates\app\winter-term\builtin\settings.darl"; DestDir: "{app}\examples"; Flags: ignoreversion
+Source: "..\..\crates\base\winter-model\builtin\keybindings.darl"; DestDir: "{app}\examples"; Flags: ignoreversion
 ; Shell integration for shells reachable on Windows (Git Bash, MSYS2, WSL
 ; mounts). Winter's own ConPTY sessions use whatever shell the user configures.
 Source: "..\..\clients\shell-integration\winter.bash"; DestDir: "{app}\shell-integration"; Flags: ignoreversion

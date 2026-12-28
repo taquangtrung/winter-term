@@ -224,7 +224,7 @@ package: release macos-icon
 	@cp target/release/winter $(APP_BUNDLE)/Contents/MacOS/winter
 	@cp -R target/release/extensions $(APP_BUNDLE)/Contents/Resources/
 	@cp -R clients/shell-integration $(APP_BUNDLE)/Contents/Resources/
-	@cp crates/app/winter-term/builtin/settings.kdl crates/base/winter-model/builtin/keybindings.kdl $(APP_BUNDLE)/Contents/Resources/
+	@cp crates/app/winter-term/builtin/settings.darl crates/base/winter-model/builtin/keybindings.darl $(APP_BUNDLE)/Contents/Resources/
 	@rm -f $(DMG)
 	@hdiutil create -volname "Winter" -srcfolder $(APP_BUNDLE) \
 		-ov -format UDZO -quiet $(DMG)
