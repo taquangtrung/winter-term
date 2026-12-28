@@ -383,8 +383,16 @@ impl App {
         let moved = matches!(input, Input::PointerMoved(_));
         // A popup whose tab went since is put away before the input.
         self.follow_popup_owner();
-        self.offer_to_layers(input);
+        // The open list of a strip's tabs is over everything.
+        let listing =
+            window.is_some_and(|window| self.offer_to_tab_list(input, &mut cx.event_cx(window)));
+        if !listing {
+            self.offer_to_layers(input);
+        }
         let picked = window.is_some_and(|window| {
+            if listing {
+                return true;
+            }
             let mut ecx = cx.event_cx(window);
             // A dialog or gallery the window's tree shows is over all the
             // rest, and takes every input while it is up.

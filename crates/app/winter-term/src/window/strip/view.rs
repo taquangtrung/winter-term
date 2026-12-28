@@ -357,6 +357,50 @@ impl App {
         }
     }
 
+    /// Whether a strip in sight has its list of all tabs open.
+    pub(in crate::window) fn tab_list_open(&self) -> bool {
+        self.floating_tab_list_open() || self.strip_listing_tabs().is_some()
+    }
+
+    /// The pane's strip whose list of all tabs is open.
+    fn strip_listing_tabs(&self) -> Option<usize> {
+        self.parts.strips.borrow().iter().position(
+            |pane| matches!(&pane.kind, StripKind::Tabs(strip) if strip.is_tab_list_open()),
+        )
+    }
+
+    /// Hand `input` to the open list of a strip's tabs, ahead of the rest of
+    /// the window; whether it was the list's to take. Every key and all the
+    /// pointer does is, wherever it lands: a press off the list puts it away
+    /// and does nothing else.
+    pub(in crate::window) fn offer_to_tab_list(
+        &mut self,
+        input: &Input,
+        cx: &mut EventCx<'_>,
+    ) -> bool {
+        if self.floating_tab_list_open() {
+            self.offer_to_floating_tab_list(input, cx);
+        } else if let Some(index) = self.strip_listing_tabs() {
+            let StripKind::Tabs(strip) = &mut self.parts.strips.get_mut()[index].kind else {
+                return false;
+            };
+            let response = strip.handle(input, cx);
+            self.act_on_strip(index, response, false);
+        } else {
+            return false;
+        }
+        self.dirty = true;
+        matches!(
+            input,
+            Input::Ime(_)
+                | Input::Key(_)
+                | Input::PointerButton(_)
+                | Input::PointerLeft
+                | Input::PointerMoved(_)
+                | Input::Wheel(_)
+        )
+    }
+
     /// Hand pointer `input` to the strips; whether one took it. A press on
     /// a split divider is the divider's, and the pointer moving is still
     /// Winter's too, unless it drags a tab.
@@ -604,6 +648,7 @@ impl App {
                     }
                     Some(TabStripHit::NextTab) => return StripHit::NextTab,
                     Some(TabStripHit::PrevTab) => return StripHit::PrevTab,
+                    Some(TabStripHit::TabList) => return StripHit::TabList,
                     Some(TabStripHit::Tab(id)) => {
                         return pane.winter(id).map_or(StripHit::None, StripHit::Tab);
                     }
@@ -850,7 +895,8 @@ pub(in crate::window) fn tab_strip(closable: bool) -> TabStrip {
         .with_shrink_min_width(HARD_MIN_TAB_WIDTH)
         .with_active_tab_radius(ACTIVE_TAB_RADIUS)
         .with_active_tab_edges(false)
-        .with_tab_borders(false);
+        .with_tab_borders(false)
+        .with_tab_list_button(true);
     let mut strip = match closable {
         true => strip.with_close_buttons(TabClose::Hovered),
         false => strip
@@ -1223,6 +1269,53 @@ mod tests {
             .map(|pane| pane.tabs.iter().map(|(tab, _)| *tab).collect())
             .collect();
         assert_eq!(owners, [vec![first], vec![second]]);
+    }
+
+    #[test]
+    fn test_an_open_tab_list_takes_every_input_until_a_tab_is_chosen_or_it_is_left() {
+        let mut app = App::new();
+        let first = app.layout().focused();
+        for _ in 0..30 {
+            app.new_tab();
+        }
+        let last = app.layout().focused();
+        let mut window = misty::testing::TestWindow::new(800, 600);
+        let open = |app: &mut App, window: &misty::testing::TestWindow| {
+            app.sync_strips();
+            let mut frame = window.frame();
+            app.draw_strips(&mut frame, &Theme::default());
+            let strips = app.parts.strips.get_mut();
+            let StripKind::Tabs(strip) = &mut strips[0].kind else {
+                panic!("a pane's strip");
+            };
+            assert!(strip.open_tab_list(), "too many tabs to fit");
+        };
+        let key = |spec: &str| Input::Key(misty::parse_key(spec).expect("a key"));
+
+        open(&mut app, &window);
+        assert!(app.tab_list_open());
+        for spec in ["<home>", "RET"] {
+            assert!(
+                app.offer_to_tab_list(&key(spec), &mut window.cx()),
+                "{spec}"
+            );
+        }
+        assert!(!app.tab_list_open(), "a tab was chosen");
+        assert_eq!(app.layout().focused(), first);
+
+        app.show_tab(last);
+        open(&mut app, &window);
+        let outside = Input::PointerButton(misty::ButtonInput::press(
+            misty::PointerButton::Left,
+            Point::new(5.0, 590.0),
+        ));
+        assert!(
+            app.offer_to_tab_list(&outside, &mut window.cx()),
+            "a press off the list goes no further"
+        );
+        assert!(!app.tab_list_open(), "and puts it away");
+        assert_eq!(app.layout().focused(), last);
+        assert!(!app.offer_to_tab_list(&key("a"), &mut window.cx()));
     }
 
     #[test]

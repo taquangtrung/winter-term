@@ -37,7 +37,7 @@ use crate::window::frame::view_tree::WindowPart;
 use crate::window::strip::view::{
     HARD_MIN_TAB_WIDTH, PREFERRED_MIN_TAB_WIDTH, TabMarks, min_tab_width,
 };
-use crate::window::tabbar::{CLOSE_TAB, NEW_TAB, NEXT_TAB, PREVIOUS_TAB, with_keys};
+use crate::window::tabbar::{CLOSE_TAB, LIST_TABS, NEW_TAB, NEXT_TAB, PREVIOUS_TAB, with_keys};
 
 // ========================================================================
 // Constants
@@ -568,6 +568,22 @@ impl App {
         }
     }
 
+    /// Whether the shown panel's strip has its list of all tabs open.
+    pub(in crate::window) fn floating_tab_list_open(&self) -> bool {
+        self.floating_terminal_shown().is_some()
+            && self.parts.floating.strip.borrow().is_tab_list_open()
+    }
+
+    /// Hand `input` to the panel's open list of all tabs.
+    pub(in crate::window) fn offer_to_floating_tab_list(
+        &mut self,
+        input: &Input,
+        cx: &mut EventCx<'_>,
+    ) {
+        let response = self.parts.floating.strip.get_mut().handle(input, cx);
+        self.answer_floating_strip(response);
+    }
+
     /// Act on what the header's strip answered: a tab clicked comes to
     /// front, its close button closes it, `+` opens a new one, and a drag
     /// reorders them.
@@ -729,6 +745,7 @@ impl App {
             TabStripHit::NewTab => keyed(NEW_TAB, "new_terminal"),
             TabStripHit::NextTab => keyed(NEXT_TAB, "next_tab"),
             TabStripHit::PrevTab => keyed(PREVIOUS_TAB, "prev_tab"),
+            TabStripHit::TabList => LIST_TABS.to_string(),
             TabStripHit::Tab(id) => {
                 let tab = floating.tab_of(id)?;
                 let description = self.tab_description(tab);
@@ -765,6 +782,7 @@ fn floating_strip() -> TabStrip {
         .with_min_tab_width(PREFERRED_MIN_TAB_WIDTH)
         .with_shrink_min_width(HARD_MIN_TAB_WIDTH)
         .with_new_tab_button(true)
+        .with_tab_list_button(true)
 }
 
 /// `title` led by the number of the tab at place `at`, as a pane's strip
@@ -987,6 +1005,30 @@ mod tests {
             app.parts.floating.tabs.get(1).map(|(_, id)| *id)
         );
     }
+    #[test]
+    fn test_a_press_off_its_open_tab_list_closes_the_list_and_leaves_the_panel_up() {
+        let (mut app, _) = app_pane_and_id();
+        for _ in 0..8 {
+            app.show_floating_terminal(idle_terminal());
+        }
+        let front = app.floating_terminal_shown();
+        app.sync_floating_strip();
+        let mut window = misty::testing::TestWindow::new(800, 600);
+        {
+            let mut strip = app.parts.floating.strip.borrow_mut();
+            let bar = Rect::new(0.0, 0.0, 300.0, 30.0);
+            strip.draw(&mut window.frame(), bar, &misty::Theme::default());
+            assert!(strip.open_tab_list(), "too many tabs to fit");
+        }
+        let press = Input::PointerButton(misty::ButtonInput::press(
+            misty::PointerButton::Left,
+            Point::new(5.0, 590.0),
+        ));
+        assert!(app.offer_to_tab_list(&press, &mut window.cx()));
+        assert!(!app.tab_list_open());
+        assert_eq!(app.floating_terminal_shown(), front, "still up");
+    }
+
     #[test]
     fn test_its_tabs_are_numbered_and_a_number_s_key_brings_that_one_to_front() {
         let (mut app, _) = app_pane_and_id();

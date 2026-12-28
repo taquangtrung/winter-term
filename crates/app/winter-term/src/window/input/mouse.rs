@@ -623,7 +623,10 @@ impl App {
         if let Some(edge) = self.edge_resize_direction(x, y) {
             return edge.cursor();
         }
-        if self.parts.menus.dropdown.is_some() || self.parts.menus.context.is_some() {
+        if self.parts.menus.dropdown.is_some()
+            || self.parts.menus.context.is_some()
+            || self.tab_list_open()
+        {
             return CursorIcon::Default;
         }
         // Under a dialog only its own field takes the text beam.

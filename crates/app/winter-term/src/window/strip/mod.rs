@@ -49,6 +49,8 @@ pub(in crate::window) enum StripHit {
     PrevTab,
     /// This tab's label.
     Tab(TabId),
+    /// The button listing every tab of an overflowing strip.
+    TabList,
 }
 
 /// Where a dragged tab is let go.

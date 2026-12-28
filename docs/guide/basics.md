@@ -12,6 +12,8 @@ Some tabs have a header along the top. An editor showing a file or a folder show
 
 A new tab opens next to the tab shown, but the tabs running an agent stay first in the strip, each moving there when its agent starts and to just after them when it ends; they stay first through a reload. `tabs { new-tab = "next" }` in `settings.darl` opens it next to the tab shown wherever that is, and `"end"` at the end of the strip. The Settings page has the same choice.
 
+When a strip has more tabs than fit, a button at its end opens a menu listing them all.
+
 Splitting a pane (`M-S--` or `M-S-\`) opens a launcher in the new pane: `RET` or `t` for a terminal, `f` for a file, `d` for a directory, `g` for git, or click a choice.
 
 All window shortcut keys work from any tab: split, zoom, close, and `M-h/j/k/l` to move between panes, even while you type in an editor whose own shortcut keys use the same chord. See [Shortcut keys](keys.md#window-pane-and-tab-shortcut-keys).

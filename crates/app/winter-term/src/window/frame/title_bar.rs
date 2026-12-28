@@ -106,7 +106,8 @@ impl App {
         // off its strip has left it.
         let covered = self.parts.menus.dropdown.is_some()
             || self.parts.menus.context.is_some()
-            || self.parts.tab_drag.is_some();
+            || self.parts.tab_drag.is_some()
+            || self.tab_list_open();
         match self.hover_tooltip().filter(|_| !covered) {
             Some(tip) => {
                 // One that hangs off the pointer stays where it first rested

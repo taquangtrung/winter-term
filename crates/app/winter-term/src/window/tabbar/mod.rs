@@ -38,6 +38,7 @@ const TERMINAL_NAME: &str = "Terminal";
 /// What the tooltips of a strip's buttons say, before their keys.
 pub(in crate::window) const CLOSE_TAB: &str = "Close Tab";
 pub(in crate::window) const NEW_TAB: &str = "New Tab";
+pub(in crate::window) const LIST_TABS: &str = "List All Tabs";
 pub(in crate::window) const NEXT_TAB: &str = "Next Tab";
 pub(in crate::window) const PREVIOUS_TAB: &str = "Previous Tab";
 
@@ -454,6 +455,7 @@ impl App {
             StripHit::NewTab(_) => return Some(above(keyed(NEW_TAB, "new_terminal"), strip())),
             StripHit::NextTab => return Some(above(keyed(NEXT_TAB, "next_tab"), strip())),
             StripHit::PrevTab => return Some(above(keyed(PREVIOUS_TAB, "prev_tab"), strip())),
+            StripHit::TabList => return Some(above(LIST_TABS.to_string(), strip())),
             StripHit::Tab(tab) => {
                 return self.strip_tab_tooltip(tab).map(|text| above(text, strip()));
             }
