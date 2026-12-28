@@ -57,6 +57,8 @@ pub(in crate::window) enum WindowNotice {
     BuriedTools(usize),
     /// A page cannot draw what it holds, by its title.
     CannotDraw(String),
+    /// The tabs of deleted files were closed, but for those kept.
+    ClosedDeletedFiles(DeletedFilesClosed),
     /// A configuration file did not read, as its reader said.
     ConfigProblem(String),
     /// `Sessions: Gallery` found nothing to show.
@@ -287,6 +289,15 @@ pub(in crate::window) enum WindowNotice {
     WriteFailed(String),
 }
 
+/// What closing the tabs of deleted files did.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(in crate::window) struct DeletedFilesClosed {
+    /// Tabs closed.
+    pub(in crate::window) closed: usize,
+    /// Tabs left open: unsaved, at work, or the window's last.
+    pub(in crate::window) kept: usize,
+}
+
 /// Something named that failed, with the system's error.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::window) struct Failure {
@@ -475,6 +486,19 @@ impl From<WindowNotice> for Notice {
                 if count == 1 { "tab" } else { "tabs" }
             )),
             CannotDraw(name) => Notice::error(format!("{name}: cannot draw this")),
+            ClosedDeletedFiles(DeletedFilesClosed { closed: 0, kept: 0 }) => {
+                Notice::info("no deleted file's tab to close")
+            }
+            ClosedDeletedFiles(DeletedFilesClosed { closed, kept }) => {
+                let tabs = if closed == 1 { "tab" } else { "tabs" };
+                let mut said = format!("closed {closed} {tabs} of deleted files");
+                if kept > 0 {
+                    said.push_str(&format!(
+                        "; kept {kept}, unsaved, busy, or the window's last"
+                    ));
+                }
+                Notice::info(said)
+            }
             ConfigProblem(problem) => Notice::error(problem),
             ConfigSlip(slip) => Notice::warning(slip),
             NoAgents => Notice::info("no agent is running: start one with Agent: New"),
@@ -733,7 +757,12 @@ impl WindowNotice {
             | ReattachRemoteFailed(_)
             | NoRemoteHost(_)
             | SshFailed(_) => area("Mux"),
-            Buried(_) | BuriedTools(_) | NoHiddenTools | NothingClosed | OnlyTab
+            Buried(_)
+            | BuriedTools(_)
+            | ClosedDeletedFiles(_)
+            | NoHiddenTools
+            | NothingClosed
+            | OnlyTab
             | KeepFailed(_) => area("Tabs"),
             ConfigProblem(_)
             | ConfigSlip(_)

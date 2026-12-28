@@ -350,6 +350,14 @@ impl Session {
         self.files.get(&document).is_some_and(|file| file.missing)
     }
 
+    /// Whether `document`'s file is missing and was read or written before:
+    /// gone since, not a new file yet to be written.
+    pub(crate) fn is_deleted(&self, document: DocumentId) -> bool {
+        self.files
+            .get(&document)
+            .is_some_and(|file| file.missing && file.stamp != FileStamp::default())
+    }
+
     /// Looks at the files of `paths`, which the presence watch told of, and
     /// notes which are there; whether any open file came or went.
     fn look_at_presence(&mut self, paths: &[PathBuf]) -> bool {

@@ -149,6 +149,16 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Tab: Close to the Right",
         |app, focused| app.close_tabs_to_right(focused),
     ),
+    window(
+        "close_deleted_files_in_pane",
+        "Tab: Close Deleted Files in Pane",
+        |app, focused| app.close_deleted_files_in_pane(focused),
+    ),
+    window(
+        "close_deleted_files_in_all_panes",
+        "Tab: Close Deleted Files in All Panes",
+        |app, _| app.close_deleted_files_in_all_panes(),
+    ),
     window("bury_hidden_tools", "Tab: Bury Hidden Tools", |app, _| {
         app.bury_hidden_tools()
     }),

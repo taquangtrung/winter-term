@@ -1638,6 +1638,10 @@ impl Editor for TextEditor {
         session::with(|session| session.is_missing(self.document))
     }
 
+    fn is_deleted_on_disk(&self) -> bool {
+        session::with(|session| session.is_deleted(self.document))
+    }
+
     fn document(&self) -> Option<(PathBuf, String)> {
         let text = session::with(|session| session.lines(self.document)).join("\n");
         Some((self.path.clone(), text))
@@ -2080,6 +2084,7 @@ mod tests {
         std::fs::remove_file(&path).expect("deleted");
         editor.check_disk();
         assert!(editor.is_missing_on_disk(), "deleted");
+        assert!(editor.is_deleted_on_disk(), "read before it went");
         editor.run_command("save");
         assert!(path.exists(), "written back");
         assert!(!editor.is_missing_on_disk(), "on disk again");
@@ -2093,6 +2098,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let editor = TextEditor::new(path, None).expect("opens");
         assert!(editor.is_missing_on_disk(), "never shown, never checked");
+        assert!(!editor.is_deleted_on_disk(), "a new file, never written");
     }
 
     #[test]

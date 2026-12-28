@@ -1263,6 +1263,13 @@ pub trait Editor: Page {
         false
     }
 
+    /// Whether the file it edits was on disk once and has gone since:
+    /// missing, but never a new file not written yet. An editor that can
+    /// open a file not made yet says which it is.
+    fn is_deleted_on_disk(&self) -> bool {
+        self.is_missing_on_disk()
+    }
+
     /// Writes what the editor holds to `path`, another name for the file it
     /// edits (its `sudo://` URI, for a save as root), and counts it saved.
     /// Editors of no file refuse.

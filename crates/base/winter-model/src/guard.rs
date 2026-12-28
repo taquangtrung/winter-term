@@ -764,6 +764,10 @@ impl Editor for Guarded<Box<dyn Editor>> {
         self.read_editor(|editor| editor.is_missing_on_disk())
     }
 
+    fn is_deleted_on_disk(&self) -> bool {
+        self.read_editor(|editor| editor.is_deleted_on_disk())
+    }
+
     fn presence_path(&self) -> Option<std::path::PathBuf> {
         self.read_editor(|editor| editor.presence_path())
     }

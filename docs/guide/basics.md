@@ -84,6 +84,7 @@ What a tab shows is a buffer, kept apart from the tab: an editor's contents, or 
 - A file is one buffer however many tabs show it: an edit in one tab shows in the others, and each tab keeps its own cursor.
 - Opening a file that a tab in the pane already shows goes to that tab.
 - A tab whose file or folder is not on disk (deleted, moved away, or never made) has its title struck through: the text editor, Dir, PDF, Image, Hex, and Markdown Preview.
+- `Tab: Close Deleted Files in Pane` closes the tabs whose file or folder was deleted or moved away; `Tab: Close Deleted Files in All Panes` does so across the window. A tab with unsaved edits stays, as does a new file not saved yet. `C-S-t` brings a closed one back.
 - Rest the pointer on a tab to read what kind it is and the full path it shows: `Text Editor: ~/notes.txt`, `Terminal: cargo in ~/dev/winter`.
 - A tab or panel view with news you have not seen wears the accent dot until you look at it: a build ended (also on Output, and on Problems when it found any), a terminal's command finished or its program rang the bell. Its tooltip says what happened. A command's end needs the shell to report it ([shell integration](terminal.md#shell-integration)).
 

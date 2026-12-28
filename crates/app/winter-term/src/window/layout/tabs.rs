@@ -13,7 +13,7 @@ use crate::window::editor::buffers::{BufferId, Owner};
 use crate::window::editor::{Closing, EditorKind};
 use crate::window::layout::mux_terminals::end_terminal_session;
 use crate::window::layout::open_tabs::Released;
-use crate::window::notice::{Failure, HostSession, MuxStarted, WindowNotice};
+use crate::window::notice::{DeletedFilesClosed, Failure, HostSession, MuxStarted, WindowNotice};
 use crate::window::strip::StripHit;
 use crate::window::{App, DEFAULT_COLS, DEFAULT_ROWS};
 
@@ -712,6 +712,58 @@ impl App {
         }
     }
 
+    /// Close every tab in `focused`'s pane whose file or folder was deleted.
+    pub(in crate::window) fn close_deleted_files_in_pane(&mut self, focused: TabId) {
+        self.close_deleted_files(self.layout().tabs_in_pane(focused));
+    }
+
+    /// Close every tab in the window whose file or folder was deleted.
+    pub(in crate::window) fn close_deleted_files_in_all_panes(&mut self) {
+        self.close_deleted_files(self.layout().members());
+    }
+
+    /// Close those of `tabs` whose file or folder was deleted, and say how
+    /// many. One with unsaved edits or work under way stays, its text maybe
+    /// the only copy left, and so does the window's last tab, whose closing
+    /// would quit Winter.
+    fn close_deleted_files(&mut self, tabs: Vec<TabId>) {
+        let focused = self.layout().focused();
+        let mut deleted: Vec<TabId> = tabs
+            .into_iter()
+            .filter(|tab| self.is_deleted_on_disk(*tab))
+            .collect();
+        // Where every tab would go, the one in use is the one left.
+        deleted.sort_by_key(|tab| *tab == focused);
+        let mut done = DeletedFilesClosed::default();
+        for tab in deleted {
+            if self.has_work_to_lose(tab) || self.layout().members().len() <= 1 {
+                done.kept += 1;
+            } else {
+                self.close_tab_now(tab, Closing::Keep);
+                done.closed += 1;
+            }
+        }
+        self.notify(WindowNotice::ClosedDeletedFiles(done));
+    }
+
+    /// Whether the file or folder `tab` shows was on disk and has gone.
+    fn is_deleted_on_disk(&self, tab: TabId) -> bool {
+        self.open_tabs.page(&tab).is_some_and(|slot| {
+            slot.page
+                .as_editor()
+                .is_some_and(|editor| editor.is_deleted_on_disk())
+        })
+    }
+
+    /// Whether `tab`'s editor holds unsaved edits or work under way.
+    fn has_work_to_lose(&self, tab: TabId) -> bool {
+        self.open_tabs.page(&tab).is_some_and(|slot| {
+            slot.page
+                .as_editor()
+                .is_some_and(|editor| editor.is_dirty() || editor.has_work_in_flight())
+        })
+    }
+
     /// Close one tab without asking: an editor's buffer is buried, or killed
     /// with `Closing::Forget`, and a terminal's shell ends. A pane left with no
     /// tabs merges back into its sibling.
@@ -1146,6 +1198,106 @@ mod tests {
     use super::*;
     use crate::window::test_support::*;
     use std::time::{Duration, Instant};
+    use winter_model::editor::{EditorOutcome, Nav};
+    use winter_model::input::Key;
+    use winter_model::paint::Frame;
+
+    /// An editor of a file, deleted or not, with edits not saved when
+    /// `dirty`.
+    struct OnFile {
+        deleted: bool,
+        dirty: bool,
+    }
+
+    impl winter_model::editor::Page for OnFile {
+        fn on_shown(&mut self) -> EditorOutcome {
+            EditorOutcome::Consumed
+        }
+
+        fn navigate(&mut self, _nav: Nav) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+
+        fn title(&self) -> String {
+            "file".to_string()
+        }
+
+        fn content(&mut self, _rows: usize, _cols: usize, _wrap: bool) -> Frame {
+            Frame::default()
+        }
+
+        fn on_key(&mut self, _key: &Key) -> EditorOutcome {
+            EditorOutcome::Ignored
+        }
+    }
+
+    impl winter_model::editor::Editor for OnFile {
+        fn is_deleted_on_disk(&self) -> bool {
+            self.deleted
+        }
+
+        fn is_dirty(&self) -> bool {
+            self.dirty
+        }
+    }
+
+    /// Open a text tab on a file in the focused pane.
+    fn open_file_tab(app: &mut App, deleted: bool, dirty: bool) -> TabId {
+        app.show_editor(EditorKind::Text, Box::new(OnFile { deleted, dirty }))
+    }
+
+    #[test]
+    fn test_closing_deleted_files_keeps_unsaved_edits_and_files_still_there() {
+        let mut app = App::new();
+        let here = open_file_tab(&mut app, false, false);
+        let gone = open_file_tab(&mut app, true, false);
+        let unsaved = open_file_tab(&mut app, true, true);
+        app.close_deleted_files_in_pane(unsaved);
+        assert!(!app.layout().contains(gone), "deleted, nothing to lose");
+        assert!(app.layout().contains(unsaved), "its text may be the last");
+        assert!(app.layout().contains(here), "still on disk");
+        let said = app.parts.notice_text().expect("said").to_string();
+        assert!(
+            said.contains("closed 1 tab ") && said.contains("kept 1"),
+            "{said}"
+        );
+        assert!(app.stale_records().is_empty(), "nothing left behind");
+    }
+
+    #[test]
+    fn test_closing_deleted_files_in_a_pane_leaves_the_other_panes() {
+        let mut app = App::new();
+        let stays = open_file_tab(&mut app, false, false);
+        let other = open_file_tab(&mut app, true, false);
+        let gone = open_file_tab(&mut app, true, false);
+        app.split_tab_to_new_pane(other, stays, FocusDir::Right);
+        app.close_deleted_files_in_pane(stays);
+        assert!(!app.layout().contains(gone), "in the pane");
+        assert!(app.layout().contains(other), "in another pane");
+        app.close_deleted_files_in_all_panes();
+        assert!(!app.layout().contains(other), "in every pane");
+        assert!(app.layout().contains(stays));
+    }
+
+    #[test]
+    fn test_closing_deleted_files_never_quits_the_window() {
+        let mut app = App::new();
+        let first = open_file_tab(&mut app, true, false);
+        let last = open_file_tab(&mut app, true, false);
+        for tab in app.layout().members() {
+            if tab != first && tab != last {
+                app.close_tab_now(tab, Closing::Keep);
+            }
+        }
+        app.switch_to_tab(first);
+        app.close_deleted_files_in_all_panes();
+        assert_eq!(
+            app.layout().members(),
+            vec![first],
+            "the one in use is left"
+        );
+        assert!(!app.runtime.exit.requested, "Winter goes on");
+    }
 
     #[test]
     fn test_a_closed_tab_leaves_nothing_kept_about_it_behind() {
