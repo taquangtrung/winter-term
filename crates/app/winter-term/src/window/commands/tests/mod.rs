@@ -126,7 +126,14 @@ fn test_a_command_answers_to_its_id_alone() {
         find("close_tabs_to_left").map(|b| b.id),
         Some("close_tabs_to_left")
     );
-    for retired in ["close_tabs_left", "live_search", "jump", "new_tab"] {
+    for retired in [
+        "close_tabs_left",
+        "live_search",
+        "jump",
+        "new_tab",
+        "list_agents",
+        "go_to_pane",
+    ] {
         assert_eq!(window_action_by_name(retired), None, "{retired}");
         assert!(find(retired).is_none(), "{retired}");
     }

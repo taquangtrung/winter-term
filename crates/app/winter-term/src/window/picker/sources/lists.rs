@@ -417,7 +417,7 @@ fn shown_buffer_entry(row: Row, buffer: BufferId, tab: TabId) -> Entry {
 }
 
 /// The hint naming the pane at `pane_index` a row's buffer or page shows in.
-fn pane_hint(pane_index: usize) -> String {
+pub(in crate::window) fn pane_hint(pane_index: usize) -> String {
     format!("pane {}", pane_index + 1)
 }
 

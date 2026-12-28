@@ -42,7 +42,7 @@ const TILE_LINES: usize = 3;
 const PROJECT_SEPARATOR: &str = " · ";
 
 /// Bundled symbol name for an ordinary terminal tile.
-const TERMINAL_SYMBOL: &str = "terminal";
+pub(super) const TERMINAL_SYMBOL: &str = "terminal";
 
 /// An agent tile's badge for how it stands: the symbol shown, its color,
 /// and what it means, for its tooltip and screen readers.
@@ -80,17 +80,17 @@ const TMUX_UNKNOWN_LABEL: &str = "tmux sessions unknown";
 const HOST_FAILED: StateBadge = ("error", ThemeToken::Warning, "Could not ask");
 
 /// Extra filter keywords for terminal and background tiles.
-const FILTER_TERMINAL: &str = "terminal";
-const FILTER_FLOATING: &str = "floating";
-const FILTER_BACKGROUND: &str = "background terminal mux";
-const FILTER_TMUX: &str = "tmux";
+pub(super) const FILTER_TERMINAL: &str = "terminal";
+pub(super) const FILTER_FLOATING: &str = "floating";
+pub(super) const FILTER_BACKGROUND: &str = "background terminal mux";
+pub(super) const FILTER_TMUX: &str = "tmux";
 
 /// Section headings in `Sessions: Gallery`.
-const SECTION_AGENTS: &str = "Agents";
-const SECTION_TERMINALS: &str = "Terminals";
-const SECTION_FLOATING: &str = "Floating";
-const SECTION_BACKGROUND: &str = "Background";
-const SECTION_TMUX: &str = "tmux";
+pub(super) const SECTION_AGENTS: &str = "Agents";
+pub(super) const SECTION_TERMINALS: &str = "Terminals";
+pub(super) const SECTION_FLOATING: &str = "Floating";
+pub(super) const SECTION_BACKGROUND: &str = "Background";
+pub(super) const SECTION_TMUX: &str = "tmux";
 
 // ========================================================================
 // Data Structures
@@ -343,11 +343,7 @@ impl App {
 
     /// Show the collected tiles for `found` over the window.
     pub(in crate::window) fn show_overview(&mut self, found: Overviewed) {
-        self.runtime.agents.set_sessions(found.sessions);
-        self.runtime.agents.set_local_tmux(found.tmux.clone());
-        // An agent nothing has said of yet, waiting at its prompt since a
-        // reload, is an agent here as in the Sessions view.
-        self.note_every_agent_presence();
+        self.keep_sessions(found.sessions, found.tmux.clone());
         let mut tiles: Vec<OverviewTile> = self
             .agent_rows(found.agents)
             .into_iter()
@@ -375,6 +371,15 @@ impl App {
         let overview = Overview::new(tiles);
         self.open_overlay(Overlay::Gallery(Box::new(overview)));
         self.ask_hosts_for_tmux(Hosts::All);
+    }
+
+    /// Keep the mux `sessions` and this machine's `tmux` ones as just found,
+    /// and take in every agent nothing has said of yet: one waiting at its
+    /// prompt since a reload is an agent here as in the Sessions view.
+    pub(super) fn keep_sessions(&mut self, sessions: Vec<SessionInfo>, tmux: Vec<TmuxEntry>) {
+        self.runtime.agents.set_sessions(sessions);
+        self.runtime.agents.set_local_tmux(tmux);
+        self.note_every_agent_presence();
     }
 
     /// Add what a host said of its tmux sessions to the gallery, if it is

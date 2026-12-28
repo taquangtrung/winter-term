@@ -83,7 +83,8 @@ impl App {
             .and_then(|terminal| terminal.mux_session().map(str::to_string));
         let Some(branch) = session.as_deref().and_then(record::branch_of_session) else {
             self.notify(WindowNotice::AgentFailed(
-                "this tab runs no agent Agent: New started: Agent: List shows them".to_string(),
+                "this tab runs no agent Agent: New started: Agent: Switch to shows them"
+                    .to_string(),
             ));
             return;
         };
@@ -166,8 +167,8 @@ impl App {
             return;
         }
         let body = match sessions.len() {
-            1 => "1 agent keeps running: Agent: List shows it".to_string(),
-            n => format!("{n} agents keep running: Agent: List shows them"),
+            1 => "1 agent keeps running: Agent: Switch to shows it".to_string(),
+            n => format!("{n} agents keep running: Agent: Switch to shows them"),
         };
         let _ = misty::Notification::new("Winter")
             .with_body(body)
@@ -188,7 +189,7 @@ impl App {
     }
 
     /// End the mux session `session`, whose agent's worktree is gone: what
-    /// `Agent: List` offers for a session left behind.
+    /// `Agent: Switch to` offers for a session left behind.
     pub(in crate::window) fn end_agent_session(&mut self, session: String) {
         self.on_agent_thread(move |_| {
             end_sessions(std::slice::from_ref(&session))?;

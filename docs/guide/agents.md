@@ -5,7 +5,8 @@ Winter runs coding agents (Claude Code, Codex, Gemini, or any command-line agent
 | Command | Action |
 |---|---|
 | `Agent: New` | Start an agent in this repository |
-| `Agent: List` (`C-M-a`) | Every agent, those waiting for you first |
+| `Session: Switch to` (`C-M-a`) | A [picker](pickers.md) of every agent, terminal, background mux session, and tmux session |
+| `Agent: Switch to` | A picker of the agents alone, those waiting for you first |
 | `Agent: Write Prompt` (`C-S-e` in its terminal) | Write a prompt in the [Floating Editor](basics.md#the-floating-editor); `C-c C-c` pastes it and presses `Enter` |
 | `Agent: Comment on Selection` (`C-S-e` in Git, Diff, or a file) | [Write to an agent about these lines](#commenting-on-an-agents-work) |
 | `Sessions: Gallery` (`C-S-a`) | Every agent and terminal, background mux sessions and [tmux sessions](terminal.md#tmux-sessions) included, as tiles |
@@ -19,7 +20,7 @@ Winter runs coding agents (Claude Code, Codex, Gemini, or any command-line agent
 | `Sidebar: Sessions` | The [Sessions sidebar](#the-sessions-sidebar) |
 | `Bottom Panel: Sessions` | The [Sessions view](#the-sessions-view) |
 
-`Review`, `Merge`, `Discard`, and `Stop` act on the agent in the current tab, or its row in `Agent: List`. In a gallery, type to filter, move with the arrows or `M-h/j/k/l`, and press `Enter` to show one.
+`Review`, `Merge`, `Discard`, and `Stop` act on the agent in the current tab, or its row in `Session: Switch to` or `Agent: Switch to`. In a gallery, type to filter, move with the arrows or `M-h/j/k/l`, and press `Enter` to show one.
 
 ## Starting an agent
 
@@ -33,7 +34,7 @@ The new folder has only what git tracks, so ignored files such as `.env` or buil
 
 Each agent runs in a [mux session](terminal.md) named after its branch. Closing its tab or quitting Winter leaves it running; after a reboot the mux server restarts it with its resume line.
 
-`Agent: List` shows every agent: its name, project, what it is doing, and folder. Type to filter. `Enter` shows a running agent, or restarts a stopped one with its last conversation.
+`Agent: Switch to` shows every agent: its name, project, what it is doing, and folder. Type to filter. `Enter` shows a running agent, or restarts a stopped one with its last conversation.
 
 If the running mux server is from another Winter version, Winter asks to restart it. That ends every session, then reopens your repository's agents.
 

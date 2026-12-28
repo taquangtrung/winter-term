@@ -127,8 +127,9 @@ bindings = [
   # has no key: Tab: Close to the Left, and to the Right, in the palette.
   { command = close_other_tabs, keys = "M-S-q" }
 
-  # The agents, the ones waiting for you first, to show or act on one.
-  { command = list_agents, keys = "C-M-a" }
+  # Every agent and terminal session as a list, to switch to one. The agents
+  # alone (`switch_to_agent`) are in the palette as "Agent: Switch to".
+  { command = switch_to_session, keys = "C-M-a" }
   # Every agent and terminal session as a gallery of tiles over the window.
   { command = sessions_gallery, keys = "C-S-a" }
 
@@ -252,7 +253,7 @@ bindings = [
   { command = toggle_right_sidebar, keys = "C-S-l" }
   # Quick Open: every tab open now, the buried buffers, then the files and
   # directories opened lately, as one list to go back to any of them from.
-  # The pane switcher (`go_to_pane`) is in the command palette as "Pane: Go to".
+  # The pane switcher (`switch_to_pane`) is in the command palette as "Pane: Switch to".
   { command = quick_open, keys = "C-S-z" }
   { command = quick_open, keys = "s-S-z", platform = macos }
   # Every file in the focused tab's project (its git repository, else its

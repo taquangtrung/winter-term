@@ -1,7 +1,7 @@
 //! Managed agents (see `docs/design/agent-workspace.md`): `Agent: New`
 //! starts an agent on a branch and in a worktree of its own, in a mux
 //! session that keeps it running when its tab closes and when Winter quits,
-//! and `Agent: List` shows every agent, running or stopped, opening a stopped
+//! and `Agent: Switch to` shows every agent, running or stopped, opening a stopped
 //! one again with its resume line. `Agent: Manage` moves an agent started
 //! by hand onto a branch of its own (see [`manage`]), and a mux server of
 //! another version is restarted once the user says so (see [`server`]).
@@ -22,6 +22,7 @@ mod record;
 mod server;
 mod status;
 pub(in crate::window) mod subagents;
+mod switcher;
 mod terminals;
 pub(in crate::window) mod tmux;
 
@@ -40,7 +41,7 @@ use winter_mux::protocol::SessionInfo;
 
 pub(in crate::window) use comment::Comment;
 pub(in crate::window) use land::{AgentAction, Allowed};
-use model::{Standing, TabPlace, agent_icon_kind};
+use model::{Standing, TabPlace};
 use page::Work;
 pub(in crate::window) use page::{AgentsPage, KEY_TABLES};
 pub(in crate::window) use record::Agent;
@@ -53,7 +54,7 @@ use super::App;
 use super::editor::buffers::{BufferId, Owner};
 use super::notice::WindowNotice;
 use super::picker::sources::listing::ListingAction;
-use super::picker::sources::{Entry, IconRow, Listing};
+use super::picker::sources::{Entry, Listing};
 use super::picker::{AgentRequest, WindowOutcome};
 use crate::config::AgentKind;
 use misty::picker::ActionId;
@@ -80,7 +81,7 @@ const GIT_ENV: [(&str, &str); 3] = [
 /// The pickers' ids and titles.
 const NEW_PICKER: &str = "new_agent";
 const NEW_TITLE: &str = "Agent: run which agent";
-const LIST_PICKER: &str = "list_agents";
+const LIST_PICKER: &str = "switch_to_agent";
 const LIST_TITLE: &str = "Agents: Enter shows or opens again";
 
 /// What the row of a session whose worktree is gone says, which `Enter`
@@ -148,12 +149,14 @@ pub(in crate::window) enum Done {
     Ask(AgentAction, Agent, String),
     /// What went wrong, to say.
     Failed(String),
-    /// The agents found, for `Agent: List`, and the agents' sessions whose
+    /// The agents found, for `Agent: Switch to`, and the agents' sessions whose
     /// worktrees are gone, left to end.
     Listed(Vec<Agent>, Vec<String>),
     /// The agents and mux sessions found, for the
     /// `Sessions: Gallery`.
     Overviewed(overview::Overviewed),
+    /// The agents and sessions found, for `Session: Switch to`.
+    Switching(overview::Overviewed),
     /// The agents found, for the Agents page, with what each did by its
     /// branch.
     Paged(Vec<Agent>, HashMap<String, Work>),
@@ -291,7 +294,7 @@ impl App {
         self.open_picker(Box::new(listing));
     }
 
-    /// `Agent: List`: every agent of the repository the focused tab is in,
+    /// `Agent: Switch to`: every agent of the repository the focused tab is in,
     /// once git and the mux server have said.
     pub(in crate::window) fn open_agent_list(&mut self) {
         let dir = self.working_dir();
@@ -351,6 +354,7 @@ impl App {
                 }
                 Done::Listed(agents, left) => self.show_agent_list(agents, left),
                 Done::Overviewed(found) => self.show_overview(found),
+                Done::Switching(found) => self.show_session_switcher(found),
                 Done::Outdated(why) => self.ask_to_restart_server(why),
                 Done::Resume(agents, resumed) => self.resume_agents(agents, &resumed, focused),
                 Done::Paged(agents, work) => self.fill_agents_page(agents, work),
@@ -518,11 +522,7 @@ impl App {
             .resume(misty::picker::Resume::Never)
             .extra_actions(&ROW_ACTIONS);
         for agent in self.agent_rows(agents) {
-            let row = Row::new(RowKey(0), agent.name.as_str())
-                .with_icon_kind(agent_icon_kind(&agent.kind))
-                .with_busy(agent.standing == Standing::Working)
-                .with_columns(agent.columns);
-            listing.push(Entry::new(row, agent.open).with_actions(agent.actions));
+            listing.push(switcher::agent_entry(agent));
         }
         // A session whose worktree was removed outside Winter is offered for
         // ending, rather than left running unseen.
@@ -727,7 +727,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 /// Have the mux server type `line` into `session`'s shell whenever it brings
 /// the session back after a restart, so the agent comes back with it rather
 /// than a bare shell. A server that cannot be reached keeps nothing, and the
-/// agent opens again from `Agent: List` as before.
+/// agent opens again from `Agent: Switch to` as before.
 fn keep_resume_line(session: &str, line: &str) {
     let socket = winter_mux::server::default_socket_path();
     let Ok(mut client) = winter_mux::client::MuxClient::connect(&socket) else {

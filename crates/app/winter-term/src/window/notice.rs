@@ -472,7 +472,7 @@ impl From<WindowNotice> for Notice {
                  uncommitted edits stay where they were"
             )),
             AgentStarted(branch) => Notice::info(format!(
-                "started an agent on {branch}, in a worktree of its own: Agent: List shows it"
+                "started an agent on {branch}, in a worktree of its own: Agent: Switch to shows it"
             )),
             AttachedMux(session) => Notice::info(format!("attached to mux session '{session}'")),
             AttachedRemote(HostSession { host, session }) => {

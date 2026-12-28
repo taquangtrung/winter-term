@@ -47,6 +47,7 @@ They have no shortcut keys until you bind some in `keybindings.darl`, with `cont
 | `M-S-z` | Files under the working directory |
 | `C-M-g` | Search the project as you type |
 | `C-S-z` | Quick Open: buffers, pages, and recent files and directories |
+| `C-M-a` | Agents, terminals, and background sessions (see [Agents](agents.md)) |
 | `C-S-f` | Browse files (see [Files](files.md)) |
 | `C-'` | The file's headings, definitions, or a PDF's sections (see [Text editor](text-editor.md#outline)) |
 | `C-M-o` | The functions, types, and sections the project defines |

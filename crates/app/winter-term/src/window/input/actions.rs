@@ -445,7 +445,7 @@ impl App {
             }),
             Action::TogglePaneSwitcher => {
                 if self.close_open_palette() {
-                    self.run_command("go_to_pane", focused);
+                    self.run_command("switch_to_pane", focused);
                 }
             }
             // `gs` is Skim's too.

@@ -32,7 +32,7 @@ The features come in two layers:
 The pieces, in the order they are built:
 
 1. **Buried terminals** (built): closing a terminal with a program running in it keeps the program running out of sight, as closing an editor keeps its buffer.
-2. **Managed agents**: `Agent: New` starts an agent in a worktree of its own, in a `winter-mux` session, and `Agent: List` shows every agent, running or stopped.
+2. **Managed agents**: `Agent: New` starts an agent in a worktree of its own, in a `winter-mux` session, and `Agent: Switch to` shows every agent, running or stopped.
 3. **Agent status**: every detected or managed agent says whether it is working, waiting for you, or stopped, and a desktop notification says when one needs you.
 4. **Review and land**: Diff shows an agent's branch against the one it started from, and one command merges or discards it.
 5. **Lifecycle**: stopping every agent at once, cleaning up after removed worktrees, and keeping the mux server and the window in step across upgrades.
@@ -84,7 +84,7 @@ The mux server owns the agent's terminal, so the agent keeps running when its ta
 
 The record is not kept in a file of its own. Winter rebuilds it from `git worktree list`, taking the branches under the agent prefix, and joins each with its mux session by name. A worktree with a live session is a running agent; one without is a stopped agent, and its tab, if any, is a link with nothing behind it. So an agent is never lost because Winter forgot about it, and a worktree made in an earlier run still shows up.
 
-`Agent: List` opens a picker of every agent, running or stopped, with its icon and branch, ordered by how it stands, and a spinner at the right while it works. `Enter` shows a running agent's terminal, or opens a stopped one again: a new session in its worktree, starting the agent with its resume option (`claude --continue` for Claude Code) so the conversation comes back, though a task cut off mid-way does not.
+`Agent: Switch to` opens a picker of every agent, running or stopped, with its icon and branch, ordered by how it stands, and a spinner at the right while it works. `Enter` shows a running agent's terminal, or opens a stopped one again: a new session in its worktree, starting the agent with its resume option (`claude --continue` for Claude Code) so the conversation comes back, though a task cut off mid-way does not.
 
 ### Settings
 
@@ -101,7 +101,7 @@ Built as of 2026-11-24. An agent started by hand in a plain terminal runs in a l
 
 ## Agent status
 
-Built as of 2026-11-24. Each agent shows a small state in its tab strip entry and in `Agent: List`:
+Built as of 2026-11-24. Each agent shows a small state in its tab strip entry and in `Agent: Switch to`:
 
 | State | Meaning |
 | --- | --- |
@@ -130,7 +130,7 @@ A desktop notification (`misty::Notification`) goes out when an agent moves to W
 
 ## Review and land
 
-Built as of 2026-11-24. On a managed agent's tab, its row in `Agent: List`, or its row in the Agents view:
+Built as of 2026-11-24. On a managed agent's tab, its row in `Agent: Switch to`, or its row in the Agents view:
 
 - `Agent: Review` opens Diff on the agent's branch against the branch it started from, with the worktree's uncommitted changes included.
 - `Agent: Merge` lands the branch. It rebases the branch onto the base inside the agent's worktree, so a conflict is resolved there, by the user or by the agent, and never leaves the main checkout half-merged. Then it fast-forwards the base branch, asking first when the main checkout has uncommitted changes, and removes the worktree, the branch, and the session.
@@ -144,16 +144,16 @@ Built as of 2026-11-24. Agents that outlive the window need ways to end them, an
 
 - **Quitting** says how many agents keep running, and a setting stops them on quit instead.
 - **`Agent: Stop All`** ends every managed agent's session, keeping the worktrees.
-- **Cleanup**: a session whose worktree has been removed outside Winter is offered for ending in `Agent: List`, and a stopped agent's worktree can be discarded from there.
-- **Upgrades**: the mux server and a window of another version refuse to pair. When `Agent: New` or `Agent: List` meets such a server, the window asks whether to restart it, ending it by the process id it writes beside its socket (`winter-mux.sock.pid`), and opens the repository's agents again, typing the resume line only where the old server's recipe did not keep one. The window cannot ask that server whether an agent is at work, so the question says a working agent ends too and leaves the choice to the user. A server from before the process id file is ended by hand.
+- **Cleanup**: a session whose worktree has been removed outside Winter is offered for ending in `Agent: Switch to`, and a stopped agent's worktree can be discarded from there.
+- **Upgrades**: the mux server and a window of another version refuse to pair. When `Agent: New` or `Agent: Switch to` meets such a server, the window asks whether to restart it, ending it by the process id it writes beside its socket (`winter-mux.sock.pid`), and opens the repository's agents again, typing the resume line only where the old server's recipe did not keep one. The window cannot ask that server whether an agent is at work, so the question says a working agent ends too and leaves the choice to the user. A server from before the process id file is ended by hand.
 
 ## Steps
 
 1. Buried terminals: done, with tests in `window/editor/tests/questions.rs` and `window/workspace.rs`, and the guide's Basics page updated.
-2. Managed agents: done, with the settings block, `Agent: New` on a mux session (starting a mux server when none answers), the record rebuilt from worktrees and sessions, `Agent: List`, and opening a stopped agent again; tests in `window/agents/` and `config/agents.rs`, and the guide's Agents page.
+2. Managed agents: done, with the settings block, `Agent: New` on a mux session (starting a mux server when none answers), the record rebuilt from worktrees and sessions, `Agent: Switch to`, and opening a stopped agent again; tests in `window/agents/` and `config/agents.rs`, and the guide's Agents page.
 3. Agent status: done. `winter agent report`, which finds its terminal by the process ids above it, or, inside a mux session (`WINTER_MUX_SESSION`), reports to the mux server, which keeps it per session and passes it to the windows attached that ask (`Attach`'s `agents`, absent from older clients, so no protocol version change); the hooks for Claude Code and Codex, given in the guide's Agents page rather than written into their settings; the title fallback (a spinner glyph leading the title means Working), which also detects an agent in a plain terminal by its foreground program; a bell and OSC 9 and 777 marking an agent Waiting; the tab strip's spinner and dot; a desktop notification for an agent waiting out of sight, which shows its terminal when clicked; and the Agents view, which lists detected agents under the managed ones, folds each open on its task, and takes in agents already running after a reload.
-4. Review and land: done. `Agent: Review`, `Agent: Merge`, and `Agent: Discard`, on the focused tab's agent, a row of `Agent: List`, or a row of the Agents view. The branch an agent started from is kept in git (`branch.<agent>.winterBase`), so the record is still rebuilt from git alone.
-5. Lifecycle: done. `stop-on-quit`, and a notification on quitting saying how many agents keep running; `Agent: Stop` and `Agent: Stop All`; sessions whose worktrees are gone, offered for ending in `Agent: List`; restarting a mux server of another version, which a new server no longer displaces either (`MuxClient::probe` tells it from none); and `Agent: Manage` for agents started by hand.
+4. Review and land: done. `Agent: Review`, `Agent: Merge`, and `Agent: Discard`, on the focused tab's agent, a row of `Agent: Switch to`, or a row of the Agents view. The branch an agent started from is kept in git (`branch.<agent>.winterBase`), so the record is still rebuilt from git alone.
+5. Lifecycle: done. `stop-on-quit`, and a notification on quitting saying how many agents keep running; `Agent: Stop` and `Agent: Stop All`; sessions whose worktrees are gone, offered for ending in `Agent: Switch to`; restarting a mux server of another version, which a new server no longer displaces either (`MuxClient::probe` tells it from none); and `Agent: Manage` for agents started by hand.
 
 Each step ships on its own and is usable without the next. Each new command gets its row in the guide's pages, and a new page, `docs/guide/agents.md`, opens with what agents in Winter are and how to start one: any agent you run gets status and notifications, and one started with `Agent: New` also gets its own branch and keeps running after you quit.
 

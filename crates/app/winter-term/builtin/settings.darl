@@ -583,7 +583,7 @@ compile {
 # The agents `Agent: New` offers. Each runs on a branch of its own
 # (agent/<name>-<n>), in a worktree beside the repository, in a mux
 # session that keeps it running when its tab closes and when Winter quits.
-# `Agent: List` shows every agent, running or stopped.
+# `Agent: Switch to` shows every agent, running or stopped.
 agents {
   # Where an agent's worktree goes, `{repo}` the repository's folder
   # name, relative to the repository itself.
@@ -591,13 +591,13 @@ agents {
   # worktrees: "../{repo}.worktrees"
   #
   # Whether quitting Winter ends the agents running in its tabs, rather
-  # than leaving them running for `Agent: List` to show next time.
+  # than leaving them running for `Agent: Switch to` to show next time.
   # Default: off (false).
   stop-on-quit = false
   #
   # An agent: `command` is the line typed into its shell, and `resume`
   # the line that opens its last conversation again, when a stopped agent
-  # is opened from `Agent: List`. One without `resume` starts afresh.
+  # is opened from `Agent: Switch to`. One without `resume` starts afresh.
   agent.claude {
     command = "claude"
     resume = "claude --continue"

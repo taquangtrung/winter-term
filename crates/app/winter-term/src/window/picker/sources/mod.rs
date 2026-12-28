@@ -38,7 +38,7 @@ pub(in crate::window) use browser::{Chooser, Choosing};
 pub(in crate::window) use extension::{ExtensionChoice, ExtensionSource, PickerLink};
 pub(in crate::window) use files::FileSource;
 pub(in crate::window) use listing::{Entry, Listing};
-pub(in crate::window) use lists::{CLIP_HISTORY, SHELL_HISTORY};
+pub(in crate::window) use lists::{BURIED_HINT, CLIP_HISTORY, SHELL_HISTORY, pane_hint};
 pub(in crate::window) use locate::LocateSource;
 pub(in crate::window) use search::{PdfSearch, ProjectSearch, TodoSearch, pattern_regex};
 pub(in crate::window) use skim::{LiveLines, color_live_rows};

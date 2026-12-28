@@ -370,7 +370,7 @@ impl WindowAction {
             "reset_font_size" => WindowAction::FontReset,
             "toggle_command_palette" => WindowAction::TogglePalette,
             "toggle_history_palette" => WindowAction::ToggleHistoryPalette,
-            "go_to_pane" => WindowAction::TogglePaneSwitcher,
+            "switch_to_pane" => WindowAction::TogglePaneSwitcher,
             "skim_text" => WindowAction::Jump,
             "next_block" => WindowAction::NextBlock,
             "prev_block" => WindowAction::PrevBlock,

@@ -68,7 +68,7 @@ Built-in keys live in `crates/base/winter-model/builtin/keybindings.darl`. [More
 - **Bind in the command's context** with a `when` condition; a key bound everywhere must work everywhere.
 - **Over text, plain keys are Vim's.** Winter's own commands there are chords: finish `C-c C-c`, cancel `C-c C-k`, save `C-S-s`.
 - **One meaning per key:** `x` / `X` discards (asking first), `y` / `Y` copies, `]` / `[` steps, `n` / `N` repeats a search, `M-S-r` reads again, `j` / `k` always match `Down` / `Up`.
-- **A command's id is its title's words:** `Pane: Go to` is `go_to_pane`.
+- **A command's id is its title's words:** `Pane: Switch to` is `switch_to_pane`.
 
 ## Pages, motions, and search
 

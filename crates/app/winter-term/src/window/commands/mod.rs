@@ -601,7 +601,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         app.open_mux_new()
     }),
     window("new_agent", "Agent: New", |app, _| app.open_agent_new()),
-    window("list_agents", "Agent: List", |app, _| app.open_agent_list()),
+    window("switch_to_agent", "Agent: Switch to", |app, _| {
+        app.open_agent_list()
+    }),
     window(
         "write_agent_prompt",
         "Agent: Write Prompt",
@@ -612,6 +614,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Agent: Comment on Selection",
         |app, focused| app.comment_on_selection(focused),
     ),
+    window("switch_to_session", "Session: Switch to", |app, _| {
+        app.open_session_switcher()
+    }),
     window("sessions_gallery", "Sessions: Gallery", |app, _| {
         app.open_sessions_overview()
     }),
@@ -767,7 +772,9 @@ pub(crate) const BUILTIN: &[Builtin] = &[
         "Terminal: Toggle Broadcast Input to Every Pane",
         |app, _| app.toggle_broadcast(),
     ),
-    window("go_to_pane", "Pane: Go to", |app, _| app.open_pane_picker()),
+    window("switch_to_pane", "Pane: Switch to", |app, _| {
+        app.open_pane_picker()
+    }),
     action("scroll_page_up", "Scroll: Page Up"),
     action("scroll_page_down", "Scroll: Page Down"),
     action("scroll_line_up", "Scroll: Line Up"),
