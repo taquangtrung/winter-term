@@ -275,6 +275,44 @@ impl App {
         self.sync_debug_views();
         self.sync_tests_view();
         self.take_view_requests();
+        self.follow_shown_session();
+    }
+
+    /// Put the cursor of each Sessions view shown on the terminal in front:
+    /// the Floating Terminal's, else that of the main tab last worked in. A
+    /// view with the keyboard keeps its own, and so does every view while
+    /// the tab in front is no terminal.
+    fn follow_shown_session(&mut self) {
+        let floating = self.floating_terminal_shown();
+        let focused = self.layout().focused();
+        let follows = |tab: &TabId| self.is_shown(*tab) && (floating.is_some() || focused != *tab);
+        let sidebar = self.sidebar_view(SidebarKind::Sessions).filter(follows);
+        let bottom = self
+            .layout()
+            .bottom_panel()
+            .tab_of(BottomPanelKind::Sessions)
+            .filter(follows);
+        if sidebar.is_none() && bottom.is_none() {
+            return;
+        }
+        let front = floating.unwrap_or_else(|| self.layout().main_return());
+        let Some(shown) = self.open_tabs.terminal(&front) else {
+            return;
+        };
+        let session = shown.mux_session().map(str::to_string);
+        let Some(terminal) = self.open_tabs.buffer_of(&front) else {
+            return;
+        };
+        if let Some(tab) = sidebar {
+            self.view_mut(tab, |view: &mut SessionsView| {
+                view.follow_terminal(terminal, session.as_deref())
+            });
+        }
+        if let Some(slot) = bottom.and_then(|tab| self.open_tabs.page_mut(&tab)) {
+            slot.page.with_kind_mut(|page: &mut SessionTilesPage| {
+                page.follow_terminal(terminal, session.as_deref())
+            });
+        }
     }
 
     /// Keep run `run`, just started, in the Output view, and show it there
@@ -1292,6 +1330,52 @@ mod tests {
             app.layout().panel_of(focused),
             Some(Panel::Sidebar(Edge::Right)),
             "the keyboard in the sidebar shown"
+        );
+    }
+
+    #[test]
+    fn test_the_sessions_views_follow_the_tab_in_front_until_they_have_the_keyboard() {
+        let mut app = app_with_tabs(2);
+        let tabs = [TabId(0), TabId(1)];
+        let terminals: Vec<BufferId> = tabs
+            .iter()
+            .map(|tab| crate::window::test_support::terminal_in(&mut app, *tab))
+            .collect();
+        app.open_sidebar_view(SidebarKind::Sessions);
+        app.open_bottom_view(BottomPanelKind::Sessions, false);
+        app.sync_shown();
+        let sidebar = app.sidebar_view(SidebarKind::Sessions).expect("open");
+        let entries = app.terminal_entries();
+        app.view_mut(sidebar, |view: &mut SessionsView| {
+            view.set_terminals(entries)
+        });
+        app.fill_session_tiles(&[]);
+        let selected = |app: &mut App| {
+            app.follow_shown_session();
+            let in_sidebar = app
+                .view_mut(sidebar, |view: &mut SessionsView| view.selected_terminal())
+                .flatten();
+            let tile = app.selected_session_tile();
+            (in_sidebar, tile)
+        };
+        for at in [1, 0, 1] {
+            app.show_tab(tabs[at]);
+            let expected = Some(terminals[at]);
+            assert_eq!(
+                selected(&mut app),
+                (expected, expected),
+                "tab {at} in front"
+            );
+        }
+        // With the keyboard, the sidebar's cursor is the reader's to move.
+        app.layout_mut().focus(sidebar);
+        app.view_mut(sidebar, |view: &mut SessionsView| {
+            view.follow_terminal(terminals[0], None)
+        });
+        assert_eq!(
+            selected(&mut app),
+            (Some(terminals[0]), Some(terminals[1])),
+            "only the other view follows"
         );
     }
 

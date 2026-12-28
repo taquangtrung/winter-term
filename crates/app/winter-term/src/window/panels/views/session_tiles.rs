@@ -27,7 +27,8 @@ use crate::window::App;
 use crate::window::agents::Agent;
 use crate::window::agents::overview::{OpenTile, SessionTiles};
 use crate::window::agents::tmux::Hosts;
-use crate::window::picker::WindowOutcome;
+use crate::window::editor::buffers::BufferId;
+use crate::window::picker::{AgentRequest, WindowOutcome};
 
 // ========================================================================
 // Constants
@@ -112,6 +113,21 @@ impl Tiles {
         self.tiles.extend(tiles.floating);
         self.tiles.extend(tiles.tmux);
         self.cursor = self.cursor.min(self.tiles.len().saturating_sub(1));
+    }
+
+    /// Put the cursor on the tile of `terminal`, attached to mux session
+    /// `session`; where it is with no tile for it.
+    fn follow(&mut self, terminal: BufferId, session: Option<&str>) {
+        let opens = |(open, _): &OpenTile| match open {
+            WindowOutcome::Agent(AgentRequest::Open(agent)) => {
+                session == Some(agent.session().as_str())
+            }
+            WindowOutcome::Agent(AgentRequest::ShowTerminal(shown)) => *shown == terminal,
+            _ => false,
+        };
+        if let Some(at) = self.tiles.iter().position(opens) {
+            self.cursor = at;
+        }
     }
 
     /// What opening tile `at` does.
@@ -223,6 +239,12 @@ impl SessionTilesPage {
     /// Show `tiles`.
     pub(in crate::window) fn set_tiles(&mut self, tiles: SessionTiles) {
         self.view.state_mut().tiles.set(tiles);
+    }
+
+    /// Put the cursor on the tile of `terminal`, attached to mux session
+    /// `session`, if it has one.
+    pub(in crate::window) fn follow_terminal(&mut self, terminal: BufferId, session: Option<&str>) {
+        self.view.state_mut().tiles.follow(terminal, session);
     }
 
     /// What opening a tile asked, taken once.
@@ -368,6 +390,20 @@ impl App {
         self.dirty = true;
     }
 
+    /// The terminal the tile under the Sessions view's cursor shows, for a
+    /// test.
+    #[cfg(test)]
+    pub(in crate::window) fn selected_session_tile(&mut self) -> Option<BufferId> {
+        let open = self.with_session_tiles(|page| {
+            let tiles = &page.view.state().tiles;
+            tiles.open(tiles.cursor)
+        });
+        match open.flatten()? {
+            WindowOutcome::Agent(AgentRequest::ShowTerminal(terminal)) => Some(terminal),
+            _ => None,
+        }
+    }
+
     /// Whether the Sessions view is shown.
     pub(in crate::window) fn session_tiles_shown(&mut self) -> bool {
         self.with_session_tiles(|page| page.is_shown()) == Some(true)
@@ -398,7 +434,6 @@ mod tests {
     use misty::testing::TestWindow;
 
     use super::*;
-    use crate::window::picker::AgentRequest;
     use winter_model::editor::test_support::{drawn, undimmed, unlit};
 
     /// A window of the bottom panel's shape, wide and short.

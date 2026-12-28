@@ -463,6 +463,48 @@ impl SessionsView {
             .map(|row| row.key)
     }
 
+    /// Put the cursor on the card of `terminal`, attached to mux session
+    /// `session`; where it is with no card for it.
+    pub(in crate::window) fn follow_terminal(&mut self, terminal: BufferId, session: Option<&str>) {
+        let Some(key) = self.key_of(terminal, session) else {
+            return;
+        };
+        let on_agent = |key: usize| key < self.first_terminal_key();
+        // An agent's detail rows are its card too.
+        let card = self.selected_key().map(|key| match on_agent(key) {
+            true => key - key % KEYS_PER_AGENT,
+            false => key,
+        });
+        if card != Some(key) {
+            self.list.select_key(key, false);
+        }
+    }
+
+    /// The key of the card of `terminal`, attached to mux session `session`.
+    fn key_of(&self, terminal: BufferId, session: Option<&str>) -> Option<usize> {
+        let managed = session.and_then(|session| {
+            let runs_in = |managed: &Managed| managed.agent.session() == session;
+            self.managed().iter().position(runs_in)
+        });
+        if let Some(at) = managed {
+            return Some(at * KEYS_PER_AGENT);
+        }
+        let by_hand = |detected: &Detected| detected.terminal == terminal;
+        if let Some(at) = self.detected.iter().position(by_hand) {
+            return Some(self.first_detected_key() + at * KEYS_PER_AGENT);
+        }
+        let shows = |entry: &TerminalEntry| entry.terminal == terminal;
+        let at = self.entries().iter().position(shows)?;
+        Some(self.first_terminal_key() + at)
+    }
+
+    /// The terminal whose card the cursor is on, for a test.
+    #[cfg(test)]
+    pub(in crate::window) fn selected_terminal(&self) -> Option<BufferId> {
+        let entry = self.terminal_at(self.selected_key()?)?;
+        Some(entry.terminal)
+    }
+
     /// Managed agent currently under the cursor, if any.
     fn selected_managed(&self) -> Option<&Agent> {
         self.managed_at(self.selected_key()?)
@@ -1499,6 +1541,33 @@ mod tests {
             terminal: BufferId(tab),
             workspace: workspace.map(str::to_string),
         }
+    }
+
+    #[test]
+    fn test_the_cursor_follows_a_terminal_to_its_card_whatever_runs_in_it() {
+        let mut view = SessionsView::default();
+        view.set_agents(vec![
+            managed("agent/claude-1", Standing::Running),
+            managed("agent/claude-2", Standing::Running),
+        ]);
+        view.set_detected(vec![by_hand(BufferId(7))]);
+        view.set_terminals(vec![terminal(8, "zsh", Ran::Idle, None)]);
+        let session = agent("agent/claude-2").session();
+        view.follow_terminal(BufferId(6), Some(&session));
+        let branch = view.selected_managed().map(|agent| agent.branch.as_str());
+        assert_eq!(branch, Some("agent/claude-2"));
+        view.follow_terminal(BufferId(7), None);
+        let key = view.selected_key().expect("a card");
+        let by_hand = view.detected_at(key).map(|detected| detected.terminal);
+        assert_eq!(by_hand, Some(BufferId(7)));
+        view.follow_terminal(BufferId(8), None);
+        assert_eq!(view.selected_terminal(), Some(BufferId(8)));
+        view.follow_terminal(BufferId(99), None);
+        assert_eq!(
+            view.selected_terminal(),
+            Some(BufferId(8)),
+            "no card: it stays"
+        );
     }
 
     fn by_hand(terminal: BufferId) -> Detected {

@@ -98,7 +98,7 @@ Both ask first if the agent is still working.
 
 ## The Sessions sidebar
 
-`Sidebar: Sessions` lists sessions in five sections: **Agents**, **Terminals**, **Floating** ([Floating Terminal](terminal.md#floating-terminal) tabs), **Background** (mux sessions no tab shows), and **tmux** ([tmux sessions](terminal.md#tmux-sessions) no tab shows). Each card shows its number, name, project, folder, and a symbol for how it stands, in tab order. A managed agent's card also shows what it is doing and its starting branch.
+`Sidebar: Sessions` lists sessions in five sections: **Agents**, **Terminals**, **Floating** ([Floating Terminal](terminal.md#floating-terminal) tabs), **Background** (mux sessions no tab shows), and **tmux** ([tmux sessions](terminal.md#tmux-sessions) no tab shows). Each card shows its number, name, project, folder, and a symbol for how it stands, in tab order. The card selected follows the tab you work in, until you move to the sidebar. A managed agent's card also shows what it is doing and its starting branch.
 
 | Shortcut key | Action |
 |---|---|
@@ -110,7 +110,7 @@ On a Background or tmux card, `Enter` attaches it in a tab. `x` ends a Backgroun
 
 ## The Sessions view
 
-`Bottom Panel: Sessions` shows agents and terminals as cards, to watch them while you work: **Agents** first, then **Terminals**, in tab order, with the Floating Terminal's tabs after them in the same row under **Floating**, and [tmux sessions](terminal.md#tmux-sessions) no tab shows last, under **tmux**. Each card shows its name and project, its `pane:tab`, its state (a spinner while it works), and what it is doing; point at one for its folder.
+`Bottom Panel: Sessions` shows agents and terminals as cards, to watch them while you work: **Agents** first, then **Terminals**, in tab order, with the Floating Terminal's tabs after them in the same row under **Floating**, and [tmux sessions](terminal.md#tmux-sessions) no tab shows last, under **tmux**. Each card shows its name and project, its `pane:tab`, its state (a spinner while it works), and what it is doing; point at one for its folder. The card selected follows the tab you work in, until you move to the view.
 
 | Shortcut key | Action |
 |---|---|
