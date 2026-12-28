@@ -54,7 +54,9 @@ fn built(
     collapsed: &dyn Fn(Block) -> bool,
     diffs: &dyn Fn(&FileRow) -> Option<FileDiff>,
 ) -> Vec<ViewRow> {
-    build(content(status, commits), collapsed, diffs)
+    build(content(status, commits), collapsed, &|file| {
+        Some(hunk_rows(file, &diffs(file)?).into())
+    })
 }
 
 /// The view's content with everything the editor reads separately left
@@ -91,7 +93,7 @@ fn test_a_long_section_shows_some_of_its_files_and_says_so() {
                 ..content(&status, &[])
             },
             &open,
-            &no_diffs,
+            &|_| None,
         )
     };
     let listed = |rows: &[ViewRow]| {
@@ -126,7 +128,7 @@ fn test_the_recent_commits_say_when_there_are_more_to_show() {
                 ..content(&status, &commits)
             },
             &open,
-            &no_diffs,
+            &|_| None,
         )
         .iter()
         .map(text)
@@ -350,7 +352,7 @@ fn test_the_merge_line_carries_the_upstream_commits_subject() {
             ..content(&status_behind, &commits)
         },
         &open,
-        &no_diffs,
+        &|_| None,
     );
     let merge = rows
         .iter()
@@ -415,7 +417,7 @@ fn test_the_head_line_carries_the_head_commits_subject() {
         &status_with(Vec::new()),
         &[commit("abc1234", "fix the parser")],
         &open,
-        &no_diffs,
+        &|_| None,
     );
     assert_eq!(text(&rows[0]), "Head:     main abc1234 fix the parser");
 }
@@ -453,7 +455,7 @@ fn test_a_commit_reads_as_a_single_line_with_author_and_time_right_aligned() {
             ..content(&status, &commits)
         },
         &open,
-        &no_diffs,
+        &|_| None,
     );
     let line = text(
         rows_aligned
@@ -471,7 +473,7 @@ fn test_a_commit_reads_as_a_single_line_with_author_and_time_right_aligned() {
             ..content(&status, &commits)
         },
         &open,
-        &no_diffs,
+        &|_| None,
     );
     let narrow_line = text(
         rows_narrow
@@ -737,7 +739,7 @@ fn test_the_stashes_and_the_upstreams_commits_get_sections_of_their_own() {
             ..content(&status, &[])
         },
         &open,
-        &no_diffs,
+        &|_| None,
     );
     let lines: Vec<String> = rows.iter().map(text).collect();
 
@@ -780,7 +782,7 @@ fn test_every_heading_folds_the_block_it_heads() {
             ..content(&status, &[commit("bbb2222", "mine")])
         },
         &shut,
-        &no_diffs,
+        &|_| None,
     );
     let lines: Vec<String> = rows.iter().map(text).collect();
 
@@ -828,7 +830,7 @@ fn test_an_unfinished_operation_says_what_it_is_and_how_to_finish_it() {
             ..content(&status, &[])
         },
         &open,
-        &no_diffs,
+        &|_| None,
     );
     let lines: Vec<String> = rows.iter().map(text).collect();
 
@@ -861,7 +863,7 @@ fn test_only_the_arrow_of_a_drifted_commit_is_colored() {
             ..content(&status, &commits)
         },
         &open,
-        &no_diffs,
+        &|_| None,
     );
     let spans = |hash: &str| -> Vec<(Style, String)> {
         rows.iter()
@@ -1404,7 +1406,7 @@ fn test_a_rebase_s_steps_head_the_view_each_a_commit_to_act_on() {
             ..content(&status, &[])
         },
         &open,
-        &no_diffs,
+        &|_| None,
     );
     let heading = rows
         .iter()

@@ -561,3 +561,141 @@ fn test_the_diff_tool_reads_the_working_tree_off_the_window_s_thread_in_its_own_
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The rows as text, with what each stands for and its key.
+fn shown(editor: &GitEditor) -> Vec<(String, Item, RowKey)> {
+    let keys = editor.list.keys().iter().cloned();
+    editor
+        .rows
+        .iter()
+        .zip(keys)
+        .map(|(row, key)| (row_text(&row.spans), row.item.clone(), key))
+        .collect()
+}
+
+#[test]
+fn test_a_diff_put_under_its_file_leaves_what_a_whole_rebuild_would() {
+    // Opening every file reads its diff one at a time: each lands amid rows
+    // already there, and one read again takes the place of the old.
+    let mut editor = loaded_editor();
+    editor.toggle_fold_all();
+    cursor_on(&mut editor, "working.rs");
+    for _ in 0..3 {
+        answer_job(&mut editor, exec::TAG_DIFF, DIFF_OUTPUT);
+        let put = shown(&editor);
+        assert_eq!(put.len(), editor.rows.len(), "a key a row");
+        assert!(
+            editor
+                .selected()
+                .is_some_and(|row| row_text(&row.spans).contains("working.rs")),
+            "the cursor stays on its file"
+        );
+        editor.rebuild();
+        assert_eq!(put, shown(&editor));
+    }
+    editor.on_job(reply(exec::TAG_STATUS, STATUS_OUTPUT));
+    let longer = format!("{DIFF_OUTPUT}@@ -90,1 +91,2 @@\n kept\n+one more\n");
+    editor.request_stale_diff();
+    answer_job(&mut editor, exec::TAG_DIFF, &longer);
+    let put = shown(&editor);
+    assert!(put.iter().any(|(text, ..)| text.contains("one more")));
+    editor.rebuild();
+    assert_eq!(put, shown(&editor));
+}
+
+#[test]
+fn test_a_long_diff_is_painted_off_the_windows_thread_and_the_next_waits_for_it() {
+    let mut editor = loaded_editor();
+    editor.toggle_fold_all();
+    let long: String = std::iter::once(DIFF_OUTPUT.to_string())
+        .chain((0..PAINTED_AT_ONCE / 8).map(|n| format!("+line {n}\n")))
+        .collect();
+    let rows = editor.rows.len();
+    let answered = answer_job(&mut editor, exec::TAG_DIFF, &long);
+    assert_eq!(answered, EditorOutcome::Consumed, "nothing more read yet");
+    assert_eq!(editor.rows.len(), rows, "nor shown");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !editor
+        .painting
+        .as_ref()
+        .is_some_and(|painting| painting.work.is_done())
+    {
+        assert!(Instant::now() < deadline, "painted in time");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(editor.next_tick().is_some_and(|at| at <= Instant::now()));
+    let next = editor.on_tick(Instant::now());
+    assert!(editor.rows.len() > rows + PAINTED_AT_ONCE / 8);
+    assert_eq!(command_of(&next).tag, exec::TAG_DIFF, "then the next file");
+}
+
+/// How long the window's thread is held by a huge status, one huge diff, and
+/// every diff of a few hundred files opened at once.
+#[test]
+#[ignore = "a benchmark: run with --ignored in a release build"]
+fn bench_the_longest_hold_ups() {
+    let timed = |what: &str, work: &mut dyn FnMut()| {
+        let began = std::time::Instant::now();
+        work();
+        println!("{what}: {:?}", began.elapsed());
+    };
+    let lines = |count: usize, seed: usize| -> String {
+        (0..count / 2)
+            .map(|n| format!("-let value_{n} = compute({seed}, {n});\n"))
+            .chain((0..count / 2).map(|n| format!("+let value_{n} = measure({seed}, {n});\n")))
+            .collect()
+    };
+    let diff = |path: &str, count: usize, seed: usize| {
+        format!(
+            "diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1,{count} +1,{count} @@\n{}",
+            lines(count, seed)
+        )
+    };
+    let status = |files: usize| -> String {
+        std::iter::once("# branch.head main\n".to_string())
+            .chain(
+                (0..files)
+                    .map(|n| format!("1 .M N... 100644 100644 100644 aaa bbb src/part_{n}.rs\n")),
+            )
+            .collect()
+    };
+    let mut editor = GitEditor::new(PathBuf::from("/repo"), None);
+    editor.on_job(reply(exec::TAG_ROOT, "/repo\n/repo/.git\n"));
+    let huge = status(300_000);
+    timed("status of 300,000 files", &mut || {
+        editor.on_job(reply(exec::TAG_STATUS, &huge));
+    });
+    let mut editor = GitEditor::new(PathBuf::from("/repo"), None);
+    editor.on_job(reply(exec::TAG_ROOT, "/repo\n/repo/.git\n"));
+    editor.on_job(reply(exec::TAG_STATUS, &status(300)));
+    editor.toggle_fold_all();
+    let mut longest = std::time::Duration::ZERO;
+    timed("300 diffs of 200 lines, all of it", &mut || {
+        for n in 0..300 {
+            let text = diff(&format!("src/part_{n}.rs"), 200, n);
+            let began = std::time::Instant::now();
+            answer_job(&mut editor, exec::TAG_DIFF, &text);
+            longest = longest.max(began.elapsed());
+        }
+    });
+    println!("  the longest of them: {longest:?}");
+    let mut editor = GitEditor::new(PathBuf::from("/repo"), None);
+    editor.on_job(reply(exec::TAG_ROOT, "/repo\n/repo/.git\n"));
+    editor.on_job(reply(exec::TAG_STATUS, &status(1)));
+    editor.toggle_fold_all();
+    let text = diff("src/part_0.rs", 200_000, 1);
+    timed("one diff of 200,000 lines, handed to a thread", &mut || {
+        answer_job(&mut editor, exec::TAG_DIFF, &text);
+    });
+    while !editor
+        .painting
+        .as_ref()
+        .is_some_and(|painting| painting.work.is_done())
+    {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    timed("  shown once painted", &mut || {
+        editor.on_tick(Instant::now());
+    });
+    timed("  every row built again", &mut || editor.rebuild());
+}

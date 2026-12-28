@@ -8,9 +8,9 @@ use winter_model::editor::{CommandOutput, EditorOutcome, JobRequest};
 use super::commit::CommitContent;
 use super::notice::{GitFailure, GitNotice};
 use super::progress::Operation;
-use super::requests::{Asked, DiffAsked, SpinOffAsked};
-use super::{COMMIT_TITLE_HASH_LEN, GitEditor, NO_DIFFERENCES, REFS_TITLE, ReadDiff, now_unix};
-use super::{diff, progress, rows, watch};
+use super::requests::{Asked, SpinOffAsked};
+use super::{COMMIT_TITLE_HASH_LEN, GitEditor, NO_DIFFERENCES, REFS_TITLE, now_unix};
+use super::{progress, rows, watch};
 use crate::parse;
 
 /// Tags of the changes that can stop part-way (a rebase, a merge, a pull),
@@ -185,20 +185,14 @@ impl GitEditor {
                 _ => EditorOutcome::Consumed,
             },
             exec::TAG_DIFF | exec::TAG_DIFF_UNTRACKED => {
-                // An answer asked for before the status last changed is
-                // dropped; the file is still open, so it is asked for again.
-                if let Some(Asked::Diff(DiffAsked { file, under })) = asked
-                    && under == self.repo.status_reads
-                {
-                    let diff = diff::parse_diff(&output.stdout);
-                    let shown = self.repo.diffs.get(&file);
-                    let changed = shown.is_none_or(|read| read.diff != diff);
-                    self.repo.diffs.insert(file, ReadDiff { diff, under });
-                    if changed {
-                        self.rebuild();
+                match asked {
+                    Some(Asked::Diff(asked)) if asked.under == self.repo.status_reads => {
+                        self.paint_diff(asked, output.stdout)
                     }
+                    // Asked for before the status last changed: the file is
+                    // still open, so it is asked for again.
+                    Some(_) | None => self.request_stale_diff(),
                 }
-                self.request_stale_diff()
             }
             // The status refresh is a chain: each read asks for the next, so
             // the view fills in from one pass rather than firing five jobs at

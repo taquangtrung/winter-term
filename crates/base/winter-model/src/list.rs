@@ -583,6 +583,24 @@ impl<K: Clone + PartialEq> ListView<K> {
         self.clamp();
     }
 
+    /// Replace the keys in `range` with `keys`, the rest staying: for rows
+    /// put in, or taken out, amid many. The cursor stays on its row, and on
+    /// its index when that row went.
+    pub fn splice_keys(&mut self, range: Range<usize>, keys: Vec<K>) {
+        let cursor = self.rows.cursor;
+        let added = keys.len();
+        if cursor >= range.end {
+            self.rows.cursor = cursor - range.len() + added;
+        } else if cursor >= range.start
+            && let Some(selected) = self.keys.get(cursor)
+            && let Some(at) = keys.iter().position(|key| key == selected)
+        {
+            self.rows.cursor = range.start + at;
+        }
+        self.keys.splice(range, keys);
+        self.clamp();
+    }
+
     /// The same, but leaving the cursor at its index whatever row is there
     /// now: for a list read again as a new one, a new search's answers.
     pub fn reset_keys(&mut self, keys: Vec<K>) {
@@ -1019,6 +1037,25 @@ mod tests {
         assert_eq!(
             view.shown_search().map(|shown| shown.query),
             Some("beta".into())
+        );
+    }
+
+    #[test]
+    fn test_rows_put_in_amid_a_list_leave_the_cursor_on_its_row() {
+        let mut list = ListView::new();
+        list.reset_keys(vec![1, 2, 3, 4]);
+        list.set_cursor(3);
+        list.splice_keys(1..1, vec![10, 11]);
+        assert_eq!(list.keys(), [1, 10, 11, 2, 3, 4]);
+        assert_eq!(list.selected(), Some(&4), "the rows above it grew");
+        list.set_cursor(2);
+        list.splice_keys(1..3, vec![12, 11]);
+        assert_eq!(list.selected(), Some(&11), "its row moved within them");
+        list.splice_keys(1..6, Vec::new());
+        assert_eq!(
+            list.selected(),
+            Some(&1),
+            "its row went, and the list's end"
         );
     }
 

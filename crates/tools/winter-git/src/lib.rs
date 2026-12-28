@@ -54,6 +54,7 @@ use winter_vcs::{exec, parse, watch};
 use std::collections::{HashMap, HashSet};
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use winter_base::bytes_text;
@@ -90,6 +91,13 @@ use rows::{Block, FileRow, Item, RefRow, ViewRow};
 
 /// The thread the diff tool's working-tree copy is read on.
 const WORKTREE_READ_THREAD: &str = "winter diff read";
+
+/// The thread a long diff is painted on.
+const PAINTER: &str = "winter diff paint";
+
+/// How long a diff, in bytes, is painted on the window's thread: a thousand
+/// lines or so, which take less than a frame.
+const PAINTED_AT_ONCE: usize = 32 * 1024;
 
 /// The commands the `git` block of `keybindings.darl` can bind.
 pub const COMMANDS: &[EditorCommand] = &[EditorCommand {
@@ -284,6 +292,9 @@ pub struct GitEditor {
     /// What each request in flight was asked for, by the id its reply
     /// carries: a diff's file, a blame's path, a resolve's conflict.
     in_flight: InFlight,
+    /// The long diff being painted off the window's thread, one at a time as
+    /// they are read.
+    painting: Option<PaintingDiff>,
     /// Output shown in place of the status view: a log, a blame, a listing.
     /// `None` when the status view is showing.
     output: Option<Output>,
@@ -375,8 +386,26 @@ struct RepoState {
 /// it out of date, fit to show but not to build a patch from.
 #[derive(Clone, Debug)]
 struct ReadDiff {
+    /// The diff, which patches are built from.
     diff: FileDiff,
+    /// Its rows, painted once: every rebuild of the view copies them.
+    rows: Arc<[ViewRow]>,
+    /// The status read it was read under.
     under: u64,
+}
+
+/// A long diff being painted on a thread of its own.
+struct PaintingDiff {
+    /// The file it is of, and the status read it was read under.
+    asked: DiffAsked,
+    /// The painting.
+    work: Background<PaintedDiff>,
+}
+
+/// A diff read from git's output, and its rows.
+struct PaintedDiff {
+    diff: FileDiff,
+    rows: Arc<[ViewRow]>,
 }
 
 /// The menus and questions in progress: the menu waiting for its second key and its switches, the push menu, and what a pick or a confirmation is asking about.
@@ -539,6 +568,7 @@ impl GitEditor {
             keep_place: false,
             head_compare: None,
             in_flight: InFlight::default(),
+            painting: None,
             ignoring: None,
             inspect_scopes: false,
             cols: 0,
@@ -682,10 +712,7 @@ impl GitEditor {
     }
 
     fn rebuild(&mut self) {
-        let collapsed = self.collapsed.clone();
-        let expanded = self.expanded.clone();
-        let diffs = self.repo.diffs.clone();
-        self.rows = rows::build(
+        let rows = rows::build(
             rows::StatusContent {
                 status: &self.repo.status,
                 files_shown: self.files_shown,
@@ -698,14 +725,13 @@ impl GitEditor {
                 now: now_unix(),
                 cols: (self.cols > 0).then_some(self.cols),
             },
-            &|block| collapsed.contains(&block),
+            &|block| self.collapsed.contains(&block),
             &|file| {
-                expanded
-                    .contains(file)
-                    .then(|| diffs.get(file).map(|read| read.diff.clone()))
-                    .flatten()
+                let read = self.repo.diffs.get(file)?;
+                self.expanded.contains(file).then(|| Arc::clone(&read.rows))
             },
         );
+        self.rows = rows;
         self.list.set_keys(row_keys(&self.rows));
     }
 
@@ -948,6 +974,7 @@ impl GitEditor {
         if self
             .in_flight
             .is_asking(|asked| matches!(asked, Asked::Diff(_)))
+            || self.painting.is_some()
         {
             return EditorOutcome::Consumed;
         }
@@ -958,10 +985,11 @@ impl GitEditor {
             .rows
             .iter()
             .filter_map(|row| match &row.item {
-                Item::File(file) => Some(file.clone()),
+                Item::File(file) => Some(file),
                 _ => None,
             })
-            .find(|file| self.expanded.contains(file) && self.repo.current_diff(file).is_none());
+            .find(|file| self.expanded.contains(file) && self.repo.current_diff(file).is_none())
+            .cloned();
         match stale {
             Some(file) => {
                 let request = diff_request(&root, &file);
@@ -973,6 +1001,87 @@ impl GitEditor {
             }
             None => EditorOutcome::Consumed,
         }
+    }
+
+    /// Take git's `output` of the diff `asked` for: painted now, or on a
+    /// thread of its own when it is long, to show once it is done.
+    fn paint_diff(&mut self, asked: DiffAsked, output: String) -> EditorOutcome {
+        let is_short = output.len() <= PAINTED_AT_ONCE;
+        let file = asked.file.clone();
+        let paint = move || {
+            let diff = diff::parse_diff(&output);
+            let rows = rows::hunk_rows(&file, &diff).into();
+            PaintedDiff { diff, rows }
+        };
+        if is_short {
+            self.show_diff(asked, paint());
+            return self.request_stale_diff();
+        }
+        let work = Background::start(PAINTER, move |_| paint());
+        self.painting = Some(PaintingDiff { asked, work });
+        EditorOutcome::Consumed
+    }
+
+    /// Show the long diff being painted, once it is, and read the next.
+    fn take_painted_diff(&mut self) -> Option<EditorOutcome> {
+        let painting = self.painting.take_if(|painting| painting.work.is_done())?;
+        match painting.work.poll() {
+            Some(painted) => self.show_diff(painting.asked, painted),
+            // No thread to paint it on: shut the file rather than read it
+            // over and over.
+            None => {
+                self.expanded.remove(&painting.asked.file);
+            }
+        }
+        Some(self.request_stale_diff())
+    }
+
+    /// Keep `painted` as the diff `asked` for, and put its rows under its
+    /// file's. One read before the status last changed is dropped: the file
+    /// is still open, so it is asked for again.
+    fn show_diff(&mut self, asked: DiffAsked, painted: PaintedDiff) {
+        let DiffAsked { file, under } = asked;
+        if under != self.repo.status_reads {
+            return;
+        }
+        let PaintedDiff { diff, rows } = painted;
+        let shown = self.repo.diffs.get(&file);
+        let changed = shown.is_none_or(|read| read.diff != diff);
+        let read = ReadDiff {
+            diff,
+            rows: Arc::clone(&rows),
+            under,
+        };
+        self.repo.diffs.insert(file.clone(), read);
+        if changed && self.expanded.contains(&file) {
+            self.put_diff_rows(&file, &rows);
+        }
+    }
+
+    /// Put `painted` under the row of `file` in place of the diff there,
+    /// leaving every other row alone: opening many files at once shows many
+    /// diffs, one after another. Nothing for a file not listed now.
+    fn put_diff_rows(&mut self, file: &FileRow, painted: &[ViewRow]) {
+        let is_file = |row: &ViewRow| matches!(&row.item, Item::File(listed) if listed == file);
+        let Some(at) = self.rows.iter().position(is_file) else {
+            return;
+        };
+        let listed = self.repo.status.files.iter();
+        if let Some(status) = listed
+            .clone()
+            .find(|status| status.section == file.section && status.path == file.path)
+        {
+            self.rows[at] = rows::file_row(status, true);
+        }
+        let is_its_hunk = |row: &&ViewRow| {
+            matches!(&row.item, Item::Hunk(hunk)
+                if hunk.section == file.section && hunk.path == file.path)
+        };
+        let first = at + 1;
+        let old = self.rows[first..].iter().take_while(is_its_hunk).count();
+        self.list.splice_keys(first..first + old, row_keys(painted));
+        self.rows
+            .splice(first..first + old, painted.iter().cloned());
     }
 
     /// Drop the expansion of a file the status no longer lists: staged away, or
@@ -1784,6 +1893,15 @@ impl Page for GitEditor {
     }
 
     fn next_tick(&self) -> Option<Instant> {
+        // A long diff wakes the window as its painting ends, and is shown
+        // then.
+        if self
+            .painting
+            .as_ref()
+            .is_some_and(|painting| painting.work.is_done())
+        {
+            return Some(Instant::now());
+        }
         // A working-tree read for the diff tool wakes the window as it
         // lands, and is taken then.
         if self
@@ -1826,6 +1944,9 @@ impl Page for GitEditor {
         if let Some(written) = self.ignoring.as_ref().and_then(Background::poll) {
             self.ignoring = None;
             return self.take_ignored(written);
+        }
+        if let Some(next) = self.take_painted_diff() {
+            return next;
         }
         self.adopt_started_watch();
         let Some(root) = self.repo.root.clone() else {

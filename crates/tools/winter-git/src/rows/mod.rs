@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::reltime;
 use winter_base::bytes_text;
@@ -220,11 +221,12 @@ pub struct ViewRow {
 /// then the stashes, what the upstream is holding, and the recent commits.
 ///
 /// Everything drawn is passed in, so this stays a pure function of what the
-/// editor has read.
+/// editor has read. `diffs` gives an open file's diff already painted, since
+/// painting is the slow part and the rows are built again and again.
 pub fn build(
     content: StatusContent,
     collapsed: &dyn Fn(Block) -> bool,
-    diffs: &dyn Fn(&FileRow) -> Option<FileDiff>,
+    diffs: &dyn Fn(&FileRow) -> Option<Arc<[ViewRow]>>,
 ) -> Vec<ViewRow> {
     let StatusContent {
         status,
@@ -282,7 +284,7 @@ pub fn build(
                 // An expanded file shows its own diff, hunk by hunk, which is
                 // what makes staging part of a file possible.
                 if let Some(diff) = diff {
-                    rows.extend(hunk_rows(&key, &diff));
+                    rows.extend(diff.iter().cloned());
                 }
             }
             if total > files_shown {
@@ -629,7 +631,7 @@ fn more_files_row(section: Section, shown: usize, total: usize) -> ViewRow {
 /// the change's name, which says what changed, where the icon says what kind
 /// of file it is, and the icon's columns follow it, blank, with one more
 /// keeping the name off the artwork.
-fn file_row(file: &FileStatus, expanded: bool) -> ViewRow {
+pub(super) fn file_row(file: &FileStatus, expanded: bool) -> ViewRow {
     let name = match &file.renamed_from {
         Some(from) => format!(
             "{} → {}",
@@ -776,7 +778,7 @@ fn leaf_name(path: &str) -> &str {
 
 /// Every row of one file's diff: each hunk's header, then its lines, all
 /// standing for the same hunk.
-fn hunk_rows(file: &FileRow, diff: &FileDiff) -> Vec<ViewRow> {
+pub(super) fn hunk_rows(file: &FileRow, diff: &FileDiff) -> Vec<ViewRow> {
     let mut rows = Vec::new();
     for (index, hunk) in diff.hunks.iter().enumerate() {
         let item = Item::Hunk(HunkRow {
