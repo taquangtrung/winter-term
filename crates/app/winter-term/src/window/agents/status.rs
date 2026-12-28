@@ -847,9 +847,19 @@ mod tests {
         assert_eq!(found(&["make", "cc"]), None, "a build runs no agent");
     }
 
-    /// A terminal whose shell runs `sleep`, counted as an agent, and the
-    /// app it is open in: `None` where its processes cannot be read.
+    /// The same as [`typed_agent`], once the terminal's processes say it runs.
     fn sleeping_agent() -> Option<(App, BufferId)> {
+        let (app, terminal) = typed_agent()?;
+        assert!(
+            wait_for_agent(&app, terminal, true),
+            "the agent never started"
+        );
+        Some((app, terminal))
+    }
+
+    /// A terminal whose shell was typed `sleep`, counted as an agent, and the
+    /// app it is open in: `None` where its processes cannot be read.
+    fn typed_agent() -> Option<(App, BufferId)> {
         use winter_pty::CommandBuilder;
         use winter_terminal::session::Terminal;
 
@@ -870,10 +880,6 @@ mod tests {
         let tab = app.alloc_tab_id();
         app.open_tabs.insert_terminal(tab, terminal);
         let buffer = app.open_tabs.buffer_of(&tab).expect("a terminal");
-        assert!(
-            wait_for_agent(&app, buffer, true),
-            "the agent never started"
-        );
         Some((app, buffer))
     }
 
@@ -893,6 +899,26 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
         false
+    }
+
+    #[test]
+    fn test_an_agent_that_prints_nothing_is_noticed_once_its_terminal_is_quiet() {
+        // The shell echoes the command before the program starts, and what
+        // was read then named the shell alone for as long as nothing else
+        // was printed.
+        let Some((mut app, terminal)) = typed_agent() else {
+            return;
+        };
+        let due = |app: &App| {
+            let terminal = app.open_tabs.terminal_of(terminal);
+            terminal.expect("a terminal").facts_due()
+        };
+        let deadline = Instant::now() + std::time::Duration::from_secs(20);
+        while !(app.runs_agent(terminal) && due(&app).is_none()) {
+            assert!(Instant::now() < deadline, "noticed, and nothing more due");
+            app.drain_all_panes();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
     }
 
     #[test]

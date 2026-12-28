@@ -93,6 +93,11 @@ impl<T: Send + 'static> Patient<T> {
         }
     }
 
+    /// Whether a read is still to be taken.
+    pub(super) fn is_running(&self) -> bool {
+        self.running.is_some()
+    }
+
     /// What the read that took too long said, once it is done.
     pub(super) fn take_late(&mut self) -> Option<T> {
         match self.running.as_ref()?.try_recv() {

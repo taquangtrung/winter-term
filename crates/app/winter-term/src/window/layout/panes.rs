@@ -533,7 +533,11 @@ impl App {
         let now = Instant::now();
         for (id, terminal) in self.open_tabs.terminals_mut() {
             any |= terminal.settle_history(now);
-            any |= terminal.take_late_facts();
+            // An agent is known by its program, which these may name first.
+            if terminal.take_late_facts() | terminal.read_facts_once_quiet(now) {
+                any = true;
+                drained.push(id);
+            }
             for remap in terminal.take_row_remaps() {
                 remapped.push((id, remap));
             }
@@ -550,7 +554,9 @@ impl App {
                 });
                 terminal.grid_mut().detect_urls();
                 any |= in_sight.contains(&id);
-                drained.push(id);
+                if !drained.contains(&id) {
+                    drained.push(id);
+                }
                 // A program that finished leaves the title it set behind; it
                 // goes, before any the shell sets in its place below.
                 if terminal.take_program_exit() {

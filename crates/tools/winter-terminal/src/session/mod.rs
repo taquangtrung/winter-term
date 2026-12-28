@@ -250,6 +250,9 @@ pub struct Terminal {
     /// What the titles last read of the processes (see
     /// [`Terminal::title_facts`]).
     title_facts: RefCell<Option<ReadFacts>>,
+    /// When the processes are read once more after the terminal last
+    /// printed (see [`Terminal::read_facts_once_quiet`]).
+    facts_due: Option<Instant>,
     /// The read of the processes for [`Terminal::title_facts`].
     facts_read: RefCell<Patient<TitleFacts>>,
     /// When the command line in the foreground was last asked for, to be
@@ -503,6 +506,7 @@ impl Terminal {
             last_command: RefCell::new(None),
             printing: Printing::default(),
             title_facts: RefCell::new(None),
+            facts_due: None,
             facts_read: RefCell::default(),
             #[cfg(target_os = "linux")]
             #[cfg(target_os = "linux")]
@@ -608,6 +612,7 @@ impl Terminal {
             last_command: RefCell::new(None),
             printing: Printing::default(),
             title_facts: RefCell::new(None),
+            facts_due: None,
             facts_read: RefCell::default(),
             #[cfg(target_os = "linux")]
             #[cfg(target_os = "linux")]
@@ -660,6 +665,7 @@ impl Terminal {
             last_command: RefCell::new(None),
             printing: Printing::default(),
             title_facts: RefCell::new(None),
+            facts_due: None,
             facts_read: RefCell::default(),
             #[cfg(target_os = "linux")]
             #[cfg(target_os = "linux")]
@@ -766,6 +772,9 @@ impl Terminal {
         self.feed_guarded(&chunks);
         self.note_printing(Instant::now());
         if got_any {
+            if self.reads_processes() {
+                self.facts_due = Some(Instant::now() + TITLE_FACTS_FOR);
+            }
             // A block whose reservation was somehow missed still needs a band;
             // anchor it at the cursor with the default height.
             let fallback = BlockBand {
@@ -1618,9 +1627,38 @@ impl Terminal {
     /// Take what a read of the processes too slow to wait for has said
     /// since; whether that changed what the titles say.
     pub fn take_late_facts(&mut self) -> bool {
-        let Some(facts) = self.facts_read.get_mut().take_late() else {
+        match self.facts_read.get_mut().take_late() {
+            Some(facts) => self.keep_facts(facts),
+            None => false,
+        }
+    }
+
+    /// Read the processes once more after the terminal has gone quiet:
+    /// what was read as it printed may be from before the program printing
+    /// had started, and nothing later would ask again. Whether that changed
+    /// what the titles say; one still read then is left to
+    /// [`Self::take_late_facts`].
+    pub fn read_facts_once_quiet(&mut self, now: Instant) -> bool {
+        if self.facts_due.is_none_or(|due| now < due) {
             return false;
-        };
+        }
+        // One begun before is of before too: another follows it.
+        let is_reading = self.facts_read.get_mut().is_running();
+        self.facts_due = is_reading.then(|| now + TITLE_FACTS_FOR);
+        let reader = self.facts_reader();
+        match self.facts_read.get_mut().ask_ahead(reader) {
+            Some(facts) => self.keep_facts(facts),
+            None => false,
+        }
+    }
+
+    /// When [`Self::read_facts_once_quiet`] is next to read.
+    pub fn facts_due(&self) -> Option<Instant> {
+        self.facts_due
+    }
+
+    /// Keep `facts`, just read; whether they changed.
+    fn keep_facts(&mut self, facts: TitleFacts) -> bool {
         let read = ReadFacts {
             facts,
             read_at: Instant::now(),

@@ -664,6 +664,11 @@ impl App {
             .terminals()
             .filter_map(|(_, terminal)| terminal.sync_hold_deadline())
             .min();
+        let facts_due = self
+            .open_tabs
+            .terminals()
+            .filter_map(|(_, terminal)| terminal.facts_due())
+            .min();
         // A mux terminal reached over ssh, or one being reconnected, is read
         // on this thread and nothing wakes the loop when its server writes:
         // the one source still polled. One on the local server wakes it.
@@ -689,6 +694,7 @@ impl App {
             focus_flash,
             yank_flash,
             sync_hold,
+            facts_due,
             hint,
             self.runtime.config_watch.reload_due,
             self.runtime.geometry_save_due,
