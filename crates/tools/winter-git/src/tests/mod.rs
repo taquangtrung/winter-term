@@ -296,16 +296,6 @@ fn answer(editor: &mut GitEditor, tag: &'static str, answer: &str) -> CommandReq
     }))
 }
 
-fn quick_push_key() -> Key {
-    Key {
-        alt: false,
-        code: KeyCode::Char('p'),
-        ctrl: true,
-        shift: true,
-        sup: false,
-    }
-}
-
 fn quick_pull_key() -> Key {
     Key {
         alt: true,

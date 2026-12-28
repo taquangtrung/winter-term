@@ -13,6 +13,7 @@ use winter_model::mode::{Mode, ModeEvent};
 use crate::window::editor::Closing;
 use crate::window::input::overlay::Overlay;
 use crate::window::notice::WindowNotice;
+use crate::window::terminal::notice::TerminalNotice;
 use crate::window::terminal::prompt_edit::PromptShadow;
 use crate::window::{App, CURSOR_BLINK_PERIOD};
 
@@ -233,6 +234,13 @@ impl App {
         // A key being described is said, not run, wherever it would go.
         if self.input.describing.is_some() {
             self.describe_next_key(key);
+            return self.finish_key();
+        }
+
+        // A key asked to be sent on goes to the program, whatever it would
+        // run here.
+        if std::mem::take(&mut self.input.sending_next_key) {
+            self.send_key_to_program(key);
             return self.finish_key();
         }
 
@@ -579,6 +587,11 @@ impl App {
                     .buffer_of(&focused)
                     .is_some_and(|shown| self.runs_agent(shown)),
                 floating: self.is_floating_terminal(focused),
+                full_screen: mode == Mode::Insert
+                    && self
+                        .open_tabs
+                        .terminal(&focused)
+                        .is_some_and(|terminal| terminal.grid().is_alt_screen()),
                 focus: TERMINAL_FOCUS.to_string(),
                 mode: Some(terminal_mode_name(mode).to_string()),
                 ..KeyContext::default()
@@ -760,6 +773,10 @@ impl App {
                 is_alt_screen,
             ),
         };
+        let action = match !press.editor_focused && self.leaves_prompt_history(focused, &action) {
+            true => Action::SendBytes(input::encode(key, kitty_flags, modify_other_keys)),
+            false => action,
+        };
         let action = input::apply_cursor_key_mode(action, app_cursor_keys, kitty_flags);
         // A page sends nothing on to a program, so a key neither it nor the
         // window binds did nothing: say so, as a key sequence that ends
@@ -797,6 +814,49 @@ impl App {
         }
         self.handle_action(action, focused);
         KeyRoute::Handled
+    }
+
+    /// Whether `action` is a prompt undo or redo typed in terminal `focused`
+    /// with no prompt of the shell's for Winter to edit: its key is then the
+    /// program's, as `C-\` ends one that hangs and `C-/` undoes in Emacs.
+    pub(in crate::window) fn leaves_prompt_history(&self, focused: TabId, action: &Action) -> bool {
+        let edits_here = self.prompt_editing_enabled()
+            && self
+                .open_tabs
+                .terminal(&focused)
+                .is_some_and(|terminal| terminal.is_at_prompt());
+        matches!(action, Action::PromptUndo | Action::PromptRedo)
+            && self.open_tabs.mode(&focused) == Some(Mode::Insert)
+            && !edits_here
+    }
+
+    /// Send the next key pressed to the program in the focused terminal
+    /// rather than run it.
+    pub(in crate::window) fn send_next_key(&mut self) {
+        let focused = self.input_tab();
+        if self.open_tabs.terminal(&focused).is_none() {
+            self.notify(TerminalNotice::NoProgramForKey);
+            return;
+        }
+        self.input.sending_next_key = true;
+        self.notify(TerminalNotice::SendKeyAsk);
+    }
+
+    /// Write `key` to the program in the focused terminal, as if Winter
+    /// bound nothing.
+    fn send_key_to_program(&mut self, key: Key) {
+        let focused = self.input_tab();
+        let Some(terminal) = self.open_tabs.terminal_mut(&focused) else {
+            return;
+        };
+        let flags = terminal.kitty_flags();
+        let bytes = input::encode(&key, flags, terminal.modify_other_keys());
+        let sent = Action::SendBytes(bytes);
+        let sent = input::apply_cursor_key_mode(sent, terminal.app_cursor_keys(), flags);
+        if let Action::SendBytes(bytes) = sent {
+            terminal.write(&bytes);
+            self.input.keys.forwarded.insert(key.code, focused); // key-exact: the physical key whose release follows
+        }
     }
 
     /// Whether the global copy chord, with nothing selected, should pass to
@@ -1035,6 +1095,47 @@ mod tests {
         route(&mut app, true, alt_g);
         assert!(app.input.is_sequence_pending());
         assert!(!app.input.keys.forwarded.contains_key(&KeyCode::Char('g')));
+    }
+
+    /// Press `key`: whether the program is sent it.
+    fn is_sent(app: &mut App, key: input::Key) -> bool {
+        app.input.keys.forwarded.clear();
+        app.route_key(true, key);
+        app.input.keys.forwarded.contains_key(&key.code)
+    }
+
+    #[test]
+    fn test_undo_and_redo_away_from_a_prompt_go_to_the_program() {
+        let (mut app, focused) = app_pane_and_id();
+        if let Some(terminal) = app.open_tabs.terminal_mut(&focused) {
+            terminal.feed_program_output(b"\x1b[?1049h");
+        }
+        assert!(is_sent(
+            &mut app,
+            input::Key::with_ctrl(KeyCode::Char('\\'))
+        ));
+        assert!(is_sent(&mut app, input::Key::with_ctrl(KeyCode::Char('/'))));
+    }
+
+    #[test]
+    fn test_the_tab_brackets_go_to_a_full_screen_program() {
+        let (mut app, focused) = app_pane_and_id();
+        let bracket = input::Key::with_ctrl(KeyCode::Char('['));
+        assert!(!is_sent(&mut app, bracket), "a shell's steps the tabs");
+        if let Some(terminal) = app.open_tabs.terminal_mut(&focused) {
+            terminal.feed_program_output(b"\x1b[?1049h");
+        }
+        assert!(is_sent(&mut app, bracket));
+    }
+
+    #[test]
+    fn test_send_next_key_sends_one_key_winter_binds_to_the_program() {
+        let (mut app, _) = app_pane_and_id();
+        let floating_key = input::Key::with_ctrl(KeyCode::Char('j'));
+        app.send_next_key();
+        assert!(is_sent(&mut app, floating_key));
+        assert!(app.floating_terminal_shown().is_none());
+        assert!(!is_sent(&mut app, floating_key), "only the one");
     }
 
     #[test]

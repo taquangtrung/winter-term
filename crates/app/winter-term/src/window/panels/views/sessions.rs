@@ -110,7 +110,7 @@ pub(super) const KEYS: KeyTable<AgentAction> = KeyTable {
         Binding {
             action: AgentAction::Review,
             id: "review",
-            keys: &["r"],
+            keys: &["d"],
             label: "Review the Agent's Work",
         },
         Binding {

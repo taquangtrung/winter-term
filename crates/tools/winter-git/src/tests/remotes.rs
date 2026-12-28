@@ -101,9 +101,9 @@ fn test_a_spin_off_checks_out_a_new_branch_and_puts_this_one_back_on_its_upstrea
 }
 
 #[test]
-fn test_ctrl_shift_p_pushes_to_the_tracked_remote_and_keeps_tracking() {
+fn test_a_quick_push_pushes_to_the_tracked_remote_and_keeps_tracking() {
     let mut editor = loaded_editor();
-    let command = command_of(&editor.on_key(&quick_push_key()));
+    let command = command_of(&editor.quick_push());
     assert_eq!(
         command.args,
         [
@@ -125,7 +125,7 @@ fn test_ctrl_shift_p_uses_the_remote_the_branch_tracks_not_always_origin() {
         exec::TAG_STATUS,
         "# branch.head feature/x\n# branch.upstream fork/feature/x\n",
     ));
-    let command = command_of(&editor.on_key(&quick_push_key()));
+    let command = command_of(&editor.quick_push());
     assert_eq!(
         command.args,
         [
@@ -140,7 +140,7 @@ fn test_ctrl_shift_p_uses_the_remote_the_branch_tracks_not_always_origin() {
 }
 
 #[test]
-fn test_ctrl_shift_p_pushes_to_a_tracked_branch_of_another_name() {
+fn test_a_quick_push_pushes_to_a_tracked_branch_of_another_name() {
     // Pushed under its own name, `feat` tracking `origin/feature` made a new
     // `origin/feat` and moved its upstream there.
     let mut editor = GitEditor::new(PathBuf::from("/repo"), git_editor());
@@ -149,7 +149,7 @@ fn test_ctrl_shift_p_pushes_to_a_tracked_branch_of_another_name() {
         exec::TAG_STATUS,
         "# branch.head feat\n# branch.upstream origin/feature\n",
     ));
-    let command = command_of(&editor.on_key(&quick_push_key()));
+    let command = command_of(&editor.quick_push());
     assert_eq!(
         command.args,
         [
@@ -168,7 +168,7 @@ fn test_ctrl_shift_p_creates_the_branch_on_origin_when_nothing_is_tracked() {
     let mut editor = GitEditor::new(PathBuf::from("/repo"), git_editor());
     editor.on_job(reply(exec::TAG_ROOT, "/repo\n/repo/.git\n"));
     editor.on_job(reply(exec::TAG_STATUS, "# branch.head topic\n"));
-    let command = command_of(&editor.on_key(&quick_push_key()));
+    let command = command_of(&editor.quick_push());
     assert_eq!(
         command.args,
         [
@@ -187,7 +187,7 @@ fn test_ctrl_shift_p_on_a_detached_head_says_so_and_runs_nothing() {
     let mut editor = GitEditor::new(PathBuf::from("/repo"), git_editor());
     editor.on_job(reply(exec::TAG_ROOT, "/repo\n/repo/.git\n"));
     editor.on_job(reply(exec::TAG_STATUS, "# branch.head (detached)\n"));
-    assert_eq!(editor.on_key(&quick_push_key()), EditorOutcome::Consumed);
+    assert_eq!(editor.quick_push(), EditorOutcome::Consumed);
     assert_eq!(git_notice(&mut editor), Some(GitNotice::NoBranchToPush));
 }
 

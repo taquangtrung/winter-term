@@ -121,7 +121,7 @@ With no server, `M-.` still goes to a definition: it looks the name up among wha
 
 ## Completion
 
-The completion popup opens with `C-SPC`, or by itself after three letters or a `\`, `/`, `{`, or `#`. `C-n` and `C-p` move through the list without typing anything. `Tab` or `RET` takes the highlighted entry, or the first when none is; `Esc` closes it. To have `RET` break the line instead, put `{ command: insert_newline, keys: "RET", context: editor, when: "completion" }` in `keybindings.darl`.
+The completion popup opens with `C-SPC`, or by itself after three letters or a `\`, `/`, `{`, or `#`. `C-n` and `C-p` move through the list without typing anything. `Tab` or `RET` takes the highlighted entry, or the first when none is; `Esc` closes it. To have `RET` break the line instead, put `{ command = insert_newline, keys = "RET", context = editor, when = "completion" }` in `keybindings.darl`.
 
 Entries come from the language server, file paths, your snippets, the words of your open files, and in LaTeX and Markdown from the project itself:
 

@@ -104,7 +104,7 @@ Both ask first if the agent is still working.
 |---|---|
 | `Enter` / click | Show its tab (a stopped agent takes a double click, since it restarts) |
 | `1`–`9` / `0` | Select that card, or the last |
-| `r` / `m` / `x` / `s` | Review, merge, discard, or stop it |
+| `d` / `m` / `x` / `s` | Review, merge, discard, or stop it |
 
 On a Background or tmux card, `Enter` attaches it in a tab. `x` ends a Background session; Winter never ends a tmux one.
 
@@ -130,7 +130,7 @@ On a Background or tmux card, `Enter` attaches it in a tab. `x` ends a Backgroun
 | `d` | Review its work |
 | `m` / `x` / `s` | Merge, discard, or stop it |
 | `y` / `Y` | Copy its branch, or its folder |
-| `r` | Look again |
+| `M-S-r` | Look again |
 
 ## Settings
 

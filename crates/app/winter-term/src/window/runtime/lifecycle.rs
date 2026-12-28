@@ -239,6 +239,7 @@ impl App {
             input: InputState {
                 clipboards: Default::default(),
                 describing: None,
+                sending_next_key: false,
                 focus: WindowFocus::default(),
                 ime: ImeState::default(),
                 keys: PendingKeys::default(),

@@ -3,7 +3,7 @@
 //! is written. `l` or `RET` on a build reads the whole of it there, its
 //! lines the list, following the end while the cursor is on the last line;
 //! `h` goes back to the builds, and `]` and `[` read the next and previous
-//! build. `t` shows the build in the main area. A run stays until `d` lets
+//! build. `t` shows the build in the main area. A run stays until `x` lets
 //! it go, whatever happens to its tabs.
 //!
 //! The window hands it the builds, and the lines of the one shown as they
@@ -34,7 +34,7 @@ pub(super) const KEYS: KeyTable<OutputAct> = KeyTable {
         Binding {
             action: OutputAct::Remove,
             id: "remove_run",
-            keys: &["d"],
+            keys: &["x"],
             label: "Remove Run",
         },
         Binding {

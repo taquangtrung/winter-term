@@ -160,7 +160,7 @@ impl App {
     pub(in crate::window) fn kill_buffer(&mut self, buffer: BufferId) {
         if self.is_run(buffer) {
             // A run's buffer is Output's: its tabs close, and it stays there,
-            // buried, until `d` there lets it go.
+            // buried, until `x` there lets it go.
             for view in self.open_tabs.views_of_buffer(buffer) {
                 self.close_tab_now(view, Closing::Keep);
             }

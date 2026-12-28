@@ -59,7 +59,7 @@ pub(super) const KEYS: KeyTable<DebugAct> = KeyTable {
         Binding {
             action: DebugAct::Remove,
             id: "remove",
-            keys: &["d"],
+            keys: &["x"],
             label: "Remove the Watch or Breakpoint",
         },
         Binding {

@@ -8,7 +8,8 @@
 //! `focus == git` (or the focus alone, `git`), `mode == insert` (or the mode
 //! alone, `insert`), `lang == rust`, `selection`, `lsp`, `floating` (the
 //! Floating Terminal has the keys), `agent` (the terminal with the keys runs
-//! an agent), `completion` (the completion menu open), `debugging` (a program
+//! an agent), `full-screen` (a full-screen program in the terminal gets the
+//! keys), `completion` (the completion menu open), `debugging` (a program
 //! is being debugged), and `paused` (it is stopped, to be stepped);
 //! `name != value` is the negation of `name == value`. A compared value may list names joined by `|`, any of
 //! which holds (`lang == latex|bibtex`); other either-or is two lines.
@@ -41,6 +42,7 @@ const LSP: &str = "lsp";
 const COMPLETION: &str = "completion";
 const FLOATING: &str = "floating";
 const AGENT: &str = "agent";
+const FULL_SCREEN: &str = "full-screen";
 const DEBUGGING: &str = "debugging";
 const PAUSED: &str = "paused";
 
@@ -65,6 +67,8 @@ pub struct KeyContext {
     /// What has the keys: `terminal`, `picker`, or an editor's block
     /// (`editor`, `dir`, `git`, ...).
     pub focus: String,
+    /// Whether a full-screen program in the terminal gets the keys.
+    pub full_screen: bool,
     /// The language of the file in front, as settings name it.
     pub lang: Option<String>,
     /// Whether a language server serves the file in front.
@@ -99,6 +103,7 @@ enum Test {
     Debugging,
     Floating,
     Focus(Vec<String>),
+    FullScreen,
     Lang(Vec<String>),
     Lsp,
     Mode(Vec<String>),
@@ -149,6 +154,7 @@ impl Condition {
                 Test::Debugging => context.debugging,
                 Test::Floating => context.floating,
                 Test::Agent => context.agent,
+                Test::FullScreen => context.full_screen,
                 Test::Focus(focuses) => focuses.contains(&context.focus),
                 Test::Lang(langs) => is_any(context.lang.as_deref(), langs),
                 Test::Lsp => context.lsp,
@@ -315,6 +321,7 @@ fn parse_term(text: &str) -> Result<Term, String> {
         COMPLETION => Test::Completion,
         FLOATING => Test::Floating,
         AGENT => Test::Agent,
+        FULL_SCREEN => Test::FullScreen,
         DEBUGGING => Test::Debugging,
         PAUSED => Test::Paused,
         mode if MODES.contains(&mode) => Test::Mode(vec![mode.to_string()]),
@@ -627,6 +634,31 @@ mod tests {
         );
         assert_eq!(found(&floating).as_deref(), Some("dock_floating_terminal"));
         assert_eq!(found(&context("editor", "normal")), None);
+    }
+
+    #[test]
+    fn test_the_tab_brackets_are_a_full_screen_program_s_but_never_an_agent_s() {
+        let map = WhenMap::new(default_when_bindings(), Vec::new());
+        let shell = context("terminal", "insert");
+        let vim = KeyContext {
+            full_screen: true,
+            ..shell.clone()
+        };
+        let agent = KeyContext {
+            agent: true,
+            ..vim.clone()
+        };
+        for (chord, command) in [("C-]", "next_tab"), ("C-[", "prev_tab")] {
+            let key = parse_chord_sequence(chord).expect("a chord")[0];
+            let found = |context: &KeyContext| {
+                map.lookup(&key, context)
+                    .map(|binding| binding.command.clone())
+            };
+            assert_eq!(found(&shell).as_deref(), Some(command), "{chord}");
+            assert_eq!(found(&vim), None, "{chord} is the program's");
+            assert_eq!(found(&agent).as_deref(), Some(command), "{chord}");
+            assert_eq!(found(&context("git", "normal")).as_deref(), Some(command));
+        }
     }
 
     #[test]

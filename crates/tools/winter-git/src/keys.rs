@@ -217,7 +217,7 @@ pub(super) const STATUS_KEYS: KeyTable<Act> = KeyTable {
         Binding {
             action: Act::QuickPush,
             id: "quick_push",
-            keys: &["C-S-p"],
+            keys: &[],
             label: "Quick push: to the tracked remote, else origin",
         },
         Binding {

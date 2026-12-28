@@ -6,7 +6,7 @@
 
 use crate::window::App;
 use crate::window::commands::{all, command_label};
-use crate::window::input::keys::forwarded_to_pty;
+use crate::window::input::keys::{WINDOW_BLOCK, forwarded_to_pty};
 use crate::window::notice::{self as notice, WindowNotice};
 use winter_model::input::table::{self, TableMatch};
 use winter_model::input::{
@@ -74,6 +74,11 @@ impl App {
         {
             return Described::Said(runs(&action));
         }
+        if let [key] = typed
+            && let Some(bound) = self.when_keys.lookup(key, &self.key_context(focused))
+        {
+            return Described::Said(runs_named(&bound.block, &bound.command));
+        }
         let editor = self.open_tabs.page(&focused);
         let block = editor.as_ref().map(|editor| editor.kind.name());
         match self.keymap.resolve_sequence(typed, block) {
@@ -139,6 +144,7 @@ impl App {
             return Described::Pending;
         }
         let what = match action {
+            action if self.leaves_prompt_history(focused, &action) => SENT.to_string(),
             Action::Ignore => UNBOUND.to_string(),
             action if forwarded_to_pty(&action) => SENT.to_string(),
             action => runs(&action),
@@ -150,6 +156,15 @@ impl App {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// What running the command `id` of `block` is said to do.
+fn runs_named(block: &str, id: &str) -> String {
+    let label = match block {
+        WINDOW_BLOCK => command_label(id),
+        block => crate::window::input::key_tables::command_label(block, id),
+    };
+    format!("runs {}", label.unwrap_or(id))
+}
 
 /// What running `action` is said to do: the command it is, by the name the
 /// palette gives it, else the action itself.

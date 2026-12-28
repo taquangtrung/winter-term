@@ -68,7 +68,7 @@ It shows the variables, the watched expressions, the call stack, and every break
 | `a` | Watch an expression |
 | `w` | Watch this variable |
 | `c` | Stop when the value changes |
-| `d` | Remove the watch or breakpoint |
+| `x` | Remove the watch or breakpoint |
 | `SPC` | Turn the breakpoint on or off |
 | `y` | Copy the value |
 | `m` | Show the memory it is at |

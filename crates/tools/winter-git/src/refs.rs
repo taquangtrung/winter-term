@@ -28,7 +28,7 @@ impl GitEditor {
         }
     }
 
-    /// `C-S-p`: push the current branch without asking where. It goes to
+    /// Push the current branch without asking where. It goes to
     /// the remote the branch already tracks, else `origin`, and is set to track
     /// it, so a branch the remote has never seen is created there.
     pub(super) fn quick_push(&mut self) -> EditorOutcome {

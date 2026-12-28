@@ -10,7 +10,7 @@ The Todo page lists the comments across the project that hold a todo keyword, un
 | `Enter` | Open the comment's line |
 | `o` | Open it beside |
 | `]` `[` | Only the next, previous keyword |
-| `r` | Look again |
+| `M-S-r` | Look again |
 
 Each comment shows its keyword as a badge and the words after it. The footer shows the selected comment's file, line, and the line as written.
 

@@ -20,7 +20,7 @@ Press `M-ESC` anywhere. `Esc` enters Normal mode at the shell's prompt, while a 
 
 ## Editing the shell's command line
 
-In Normal mode, operators on the line the shell is editing become readline shortcut keys, so `dw` on the prompt deletes a word in your shell. `C-/` undoes your prompt edits and `C-\` redoes them.
+In Normal mode, operators on the line the shell is editing become readline shortcut keys, so `dw` on the prompt deletes a word in your shell. `C-/` undoes your prompt edits and `C-\` redoes them; away from the prompt, the program gets both.
 
 This assumes your shell uses its default Emacs shortcut keys. If your shell is in vi mode (`bindkey -v`, `set editing-mode vi`), set `prompt-edit-bindings: "none"` and let the shell do the editing.
 

@@ -657,10 +657,13 @@ pub(crate) const BUILTIN: &[Builtin] = &[
             app.focus_block(input::BlockNav::Next, focused)
         })
     }),
+    window("send_next_key", "Terminal: Send Next Key", |app, _| {
+        app.send_next_key()
+    }),
     window("toggle_gutter", "Terminal: Toggle Gutter", |app, _| {
         app.toggle_terminal_gutter()
     }),
-    window("next_tab", "Tab: Next", |app, _| app.cycle_tab(true)),
+    action("next_tab", "Tab: Next"),
     window(
         "next_tab_of_kind",
         "Tab: Next of the Same Kind",
@@ -694,7 +697,7 @@ pub(crate) const BUILTIN: &[Builtin] = &[
             app.focus_block(input::BlockNav::Previous, focused)
         })
     }),
-    window("prev_tab", "Tab: Previous", |app, _| app.cycle_tab(false)),
+    action("prev_tab", "Tab: Previous"),
     window(
         "prev_tab_of_kind",
         "Tab: Previous of the Same Kind",

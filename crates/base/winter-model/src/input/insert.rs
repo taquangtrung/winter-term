@@ -84,7 +84,7 @@ pub(super) fn is_entry_chord(key: &Key) -> bool {
 /// `flags` is the active Kitty keyboard protocol bitmask for the pane
 /// (0 = legacy xterm encoding). `modify_other_keys` is the xterm
 /// modifyOtherKeys mode (`None` = off, `Some(1)` or `Some(2)`).
-pub(super) fn encode(key: &Key, flags: u32, modify_other_keys: Option<i64>) -> Vec<u8> {
+pub fn encode(key: &Key, flags: u32, modify_other_keys: Option<i64>) -> Vec<u8> {
     if flags != 0 {
         encode_kitty(key, flags)
     } else {
@@ -1087,13 +1087,11 @@ mod tests {
     }
     #[test]
     fn test_tab_switching_keybindings_resolve() {
-        let ctrl = |c: char| Key {
-            ctrl: true,
-            ..Key::plain(KeyCode::Char(c))
-        };
+        let previous = Key::with_ctrl(KeyCode::PageUp);
+        let next = Key::with_ctrl(KeyCode::PageDown);
         for mode in [Mode::Normal, Mode::Insert] {
-            assert_eq!(resolve_simple(mode, &ctrl('[')), Action::PrevTab);
-            assert_eq!(resolve_simple(mode, &ctrl(']')), Action::NextTab);
+            assert_eq!(resolve_simple(mode, &previous), Action::PrevTab);
+            assert_eq!(resolve_simple(mode, &next), Action::NextTab);
         }
     }
     #[test]

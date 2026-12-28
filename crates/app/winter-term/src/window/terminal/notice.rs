@@ -69,8 +69,12 @@ pub(in crate::window) enum TerminalNotice {
     Opened(PathBuf),
     /// A link was opened.
     OpenedUrl(String),
+    /// No terminal has the keyboard, so no program can be sent a key.
+    NoProgramForKey,
     /// Prompt editing is off, the shell's own editor handling the line.
     PromptEditingOff,
+    /// The next key pressed goes to the program.
+    SendKeyAsk,
     /// The scrollback was copied.
     ScrollbackCopied,
     /// A selection meant for an edit lies off the line the shell is editing.
@@ -189,6 +193,8 @@ impl From<TerminalNotice> for Notice {
             OpenFailed(error) => Notice::error(format!("could not open the file: {error}")),
             Opened(path) => Notice::info(format!("opened {}", path.display())),
             OpenedUrl(url) => Notice::info(format!("opened {url}")),
+            NoProgramForKey => Notice::refusal("no terminal here to send a key to"),
+            SendKeyAsk => Notice::info("Send next key: press a key").until_replaced(),
             PromptEditingOff => Notice::refusal(
                 "prompt editing is off (prompt-edit-bindings); your shell's own editor handles \
                  the line",

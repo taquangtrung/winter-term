@@ -9,21 +9,21 @@
 #
 # The file is one list, `bindings`, of records. Each names a command and
 # its keys, one chord sequence or a list of them:
-#   { command: new_terminal, keys: "C-S-n" }
-#   { command: increase_font_size, keys: "C-+" }
-#   { command: toggle_archive, keys: "none", context: dir }
+#   { command = new_terminal, keys = "C-S-n" }
+#   { command = increase_font_size, keys = "C-+" }
+#   { command = toggle_archive, keys = "none", context = dir }
 # Records naming the same command add up; "none" takes an editor's key away.
 #
 # A record binds a window command, or a line edit (delete_word_backward,
 # prompt_undo, ...), unless `context` names the editor it binds in:
-# context: git, dir, "dir.edit", editor, ..., each listed in the Keys view
+# context = git, dir, "dir.edit", editor, ..., each listed in the Keys view
 # with its commands. An editor's bindings apply only while it has focus,
 # ahead of the window's. `normal`, `insert`, and `visual` keys are Vim's,
 # built in.
 #
-# A record with platform: macos (or linux, windows) binds only on that
+# A record with platform = macos (or linux, windows) binds only on that
 # platform, over the records that name none. One with `when` binds only
-# while its condition holds (when: "lang == latex|bibtex"). The defaults follow each
+# while its condition holds (when = "lang == latex|bibtex"). The defaults follow each
 # platform's own conventions this way: a terminal's Ctrl+Shift chords on
 # Linux and Windows, which leave every Ctrl+letter to the shell, and the Cmd
 # chords added on macOS, where Cmd never reaches the shell at all.
@@ -50,7 +50,7 @@
 # Pane/tab commands for one specific index are close_pane_N / focus_pane_N /
 # goto_tab_N (N = 1..9); each binds exact chords to that one pane/tab, so you
 # can point any key at any index, e.g.:
-#   { command: focus_pane_1, keys: "M-q" }
+#   { command = focus_pane_1, keys = "M-q" }
 
 bindings = [
   # Split the focused pane (Windows Terminal's Alt+Shift+-), and as
@@ -96,11 +96,17 @@ bindings = [
   { command = scroll_page_up, keys = "<prior>", when = "!terminal" }
   { command = scroll_page_down, keys = "<next>", when = "!terminal" }
 
-  # Tabs: C-[ and C-] take the chords a terminal sends as Esc and GS;
-  # C-PageUp and C-PageDown as browsers and terminals have them.
-  { command = next_tab, keys = ["C-]", "C-<next>"] }
+  # Tabs: C-PageUp and C-PageDown as browsers and terminals have them, and
+  # C-[ and C-], the chords a terminal sends as Esc and GS. A full-screen
+  # program (Vim, Emacs) gets those two itself, but an agent does not: Esc
+  # would interrupt it.
+  { command = next_tab, keys = "C-<next>" }
+  { command = next_tab, keys = "C-]", when = "!full-screen" }
+  { command = next_tab, keys = "C-]", when = "agent" }
   { command = next_tab, keys = "s-S-]", platform = macos }
-  { command = prev_tab, keys = ["C-[", "C-<prior>"] }
+  { command = prev_tab, keys = "C-<prior>" }
+  { command = prev_tab, keys = "C-[", when = "!full-screen" }
+  { command = prev_tab, keys = "C-[", when = "agent" }
   { command = prev_tab, keys = "s-S-[", platform = macos }
   { command = move_tab_left_in_strip, keys = "C-S-<prior>" }
   { command = move_tab_right_in_strip, keys = "C-S-<next>" }
@@ -157,7 +163,8 @@ bindings = [
   # authors, or year, inserted at the cursor.
   { command = find_citation, keys = "M-S-c", when = "lang == latex" }
 
-  # Focus pane N.
+  # Focus pane N. Closing pane N (close_pane_N) has no key: it would be one
+  # modifier away from these.
   { command = focus_pane_1, keys = "M-1" }
   { command = focus_pane_2, keys = "M-2" }
   { command = focus_pane_3, keys = "M-3" }
@@ -167,17 +174,6 @@ bindings = [
   { command = focus_pane_7, keys = "M-7" }
   { command = focus_pane_8, keys = "M-8" }
   { command = focus_pane_9, keys = "M-9" }
-
-  # Close pane N.
-  { command = close_pane_1, keys = "C-M-1" }
-  { command = close_pane_2, keys = "C-M-2" }
-  { command = close_pane_3, keys = "C-M-3" }
-  { command = close_pane_4, keys = "C-M-4" }
-  { command = close_pane_5, keys = "C-M-5" }
-  { command = close_pane_6, keys = "C-M-6" }
-  { command = close_pane_7, keys = "C-M-7" }
-  { command = close_pane_8, keys = "C-M-8" }
-  { command = close_pane_9, keys = "C-M-9" }
 
   # Go to tab N.
   { command = goto_tab_1, keys = "C-1" }
@@ -244,9 +240,9 @@ bindings = [
   # The symbols the focused tab's project defines, read by their grammars.
   { command = go_to_project_symbol, keys = "C-M-o" }
   # The panels around the main area: each shows and focuses its panel, or
-  # hides it when it has the keyboard. An empty bottom panel opens with a
-  # shell, an empty sidebar with the launcher. macOS keeps the Ctrl keys
-  # for the sidebars, `s-h` being the system's Hide.
+  # hides it when it shows. Empty, the bottom panel opens with Sessions, the
+  # left sidebar with Files, and the right one with Outline. macOS keeps the
+  # Ctrl keys for the sidebars, `s-h` being the system's Hide.
   { command = toggle_bottom_panel, keys = "C-S-j" }
   { command = toggle_bottom_panel, keys = "s-j", platform = macos }
   { command = toggle_left_sidebar, keys = "C-S-h" }
@@ -313,7 +309,8 @@ bindings = [
   { command = next_block, keys = "s-<down>", platform = macos }
 
   # Line edits in the prompt and the pickers: delete the word before the
-  # cursor, and undo or redo an edit. Also delete_word_forward,
+  # cursor, and undo or redo an edit. Away from the shell's prompt the undo
+  # and redo keys are the program's. Also delete_word_forward,
   # delete_to_line_start, and delete_to_line_end.
   { command = delete_word_backward, keys = "C-DEL" }
   { command = prompt_undo, keys = "C-/" }
@@ -401,7 +398,7 @@ bindings = [
   # The completion menu: TAB and RET take the highlighted entry, or the
   # first. A record of yours with the same condition wins over this one, so
   # RET breaks the line while the menu is open with
-  #   { command: insert_newline, keys: "RET", context: editor, when: "completion" }
+  #   { command = insert_newline, keys = "RET", context = editor, when = "completion" }
   { command = accept_completion, keys = ["TAB", "RET"], context = editor, when = "completion" }
 
   # Write to an agent about the lines selected, or at the cursor.
@@ -415,7 +412,7 @@ bindings = [
 ]
 
 # Git's own commands. Its single-key commands (s, c, b, ...) are built in;
-# a record with context: git binds the rest, such as open_remote (the
+# a record with context = git binds the rest, such as open_remote (the
 # repository's remote in a browser).
 #
 # The text editor's commands. Its language server chords (M-. to the
@@ -423,12 +420,12 @@ bindings = [
 # rename, M-\ for a fix) work while a server serves the file (LSP: Start
 # runs one).
 # Every editing key is Cherry's, the editor the text editor runs on, and a
-# record with context: editor gives one of Cherry's commands, named as Cherry
+# record with context = editor gives one of Cherry's commands, named as Cherry
 # names it, its keys in Normal mode in place of its own:
-#   { command: delete_char, keys: "F5", context: editor }
-# context: "editor.insert", "editor.visual", "editor.visual_line",
+#   { command = delete_char, keys = "F5", context = editor }
+# context = "editor.insert", "editor.visual", "editor.visual_line",
 # "editor.visual_block", "editor.operator", and "editor.prompt" bind in
 # Insert mode, the Visual modes, after an operator, and in a prompt.
 #
-# The directory listing's commands: a record with context: dir binds them, such
+# The directory listing's commands: a record with context = dir binds them, such
 # as toggle_edit (editing listed names as text, as Emacs's wdired).

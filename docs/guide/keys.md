@@ -153,7 +153,6 @@ These work in every mode.
 | `M-g M-h/j/k/l` | Move the tab to the pane left, below, above, right |
 | `C-S-PageUp` / `C-S-PageDown` | Move the tab one place left, right in its strip |
 | `M-1` to `M-9` | Go to pane N |
-| `C-M-1` to `C-M-9` | Close pane N |
 | `S-PageUp` / `S-PageDown`, `M-S-h/l` | Scroll a page up, down |
 | `M-S-k/j` | Scroll a line up, down |
 | `M-S-a` or `M-S-,` / `M-S-e` or `M-S-.` | Scroll to the top, bottom; in a page or an editor, its first and last line |
@@ -161,7 +160,7 @@ These work in every mode.
 | `C-j` | Show or put away the [Floating Terminal](terminal.md#floating-terminal) |
 | `C-S-t` | Reopen the last closed tab |
 | `C-M-S-n` | New window |
-| `C-]` / `C-[`, `C-PageDown` / `C-PageUp` | Next, previous tab |
+| `C-]` / `C-[`, `C-PageDown` / `C-PageUp` | Next, previous tab; a full-screen program such as Vim gets `C-]` and `C-[` itself, but an agent does not |
 | `C-M-]` / `C-M-[` | Next, previous tab by recent use |
 | `C-M-S-]` / `C-M-S-[` | The same, among tabs of one kind |
 | `C-1` to `C-9` | Go to tab N |
@@ -209,11 +208,11 @@ These work in a panel's view; see [Panels](basics.md#panels) for the panels them
 | `gg` / `G` | First row, last row |
 | `RET` | Open the row |
 | `l` / `h` | Open, close a folder or group |
-| `r` / `M-S-r` | Read again |
+| `M-S-r` | Read again |
 | `t` | Open the view's tool among the panes |
 | `.` | Files: show or hide what git ignores |
 | `s` / `u` | Git: stage, unstage the file |
-| `d` | Output: remove the build |
+| `x` | Output: remove the build |
 | `]` / `[` | Output: read the next, previous build; Problems: the next, previous source |
 
 ## Rebinding shortcut keys
@@ -234,10 +233,10 @@ bindings = [
 - A binding can be a sequence of up to four keys, `M-g M-h`. After the first, a key hint lists what can follow, a page at a time: Page Down and Page Up turn its pages, and `ESC` cancels.
 - `context = dir` binds an editor's own command, by the id the Shortcut Keys page shows. `"none"` removes a command's shortcut keys.
 - `platform = macos`, `linux`, or `windows` binds a shortcut key on that platform alone.
-- `when = "…"` binds a single shortcut key only where a condition holds, ahead of the tab's own shortcut keys, as VS Code's `when` does: `{ command: accept_completion, keys: "TAB", context: editor, when: "completion" }`. Conditions are joined with `&&` and negated with `!`: `completion` (the completion popup is open), `selection`, `lsp` (a language server serves the file), `floating` (the Floating Terminal has the keys), `debugging` (a program is being debugged), `paused` (it is stopped), a mode (`insert`, `normal`, `visual`, `replace`), a focus (`editor`, `git`, `terminal`), and `lang == rust`. A compared value may list several with `|`: `lang == latex|bibtex`. Where several hold, the one with the most conditions wins, then yours.
+- `when = "…"` binds a single shortcut key only where a condition holds, ahead of the tab's own shortcut keys, as VS Code's `when` does: `{ command = accept_completion, keys = "TAB", context = editor, when = "completion" }`. Conditions are joined with `&&` and negated with `!`: `completion` (the completion popup is open), `selection`, `lsp` (a language server serves the file), `floating` (the Floating Terminal has the keys), `agent` (an agent runs in the terminal), `full-screen` (a full-screen program in the terminal gets the keys), `debugging` (a program is being debugged), `paused` (it is stopped), a mode (`insert`, `normal`, `visual`, `replace`), a focus (`editor`, `git`, `terminal`), and `lang == rust`. A compared value may list several with `|`: `lang == latex|bibtex`. Where several hold, the one with the most conditions wins, then yours.
 - A mistake in the file (a shortcut key that does not parse, a command that does not exist, two bindings that clash) is reported when the file loads.
 
-On Linux and Windows, most of Winter's shortcut keys use `C-S-`, so a `C-<letter>` reaches the shell, except `C-j`, `C-[` (the shell's `Esc`), and `C-]`, which Winter keeps. A shortcut key you bind in `keybindings.darl` that takes one of these from programs in terminals (`C-<letter>`, or `C-[`, `C-]`, `C-\\`, `C-^`, `C-_`, `C-@`, alone or leading a sequence such as `C-x C-o`) still works, but Winter warns that the shell, nano, Emacs, or an agent no longer gets it. On macOS the usual Cmd keys are added too (`s-t`, `s-w`, `s-c`, `s-v`, `s-,`, `s-1` to `s-9`, `s-d`). Option types characters unless `option-as-alt` makes it Alt: `"left"` (the default), `"right"`, `"both"`, or `"none"`.
+On Linux and Windows, most of Winter's shortcut keys use `C-S-`, so a `C-<letter>` reaches the shell, except `C-j`, and outside full-screen programs `C-[` (the shell's `Esc`) and `C-]`, which Winter keeps. At the shell's prompt `C-/` and `C-\` undo and redo; elsewhere the program gets them. `Terminal: Send Next Key` sends the program the next key you press, whatever Winter runs with it. A shortcut key you bind in `keybindings.darl` that takes one of these from programs in terminals (`C-<letter>`, or `C-[`, `C-]`, `C-\\`, `C-^`, `C-_`, `C-@`, alone or leading a sequence such as `C-x C-o`) still works, but Winter warns that the shell, nano, Emacs, or an agent no longer gets it. On macOS the usual Cmd keys are added too (`s-t`, `s-w`, `s-c`, `s-v`, `s-,`, `s-1` to `s-9`, `s-d`). Option types characters unless `option-as-alt` makes it Alt: `"left"` (the default), `"right"`, `"both"`, or `"none"`.
 
 Vim's motions are built in and cannot be rebound.
 

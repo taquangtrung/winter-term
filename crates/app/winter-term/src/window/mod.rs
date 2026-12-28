@@ -321,6 +321,8 @@ pub(in crate::window) struct InputState {
     /// The keys pressed since a describe-key began, to be said rather than
     /// run; `None` while no key is being described.
     pub(in crate::window) describing: Option<Vec<Key>>,
+    /// Whether the next key pressed goes to the program, whatever it runs.
+    pub(in crate::window) sending_next_key: bool,
     /// Whether the window has the keyboard, which tab was last told so, and the
     /// flash a focus change leaves.
     pub(in crate::window) focus: WindowFocus,

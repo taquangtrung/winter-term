@@ -21,9 +21,8 @@ Git (`C-S-g`, or `Git: Status`) shows the repository the pane is in as foldable 
 | `.` | What can be done with the file |
 | `=` | Compare the file with the last commit in [Diff](diff.md) |
 | `y` | Copy: `s` the hash or path, `y` the line, `r` the branches and tags |
-| `C-S-c` | Commit what is staged |
+| `C-S-c` | Commit what is staged, or copy the text selected with the mouse |
 | `C-S-s` | Stage every changed and untracked file listed |
-| `C-S-p` | Push the branch, no questions |
 | `C-S-M-f` | Pull with rebase, no questions |
 | `+` | Show more commits, or on the last row of a long section, more files |
 | `C-S-e` | [Comment on the lines to an agent](agents.md#commenting-on-an-agents-work) |
@@ -64,6 +63,8 @@ These shortcut keys open a menu; the next key picks from it, and a card shows th
 In a menu, `-` then a letter turns on a switch such as `--force-with-lease`. In the rebase menu, `-a` makes you the author of every commit it replays, and `-r` keeps merges in an interactive rebase's plan. Without `-r`, git leaves merges out and replays what they merged one commit at a time, so a conflict the merge settled can come back; a rebase that fails that way says so. To squash a branch with merges into one commit, skip the rebase: `O` `s` on the commit it started from, then commit.
 
 In every menu, `x` throws away, as it does outside one: it deletes a branch or tag, drops a stash, removes a remote or worktree, or aborts a merge, rebase, cherry-pick, revert, or bisect. `X` deletes a branch even when it is not merged.
+
+`Git: Quick Push` pushes the branch, no questions. It has no shortcut key; bind `quick_push` with `context = git` to give it one.
 
 A commit, log, blame, or diff opens in a Git tab of its own. In it, `Enter` on a commit reads it, `y` copies the hash, and `q` goes back.
 
