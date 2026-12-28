@@ -287,15 +287,23 @@ impl App {
             },
         };
         self.config.colors.apply(&mut theme);
-        if let Some(renderer) = &mut self.renderer {
-            renderer.set_theme(theme);
-        }
+        self.use_theme(theme);
         if let Some(why) = problem {
             self.notify(WindowNotice::ThemeProblem(why));
         }
+    }
+
+    /// Draw the window in `theme` from now on.
+    pub(in crate::window) fn use_theme(&mut self, theme: Theme) {
+        if let Some(renderer) = &mut self.renderer {
+            renderer.set_theme(theme);
+        }
+        // Its tiles hold their icons as drawn for the theme before.
+        self.sync_session_tiles();
         self.sync_translucency();
         self.dirty = true;
     }
+
     /// Hand the configured opacity to the renderer and make the window
     /// transparent exactly when the background is see-through, since a
     /// transparent window is recomposited by many compositors even when

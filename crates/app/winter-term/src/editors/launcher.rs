@@ -7,9 +7,7 @@ use std::time::Instant;
 
 use misty::layout::{Align, Justify};
 use misty::view::{Corners, Extent, Space, canvas, column, divider, row, text};
-use misty::{
-    AccessAction, Element, EventCx, HostedView, IconSet, Input, Rect, Svg, Theme, ThemeToken,
-};
+use misty::{AccessAction, Element, EventCx, HostedView, IconSet, Input, Rect, Theme, ThemeToken};
 
 use winter_model::editor::{Editor, EditorOutcome, Launch, Nav, OpenTarget, Page, PageView};
 use winter_model::input::Key;
@@ -268,12 +266,11 @@ impl HostedView for Choices {
 impl LauncherEditor {
     /// The launcher for `dir`.
     pub fn new(dir: PathBuf) -> Self {
-        let icons = load_launcher_icons();
         Self {
             view: PageView::new(Choices {
                 chosen: None,
                 dir,
-                icons,
+                icons: IconSet::new(),
                 selected: 0,
             }),
         }
@@ -307,6 +304,7 @@ impl Page for LauncherEditor {
     }
 
     fn draw_view(&mut self, frame: &mut misty::Frame, area: Rect, theme: &Theme) {
+        load_launcher_icons(&mut self.view.state_mut().icons);
         self.view.draw_view(frame, area, theme);
     }
 
@@ -428,9 +426,9 @@ fn header_labels(dir: &Path) -> (String, Option<String>) {
     }
 }
 
-/// Load the bundled icons needed for the four launch choices.
-fn load_launcher_icons() -> IconSet {
-    let mut set = IconSet::new();
+/// Put the bundled icons of the four launch choices in `icons`, in the colors
+/// in use.
+fn load_launcher_icons(icons: &mut IconSet) {
     let kinds = [
         choice_icon_kind(Launch::Terminal),
         choice_icon_kind(Launch::Files),
@@ -438,9 +436,8 @@ fn load_launcher_icons() -> IconSet {
         choice_icon_kind(Launch::Git),
     ];
     for kind in &kinds {
-        insert_icon(&mut set, kind);
+        insert_icon(icons, kind);
     }
-    set
 }
 
 /// Insert `kind`'s SVG into `icons`, preserving color for artwork and tinting
@@ -449,17 +446,7 @@ fn insert_icon(icons: &mut IconSet, kind: &IconKind) {
     let Some(name) = icons::name_for(kind) else {
         return;
     };
-    if icons.get(&name).is_some() {
-        return;
-    }
-    let Some(svg) = icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok()) else {
-        return;
-    };
-    if name.starts_with(SYMBOL_PREFIX) {
-        icons.insert(name, svg);
-    } else {
-        icons.insert_colored(name, svg);
-    }
+    icons::add_missing(icons, &name, name.starts_with(SYMBOL_PREFIX));
 }
 
 /// Draw a square icon from `icons` centered inside a `size_px` box.

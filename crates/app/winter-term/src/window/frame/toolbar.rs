@@ -8,7 +8,7 @@ use misty::view::{Overlay as Layer, canvas, overlay};
 use misty::widgets::{draw_styled_label, styled_label_width};
 use misty::{
     BoxStyle, ControlSize, Element, Frame, IconSet, MeasureCx, Point, Rect, Rgba, Span, StyledText,
-    Svg, TextColor, TextSize, Theme, ThemeToken,
+    TextColor, TextSize, Theme, ThemeToken,
 };
 use winter_model::editor::HEADER_TITLE_SCALE;
 
@@ -495,16 +495,7 @@ fn load_toolbar_icons(icons: &mut IconSet, bars: &[ToolbarView]) {
         let Some(name) = icons::name_for(kind) else {
             continue;
         };
-        if icons.get(&name).is_some() {
-            continue;
-        }
-        let Some(svg) = icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok()) else {
-            continue;
-        };
-        match name.starts_with(SYMBOL_PREFIX) {
-            true => icons.insert(name, svg),
-            false => icons.insert_colored(name, svg),
-        }
+        icons::add_missing(icons, &name, name.starts_with(SYMBOL_PREFIX));
     }
 }
 

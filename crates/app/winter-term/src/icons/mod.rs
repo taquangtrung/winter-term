@@ -5,18 +5,24 @@
 //! icon is inflated only when something asks to draw it, so showing a listing
 //! unpacks the dozen icons on screen rather than the whole set.
 //!
+//! The artwork is drawn for dark themes. On a light one its colors are swapped
+//! for the light ones the artwork is designed with, so whoever keeps an icon
+//! asks again once the theme changes.
+//!
 //! Rasterizing is the renderer's job: this module hands out SVG bytes, or
 //! adds them to a misty widget's icons, and leaves the pixels to others.
 
 mod map;
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Read;
 use std::path::Path;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use flate2::read::DeflateDecoder;
+use misty::{IconSet, Svg};
 
 use winter_ext_api::Icon;
 use winter_model::paint::IconKind;
@@ -30,9 +36,18 @@ include!(concat!(env!("OUT_DIR"), "/icons_index.rs"));
 /// The deflated icon payload, indexed by [`ICON_INDEX`].
 static ICON_BLOB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/icons.blob"));
 
-/// Icons already inflated for a list, by packed name, each held once however
-/// many rows draw it. Bounded by the size of the bundled set.
-static SHARED_SVGS: OnceLock<Mutex<SvgCache>> = OnceLock::new();
+/// Icons already inflated, by packed name, each held once however many rows
+/// draw it. Bounded by the size of the bundled set.
+static SHARED_SVGS: OnceLock<Mutex<SharedSvgs>> = OnceLock::new();
+
+thread_local! {
+    /// The colors icons are drawn in: of the thread that draws them, so each
+    /// test has its own.
+    static INK: Cell<Ink> = const { Cell::new(Ink::Dark) };
+}
+
+/// How many digits a color in the artwork has after its `#`.
+const HEX_DIGITS: usize = 6;
 
 /// Set prefix for the file-type icons.
 const FILE_SET: &str = "file";
@@ -62,7 +77,7 @@ const STABLE_SETS: [&str; 3] = ["apps", SYMBOL_SET, TAB_SET];
 
 /// Editor kind to the packed icon naming it. A kind not listed gets
 /// [`FALLBACK_EDITOR_ICON`].
-const EDITOR_ICONS: [(&str, &str); 34] = [
+const EDITOR_ICONS: [(&str, &str); 35] = [
     ("agents", "tabs/agents"),
     ("bib", "file/bibtex"),
     ("bibliography", "file/bibtex"),
@@ -94,6 +109,7 @@ const EDITOR_ICONS: [(&str, &str); 34] = [
     ("search", "tabs/search"),
     ("sessions", "tabs/sessions"),
     ("settings", "tabs/settings"),
+    ("tests", "tabs/tests"),
     ("today", "tabs/today"),
     ("todo", "tabs/todo"),
     ("writing", "file/markdown"),
@@ -104,12 +120,16 @@ const TERMINAL_ICON: &str = "tabs/terminal";
 
 /// Program a terminal runs to the packed icon its tab is drawn with in place
 /// of the terminal's. A program not listed keeps the terminal's.
-const PROGRAM_ICONS: [(&str, &str); 7] = [
+const PROGRAM_ICONS: [(&str, &str); 11] = [
     ("agy", "apps/antigravity"),
     ("antigravity", "apps/antigravity"),
     ("claude", "apps/claude"),
+    ("codex", "apps/openai"),
     ("copilot", "apps/copilot"),
     ("gemini", "apps/gemini"),
+    ("kiro", "apps/kiro"),
+    ("kiro-cli", "apps/kiro"),
+    ("opencode", "apps/opencode"),
     ("pi", "apps/pi-code"),
     ("summer", "apps/summer"),
 ];
@@ -121,9 +141,48 @@ const FALLBACK_EDITOR_ICON: &str = "file/file";
 // Data Structures
 // ========================================================================
 
-/// Packed name to its inflated SVG, or `None` for a name that failed to
-/// inflate, so it is not retried every frame.
-type SvgCache = HashMap<String, Option<Arc<[u8]>>>;
+/// Which theme's colors icons are drawn in.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum Ink {
+    /// The artwork's own, drawn for dark themes.
+    #[default]
+    Dark,
+    /// Their counterparts on a light theme.
+    Light,
+}
+
+/// One icon in one theme's colors.
+#[derive(Clone)]
+struct Artwork {
+    document: Arc<[u8]>,
+    /// The document parsed, or `None` for a broken one.
+    parsed: Option<Svg>,
+}
+
+/// Packed name to its artwork, or `None` for a name that failed to inflate,
+/// so it is not retried every frame.
+type SvgCache = HashMap<String, Option<Artwork>>;
+
+/// The icons inflated so far, in each theme's colors.
+#[derive(Default)]
+struct SharedSvgs {
+    dark: SvgCache,
+    light: SvgCache,
+}
+
+// ========================================================================
+// Artwork
+// ========================================================================
+
+impl Artwork {
+    fn new(document: impl Into<Arc<[u8]>>) -> Self {
+        let document = document.into();
+        Self {
+            parsed: Svg::parse(&document).ok(),
+            document,
+        }
+    }
+}
 
 // ========================================================================
 // Free functions
@@ -144,38 +203,99 @@ fn svg(name: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Add each of `names` that `icons` lacks, from the bundled icons, for a
-/// misty widget to draw them by name.
-pub(crate) fn add_to(icons: &mut misty::IconSet, names: &[String]) {
+/// The colors icons are drawn in now.
+pub(crate) fn ink() -> Ink {
+    INK.get()
+}
+
+/// Draw icons in `ink` from now on.
+pub(crate) fn set_ink(ink: Ink) {
+    INK.set(ink);
+}
+
+/// Add each of `names` that `icons` lacks in the colors in use, from the
+/// bundled icons, for a misty widget to draw them by name.
+pub(crate) fn add_to(icons: &mut IconSet, names: &[String]) {
     for name in names {
-        if icons.get(name).is_some() {
-            continue;
-        }
-        let Some(svg) = named_svg(name).and_then(|bytes| misty::Svg::parse(&bytes).ok()) else {
-            continue;
-        };
         // Winter's bundled icons keep their own colors, as its bars draw
         // them.
-        icons.insert_colored(name.clone(), svg);
+        add_missing(icons, name, false);
     }
 }
 
-/// The SVG for the packed icon `name`, as [`name_for`] gives it, inflated
-/// the first time anything asks and shared after that: one copy of each
-/// icon's document however many surfaces draw it. A list redraws every
-/// visible row each frame and many rows share an icon, so inflating per
-/// row, as [`svg`] would, repeats the same work hundreds of times over.
+/// Add the icon `name` to `icons` unless it is there in the colors in use:
+/// `tinted` in the color of the words it is with, else in its own.
+pub(crate) fn add_missing(icons: &mut IconSet, name: &str, tinted: bool) {
+    let Some(svg) = parsed_svg(name) else {
+        return;
+    };
+    // One parsed copy is shared, so another one is of other colors.
+    if icons.get(name) == Some(&svg) {
+        return;
+    }
+    match tinted {
+        true => icons.insert(name, svg),
+        false => icons.insert_colored(name, svg),
+    }
+}
+
+/// The SVG for the packed icon `name`, as [`name_for`] gives it, in the
+/// colors in use.
 pub(crate) fn named_svg(name: &str) -> Option<Arc<[u8]>> {
-    let mut cache = SHARED_SVGS
-        .get_or_init(Mutex::default)
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(hit) = cache.get(name) {
+    artwork(name).map(|art| art.document)
+}
+
+/// The icon `name` parsed, in the colors in use: the same copy each time.
+pub(crate) fn parsed_svg(name: &str) -> Option<Svg> {
+    artwork(name)?.parsed
+}
+
+/// The artwork of `name` in the colors in use, inflated the first time
+/// anything asks and shared after that. A list redraws every visible row
+/// each frame and many rows share an icon, so inflating per row would repeat
+/// the same work hundreds of times over.
+fn artwork(name: &str) -> Option<Artwork> {
+    let mut shared = lock_shared();
+    // What came from outside the bundle keeps the colors it came with.
+    let is_bundled = !in_set(name, EXTENSION_SET) && !in_set(name, DESKTOP_APP_SET);
+    let light = is_bundled && ink() == Ink::Light;
+    if light && let Some(hit) = shared.light.get(name) {
         return hit.clone();
     }
-    let inflated = svg(name).map(Arc::from);
-    cache.insert(name.to_string(), inflated.clone());
-    inflated
+    if !shared.dark.contains_key(name) {
+        let inflated = svg(name).map(Artwork::new);
+        shared.dark.insert(name.to_string(), inflated);
+    }
+    let drawn = shared.dark.get(name).cloned().flatten();
+    if !light {
+        return drawn;
+    }
+    let lit = drawn.map(|art| Artwork::new(light_document(&art.document)));
+    shared.light.insert(name.to_string(), lit.clone());
+    lit
+}
+
+/// `document` with each color that has a light counterpart swapped for it.
+fn light_document(document: &[u8]) -> Vec<u8> {
+    let mut lit = document.to_vec();
+    for at in 0..lit.len() {
+        let Some(color) = lit.get(at..=at + HEX_DIGITS).filter(|hex| hex[0] == b'#') else {
+            continue;
+        };
+        let color = String::from_utf8_lossy(color).to_ascii_uppercase();
+        if let Some(light) = lookup(map::LIGHT_COLORS, &color) {
+            lit[at..=at + HEX_DIGITS].copy_from_slice(light.as_bytes());
+        }
+    }
+    lit
+}
+
+/// The icons inflated so far.
+fn lock_shared() -> MutexGuard<'static, SharedSvgs> {
+    SHARED_SVGS
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The icon naming a file, chosen by exact name first and extension second, so
@@ -276,13 +396,10 @@ fn loaded_svg(set: &str, svg: &[u8]) -> IconKind {
     let mut hasher = DefaultHasher::new();
     svg.hash(&mut hasher);
     let name = qualified(set, &format!("{:016x}", hasher.finish()));
-    let mut cache = SHARED_SVGS
-        .get_or_init(Mutex::default)
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    cache
+    lock_shared()
+        .dark
         .entry(name.clone())
-        .or_insert_with(|| Some(Arc::from(svg)));
+        .or_insert_with(|| Some(Artwork::new(svg)));
     IconKind::Named { name }
 }
 
@@ -500,6 +617,43 @@ mod tests {
                 "{stem:?} is not packed"
             );
         }
+    }
+
+    #[test]
+    fn test_a_light_theme_swaps_the_colors_and_a_kept_icon_follows() {
+        let name = "file/rust".to_string();
+        let dark = named_svg(&name).expect("bundled");
+        let mut kept = IconSet::new();
+        add_to(&mut kept, std::slice::from_ref(&name));
+        let was = kept.get(&name).cloned().expect("added");
+
+        set_ink(Ink::Light);
+        let light = named_svg(&name).expect("bundled");
+        assert_ne!(dark, light);
+        add_to(&mut kept, std::slice::from_ref(&name));
+        assert_ne!(kept.get(&name), Some(&was), "drawn again in light colors");
+
+        set_ink(Ink::Dark);
+        add_to(&mut kept, std::slice::from_ref(&name));
+        assert_eq!(kept.get(&name), Some(&was), "and back");
+    }
+
+    #[test]
+    fn test_a_color_with_no_light_one_stays_and_case_does_not_matter() {
+        let art = br##"<path fill="#f0f3f6"/><path fill="#FFFFFF"/><path fill="#F0"/>"##;
+        let lit = String::from_utf8(light_document(art)).expect("text");
+        assert_eq!(
+            lit,
+            r##"<path fill="#1F2328"/><path fill="#FFFFFF"/><path fill="#F0"/>"##
+        );
+    }
+
+    #[test]
+    fn test_an_icon_from_outside_the_bundle_keeps_its_colors() {
+        let brought = r##"<svg xmlns="http://www.w3.org/2000/svg"><path fill="#F0F3F6"/></svg>"##;
+        let icon = extension_icon(&Icon::Svg(brought.into()));
+        set_ink(Ink::Light);
+        assert_eq!(svg_of(&icon).as_deref(), Some(brought.as_bytes()));
     }
 
     #[test]

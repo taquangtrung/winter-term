@@ -7,7 +7,7 @@ use std::path::Path;
 
 use misty::view::{Overlay as Layer, gallery};
 use misty::widgets::{RowContent, RowIcon, Tile, TileSource};
-use misty::{Span, StyledText, Svg, ThemeToken};
+use misty::{Span, StyledText, ThemeToken};
 
 use winter_base::project;
 use winter_base::remote::TmuxServer;
@@ -766,8 +766,7 @@ fn with_state(tile: Tile, badge: StateBadge, name: impl Into<String>) -> Tile {
 /// else the robot symbol in the words' color.
 fn icon_of(kind: &str) -> Option<RowIcon> {
     let icon = agent_icon_kind(kind);
-    let name = icons::name_for(&icon)?;
-    let svg = icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok())?;
+    let svg = icons::parsed_svg(&icons::name_for(&icon)?)?;
     Some(match icons::has_program_icon(kind) {
         true => RowIcon::colored(svg),
         false => RowIcon::tinted(svg, ThemeToken::Foreground),
@@ -781,7 +780,7 @@ fn terminal_tile_icon(program: Option<&str>, ran: Ran) -> Option<RowIcon> {
         let name = icons::name_for(&IconKind::Program {
             name: program.to_string(),
         })?;
-        let svg = icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok())?;
+        let svg = icons::parsed_svg(&name)?;
         return Some(RowIcon::colored(svg));
     }
     let color = match ran {
@@ -799,7 +798,7 @@ fn terminal_symbol_icon(color: ThemeToken) -> Option<RowIcon> {
 /// The bundled monochrome symbol `symbol` tinted in `color`.
 fn symbol_icon(symbol: &'static str, color: ThemeToken) -> Option<RowIcon> {
     let name = icons::name_for(&IconKind::Symbol { name: symbol })?;
-    let svg = icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok())?;
+    let svg = icons::parsed_svg(&name)?;
     Some(RowIcon::tinted(svg, color))
 }
 

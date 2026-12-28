@@ -451,14 +451,11 @@ impl App {
                 if let Some(window) = &self.window {
                     window.note_color_scheme(appearance.color_scheme);
                 }
-                if let Some(renderer) = &mut self.renderer
-                    && self.config.theme == crate::config::ThemeSetting::Auto
+                if self.renderer.is_some() && self.config.theme == crate::config::ThemeSetting::Auto
                 {
                     let mut colors = theme_for(appearance.color_scheme);
                     self.config.colors.apply(&mut colors);
-                    renderer.set_theme(colors);
-                    self.sync_translucency();
-                    self.dirty = true;
+                    self.use_theme(colors);
                 }
             }
 
@@ -834,6 +831,8 @@ mod bench {
     use winter_pty::CommandBuilder;
     use winter_terminal::session::Terminal;
 
+    use crate::icons::{self, Ink};
+    use crate::render::Theme;
     use crate::render::renderer::{FontConfig, GpuRenderer};
     use crate::window::App;
     use crate::window::editor::EditorKind;
@@ -930,6 +929,18 @@ mod bench {
         // Before, a page with no cursor drew the whole window twice a
         // second for a phase nothing read.
         assert!(!app.blink.cursor_shown, "the Process Monitor has none");
+    }
+
+    #[test]
+    fn test_icons_turn_light_and_dark_with_the_theme() {
+        let Some(mut app) = window(1) else {
+            // No GPU to draw a frame with: nothing to test.
+            return;
+        };
+        app.use_theme(Theme::light());
+        assert_eq!(icons::ink(), Ink::Light);
+        app.use_theme(Theme::dark());
+        assert_eq!(icons::ink(), Ink::Dark);
     }
 
     #[test]

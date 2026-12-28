@@ -3,9 +3,11 @@
 use super::background::DIVIDER_THICKNESS;
 use super::glyphs::{DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, FontConfig, clamp_font_size};
 use super::{FontState, FrameHits, FrameSize, GpuRenderer, SceneRenderer, WindowLayout};
+use crate::icons::{self, Ink};
 use crate::render::Themes;
 use crate::render::image::ImagePass;
 use crate::render::raster::RasterDecoder;
+use crate::render::theme::is_light;
 use misty::{Font, Rect};
 use winter_theme::Theme;
 
@@ -107,7 +109,12 @@ impl GpuRenderer {
     }
 
     /// Apply a new color theme, misty's built from it with it.
+    /// Icons are drawn in its colors too, by all that asks for one after.
     pub fn set_theme(&mut self, theme: Theme) {
+        icons::set_ink(match is_light(&theme) {
+            true => Ink::Light,
+            false => Ink::Dark,
+        });
         self.themes.set(theme);
         self.theme_generation += 1;
     }

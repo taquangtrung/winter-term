@@ -178,7 +178,7 @@ fn misty_theme(theme: &Theme) -> MistyTheme {
 }
 
 /// Whether `theme`'s background is light.
-fn is_light(theme: &Theme) -> bool {
+pub(super) fn is_light(theme: &Theme) -> bool {
     let background = theme.background;
     let sum = u32::from(background.r) + u32::from(background.g) + u32::from(background.b);
     sum / 3 >= LIGHT_BACKGROUND

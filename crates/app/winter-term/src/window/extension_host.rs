@@ -20,7 +20,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -43,6 +42,7 @@ use winter_lsp::protocol::{self, Position, Range};
 use winter_model::editor::OpenTarget;
 use winter_model::editor::SpawnRequest;
 use winter_model::layout::TabId;
+use winter_model::paint::IconKind;
 
 use super::App;
 use super::editor::EditorKind;
@@ -105,9 +105,9 @@ pub(in crate::window) struct Extensions {
     /// What their slow work and their requests have handed back, waiting
     /// to run on this thread.
     replies: Replies,
-    /// Each extension status bar segment's icon, as drawn, by its full id;
-    /// made from the SVG the extension gave the first time it is shown.
-    segment_icons: HashMap<&'static str, Arc<[u8]>>,
+    /// Each extension status bar segment's icon, by its full id, looked up
+    /// the first time it is shown.
+    segment_icons: HashMap<&'static str, IconKind>,
     /// What each extension status bar segment shows, by its full id; one
     /// showing nothing is absent.
     segments: HashMap<&'static str, Status>,
@@ -545,7 +545,7 @@ impl Extensions {
 
     /// The icon each extension status bar segment is drawn after, by its
     /// full id; one with none is absent.
-    pub(in crate::window) fn segment_icons(&self) -> &HashMap<&'static str, Arc<[u8]>> {
+    pub(in crate::window) fn segment_icons(&self) -> &HashMap<&'static str, IconKind> {
         &self.segment_icons
     }
 
@@ -741,9 +741,9 @@ impl Host for ExtensionHost<'_> {
                     .and_then(|segment| segment.icon.as_ref());
                 if let Some(icon) = icon
                     && !extensions.segment_icons.contains_key(id)
-                    && let Some(svg) = icons::svg_of(&icons::extension_icon(icon))
                 {
-                    extensions.segment_icons.insert(id, svg);
+                    let icon = icons::extension_icon(icon);
+                    extensions.segment_icons.insert(id, icon);
                 }
                 extensions.segments.insert(id, status)
             }
@@ -1011,7 +1011,7 @@ mod tests {
     use winter_ext_api::SettingValue;
     use winter_model::input::Keymap;
     use winter_model::input::{Key, KeyCode};
-    use winter_model::paint::{IconKind, Point};
+    use winter_model::paint::Point;
 
     #[test]
     fn test_an_extension_s_commands_are_listed_named_and_bindable() {

@@ -174,8 +174,8 @@ impl App {
     /// time it is asked for.
     ///
     /// The whole cache is dropped when `full`, the box a full-size icon fills,
-    /// changes, which happens only on a font-size or DPI change: every texture
-    /// in it was rasterized for the old box, and an icon scaled from the wrong
+    /// changes, which happens only on a font-size or DPI change, or the theme
+    /// turns light or dark: every texture in it was rasterized for the old box, and an icon scaled from the wrong
     /// size is exactly the blur that rasterizing per size exists to avoid.
     pub(super) fn icon_texture(
         &mut self,
@@ -184,7 +184,8 @@ impl App {
         box_w: u32,
         box_h: u32,
     ) -> Option<u64> {
-        if self.textures.icon_box != full {
+        let ink = crate::icons::ink();
+        if self.textures.icon_box != full || self.textures.icon_ink != ink {
             for id in self.textures.icons.values().flatten() {
                 if let Some(renderer) = self.renderer.as_mut() {
                     renderer.free_image(*id);
@@ -192,6 +193,7 @@ impl App {
             }
             self.textures.icons.clear();
             self.textures.icon_box = full;
+            self.textures.icon_ink = ink;
         }
         let key = (name.to_string(), box_w, box_h);
         if let Some(cached) = self.textures.icons.get(&key) {

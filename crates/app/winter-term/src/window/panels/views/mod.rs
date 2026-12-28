@@ -34,7 +34,7 @@ use misty::view::{
     row, section_header, text,
 };
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, IconSet, Input};
-use misty::{Rect, Svg, Theme, ThemeToken};
+use misty::{Rect, Theme, ThemeToken};
 
 use winter_model::editor::{EditorOutcome, EditorStatus, JobReply, Nav, Notice, Page, PageView};
 use winter_model::input::Key;
@@ -42,7 +42,7 @@ use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed, Table
 use winter_model::modal::EditMode;
 use winter_model::paint::{Frame, IconKind, Row};
 
-use crate::icons;
+use crate::icons::{self, Ink};
 
 // ========================================================================
 // Constants
@@ -224,6 +224,8 @@ pub(in crate::window) struct PanelList {
     columns: Columns,
     /// The artwork of the rows' icons, by name.
     icons: IconSet,
+    /// The colors `icons` was filled in.
+    ink: Ink,
     /// How many rows showed in the last frame: a page of the navigation
     /// keys.
     page: usize,
@@ -446,7 +448,7 @@ impl PanelList {
     pub(in crate::window) fn set_rows(&mut self, rows: Vec<ListRow>) {
         let was = self.selected_row().map(|row| (row.key, row.heading));
         self.rows = rows;
-        load_row_icons(&mut self.icons, &self.rows);
+        self.load_icons();
         self.columns = Columns::of(&self.rows, &self.icons);
         match has_spinner(&self.rows) {
             true => {
@@ -463,6 +465,19 @@ impl PanelList {
             .unwrap_or(self.selected)
             .min(self.rows.len().saturating_sub(1));
         self.settle(1);
+    }
+
+    /// Put the artwork of every row's icon in `icons`, in the colors in use.
+    fn load_icons(&mut self) {
+        self.ink = icons::ink();
+        load_row_icons(&mut self.icons, &self.rows);
+    }
+
+    /// Draw the rows' icons in the theme's colors, where it changed.
+    fn follow_theme(&mut self) {
+        if self.ink != icons::ink() {
+            self.load_icons();
+        }
     }
 
     /// Add `rows` at the end, as a stream of them grows: the cursor on the
@@ -805,6 +820,7 @@ impl<S: PanelView> Page for PanelPage<S> {
 
     fn draw_view(&mut self, frame: &mut MistyFrame, area: Rect, theme: &Theme) {
         self.sync_field();
+        self.view.state_mut().list_mut().follow_theme();
         self.view.draw_view(frame, area, theme);
     }
 
@@ -1305,24 +1321,17 @@ fn load_row_icons(icons: &mut IconSet, rows: &[ListRow]) {
     }
 }
 
-/// Put the bundled artwork of `kind` in `icons` under its name, the first
-/// time it is asked for: a symbol tinted as words are, the rest in their
+/// Put the bundled artwork of `kind` in `icons` under its name, in the colors
+/// in use: a symbol tinted as words are, the rest in their
 /// own colors.
 fn load_icon(icons: &mut IconSet, kind: &IconKind) {
     let Some(name) = icons::name_for(kind) else {
         return;
     };
-    if icons.get(&name).is_some() {
-        return;
-    }
-    let Some(svg) = icons::named_svg(&name).and_then(|bytes| Svg::parse(&bytes).ok()) else {
-        return;
-    };
-    match kind {
-        IconKind::Symbol { .. } => icons.insert(name, svg),
-        IconKind::Named { name: named } if named.starts_with(SYMBOL_SET) => icons.insert(name, svg),
-        IconKind::Named { .. }
-        | IconKind::Dir { .. }
+    let tinted = match kind {
+        IconKind::Symbol { .. } => true,
+        IconKind::Named { name: named } => named.starts_with(SYMBOL_SET),
+        IconKind::Dir { .. }
         | IconKind::Editor { .. }
         | IconKind::File { .. }
         | IconKind::Git { .. }
@@ -1330,8 +1339,9 @@ fn load_icon(icons: &mut IconSet, kind: &IconKind) {
         | IconKind::Program { .. }
         // Drawn from the font, so never named, and never reaches here.
         | IconKind::Spinner
-        | IconKind::Terminal => icons.insert_colored(name, svg),
-    }
+        | IconKind::Terminal => false,
+    };
+    icons::add_missing(icons, &name, tinted);
 }
 
 /// How many cells `words` take, near enough for a column of them.
@@ -1502,5 +1512,22 @@ mod tests {
         list.select_key(3, false);
         list.set_rows(vec![item(0), item(3), item(4)]);
         assert_eq!(list.selected_row().map(|row| row.key), Some(3));
+    }
+
+    #[test]
+    fn test_the_rows_icons_follow_a_theme_turned_light() {
+        let kind = IconKind::File {
+            name: "main.rs".to_string(),
+        };
+        let name = icons::name_for(&kind).expect("bundled");
+        let mut list = PanelList::default();
+        list.set_rows(vec![ListRow {
+            icon: Some(RowIcon::of_kind(kind)),
+            ..item(1)
+        }]);
+        let dark = list.icons.get(&name).cloned().expect("loaded");
+        icons::set_ink(Ink::Light);
+        list.follow_theme();
+        assert_ne!(list.icons.get(&name), Some(&dark), "with no new rows");
     }
 }

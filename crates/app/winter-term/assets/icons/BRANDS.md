@@ -175,4 +175,7 @@ Each logo below is a trademark or copyrighted work of its owner, shown only to i
 - `marks/claude`: Anthropic, Claude brand mark
 - `marks/copilot`: GitHub, brand mark traced from the official shape (Simple Icons)
 - `marks/gemini`: Google, Gemini brand mark
+- `marks/kiro`: Amazon Web Services, Inc., brand mark traced from the official shape (Lobe Icons, MIT)
+- `marks/openai`: OpenAI, brand mark traced from the official shape (Lobe Icons)
+- `marks/opencode`: Anomaly (opencode.ai), brand mark from the official opencode.ai favicon and Lobe Icons (MIT)
 - `marks/pi-code`: Pi Code, brand mark traced from the official shape (badlogic/pi-mono repository)

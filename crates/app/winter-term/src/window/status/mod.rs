@@ -27,6 +27,7 @@ use winter_model::editor::{EditorStatus, Page};
 use winter_model::layout::TabId;
 use winter_model::modal::EditMode;
 use winter_model::mode::Mode;
+use winter_model::paint::IconKind;
 use winter_terminal::session::Host;
 
 use crate::window::App;
@@ -137,7 +138,7 @@ struct SegmentSources<'a> {
     /// The editor that has the keyboard, if an editor does.
     editor: Option<FocusedEditor>,
     /// Each extension segment's icon, by its full id.
-    extension_icons: &'a HashMap<&'static str, Arc<[u8]>>,
+    extension_icons: &'a HashMap<&'static str, IconKind>,
     /// What each extension segment shows, by its full id.
     extensions: &'a HashMap<&'static str, Status>,
     /// How the agents stand.
@@ -824,7 +825,13 @@ fn extension_segment(sources: &SegmentSources, id: &str) -> Vec<StatusSegment> {
         .get(id)
         .map(|status| {
             let segment = StatusSegment::new(segment_text(&widened(&status.text)));
-            let segment = with_icon(segment, sources.extension_icons.get(id).cloned());
+            let segment = with_icon(
+                segment,
+                sources
+                    .extension_icons
+                    .get(id)
+                    .and_then(crate::icons::svg_of),
+            );
             match &status.short {
                 Some(short) => segment.with_short(segment_text(&widened(short))),
                 None => segment,
@@ -1297,7 +1304,9 @@ mod tests {
             .with_short("42%")
             .with_stale(true);
         let extensions = HashMap::from([("probe.quiet", status)]);
-        let icon: Arc<[u8]> = Arc::from(&b"<svg/>"[..]);
+        let icon = IconKind::Named {
+            name: AGENTS_ICON.to_string(),
+        };
         let icons = HashMap::from([("probe.quiet", icon)]);
         let sources = SegmentSources {
             agents: AgentSummary::default(),

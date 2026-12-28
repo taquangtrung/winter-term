@@ -16,6 +16,11 @@ use std::path::{Path, PathBuf};
 /// writes them, and why each is not the theme's.
 const ALLOWED: &[(&str, &str, &str)] = &[
     (
+        "app/winter-term/src/icons/map.rs",
+        "(\"#",
+        "the icon artwork's own colors, and their counterparts on a light theme",
+    ),
+    (
         "tools/winter-pdf/src/lib.rs",
         "BLANK_",
         "a page not drawn yet is white paper, or black while inverted",
