@@ -1603,6 +1603,7 @@ impl App {
             case: self.search_case_of(target.tab),
             count,
             label: target.label,
+            picks_case: self.picks_search_case(target.tab),
             pane: (pane.x, pane.y, pane.width),
             query: target.query,
             typing: target.typing.is_some(),

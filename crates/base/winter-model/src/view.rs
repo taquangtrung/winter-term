@@ -164,6 +164,9 @@ pub struct FindView {
     pub count: Option<String>,
     /// The search's direction, drawn beside the field: `/` or `?`.
     pub label: String,
+    /// Whether the card has its case button: not over a page that counts
+    /// case its own way.
+    pub picks_case: bool,
     /// The pane being searched, as its left edge, top edge, and width in
     /// surface pixels: the card hangs from its top-right corner.
     pub pane: (f32, f32, f32),

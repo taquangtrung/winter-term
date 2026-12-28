@@ -836,7 +836,7 @@ pub trait Page: AsAny {
 
     /// How the page's searches count the case of letters, for one that does
     /// not follow [`ignores_case`](crate::search::ignores_case): the find
-    /// card shows it, and its button changes nothing.
+    /// card then has no case button.
     fn own_search_case(&self) -> Option<FindCase> {
         None
     }

@@ -117,6 +117,7 @@ impl App {
             card.show(&view.label, &view.query);
         }
         card.set_case(view.case);
+        card.set_case_button(view.picks_case);
         card.set_count(view.count.as_deref());
         card.set_focused(self.input.focus.window);
     }
@@ -169,6 +170,14 @@ impl App {
             .page(&tab)
             .and_then(|slot| slot.page.own_search_case())
             .unwrap_or_else(search_case)
+    }
+
+    /// Whether the find card's case button changes a search of `tab`: not
+    /// one of a page that counts case its own way.
+    pub(in crate::window) fn picks_search_case(&self, tab: TabId) -> bool {
+        self.open_tabs
+            .page(&tab)
+            .is_none_or(|slot| slot.page.own_search_case().is_none())
     }
 
     // --------------------------------------------------------------------
@@ -287,11 +296,6 @@ impl App {
         match response {
             FindCardResponse::Cancelled => self.end_typed_search(None),
             FindCardResponse::CaseChanged(case) => {
-                // A page counting case its own way has the card back as it
-                // was at the next frame.
-                if self.counts_case_its_own_way() {
-                    return;
-                }
                 set_search_case(case);
                 self.resume_search();
                 self.search_as_shown();
@@ -308,13 +312,6 @@ impl App {
             // The card asked for its own redraw.
             _ => {}
         }
-    }
-
-    /// Whether the page searched has its own way of counting case.
-    fn counts_case_its_own_way(&self) -> bool {
-        self.find_target()
-            .and_then(|target| self.open_tabs.page(&target.tab))
-            .is_some_and(|slot| slot.page.own_search_case().is_some())
     }
 
     /// End the search being typed: run it for `query`, or put it away.
@@ -410,6 +407,8 @@ pub(in crate::window) mod test_support {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use misty::testing::TestWindow;
 
     use super::test_support::{settle_find, type_search_key};
@@ -430,6 +429,7 @@ mod tests {
             case: search_case(),
             count: Some("1/3".to_string()),
             label: "/".to_string(),
+            picks_case: true,
             // Clear of the edges a window-less app resizes by.
             pane: (0.0, 40.0, 600.0),
             query: query.to_string(),
@@ -548,6 +548,18 @@ mod tests {
             EditorKind::Dir,
             Box::new(winter_dir::DirEditor::new(dir.clone())),
         );
+        // The folder is read on a thread of its own, which a busy machine
+        // may be slow to answer from.
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let page = &mut app.open_tabs.page_mut(&tab).expect("the page").page;
+            page.on_tick(Instant::now());
+            if page.jump_targets().is_some_and(|rows| !rows.is_empty()) {
+                break;
+            }
+            assert!(Instant::now() < deadline, "the folder was read");
+            std::thread::sleep(Duration::from_millis(5));
+        }
         app.offer_key_to_editor(tab, &typed('/'));
         for c in "need".chars() {
             app.handle_prompt_key(&typed(c));
@@ -572,6 +584,34 @@ mod tests {
             .and_then(|prompt| prompt.typed_search());
         assert_eq!(asked, Some(("need".to_string(), false)), "typed on");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_the_case_button_shows_only_where_it_changes_the_search() {
+        let (mut app, tab) = searching("ab");
+        assert!(app.picks_search_case(tab), "a terminal's search does");
+        let hex = app.show_editor(
+            EditorKind::List,
+            Box::new(winter_hex::HexEditor::new("/no/such/file".into())),
+        );
+        assert!(!app.picks_search_case(hex), "bytes are always exact");
+        app.show_tab(tab);
+
+        let window = TestWindow::new(1000, 700);
+        dress(&mut app, &window, "ab", false);
+        let turns_case = |app: &mut App, picks_case: bool| {
+            let view = app.parts.last_frame.find.as_mut().expect("a search");
+            view.picks_case = picks_case;
+            app.dress_find(&window.frame());
+            draw(app, &window);
+            let mut card = app.parts.find.card.borrow_mut();
+            let before = card.case();
+            let turned = card.cycle_case() != before;
+            card.set_case(before);
+            turned
+        };
+        assert!(!turns_case(&mut app, false), "no button, nothing to turn");
+        assert!(turns_case(&mut app, true), "back with a search that has it");
     }
 
     #[test]
