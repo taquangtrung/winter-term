@@ -870,7 +870,7 @@ impl BuiltIn for Image {
         registrar.viewer(FileViewer {
             claims: ImageEditor::handles,
             header_icons: &HEADER_ICONS,
-            icon: "file/file_image",
+            icon: "file/image",
             key_tables: KEY_TABLES,
             name: "image",
             offers: ImageEditor::handles,

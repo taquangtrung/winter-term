@@ -1283,7 +1283,7 @@ impl BuiltIn for Pdf {
         registrar.viewer(FileViewer {
             claims: PdfEditor::handles,
             header_icons: &HEADER_ICONS,
-            icon: "file/file_pdf",
+            icon: "file/pdf",
             key_tables: KEY_TABLES,
             name: "pdf",
             offers: PdfEditor::handles,

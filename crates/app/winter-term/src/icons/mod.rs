@@ -64,20 +64,20 @@ const STABLE_SETS: [&str; 3] = ["apps", SYMBOL_SET, TAB_SET];
 /// [`FALLBACK_EDITOR_ICON`].
 const EDITOR_ICONS: [(&str, &str); 34] = [
     ("agents", "tabs/agents"),
-    ("bib", "file/file_bibtex"),
-    ("bibliography", "file/file_bibtex"),
+    ("bib", "file/bibtex"),
+    ("bibliography", "file/bibtex"),
     ("bookmarks", "tabs/bookmarks"),
     ("annotations", "tabs/annotations"),
     ("calendar", "tabs/calendar"),
     ("compile", "tabs/compile"),
     ("debug", "tabs/debug"),
     ("debug-console", "tabs/debug-console"),
-    ("diff", "file/file_diff"),
-    ("dir", "file/default_folder"),
-    ("docker", "file/file_docker"),
+    ("diff", "file/diff"),
+    ("dir", "file/folder"),
+    ("docker", "file/docker"),
     ("extensions", "tabs/extensions"),
     ("files", "tabs/files"),
-    ("git", "file/file_git"),
+    ("git", "file/git"),
     ("gtd", "tabs/todo"),
     ("ideas", "tabs/ideas"),
     ("journal", "tabs/journal"),
@@ -88,7 +88,7 @@ const EDITOR_ICONS: [(&str, &str); 34] = [
     ("notifications", "tabs/notifications"),
     ("outline", "tabs/outline"),
     ("output", "tabs/output"),
-    ("preview", "file/file_markdown"),
+    ("preview", "file/markdown"),
     ("problems", "tabs/problems"),
     ("reading", "tabs/reading"),
     ("search", "tabs/search"),
@@ -96,7 +96,7 @@ const EDITOR_ICONS: [(&str, &str); 34] = [
     ("settings", "tabs/settings"),
     ("today", "tabs/today"),
     ("todo", "tabs/todo"),
-    ("writing", "file/file_markdown"),
+    ("writing", "file/markdown"),
 ];
 
 /// The icon for a terminal tab.
@@ -115,7 +115,7 @@ const PROGRAM_ICONS: [(&str, &str); 7] = [
 ];
 
 /// The icon for an editor with no artwork of its own.
-const FALLBACK_EDITOR_ICON: &str = "file/default_file";
+const FALLBACK_EDITOR_ICON: &str = "file/file";
 
 // ========================================================================
 // Data Structures
@@ -195,11 +195,11 @@ fn file_icon(file_name: &str) -> String {
 fn dir_icon(dir_name: &str, expanded: bool) -> String {
     let lowercase = dir_name.to_ascii_lowercase();
     if let Some(stem) = lookup(map::FOLDER_NAMES, &lowercase) {
-        // The expanded artwork is the same stem with `_opened` appended, and
+        // The expanded artwork is the same stem with `-open` appended, and
         // not every folder has one: fall back to the collapsed icon rather
         // than to the generic folder, which would lose the folder's identity.
         if expanded {
-            let opened = format!("{stem}_opened");
+            let opened = format!("{stem}-open");
             if contains(&qualified(FILE_SET, &opened)) {
                 return qualified(FILE_SET, &opened);
             }
@@ -415,7 +415,7 @@ mod tests {
         // `Cargo.toml` and `Makefile` are the reason the name table is
         // consulted first: matching on the extension would draw the generic
         // TOML icon for the one and the default for the other.
-        assert_eq!(file_icon("Cargo.toml"), "file/file_cargo");
+        assert_eq!(file_icon("Cargo.toml"), "file/cargo");
         assert_ne!(file_icon("Cargo.toml"), file_icon("config.toml"));
     }
 
@@ -447,29 +447,39 @@ mod tests {
         assert_eq!(file_icon("LICENSE-MIT"), license);
         assert_eq!(file_icon("license_bsd"), license);
         assert_eq!(
-            file_icon("LICENSE.txt"),
-            file_icon("notes.txt"),
+            file_icon("LICENSE.json"),
+            file_icon("data.json"),
             "a known extension still wins"
         );
     }
 
     #[test]
     fn test_unknown_file_falls_back_to_the_default_icon() {
-        assert_eq!(file_icon("mystery.qqqqq"), "file/default_file");
-        assert_eq!(file_icon("no-extension-at-all"), "file/default_file");
+        assert_eq!(file_icon("mystery.qqqqq"), "file/file");
+        assert_eq!(file_icon("no-extension-at-all"), "file/file");
     }
 
     #[test]
     fn test_wit_file_takes_wit_icon() {
-        assert_eq!(file_icon("winter.wit"), "file/file_wit");
+        assert_eq!(file_icon("winter.wit"), "file/wit");
+    }
+
+    #[test]
+    fn test_the_tables_are_sorted_with_no_key_twice() {
+        // They are edited by hand and binary searched: a key out of order
+        // is never found, and may hide others.
+        for table in [map::FILE_EXTENSIONS, map::FILE_NAMES, map::FOLDER_NAMES] {
+            for pair in table.windows(2) {
+                assert!(pair[0].0 < pair[1].0, "{:?} then {:?}", pair[0], pair[1]);
+            }
+        }
     }
 
     #[test]
     fn test_every_name_the_tables_reach_is_actually_packed() {
-        // The tables are generated from a theme JSON and the artwork is packed
-        // from a directory; nothing but this ties the two together. A mapping
-        // naming an icon that was never copied in would draw nothing at all,
-        // silently, for every file of that type.
+        // The tables and the artwork are edited apart. A mapping naming an
+        // icon that is not there would draw nothing at all, silently, for
+        // every file of that type.
         for (key, stem) in map::FILE_EXTENSIONS
             .iter()
             .chain(map::FILE_NAMES)
@@ -584,7 +594,7 @@ mod tests {
         let named = |name: &str| name_for(&extension_icon(&Icon::Named(name.to_string())));
         assert_eq!(named("apps/claude").as_deref(), Some("apps/claude"));
         assert_eq!(
-            named("file/file_docker").as_deref(),
+            named("file/docker").as_deref(),
             Some(FALLBACK_EDITOR_ICON),
             "a set whose names are Winter's to change"
         );
@@ -594,7 +604,7 @@ mod tests {
             "a name the set lacks draws the fallback, not nothing"
         );
         let file = extension_icon(&Icon::File("Dockerfile".to_string()));
-        assert_eq!(name_for(&file).as_deref(), Some("file/file_docker"));
+        assert_eq!(name_for(&file).as_deref(), Some("file/docker"));
         let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>";
         let own = extension_icon(&Icon::Svg(svg.to_string()));
         assert_eq!(

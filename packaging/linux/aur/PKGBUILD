@@ -16,7 +16,7 @@ pkgrel=1
 pkgdesc="Terminal-first IDE with GPU rendering, Vim editing, and editors as tabs"
 arch=('x86_64' 'aarch64')
 url="https://github.com/taquangtrung/winter-term"
-license=('MIT')
+license=('MIT' 'CC-BY-NC-4.0')
 depends=('gcc-libs' 'glibc')
 makedepends=('cargo' 'pkgconf')
 provides=('winter')
@@ -64,6 +64,8 @@ package() {
     install -Dm644 "crates/app/winter-term/assets/icons/winter-terminal-64.png" \
         "$pkgdir/usr/share/icons/hicolor/64x64/apps/winter-terminal.png"
     install -Dm644 "LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 "crates/app/winter-term/assets/icons/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/ICONS-LICENSE"
+    install -Dm644 "crates/app/winter-term/assets/icons/NOTICE.md" "$pkgdir/usr/share/licenses/$pkgname/ICONS-NOTICE.md"
     install -Dm644 "README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
     install -Dm644 "target/wasm32-wasip2/release/winter_copilot.wasm" \
         "$pkgdir/usr/lib/winter/extensions/copilot/copilot.wasm"

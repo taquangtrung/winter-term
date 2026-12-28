@@ -2,7 +2,7 @@
     "version": "0.1.0",
     "description": "Terminal-first IDE with GPU rendering, Vim editing, and editors as tabs",
     "homepage": "https://github.com/taquangtrung/winter-term",
-    "license": "MIT",
+    "license": "MIT,CC-BY-NC-4.0",
     "architecture": {
         "64bit": {
             "url": "https://github.com/taquangtrung/winter-term/releases/download/v0.1.0/winter-terminal-0.1.0-setup.exe#/setup.exe",

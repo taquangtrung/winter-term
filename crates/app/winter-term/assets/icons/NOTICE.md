@@ -1,40 +1,28 @@
 # Bundled icon artwork
 
-Winter ships third-party icon artwork under `apps/` and `file/`. `build.rs` packs it into the binary; nothing here is Winter's own work except where noted.
+We draw Winter's icons ourselves. They are not under Winter's MIT license, and commercial use is not allowed. `build.rs` packs them into the binary.
 
-## `apps/`: third-party program logos
+## License
 
-`antigravity.svg`, `claude.svg`, `copilot.svg`, `gemini.svg`, and `pi-code.svg` identify the coding agent running in a terminal tab or status segment. These marks and logos are the trademarks and property of their respective owners (Google, Anthropic, GitHub, and Pi), are excluded from Winter's MIT license, and are used solely for identification with no affiliation or endorsement implied. `summer.svg`, a smiling sun in black sunglasses, marks the Summer agent and is Winter's own work.
+Copyright (c) 2026 Trung Ta. The icons in the sets below, except the logos, are licensed under [CC BY-NC 4.0](LICENSE): share and adapt them with credit, but not for commercial purposes. For commercial use, ask the author first.
 
-## `file/`: file and folder type icons
+## The sets
 
-1481 SVG icons, and the extension, filename, and folder-name tables generated
-from them into `src/icons/map.rs`.
+| Set | Holds |
+|---|---|
+| `apps/` | Logos of the coding agents a terminal runs |
+| `file/` | File and folder types |
+| `git/` | Working-tree states, colored by state |
+| `gutter/` | Gutter marks, colored by meaning |
+| `symbols/` | One-color symbols of the bars, panels, pickers, and notices |
+| `tabs/` | The tabs of Winter's pages and tools, in color |
 
-Most of these are from [vscode-icons](https://github.com/vscode-icons/vscode-icons), Copyright The vscode-icons Contributors, under the MIT License, whose text is in [`file/LICENSE`](file/LICENSE). They keep the project's naming convention: `file_*.svg`, with a `<title>file_type_*</title>` inside. The few that vscode-icons does not have were drawn by Winter's author for an earlier VS Code icon theme in the same style.
+## Logos
 
-## `git/`: working-tree status icons
+The logos in `apps/` and `file/` belong to their owners and are covered by neither license. [`BRANDS.md`](BRANDS.md) names the owner and source of each.
 
-8 SVG icons, drawn by Winter's author for an earlier VS Code extension, as their Inkscape editing metadata shows.
+One icon in `apps/` is our own: `summer.svg`, a smiling sun in black sunglasses, which marks the Summer agent.
 
-## `gutter/`: gutter marks
+## Adding an icon
 
-`edited.svg`, drawn in a listing's gutter beside a name changed in edit mode and not saved yet. Winter's own work.
-
-## `symbols/`: UI and code symbols
-
-56 monochrome SVG symbols used across the status bar, headers, panels, pickers, and notices. Winter's own work.
-
-## `tabs/`: tab icons
-
-The icons worn by the tabs of Winter's pages and tools (Settings, Keys, the System pages, Agents, the agenda's views, and the rest), in color. Winter's own work.
-
-## `winter-terminal.svg`
-
-Winter's own app icon.
-
-## Regenerating the lookup tables
-
-```bash
-scripts/gen-icon-map.py <icon-theme.json> > crates/app/winter-term/src/icons/map.rs
-```
+Put its SVG in its set's folder. For a file or folder type, also add its names to the tables in `src/icons/map.rs`, in sorted order; a folder needs a second SVG ending in `-open`. Add a logo's owner and source to [`BRANDS.md`](BRANDS.md).

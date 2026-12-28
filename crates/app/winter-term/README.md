@@ -54,4 +54,4 @@ Configuration lives in `~/.config/winter-term/`, split across `settings.darl` an
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+The code is [MIT](LICENSE). The icons are [CC BY-NC 4.0](assets/icons/NOTICE.md): no commercial use.

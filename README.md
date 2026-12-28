@@ -55,4 +55,4 @@ Settings and key bindings are [Darl](https://github.com/taquangtrung/darl) files
 
 ## License
 
-[MIT](LICENSE)
+The code is [MIT](LICENSE). The icons are [CC BY-NC 4.0](crates/app/winter-term/assets/icons/NOTICE.md): no commercial use.

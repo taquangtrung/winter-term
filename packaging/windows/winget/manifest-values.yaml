@@ -6,7 +6,7 @@ PackageName: Winter
 Publisher: Trung Ta
 PublisherUrl: https://github.com/taquangtrung
 PackageUrl: https://github.com/taquangtrung/winter-term
-License: MIT
+License: MIT (code), CC BY-NC 4.0 (icons)
 LicenseUrl: https://github.com/taquangtrung/winter-term/blob/main/LICENSE
 ShortDescription: Terminal-first IDE with GPU rendering, Vim editing, and editors as tabs
 Description: >-

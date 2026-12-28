@@ -4,7 +4,8 @@ description = "Winter: a terminal-first IDE with GPU rendering and rich MIME-typ
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-license.workspace = true
+# The code is MIT; the bundled icons are not for commercial use.
+license = "MIT AND CC-BY-NC-4.0"
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
@@ -136,7 +137,8 @@ assets = [
     ["../../../README.md", "usr/share/doc/winter-term/README.md", "644"],
     ["../../../LICENSE", "usr/share/doc/winter-term/LICENSE", "644"],
     ["assets/icons/NOTICE.md", "usr/share/doc/winter-term/ICONS-NOTICE.md", "644"],
-    ["assets/icons/file/LICENSE", "usr/share/doc/winter-term/ICONS-FILE-LICENSE", "644"],
+    ["assets/icons/BRANDS.md", "usr/share/doc/winter-term/ICONS-BRANDS.md", "644"],
+    ["assets/icons/LICENSE", "usr/share/doc/winter-term/ICONS-LICENSE", "644"],
 ]
 
 [features]

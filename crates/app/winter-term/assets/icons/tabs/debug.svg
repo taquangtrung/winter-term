@@ -1,5 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
-  <path d="M5.5 5A2.5 2.5 0 0 1 10.5 5M2.5 5.5L4.75 7M13.5 5.5L11.25 7M2 9.25H4.5M14 9.25H11.5M2.75 13.25L5 11.25M13.25 13.25L11 11.25" stroke="#8CC265" stroke-linecap="round" stroke-linejoin="round"/>
-  <ellipse cx="8" cy="9.5" rx="3.5" ry="4.25" fill="#24401F" stroke="#8CC265"/>
-  <path d="M8 6V13" stroke="#A9DC76" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none">
+  <path d="M9 8V7a3 3 0 0 1 6 0v1" fill="#4A2326" stroke="#E5534B" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect width="10" height="12" x="7" y="8" rx="5" fill="#4A2326" stroke="#E5534B" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M12 10v8" stroke="#F49A94" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M7 11H4M17 11h3M7 14H3.5M17 14h3.5M7.5 17L5 18.5M16.5 17l2.5 1.5M9.5 4.5L8 3M14.5 4.5L16 3" stroke="#E5534B" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

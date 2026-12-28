@@ -1,0 +1,178 @@
+# Bundled logos
+
+Each logo below is a trademark or copyrighted work of its owner, shown only to identify the owner's product or file type, with no affiliation or endorsement implied. None is covered by Winter's license or by the icons' [`LICENSE`](LICENSE).
+
+- `files/agda`: Agda contributors, brand file icon traced from the official shape (agda-mode-vscode repository)
+- `files/angular`: Google, stylized brand file icon
+- `files/ansible`: Red Hat, stylized brand file icon
+- `files/asciidoc`: Eclipse Foundation / AsciiDoc, brand file icon traced from the official shape (Simple Icons)
+- `files/asdf`: asdf-vm, stylized brand file icon
+- `files/astro`: Astro, brand file icon traced from the official shape (Simple Icons)
+- `files/avro`: Apache Software Foundation, brand file icon traced from the official shape (Simple Icons)
+- `files/babel`: Babel, brand file icon traced from the official shape (Simple Icons)
+- `files/bazel`: Google / Bazel, stylized brand file icon
+- `files/biome`: Biome, brand file icon traced from the official shape (Simple Icons)
+- `files/browserslist`: Browserslist, stylized brand file icon
+- `files/buck`: Meta, brand file icon traced from the official shape (facebook/buck2 repository)
+- `files/bun`: Oven / Bun, stylized brand file icon
+- `files/caddy`: Caddy / ZeroSSL, stylized brand file icon
+- `files/cairo`: StarkWare, stylized brand file icon
+- `files/cargo`: Rust Foundation, stylized brand file icon
+- `files/circleci`: CircleCI, stylized brand file icon
+- `files/claude-md`: Anthropic, stylized brand file icon
+- `files/clippy`: Rust Foundation, stylized brand file icon
+- `files/clojure`: Rich Hickey / Clojure, brand file icon traced from the official shape (Simple Icons)
+- `files/cmake`: Kitware, stylized brand file icon
+- `files/compose`: Docker, Inc., stylized brand file icon
+- `files/composer`: Composer, stylized brand file icon
+- `files/conda`: Anaconda, Inc., brand file icon traced from the official shape (Simple Icons)
+- `files/copilot-md`: GitHub, brand file icon traced from the official shape (Simple Icons)
+- `files/cpp`: Standard C++ Foundation, brand file icon traced from the official shape (Simple Icons)
+- `files/csharp`: Microsoft, brand file icon traced from the official shape (Devicon)
+- `files/cuda`: NVIDIA, brand file icon traced from the official shape (Simple Icons)
+- `files/cursorrules`: Anysphere / Cursor, brand file icon traced from the official shape (Simple Icons)
+- `files/cypress`: Cypress.io, stylized brand file icon
+- `files/d`: D Language Foundation, stylized brand file icon
+- `files/dart`: Google, stylized brand file icon
+- `files/deno`: Deno Land Inc., brand file icon traced from the official shape (Simple Icons)
+- `files/dependabot`: GitHub, brand file icon traced from the official shape (Simple Icons)
+- `files/direnv`: direnv, stylized brand file icon
+- `files/docker`: Docker, Inc., stylized brand file icon
+- `files/dockerignore`: Docker, Inc., stylized brand file icon
+- `files/drawio`: JGraph / draw.io, stylized brand file icon
+- `files/drizzle`: Drizzle Team, stylized brand file icon
+- `files/duckdb`: DuckDB Foundation, stylized brand file icon
+- `files/editorconfig`: EditorConfig, stylized brand file icon
+- `files/elixir`: Elixir, stylized brand file icon
+- `files/elm`: Elm, stylized brand file icon
+- `files/erlang`: Ericsson / Erlang, brand file icon traced from the official shape (Simple Icons)
+- `files/eslint`: OpenJS Foundation / ESLint, stylized brand file icon
+- `files/expo`: Expo, stylized brand file icon
+- `files/figma`: Figma, Inc., stylized brand file icon
+- `files/firebase`: Google, brand file icon traced from the official shape (Simple Icons)
+- `files/fish`: fish shell, stylized brand file icon
+- `files/flutter`: Google, stylized brand file icon
+- `files/fly`: Fly.io, brand file icon traced from the official shape (Simple Icons)
+- `files/folder-docker`: Docker, Inc., stylized brand folder icon
+- `files/folder-docker-open`: Docker, Inc., stylized brand folder icon
+- `files/folder-github`: GitHub, Inc., stylized brand folder icon
+- `files/folder-github-open`: GitHub, Inc., stylized brand folder icon
+- `files/fsharp`: F# Software Foundation, stylized brand file icon
+- `files/gemfile`: Ruby / Bundler, brand file icon traced from the official shape (Simple Icons)
+- `files/gemini-md`: Google, stylized brand file icon
+- `files/gitlab-ci`: GitLab, Inc., stylized brand file icon
+- `files/gleam`: Gleam, brand file icon traced from the official shape (Simple Icons)
+- `files/go`: Google, stylized brand file icon
+- `files/go-mod`: Google, stylized brand file icon
+- `files/gradle`: Gradle, Inc., brand file icon traced from the official shape (Simple Icons)
+- `files/graphql`: GraphQL Foundation, stylized brand file icon
+- `files/graphviz`: Graphviz, stylized brand file icon
+- `files/groovy`: Apache Software Foundation, stylized brand file icon
+- `files/haskell`: Haskell, stylized brand file icon
+- `files/helm`: Cloud Native Computing Foundation, stylized brand file icon
+- `files/homebrew`: Homebrew, stylized brand file icon
+- `files/husky`: Typicode / Husky, brand file icon traced from the dog emoji Husky uses as its logo (Noto Emoji, Apache 2.0)
+- `files/idris`: Idris, brand file icon traced from the official shape (Devicon)
+- `files/java`: Oracle, brand file icon traced from the official shape (Devicon)
+- `files/javascript`: Oracle, stylized brand file icon
+- `files/jenkins`: Continuous Delivery Foundation / Jenkins, stylized brand file icon
+- `files/jest`: OpenJS Foundation / Jest, brand file icon traced from the official shape (Simple Icons)
+- `files/julia`: JuliaLang, stylized brand file icon
+- `files/jupyter`: Project Jupyter, stylized brand file icon
+- `files/kotlin`: JetBrains, stylized brand file icon
+- `files/kubernetes`: Cloud Native Computing Foundation, stylized brand file icon
+- `files/lean`: Lean FRO, stylized brand file icon
+- `files/less`: Less, stylized brand file icon
+- `files/llvm`: LLVM Foundation, stylized brand file icon
+- `files/lua`: Lua.org, brand file icon traced from the official shape (Simple Icons)
+- `files/matlab`: MathWorks, brand file icon traced from the official shape (Devicon)
+- `files/maven`: Apache Software Foundation, brand file icon traced from the official shape (Simple Icons)
+- `files/mcp-json`: Anthropic / Model Context Protocol, brand file icon traced from the official shape (Simple Icons)
+- `files/mdx`: Unified / MDX, stylized brand file icon
+- `files/mermaid`: Mermaid, brand file icon traced from the official shape (Simple Icons)
+- `files/meson`: Meson, stylized brand file icon
+- `files/mise`: mise / jdx, brand file icon traced from the official shape (jdx/mise repository)
+- `files/mongodb`: MongoDB, Inc., stylized brand file icon
+- `files/move-lang`: Move language, brand file icon traced from the official shape (move-language/move repository)
+- `files/netlify`: Netlify, brand file icon traced from the official shape (Simple Icons)
+- `files/nextjs`: Vercel / Next.js, brand file icon traced from the official shape (Simple Icons)
+- `files/nginx`: F5 / NGINX, stylized brand file icon
+- `files/nim`: Nim, brand file icon traced from the official shape (Simple Icons)
+- `files/nix`: NixOS Foundation, brand file icon traced from the official shape (Simple Icons)
+- `files/nodemon`: Remy Sharp / nodemon, brand file icon traced from the official shape (Simple Icons)
+- `files/npm`: npm, Inc. / GitHub, stylized brand file icon
+- `files/nuxt`: NuxtLabs, stylized brand file icon
+- `files/nvmrc`: nvm, brand file icon traced from the official shape (Simple Icons)
+- `files/nx`: Nrwl / Nx, brand file icon traced from the official shape (Simple Icons)
+- `files/ocaml`: OCaml Software Foundation, brand file icon traced from the official shape (Simple Icons)
+- `files/odin`: Odin, brand file icon traced from the official shape (Simple Icons)
+- `files/onnx`: LF AI & Data / ONNX, brand file icon traced from the official shape (Simple Icons)
+- `files/openapi`: OpenAPI Initiative, brand file icon traced from the official shape (Simple Icons)
+- `files/org`: Org-mode, stylized brand file icon
+- `files/oxlint`: Oxc / Boshen, brand file icon traced from the official shape (Simple Icons)
+- `files/parquet`: Apache Software Foundation, brand file icon traced from the official shape (Simple Icons)
+- `files/perl`: The Perl Foundation, brand file icon traced from the official shape (Simple Icons)
+- `files/php`: The PHP Group, brand file icon traced from the official shape (Simple Icons)
+- `files/pip`: Python Packaging Authority, stylized brand file icon
+- `files/pixi`: prefix.dev / Pixi, stylized brand file icon
+- `files/plantuml`: PlantUML, stylized brand file icon
+- `files/playwright`: Microsoft, brand file icon traced from the official shape (Devicon)
+- `files/pnpm`: pnpm, brand file icon traced from the official shape (Simple Icons)
+- `files/poetry`: Python Poetry, brand file icon traced from the official shape (Simple Icons)
+- `files/postcss`: PostCSS, brand file icon traced from the official shape (Simple Icons)
+- `files/postgres`: PostgreSQL Global Development Group, brand file icon traced from the official shape (Simple Icons)
+- `files/powershell`: Microsoft, brand file icon traced from the official shape (Devicon)
+- `files/prettier`: Prettier, brand file icon traced from the official shape (Simple Icons)
+- `files/prisma`: Prisma, stylized brand file icon
+- `files/pulumi`: Pulumi Corporation, brand file icon traced from the official shape (Simple Icons)
+- `files/purescript`: PureScript, brand file icon traced from the official shape (Simple Icons)
+- `files/python`: Python Software Foundation, stylized brand file icon
+- `files/r`: R Foundation, brand file icon traced from the official shape (Simple Icons)
+- `files/racket`: Racket, brand file icon traced from the official shape (Simple Icons)
+- `files/react`: Meta, stylized brand file icon
+- `files/react-ts`: Meta / Microsoft, stylized brand file icon
+- `files/redis`: Redis Ltd., brand file icon traced from the official shape (Simple Icons)
+- `files/remix`: Shopify / Remix, brand file icon traced from the official shape (Simple Icons)
+- `files/renovate`: Mend / Renovate, brand file icon traced from the official shape (Simple Icons)
+- `files/rollup`: Rollup, brand file icon traced from the official shape (Simple Icons)
+- `files/ruby`: Ruby Association, brand file icon traced from the official shape (Simple Icons)
+- `files/ruff`: Astral, brand file icon traced from the official shape (Simple Icons)
+- `files/rust`: Rust Foundation, brand file icon traced from the official shape (Simple Icons)
+- `files/rustfmt`: Rust Foundation, stylized brand file icon
+- `files/sass`: Sass, brand file icon traced from the official shape (Simple Icons)
+- `files/sbt`: Lightbend / sbt, brand file icon traced from the official shape (sbt/website repository)
+- `files/scala`: EPFL / Lightbend, brand file icon traced from the official shape (Simple Icons)
+- `files/scss`: Sass, brand file icon traced from the official shape (Simple Icons)
+- `files/snapcraft`: Canonical / Snapcraft, brand file icon traced from the official shape (Simple Icons)
+- `files/solidity`: Ethereum Foundation / Solidity, brand file icon traced from the official shape (Simple Icons)
+- `files/sqlite`: SQLite, brand file icon traced from the official shape (Simple Icons)
+- `files/storybook`: Storybook, brand file icon traced from the official shape (Simple Icons)
+- `files/stylelint`: Stylelint, brand file icon traced from the official shape (Simple Icons)
+- `files/stylus`: Stylus, stylized brand file icon
+- `files/svelte`: Svelte, brand file icon traced from the official shape (Simple Icons)
+- `files/swc`: Vercel / SWC, brand file icon traced from the official shape (Simple Icons)
+- `files/swift`: Apple, brand file icon traced from the official shape (Simple Icons)
+- `files/tailwind`: Tailwind Labs, brand file icon traced from the official shape (Simple Icons)
+- `files/tauri`: Tauri Programme, brand file icon traced from the official shape (Simple Icons)
+- `files/terraform`: HashiCorp, stylized brand file icon
+- `files/thrift`: Apache Software Foundation, stylized brand file icon
+- `files/tsconfig`: Microsoft, stylized brand file icon
+- `files/turbo`: Vercel / Turborepo, brand file icon traced from the official shape (Simple Icons)
+- `files/typescript`: Microsoft, brand file icon traced from the official shape (Simple Icons)
+- `files/typst`: Typst GmbH, brand file icon traced from the official shape (Simple Icons)
+- `files/uv`: Astral, brand file icon traced from the official shape (Simple Icons)
+- `files/vagrant`: HashiCorp, brand file icon traced from the official shape (Simple Icons)
+- `files/vercel`: Vercel, stylized brand file icon
+- `files/vite`: Vite, brand file icon traced from the official shape (Simple Icons)
+- `files/vitest`: Vitest, brand file icon traced from the official shape (Simple Icons)
+- `files/vlang`: V Language, brand file icon traced from the official shape (Devicon)
+- `files/vue`: Vue.js, brand file icon traced from the official shape (Simple Icons)
+- `files/wasm`: W3C WebAssembly, brand file icon traced from the official shape (Simple Icons)
+- `files/webpack`: OpenJS Foundation / webpack, brand file icon traced from the official shape (Simple Icons)
+- `files/yarn`: Yarn, brand file icon traced from the official shape (Simple Icons)
+- `files/zig`: Zig Software Foundation, brand file icon traced from the official shape (Simple Icons)
+- `marks/antigravity`: Google, brand mark traced from the official shape (Lobe Icons)
+- `marks/claude`: Anthropic, Claude brand mark
+- `marks/copilot`: GitHub, brand mark traced from the official shape (Simple Icons)
+- `marks/gemini`: Google, Gemini brand mark
+- `marks/pi-code`: Pi Code, brand mark traced from the official shape (badlogic/pi-mono repository)

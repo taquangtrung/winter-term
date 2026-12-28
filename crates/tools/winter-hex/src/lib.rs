@@ -1355,7 +1355,7 @@ impl BuiltIn for Hex {
         registrar.viewer(FileViewer {
             claims: |_| false,
             header_icons: &[],
-            icon: "file/file_hex",
+            icon: "file/binary",
             key_tables: KEY_TABLES,
             name: "hex",
             offers: |_| true,
