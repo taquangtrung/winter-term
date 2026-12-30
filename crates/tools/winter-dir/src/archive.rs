@@ -5,6 +5,7 @@
 //! archiver of its kind, run off the window's thread, one after another.
 
 use std::collections::BTreeMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use winter_model::editor::{
@@ -14,6 +15,7 @@ use winter_model::editor::{
 use super::DirEditor;
 use super::entry::{Entry, EntryKind, Meta};
 use super::notice::DirNotice;
+use super::ops;
 use super::source::{Listing, ReadPlan};
 use super::tree::Row;
 
@@ -29,6 +31,12 @@ pub(super) const TAG_ARCHIVE: &str = "archive";
 
 /// What a new archive is named when nothing better suggests itself.
 const DEFAULT_ARCHIVE: &str = "archive.tar.gz";
+
+/// What `Z` ends the archive it packs a directory into with.
+const PACKED_DIR: &str = ".tar.gz";
+
+/// What `Z` ends the file it compresses with.
+const PACKED_FILE: &str = ".gz";
 
 /// What each kind of archive or compressed file ends in, the longest
 /// first so `.tar.gz` is not read as `.gz`.
@@ -108,6 +116,15 @@ impl DirEditor {
             self.notice = Some(DirNotice::ArchivesLocalOnly);
             return EditorOutcome::Consumed;
         }
+        // Packing over an archive already there would replace it.
+        if let Some(taken) = targets
+            .iter()
+            .filter_map(|path| packed_path(path))
+            .find(|packed| ops::is_taken(packed))
+        {
+            self.notice = Some(DirNotice::ArchiveExists(name_of(&taken)));
+            return EditorOutcome::Consumed;
+        }
         self.archive_queue = targets
             .iter()
             .filter_map(|path| toggle_command(path))
@@ -139,6 +156,10 @@ impl DirEditor {
             self.notice = Some(DirNotice::NotArchiveKind(name.to_string()));
             return EditorOutcome::Consumed;
         };
+        if ops::is_taken(&self.root.join(name)) {
+            self.notice = Some(DirNotice::ArchiveExists(name.to_string()));
+            return EditorOutcome::Consumed;
+        }
         let names: Vec<String> = targets
             .iter()
             .map(|path| {
@@ -430,14 +451,24 @@ fn collect_archive_rows(
     }
 }
 
-/// Extract a single file from `archive` to a temporary file on disk for viewing.
+/// Extract a single file from `archive` to a temporary file on disk for
+/// viewing. The archive names it, so its name is always given past `--`,
+/// where no tool takes it for an option that runs something.
 pub(super) fn extract_single_file_to_temp(archive: &Path, rel_path: &str) -> Option<PathBuf> {
     let name = name_of(archive);
     let kind = kind_of(&name)?;
     let temp_dir = std::env::temp_dir().join("winter-term-archive");
     let _ = std::fs::create_dir_all(&temp_dir);
     let file_name = Path::new(rel_path).file_name()?.to_string_lossy();
-    let temp_file = temp_dir.join(format!("{}-{}", std::process::id(), file_name));
+    // Two files of one name, from two folders or two archives, are two files
+    // here: one written over the other would change under its open tab.
+    let mut place = DefaultHasher::new();
+    (archive, rel_path).hash(&mut place);
+    let temp_file = temp_dir.join(format!(
+        "{}-{:016x}-{file_name}",
+        std::process::id(),
+        place.finish()
+    ));
 
     let output = match kind {
         Kind::Zip => std::process::Command::new("unzip")
@@ -447,19 +478,19 @@ pub(super) fn extract_single_file_to_temp(archive: &Path, rel_path: &str) -> Opt
             .output(),
         Kind::Tar | Kind::TarGz | Kind::TarXz | Kind::TarBz2 | Kind::TarZst => {
             std::process::Command::new("tar")
-                .args(["-xf"])
+                .args(["-xOf"])
                 .arg(archive)
+                .arg("--")
                 .arg(rel_path)
-                .arg("-O")
                 .output()
         }
         Kind::SevenZip => std::process::Command::new("7z")
-            .args(["e", "-so"])
+            .args(["e", "-so", "--"])
             .arg(archive)
             .arg(rel_path)
             .output(),
         Kind::Rar => std::process::Command::new("unrar")
-            .args(["p", "-inul"])
+            .args(["p", "-inul", "--"])
             .arg(archive)
             .arg(rel_path)
             .output(),
@@ -486,6 +517,17 @@ fn command(program: &str, args: Vec<String>, cwd: &Path) -> CommandRequest {
         stdin: None,
         tag: TAG_ARCHIVE,
     }
+}
+
+/// The archive `Z` packs `path` into, beside it; `None` for one it extracts.
+fn packed_path(path: &Path) -> Option<PathBuf> {
+    let name = name_of(path);
+    let suffix = match kind_of(&name) {
+        Some(_) => return None,
+        None if path.is_dir() => PACKED_DIR,
+        None => PACKED_FILE,
+    };
+    Some(path.with_file_name(format!("{name}{suffix}")))
 }
 
 /// What `Z` runs on `path`: extracting it where it stands if it is an
@@ -526,7 +568,11 @@ fn toggle_command(path: &Path) -> Option<CommandRequest> {
         Some(Kind::Zst) => command("unzstd", vec!["-k".into(), whole], &dir),
         None if path.is_dir() => command(
             "tar",
-            vec!["-czf".into(), format!("{name}.tar.gz"), operand(&name)],
+            vec![
+                "-czf".into(),
+                operand(&format!("{name}{PACKED_DIR}")),
+                operand(&name),
+            ],
             &dir,
         ),
         None => command("gzip", vec!["-k".into(), whole], &dir),
@@ -661,6 +707,28 @@ mod tests {
             std::fs::read_to_string(tree.join("src/a.txt")).expect("reads"),
             "edited\n"
         );
+        let _ = std::fs::remove_dir_all(&tree);
+    }
+
+    #[test]
+    fn test_packing_never_replaces_an_archive_already_there() {
+        // Regression: `Z` on a folder ran `tar -czf` over the archive beside
+        // it, and `c` over whatever had the name typed.
+        let tree = std::env::temp_dir().join(format!("winter-dir-packed-{}", std::process::id()));
+        std::fs::create_dir_all(tree.join("src")).expect("tree");
+        std::fs::write(tree.join("src.tar.gz"), "kept").expect("archive");
+        let mut editor = DirEditor::new(tree.clone());
+        editor.pending_archive = vec![tree.join("src")];
+        assert!(matches!(
+            editor.compress_to("src.tar.gz"),
+            EditorOutcome::Consumed
+        ));
+        assert!(matches!(editor.notice, Some(DirNotice::ArchiveExists(_))));
+        assert_eq!(
+            packed_path(&tree.join("src")),
+            Some(tree.join("src.tar.gz"))
+        );
+        assert_eq!(packed_path(&tree.join("src.tar.gz")), None, "extracted");
         let _ = std::fs::remove_dir_all(&tree);
     }
 

@@ -265,7 +265,7 @@ impl EditorKind {
                     .kept_buried()
                     .with_reopen(|path, _, _| {
                         path.is_dir()
-                            .then(|| boxed(GitEditor::new(path, git_editor_command())))
+                            .then(|| boxed(GitEditor::restored(path, git_editor_command())))
                     })
             }
             EditorKind::Keys => KindInfo::new("keys", "Shortcut Keys"),
@@ -1349,13 +1349,7 @@ impl App {
         if let Some(state) = &saved.state {
             editor.restore_session_state(state);
         }
-        // A view that knows nothing until git answers has to ask, as it does
-        // when opened; restored without the request it would wait for ever.
-        let first = editor.with_kind(GitEditor::initial_request);
         self.open_tabs.insert_editor(id, kind, editor);
-        if let Some(first) = first {
-            self.spawn_job(id, first);
-        }
         true
     }
 

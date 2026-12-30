@@ -1029,6 +1029,7 @@ fn read_sides(paths: &[PathBuf]) -> Result<Vec<DiffText>, String> {
                     lines: loaded.lines,
                     path: Some(path.clone()),
                     shape: Some(loaded.shape),
+                    stamp: Some(loaded.stamp),
                 })
                 .map_err(|e| format!("compare: {}: {e}", path.display()))
         })

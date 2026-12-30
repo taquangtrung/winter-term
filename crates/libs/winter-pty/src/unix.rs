@@ -51,6 +51,9 @@ const RESET_SIGNALS: [libc::c_int; 6] = [
 /// Linux, its own folder on macOS and the BSDs.
 const OPEN_FDS: &str = "/dev/fd";
 
+/// The first descriptor past standard input, output, and error.
+const FIRST_INHERITED_FD: libc::c_uint = 3;
+
 // ========================================================================
 // Data Structures
 // ========================================================================
@@ -79,7 +82,7 @@ struct PtyWriter(File);
 #[derive(Debug)]
 struct UnixChild(std::process::Child);
 
-/// What ends a program by its process id: `SIGHUP`, as a terminal closing.
+/// What ends a program by its process id, while another thread waits for it.
 #[derive(Debug)]
 struct Signaller {
     pid: libc::pid_t,
@@ -90,6 +93,9 @@ struct Signaller {
 /// for and signal. Adopted alongside [`adopt_master`].
 #[derive(Debug)]
 pub struct AdoptedChild {
+    /// How it ended, once seen to: its process id may be another program's
+    /// from then on, so it is neither waited for nor signalled again.
+    ended: Option<ExitStatus>,
     pid: libc::pid_t,
 }
 
@@ -151,8 +157,9 @@ impl SlavePty for UnixSlave {
         process.stdin(stdio()?).stdout(stdio()?).stderr(stdio()?);
         // SAFETY: the closure runs in the child between `fork` and `exec`,
         // calling only what POSIX allows there (signal settings, `setsid`,
-        // `ioctl`, `close`) bar the listing of open descriptors, which
-        // reads a folder as winter-pty and WezTerm have done for years.
+        // `ioctl`, `fcntl`) bar the listing of open descriptors where the
+        // system cannot mark them all at once, which reads a folder as
+        // WezTerm has done for years.
         unsafe {
             process.pre_exec(prepare_child);
         }
@@ -241,16 +248,8 @@ impl ChildKiller for UnixChild {
     /// Ask it to end with `SIGHUP`, as a terminal closing does, and kill it
     /// if it is still running a moment later.
     fn kill(&mut self) -> io::Result<()> {
-        hang_up(self.0.id() as libc::pid_t)?;
-        for look in 0..HANGUP_LOOKS {
-            if look > 0 {
-                std::thread::sleep(HANGUP_LOOK_APART);
-            }
-            if self.0.try_wait()?.is_some() {
-                return Ok(());
-            }
-        }
-        self.0.kill()
+        let pid = self.0.id() as libc::pid_t;
+        end_child(pid, || Ok(self.0.try_wait()?.is_some()))
     }
 
     fn clone_killer(&self) -> Box<dyn ChildKiller + Send + Sync> {
@@ -265,8 +264,21 @@ impl ChildKiller for UnixChild {
 // ========================================================================
 
 impl ChildKiller for Signaller {
+    /// Ask it to end with `SIGHUP`, and see to it on a thread that it did:
+    /// the program is another thread's to wait for, so whether it still runs
+    /// is asked without reaping it.
     fn kill(&mut self) -> io::Result<()> {
-        hang_up(self.pid)
+        let pid = self.pid;
+        if !is_running(pid) {
+            return Ok(());
+        }
+        signal(pid, libc::SIGHUP)?;
+        std::thread::Builder::new()
+            .name("winter pty end".into())
+            .spawn(move || {
+                let _ = end_after_grace(pid, || Ok(!is_running(pid)));
+            })?;
+        Ok(())
     }
 
     fn clone_killer(&self) -> Box<dyn ChildKiller + Send + Sync> {
@@ -282,12 +294,21 @@ impl AdoptedChild {
     /// The child whose process id is `pid`.
     pub fn new(pid: u32) -> Self {
         Self {
+            ended: None,
             pid: pid as libc::pid_t,
         }
     }
 
     /// How it ended, waiting with `flags`: `None` while it runs.
-    fn wait_with(&self, flags: libc::c_int) -> io::Result<Option<ExitStatus>> {
+    fn wait_with(&mut self, flags: libc::c_int) -> io::Result<Option<ExitStatus>> {
+        if self.ended.is_none() {
+            self.ended = self.look(flags)?;
+        }
+        Ok(self.ended.clone())
+    }
+
+    /// Ask the system how it ended, waiting with `flags`.
+    fn look(&self, flags: libc::c_int) -> io::Result<Option<ExitStatus>> {
         let mut status: libc::c_int = 0;
         // SAFETY: `status` outlives the call, which only writes it.
         match unsafe { libc::waitpid(self.pid, &mut status, flags) } {
@@ -324,16 +345,13 @@ impl Child for AdoptedChild {
 }
 
 impl ChildKiller for AdoptedChild {
+    /// Ends it as a program started by this run is ended.
     fn kill(&mut self) -> io::Result<()> {
-        // SAFETY: `kill` takes plain values and touches no memory.
-        match unsafe { libc::kill(self.pid, libc::SIGKILL) } {
-            0 => Ok(()),
-            _ => Err(io::Error::last_os_error()),
-        }
+        end_child(self.pid, || Ok(self.try_wait()?.is_some()))
     }
 
     fn clone_killer(&self) -> Box<dyn ChildKiller + Send + Sync> {
-        Box::new(AdoptedChild { pid: self.pid })
+        Box::new(Signaller { pid: self.pid })
     }
 }
 
@@ -544,32 +562,89 @@ fn prepare_child() -> io::Result<()> {
             return Err(io::Error::last_os_error());
         }
     }
-    close_inherited_fds();
+    leave_inherited_fds();
     Ok(())
 }
 
-/// Close every descriptor past the standard three: desktops leak some into
-/// the programs they start (Cocoa on macOS, shell extensions on GNOME),
-/// and a program in a terminal should not hold them.
-fn close_inherited_fds() {
+/// Have every descriptor past the standard three closed as the program
+/// starts: desktops leak some into the programs they start (Cocoa on macOS,
+/// shell extensions on GNOME), and a program in a terminal should not hold
+/// them. Not closed here and now: one of them is how a program that cannot
+/// be started is reported to the process starting it.
+fn leave_inherited_fds() {
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: the call takes plain values and touches no memory.
+        let marked = unsafe {
+            libc::syscall(
+                libc::SYS_close_range,
+                FIRST_INHERITED_FD,
+                libc::c_uint::MAX,
+                libc::CLOSE_RANGE_CLOEXEC,
+            )
+        };
+        if marked == 0 {
+            return;
+        }
+    }
+    // Another system, or a kernel without the call.
     let Ok(listed) = std::fs::read_dir(OPEN_FDS) else {
         return;
     };
-    let open: Vec<libc::c_int> = listed
+    let open = listed
         .filter_map(Result::ok)
-        .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
-        .filter(|fd| *fd > 2)
-        .collect();
+        .filter_map(|entry| entry.file_name().to_str()?.parse::<libc::c_int>().ok())
+        .filter(|fd| *fd >= FIRST_INHERITED_FD as libc::c_int);
     for fd in open {
-        // SAFETY: closing a descriptor number touches no memory.
-        unsafe { libc::close(fd) };
+        // SAFETY: `fcntl` on a descriptor number touches no memory.
+        unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
     }
 }
 
-/// Send `SIGHUP` to `pid`.
-fn hang_up(pid: libc::pid_t) -> io::Result<()> {
+/// End the child `pid`: ask it to with `SIGHUP`, then kill it if `ended`
+/// still says it runs a moment later. One that ended already is left alone,
+/// since its process id may be another program's by now.
+fn end_child(pid: libc::pid_t, mut ended: impl FnMut() -> io::Result<bool>) -> io::Result<()> {
+    if ended()? {
+        return Ok(());
+    }
+    signal(pid, libc::SIGHUP)?;
+    end_after_grace(pid, ended)
+}
+
+/// Kill the child `pid`, asked to end just now, unless `ended` says it did
+/// within the time it is given.
+fn end_after_grace(
+    pid: libc::pid_t,
+    mut ended: impl FnMut() -> io::Result<bool>,
+) -> io::Result<()> {
+    for look in 0..HANGUP_LOOKS {
+        if look > 0 {
+            std::thread::sleep(HANGUP_LOOK_APART);
+        }
+        if ended()? {
+            return Ok(());
+        }
+    }
+    signal(pid, libc::SIGKILL)
+}
+
+/// Whether `pid` is a child of this process that still runs, asked without
+/// reaping it.
+fn is_running(pid: libc::pid_t) -> bool {
+    // SAFETY: `siginfo_t` is plain data, zeroed before `waitid` fills it.
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let flags = libc::WEXITED | libc::WNOHANG | libc::WNOWAIT;
+    // SAFETY: `info` outlives the call, which only writes it.
+    let asked = unsafe { libc::waitid(libc::P_PID, pid as libc::id_t, &mut info, flags) };
+    // SAFETY: zeroed, or filled in by `waitid` for a child that ended.
+    asked == 0 && unsafe { info.si_pid() } == 0
+}
+
+/// Send `signal` to `pid`.
+fn signal(pid: libc::pid_t, signal: libc::c_int) -> io::Result<()> {
     // SAFETY: `kill` takes plain values and touches no memory.
-    match unsafe { libc::kill(pid, libc::SIGHUP) } {
+    match unsafe { libc::kill(pid, signal) } {
         0 => Ok(()),
         _ => Err(io::Error::last_os_error()),
     }
@@ -721,6 +796,68 @@ mod tests {
         let status = child.wait().expect("ended");
         assert!(!status.success());
         assert!(status.signal().is_some(), "by a signal: {status:?}");
+    }
+
+    /// A program that ignores being asked to end, on a terminal of its own,
+    /// once it does.
+    fn stubborn() -> (Box<dyn MasterPty + Send>, Box<dyn Child + Send + Sync>) {
+        let pair = NativePtySystem.openpty(PtySize::default()).expect("a pty");
+        let child = pair
+            .slave
+            .spawn_command(sh("trap '' HUP; echo ready; while :; do sleep 0.1; done"))
+            .expect("starts");
+        let mut reader = pair.master.try_clone_reader().expect("a reader");
+        let mut printed = [0u8; 64];
+        assert!(reader.read(&mut printed).expect("prints") > 0);
+        (pair.master, child)
+    }
+
+    #[test]
+    fn test_a_killer_apart_from_its_program_ends_one_that_ignores_the_hangup() {
+        // Regression: it was asked once and left running, with no session
+        // to show it.
+        let (_master, mut child) = stubborn();
+        child.clone_killer().kill().expect("asked");
+        assert_eq!(
+            child.wait().expect("ended").signal(),
+            Some(signal_name(libc::SIGKILL).as_str())
+        );
+        child.clone_killer().kill().expect("ended already");
+    }
+
+    #[test]
+    fn test_an_adopted_program_is_asked_to_end_before_it_is_killed() {
+        // Regression: after a reload every shell was killed outright, its
+        // history unsaved.
+        let pair = NativePtySystem.openpty(PtySize::default()).expect("a pty");
+        let started = pair
+            .slave
+            .spawn_command(sh(
+                "trap 'exit 7' HUP; echo ready; while :; do sleep 0.1; done",
+            ))
+            .expect("starts");
+        let mut reader = pair.master.try_clone_reader().expect("a reader");
+        let mut printed = [0u8; 64];
+        assert!(reader.read(&mut printed).expect("prints") > 0);
+        let mut child = AdoptedChild::new(started.process_id().expect("a pid"));
+        child.kill().expect("ends");
+        assert_eq!(child.wait().expect("ended").exit_code(), 7);
+        child.kill().expect("ended already: no signal goes out");
+    }
+
+    #[test]
+    fn test_a_program_the_system_cannot_start_is_an_error() {
+        // Regression: the child closed the descriptor its failure is told
+        // on, so it looked started.
+        use std::os::unix::fs::PermissionsExt;
+        let path = std::env::temp_dir().join(format!("winter-pty-bad-{}", std::process::id()));
+        std::fs::write(&path, "#!/no/such/interpreter\n").expect("a script");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("runs");
+        let pair = NativePtySystem.openpty(PtySize::default()).expect("a pty");
+        let started = pair.slave.spawn_command(CommandBuilder::new(&path));
+        let _ = std::fs::remove_file(&path);
+        let error = started.err().map(|error| error.to_string());
+        assert!(error.is_some_and(|error| error.contains("failed to start")));
     }
 
     #[test]

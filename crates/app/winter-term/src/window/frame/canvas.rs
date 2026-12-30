@@ -45,7 +45,8 @@ pub(in crate::window) struct Textures {
     ///
     /// Cleared when the cell size or the icons' colors change, because every
     /// entry was rasterized for the old one: see [`App::icon_texture`].
-    pub(in crate::window) icons: HashMap<(String, u32, u32), Option<u64>>,
+    pub(in crate::window) icons:
+        HashMap<(String, Option<winter_theme::Rgb>, u32, u32), Option<u64>>,
     /// The pixel box `icons` was filled for.
     pub(in crate::window) icon_box: (u32, u32),
     /// The colors `icons` was filled in.

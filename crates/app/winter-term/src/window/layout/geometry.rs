@@ -195,10 +195,11 @@ impl App {
     }
 
     /// Which edge a held drag scrolls toward, `true` for the top: `None`
-    /// when the button is up, nothing is selected, or the pointer is clear
-    /// of both margins.
+    /// when the button is up, no terminal's text is selected (a page scrolls
+    /// itself), or the pointer is clear of both margins.
     fn auto_scroll_edge(&self) -> Option<bool> {
-        if !self.input.pointer.mouse_down || self.term.selection.span.is_none() {
+        let selected = self.term.selection.span.as_ref()?;
+        if !self.input.pointer.mouse_down || self.open_tabs.terminal(&selected.tab).is_none() {
             return None;
         }
         let vp = self.viewport_rect();
@@ -490,6 +491,14 @@ mod tests {
         let vp = app.viewport_rect();
         app.input.pointer.cursor_pos = (10.0, vp.y + vp.height / 2.0);
         assert_eq!(app.auto_scroll_deadline(), None, "clear of both edges");
+
+        // Regression: over a page nothing scrolled, and the step stayed due,
+        // so the loop span for as long as the button was held.
+        app.input.pointer.cursor_pos = (10.0, just_inside_top_edge(&app));
+        if let Some(span) = &mut app.term.selection.span {
+            span.tab = TabId(2);
+        }
+        assert_eq!(app.auto_scroll_deadline(), None, "no terminal's text");
     }
 
     #[test]

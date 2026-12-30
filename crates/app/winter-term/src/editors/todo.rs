@@ -190,6 +190,8 @@ struct Todos {
     searching: bool,
     /// The row the cursor is on, a comment's whenever there is one.
     selected: usize,
+    /// How many files hold a keyword but were too large to read.
+    too_large: usize,
     /// The keys of a sequence typed so far (`g` of `g g`).
     typed: Vec<Key>,
 }
@@ -238,6 +240,7 @@ impl TodoPage {
                 scope: 0,
                 searching: false,
                 selected: 0,
+                too_large: 0,
                 typed: Vec::new(),
             }),
         }
@@ -328,7 +331,9 @@ impl Page for TodoPage {
     fn status(&self) -> EditorStatus {
         EditorStatus {
             mode: None,
-            segments: vec![self.view.state().tally()],
+            segments: std::iter::once(self.view.state().tally())
+                .chain(skipped_files(self.view.state().too_large))
+                .collect(),
         }
     }
 
@@ -368,6 +373,7 @@ impl Todos {
     /// on where that is still there.
     fn take_found(&mut self, found: SearchResult) {
         self.searching = false;
+        self.too_large = found.too_large;
         let was = self.selected_todo().cloned();
         self.found = found
             .hits
@@ -619,10 +625,15 @@ impl HostedView for Todos {
     fn view(&self) -> Element<'_, Self> {
         let body: Element<'_, Self> = match (self.rows.is_empty(), self.searching) {
             (true, true) => text(SEARCHING).muted().into(),
-            (true, false) => column([
-                text(NOTHING_FOUND).into(),
-                text(NOTHING_FOUND_DETAIL).muted().into(),
-            ]),
+            (true, false) => column(
+                [
+                    text(NOTHING_FOUND).into(),
+                    text(NOTHING_FOUND_DETAIL).muted().into(),
+                ]
+                .into_iter()
+                .chain(skipped_files(self.too_large).map(|skipped| text(skipped).muted().into()))
+                .collect::<Vec<_>>(),
+            ),
             // A project can hold thousands of comments.
             (false, _) => lazy_column(self, self.selected)
                 .on_shown(|todos: &mut Self, rows| todos.page = rows.len())
@@ -659,6 +670,16 @@ pub(crate) fn todo_of(hit: &SearchHit, keywords: &[String]) -> Option<Todo> {
         source: hit.text.clone(),
         words: words_after(&rest[keywords[keyword].len()..]),
     })
+}
+
+/// What is said of the `count` files holding a keyword that were too large
+/// to read, `None` where there are none.
+pub(crate) fn skipped_files(count: usize) -> Option<String> {
+    match count {
+        0 => None,
+        1 => Some("1 large file skipped".to_string()),
+        count => Some(format!("{count} large files skipped")),
+    }
 }
 
 /// Whether `hit` holds one of `keywords` as a todo, `comments` reading its
@@ -762,7 +783,7 @@ mod tests {
             page.on_tick(Instant::now()),
             EditorOutcome::Job(JobRequest::Search(_))
         ));
-        page.on_job(JobReply::Search(SearchResult { hits }));
+        page.on_job(JobReply::Search(SearchResult { hits, too_large: 0 }));
         page
     }
 
@@ -933,8 +954,25 @@ mod tests {
                 hit("src/0.rs", 2, "// TODO: new"),
                 hit("src/b.py", 1, "# TODO"),
             ],
+            too_large: 0,
         }));
         assert_eq!(selected(&page), Some(("src/b.py".to_string(), 1)));
+    }
+
+    #[test]
+    fn test_files_too_large_to_read_are_said_with_and_without_comments() {
+        let mut page = sample();
+        assert_eq!(page.status().segments.len(), 1, "nothing skipped");
+        page.on_job(JobReply::Search(SearchResult {
+            hits: Vec::new(),
+            too_large: 2,
+        }));
+        assert_eq!(
+            page.status().segments.last().map(String::as_str),
+            Some("2 large files skipped")
+        );
+        let shown = text_of(&drawn(&mut page, &TestWindow::new(1000, 800)));
+        assert!(shown.contains("2 large files skipped"), "{shown:?}");
     }
 
     #[test]

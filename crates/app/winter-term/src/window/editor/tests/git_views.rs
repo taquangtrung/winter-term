@@ -632,12 +632,15 @@ fn test_a_merge_message_gets_no_staged_pane() {
     assert!(app.host.commit_companions.is_empty());
 }
 
+/// Regression: a reload asked git about every buried Git buffer at once,
+/// more than could run, and the rest said git had failed.
 #[test]
-fn test_a_restored_git_tab_asks_git_for_its_repository() {
+fn test_a_restored_git_buffer_asks_git_only_once_shown() {
     let dir = std::env::temp_dir().join(format!("winter-restore-git-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
-    let editor = EditorSession {
-        buried: false,
+    let id = TabId(7);
+    let saved = EditorSession {
+        buried: true,
         list: None,
         id: 7,
         kind: EditorKind::Git.name().to_string(),
@@ -646,22 +649,18 @@ fn test_a_restored_git_tab_asks_git_for_its_repository() {
         state: None,
     };
     let mut app = App::new();
-    assert!(app.host.jobs.busy_owners().is_empty());
-    assert!(app.restore_editor(TabId(7), &editor));
-    assert!(
-        !app.host.jobs.busy_owners().is_empty(),
-        "its first read is under way, not awaited"
-    );
-
-    let dir_editor = EditorSession {
-        kind: EditorKind::Dir.name().to_string(),
-        ..editor
-    };
-    let mut app = App::new();
-    assert!(app.restore_editor(TabId(8), &dir_editor));
+    assert!(app.restore_editor(id, &saved));
     assert!(
         app.host.jobs.busy_owners().is_empty(),
-        "a listing reads on its own"
+        "out of sight, git is asked nothing"
+    );
+
+    app.layout_mut().add_tab(id);
+    app.sync_shown();
+    let owner = app.open_tabs.owner_of(&id).expect("a buffer");
+    assert!(
+        app.host.jobs.is_busy_for(owner),
+        "shown, its first read is under way"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

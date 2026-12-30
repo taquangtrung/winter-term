@@ -8,7 +8,7 @@
 //! has it filled in here, so the secret never reaches the extension.
 
 use std::io::Write;
-use std::process::Stdio;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use winter_base::process;
@@ -45,17 +45,7 @@ pub(crate) fn send(extension: &str, request: &Request) -> Result<Response, Fetch
         return Err(FetchError::NotAllowed);
     }
     let headers = header_lines(extension, request)?;
-    let mut command = process::command(CURL);
-    command
-        .args(["--silent", "--max-time"])
-        .arg(TIMEOUT.as_secs().to_string())
-        .args(["--proto", "=https", "--header", "@-"])
-        .args(["--write-out", STATUS_TRAILER]);
-    if let Some(body) = &request.body {
-        command.args(["--request", "POST", "--data-binary", body]);
-    }
-    let mut child = command
-        .arg(&request.url)
+    let mut child = curl(request)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -68,6 +58,24 @@ pub(crate) fn send(extension: &str, request: &Request) -> Result<Response, Fetch
     }
     let output = child.wait_with_output().map_err(|_| FetchError::Failed)?;
     split_status(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// The `curl` that makes `request`, its headers read from standard input.
+fn curl(request: &Request) -> Command {
+    let mut command = process::command(CURL);
+    command
+        .args(["--silent", "--max-time"])
+        .arg(TIMEOUT.as_secs().to_string())
+        .args(["--proto", "=https", "--header", "@-"])
+        .args(["--write-out", STATUS_TRAILER]);
+    if let Some(body) = &request.body {
+        // Raw: the other data options read a body starting with `@` as the
+        // name of a file to send, which would let an extension send any file
+        // the user can read.
+        command.args(["--request", "POST", "--data-raw", body]);
+    }
+    command.arg(&request.url);
+    command
 }
 
 /// `request`'s headers as whole lines, `Name: value`, each secret they name
@@ -117,6 +125,16 @@ mod tests {
         );
         assert_eq!(split_status("\n000"), Err(FetchError::Failed));
         assert_eq!(split_status(""), Err(FetchError::Failed));
+    }
+
+    #[test]
+    fn test_a_body_is_sent_as_it_is_never_read_as_a_file_s_name() {
+        let mut request = Request::new("https://example.com/");
+        request.body = Some("@/etc/passwd".to_string());
+        let command = curl(&request);
+        let args: Vec<_> = command.get_args().filter_map(|arg| arg.to_str()).collect();
+        let at = args.iter().position(|arg| *arg == "@/etc/passwd");
+        assert_eq!(at.map(|at| args[at - 1]), Some("--data-raw"));
     }
 
     #[test]

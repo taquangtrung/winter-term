@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::popup::REBASE_RESET_AUTHOR;
+use winter_model::paint::IconKind;
 
 #[test]
 fn test_plus_asks_the_status_view_for_more_recent_commits() {
@@ -903,15 +904,21 @@ fn test_a_commits_file_band_carries_an_icon() {
         .iter()
         .find(|row| row_text(&row.spans).contains("src/a.rs"))
         .expect("the file band");
+    let of_files = |row: &rows::ViewRow| -> Vec<IconKind> {
+        let kinds = row.icons.iter().map(|icon| icon.kind.clone());
+        kinds
+            .filter(|kind| matches!(kind, IconKind::File { .. }))
+            .collect()
+    };
     assert_eq!(
-        band.icon.as_ref().map(|icon| &icon.kind),
-        Some(&winter_model::paint::IconKind::File {
+        of_files(band),
+        [IconKind::File {
             name: "a.rs".to_string()
-        }),
+        }],
         "the band names its icon for the file's leaf"
     );
     assert!(
-        output.rows.iter().filter(|row| row.icon.is_some()).count() == 1,
+        output.rows.iter().flat_map(of_files).count() == 1,
         "only the file band carries one; hunk lines do not"
     );
 }

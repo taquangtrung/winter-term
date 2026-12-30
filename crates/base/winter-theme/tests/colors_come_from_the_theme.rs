@@ -21,6 +21,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the icon artwork's own colors, and their counterparts on a light theme",
     ),
     (
+        "app/winter-term/src/icons/mod.rs",
+        "SYMBOL_COLOR",
+        "the gray a symbol's artwork is written in, replaced by a theme's color",
+    ),
+    (
         "tools/winter-pdf/src/lib.rs",
         "BLANK_",
         "a page not drawn yet is white paper, or black while inverted",

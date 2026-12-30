@@ -21,6 +21,10 @@ use winter_proto::MAX_PATCH_OPS;
 /// it, so forty copies in a short escape would ask for a trillion values.
 const MAX_DOCUMENT_NODES: usize = 100_000;
 
+/// The most text a document may grow to through `copy`: one long string is
+/// one value, so the count of them alone would let it double without end.
+const MAX_DOCUMENT_TEXT: usize = 16 * 1024 * 1024;
+
 // ============================================================================
 // Application
 // ============================================================================
@@ -48,6 +52,19 @@ fn node_count(value: &Value) -> usize {
         Value::Array(items) => items.iter().map(node_count).sum(),
         Value::Object(fields) => fields.values().map(node_count).sum(),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => 0,
+    }
+}
+
+/// The bytes of text `value` holds, its keys and every nested string.
+fn text_bytes(value: &Value) -> usize {
+    match value {
+        Value::Array(items) => items.iter().map(text_bytes).sum(),
+        Value::Object(fields) => fields
+            .iter()
+            .map(|(key, value)| key.len() + text_bytes(value))
+            .sum(),
+        Value::String(text) => text.len(),
+        Value::Null | Value::Bool(_) | Value::Number(_) => 0,
     }
 }
 
@@ -96,11 +113,14 @@ fn apply_op(document: &mut Value, op: &Value) -> bool {
             let Some(from_tokens) = pointer_tokens(from) else {
                 return true;
             };
-            let Some(copied) = navigate(document, &from_tokens).map(|source| node_count(source))
-            else {
+            let source = navigate(document, &from_tokens)
+                .map(|source| (node_count(source), text_bytes(source)));
+            let Some((nodes, text)) = source else {
                 return true;
             };
-            if copied + node_count(document) > MAX_DOCUMENT_NODES {
+            if nodes + node_count(document) > MAX_DOCUMENT_NODES
+                || text + text_bytes(document) > MAX_DOCUMENT_TEXT
+            {
                 return true;
             }
             if let Some(value) = navigate(document, &from_tokens).cloned() {
@@ -380,5 +400,17 @@ mod tests {
             node_count(&document) > 1000,
             "copies within the cap still happen"
         );
+    }
+
+    #[test]
+    fn test_copying_a_long_string_cannot_grow_the_document_without_bound() {
+        // A handful of values, each long: sixteen copies under the count
+        // alone asked for tens of gigabytes.
+        let mut document = serde_json::json!({"a": ["x".repeat(1024 * 1024)]});
+        let copy = serde_json::json!({"op": "copy", "from": "", "path": "/a/-"});
+        apply(&mut document, &Value::Array(vec![copy; 16]));
+        let text = text_bytes(&document);
+        assert!(text <= MAX_DOCUMENT_TEXT, "{text}");
+        assert!(text > 1024 * 1024, "copies within the cap still happen");
     }
 }

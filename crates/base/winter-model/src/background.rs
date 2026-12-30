@@ -33,6 +33,10 @@ pub struct Background<T> {
     done: Arc<AtomicBool>,
 }
 
+/// Marks its work done and wakes the window when dropped, so work that
+/// panicked ends too, with no answer, rather than being waited on for good.
+struct Finish(Arc<AtomicBool>);
+
 // ========================================================================
 // Background
 // ========================================================================
@@ -51,9 +55,8 @@ impl<T: Send + 'static> Background<T> {
         let spawned = thread::Builder::new()
             .name(name.to_string())
             .spawn(move || {
+                let _finish = Finish(finished);
                 let _ = send.send(work(&flag));
-                finished.store(true, Ordering::Release);
-                wake_window();
             });
         if spawned.is_err() {
             // No thread to be had: the answer never comes, which the caller
@@ -84,6 +87,13 @@ impl<T: Send + 'static> Background<T> {
     /// start.
     pub fn is_done(&self) -> bool {
         self.done.load(Ordering::Acquire)
+    }
+}
+
+impl Drop for Finish {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+        wake_window();
     }
 }
 
@@ -125,6 +135,19 @@ mod tests {
         }
         assert!(work.is_done(), "said done once it answered");
         assert_eq!(work.poll(), Some("done"));
+    }
+
+    #[test]
+    fn test_work_that_panics_is_done_with_no_answer() {
+        // Regression: it never said it was done, so its editor waited on it
+        // and refused all that came after.
+        let work: Background<()> = Background::start("test", |_| panic!("broken work"));
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !work.is_done() && std::time::Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert!(work.is_done());
+        assert_eq!(work.poll(), None);
     }
 
     #[test]

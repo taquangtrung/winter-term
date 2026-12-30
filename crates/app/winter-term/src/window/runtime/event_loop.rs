@@ -171,9 +171,10 @@ impl Application for App {
                 let pages = app.page_views_deadline(&mut cx.event_cx(window));
                 let texts = app.text_editors_deadline(&mut cx.event_cx(window));
                 let scrollbars = app.scrollbars_deadline(&mut cx.event_cx(window));
+                let spinners = app.spinners_deadline(&mut cx.event_cx(window));
                 let tree = app.view_tree_deadline(&mut cx.event_cx(window));
                 wakeup = [
-                    wakeup, tooltip, strips, floating, pages, texts, scrollbars, tree,
+                    wakeup, tooltip, strips, floating, pages, texts, scrollbars, spinners, tree,
                 ]
                 .into_iter()
                 .flatten()
@@ -406,6 +407,13 @@ impl App {
             self.quit_if_requested(cx);
         }
         match input {
+            // A popup that opened under a held button took its release: the
+            // press is over all the same, and nothing goes on dragging.
+            Input::PointerButton(button)
+                if picked && !button.pressed && self.input.pointer.holds_press() =>
+            {
+                self.handle_mouse_input(false, button.button);
+            }
             _ if picked => {}
             Input::Key(key) => self.on_key(*key, true, cx),
             Input::KeyReleased(key) => self.on_key(*key, false, cx),
@@ -486,6 +494,19 @@ impl App {
         self.sync_editor_hint();
     }
 
+    /// Turn the app-wide "what is drawn no longer matches the state" flag
+    /// into the one redraw request it stands for. This is the only place a
+    /// redraw is requested: every change sets `dirty` and leaves the frame
+    /// to this. Taken rather than read, so one request is made per batch
+    /// of changes; misty coalesces a redraw already pending.
+    fn request_frame(&mut self) {
+        if let Some(window) = &self.window
+            && std::mem::take(&mut self.dirty)
+        {
+            window.request_redraw();
+        }
+    }
+
     /// The work done between events before the loop sleeps until the next
     /// deadline.
     fn prepare_wait(
@@ -501,6 +522,8 @@ impl App {
         if self.runtime.exit.reload_pending {
             self.runtime.exit.reload_pending = false;
             self.reload(cx);
+            // Refused, it says so in the window.
+            self.request_frame();
             return None;
         }
 
@@ -523,6 +546,8 @@ impl App {
         // A tab closed on its own hands the keyboard on.
         self.sync_focus_reports();
         if self.quit_if_requested(cx) {
+            // Asked about first, the question is there to draw.
+            self.request_frame();
             return None;
         }
         watchdog::stage(Stage::new("read the terminals"));
@@ -678,16 +703,13 @@ impl App {
         let search_tick = self.settle_search(Instant::now());
         let prompt_tick = self.settle_prompt_input(Instant::now());
 
-        // Turn the app-wide "what is drawn no longer matches the state" flag
-        // into the one redraw request it stands for. This is the only place a
-        // redraw is requested: every change sets `dirty` and leaves the frame
-        // to this. Taken rather than read, so one request is made per batch
-        // of changes; misty coalesces a redraw already pending.
-        if let Some(window) = &self.window
-            && std::mem::take(&mut self.dirty)
-        {
-            window.request_redraw();
-        }
+        // The last steps that change what is drawn: past the request below,
+        // a change would wait for whatever wakes the loop next.
+        let now = Instant::now();
+        let wheel = self.step_wheel(now);
+        let focus_flash = self.tick_focus_flash(now);
+        let yank_flash = self.expire_yank_flash();
+        self.request_frame();
 
         // Nothing is polled: each source wakes the loop when it has
         // something, or names the moment it next needs a turn here.
@@ -699,9 +721,6 @@ impl App {
         )
         .then_some(self.blink.next_flip);
         let text_blink = self.blink.text.deadline(self.is_text_blink_active());
-        let wheel = self.step_wheel(now);
-        let focus_flash = self.tick_focus_flash(now);
-        let yank_flash = self.expire_yank_flash();
         let hint = self.hint_deadline().filter(|deadline| *deadline > now);
         let live_layout = self.keep_live_layout(now);
         let sync_hold = self
@@ -776,6 +795,50 @@ mod tests {
             output_frame_at(Some(just), now),
             just + OUTPUT_FRAME_INTERVAL
         );
+    }
+
+    #[test]
+    fn test_a_release_over_a_dialog_ends_the_press_it_opened_under() {
+        // Regression: the dialog took the release, and the pointer, moving
+        // with no button held, went on selecting or resizing.
+        let mut window = misty::testing::TestApp::new(App::new(), "Winter", 800, 600);
+        window.about_to_wait();
+        window.update(|app| {
+            app.input.pointer.mouse_down = true;
+            app.input.pointer.divider_drag = Some((400.0, 300.0));
+            app.ask_to_restart_server("older".to_string());
+        });
+        window.window().frame();
+        window.send(&Input::PointerButton(misty::ButtonInput::release(
+            misty::PointerButton::Left,
+            misty::Point::new(400.0, 300.0),
+        )));
+        let app = window.app();
+        assert!(app.parts.dialog_open(), "still asking");
+        assert!(!app.input.pointer.holds_press());
+    }
+
+    #[test]
+    fn test_a_flash_that_ends_is_drawn_away_at_once() {
+        // Regression: it ended after the frame was asked for, so it stayed
+        // lit until something else woke the loop.
+        let mut window = misty::testing::TestApp::new(App::new(), "Winter", 800, 600);
+        window.about_to_wait();
+        window.update(|app| {
+            let lit = crate::window::Selection {
+                block: false,
+                start_row: 0,
+                start_col: 0,
+                end_row: 0,
+                end_col: 1,
+                tab: app.layout().focused(),
+            };
+            app.term.yank_flash = Some((lit, Instant::now()));
+        });
+        window.window().take_redraw();
+        window.about_to_wait();
+        assert!(window.app().term.yank_flash.is_none());
+        assert!(!window.app().dirty, "the change was handed to a frame");
     }
 
     #[test]

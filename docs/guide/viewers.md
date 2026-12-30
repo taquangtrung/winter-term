@@ -41,7 +41,7 @@ Hex shows a file's bytes, as many to a row as the pane is wide for, beside the c
 | Any character | While editing the characters, write its bytes |
 | `p` | While editing, write what was copied over the bytes from the cursor |
 | `u` / `C-r` | While editing, take the last edit back, make it again |
-| `C-S-s` | Write the file |
+| `C-S-s` | Write the file, asking first if another program changed it |
 
 Editing writes over the bytes, so the file keeps its size: typing or pasting stops at its end. A search, and a paste, read hex digits as the bytes they spell (`de ad be ef`, spaces optional) and anything else as text. Put text in quotes when it looks like hex: `"cafe"`.
 

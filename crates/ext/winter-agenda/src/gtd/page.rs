@@ -36,6 +36,8 @@ const LIST_STYLE: &str = "<style>
 .badge { padding: 1px 8px; border-radius: 9px; font-size: 0.85em; font-weight: 600;
   color: color-mix(in srgb, var(--hue) 70%, var(--fg));
   background: color-mix(in srgb, var(--hue) 22%, var(--bg)); }
+.icon { display: flex; width: 1.1em; height: 1.1em; }
+.fact { display: flex; align-items: center; gap: 4px; }
 .done { color: var(--muted); text-decoration: line-through; }
 .mono { font-family: monospace; }
 .empty { color: var(--muted); padding: 24px 10px; }
@@ -65,6 +67,48 @@ const BOARD_STYLE: &str = "<style>
 /// A list page being built: its tabs, then its rows.
 pub struct ListPage {
     html: String,
+}
+
+/// An icon a page draws, in the color of the words beside it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PageIcon {
+    /// A task that is cancelled.
+    Cancelled,
+    /// A task, or a task's parts, done.
+    Checked,
+    /// The day a task is due.
+    Due,
+    /// A task still open.
+    Unchecked,
+}
+
+// ========================================================================
+// PageIcon
+// ========================================================================
+
+impl PageIcon {
+    /// What it says to a screen reader.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Cancelled => "Cancelled",
+            Self::Checked => "Done",
+            Self::Due => "Due",
+            Self::Unchecked => "Open",
+        }
+    }
+
+    /// Its shapes, in a square 24 wide.
+    fn shapes(self) -> &'static str {
+        match self {
+            Self::Cancelled => "<path d=\"M6 6l12 12M18 6L6 18\"/>",
+            Self::Checked => {
+                "<rect width=\"16\" height=\"16\" x=\"4\" y=\"4\" rx=\"2.5\"/>\
+                 <path d=\"M8.5 12.5l2.5 2.5l4.5-5.5\"/>"
+            }
+            Self::Due => "<path d=\"M5 3v18M5 4h13l-2.5 4.5L18 13H5\"/>",
+            Self::Unchecked => "<rect width=\"16\" height=\"16\" x=\"4\" y=\"4\" rx=\"2.5\"/>",
+        }
+    }
 }
 
 // ========================================================================
@@ -188,6 +232,22 @@ pub fn board<T>(
 /// `text` in a span of `class`, as text, its markup escaped.
 pub fn span(class: &str, text: &str) -> String {
     format!("<span class=\"{class}\">{}</span>", escape(text))
+}
+
+/// `icon` in `class`'s color, `text` after it, if any.
+pub fn marked(class: &str, icon: PageIcon, text: &str) -> String {
+    let icon = format!(
+        "<svg class=\"icon\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" \
+         fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" \
+         stroke-linejoin=\"round\" role=\"img\" aria-label=\"{}\">{}</svg>",
+        icon.name(),
+        icon.shapes()
+    );
+    let text = match text {
+        "" => String::new(),
+        text => format!("<span>{}</span>", escape(text)),
+    };
+    format!("<span class=\"fact {class}\">{icon}{text}</span>")
 }
 
 /// `text` as a badge in `class`'s color.

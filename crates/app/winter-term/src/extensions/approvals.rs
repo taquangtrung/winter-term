@@ -82,11 +82,7 @@ impl Approvals {
 
     /// Keep these at `path`.
     pub(crate) fn save(&self, path: &Path) -> Result<(), String> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)
-                .map_err(|error| format!("{} cannot be made: {error}", dir.display()))?;
-        }
-        std::fs::write(path, self.to_darl())
+        winter_base::persist::write_atomic(path, self.to_darl())
             .map_err(|error| format!("{} cannot be written: {error}", path.display()))
     }
 

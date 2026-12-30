@@ -3,7 +3,7 @@
 //! Nothing is read until a back-end is asked, so a project no completion
 //! reaches into costs nothing.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -19,10 +19,10 @@ const ROOT_MARKERS: [&str; 4] = [".git", ".latexmkrc", "latexmkrc", "Tectonic.to
 /// How many folders above a document its root is looked for in.
 const ROOT_SEARCH_DEPTH: usize = 4;
 
-/// How deep under the root files are looked for, and how many are read at
-/// most, so a document opened in a home folder reads no whole disk.
-const SCAN_DEPTH: usize = 4;
-const SCAN_LIMIT: usize = 500;
+/// How many folders files are looked for in, and how many files are taken,
+/// at most, so a document opened in a home folder reads no whole disk.
+const FOLDER_LIMIT: usize = 2_000;
+const FILE_LIMIT: usize = 500;
 
 /// Folders never looked in: built or fetched files, not a project's own.
 const SKIPPED_DIRS: [&str; 4] = ["node_modules", "target", "build", "_build"];
@@ -36,6 +36,15 @@ const SKIPPED_DIRS: [&str; 4] = ["node_modules", "target", "build", "_build"];
 #[derive(Debug)]
 pub(super) struct Cache<T> {
     files: Mutex<HashMap<PathBuf, (SystemTime, Arc<T>)>>,
+}
+
+/// The files of one kind in a project, as far as they were looked for.
+#[derive(Debug, Default)]
+pub(crate) struct FilesFound {
+    /// Whether a limit stopped the look before it had seen every folder.
+    pub(crate) cut: bool,
+    /// The files, in name order.
+    pub(crate) paths: Vec<PathBuf>,
 }
 
 // ========================================================================
@@ -95,43 +104,48 @@ pub(crate) fn root_of(path: &Path) -> PathBuf {
         .to_path_buf()
 }
 
-/// The files under `root` whose extension is `extension`, in name order,
-/// leaving out hidden folders and built ones.
-pub(crate) fn files_with(root: &Path, extension: &str) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    walk(root, extension, SCAN_DEPTH, &mut found);
-    found.sort();
-    found
-}
-
-/// Adds the files under `dir` ending in `extension` to `found`, `depth`
-/// folders deep at most.
-fn walk(dir: &Path, extension: &str, depth: usize, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        if found.len() >= SCAN_LIMIT {
-            return;
+/// The files under `root` whose extension is `extension`, leaving out hidden
+/// folders and built ones. The folders nearest the root are looked in first,
+/// in name order, so what a limit leaves out is the farthest, and the same
+/// each time.
+pub(crate) fn files_with(root: &Path, extension: &str) -> FilesFound {
+    let mut found = FilesFound::default();
+    let mut folders = VecDeque::from([root.to_path_buf()]);
+    let mut looked_in = 0;
+    while let Some(folder) = folders.pop_front() {
+        if looked_in == FOLDER_LIMIT {
+            found.cut = true;
+            break;
         }
-        let path = entry.path();
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with('.') {
+        looked_in += 1;
+        let Ok(entries) = fs::read_dir(&folder) else {
             continue;
-        }
-        match entry.file_type() {
-            Ok(kind) if kind.is_dir() => {
-                if depth > 0 && !SKIPPED_DIRS.contains(&name.as_ref()) {
-                    walk(&path, extension, depth - 1, found);
+        };
+        let mut entries: Vec<fs::DirEntry> = entries.flatten().collect();
+        entries.sort_by_key(fs::DirEntry::file_name);
+        for entry in entries {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with('.') {
+                continue;
+            }
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                if !SKIPPED_DIRS.contains(&name.as_ref()) {
+                    folders.push_back(path);
                 }
+            } else if path.extension().is_some_and(|found| found == extension) {
+                found.paths.push(path);
             }
-            Ok(_) if path.extension().is_some_and(|found| found == extension) => {
-                found.push(path);
-            }
-            _ => {}
+        }
+        if found.paths.len() > FILE_LIMIT {
+            found.paths.truncate(FILE_LIMIT);
+            found.cut = true;
+            break;
         }
     }
+    found.paths.sort();
+    found
 }
 
 // ========================================================================
@@ -171,7 +185,35 @@ mod tests {
             fs::write(dir.join(folder).join("a.bib"), "").expect("written");
         }
         fs::write(dir.join("main.tex"), "").expect("written");
-        assert_eq!(files_with(&dir, "bib"), [dir.join("refs/a.bib")]);
+        let found = files_with(&dir, "bib");
+        assert_eq!(found.paths, [dir.join("refs/a.bib")]);
+        assert!(!found.cut);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Regression: files more than four folders down were left out unsaid.
+    #[test]
+    fn test_a_file_far_down_is_found() {
+        let dir = scratch("deep");
+        let folder = dir.join("a/b/c/d/e/f");
+        fs::create_dir_all(&folder).expect("made");
+        fs::write(folder.join("a.bib"), "").expect("written");
+        assert_eq!(files_with(&dir, "bib").paths, [folder.join("a.bib")]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_files_past_the_limit_are_the_farthest_and_said_to_be_cut() {
+        let dir = scratch("many");
+        fs::create_dir_all(dir.join("a")).expect("made");
+        fs::write(dir.join("a/far.bib"), "").expect("written");
+        for at in 0..FILE_LIMIT {
+            fs::write(dir.join(format!("near{at}.bib")), "").expect("written");
+        }
+        let found = files_with(&dir, "bib");
+        assert!(found.cut);
+        assert_eq!(found.paths.len(), FILE_LIMIT);
+        assert!(!found.paths.contains(&dir.join("a/far.bib")));
         let _ = fs::remove_dir_all(&dir);
     }
 

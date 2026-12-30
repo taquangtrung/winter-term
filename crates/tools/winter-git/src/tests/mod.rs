@@ -101,7 +101,7 @@ fn answer_job(editor: &mut GitEditor, tag: &'static str, stdout: &str) -> Editor
 }
 
 /// The command an outcome runs, here or as a view in a tab of its own, with
-/// the settings every git request starts with (`-c core.quotePath=false`)
+/// the settings every git request starts with ([`exec::GIT_SETTINGS`])
 /// taken off its arguments, so a test reads the command itself.
 fn command_of(outcome: &EditorOutcome) -> CommandRequest {
     match outcome {
@@ -111,8 +111,9 @@ fn command_of(outcome: &EditorOutcome) -> CommandRequest {
             ..
         }) => {
             let mut command = command.clone();
-            assert_eq!(command.args[..2], ["-c", "core.quotePath=false"]);
-            command.args.drain(..2);
+            let settings = exec::GIT_SETTINGS.len();
+            assert_eq!(command.args[..settings], exec::GIT_SETTINGS);
+            command.args.drain(..settings);
             command
         }
         other => panic!("expected a command, got {other:?}"),

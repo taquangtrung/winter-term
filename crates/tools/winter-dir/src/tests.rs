@@ -690,7 +690,6 @@ fn test_the_entry_file_work_is_on_wears_the_spinner_until_it_answers() {
     let outcome = editor.on_job(JobReply::FileOpsStep(step));
     assert_eq!(outcome, EditorOutcome::Consumed);
     assert_eq!(editor.working_on.as_ref(), Some(&path));
-    assert!(editor.next_tick().is_some(), "the spinner turns");
     editor.on_job(JobReply::FileOps(Ok("trashed 1".to_string())));
     assert_eq!(editor.working_on, None, "the answer ends it");
 }
@@ -1304,9 +1303,10 @@ fn test_only_the_directory_being_walked_spins() {
     assert!(!spins(row_of("bbb/")));
     let queued = winter_model::paint::row_text(&frame.rows[row_of("bbb/")]);
     assert!(queued.trim_end().ends_with('…'), "queued: {queued:?}");
-    // With git's refresh ticked off, only the spinner still wants ticks.
+    // The window turns the spinner while it shows; the listing asks for
+    // nothing while its walk runs.
     editor.on_tick(Instant::now());
-    assert!(editor.next_tick().is_some(), "the spinner keeps turning");
+    assert_eq!(editor.next_tick(), None, "the answer wakes it");
 }
 
 #[test]
@@ -2057,22 +2057,21 @@ fn test_the_status_names_the_mode_the_editor_is_in_and_what_is_marked() {
 }
 
 #[test]
-fn test_a_folder_holding_a_repository_shows_as_one() {
-    let tree = TempTree::new("repository-icon");
+fn test_a_folder_holding_a_repository_is_told_from_a_plain_one() {
+    let tree = TempTree::new("repository-mark");
     tree.dir("cloned/.git");
     tree.dir("worktree");
     tree.dir("plain");
     // A linked worktree's `.git` is a file.
     tree.touch("worktree/.git");
     let editor = DirEditor::new(tree.0.clone());
-    let icon = |name: &str| {
-        let row = editor.rows.iter().find(|row| row.entry.name == name);
-        super::rows::icon_kind(row.expect("listed"))
+    let about = |name: &str| {
+        let at = editor.rows.iter().position(|row| row.entry.name == name);
+        editor.gutter_tooltip(at.expect("listed"))
     };
-    let repository = IconKind::Repository { expanded: false };
-    assert_eq!(icon("cloned"), repository);
-    assert_eq!(icon("worktree"), repository);
-    assert_ne!(icon("plain"), repository);
+    assert_eq!(about("cloned").as_deref(), Some(REPOSITORY_ABOUT));
+    assert_eq!(about("worktree").as_deref(), Some(REPOSITORY_ABOUT));
+    assert_eq!(about("plain"), None);
 }
 
 /// A listing whose tree gives the word motions something to step over:
@@ -2362,7 +2361,13 @@ fn test_a_press_on_size_or_age_sorts_by_it_and_again_sorts_by_name() {
     );
     assert_eq!(editor.sort, SortKey::Size);
     let sorted = names(&editor);
-    assert_eq!(sorted[0].0, "Size \u{2193}", "the sort's column marked");
+    let marked: Vec<bool> = editor
+        .header()
+        .columns()
+        .iter()
+        .map(|name| name.is_sorted)
+        .collect();
+    assert_eq!(marked, [true, false, false], "the sort's column marked");
     assert_eq!(sorted[0].2.as_deref(), Some("Sort by Name"));
 
     editor.on_header_part(rows::SORT_AGE_ACTION);
@@ -2813,6 +2818,58 @@ fn test_filesystem_change_reloads_listing_on_tick() {
         2,
         "listing must reload to show b.txt"
     );
+}
+
+#[test]
+fn test_a_change_under_names_being_edited_waits_without_spinning() {
+    // Regression: the reload put off stayed past due, and `next_tick` named
+    // that moment for as long as the names were edited: a core at full use.
+    let tree = TempTree::new("watch-edit");
+    tree.touch("a.txt");
+    let mut editor = DirEditor::new(tree.0.clone());
+    editor.on_tick(Instant::now());
+    editor.enter_edit(EditMode::Normal);
+    assert!(editor.edit.is_some(), "editing names");
+    tree.touch("b.txt");
+    let start = Instant::now();
+    while editor.next_tick().is_none() && start.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // Take the change in, and let its sizes settle.
+    let later = Instant::now() + Duration::from_secs(60);
+    editor.on_tick(Instant::now());
+    editor.on_tick(later);
+    editor.git_due = None;
+    editor.sizes_due = false;
+    assert_eq!(listed(&editor).len(), 1, "held back while editing");
+    assert_eq!(editor.next_tick(), None);
+    editor.edit = None;
+    assert!(editor.next_tick().is_some(), "read once the edit is over");
+}
+
+#[test]
+fn test_what_git_says_of_the_directory_left_marks_nothing_here() {
+    // Regression: an answer landing after a move marked the new directory
+    // by the old one's repository.
+    let tree = TempTree::new("git-late");
+    let inner = tree.dir("inner");
+    let mut editor = DirEditor::new(tree.0.clone());
+    let asked = editor.of_this_root(vcs::root_request(&tree.0));
+    editor.set_root(inner);
+    let reply = |id| {
+        JobReply::Command(winter_model::editor::CommandOutput {
+            code: Some(0),
+            id,
+            stdout: format!("{0}\n{0}/.git\n", tree.0.display()),
+            tag: vcs::TAG_ROOT,
+            ..Default::default()
+        })
+    };
+    editor.on_job(reply(asked.id));
+    assert_eq!(editor.git_top, None);
+    let now = editor.of_this_root(vcs::root_request(&tree.0)).id;
+    editor.on_job(reply(now));
+    assert_eq!(editor.git_top, Some(tree.0.clone()));
 }
 
 #[test]

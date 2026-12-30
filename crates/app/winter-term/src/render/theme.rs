@@ -182,6 +182,19 @@ fn misty_theme(theme: &Theme) -> MistyTheme {
     misty
 }
 
+/// `theme` for the view with the keyboard: its scrollbars stay in sight
+/// where they would otherwise show only when wanted, as a focused tab's do.
+pub(crate) fn focused(theme: &MistyTheme) -> MistyTheme {
+    let scrollbar_show = match theme.scrollbar_show {
+        misty::ScrollbarShow::Always | misty::ScrollbarShow::Auto => misty::ScrollbarShow::Always,
+        misty::ScrollbarShow::Never => misty::ScrollbarShow::Never,
+    };
+    MistyTheme {
+        scrollbar_show,
+        ..theme.clone()
+    }
+}
+
 /// `theme` for a view without the keyboard: its selection gray, with an
 /// outline that still tells the selected card from the others.
 pub(crate) fn unfocused(theme: &MistyTheme) -> MistyTheme {
@@ -281,6 +294,17 @@ mod tests {
             let text = focused.foreground.contrast(focused.selected_row);
             assert!(text >= 4.5, "its text reads: {text}");
         }
+    }
+
+    #[test]
+    fn test_only_the_view_with_the_keyboard_keeps_its_scrollbars_in_sight() {
+        use misty::ScrollbarShow;
+        let mut theme = misty_theme(&Theme::dark());
+        theme.scrollbar_show = ScrollbarShow::Auto;
+        assert_eq!(focused(&theme).scrollbar_show, ScrollbarShow::Always);
+        assert_eq!(unfocused(&theme).scrollbar_show, ScrollbarShow::Auto);
+        theme.scrollbar_show = ScrollbarShow::Never;
+        assert_eq!(focused(&theme).scrollbar_show, ScrollbarShow::Never);
     }
 
     #[test]

@@ -85,6 +85,12 @@ pub(in crate::window) struct PointerState {
 }
 
 impl PointerState {
+    /// Whether a button that went down over the window is still held: over
+    /// text, on a divider, or as a program's.
+    pub(in crate::window) fn holds_press(&self) -> bool {
+        self.mouse_down || self.divider_drag.is_some() || self.forwarded_button.is_some()
+    }
+
     /// The absolute `(row, col)` a fresh drag selection should anchor at,
     /// given the cell `motion` the pointer has just moved onto in `pane`.
     ///

@@ -201,12 +201,10 @@ impl GitEditor {
         {
             match painted_rows.get(index) {
                 Some(row) => {
-                    if let Some(icon) = &row.icon {
-                        icons.push(Icon {
-                            row: painted.len(),
-                            ..icon.clone()
-                        });
-                    }
+                    icons.extend(row.icons.iter().map(|icon| Icon {
+                        row: painted.len(),
+                        ..icon.clone()
+                    }));
                     painted.push(row.spans.clone());
                     wrap_indents.push(row.wrap_indent);
                 }

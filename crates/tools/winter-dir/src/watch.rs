@@ -134,11 +134,12 @@ impl DirWatch {
     /// watcher has news, when a burst's next read or its paths fall due, and
     /// never while nothing has changed, since the watcher wakes the window
     /// itself.
-    pub fn next_look(&self, now: Instant) -> Option<Instant> {
+    pub fn next_look(&self, now: Instant, holds_reloads: bool) -> Option<Instant> {
         if self.news.load(Ordering::Acquire) {
             return Some(now);
         }
-        [self.changes.due_at(), self.size_changes.due_at()]
+        let reload = self.changes.due_at().filter(|_| !holds_reloads);
+        [reload, self.size_changes.due_at()]
             .into_iter()
             .flatten()
             .min()

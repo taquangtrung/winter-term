@@ -28,11 +28,12 @@ pub mod view;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::process;
 use std::time::{Duration, Instant};
 
-use misty::view::{LazySource, Space, Text, column, divider, lazy_column, row, text};
+use misty::view::{Extent, LazySource, Space, Text, column, divider, lazy_column, row, text};
 use misty::{
-    AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input, Rect, ScrollStep,
+    AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Icon, Input, Rect, ScrollStep,
     Theme, ThemeToken,
 };
 
@@ -60,7 +61,10 @@ use self::view::{
 };
 use crate::filter::{HeaderFilter, draw_filtered, filter_input, sync_filter};
 use crate::header::{PROCESS_MONITOR, SummaryPart, monitor_page};
-use crate::table::{ROW_PADDING_COLS, cell, fit, heading as sort_heading, marked, table_row};
+use crate::table::{
+    ARROW_COLS, ROW_PADDING_COLS, arrow, cell, fit, heading as sort_heading, marked, row_of_parts,
+    table_row,
+};
 use crate::units::{format_kb, format_percent};
 use notice::{Acting, ProcConfirmation, ProcNotice, Renice, Signalled};
 
@@ -145,8 +149,8 @@ const PAGE_PADDING_COLS: usize = 6;
 const TREE_INDENT: &str = "  ";
 
 /// The marker before a process with children, folded and not.
-const MARKER_FOLDED: char = '\u{25b8}';
-const MARKER_OPEN: char = '\u{25be}';
+const MARKER_FOLDED: Icon = Icon::ChevronRight;
+const MARKER_OPEN: Icon = Icon::ChevronDown;
 
 /// Spacing in the selected process footer: between the name, the state
 /// badge, and the command line, and between the footer's lines.
@@ -596,7 +600,7 @@ impl ProcEditor {
     fn grow_name_column(&mut self) {
         let indent = |row: &ViewRow| match self.mode {
             ViewMode::Flat => 0,
-            ViewMode::Tree => row.depth * TREE_INDENT.len() + 2,
+            ViewMode::Tree => row.depth * TREE_INDENT.len() + ARROW_COLS,
         };
         let needed = self
             .rows
@@ -775,7 +779,8 @@ impl ProcEditor {
     }
 
     /// Send a signal to the selected process: stop and continue at once, and
-    /// the ones that end a process after the user has said yes.
+    /// the ones that end a process after the user has said yes. A tree that
+    /// holds Winter is refused rather than asked about.
     fn signal_selected(&mut self, signal: Signal, tree: bool) -> EditorOutcome {
         let Some((pid, label, command)) = self
             .selected()
@@ -790,6 +795,13 @@ impl ProcEditor {
                 signal,
                 tree,
             });
+        }
+        if tree {
+            let below = descendants(&self.processes, pid);
+            if let Some(refusal) = act::tree_refusal(pid, &below, process::id()) {
+                self.notice = Some(ProcNotice::Refused(refusal));
+                return EditorOutcome::Consumed;
+            }
         }
         let what = if tree {
             format!("{label} (pid {pid}) and everything under it")
@@ -1086,17 +1098,12 @@ impl ProcEditor {
                 false => share,
             }
         };
-        let (prefix, name) = self.name_parts(process, row);
         let mut cells: Vec<Element<'_, Self>> = Vec::new();
         for column in self.columns() {
             let width = Some(column.width);
             cells.push(match column.label {
                 PID_LABEL => cell(text(process.pid.to_string()), width, true),
-                NAME_LABEL => cell(
-                    text(prefix.clone()).muted().then(name.clone()),
-                    width,
-                    false,
-                ),
+                NAME_LABEL => cell(self.name_view(process, row), width, false),
                 CPU_LABEL => cell(hot(process.cpu_percent), width, true),
                 MEM_LABEL => cell(text(format_kb(process.rss_kb)), width, true).tooltip(format!(
                     "{}% of the machine's memory",
@@ -1183,24 +1190,37 @@ impl ProcEditor {
         )
     }
 
-    /// The tree's indent and fold marker before a NAME, and the name cut to
-    /// fit the rest of the column.
-    fn name_parts(&self, process: &Process, row: &ViewRow) -> (String, String) {
-        let prefix = match self.mode {
-            ViewMode::Flat => String::new(),
-            ViewMode::Tree => {
-                let marker = match (row.has_children, row.folded) {
-                    (false, _) => ' ',
-                    (true, true) => MARKER_FOLDED,
-                    (true, false) => MARKER_OPEN,
-                };
-                let room = self.name_width.saturating_sub(MIN_NAME_CHARS + 2);
-                let indent: String = TREE_INDENT.repeat(row.depth).chars().take(room).collect();
-                format!("{indent}{marker} ")
-            }
+    /// What the NAME cell of `process` holds: in the tree, its indent in
+    /// columns and its fold arrow, then the name cut to fit the rest.
+    fn name_parts(&self, process: &Process, row: &ViewRow) -> (usize, Option<Icon>, String) {
+        if self.mode == ViewMode::Flat {
+            return (0, None, fit(&process.name, self.name_width));
+        }
+        let indent = self
+            .name_width
+            .saturating_sub(MIN_NAME_CHARS + ARROW_COLS)
+            .min(row.depth * TREE_INDENT.len());
+        let marker = match (row.has_children, row.folded) {
+            (false, _) => None,
+            (true, true) => Some(MARKER_FOLDED),
+            (true, false) => Some(MARKER_OPEN),
         };
-        let room = self.name_width.saturating_sub(prefix.chars().count());
-        (prefix, fit(&process.name, room))
+        let room = self.name_width.saturating_sub(indent + ARROW_COLS);
+        (indent, marker, fit(&process.name, room))
+    }
+
+    /// The NAME cell of `process`.
+    fn name_view(&self, process: &Process, row: &ViewRow) -> Element<'_, Self> {
+        let (indent, marker, name) = self.name_parts(process, row);
+        if self.mode == ViewMode::Flat {
+            return text(name).into();
+        }
+        let blank = |cols: usize| Element::from(text("")).width(Extent::Text(cols as f32));
+        let slot = match marker {
+            Some(icon) => arrow(icon, ThemeToken::Muted),
+            None => blank(ARROW_COLS),
+        };
+        row_of_parts([blank(indent), slot, text(name).into()])
     }
 }
 

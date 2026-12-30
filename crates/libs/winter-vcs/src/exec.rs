@@ -23,9 +23,22 @@ use winter_model::editor::{CommandOutput, CommandRequest, JobRequest};
 /// The program every request here runs.
 const GIT: &str = "git";
 
-/// The setting every request is run under, so a path holding a byte past
-/// ASCII comes back as itself rather than as an octal escape in quotes.
-const QUOTE_PATH_OFF: [&str; 2] = ["-c", "core.quotePath=false"];
+/// The settings every request is run under, over the user's own: a path
+/// holding a byte past ASCII comes back as itself rather than as an octal
+/// escape in quotes, and a patch names its files `a/` and `b/`, as reading
+/// one and applying a hunk of it need.
+pub const GIT_SETTINGS: [&str; 10] = [
+    "-c",
+    "core.quotePath=false",
+    "-c",
+    "diff.noprefix=false",
+    "-c",
+    "diff.mnemonicPrefix=false",
+    "-c",
+    "diff.srcPrefix=a/",
+    "-c",
+    "diff.dstPrefix=b/",
+];
 
 /// How long a hash an interactive plan writes while a commit in it is being
 /// reworded: a whole SHA-1 name, and as much of a SHA-256 one as is needed to
@@ -513,7 +526,7 @@ impl Git {
                 LITERAL_PATHSPECS.1.to_string(),
             ));
         }
-        let args = QUOTE_PATH_OFF
+        let args = GIT_SETTINGS
             .iter()
             .map(|arg| arg.to_string())
             .chain(self.args)
@@ -607,7 +620,7 @@ pub fn summary(request: &CommandRequest) -> String {
             request
                 .args
                 .iter()
-                .skip(QUOTE_PATH_OFF.len())
+                .skip(GIT_SETTINGS.len())
                 .map(String::as_str)
                 .filter(|arg| !SUMMARY_SKIPPED.contains(arg)),
         )
@@ -750,7 +763,10 @@ pub fn diff_file(root: &Path, path: &Pathspec, staged: bool) -> JobRequest {
     if staged {
         git = git.flag("--cached");
     }
+    // A hunk of it is applied, so it is the file's own text, never what the
+    // user's converter shows in its place.
     git.flag("--no-ext-diff")
+        .flag("--no-textconv")
         .flag("--no-renames")
         .paths(slice::from_ref(path))
         .job(root, TAG_DIFF)
@@ -761,6 +777,8 @@ pub fn diff_file(root: &Path, path: &Pathspec, staged: bool) -> JobRequest {
 /// it carries a tag of its own (see [`succeeded`]).
 pub fn diff_untracked(root: &Path, path: &Pathspec) -> JobRequest {
     Git::new(["diff", "--no-color", "--no-index"])
+        .flag("--no-ext-diff")
+        .flag("--no-textconv")
         .paths(&[Pathspec::new("/dev/null"), path.clone()])
         .job(root, TAG_DIFF_UNTRACKED)
 }
@@ -1690,7 +1708,7 @@ mod tests {
 
     /// The arguments after the settings every request carries.
     fn args_of(request: &JobRequest) -> Vec<String> {
-        command_of(request).args[QUOTE_PATH_OFF.len()..].to_vec()
+        command_of(request).args[GIT_SETTINGS.len()..].to_vec()
     }
 
     fn env_of(request: &JobRequest, name: &str) -> Option<String> {
@@ -1761,8 +1779,8 @@ mod tests {
     fn test_every_request_reports_paths_unquoted_and_takes_no_lock() {
         let request = status(Path::new("/repo"));
         assert_eq!(
-            command_of(&request).args[..QUOTE_PATH_OFF.len()],
-            QUOTE_PATH_OFF
+            command_of(&request).args[..GIT_SETTINGS.len()],
+            GIT_SETTINGS
         );
         assert_eq!(env_of(&request, "GIT_OPTIONAL_LOCKS").as_deref(), Some("0"));
         assert_eq!(env_of(&request, "LC_ALL").as_deref(), Some("C"));

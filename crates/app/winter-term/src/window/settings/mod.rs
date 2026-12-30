@@ -40,6 +40,13 @@ const COMPLETION_DELAY_STEP_MS: f32 = 50.0;
 /// How much one step of the popup input height's control moves it, in rows.
 const POPUP_INPUT_STEP: f32 = 0.1;
 
+/// The shapes a cursor takes, each its value and its label.
+const CURSOR_SHAPES: [(&str, &str); 3] = [
+    ("block", "Block"),
+    ("bar", "Bar"),
+    ("underline", "Underline"),
+];
+
 /// The most minutes `tabs { bury-after }` takes on the page, and its step.
 const MAX_BURY_AFTER_MINUTES: f32 = 240.0;
 const BURY_AFTER_STEP_MINUTES: f32 = 5.0;
@@ -56,132 +63,183 @@ impl App {
         self.open_built_page(EditorKind::Settings);
         self.dirty = true;
     }
+
     /// Build the settings page from the live config: one row per editable setting,
     /// pre-filled with the current value.
     pub(in crate::window) fn build_settings_page(&self) -> SettingsPage {
-        let theme_options = settings_theme_options();
-        let theme_value = self.config.theme.as_value();
-        let theme_index = theme_options
+        let mut fields = Vec::new();
+        fields.extend(self.appearance_fields());
+        fields.extend(self.text_editor_fields());
+        fields.extend(self.status_and_tab_fields());
+        fields.extend(self.font_fields());
+        fields.extend(self.cursor_fields());
+        fields.extend(self.terminal_fields());
+        fields.extend(self.window_fields());
+        fields.extend(self.tool_fields());
+        self.add_structured_setting_fields(&mut fields);
+        fields.extend(self.extension_setting_fields());
+        let page = SettingsPage::new(fields);
+        match &self.workspace.active {
+            Some(name) => {
+                let overridden = self.workspace.settings.keys().cloned().collect();
+                page.with_workspace(name.clone(), overridden)
+            }
+            None => page,
+        }
+    }
+
+    /// The theme, the gutters, and the headers.
+    fn appearance_fields(&self) -> Vec<SettingsField> {
+        let themes = settings_theme_options();
+        let theme = self.config.theme.as_value();
+        let theme_at = themes
             .iter()
-            .position(|o| o.value == theme_value)
+            .position(|option| option.value == theme)
             .unwrap_or(0);
-
-        let menu_options = vec![
-            ChoiceOption {
-                label: "Modern".into(),
-                value: "modern".into(),
-            },
-            ChoiceOption {
-                label: "Classic".into(),
-                value: "classic".into(),
-            },
-        ];
-        let menu_index = match self.config.menu_style {
-            MenuStyle::Modern => 0,
-            MenuStyle::Classic => 1,
-        };
-
-        let status = &self.config.status_bar;
-        let open = self.config.open;
-        let mut fields = vec![
-            SettingsField::choice("theme", "Theme", theme_options, theme_index)
+        vec![
+            SettingsField::choice("theme", "Theme", themes, theme_at)
                 .in_section("Appearance")
-                .with_note("Color palette for the terminal, the bars, and the menus. To add a custom one, run \"Theme: Create New\" from the command palette"),
-            SettingsField::choice("menu_style", "Menu style", menu_options, menu_index)
-                .with_note("Modern hamburger menu or a classic menubar"),
-            {
-                let side_options = vec![
-                    ChoiceOption { label: "Left".into(), value: "left".into() },
-                    ChoiceOption { label: "Right".into(), value: "right".into() },
-                ];
-                let idx = match self.config.gutter_side {
-                    GutterSide::Left => 0,
-                    GutterSide::Right => 1,
-                };
-                SettingsField::choice("gutter_side", "Gutter", side_options, idx)
-                    .with_note("Edge of a listing's git states and marks")
-            },
-            SettingsField::toggle("terminal_gutter", "Terminal gutter", self.config.terminal_gutter)
-                .with_note("A column of each command's exit status, from shell integration"),
-            {
-                let choices = [
-                    (TerminalHeader::FullScreenAndAgents, "Full-screen programs and agents"),
-                    (TerminalHeader::AgentsOnly, "Agents only"),
-                    (TerminalHeader::Always, "Always"),
-                    (TerminalHeader::Never, "Never"),
-                ];
-                let idx = choices
-                    .iter()
-                    .position(|(choice, _)| *choice == self.config.terminal_header)
-                    .unwrap_or(0);
-                let options = choices
-                    .map(|(choice, label)| ChoiceOption {
-                        label: label.into(),
-                        value: choice.as_value().into(),
-                    })
-                    .to_vec();
-                SettingsField::choice("terminal.show_header", "Show header", options, idx)
-                    .with_note("A terminal's folder and git branch, across its top")
-            },
-            {
-                let key_options = vec![
-                    ChoiceOption { label: "Emacs".into(), value: "emacs".into() },
-                    ChoiceOption { label: "Vim".into(), value: "vim".into() },
-                ];
-                let idx = match self.config.editor_insert_mode_keys {
-                    InsertModeKeys::Emacs => 0,
-                    InsertModeKeys::Vim => 1,
-                };
-                SettingsField::choice("editor_insert_mode_keys", "Insert mode shortcut keys", key_options, idx)
-                    .with_note("Whose shortcut keys work while typing in the text editor: C-a and C-k, or C-o and C-n")
-            },
-            {
-                let indent_options = vec![
-                    ChoiceOption { label: "None".into(), value: "none".into() },
-                    ChoiceOption { label: "Same as the line".into(), value: "same".into() },
-                    ChoiceOption { label: "To the text (lists, headings, comments)".into(), value: "semantic".into() },
-                ];
-                let idx = match self.config.editor_wrap_indent {
-                    WrapIndent::None => 0,
-                    WrapIndent::Same => 1,
-                    WrapIndent::Semantic => 2,
-                };
-                SettingsField::choice("editor_wrap_indent", "Wrapped line indent", indent_options, idx)
-                    .with_note("Where the text editor starts the rows a long line wraps onto")
-            },
-            SettingsField::toggle("editor_wrap_words", "Wrap at words", self.config.editor_wrap_words)
-                .with_note("Break a long line at the last word that fits, not mid-word"),
-            SettingsField::toggle("editor_indent_guides", "Indentation guides", self.config.editor_indent_guides)
-                .with_note("A faint line at each level of indentation"),
-            look_field("editor_bracket_look", "Matching brackets", self.config.editor_bracket_look)
-                .with_note("How the bracket at the cursor and its match are lit: outlined or filled"),
-            look_field("editor_occurrence_look", "Word occurrences", self.config.editor_occurrence_look)
-                .with_note("How the other uses of the word under the cursor are lit: outlined or filled"),
-            SettingsField::toggle("editor_literal_search", "Literal search", self.config.editor_literal_search)
-                .with_note("/ and ? in the text editor find the text as typed, not a regular expression"),
-            SettingsField::toggle("editor_format_on_save", "Format on save", self.config.editor_format_on_save)
-                .with_note("The language server formats the file before each save"),
-            {
-                let options = [HideMarkup::ExceptAtCursor, HideMarkup::Always, HideMarkup::Never];
-                let idx = options
-                    .iter()
-                    .position(|hide| *hide == self.config.editor_hide_markup)
-                    .unwrap_or_default();
-                let options = options
-                    .into_iter()
-                    .map(|hide| ChoiceOption {
-                        label: match hide {
-                            HideMarkup::Always => "Always",
-                            HideMarkup::ExceptAtCursor => "Except at the cursor",
-                            HideMarkup::Never => "Never",
-                        }
-                        .into(),
-                        value: hide.as_value().into(),
-                    })
-                    .collect();
-                SettingsField::choice("editor_hide_markup", "Hide markup", options, idx)
-                    .with_note("Markdown's and LaTeX's markup: the ** of **bold**, \\textbf{…}, and their kin")
-            },
+                .with_note(
+                    "Color palette for the terminal, the bars, and the menus. To add a \
+                     custom one, run \"Theme: Create New\" from the command palette",
+                ),
+            choice_field(
+                "menu_style",
+                "Menu style",
+                &[("modern", "Modern"), ("classic", "Classic")],
+                match self.config.menu_style {
+                    MenuStyle::Modern => "modern",
+                    MenuStyle::Classic => "classic",
+                },
+            )
+            .with_note("Modern hamburger menu or a classic menubar"),
+            choice_field(
+                "gutter_side",
+                "Gutter",
+                &[("left", "Left"), ("right", "Right")],
+                match self.config.gutter_side {
+                    GutterSide::Left => "left",
+                    GutterSide::Right => "right",
+                },
+            )
+            .with_note("Edge of a listing's git states and marks"),
+            SettingsField::toggle(
+                "terminal_gutter",
+                "Terminal gutter",
+                self.config.terminal_gutter,
+            )
+            .with_note("A column of each command's exit status, from shell integration"),
+            choice_field(
+                "terminal.show_header",
+                "Show header",
+                &[
+                    (
+                        TerminalHeader::FullScreenAndAgents.as_value(),
+                        "Full-screen programs and agents",
+                    ),
+                    (TerminalHeader::AgentsOnly.as_value(), "Agents only"),
+                    (TerminalHeader::Always.as_value(), "Always"),
+                    (TerminalHeader::Never.as_value(), "Never"),
+                ],
+                self.config.terminal_header.as_value(),
+            )
+            .with_note("A terminal's folder and git branch, across its top"),
+        ]
+    }
+
+    /// The text editor, and how a cursor moves in every editor.
+    fn text_editor_fields(&self) -> Vec<SettingsField> {
+        vec![
+            choice_field(
+                "editor_insert_mode_keys",
+                "Insert mode shortcut keys",
+                &[("emacs", "Emacs"), ("vim", "Vim")],
+                match self.config.editor_insert_mode_keys {
+                    InsertModeKeys::Emacs => "emacs",
+                    InsertModeKeys::Vim => "vim",
+                },
+            )
+            .with_note(
+                "Whose shortcut keys work while typing in the text editor: C-a and \
+                     C-k, or C-o and C-n",
+            ),
+            choice_field(
+                "editor_wrap_indent",
+                "Wrapped line indent",
+                &[
+                    ("none", "None"),
+                    ("same", "Same as the line"),
+                    ("semantic", "To the text (lists, headings, comments)"),
+                ],
+                match self.config.editor_wrap_indent {
+                    WrapIndent::None => "none",
+                    WrapIndent::Same => "same",
+                    WrapIndent::Semantic => "semantic",
+                },
+            )
+            .with_note("Where the text editor starts the rows a long line wraps onto"),
+            SettingsField::toggle(
+                "editor_wrap_words",
+                "Wrap at words",
+                self.config.editor_wrap_words,
+            )
+            .with_note("Break a long line at the last word that fits, not mid-word"),
+            SettingsField::toggle(
+                "editor_indent_guides",
+                "Indentation guides",
+                self.config.editor_indent_guides,
+            )
+            .with_note("A faint line at each level of indentation"),
+            look_field(
+                "editor_bracket_look",
+                "Matching brackets",
+                self.config.editor_bracket_look,
+            )
+            .with_note(
+                "How the bracket at the cursor and its match are lit: outlined or \
+                     filled",
+            ),
+            look_field(
+                "editor_occurrence_look",
+                "Word occurrences",
+                self.config.editor_occurrence_look,
+            )
+            .with_note(
+                "How the other uses of the word under the cursor are lit: outlined \
+                     or filled",
+            ),
+            SettingsField::toggle(
+                "editor_literal_search",
+                "Literal search",
+                self.config.editor_literal_search,
+            )
+            .with_note(
+                "/ and ? in the text editor find the text as typed, not a regular \
+                     expression",
+            ),
+            SettingsField::toggle(
+                "editor_format_on_save",
+                "Format on save",
+                self.config.editor_format_on_save,
+            )
+            .with_note("The language server formats the file before each save"),
+            choice_field(
+                "editor_hide_markup",
+                "Hide markup",
+                &[
+                    (
+                        HideMarkup::ExceptAtCursor.as_value(),
+                        "Except at the cursor",
+                    ),
+                    (HideMarkup::Always.as_value(), "Always"),
+                    (HideMarkup::Never.as_value(), "Never"),
+                ],
+                self.config.editor_hide_markup.as_value(),
+            )
+            .with_note(
+                "Markdown's and LaTeX's markup: the ** of **bold**, \\textbf{…}, \
+                     and their kin",
+            ),
             SettingsField::number(
                 "scroll_margin",
                 "Scroll margin",
@@ -191,11 +249,32 @@ impl App {
                 1.0,
                 0,
             )
-            .with_note("Rows an editor keeps above and below the cursor as it scrolls, held under half the pane"),
-            SettingsField::toggle("line_crossing_char_motions", "Line-crossing char motions", self.config.line_crossing_char_motions)
-                .with_note("h, l, the arrows, and ~ go on to the next line at a line's end, in the text editor and a terminal"),
-            SettingsField::toggle("display_line_motions", "Display line motions", self.config.display_line_motions)
-                .with_note("j and k move by the screen rows a wrapped line takes, in every editor"),
+            .with_note(
+                "Rows an editor keeps above and below the cursor as it scrolls, \
+                     held under half the pane",
+            ),
+            SettingsField::toggle(
+                "line_crossing_char_motions",
+                "Line-crossing char motions",
+                self.config.line_crossing_char_motions,
+            )
+            .with_note(
+                "h, l, the arrows, and ~ go on to the next line at a line's end, \
+                     in the text editor and a terminal",
+            ),
+            SettingsField::toggle(
+                "display_line_motions",
+                "Display line motions",
+                self.config.display_line_motions,
+            )
+            .with_note("j and k move by the screen rows a wrapped line takes, in every editor"),
+        ]
+    }
+
+    /// The status bar, the toasts, and where tabs go.
+    fn status_and_tab_fields(&self) -> Vec<SettingsField> {
+        let status = &self.config.status_bar;
+        vec![
             SettingsField::toggle("status.enabled", "Show status bar", status.enabled)
                 .in_section("Status bar"),
             SettingsField::toggle("status.show_mode", "Show mode indicator", status.show_mode),
@@ -223,25 +302,23 @@ impl App {
                 0,
             )
             .with_note("Git, Dir, Diff, and Compile tabs out of sight; 0 never"),
-            {
-                let choices = [
-                    (NewTabPlace::Smart, "Next, agents first"),
-                    (NewTabPlace::Next, "Next to the tab shown"),
-                    (NewTabPlace::End, "At the end"),
-                ];
-                let idx = choices
-                    .iter()
-                    .position(|(choice, _)| *choice == self.config.tabs.new_tab)
-                    .unwrap_or(0);
-                let options = choices
-                    .map(|(choice, label)| ChoiceOption {
-                        label: label.into(),
-                        value: choice.as_value().into(),
-                    })
-                    .to_vec();
-                SettingsField::choice("tabs.new_tab", "Open new tabs", options, idx)
-                    .with_note("Agents first keeps the tabs running an agent at the front")
-            },
+            choice_field(
+                "tabs.new_tab",
+                "Open new tabs",
+                &[
+                    (NewTabPlace::Smart.as_value(), "Next, agents first"),
+                    (NewTabPlace::Next.as_value(), "Next to the tab shown"),
+                    (NewTabPlace::End.as_value(), "At the end"),
+                ],
+                self.config.tabs.new_tab.as_value(),
+            )
+            .with_note("Agents first keeps the tabs running an agent at the front"),
+        ]
+    }
+
+    /// The fonts, and how see-through the window is.
+    fn font_fields(&self) -> Vec<SettingsField> {
+        vec![
             SettingsField::text(
                 "font_family",
                 "Font family",
@@ -293,7 +370,10 @@ impl App {
             .with_note("Pages, menus, and the bars"),
             SettingsField::toggle("ligatures", "Ligatures", self.config.ligatures)
                 .in_section("Text")
-                .with_note("Render -> and => as arrows. Off by default, so every glyph stays at its own cell"),
+                .with_note(
+                    "Render -> and => as arrows. Off by default, so every glyph stays \
+                     at its own cell",
+                ),
             SettingsField::number(
                 "opacity",
                 "Opacity",
@@ -304,43 +384,31 @@ impl App {
                 2,
             )
             .with_note("Applied on restart"),
-            {
-                let cursor_options = vec![
-                    ChoiceOption { label: "Block".into(), value: "block".into() },
-                    ChoiceOption { label: "Bar".into(), value: "bar".into() },
-                    ChoiceOption { label: "Underline".into(), value: "underline".into() },
-                ];
-                let idx = ["block", "bar", "underline"]
-                    .iter()
-                    .position(|&v| v == cursor_shape_as_value(self.config.cursor.insert))
-                    .unwrap_or(1);
-                SettingsField::choice("cursor.insert", "Cursor (insert)", cursor_options, idx)
-                    .in_section("Cursor")
-            },
-            {
-                let cursor_options = vec![
-                    ChoiceOption { label: "Block".into(), value: "block".into() },
-                    ChoiceOption { label: "Bar".into(), value: "bar".into() },
-                    ChoiceOption { label: "Underline".into(), value: "underline".into() },
-                ];
-                let idx = ["block", "bar", "underline"]
-                    .iter()
-                    .position(|&v| v == cursor_shape_as_value(self.config.cursor.normal))
-                    .unwrap_or(0);
-                SettingsField::choice("cursor.normal", "Cursor (normal)", cursor_options, idx)
-            },
-            {
-                let cursor_options = vec![
-                    ChoiceOption { label: "Block".into(), value: "block".into() },
-                    ChoiceOption { label: "Bar".into(), value: "bar".into() },
-                    ChoiceOption { label: "Underline".into(), value: "underline".into() },
-                ];
-                let idx = ["block", "bar", "underline"]
-                    .iter()
-                    .position(|&v| v == cursor_shape_as_value(self.config.cursor.visual))
-                    .unwrap_or(0);
-                SettingsField::choice("cursor.visual", "Cursor (visual)", cursor_options, idx)
-            },
+        ]
+    }
+
+    /// The cursor, by mode.
+    fn cursor_fields(&self) -> Vec<SettingsField> {
+        vec![
+            choice_field(
+                "cursor.insert",
+                "Cursor (insert)",
+                &CURSOR_SHAPES,
+                cursor_shape_as_value(self.config.cursor.insert),
+            )
+            .in_section("Cursor"),
+            choice_field(
+                "cursor.normal",
+                "Cursor (normal)",
+                &CURSOR_SHAPES,
+                cursor_shape_as_value(self.config.cursor.normal),
+            ),
+            choice_field(
+                "cursor.visual",
+                "Cursor (visual)",
+                &CURSOR_SHAPES,
+                cursor_shape_as_value(self.config.cursor.visual),
+            ),
             SettingsField::toggle("cursor.blink", "Blink the cursor", self.config.cursor.blink)
                 .in_section("Cursor"),
             SettingsField::toggle(
@@ -349,33 +417,63 @@ impl App {
                 self.config.cursor.hide_in_inactive,
             )
             .in_section("Cursor"),
+        ]
+    }
+
+    /// The terminals.
+    fn terminal_fields(&self) -> Vec<SettingsField> {
+        vec![
             SettingsField::text(
                 "shell",
                 "Shell",
                 self.config.active_shell().unwrap_or_default().to_string(),
             )
             .in_section("Terminal")
-            .with_note("Shell for this OS. Saves to the per-OS key (shell-linux, shell-macos, shell-windows) in settings.darl"),
+            .with_note(
+                "Shell for this OS. Saves to the per-OS key (shell-linux, \
+                     shell-macos, shell-windows) in settings.darl",
+            ),
             SettingsField::number(
                 "scrollback_lines",
                 "Scrollback lines",
-                self.config.scrollback_lines.unwrap_or(winter_emulator::MAX_SCROLLBACK) as f32,
+                self.config
+                    .scrollback_lines
+                    .unwrap_or(winter_emulator::MAX_SCROLLBACK) as f32,
                 MIN_SCROLLBACK,
                 MAX_SCROLLBACK,
                 SCROLLBACK_STEP,
                 0,
             )
             .with_note("Applied to new panes"),
-            SettingsField::toggle("mux_terminals", "Keep terminals running", self.config.mux_terminals)
-                .with_note("New terminals run in mux sessions, which outlive the window"),
-            SettingsField::toggle("share_ssh_connections", "Share SSH connections", self.config.share_ssh_connections)
-                .with_note("Winter reuses the login of ssh run in a new terminal; needs the shell integration"),
-            SettingsField::toggle("rainbow_parens", "Rainbow Parentheses", self.config.rainbow_parens)
-                .in_section("Terminal")
-                .with_note("Depth-color matching bracket pairs and highlight unmatched closers"),
-            SettingsField::toggle("sentence_highlight", "Sentence Highlight", self.config.sentence_highlight)
-                .in_section("Terminal")
-                .with_note("Alternating background tint per sentence for reading transcripts"),
+            SettingsField::toggle(
+                "mux_terminals",
+                "Keep terminals running",
+                self.config.mux_terminals,
+            )
+            .with_note("New terminals run in mux sessions, which outlive the window"),
+            SettingsField::toggle(
+                "share_ssh_connections",
+                "Share SSH connections",
+                self.config.share_ssh_connections,
+            )
+            .with_note(
+                "Winter reuses the login of ssh run in a new terminal; needs the \
+                     shell integration",
+            ),
+            SettingsField::toggle(
+                "rainbow_parens",
+                "Rainbow Parentheses",
+                self.config.rainbow_parens,
+            )
+            .in_section("Terminal")
+            .with_note("Depth-color matching bracket pairs and highlight unmatched closers"),
+            SettingsField::toggle(
+                "sentence_highlight",
+                "Sentence Highlight",
+                self.config.sentence_highlight,
+            )
+            .in_section("Terminal")
+            .with_note("Alternating background tint per sentence for reading transcripts"),
             SettingsField::toggle("url_underline", "Underline URLs", self.config.url_underline)
                 .in_section("Terminal")
                 .with_note("Underline auto-detected and OSC 8 hyperlink URLs"),
@@ -385,48 +483,60 @@ impl App {
                 self.config.terminal_sticky_command,
             )
             .in_section("Terminal")
-            .with_note("Pin the command whose output is in view while its prompt is scrolled off"),
+            .with_note(
+                "Pin the command whose output is in view while its prompt is \
+                     scrolled off",
+            ),
             SettingsField::toggle("wrap_indent", "Hanging Indent", self.config.wrap_indent)
                 .in_section("Terminal")
-                .with_note("Indent wrapped scrollback lines to match the line's indent, after a width change"),
+                .with_note(
+                    "Indent wrapped scrollback lines to match the line's indent, after \
+                     a width change",
+                ),
             SettingsField::toggle("wrap_words", "Wrap Words", self.config.wrap_words)
                 .in_section("Terminal")
                 .with_note("Rewrap scrollback at word boundaries after a width change"),
-            {
-                let binding_options = vec![
-                    ChoiceOption { label: "Emacs".into(), value: "emacs".into() },
-                    ChoiceOption { label: "None".into(), value: "none".into() },
-                ];
-                let idx = match self.config.prompt_edit_bindings {
-                    PromptEditBindings::Emacs => 0,
-                    PromptEditBindings::None => 1,
-                };
-                SettingsField::choice(
-                    "prompt_edit_bindings",
-                    "Prompt-line bindings",
-                    binding_options,
-                    idx,
-                )
-                .in_section("Terminal")
-                .with_note("Which line-editor chords Vim operators send to the shell. Choose None if your shell is in vi mode")
-            },
-            {
-                let alt_options = vec![
-                    ChoiceOption { label: "Left".into(), value: "left".into() },
-                    ChoiceOption { label: "Right".into(), value: "right".into() },
-                    ChoiceOption { label: "Both".into(), value: "both".into() },
-                    ChoiceOption { label: "None".into(), value: "none".into() },
-                ];
-                let idx = match self.config.option_as_alt {
-                    OptionAsAlt::Left => 0,
-                    OptionAsAlt::Right => 1,
-                    OptionAsAlt::Both => 2,
-                    OptionAsAlt::None => 3,
-                };
-                SettingsField::choice("option_as_alt", "Option as Alt", alt_options, idx)
-                    .in_section("Terminal")
-                    .with_note("macOS: which Option keys are Alt for M- bindings rather than typing characters")
-            },
+            choice_field(
+                "prompt_edit_bindings",
+                "Prompt-line bindings",
+                &[("emacs", "Emacs"), ("none", "None")],
+                match self.config.prompt_edit_bindings {
+                    PromptEditBindings::Emacs => "emacs",
+                    PromptEditBindings::None => "none",
+                },
+            )
+            .in_section("Terminal")
+            .with_note(
+                "Which line-editor chords Vim operators send to the shell. Choose \
+                     None if your shell is in vi mode",
+            ),
+            choice_field(
+                "option_as_alt",
+                "Option as Alt",
+                &[
+                    ("left", "Left"),
+                    ("right", "Right"),
+                    ("both", "Both"),
+                    ("none", "None"),
+                ],
+                match self.config.option_as_alt {
+                    OptionAsAlt::Left => "left",
+                    OptionAsAlt::Right => "right",
+                    OptionAsAlt::Both => "both",
+                    OptionAsAlt::None => "none",
+                },
+            )
+            .in_section("Terminal")
+            .with_note(
+                "macOS: which Option keys are Alt for M- bindings rather than \
+                     typing characters",
+            ),
+        ]
+    }
+
+    /// The palette, and the window around the panes.
+    fn window_fields(&self) -> Vec<SettingsField> {
+        vec![
             SettingsField::toggle(
                 "palette_match_underline",
                 "Palette match underline",
@@ -440,33 +550,41 @@ impl App {
                 self.config.picker_word_at_point,
             )
             .in_section("Palette")
-            .with_note("A picker searching for text opens on it, selected so typing replaces it"),
-            {
-                let side_options = vec![
-                    ChoiceOption { label: "Left".into(), value: "left".into() },
-                    ChoiceOption { label: "Right".into(), value: "right".into() },
-                ];
-                let idx = if self.config.window_controls_side == ControlsSide::Left { 0 } else { 1 };
-                SettingsField::choice("window_controls_side", "Window controls", side_options, idx)
-                    .in_section("Window")
-                    .with_note("Side for minimize/maximize/close buttons")
-            },
-            {
-                let style_options = vec![
-                    ChoiceOption { label: "Modern".into(), value: "modern".into() },
-                    ChoiceOption { label: "System".into(), value: "system".into() },
-                ];
-                let idx = if self.config.title_bar_style == TitleBarStyle::Modern { 0 } else { 1 };
-                SettingsField::choice("title_bar_style", "Title bar style", style_options, idx)
-                    .with_note("Applied on restart")
-            },
+            .with_note(
+                "A picker searching for text opens on it, selected so typing \
+                     replaces it",
+            ),
+            choice_field(
+                "window_controls_side",
+                "Window controls",
+                &[("left", "Left"), ("right", "Right")],
+                match self.config.window_controls_side {
+                    ControlsSide::Left => "left",
+                    ControlsSide::Right => "right",
+                },
+            )
+            .in_section("Window")
+            .with_note("Side for minimize/maximize/close buttons"),
+            choice_field(
+                "title_bar_style",
+                "Title bar style",
+                &[("modern", "Modern"), ("system", "System")],
+                match self.config.title_bar_style {
+                    TitleBarStyle::Modern => "modern",
+                    TitleBarStyle::System => "system",
+                },
+            )
+            .with_note("Applied on restart"),
             SettingsField::text(
                 "window_title_template",
                 "Window title",
                 self.config.window_title_template.clone(),
             )
             .in_section("Window")
-            .with_note("Placeholders: {{ title }}, {{ app_name }}, {{ pane_title }}, {{ cwd }}. Empty resets"),
+            .with_note(
+                "Placeholders: {{ title }}, {{ app_name }}, {{ pane_title }}, {{ \
+                     cwd }}. Empty resets",
+            ),
             SettingsField::toggle(
                 "paste_on_right_click",
                 "Paste on right-click",
@@ -474,9 +592,13 @@ impl App {
             )
             .in_section("Window")
             .with_note("Right-click pastes clipboard instead of opening the context menu"),
-            SettingsField::toggle("dim_inactive", "Dim inactive panes", self.config.dim_inactive)
-                .in_section("Window")
-                .with_note("Blend unfocused panes toward the background"),
+            SettingsField::toggle(
+                "dim_inactive",
+                "Dim inactive panes",
+                self.config.dim_inactive,
+            )
+            .in_section("Window")
+            .with_note("Blend unfocused panes toward the background"),
             SettingsField::number(
                 "pane_border_width",
                 "Pane divider width",
@@ -488,21 +610,18 @@ impl App {
             )
             .in_section("Window")
             .with_note("Thickness of the line between split panes, in logical pixels"),
-            {
-                let show_options = vec![
-                    ChoiceOption { label: "Auto".into(), value: "auto".into() },
-                    ChoiceOption { label: "Always".into(), value: "always".into() },
-                    ChoiceOption { label: "Never".into(), value: "never".into() },
-                ];
-                let idx = match self.config.scrollbar {
-                    misty::ScrollbarShow::Auto => 0,
-                    misty::ScrollbarShow::Always => 1,
-                    misty::ScrollbarShow::Never => 2,
-                };
-                SettingsField::choice("scrollbar", "Scrollbars", show_options, idx)
-                    .in_section("Window")
-                    .with_note("Auto shows them while you scroll or point at them, then fades them out")
-            },
+            choice_field(
+                "scrollbar",
+                "Scrollbars",
+                &[("auto", "Auto"), ("always", "Always"), ("never", "Never")],
+                match self.config.scrollbar {
+                    misty::ScrollbarShow::Auto => "auto",
+                    misty::ScrollbarShow::Always => "always",
+                    misty::ScrollbarShow::Never => "never",
+                },
+            )
+            .in_section("Window")
+            .with_note("Auto shows them while you scroll or point at them, then fades them out"),
             SettingsField::number(
                 "popup_input_height",
                 "Popup input height",
@@ -521,6 +640,13 @@ impl App {
             )
             .in_section("Window")
             .with_note("Reopen the previous tab and pane layout"),
+        ]
+    }
+
+    /// Where tools open, building, completion, todos, and the clipboard.
+    fn tool_fields(&self) -> Vec<SettingsField> {
+        let open = self.config.open;
+        vec![
             placement_field("open.git", "Git", open.git)
                 .with_note("Its status and comparisons; what they open stays beside them"),
             placement_field("open.commit_message", "Commit message", open.commit_message)
@@ -594,23 +720,13 @@ impl App {
                 self.config.clipboard_read,
             )
             .in_section("Security")
-            .with_note("Off by default: the query is silent, so any program in the pane, including one behind ssh, could read what you last copied"),
-        ];
-        self.add_structured_setting_fields(&mut fields);
-        fields.extend(self.extension_setting_fields());
-        let page = SettingsPage::new(fields);
-        match &self.workspace.active {
-            Some(name) => {
-                let overridden = self.workspace.settings.keys().cloned().collect();
-                page.with_workspace(name.clone(), overridden)
-            }
-            None => page,
-        }
+            .with_note(
+                "Off by default: the query is silent, so any program in the pane, \
+                     including one behind ssh, could read what you last copied",
+            ),
+        ]
     }
-    /// Turn hiding markup's markers on and off (`always` unset: between
-    /// visible and shown where the cursor is), or always hiding them on and
-    /// off (`always`: between always and shown where the cursor is), and
-    /// keep the choice.
+
     /// Show or hide every terminal's gutter, as its setting does.
     pub(in crate::window) fn toggle_terminal_gutter(&mut self) {
         let shown = !self.config.terminal_gutter;
@@ -631,16 +747,16 @@ impl App {
         self.notify(WindowNotice::HideMarkup(next));
     }
 
-    /// Apply one settings edit to the live config and persist it.
+    /// Apply one edit to the user's own settings and keep it.
     pub(in crate::window) fn apply_settings_edit(&mut self, key: &str, value: &str) {
-        if self.apply_setting(key, value) {
-            self.save_settings();
-        }
+        self.edit_user_settings(|app| app.apply_setting(key, value));
         self.dirty = true;
     }
 
     /// Write the live config to `settings.darl`, saying why where it cannot.
-    pub(in crate::window) fn save_settings(&mut self) {
+    /// Only for [`App::edit_user_settings`], which sees to it that the live
+    /// config is the user's own.
+    fn save_settings(&mut self) {
         // While settings.darl does not parse, what is in force is not what
         // the file says, and saving would write that over the user's own
         // file: the change applies, the file is left for them to fix.
@@ -650,6 +766,7 @@ impl App {
             self.notify(WindowNotice::SettingsSaveFailed(e.to_string()));
         }
     }
+
     /// Apply one settings edit to the live config and perform any renderer or
     /// layout refresh it implies. Returns whether the config changed (and so
     /// should be persisted); an unparseable value leaves the config untouched.
@@ -912,7 +1029,11 @@ impl App {
             },
             "pane_border_width" => match value.parse::<f32>() {
                 Ok(width) => {
-                    self.config.pane_border_width = width.clamp(MIN_PANE_BORDER, MAX_PANE_BORDER);
+                    let width = width.clamp(MIN_PANE_BORDER, MAX_PANE_BORDER);
+                    self.config.pane_border_width = width;
+                    if let Some(renderer) = &mut self.renderer {
+                        renderer.set_divider_width(width);
+                    }
                     self.dirty = true;
                 }
                 Err(_) => return false,
@@ -994,6 +1115,23 @@ fn placement_field(key: &str, label: &str, placement: Placement) -> SettingsFiel
         .to_vec();
     let index = usize::from(placement == Placement::Beside);
     SettingsField::choice(key, label, options, index).in_section("Open")
+}
+
+/// The setting `key`, called `label`, chosen among `choices`, each its value
+/// and its label, at the one whose value is `current`.
+fn choice_field(key: &str, label: &str, choices: &[(&str, &str)], current: &str) -> SettingsField {
+    let index = choices
+        .iter()
+        .position(|(value, _)| *value == current)
+        .unwrap_or_default();
+    let options = choices
+        .iter()
+        .map(|(value, label)| ChoiceOption {
+            label: (*label).into(),
+            value: (*value).into(),
+        })
+        .collect();
+    SettingsField::choice(key, label, options, index)
 }
 
 /// A row choosing how the text editor draws lit text: outlined or filled.

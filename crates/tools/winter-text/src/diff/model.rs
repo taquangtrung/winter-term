@@ -8,7 +8,7 @@
 use std::ops::Range;
 use std::path::PathBuf;
 
-use winter_model::text_file::FileShape;
+use winter_model::text_file::{FileShape, FileStamp};
 
 use super::lines::{self, Compare};
 
@@ -52,6 +52,9 @@ pub(super) struct Side {
     pub(super) label: String,
     pub(super) path: Option<PathBuf>,
     pub(super) shape: FileShape,
+    /// What the file looked like as its text was read or last written;
+    /// `None` where none stood behind it.
+    pub(super) stamp: Option<FileStamp>,
 }
 
 /// A text's lines, never none (an empty text is one empty line), with a
@@ -128,6 +131,7 @@ impl Session {
                     .as_ref()
                     .map_or_else(|| "merge".to_string(), |path| path.display().to_string()),
                 shape: sides[A].shape,
+                stamp: None,
                 path: output,
             });
         }
@@ -500,6 +504,7 @@ mod tests {
             label: String::new(),
             path: None,
             shape: FileShape::default(),
+            stamp: None,
         }
     }
 

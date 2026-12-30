@@ -129,6 +129,7 @@ pub(crate) fn resolve_conflicts(editor: &mut TextEditor) -> EditorOutcome {
         lines,
         path: None,
         shape: None,
+        stamp: None,
     };
     EditorOutcome::Diff(DiffRequest {
         ancestor: side(Resolution::Base).map(|lines| text("ancestor", lines)),
@@ -151,6 +152,7 @@ pub(crate) fn on_paste(editor: &mut TextEditor, text: &str) -> Option<EditorOutc
         lines: text.lines().map(str::to_owned).collect(),
         path: None,
         shape: None,
+        stamp: None,
     };
     Some(compare(editor, clipboard, None))
 }
@@ -211,6 +213,7 @@ pub(crate) fn on_revision(
         lines: output.stdout.lines().map(str::to_owned).collect(),
         path: None,
         shape: None,
+        stamp: None,
     };
     Some(compare(editor, text, None))
 }
@@ -238,12 +241,18 @@ fn read_revision(editor: &mut TextEditor, revision: &str) -> EditorOutcome {
 /// `other` against the file's text, merged into `merge` where given.
 fn compare(editor: &TextEditor, other: DiffText, merge: Option<DiffMerge>) -> EditorOutcome {
     let lines = session::with(|session| session.lines(editor.document));
-    let shape = session::with(|session| session.shape_of(editor.document));
+    let (shape, stamp) = session::with(|session| {
+        (
+            session.shape_of(editor.document),
+            session.stamp_of(editor.document),
+        )
+    });
     let own = DiffText {
         label: label(&editor.path),
         lines,
         path: Some(editor.path.clone()),
         shape,
+        stamp,
     };
     EditorOutcome::Diff(DiffRequest {
         ancestor: None,
@@ -260,6 +269,7 @@ fn file_text(path: &Path, label: String) -> Option<DiffText> {
         lines: loaded.lines,
         path: None,
         shape: Some(loaded.shape),
+        stamp: Some(loaded.stamp),
     })
 }
 
@@ -272,6 +282,7 @@ fn open_text(path: &Path) -> Option<DiffText> {
             lines: session.lines(document),
             path: Some(path.to_path_buf()),
             shape: session.shape_of(document),
+            stamp: session.stamp_of(document),
         })
     })
 }

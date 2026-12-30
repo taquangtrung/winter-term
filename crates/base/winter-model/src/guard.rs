@@ -304,6 +304,10 @@ impl<H: Held> Page for Guarded<H> {
         self.read(|page| page.cwd())
     }
 
+    fn paths_changed(&mut self, paths: &[PathBuf]) {
+        self.write(|page| page.paths_changed(paths))
+    }
+
     fn cursor_entry(&self) -> Option<PathBuf> {
         self.read(|page| page.cursor_entry())
     }
@@ -1025,6 +1029,38 @@ mod tests {
     }
 
     impl Editor for Faulty {}
+
+    /// The methods in the block of `source` opened by the line `opening`.
+    fn methods_in<'a>(source: &'a str, opening: &str) -> Vec<&'a str> {
+        let start = source.find(opening).expect("the block");
+        let block = &source[start..];
+        let end = block.find("\n}\n").expect("its end");
+        block[..end]
+            .lines()
+            .filter_map(|line| line.strip_prefix("    fn "))
+            .filter_map(|line| line.split(['(', '<']).next())
+            .collect()
+    }
+
+    #[test]
+    fn test_the_guard_hands_on_every_method_a_page_and_an_editor_have() {
+        // Regression: one with a default body compiles unforwarded, and the
+        // page behind the guard never hears it (`paths_changed`: a folder's
+        // size went stale after Winter's own delete).
+        let traits = include_str!("editor/mod.rs");
+        let guard = include_str!("guard.rs");
+        for (declared, forwarded) in [
+            ("\npub trait Page", "\nimpl<H: Held> Page for Guarded<H>"),
+            ("\npub trait Editor", " Editor for Guarded<"),
+        ] {
+            let handed_on = methods_in(guard, forwarded);
+            let missing: Vec<_> = methods_in(traits, declared)
+                .into_iter()
+                .filter(|name| !handed_on.contains(name))
+                .collect();
+            assert!(missing.is_empty(), "{declared}: {missing:?}");
+        }
+    }
 
     fn faulty(
         panics_in_content: bool,

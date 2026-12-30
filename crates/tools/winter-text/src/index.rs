@@ -51,6 +51,15 @@ pub struct Mention {
     pub path: PathBuf,
 }
 
+/// The places a name is written, as far as they are listed.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Mentions {
+    /// Whether the name is written in more places than these.
+    pub more: bool,
+    /// The places, a file at a time.
+    pub places: Vec<Mention>,
+}
+
 /// What a file defines, and when it was changed as read.
 type Read = (SystemTime, Arc<Vec<DefinedName>>);
 
@@ -132,8 +141,8 @@ impl Index {
     /// Where `name` is written as a whole word across the project, at most
     /// [`MENTION_LIMIT`] places: every use, by name rather than by meaning,
     /// as a search finds them.
-    pub fn mentions(&self, name: &str) -> Vec<Mention> {
-        let mut found = Vec::new();
+    pub fn mentions(&self, name: &str) -> Mentions {
+        let mut found = Mentions::default();
         for relative in project::files_naming(&self.root, name) {
             let path = self.root.join(&relative);
             let Ok(text) = fs::read_to_string(&path) else {
@@ -141,10 +150,11 @@ impl Index {
             };
             for (line, row) in text.lines().enumerate() {
                 for column in word_columns(row, name) {
-                    if found.len() == MENTION_LIMIT {
+                    if found.places.len() == MENTION_LIMIT {
+                        found.more = true;
                         return found;
                     }
-                    found.push(Mention {
+                    found.places.push(Mention {
                         column: column + 1,
                         line: line + 1,
                         path: path.clone(),
@@ -272,8 +282,21 @@ mod tests {
         assert_eq!(word_columns("parse(parser, é parse)", "parse"), [0, 16]);
         let dir = project("mentions", &[("a.rs", "fn parse() {}\nlet x = parse();\n")]);
         let found = Index::of(&dir).mentions("parse");
-        let places: Vec<(usize, usize)> = found.iter().map(|at| (at.line, at.column)).collect();
+        let places: Vec<(usize, usize)> =
+            found.places.iter().map(|at| (at.line, at.column)).collect();
         assert_eq!(places, [(1, 4), (2, 9)]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_mentions_past_the_limit_are_said_to_be_left_out() {
+        let full = "parse\n".repeat(MENTION_LIMIT);
+        let over = "other\n".repeat(MENTION_LIMIT + 1);
+        let dir = project("many-mentions", &[("a.rs", &full), ("b.rs", &over)]);
+        let index = Index::of(&dir);
+        let (all, cut) = (index.mentions("parse"), index.mentions("other"));
+        assert_eq!((all.places.len(), all.more), (MENTION_LIMIT, false));
+        assert_eq!((cut.places.len(), cut.more), (MENTION_LIMIT, true));
         let _ = fs::remove_dir_all(&dir);
     }
 

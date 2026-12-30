@@ -135,9 +135,9 @@ bindings = [
 
   # Every agent and terminal session as a list, to switch to one. The agents
   # alone (`switch_to_agent`) are in the palette as "Agent: Switch to".
-  { command = switch_to_session, keys = "C-M-a" }
+  { command = switch_to_session, keys = "C-S-a" }
   # Every agent and terminal session as a gallery of tiles over the window.
-  { command = sessions_gallery, keys = "C-S-a" }
+  { command = sessions_gallery, keys = "C-M-a" }
 
   # Walk the file:line references the last command printed (compiler
   # errors, test failures), opening each in the text editor.

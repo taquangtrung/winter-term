@@ -11,7 +11,7 @@ use misty::{Element, HostedView};
 use winter_model::editor::{EditorOutcome, JobReply, JobRequest, OpenTarget, SearchRequest};
 
 use super::{ListAct, ListRow, Mark, PanelList, PanelView, RowIcon, list_view};
-use crate::editors::todo::{Todo, todo_of, tone};
+use crate::editors::todo::{Todo, skipped_files, todo_of, tone};
 
 // ========================================================================
 // Constants
@@ -23,6 +23,12 @@ const TITLE: &str = "Todo";
 /// What it says while it looks, and with nothing found.
 const SEARCHING: &str = "Looking for comments…";
 const NOTHING_FOUND: &str = "Nothing to do";
+
+/// The key of the row telling of files not read: past every comment's.
+const SKIPPED_KEY: usize = usize::MAX;
+
+/// What that row's tooltip says.
+const SKIPPED_TOOLTIP: &str = "Files over 1 MB that hold a keyword are not read";
 
 /// What opens the Todo page in the main area.
 const TODO_COMMAND: &str = "list_todos";
@@ -47,6 +53,8 @@ pub(in crate::window) struct TodoView {
     root: PathBuf,
     /// Whether a search is out.
     searching: bool,
+    /// How many files hold a keyword but were too large to read.
+    too_large: usize,
 }
 
 // ========================================================================
@@ -65,6 +73,7 @@ impl TodoView {
             list: PanelList::default(),
             root,
             searching: false,
+            too_large: 0,
         }
     }
 
@@ -76,6 +85,7 @@ impl TodoView {
         }
         self.root = root;
         self.found.clear();
+        self.too_large = 0;
         self.closed.clear();
         self.list.set_rows(Vec::new());
         match self.shown {
@@ -125,6 +135,14 @@ impl TodoView {
             if open {
                 rows.push(self.todo_row(key, todo));
             }
+        }
+        if let Some(skipped) = skipped_files(self.too_large) {
+            rows.push(ListRow {
+                key: SKIPPED_KEY,
+                label: skipped,
+                tooltip: Some(SKIPPED_TOOLTIP.to_string()),
+                ..ListRow::default()
+            });
         }
         self.list.set_rows(rows);
     }
@@ -221,6 +239,7 @@ impl PanelView for TodoView {
     fn on_job(&mut self, reply: JobReply) -> EditorOutcome {
         if let JobReply::Search(found) = reply {
             self.searching = false;
+            self.too_large = found.too_large;
             self.found = found
                 .hits
                 .iter()
@@ -300,6 +319,7 @@ mod tests {
                 hit("a.rs", 9, "// TODO: two"),
                 hit("b.rs", 1, "// TODO: three"),
             ],
+            too_large: 0,
         }));
         let labels = |view: &TodoView| -> Vec<String> {
             view.list.rows.iter().map(|row| row.label.clone()).collect()
@@ -317,6 +337,24 @@ mod tests {
     }
 
     #[test]
+    fn test_files_too_large_to_read_have_a_last_row_that_opens_nothing() {
+        let mut view = TodoView::new(PathBuf::from("/repo"), &["TODO".to_string()]);
+        view.on_job(JobReply::Search(SearchResult {
+            hits: vec![hit("a.rs", 3, "// TODO: one")],
+            too_large: 1,
+        }));
+        view.list_mut().move_cursor(ListAct::Last);
+        assert_eq!(
+            view.list.selected_row().map(|row| row.label.as_str()),
+            Some("1 large file skipped")
+        );
+        for act in [ListAct::Open, ListAct::Collapse] {
+            assert!(matches!(view.act(act), EditorOutcome::Consumed));
+        }
+        assert_eq!(view.list.rows.len(), 3, "nothing folded");
+    }
+
+    #[test]
     fn test_every_control_says_what_it_is_and_lights_under_the_pointer() {
         let mut view = TodoView::new(PathBuf::from("/repo"), &["TODO".to_string()]);
         view.on_job(JobReply::Search(SearchResult {
@@ -324,6 +362,7 @@ mod tests {
                 hit("a.rs", 3, "// TODO: one"),
                 hit("b.rs", 1, "// TODO: two"),
             ],
+            too_large: 0,
         }));
         let (unnamed, unlit) = super::super::tests::control_faults_in(view);
         assert!(unnamed.is_empty(), "unnamed: {unnamed:?}");

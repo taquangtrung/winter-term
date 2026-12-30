@@ -23,6 +23,7 @@ use misty::{AnyIcon, IconSet, Svg};
 
 use winter_ext_api::Icon;
 use winter_model::paint::IconKind;
+use winter_theme::Rgb;
 
 include!(concat!(env!("OUT_DIR"), "/icons_index.rs"));
 
@@ -51,6 +52,9 @@ const GUTTER_SET: &str = "gutter";
 
 /// The set the codicon symbols are drawn from.
 const SYMBOL_SET: &str = "symbols";
+
+/// The one color a symbol's artwork is written in, which a tint replaces.
+const SYMBOL_COLOR: &str = "#C5C5C5";
 
 /// The set of Winter's own tab icons, drawn in color.
 const TAB_SET: &str = "tabs";
@@ -83,7 +87,7 @@ const EDITOR_ICONS: [(&str, &str); 35] = [
     ("extensions", "tabs/extensions"),
     ("files", "tabs/files"),
     ("git", "file/git"),
-    ("gtd", "tabs/todo"),
+    ("gtd", "tabs/gtd"),
     ("ideas", "tabs/ideas"),
     ("journal", "tabs/journal"),
     ("keys", "tabs/keyboard"),
@@ -93,7 +97,7 @@ const EDITOR_ICONS: [(&str, &str); 35] = [
     ("notifications", "tabs/notifications"),
     ("outline", "tabs/outline"),
     ("output", "tabs/output"),
-    ("preview", "file/markdown"),
+    ("preview", "tabs/markdown-preview"),
     ("problems", "tabs/problems"),
     ("reading", "tabs/reading"),
     ("search", "tabs/search"),
@@ -240,6 +244,13 @@ pub(crate) fn document(name: &str, is_light: bool) -> Option<Vec<u8>> {
         true => light_document(&document),
         false => document,
     })
+}
+
+/// The SVG document of the one-color symbol `name`, drawn in `tint`.
+pub(crate) fn tinted_document(name: &str, tint: Rgb) -> Option<Vec<u8>> {
+    let document = String::from_utf8(document(name, false)?).ok()?;
+    let tint = format!("#{:02X}{:02X}{:02X}", tint.r, tint.g, tint.b);
+    Some(document.replace(SYMBOL_COLOR, &tint).into_bytes())
 }
 
 /// `document` with each color that has a light counterpart swapped for it.
@@ -608,6 +619,22 @@ mod tests {
         };
         let mut pixels = (0..256).map(|at| ((at % 16) as f32, (at / 16) as f32));
         assert!(pixels.any(|(x, y)| dark.pixel(x, y) != light.pixel(x, y)));
+    }
+
+    #[test]
+    fn test_a_tinted_symbol_is_all_in_the_tint() {
+        let tint = Rgb {
+            a: 0xFF,
+            r: 0x12,
+            g: 0xAB,
+            b: 0xEF,
+        };
+        for name in ["arrow-down", "arrow-up", "chevron-down", "chevron-right"] {
+            let art = tinted_document(&format!("symbols/{name}"), tint).expect(name);
+            let art = String::from_utf8(art).expect("text");
+            assert!(art.contains("#12ABEF"), "{name}: {art}");
+            assert_eq!(art.matches('#').count(), 1, "no other color: {art}");
+        }
     }
 
     #[test]

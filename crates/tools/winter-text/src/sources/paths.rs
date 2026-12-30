@@ -18,7 +18,8 @@ use cherry::{
 /// what a path is quoted or bracketed in.
 const PATH_ENDS: [char; 9] = [' ', '\t', '"', '\'', '`', '(', '<', '=', '['];
 
-/// The most entries a folder offers, so a huge one fills no menu.
+/// The most entries a folder offers, the first in order, so a huge one
+/// fills no menu.
 const ENTRY_LIMIT: usize = 200;
 
 /// What a folder's name is offered ending with, to go on into it.
@@ -99,9 +100,10 @@ pub(super) fn entries(folder: &Path, typed: &str) -> Option<(String, Vec<Complet
             let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
             (shown && fits).then_some((!folder, entry_name))
         })
-        .take(ENTRY_LIMIT)
         .collect();
+    // Cut only once in order: the disk lists a folder in no order at all.
     found.sort();
+    found.truncate(ENTRY_LIMIT);
     let items = found
         .into_iter()
         .map(|(file, entry)| match file {
@@ -148,6 +150,24 @@ mod tests {
         let (_, hidden) = entries(&dir, "docs/.").expect("a folder");
         assert_eq!(hidden.len(), 1, "hidden once a dot is typed");
         assert!(entries(&dir, "nowhere/a").is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Regression: the entries were cut as the disk listed them, then
+    /// sorted, so which ones were offered was up to the disk.
+    #[test]
+    fn test_a_huge_folder_offers_its_first_entries_in_order() {
+        let dir = std::env::temp_dir().join(format!("winter-paths-many-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("zoo")).expect("made");
+        let names: Vec<String> = (0..ENTRY_LIMIT * 2).map(|at| format!("f{at:04}")).collect();
+        for name in names.iter().rev() {
+            fs::write(dir.join(name), "").expect("written");
+        }
+        let (_, items) = entries(&dir, "./").expect("a folder");
+        let texts: Vec<_> = items.iter().map(|item| item.text.as_str()).collect();
+        assert_eq!(texts[0], "zoo/", "a folder is never cut for files");
+        assert_eq!(texts[1..], names[..ENTRY_LIMIT - 1]);
         let _ = fs::remove_dir_all(&dir);
     }
 }

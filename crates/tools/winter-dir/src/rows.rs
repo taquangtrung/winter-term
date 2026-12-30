@@ -17,20 +17,18 @@ use super::vcs::GitStatus;
 // Constants
 // ========================================================================
 
-/// Glyph on a directory whose children are listed beneath it.
-const GLYPH_EXPANDED: &str = "⌄ ";
-
-/// Glyph on a directory that can be expanded.
-const GLYPH_COLLAPSED: &str = "› ";
-
-/// Placeholder keeping a file's name aligned with the directories around it.
-const GLYPH_NONE: &str = "  ";
+/// The columns every row leaves clear for the arrow of a directory, so a
+/// file's name lines up with the directories around it.
+const FOLD_ROOM: &str = "  ";
 
 /// Columns one level of nesting indents by.
 const INDENT: usize = 2;
 
 /// The icon of an entry whose name is changed in edit mode, not yet saved.
 const EDITED: IconKind = IconKind::Gutter { mark: "edited" };
+
+/// The gutter's mark on a directory holding a Git repository.
+const REPOSITORY: IconKind = IconKind::Gutter { mark: "repository" };
 
 /// Shown where a value does not apply, such as a directory's size while
 /// sizes are off.
@@ -63,9 +61,6 @@ const DETAIL_AGE_WIDTH: usize = 5;
 
 /// Gap between detail columns.
 const DETAIL_GAP: &str = "  ";
-
-/// What follows the name of the column the listing is sorted by.
-const SORTED_MARK: &str = " \u{2193}";
 
 /// What a press on the Size column's name is told back as.
 pub const SORT_SIZE_ACTION: u16 = 0;
@@ -108,6 +103,7 @@ pub fn column_names(flags: HeaderFlags) -> Vec<ColumnName> {
         action: None,
         align,
         cols: start..start + width,
+        is_sorted: false,
         text: text.to_string(),
         tooltip: None,
     };
@@ -116,13 +112,14 @@ pub fn column_names(flags: HeaderFlags) -> Vec<ColumnName> {
     // marked.
     let sorting = |column: ColumnName, by: SortKey, action: u16| {
         let what = column.text.clone();
-        let (text, tooltip) = match sort == by {
-            true => (format!("{what}{SORTED_MARK}"), "Sort by Name".to_string()),
-            false => (what.clone(), format!("Sort by {what}")),
+        let is_sorted = sort == by;
+        let tooltip = match is_sorted {
+            true => "Sort by Name".to_string(),
+            false => format!("Sort by {what}"),
         };
         ColumnName {
             action: Some(action),
-            text,
+            is_sorted,
             tooltip: Some(tooltip),
             ..column
         }
@@ -183,8 +180,8 @@ pub struct RowStyle {
 
 /// One entry: its fold glyph, indented name, and the detail columns when they
 /// are on, with the icon the host should draw over the columns kept for it;
-/// and its gutter's one mark: a pencil while its name is changed, else its
-/// git state, blank where it is clean. A marked entry's row opens with an
+/// and its gutter's one mark: a pencil while its name is changed, else what
+/// [`git_mark`] gives. A marked entry's row opens with an
 /// empty [`Style::Marked`] span, whose band runs the row under the name's
 /// own colors.
 ///
@@ -208,25 +205,21 @@ pub fn entry_row(
         false => name_style(row.entry.kind),
     };
     let (prefix, icon_col) = name_prefix(row);
-    let icon = Icon {
-        col: icon_col,
-        kind: icon_kind(row),
-        row: 0,
-    };
+    let icon = Icon::at(icon_col, icon_kind(row));
     let mut spans = Vec::new();
     if style.marked && !edited {
         spans.push(Span::new(Style::Marked, ""));
     }
     let mut label_len = prefix.chars().count() + name.chars().count();
     let mut icons = vec![icon];
+    // `.` and `..` never open in place, so they have nothing to fold.
+    if row.entry.is_dir() && !row.is_nav() {
+        icons.push(Icon::fold(row.depth * INDENT, row.expanded, name_style));
+    }
     // File work on the entry: a blank, and the spinner after the name.
     let working = match style.working && !row.is_nav() {
         true => {
-            icons.push(Icon {
-                col: label_len + 1,
-                kind: IconKind::Spinner,
-                row: 0,
-            });
+            icons.push(Icon::at(label_len + 1, IconKind::Spinner));
             label_len += 1 + SPINNER_WIDTH;
             " ".repeat(1 + SPINNER_WIDTH)
         }
@@ -246,11 +239,10 @@ pub fn entry_row(
         let start = style.width.saturating_sub(trailing.chars().count());
         let gap = start.saturating_sub(label_len).max(1);
         if is_walked_now(row, style) {
-            icons.push(Icon {
-                col: label_len + gap + spinner_offset(style.size),
-                kind: IconKind::Spinner,
-                row: 0,
-            });
+            icons.push(Icon::at(
+                label_len + gap + spinner_offset(style.size),
+                IconKind::Spinner,
+            ));
         }
         spans.push(Span::new(
             Style::Detail,
@@ -261,14 +253,23 @@ pub fn entry_row(
     // operation is the row's band, so the git state still shows beside it.
     let mark = match edited {
         true => Some(GutterMark::Icon(EDITED)),
-        false => style.git.map(|status| {
-            GutterMark::Icon(IconKind::Git {
-                status: status.icon_stem().to_string(),
-            })
-        }),
+        false => git_mark(&row.entry, style.git).map(GutterMark::Icon),
     };
     let marks = vec![mark];
     (spans, icons, marks)
+}
+
+/// The gutter's mark for `entry`, in the git state `git`: its state, blank
+/// where it is clean, or that it holds a repository. A change found in it
+/// comes before that, and the repository around it not following it after:
+/// one repository inside another seldom is followed.
+fn git_mark(entry: &Entry, git: Option<GitStatus>) -> Option<IconKind> {
+    if entry.is_repository && git.is_none_or(GitStatus::is_unfollowed) {
+        return Some(REPOSITORY);
+    }
+    git.map(|status| IconKind::Git {
+        status: status.icon_stem().to_string(),
+    })
 }
 
 /// Whether `row` is a directory whose walk is under way, its first or one
@@ -288,20 +289,14 @@ fn spinner_offset(size: Option<u64>) -> usize {
     DETAIL_SIZE_WIDTH.saturating_sub(taken + SPINNER_WIDTH)
 }
 
-/// What leads `row`'s name: its indent, fold glyph, and the icon's columns
+/// What leads `row`'s name: its indent, its arrow's columns, and the icon's
 /// with a blank keeping the name off the artwork; and the column the icon
 /// starts at.
 fn name_prefix(row: &Row) -> (String, usize) {
     let indent = " ".repeat(row.depth * INDENT);
-    // `.` and `..` never open in place, so they have nothing to fold.
-    let glyph = match (row.entry.is_dir() && !row.is_nav(), row.expanded) {
-        (true, true) => GLYPH_EXPANDED,
-        (true, false) => GLYPH_COLLAPSED,
-        (false, _) => GLYPH_NONE,
-    };
-    let icon_col = indent.chars().count() + glyph.chars().count();
+    let icon_col = indent.len() + FOLD_ROOM.len();
     (
-        format!("{indent}{glyph}{}", " ".repeat(Icon::WIDTH + 1)),
+        format!("{indent}{FOLD_ROOM}{}", " ".repeat(Icon::WIDTH + 1)),
         icon_col,
     )
 }
@@ -318,9 +313,6 @@ pub fn name_col(row: &Row) -> usize {
 /// by its name.
 pub fn icon_kind(row: &Row) -> IconKind {
     match row.entry.is_dir() {
-        true if row.entry.is_repository => IconKind::Repository {
-            expanded: row.expanded,
-        },
         true => IconKind::Dir {
             expanded: row.expanded,
             name: row.entry.name.clone(),
@@ -503,15 +495,14 @@ mod tests {
     #[test]
     fn test_nesting_indents_and_marks_the_expanded_directory() {
         let now = SystemTime::UNIX_EPOCH;
-        let dir = text(entry_row_only(
-            &row("src", EntryKind::Dir, 0, true),
-            RowStyle::default(),
-            now,
-        ));
+        let open = row("src", EntryKind::Dir, 0, true);
+        let (spans, icons, _) = entry_row(&open, None, RowStyle::default(), now);
+        let dir = text(spans);
         assert!(
-            dir.starts_with("⌄ "),
-            "the glyph first, the gutter apart: {dir:?}"
+            icons.contains(&Icon::fold(0, true, name_style(EntryKind::Dir))),
+            "the arrow first, the gutter apart: {icons:?}"
         );
+        assert!(dir.starts_with(FOLD_ROOM), "clear under it: {dir:?}");
         assert!(dir.ends_with(" src/"), "got {dir:?}");
         let file = text(entry_row_only(
             &row("main.rs", EntryKind::File, 1, false),
@@ -552,6 +543,30 @@ mod tests {
             [None],
             "a clean, unmarked entry leaves the lane blank"
         );
+    }
+
+    #[test]
+    fn test_a_repository_is_marked_in_the_gutter_unless_something_in_it_changed() {
+        let mut dir = row("cloned", EntryKind::Dir, 0, false);
+        dir.entry = dir.entry.with_repository(true);
+        let mark = |git| {
+            let style = RowStyle {
+                git,
+                ..RowStyle::default()
+            };
+            let (_, _, marks) = entry_row(&dir, None, style, SystemTime::UNIX_EPOCH);
+            marks
+        };
+        let repository = [Some(GutterMark::Icon(REPOSITORY))];
+        assert_eq!(mark(None), repository);
+        assert_eq!(mark(Some(GitStatus::Untracked)), repository);
+        assert_eq!(mark(Some(GitStatus::Ignored)), repository);
+        assert_ne!(mark(Some(GitStatus::Modified)), repository);
+        let folder = IconKind::Dir {
+            expanded: false,
+            name: "cloned".to_string(),
+        };
+        assert_eq!(icon_kind(&dir), folder, "the folder's icon is its own");
     }
 
     #[test]

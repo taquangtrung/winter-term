@@ -41,7 +41,7 @@ const ID: &str = "agenda";
 
 /// The views' icons.
 const CALENDAR_ICON: &str = "tabs/calendar";
-const GTD_ICON: &str = "tabs/todo";
+const GTD_ICON: &str = "tabs/gtd";
 const TODAY_ICON: &str = "tabs/today";
 
 /// The status bar segment counting the GTD tasks due soon, and the timer

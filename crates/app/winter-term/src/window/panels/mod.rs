@@ -477,14 +477,22 @@ impl App {
                 });
             }
             for run in builds {
-                let found = self.compile_editor(run, |editor| {
-                    (editor.task_name().to_string(), editor.problems())
+                let source = Source::Build(run);
+                let Some((name, revision)) = self.compile_editor(run, |editor| {
+                    (editor.task_name().to_string(), editor.problems_at())
+                }) else {
+                    continue;
+                };
+                let is_fed = self.view_ref(problems, |view: &ProblemsView| {
+                    view.is_fed(source, &name, revision)
                 });
-                if let Some((name, found)) = found {
-                    self.view_mut(problems, |view: &mut ProblemsView| {
-                        view.set_source(Source::Build(run), name, found)
-                    });
+                if is_fed != Some(false) {
+                    continue;
                 }
+                let found = self.compile_editor(run, |editor| editor.problems());
+                self.view_mut(problems, |view: &mut ProblemsView| {
+                    view.set_source(source, name, found.unwrap_or_default(), revision)
+                });
             }
         }
     }
@@ -654,11 +662,13 @@ impl App {
     /// reload, which is offered: a line `id #false` while disabled, none
     /// while enabled.
     fn set_extension_enabled(&mut self, id: &str, enabled: bool) {
-        self.config.extensions.retain(|(named, _)| named != id);
-        if !enabled {
-            self.config.extensions.push((id.to_string(), false));
-        }
-        self.save_settings();
+        self.edit_user_settings(|app| {
+            app.config.extensions.retain(|(named, _)| named != id);
+            if !enabled {
+                app.config.extensions.push((id.to_string(), false));
+            }
+            true
+        });
         self.offer_reload_for_extensions();
         self.sync_extensions_view();
         self.dirty = true;

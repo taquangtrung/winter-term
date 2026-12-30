@@ -13,7 +13,7 @@ use winter_ext_api::{
 use super::board::{self, BoardCursor, COLUMNS};
 use super::capture::choose_project;
 use super::model::{GtdKeyword, GtdList, GtdPriority, GtdTask};
-use super::page::{ListPage, badge, span};
+use super::page::{ListPage, PageIcon, badge, marked, span};
 use super::selection::{SelectionState, list_keys, render_separator, render_tabs};
 use super::store::GtdStore;
 
@@ -572,7 +572,7 @@ fn task_line(task: &GtdTask, selected: bool) -> Line {
 fn card_html(task: &GtdTask, named: bool) -> String {
     let mut title = String::from("<div class=\"title\">");
     if task.keyword == GtdKeyword::Cancelled {
-        title.push_str(&span("muted", "✕"));
+        title.push_str(&marked("muted", PageIcon::Cancelled, ""));
     }
     if let Some(priority) = task.priority {
         let class = match priority {
@@ -594,11 +594,12 @@ fn card_html(task: &GtdTask, named: bool) -> String {
         meta.push(span("muted", &format!("@{context}")));
     }
     if let Some(due) = &task.due {
-        meta.push(span("warning", &format!("⚑ {due}")));
+        meta.push(marked("warning", PageIcon::Due, due));
     }
     if !task.subtasks.is_empty() {
         let done = task.subtasks.iter().filter(|sub| sub.checked).count();
-        meta.push(span("muted", &format!("☑ {done}/{}", task.subtasks.len())));
+        let count = format!("{done}/{}", task.subtasks.len());
+        meta.push(marked("muted", PageIcon::Checked, &count));
     }
     if !meta.is_empty() {
         title.push_str("<div class=\"meta\">");
@@ -611,7 +612,11 @@ fn card_html(task: &GtdTask, named: bool) -> String {
 /// `task` as the inside of a row of the view's list, its project only when
 /// `named`.
 fn task_html(task: &GtdTask, named: bool) -> String {
-    let mut row = span("muted", if task.checked { "☑" } else { "☐" });
+    let check = match task.checked {
+        true => PageIcon::Checked,
+        false => PageIcon::Unchecked,
+    };
+    let mut row = marked("muted", check, "");
     let keyword = match task.keyword {
         GtdKeyword::Next => "accent",
         GtdKeyword::Todo => "",
@@ -637,7 +642,7 @@ fn task_html(task: &GtdTask, named: bool) -> String {
         row.push_str(&span("info", &format!("+{project}")));
     }
     if let Some(due) = &task.due {
-        row.push_str(&span("warning", &format!("⚑ {due}")));
+        row.push_str(&marked("warning", PageIcon::Due, due));
     }
     if !task.subtasks.is_empty() {
         let done = task.subtasks.iter().filter(|sub| sub.checked).count();

@@ -416,6 +416,13 @@ impl Session {
         Some(self.files.get(&document)?.shape)
     }
 
+    /// What `document`'s file looked like as last read or written; `None`
+    /// for one not on disk yet.
+    pub(crate) fn stamp_of(&self, document: DocumentId) -> Option<FileStamp> {
+        let stamp = &self.files.get(&document)?.stamp;
+        (*stamp != FileStamp::default()).then(|| stamp.clone())
+    }
+
     /// The lines of `document`, without their breaks.
     pub(crate) fn lines(&self, document: DocumentId) -> Vec<String> {
         let Some(text) = self.editor.document(document) else {

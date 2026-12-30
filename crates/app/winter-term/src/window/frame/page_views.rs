@@ -13,7 +13,7 @@ use misty::{AccessAction, Element, EventCx, Frame, Input, Rect, Theme};
 
 use winter_model::layout::TabId;
 
-use crate::render::unfocused;
+use crate::render::{focused, unfocused};
 use crate::window::App;
 use crate::window::frame::view_tree::WindowPart;
 use crate::worklog::Stage;
@@ -76,14 +76,16 @@ impl App {
     }
 
     /// Draw every view page a pane shows over `frame`, in its pane's body:
-    /// the one with the keyboard in `theme`, the rest in it unfocused, so
-    /// their selections dim and say the keys go elsewhere.
+    /// the one with the keyboard in `theme` focused, its scrollbars kept in
+    /// sight, the rest in it unfocused, so their selections dim and say the
+    /// keys go elsewhere.
     fn draw_page_views(&self, frame: &mut Frame, theme: &Theme) {
+        let focused = focused(theme);
         let unfocused = unfocused(theme);
         let keyboard = self.active_pane().filter(|_| self.input.focus.window);
         for (tab, body) in self.shown_page_views() {
             let theme = match keyboard == Some(tab) {
-                true => theme,
+                true => &focused,
                 false => &unfocused,
             };
             if let Some(mut page) = self.open_tabs.page_to_draw(&tab) {

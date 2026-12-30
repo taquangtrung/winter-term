@@ -48,20 +48,12 @@ pub(in crate::window) const STOP_TASKS_KEY: Key = Key {
     sup: false,
 };
 
-/// How many jobs may run at once. Past this, a request is dropped rather than
-/// queued: every caller asks for work about what is on screen, so a request
-/// that waited long enough to run would be answering a stale question.
-const MAX_IN_FLIGHT: usize = 16;
-
 /// How long a command runs before the status bar offers to stop it. Most
 /// finish inside this, and flashing a hint for each would only flicker.
 const PROGRESS_DELAY: Duration = Duration::from_millis(400);
 
 /// Longest command line the status bar shows before it is cut short.
 const PROGRESS_LABEL_MAX_CHARS: usize = 60;
-
-/// What a request turned away at capacity answers with.
-pub(in crate::window) const TOO_BUSY: &str = "too many tasks running; try again once some finish";
 
 /// What a request answers with when no thread could be started to run it.
 const NO_WORKER: &str = "could not start a worker thread";
@@ -83,9 +75,9 @@ pub(in crate::window) struct Jobs {
     /// What the panics of the jobs drained since said, for the window to
     /// tell: many kinds of answer have no room for why there is none.
     panics: Vec<String>,
-    /// Answers given without running anything: requests turned away at
-    /// capacity, or whose worker could not start. Each still answers the editor
-    /// that asked, which would otherwise wait for ever on a reply.
+    /// Answers given without running anything: requests whose worker could
+    /// not start. Each still answers the editor that asked, which would
+    /// otherwise wait for ever on a reply.
     refused: Vec<(Owner, JobReply)>,
     /// The jobs whose answers are still wanted. A cancelled job leaves this
     /// map, so its answer is discarded when it eventually arrives.
@@ -236,13 +228,8 @@ impl Jobs {
             .filter(move |job| job.owner == owner && job.started.elapsed() >= PROGRESS_DELAY)
     }
 
-    /// Start `request` on behalf of `owner`. Turned away when the runner is
-    /// already at capacity, with an answer saying so.
+    /// Start `request` on behalf of `owner`, however many jobs run already.
     pub(in crate::window) fn spawn(&mut self, owner: Owner, request: JobRequest) {
-        if self.running.len() >= MAX_IN_FLIGHT {
-            self.refused.push((owner, refusal(&request, TOO_BUSY)));
-            return;
-        }
         let id = self.next_id;
         self.next_id += 1;
         let cancel = Arc::new(AtomicBool::new(false));
@@ -294,7 +281,7 @@ impl Jobs {
                     waker.wake();
                 };
                 // A panic answers too: a job that never does would read as
-                // running for ever, and keep its place from another.
+                // running for ever.
                 let (panic, reply) =
                     guard_work(failed, || run(request, &cancel, &report, &file_step));
                 let _ = tx.send(Finished {
@@ -1106,20 +1093,21 @@ mod tests {
         assert_eq!(replies[0].0, page(2));
     }
 
+    /// Regression: past sixteen jobs a request was refused, which a Git
+    /// buffer showed as git having failed.
     #[test]
-    fn test_requests_past_the_limit_are_dropped_rather_than_queued() {
-        // A queued request would be answering a question about a screen the
-        // user has long since left.
-        let tree = TempTree::new("limit");
+    fn test_no_request_is_refused_however_many_run() {
+        const MANY: usize = 40;
         let mut jobs = Jobs::new(Waker::default());
-        for _ in 0..MAX_IN_FLIGHT + 5 {
-            jobs.spawn(page(1), JobRequest::DirSize(tree.0.clone()));
+        for _ in 0..MANY {
+            jobs.spawn(page(1), JobRequest::ReadFiles(Vec::new()));
         }
-        assert!(jobs.running.len() <= MAX_IN_FLIGHT);
+        assert_eq!(jobs.running.len(), MANY);
+        assert!(jobs.refused.is_empty());
     }
 
     /// Regression: a search whose work panicked never answered, so it read
-    /// as running for ever and kept its place from other work.
+    /// as running for ever.
     #[test]
     fn test_work_that_panics_answers_as_failed_and_says_why() {
         let failed = JobReply::Processes(Err(FAILED_INSIDE.to_string()));
@@ -1129,7 +1117,17 @@ mod tests {
 
         let mut app = App::new();
         let id = app.host.jobs.next_id;
-        app.host.jobs = full_runner();
+        app.host.jobs.running.insert(
+            id,
+            RunningJob {
+                cancel: Arc::new(AtomicBool::new(false)),
+                label: None,
+                owner: page(9),
+                progress: Arc::default(),
+                started: Instant::now(),
+                touched: Vec::new(),
+            },
+        );
         let _ = app.host.jobs.tx.send(Finished {
             id,
             last: true,
@@ -1137,11 +1135,7 @@ mod tests {
             reply: JobReply::Files(Vec::new()),
         });
         app.deliver_finished_jobs();
-        assert_eq!(
-            app.host.jobs.running.len(),
-            MAX_IN_FLIGHT - 1,
-            "its place is free again"
-        );
+        assert!(app.host.jobs.running.is_empty(), "it runs no longer");
         let told = app
             .parts
             .notifier
@@ -1149,26 +1143,6 @@ mod tests {
             .iter()
             .any(|entry| entry.text().contains("the work broke"));
         assert!(told, "and the user hears of it");
-    }
-
-    /// A runner whose every slot is taken by a job that never answers.
-    fn full_runner() -> Jobs {
-        let mut jobs = Jobs::new(Waker::default());
-        for id in 0..MAX_IN_FLIGHT as u64 {
-            jobs.running.insert(
-                id,
-                RunningJob {
-                    cancel: Arc::new(AtomicBool::new(false)),
-                    label: None,
-                    progress: Arc::default(),
-                    started: Instant::now(),
-                    owner: page(9),
-                    touched: Vec::new(),
-                },
-            );
-        }
-        jobs.next_id = MAX_IN_FLIGHT as u64;
-        jobs
     }
 
     #[test]
@@ -1243,26 +1217,15 @@ mod tests {
     }
 
     #[test]
-    fn test_a_request_turned_away_at_capacity_still_answers_its_editor() {
+    fn test_a_request_not_run_answers_under_the_tag_it_asked_with() {
         // Regression: a dropped git read left the editor waiting on a reply
         // that never came, its view stuck as "watching".
-        let mut jobs = full_runner();
-        jobs.spawn(page(1), command("git", &["status"]));
-        jobs.spawn(page(2), JobRequest::ReadFiles(vec![PathBuf::from("x")]));
-        let (first, second) = (page(1), page(2));
-        match jobs.drain().as_slice() {
-            [
-                (one, JobReply::Command(output), _),
-                (two, JobReply::Files(files), _),
-            ] if (*one, *two) == (first, second) => {
-                assert_eq!(output.stderr, TOO_BUSY);
-                assert_eq!(output.tag, "test", "answered under the tag it asked with");
-                assert!(!output.succeeded());
-                assert!(files.is_empty());
-            }
-            other => panic!("expected both requests answered, got {other:?}"),
-        }
-        assert_eq!(jobs.running.len(), MAX_IN_FLIGHT, "neither was started");
+        let JobReply::Command(output) = refusal(&command("git", &["status"]), NO_WORKER) else {
+            panic!("expected a command's answer");
+        };
+        assert_eq!(output.stderr, NO_WORKER);
+        assert_eq!(output.tag, "test");
+        assert!(!output.succeeded());
     }
 
     #[cfg(unix)]
@@ -1369,6 +1332,28 @@ mod tests {
             })
             .collect();
         assert_eq!(names, ["kept.txt"]);
+    }
+
+    /// Regression: a file past the size a search reads was left out unsaid.
+    #[test]
+    fn test_a_large_file_holding_a_word_is_counted_not_listed() {
+        const LARGE: usize = 2 << 20;
+        let tree = TempTree::new("search-large");
+        let filler = "nothing here\n".repeat(LARGE / 13 + 1);
+        let holding = format!("needle\n{filler}needle\n");
+        std::fs::write(tree.0.join("large.txt"), holding).expect("write");
+        std::fs::write(tree.0.join("other.txt"), &filler).expect("write");
+        std::fs::write(tree.0.join("small.txt"), "needle\n").expect("write");
+
+        let mut jobs = Jobs::new(Waker::default());
+        jobs.spawn(page(1), JobRequest::Search(words(&tree.0, &["needle"])));
+        let replies = wait_for_replies(&mut jobs, 1, ARRIVES);
+        let JobReply::Search(found) = &replies[0].1 else {
+            panic!("expected a search answer");
+        };
+        assert_eq!(found.too_large, 1, "one file, however many lines in it");
+        assert_eq!(found.hits.len(), 1);
+        assert!(found.hits[0].path.ends_with("small.txt"));
     }
 
     #[test]

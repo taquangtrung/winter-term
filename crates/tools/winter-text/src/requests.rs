@@ -27,7 +27,7 @@ use winter_model::editor::{
 };
 
 use super::{TextEditor, file_edit, session};
-use crate::index::Index;
+use crate::index::{Index, Mentions};
 use crate::notice::{TextNotice, Unanswered};
 
 // ========================================================================
@@ -679,7 +679,10 @@ impl TextEditor {
     /// Where the name at the cursor is written across the project, by name,
     /// for a file no language server serves: listed to pick from.
     fn references_from_index(&mut self) -> EditorOutcome {
-        let found = self.name_here().map_or_else(Vec::new, |name| {
+        let Mentions {
+            more,
+            places: found,
+        } = self.name_here().map_or_else(Mentions::default, |name| {
             let folder = self.path.parent().unwrap_or(Path::new("."));
             Index::of(&winter_base::project::root(folder)).mentions(&name)
         });
@@ -695,7 +698,11 @@ impl TextEditor {
                 path: at.path,
             })
             .collect();
-        self.pick_place("references", places)
+        let what = match more {
+            true => "references, more not listed",
+            false => "references",
+        };
+        self.pick_place(what, places)
     }
 
     /// The name the cursor is on or just after: its letters, digits, and

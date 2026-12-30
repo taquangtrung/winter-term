@@ -48,11 +48,11 @@ use winter_field::Rows;
 use winter_model::background::Background;
 use winter_model::editor::Nav;
 use winter_model::editor::{
-    ARCHIVE_COMPRESS, ARCHIVE_EXTRACT, DiffRequest, DiffText, Editor, EditorCommand,
-    EditorMenuItem, EditorOutcome, EditorStatus, Freshness, HIDE_SCOPES, Header, HeaderSegment,
-    JobReply, JobRequest, JumpStep, JumpTarget, Notice, OpenTarget, Page, PaletteCommand, PathPart,
-    PromptMode, PromptReply, PromptRequest, SHOW_SCOPES, ScrollPosition, SearchReport, ShownWatch,
-    TOGGLE_EXECUTABLE, TOGGLE_HIDDEN, TokenInspectData,
+    ARCHIVE_COMPRESS, ARCHIVE_EXTRACT, CommandRequest, DiffRequest, DiffText, Editor,
+    EditorCommand, EditorMenuItem, EditorOutcome, EditorStatus, Freshness, HIDE_SCOPES, Header,
+    HeaderSegment, JobReply, JobRequest, JumpStep, JumpTarget, Notice, OpenTarget, Page,
+    PaletteCommand, PathPart, PromptMode, PromptReply, PromptRequest, SHOW_SCOPES, ScrollPosition,
+    SearchReport, ShownWatch, TOGGLE_EXECUTABLE, TOGGLE_HIDDEN, TokenInspectData,
 };
 use winter_model::input::CursorMove;
 use winter_model::input::table::{self, KeyHelp};
@@ -65,7 +65,6 @@ use winter_model::paint::{
 use winter_model::path::{
     abbreviate_home, normalize_path, parent_dir, path_part_label, path_parts,
 };
-use winter_model::spinner;
 use winter_model::vim::nav::VimNav;
 use winter_vcs::watch::TreeWatch;
 
@@ -87,6 +86,9 @@ const EMPTY_NOTE: &str = "  (empty)";
 
 /// What a marked row's gutter mark says, for its tooltip.
 const MARKED_ABOUT: &str = "Marked, for the next operation on the marked files";
+
+/// What the gutter's mark on a repository's directory says, for its tooltip.
+const REPOSITORY_ABOUT: &str = "Git repository";
 
 /// Shown in place of the listing while the first read of it is under way.
 const READING_NOTE: &str = "  reading…";
@@ -171,6 +173,10 @@ pub struct DirEditor {
     git_marks: GitMarks,
     /// The repository root git reports paths against, once it has said.
     git_top: Option<PathBuf>,
+    /// Which directory shown this is, counted up as another takes its
+    /// place: what git is asked carries it, so an answer about the one
+    /// before is told apart.
+    root_visit: u64,
     /// The repository's watch, shared with every view of it, set up off the
     /// window's thread and kept while shown: a commit, a stage, or an edit
     /// anywhere in the tree reads the marks again, not only one in a
@@ -287,6 +293,7 @@ impl DirEditor {
             git_failures: 0,
             git_marks: GitMarks::default(),
             git_top: None,
+            root_visit: 0,
             repo_watch: ShownWatch::new(),
             inspect_scopes: false,
             actions_menu: false,
@@ -441,13 +448,21 @@ impl DirEditor {
             };
             self.follow_repository(&top, &git_dir);
             self.git_top = Some(top);
-            return EditorOutcome::Job(JobRequest::Command(vcs::status_request(&self.root)));
+            return EditorOutcome::Job(JobRequest::Command(
+                self.of_this_root(vcs::status_request(&self.root)),
+            ));
         }
         self.git_failures = 0;
         if let Some(top) = &self.git_top {
             self.git_marks = vcs::marks(top, stdout);
         }
         EditorOutcome::Consumed
+    }
+
+    /// `request`, marked as asked about the directory shown now.
+    fn of_this_root(&self, mut request: CommandRequest) -> CommandRequest {
+        request.id = self.root_visit;
+        request
     }
 
     /// Follow the repository at `top`, whose own files are in `git_dir`:
@@ -587,6 +602,7 @@ impl DirEditor {
     /// Change the root without touching the history, so a history step does not
     /// record itself.
     fn move_root_to(&mut self, root: PathBuf) {
+        self.root_visit += 1;
         self.folds.retain_under(&root);
         // The visible set changes wholesale, so a mark held over would count
         // toward an operation aimed at a listing it was never part of.
@@ -1000,11 +1016,14 @@ impl Page for DirEditor {
                 .as_ref()
                 .is_some_and(|reading| reading.is_done());
         let read = (self.sizes_due || landed).then(Instant::now);
-        // A walk or file work under way turns its spinner one frame per
-        // tick.
-        let spin = (self.sizing.is_some() || self.working_on.is_some())
-            .then(|| Instant::now() + spinner::FRAME);
-        let watch = self.watch.get().and_then(|w| w.next_look(Instant::now()));
+        // A change that waits for the names being edited, or for the read on
+        // its way, names no moment: it is past due already, and the loop
+        // would go round without a rest until it could be read.
+        let holds_reloads = self.edit.is_some() || self.reading.is_some();
+        let watch = self
+            .watch
+            .get()
+            .and_then(|watch| watch.next_look(Instant::now(), holds_reloads));
         // Files read for the diff tool wake the window as they land.
         let compared = self
             .comparing
@@ -1014,7 +1033,7 @@ impl Page for DirEditor {
         // its setting up when it is done.
         let now = Instant::now();
         let repository = self.repo_watch.next_look(now, |watch| watch.next_look(now));
-        [self.git_due, read, spin, watch, compared, repository]
+        [self.git_due, read, watch, compared, repository]
             .into_iter()
             .flatten()
             .min()
@@ -1064,7 +1083,9 @@ impl Page for DirEditor {
         match self.git_due.filter(|due| *due <= now) {
             Some(_) => {
                 self.git_due = None;
-                EditorOutcome::Job(JobRequest::Command(vcs::root_request(&self.root)))
+                EditorOutcome::Job(JobRequest::Command(
+                    self.of_this_root(vcs::root_request(&self.root)),
+                ))
             }
             // Git goes first; the sizes wait for the tick after it.
             None if self.sizes_due => {
@@ -1114,6 +1135,11 @@ impl Page for DirEditor {
                 return EditorOutcome::Consumed;
             }
             JobReply::Command(out) => {
+                // Asked of the directory shown before: its answer would mark
+                // this one's rows by another repository.
+                if out.id != self.root_visit {
+                    return EditorOutcome::Consumed;
+                }
                 return self.on_git_reply(out.tag, out.succeeded(), &out.stdout);
             }
             // A listing asks for no searches or process lists of its own.
@@ -1277,8 +1303,8 @@ impl Page for DirEditor {
         EditorOutcome::Consumed
     }
 
-    /// The row's git state, and whether it is marked, which its band shows
-    /// by color alone.
+    /// Whether the row is marked, which its band shows by color alone,
+    /// whether it holds a repository, and its git state.
     fn gutter_tooltip(&self, row: usize) -> Option<String> {
         let index = self.list.view().scroll() + row;
         let shown = self.rows.get(index)?;
@@ -1292,11 +1318,13 @@ impl Page for DirEditor {
             .git_marks
             .get(&shown.entry.path)
             .map(|status| status.name());
-        match (self.marks.contains(&shown.entry.path), git) {
-            (true, Some(git)) => Some(format!("{MARKED_ABOUT}. {git}")),
-            (true, None) => Some(MARKED_ABOUT.to_string()),
-            (false, git) => git.map(str::to_string),
-        }
+        let marked = self
+            .marks
+            .contains(&shown.entry.path)
+            .then_some(MARKED_ABOUT);
+        let repository = shown.entry.is_repository.then_some(REPOSITORY_ABOUT);
+        let said: Vec<&str> = [marked, repository, git].into_iter().flatten().collect();
+        (!said.is_empty()).then(|| said.join(". "))
     }
 
     fn on_double_click(&mut self, at: Point) -> EditorOutcome {

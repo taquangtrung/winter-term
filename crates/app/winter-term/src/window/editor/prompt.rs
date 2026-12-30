@@ -474,11 +474,15 @@ impl App {
                 total: counted.total,
             });
         }
-        let focused = self.tabs.layout.focused();
+        let focused = self.input_tab();
         if let Some(slot) = self.open_tabs.page(&focused) {
             return slot.page.shown_search();
         }
         let search = &self.term.search;
+        // Another terminal's says nothing about this one.
+        if search.tab.is_some_and(|tab| tab != focused) {
+            return None;
+        }
         Some(SearchReport {
             index: search.match_index,
             query: search.query.clone()?,

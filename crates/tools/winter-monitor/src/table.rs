@@ -3,8 +3,8 @@
 //! to fit a cell.
 
 use misty::layout::Align;
-use misty::view::{Extent, Space, Text, column, row, text};
-use misty::{Element, ThemeToken};
+use misty::view::{Extent, Space, canvas, column, row, text};
+use misty::{Element, Icon, ThemeToken};
 
 // ========================================================================
 // Constants
@@ -12,6 +12,11 @@ use misty::{Element, ThemeToken};
 
 /// The mark on text too long for its cell.
 const ELLIPSIS: char = '\u{2026}';
+
+/// The text columns an arrow takes beside a name or a heading, and how tall
+/// it is, in logical pixels.
+pub const ARROW_COLS: usize = 2;
+const ARROW_PX: f32 = 14.0;
 
 /// The text columns at each side of a row, inside the mark the cursor's
 /// row takes; what lines up with the table's text pads by as much.
@@ -24,7 +29,7 @@ pub const ROW_PADDING_COLS: f32 = 1.0;
 /// A cell holding `content`: `width` text columns wide and a column more for
 /// the gap after it, or the room the others leave.
 pub fn cell<'a, A: 'static>(
-    content: Text<'a>,
+    content: impl Into<Element<'a, A>>,
     width: Option<usize>,
     right: bool,
 ) -> Element<'a, A> {
@@ -49,19 +54,39 @@ pub fn table_row<A: 'static>(cells: Vec<Element<'_, A>>) -> Element<'_, A> {
         .row_padding()
 }
 
-/// A column heading, `label` under `arrow` where the table is sorted by it,
-/// saying `about` and sorting by it on a click through `sort`.
+/// `parts` side by side with no gap, on one line.
+pub fn row_of_parts<'a, A: 'static, const N: usize>(parts: [Element<'a, A>; N]) -> Element<'a, A> {
+    row(parts).gap(Space::Text(0.0)).align(Align::Center)
+}
+
+/// `icon` as an arrow beside a name or a heading, in `color`.
+pub fn arrow<'a, A: 'static>(icon: Icon, color: ThemeToken) -> Element<'a, A> {
+    Element::from(canvas(move |frame, area, theme| {
+        frame.draw_icon(icon, area, theme, theme.color(color));
+    }))
+    .width(Extent::Text(ARROW_COLS as f32))
+    .height(Extent::Px(ARROW_PX))
+}
+
+/// A column heading, `label` after `sorted`'s arrow where the table is sorted
+/// by it, saying `about` and sorting by it on a click through `sort`.
 pub fn heading<'a, A: 'static>(
     label: &str,
     about: &str,
-    arrow: Option<char>,
+    sorted: Option<Icon>,
     width: Option<usize>,
     right: bool,
     sort: impl Fn(&mut A) + 'static,
 ) -> Element<'a, A> {
-    let shown = match arrow {
-        Some(arrow) => text(format!("{arrow}{label}")).color(ThemeToken::Accent),
-        None => text(label.to_string()).muted(),
+    let shown: Element<'a, A> = match sorted {
+        Some(icon) => row_of_parts([
+            arrow(icon, ThemeToken::Accent),
+            text(label.to_string()).color(ThemeToken::Accent).into(),
+        ])
+        // The cell's whole width, as plain words take, so the heading starts
+        // where its column does.
+        .width(Extent::Fraction(1.0)),
+        None => text(label.to_string()).muted().into(),
     };
     cell(shown, width, right)
         .tooltip(format!("{about}; click to sort by it"))

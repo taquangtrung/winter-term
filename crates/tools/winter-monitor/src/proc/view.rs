@@ -4,6 +4,7 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
+use misty::Icon;
 use winter_model::process::{ProcState, RawProcess};
 
 // ========================================================================
@@ -223,10 +224,10 @@ impl SortDirection {
     }
 
     /// The arrow shown beside the sorted column.
-    pub fn arrow(self) -> char {
+    pub fn arrow(self) -> Icon {
         match self {
-            SortDirection::Ascending => '\u{25b2}',
-            SortDirection::Descending => '\u{25bc}',
+            SortDirection::Ascending => Icon::ArrowUp,
+            SortDirection::Descending => Icon::ArrowDown,
         }
     }
 }

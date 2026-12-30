@@ -143,19 +143,27 @@ pub fn move_entry(from: &Path, to: &Path) -> io::Result<()> {
 fn move_counted(from: &Path, to: &Path, tally: &mut Tally) -> io::Result<()> {
     match rename_no_replace(from, to) {
         Ok(()) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {
-            // A copy that failed partway is taken back: left behind, the
-            // half-made destination would refuse every retry as taken.
-            if let Err(e) = copy_counted(from, to, tally) {
-                if is_taken(to) {
-                    let _ = remove_entry(to);
-                }
-                return Err(e);
-            }
-            remove_entry(from)
-        }
+        Err(e) if e.kind() == io::ErrorKind::CrossesDevices => move_across(from, to, tally),
         Err(e) => Err(e),
     }
+}
+
+/// Move `from` to `to` on another filesystem: copied, then deleted. The
+/// system says the two are apart before it says `to` is taken, so that is
+/// looked for here, before anything is cleaned up as this move's own.
+fn move_across(from: &Path, to: &Path, tally: &mut Tally) -> io::Result<()> {
+    if is_taken(to) {
+        return Err(already_exists(to));
+    }
+    // A copy that failed partway is taken back: left behind, the half-made
+    // destination would refuse every retry as taken.
+    if let Err(e) = copy_counted(from, to, tally) {
+        if is_taken(to) {
+            let _ = remove_entry(to);
+        }
+        return Err(e);
+    }
+    remove_entry(from)
 }
 
 /// Rename `from` to `to` unless something is at `to`, in one step where the
@@ -407,7 +415,10 @@ fn copy_at(from: &Path, to: &Path, depth: usize, tally: &mut Tally) -> io::Resul
         return Ok(());
     }
     fs::create_dir_all(to)?;
-    for child in fs::read_dir(from)?.flatten() {
+    for child in fs::read_dir(from)? {
+        // An entry that cannot be read fails the copy: passed over, a move
+        // would go on to delete what it never copied.
+        let child = child?;
         copy_at(&child.path(), &to.join(child.file_name()), depth + 1, tally)?;
     }
     Ok(())
@@ -539,6 +550,26 @@ mod tests {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).ok();
         }
+    }
+
+    #[test]
+    fn test_a_move_to_another_filesystem_leaves_what_is_already_there() {
+        // Regression: the copy refused the taken name, and its clean-up then
+        // deleted the file that held it.
+        let tree = TempTree::new("move-across");
+        let (from, to) = (tree.touch("from"), tree.path("to"));
+        fs::write(&to, "already here").expect("taken");
+        let cancel = AtomicBool::new(false);
+        let refused = move_across(&from, &to, &mut Tally::new(&cancel, &|_| {}));
+        assert_eq!(
+            refused.expect_err("taken").kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(fs::read_to_string(&to).expect("kept"), "already here");
+        assert!(from.exists(), "nothing moved");
+        fs::remove_file(&to).expect("cleared");
+        move_across(&from, &to, &mut Tally::new(&cancel, &|_| {})).expect("moves");
+        assert!(!from.exists() && to.exists());
     }
 
     #[test]

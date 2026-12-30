@@ -272,6 +272,8 @@ pub struct CompileEditor {
     /// The places the output points at, in the order of the rows they are
     /// on.
     found: Vec<Found>,
+    /// Counted up as [`Self::found`] changes (see [`Self::problems_at`]).
+    found_revision: u64,
     /// Whether a build that fails opens its first error, and whether this
     /// one has yet.
     jump: Jump,
@@ -429,6 +431,7 @@ impl CompileEditor {
             errors_only: false,
             follow: true,
             found: Vec::new(),
+            found_revision: 0,
             jump: Jump {
                 enabled: jump_to_error,
                 spent: false,
@@ -473,6 +476,7 @@ impl CompileEditor {
         self.transcript = Transcript::new();
         self.locator = Locator::new(self.task.dir.clone());
         self.found.clear();
+        self.found_revision += 1;
         self.log = None;
         self.log_messages.clear();
         self.parsed = 0;
@@ -629,10 +633,12 @@ impl CompileEditor {
         let dropped = self.transcript.dropped();
         // Lines let go before they were read are not read.
         self.parsed = self.parsed.max(dropped);
+        let before = self.found.len();
         self.found.retain(|found| match found.origin {
             Origin::Output(at) => at >= dropped,
             Origin::Log(_) => true,
         });
+        let mut changed = self.found.len() != before;
         while self.parsed < upto {
             let text = self.transcript.text(self.parsed - dropped);
             if let Some(location) = self.locator.scan(self.parsed, &text) {
@@ -640,9 +646,11 @@ impl CompileEditor {
                     location,
                     origin: Origin::Output(self.parsed),
                 });
+                changed = true;
             }
             self.parsed += 1;
         }
+        self.found_revision += u64::from(changed);
     }
 
     /// Take in the log's messages, leaving out the errors the output has
@@ -681,6 +689,7 @@ impl CompileEditor {
                 origin: Origin::Log(index),
             });
         }
+        self.found_revision += 1;
     }
 
     // --------------------------------------------------------------------
@@ -1139,6 +1148,13 @@ impl CompileEditor {
             self.follow = false;
             self.rows.set_cursor(row, self.view_len());
         }
+    }
+
+    /// A count that moves whenever [`Self::problems`] may answer anew: what
+    /// asks each frame asks this first, since each place is looked for on
+    /// the disk.
+    pub fn problems_at(&self) -> u64 {
+        self.found_revision
     }
 
     /// Every place the output points at, as the Problems view lists them:

@@ -87,7 +87,9 @@ const WAITING_ICON: &str = "bell";
 
 /// The mark of an agent waiting for you whose tab has not been seen since,
 /// as its tab's dot marks it.
-const UNREAD_DOT: &str = "●";
+const UNREAD_DOT: IconKind = IconKind::Symbol {
+    name: "circle-filled",
+};
 
 /// The clicks that open a stopped managed agent's card, which starts the
 /// agent again: a double click, so a stray click starts nothing.
@@ -1424,9 +1426,9 @@ fn agent_mark(standing: Standing, unread: bool) -> Option<Mark> {
     if standing == Standing::Waiting && unread {
         return Some(Mark {
             color: ThemeToken::Accent,
-            icon: None,
+            icon: Some(UNREAD_DOT),
             meaning: format!("{}, not seen yet", standing.meaning()),
-            text: UNREAD_DOT.to_string(),
+            text: String::new(),
         });
     }
     // A spinner in the color its tab's turns in, so a card at work, or
@@ -2027,10 +2029,9 @@ mod tests {
             drawn.iter().any(|line| line == "Refactor the parser"),
             "a hand-started agent's task, with no folder: {drawn:?}"
         );
-        let arrows = [super::super::OPEN_MARK, super::super::CLOSED_MARK];
         assert!(
-            !drawn.iter().any(|line| arrows.contains(&line.as_str())),
-            "{drawn:?}"
+            shown().list().rows.iter().all(|row| row.fold.is_none()),
+            "no row folds"
         );
         let (unnamed, unlit) = super::super::tests::control_faults_in(shown());
         assert!(
@@ -2112,7 +2113,7 @@ mod tests {
     #[test]
     fn test_a_waiting_agent_wears_a_dot_until_its_tab_is_seen_then_nothing() {
         let unread = agent_mark(Standing::Waiting, true).expect("a mark");
-        assert_eq!(unread.text, UNREAD_DOT);
+        assert_eq!(unread.icon, Some(UNREAD_DOT));
         assert_eq!(unread.color, ThemeToken::Accent, "as its tab's dot");
         assert_eq!(agent_mark(Standing::Waiting, false), None, "seen: cleared");
     }

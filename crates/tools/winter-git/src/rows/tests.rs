@@ -5,7 +5,7 @@ use super::*;
 use crate::diff::parse_diff;
 use crate::parse::{Ref, RefKind};
 use crate::progress::{Step, StepState};
-use winter_model::paint::{TAB_WIDTH, row_text};
+use winter_model::paint::TAB_WIDTH;
 
 fn file(section: Section, path: &str, code: char) -> FileStatus {
     FileStatus {
@@ -26,8 +26,34 @@ fn status_with(files: Vec<FileStatus>) -> Status {
     }
 }
 
+/// What a row's arrows are written as here, so a test reads as the row does.
+const GLYPH_COLLAPSED: &str = "▶ ";
+const GLYPH_EXPANDED: &str = "▼ ";
+const ARROWS: [(&str, char); 4] = [
+    ("arrow-down", '↓'),
+    ("arrow-up", '↑'),
+    ("chevron-down", '▼'),
+    ("chevron-right", '▶'),
+];
+
+/// The icon of the file `row` names, its fold arrow aside.
+fn file_icon(row: &ViewRow) -> Option<&Icon> {
+    let is_file = |icon: &&Icon| matches!(icon.kind, IconKind::File { .. });
+    row.icons.iter().find(is_file)
+}
+
+/// `row` as it reads, its arrows in the columns left clear for them.
 fn text(row: &ViewRow) -> String {
-    row.spans.iter().map(|span| span.text.clone()).collect()
+    let mut shown: Vec<char> = row_text(&row.spans).chars().collect();
+    for icon in &row.icons {
+        let IconKind::Symbol { name } = icon.kind else {
+            continue;
+        };
+        let (_, arrow) = ARROWS.iter().find(|(it, _)| *it == name).expect("an arrow");
+        assert_eq!(shown[icon.col], ' ', "the arrow's column is clear");
+        shown[icon.col] = *arrow;
+    }
+    shown.into_iter().collect()
 }
 
 fn open(_block: Block) -> bool {
@@ -534,16 +560,8 @@ fn test_the_commits_ahead_of_the_upstream_are_marked_unpushed() {
             .next()
             .expect("the commit row")
     };
-    assert!(
-        line("newer12").contains(MARK_UNPUSHED),
-        "got {:?}",
-        line("newer12")
-    );
-    assert!(
-        !line("older34").contains(MARK_UNPUSHED),
-        "got {:?}",
-        line("older34")
-    );
+    assert!(line("newer12").contains('↑'), "got {:?}", line("newer12"));
+    assert!(!line("older34").contains('↑'), "got {:?}", line("older34"));
 }
 
 #[test]
@@ -865,33 +883,32 @@ fn test_only_the_arrow_of_a_drifted_commit_is_colored() {
         &open,
         &|_| None,
     );
-    let spans = |hash: &str| -> Vec<(Style, String)> {
+    let commit_row = |hash: &str| {
         rows.iter()
             .find(|row| row.item == Item::Commit(hash.to_string()))
             .expect("the commit row")
+    };
+    let spans = |hash: &str| -> Vec<(Style, String)> {
+        commit_row(hash)
             .spans
             .iter()
             .map(|span| (span.style, span.text.clone()))
             .collect()
     };
-    for (hash, arrow, expected_style) in [
+    for (hash, name, expected_style) in [
         ("newer12", MARK_UNPUSHED, Style::Unpushed),
         ("aaa1111", MARK_UNPULLED, Style::Unpulled),
     ] {
-        let colored: Vec<String> = spans(hash)
-            .into_iter()
-            .filter(|(style, _)| *style == expected_style)
-            .map(|(_, text)| text)
-            .collect();
-        assert_eq!(colored, vec![arrow.to_string()], "{hash}: the arrow alone");
-        let other_style = match expected_style {
-            Style::Unpushed => Style::Unpulled,
-            Style::Unpulled => Style::Unpushed,
-            _ => unreachable!(),
-        };
+        let arrows: Vec<_> = commit_row(hash).icons.iter().collect();
+        assert_eq!(arrows.len(), 1, "{hash}: one arrow");
+        assert_eq!(arrows[0].kind, IconKind::Symbol { name }, "{hash}");
+        assert_eq!(arrows[0].tint, Some(expected_style), "{hash}");
+        let drifted = [Style::Unpushed, Style::Unpulled];
         assert!(
-            spans(hash).iter().all(|(style, _)| *style != other_style),
-            "{hash}: should not carry {other_style:?}"
+            spans(hash)
+                .iter()
+                .all(|(style, _)| !drifted.contains(style)),
+            "{hash}: the arrow alone is colored"
         );
     }
     assert!(
@@ -1045,15 +1062,12 @@ fn test_each_file_gets_a_band_with_its_change_and_hunk_count() {
         "the band names the change and counts the hunks it holds, got {:?}",
         text(kept)
     );
-    assert_eq!(
-        kept.icon,
-        Some(Icon {
-            col: fold_width() + STATUS_WIDTH,
-            kind: IconKind::File {
-                name: "kept.rs".to_string()
-            },
-            row: 0,
-        }),
+    let file = IconKind::File {
+        name: "kept.rs".to_string(),
+    };
+    assert!(
+        kept.icons
+            .contains(&Icon::at(fold_width() + STATUS_WIDTH, file)),
         "a file in a commit carries its icon, the way the working tree's does"
     );
     assert_eq!(
@@ -1070,7 +1084,7 @@ fn test_each_file_gets_a_band_with_its_change_and_hunk_count() {
         "a new file says so in the words git writes it as"
     );
     assert_eq!(
-        added.icon.as_ref().map(|icon| &icon.kind),
+        file_icon(added).map(|icon| &icon.kind),
         Some(&IconKind::File {
             name: "added.txt".to_string()
         }),
@@ -1094,7 +1108,7 @@ fn test_an_icon_leaves_its_columns_clear_in_the_band_text() {
         .iter()
         .find(|row| row.item == Item::CommitFile(0))
         .expect("the band");
-    let icon = band.icon.as_ref().expect("its icon");
+    let icon = file_icon(band).expect("its icon");
     let text = text(band);
     let reserved: String = text.chars().skip(icon.col).take(Icon::WIDTH).collect();
     assert_eq!(

@@ -55,6 +55,8 @@ pub(crate) enum Entries {
 pub(crate) enum DirNotice {
     /// The last archiver finished.
     ArchiveDone,
+    /// Packing would replace what already has the archive's name.
+    ArchiveExists(String),
     /// An archive was asked for one file in a format that holds several.
     ArchiveHoldsOne(String),
     /// An archiver failed, with what it said.
@@ -181,6 +183,9 @@ impl DirNotice {
     pub(crate) fn into_notice(self) -> Notice {
         match self {
             Self::ArchiveDone => Notice::info("done"),
+            Self::ArchiveExists(name) => {
+                Notice::refusal(format!("archives: {name} is already there"))
+            }
             Self::ArchiveHoldsOne(name) => Notice::refusal(format!(
                 "archives: {name} holds one file; name a .zip or a .tar.gz"
             )),
@@ -238,6 +243,7 @@ mod tests {
     fn every_notice() -> Vec<DirNotice> {
         vec![
             DirNotice::ArchiveDone,
+            DirNotice::ArchiveExists("a.tar.gz".to_string()),
             DirNotice::ArchiveHoldsOne("a.gz".to_string()),
             DirNotice::ArchiverFailed("tar: error".to_string()),
             DirNotice::ArchivesLocalOnly,

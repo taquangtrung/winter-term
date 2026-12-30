@@ -115,7 +115,7 @@ While a server serves the file, in Normal mode:
 | `M-e`, then `M-g M-n` / `M-g M-p` | First, next, previous problem in the project |
 | `M-g M-e`, then `M-g S-M-n` / `M-g S-M-p` | The same through the errors alone |
 
-With no server, `M-.` still goes to a definition: it looks the name up among what the project's files define, by name, and lists them when there are several. `C-M-o` picks from all of them (see [Pickers](pickers.md)). `LSP: Find References` lists every place the name is written.
+With no server, `M-.` still goes to a definition: it looks the name up among what the project's files define, by name, and lists them when there are several. `C-M-o` picks from all of them (see [Pickers](pickers.md)). `LSP: Find References` lists the places the name is written, 500 at most; the list's heading says when there are more.
 
 `editor-format-on-save = true` formats on every save. Problems are underlined and marked in the gutter; the status bar counts them. `Editor: Toggle Inlay Hints` hides or shows the dim type and parameter hints.
 

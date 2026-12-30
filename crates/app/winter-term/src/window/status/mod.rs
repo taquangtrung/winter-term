@@ -51,8 +51,9 @@ const CONTAINER_HOST_ICON: &str = "symbols/container";
 pub(in crate::window) const BRANCH_SYMBOL: &str = "git-branch";
 const BRANCH_ICON: &str = "symbols/git-branch";
 
-/// The icon drawn before the project's name: the project symbol icon.
-const PROJECT_ICON: &str = "symbols/project";
+/// The icon drawn before the project's name: a folder, one outline that
+/// stays clear at the bar's size.
+const PROJECT_ICON: &str = "symbols/folder";
 
 /// The agents segment's icon, a robot's head: an agent, never a brand, so
 /// it is not taken for a quota's. Then what it calls an agent of no kind

@@ -56,8 +56,8 @@ fn test_kill_buffer_asks_about_unsaved_text_then_lets_it_go() {
     );
     assert_eq!(
         asked.buttons.focused(),
-        0,
-        "Enter gives what was asked for, as every confirmation does"
+        1,
+        "Enter keeps the edits, as every destructive question's does"
     );
     app.handle_confirm_key(&press(KeyCode::Char('n')));
     assert!(app.layout().contains(tab), "no leaves it be");
@@ -154,11 +154,7 @@ fn test_closing_a_tab_with_a_program_running_asks_first_and_yes_ends_it() {
         .parts
         .confirm_prompt()
         .map(|prompt| prompt.buttons.focused());
-    assert_eq!(
-        focused,
-        Some(0),
-        "Enter stops it: stopping it is what killing the terminal asks"
-    );
+    assert_eq!(focused, Some(1), "Enter leaves the program running");
     assert_eq!(
         busy.parts
             .confirm_prompt()
@@ -470,7 +466,7 @@ fn test_a_question_answered_by_one_key_offers_no_line_to_type_on() {
     assert_eq!(confirm.field, None);
     assert_eq!(confirm.confirmation, Some(asked), "drawn as misty's own");
     assert_eq!(confirm.buttons.len(), 2, "its yes and Cancel");
-    assert!(confirm.buttons[0].focused, "the yes is focused");
+    assert!(confirm.buttons[1].focused, "Cancel is focused");
 }
 
 #[test]
@@ -509,13 +505,13 @@ fn test_confirmation_prompt_tab_switches_buttons_and_enter_submits_focused() {
     heard.borrow_mut().clear();
     let view = app.input_view().expect("confirmation dialog");
     assert_eq!(view.buttons.len(), 2);
-    assert!(view.buttons[0].focused, "the yes starts focused");
+    assert!(view.buttons[1].focused, "Cancel starts focused");
 
-    // Tab moves focus to Cancel
+    // Tab moves focus to the yes, and again back to Cancel
     app.handle_confirm_key(&press(KeyCode::Tab));
     let view = app.input_view().expect("still open");
-    assert!(!view.buttons[0].focused);
-    assert!(view.buttons[1].focused, "Cancel is now focused");
+    assert!(view.buttons[0].focused, "the yes is now focused");
+    app.handle_confirm_key(&press(KeyCode::Tab));
 
     // Enter submits the focused button: Cancel, a no
     app.handle_confirm_key(&press(KeyCode::Enter));
@@ -550,15 +546,13 @@ fn test_close_prompt_tab_switches_buttons_and_enter_submits_focused() {
     app.close_pane(tab);
     assert!(app.parts.confirm_prompt().is_some());
     let view = app.input_view().expect("dialog open");
-    assert!(
-        view.buttons[0].focused,
-        "the yes starts focused, as every confirmation's does"
-    );
+    assert!(view.buttons[1].focused, "Cancel starts focused");
 
-    // Tab moves to Cancel
+    // Tab moves to the yes, and again back to Cancel
     app.handle_confirm_key(&press(KeyCode::Tab));
     let view = app.input_view().expect("dialog stays open");
-    assert!(view.buttons[1].focused, "Cancel is now focused");
+    assert!(view.buttons[0].focused, "the yes is now focused");
+    app.handle_confirm_key(&press(KeyCode::Tab));
 
     // Enter on Cancel cancels the close
     app.handle_confirm_key(&press(KeyCode::Enter));
@@ -577,7 +571,7 @@ fn test_close_prompt_mouse_click() {
     app.close_pane(tab);
     assert!(app.parts.confirm_prompt().is_some());
     let view = app.input_view().expect("dialog open");
-    assert!(view.buttons[0].focused, "the yes starts focused");
+    assert!(view.buttons[1].focused, "Cancel starts focused");
 
     // Click button 1 (No) cancels the close
     app.click_dialog_button(1);

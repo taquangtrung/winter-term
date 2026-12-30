@@ -25,8 +25,11 @@ const CORRUPT_SUFFIX: &str = ".corrupt";
 /// Replace `path` with `contents` in one step: written to a temporary file
 /// beside it, flushed to disk, then renamed over it. A reader sees the old
 /// file or the new one, never half of one. The directory is created if
-/// missing; the temporary file is removed again if the write fails.
+/// missing; the temporary file is removed again if the write fails. A link
+/// is kept, and the file it names replaced: settings are often links into a
+/// folder of dotfiles.
 pub fn write_atomic(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
+    let path = &link_target(path);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -36,6 +39,18 @@ pub fn write_atomic(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
         let _ = fs::remove_file(&temp);
     }
     written
+}
+
+/// The file `path` names: what it links to, whether or not that exists yet,
+/// or `path` itself where it is no link.
+fn link_target(path: &Path) -> PathBuf {
+    let Ok(target) = fs::read_link(path) else {
+        return path.to_path_buf();
+    };
+    fs::canonicalize(path).unwrap_or_else(|_| match path.parent() {
+        Some(dir) => dir.join(target),
+        None => target,
+    })
 }
 
 /// Write `contents` to a new file at `path` and flush it to the disk, so the
@@ -82,23 +97,22 @@ fn temp_beside(path: &Path) -> PathBuf {
 /// default would otherwise be saved over it at the next write, and with it
 /// every entry it held, without a word.
 pub fn read_json_or_set_aside<T: serde::de::DeserializeOwned + Default>(path: &Path) -> T {
-    let Ok(text) = fs::read_to_string(path) else {
-        return T::default();
+    let read = match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| error.to_string()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return T::default(),
+        Err(error) => Err(error.to_string()),
     };
-    match serde_json::from_str(&text) {
-        Ok(value) => value,
-        Err(e) => {
-            let mut aside = path.as_os_str().to_owned();
-            aside.push(CORRUPT_SUFFIX);
-            let _ = fs::rename(path, &aside);
-            eprintln!(
-                "winter: {} did not read ({e}); kept as {}",
-                path.display(),
-                PathBuf::from(&aside).display()
-            );
-            T::default()
-        }
-    }
+    read.unwrap_or_else(|error| {
+        let mut aside = path.as_os_str().to_owned();
+        aside.push(CORRUPT_SUFFIX);
+        let _ = fs::rename(path, &aside);
+        eprintln!(
+            "winter: {} did not read ({error}); kept as {}",
+            path.display(),
+            PathBuf::from(&aside).display()
+        );
+        T::default()
+    })
 }
 
 // ========================================================================
@@ -118,14 +132,35 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("dir");
         let path = dir.join("state.json");
-        fs::write(&path, "{ not json").expect("file");
-        let read: std::collections::BTreeMap<String, String> = read_json_or_set_aside(&path);
-        assert!(read.is_empty());
-        assert!(!path.exists());
-        assert_eq!(
-            fs::read_to_string(dir.join("state.json.corrupt")).expect("kept"),
-            "{ not json"
-        );
+        // Not JSON, and not even text: the second read as no file at all.
+        for contents in [b"{ not json".as_slice(), b"{\"a\": \"\xff\"}"] {
+            fs::write(&path, contents).expect("file");
+            let read: std::collections::BTreeMap<String, String> = read_json_or_set_aside(&path);
+            assert!(read.is_empty());
+            assert!(!path.exists());
+            assert_eq!(
+                fs::read(dir.join("state.json.corrupt")).expect("kept"),
+                contents
+            );
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_an_atomic_write_through_a_link_keeps_the_link() {
+        // Regression: settings linked into a folder of dotfiles became a
+        // plain file at the first save, and the dotfiles went stale.
+        let dir = std::env::temp_dir().join(format!("winter-persist-link-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("dotfiles")).expect("dir");
+        let (real, link) = (dir.join("dotfiles/settings"), dir.join("settings"));
+        std::os::unix::fs::symlink("dotfiles/settings", &link).expect("link");
+        for contents in ["first", "second"] {
+            write_atomic(&link, contents).expect("written");
+            assert_eq!(fs::read_to_string(&real).expect("the real file"), contents);
+            assert!(fs::read_link(&link).is_ok(), "still a link");
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 

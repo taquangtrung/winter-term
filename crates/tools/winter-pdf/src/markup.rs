@@ -3,20 +3,19 @@
 //! the file is read again with, and the save that writes them all.
 
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
 use std::time::SystemTime;
-use std::{env, fs, thread};
+use std::{env, fs};
 
 use pdfty::ops::{Point, Transform};
 
-use winter_base::wake::wake_window;
+use winter_model::background::Background;
 use winter_model::editor::{
     Confirmation, EditorOutcome, PickPlacement, PickRequest, PromptMode, PromptRequest,
 };
 use winter_model::input::table::{self, Binding, KeyTable, Listed};
 use winter_model::input::{ActionMenuKey, Key, action_menu_key};
 use winter_model::picture::Tile;
+use winter_model::text_file;
 use winter_model::view::{ActionMenuCommand, ActionMenuView};
 
 use super::annotate::{
@@ -178,10 +177,10 @@ pub(super) struct Marked {
 
 /// A save on its way, on a thread of its own.
 struct Saving {
-    /// Set once the thread has said how it went.
+    /// What it writes, unsaved again if it fails.
     changes: Vec<Change>,
-    done: Arc<AtomicBool>,
-    result: mpsc::Receiver<Result<(), String>>,
+    /// How it went.
+    result: Background<Result<(), String>>,
 }
 
 // ========================================================================
@@ -208,7 +207,7 @@ impl Markup {
     pub(super) fn has_news(&self) -> bool {
         self.saving
             .as_ref()
-            .is_some_and(|saving| saving.done.load(Ordering::Acquire))
+            .is_some_and(|saving| saving.result.is_done())
     }
 
     /// The file was read again: what was saved is drawn by the page now.
@@ -779,25 +778,8 @@ impl PdfEditor {
             edits: changes.iter().map(Change::to_edit).collect(),
             ..self.source()
         };
-        let (answer, result) = mpsc::channel();
-        let done = Arc::new(AtomicBool::new(false));
-        let told = Arc::clone(&done);
-        let spawned = thread::Builder::new()
-            .name("winter-pdf-save".to_string())
-            .spawn(move || {
-                let _ = answer.send(write_edits(&source));
-                told.store(true, Ordering::Release);
-                wake_window();
-            });
-        if let Err(error) = spawned {
-            self.save_failed(changes, error.to_string());
-            return EditorOutcome::Consumed;
-        }
-        self.markup.saving = Some(Saving {
-            changes,
-            done,
-            result,
-        });
+        let result = Background::start("winter-pdf-save", move |_| write_edits(&source));
+        self.markup.saving = Some(Saving { changes, result });
         EditorOutcome::Consumed
     }
 
@@ -810,8 +792,8 @@ impl PdfEditor {
         let Some(saving) = self.markup.saving.take() else {
             return;
         };
-        match saving.result.recv() {
-            Ok(Ok(())) => {
+        match saving.result.poll() {
+            Some(Ok(())) => {
                 self.notice = Some(PdfNotice::Saved(saving.changes.len()));
                 let edits = saving.changes.iter().map(Change::to_edit);
                 let pages: Vec<usize> = edits.flat_map(|edit| edit.pages()).collect();
@@ -829,8 +811,8 @@ impl PdfEditor {
                 self.changed = None;
                 self.reread(pages);
             }
-            Ok(Err(why)) => self.save_failed(saving.changes, why),
-            Err(_) => self.save_failed(saving.changes, "the save stopped".to_string()),
+            Some(Err(why)) => self.save_failed(saving.changes, why),
+            None => self.save_failed(saving.changes, "the save stopped".to_string()),
         }
     }
 
@@ -905,8 +887,8 @@ fn quad_of(to_user: Transform, (left, top, width, height): Bounds) -> Quad {
     }
 }
 
-/// Append the changes `source` holds to its file: written beside it and
-/// moved over it, so a save cut short leaves the file as it was.
+/// Append the changes `source` holds to its file, replaced whole, so a save
+/// cut short leaves it as it was.
 fn write_edits(source: &Source) -> Result<(), String> {
     let path = &source.path;
     let original = fs::read(path).map_err(|error| error.to_string())?;
@@ -920,17 +902,9 @@ fn write_edits(source: &Source) -> Result<(), String> {
     let password = source.password.as_deref();
     let saved = annotate::append(original, password, &source.edits, signature)
         .map_err(|error| error.to_string())?;
-    let mut beside = path.as_os_str().to_owned();
-    beside.push(".saving");
-    fs::write(&beside, saved).map_err(|error| error.to_string())?;
-    // The file moved over keeps the permissions the old one had.
-    if let Ok(metadata) = fs::metadata(path) {
-        let _ = fs::set_permissions(&beside, metadata.permissions());
-    }
-    fs::rename(&beside, path).map_err(|error| {
-        let _ = fs::remove_file(&beside);
-        error.to_string()
-    })
+    text_file::write_user_file(path, &saved)
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 /// `text` as it is typed on one line, each line break shown.

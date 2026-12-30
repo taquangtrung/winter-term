@@ -15,6 +15,7 @@ use crate::window::terminal::navigation::reading::{
 };
 
 use super::compose::{EditorPaint, GutterPaint, PaneCaret, PaneOverlays};
+use super::frame_grid::span_rgb;
 
 // ========================================================================
 // App: what is drawn over the panes
@@ -181,6 +182,7 @@ impl App {
     pub(super) fn icon_texture(
         &mut self,
         name: &str,
+        tint: Option<winter_theme::Rgb>,
         full: (u32, u32),
         box_w: u32,
         box_h: u32,
@@ -197,12 +199,16 @@ impl App {
             self.textures.icon_box = full;
             self.textures.icons_light = is_light;
         }
-        let key = (name.to_string(), box_w, box_h);
+        let key = (name.to_string(), tint, box_w, box_h);
         if let Some(cached) = self.textures.icons.get(&key) {
             return *cached;
         }
         let id = self.textures.next_image_id;
-        let uploaded = crate::icons::document(name, is_light).is_some_and(|svg| {
+        let document = match tint {
+            Some(tint) => crate::icons::tinted_document(name, tint),
+            None => crate::icons::document(name, is_light),
+        };
+        let uploaded = document.is_some_and(|svg| {
             self.renderer
                 .as_mut()
                 .is_some_and(|renderer| renderer.upload_svg_in_box(id, &svg, box_w, box_h))
@@ -299,7 +305,9 @@ impl App {
                 // column, their artwork cropped to fill its canvas.
                 let box_w = slot_w.round().max(1.0) as u32;
                 let box_h = ch.round().max(1.0) as u32;
-                let Some(id) = self.icon_texture(&name, full, box_w, box_h) else {
+                let tint = icon.tint.zip(self.renderer.as_ref());
+                let tint = tint.map(|(style, renderer)| span_rgb(style, renderer.theme()));
+                let Some(id) = self.icon_texture(&name, tint, full, box_w, box_h) else {
                     continue;
                 };
                 let slot_x = pane_rect.x + icon.col as f32 * cw;

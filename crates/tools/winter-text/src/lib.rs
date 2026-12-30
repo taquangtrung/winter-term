@@ -821,9 +821,22 @@ impl TextEditor {
         });
     }
 
-    /// Writes the file: where it went, or why it could not. A file on this
-    /// machine this user may not write is offered to be saved as root.
+    /// Writes the file, asking first where another program has changed it
+    /// since it was read. What Winter alone writes, a message for git or a
+    /// draft, is written without a question.
     fn write(&mut self) -> EditorOutcome {
+        let unasked = !self.keeps_recovery_copy()
+            || session::with(|session| session.writes_unasked(self.document));
+        match unasked {
+            true => self.write_over(),
+            false => self.confirm(TextConfirmation::Overwrite),
+        }
+    }
+
+    /// Writes the file over whatever is there: where it went, or why it
+    /// could not. A file on this machine this user may not write is offered
+    /// to be saved as root.
+    fn write_over(&mut self) -> EditorOutcome {
         match session::with(|session| session.save(self.document)) {
             Ok(path) => EditorOutcome::Wrote(path),
             Err(error)
@@ -1448,6 +1461,7 @@ impl Page for TextEditor {
     fn on_confirm(&mut self, yes: bool) -> EditorOutcome {
         match (self.asking.take(), yes) {
             (Some(TextConfirmation::AbortGitFile(_)), true) => self.empty_and_close(),
+            (Some(TextConfirmation::Overwrite), true) => self.write_over(),
             (Some(TextConfirmation::Revert), true) => {
                 self.revert();
                 EditorOutcome::Consumed
@@ -2084,6 +2098,36 @@ mod tests {
         editor.on_jump(preview(64));
         assert_eq!(top(&editor), Some(60), "under the picker: to the middle");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_saving_over_another_program_s_change_asks_first() {
+        // Regression: the save went ahead, and the other program's text was
+        // gone without a word.
+        let path =
+            std::env::temp_dir().join(format!("winter-text-stale-{}.txt", std::process::id()));
+        std::fs::write(&path, "one\n").expect("written");
+        let mut editor = TextEditor::new(path.clone(), None).expect("opens");
+        editor.on_key(&Key::plain(KeyCode::Char('A')));
+        editor.on_key(&Key::plain(KeyCode::Char('!')));
+        std::fs::write(&path, "one, from elsewhere\n").expect("written");
+        let on_disk = || std::fs::read_to_string(&path).expect("reads");
+        for _ in 0..2 {
+            let asked = editor.run_command("save");
+            assert!(
+                matches!(asked, Some(EditorOutcome::Confirm(_))),
+                "{asked:?}"
+            );
+            assert_eq!(on_disk(), "one, from elsewhere\n");
+            editor.on_confirm(false);
+        }
+        editor.run_command("save");
+        assert!(matches!(editor.on_confirm(true), EditorOutcome::Wrote(_)));
+        assert_eq!(on_disk(), "one!\n");
+        editor.on_key(&Key::plain(KeyCode::Char('x')));
+        let saved = editor.run_command("save");
+        assert!(matches!(saved, Some(EditorOutcome::Wrote(_))), "{saved:?}");
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

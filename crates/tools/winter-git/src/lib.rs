@@ -585,6 +585,18 @@ impl GitEditor {
         }
     }
 
+    /// A view brought back from a saved session, which asks git nothing until
+    /// it is first shown: a session may hold many, most of them buried.
+    pub fn restored(start: PathBuf, git_editor: Option<String>) -> Self {
+        Self {
+            watch: WatchState {
+                tree: ShownWatch::stale(),
+                ..WatchState::default()
+            },
+            ..Self::new(start, git_editor)
+        }
+    }
+
     /// A view of what is staged in the repository containing `start`, as the
     /// diff a commit is about to record, in place of the working tree's status.
     pub fn staged_diff(start: PathBuf, git_editor: Option<String>) -> Self {
@@ -1701,12 +1713,10 @@ impl Page for GitEditor {
             .skip(window.start)
             .take(window.count.max(1))
         {
-            if let Some(icon) = &row.icon {
-                icons.push(Icon {
-                    row: painted.len(),
-                    ..icon.clone()
-                });
-            }
+            icons.extend(row.icons.iter().map(|icon| Icon {
+                row: painted.len(),
+                ..icon.clone()
+            }));
             painted.push(row.spans.clone());
             wrap_indents.push(row.wrap_indent);
         }
@@ -2096,7 +2106,8 @@ impl Page for GitEditor {
                 .enumerate()
                 .map(|(index, row)| {
                     let target = label(index, &row_text(&row.spans));
-                    match &row.icon {
+                    // Its fold arrow is no icon of what the row is.
+                    match row.icons.iter().find(|icon| icon.tint.is_none()) {
                         Some(icon) => target.with_icon(icon.kind.clone()),
                         None => target,
                     }

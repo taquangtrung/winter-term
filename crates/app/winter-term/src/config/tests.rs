@@ -1336,6 +1336,25 @@ fn test_a_font_size_the_renderer_cannot_draw_is_held_to_one_it_can() {
 }
 
 #[test]
+fn test_a_settings_file_that_cannot_be_read_is_rejected_not_taken_as_empty() {
+    // Regression: one byte that is not UTF-8 read as no settings at all, and
+    // the next change made in the window saved the defaults over the file.
+    let dir = std::env::temp_dir().join(format!("winter-config-bytes-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    assert_eq!(
+        Config::load_checked_from(&dir).1,
+        None,
+        "none there is fine"
+    );
+    std::fs::write(dir.join("settings.darl"), b"font-size 14 \xff\n").expect("written");
+    std::fs::write(dir.join("keybindings.darl"), b"\xff\n").expect("written");
+    let (config, error) = Config::load_checked_from(&dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(error.is_some_and(|error| error.starts_with("settings.darl was not applied")));
+    assert!(config.keybindings_error.is_some());
+}
+
+#[test]
 fn test_a_keybindings_file_that_does_not_parse_says_so_without_rejecting_the_settings() {
     let (config, settings_error) = Config::parse_with_keys_checked("font-size = 17", "window {{{");
     assert_eq!(settings_error, None, "the settings still apply");

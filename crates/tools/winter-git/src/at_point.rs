@@ -207,9 +207,9 @@ impl GitEditor {
             .head_compare
             .take_if(|compare| compare.read.is_done())?;
         let loaded = done.read.poll().flatten();
-        let (lines, shape) = match loaded {
-            Some(loaded) => (loaded.lines, Some(loaded.shape)),
-            None => (Vec::new(), None),
+        let (lines, shape, stamp) = match loaded {
+            Some(loaded) => (loaded.lines, Some(loaded.shape), Some(loaded.stamp)),
+            None => (Vec::new(), None, None),
         };
         Some(EditorOutcome::Diff(DiffRequest {
             ancestor: None,
@@ -220,12 +220,14 @@ impl GitEditor {
                     lines: done.head,
                     path: None,
                     shape: None,
+                    stamp: None,
                 },
                 DiffText {
                     label: done.path,
                     lines,
                     path: shape.is_some().then_some(done.file),
                     shape,
+                    stamp,
                 },
             ],
         }))

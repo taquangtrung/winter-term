@@ -64,6 +64,9 @@ const MIN_LEFT_WIDTH: f32 = 40.0;
 /// Corner radius of a clickable item's hover pill, in logical pixels.
 const PILL_RADIUS: f32 = 4.0;
 
+/// The arrow after the name of the column the rows are sorted by.
+const SORTED_ICON: &str = "symbols/arrow-down";
+
 /// Mix share of `theme.background` into `theme.muted` for non-button dim
 /// separators (chevrons, vertical rules) so they sit quietly between items.
 const SEPARATOR_FADE_SHARE: f32 = 0.45;
@@ -308,7 +311,11 @@ fn draw_toolbar(
             false => ThemeToken::Muted,
         };
         let styled = StyledText::plain(column.text.as_str(), TextColor::Token(tone));
-        let name_w = styled_label_width(frame, theme, &styled);
+        let words_w = styled_label_width(frame, theme, &styled);
+        let name_w = match column.is_sorted {
+            true => words_w + metrics.icon_gap + metrics.icon_size,
+            false => words_w,
+        };
         let start = match column.align {
             ColumnAlign::Left => column.left - x,
             ColumnAlign::Right => column.right - x - name_w,
@@ -336,6 +343,15 @@ fn draw_toolbar(
             Point::new(x + start, metrics.text_top),
             band,
         );
+        if column.is_sorted {
+            let arrow = Rect::new(
+                x + start + words_w + metrics.icon_gap,
+                metrics.icon_top,
+                metrics.icon_size,
+                metrics.icon_size,
+            );
+            frame.draw_icon(SORTED_ICON, arrow, theme, theme.color(tone));
+        }
         left_end = left_end.min(start);
     }
 
@@ -477,6 +493,10 @@ fn band_metrics(frame: &Frame, theme: &Theme, y: f32, height: f32) -> BandMetric
 
 /// Load every icon `bars` show, for the next frame to draw.
 fn load_toolbar_icons(bars: &[ToolbarView]) {
+    let mut columns = bars.iter().flat_map(|bar| &bar.columns);
+    if columns.any(|column| column.is_sorted) {
+        icons::load(SORTED_ICON);
+    }
     for item in bars
         .iter()
         .flat_map(|bar| bar.left.iter().chain(&bar.right))

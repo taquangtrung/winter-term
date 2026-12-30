@@ -1,6 +1,6 @@
 # Dir
 
-Dir (`C-S-d`, or `Dir: Open Working Directory`) lists a directory as a foldable tree, starting where the pane was working. The path runs along the header; click a folder to list it. `../` goes up and `./` reads the listing again. A folder holding a Git repository has Git's folder icon.
+Dir (`C-S-d`, or `Dir: Open Working Directory`) lists a directory as a foldable tree, starting where the pane was working. The path runs along the header; click a folder to list it. `../` goes up and `./` reads the listing again. A folder holding a Git repository has an orange branch mark in the gutter.
 
 `Sidebar: Files` keeps a lighter tree of the project in a sidebar, for opening files; `t` there opens the project in Dir (see [Sidebars](basics.md#sidebars)).
 
@@ -41,7 +41,8 @@ Dir (`C-S-d`, or `Dir: Open Working Directory`) lists a directory as a foldable 
 - An operation acts on the entries a `v` or `V` selection covers, as a Vim operator does; else on the marked entries, or on the entry under the cursor when nothing is marked. `m` and `u` over a selection mark and unmark all of it.
 - A terminal, a split, or the file browser opened from a Dir tab starts in the directory listed, not the folder under the cursor.
 - Copying or moving one entry asks for its new path, the directory shown in another pane typed in. Several entries go into a folder chosen in the file browser, which opens there. While a copy, move, delete, or trash runs, a spinner marks the entry it is on, and the status bar counts the entries and the bytes copied.
-- A marked entry's row is tinted in the theme's `marked` color. The gutter shows its git state.
+- A marked entry's row is tinted in the theme's `marked` color. The gutter shows its git state; a change in a repository's folder shows in place of its branch mark.
+- `Z` and `c` never replace an archive already there: a notice says it is, and nothing is packed.
 - Click **Size** or **Age** over the columns to sort by it; click it again to sort by name. An arrow marks the column the listing is sorted by.
 - Directory sizes are kept once walked, in every Dir tab, so a tab opened later shows them at once. `M-S-r` walks the ones shown again. A spinner marks the folder being walked; one walked again keeps its old size beside the spinner until the new one lands.
 - A restart keeps each Dir tab's columns, sorting, and hidden entries, and the sizes walked so far, which show at once and are walked again.

@@ -8,6 +8,7 @@ use winter_model::modal::EditMode;
 use winter_model::process::{CpuReading, RawProcess};
 
 use super::act::Signal;
+use super::notice::ActRefusal;
 use super::*;
 
 /// The mark on a name too long for its column.
@@ -196,6 +197,30 @@ fn test_a_tree_kill_reaches_the_children_first() {
     editor.on_key(&press(KeyCode::Char('T')));
     let request = command_of(editor.on_confirm(true));
     assert_eq!(request.args, ["-KILL", "11", "10"]);
+}
+
+#[test]
+fn test_a_tree_holding_winter_or_the_whole_system_is_refused_unasked() {
+    // A stray key once killed every session on the machine this way.
+    let mut sample = sample_at(Instant::now(), [0, 0, 0]);
+    sample
+        .entries
+        .push(raw(std::process::id(), 11, "winter", 0));
+    let mut editor = loaded_editor();
+    editor.on_job(JobReply::Processes(Ok(sample)));
+    for (name, refusal) in [
+        ("init", ActRefusal::TreeIsSystem),
+        ("server", ActRefusal::TreeHoldsWinter),
+        ("winter", ActRefusal::TreeHoldsWinter),
+    ] {
+        for key in ['t', 'T'] {
+            cursor_on(&mut editor, name);
+            let outcome = editor.on_key(&press(KeyCode::Char(key)));
+            assert_eq!(outcome, EditorOutcome::Consumed, "{key} on {name}");
+            assert_eq!(editor.notice, Some(ProcNotice::Refused(refusal.clone())));
+            assert_eq!(editor.on_confirm(true), EditorOutcome::Consumed);
+        }
+    }
 }
 
 #[test]
@@ -604,16 +629,14 @@ fn test_a_short_pane_drops_the_footer_to_keep_the_list() {
 }
 
 /// What the NAME cell of the process `name` holds: the tree's indent and
-/// marker, then the name.
-fn name_cell_text(editor: &ProcEditor, name: &str) -> String {
+/// fold arrow, then the name.
+fn name_cell(editor: &ProcEditor, name: &str) -> (usize, Option<Icon>, String) {
     let at = editor
         .rows
         .iter()
         .position(|row| editor.processes[row.index].name == name)
         .expect("process is listed");
-    let (prefix, name) =
-        editor.name_parts(&editor.processes[editor.rows[at].index], &editor.rows[at]);
-    format!("{prefix}{name}")
+    editor.name_parts(&editor.processes[editor.rows[at].index], &editor.rows[at])
 }
 
 #[test]
@@ -627,9 +650,12 @@ fn test_the_name_is_the_second_column_with_the_tree_in_it() {
     assert!(pid < name && name < cpu, "got {text:?}");
     // The command column carries the command alone; the fold marker and
     // indent belong to the name.
-    assert!(name_cell_text(&editor, "server").contains("\u{25be} server"));
+    let (_, arrow, server) = name_cell(&editor, "server");
+    assert_eq!((arrow, server.as_str()), (Some(MARKER_OPEN), "server"));
     assert!(text.contains("server --serve"), "got {text:?}");
-    assert!(name_cell_text(&editor, "worker").starts_with("    "));
+    let (indent, arrow, _) = name_cell(&editor, "worker");
+    assert!(indent > 0, "under its parent");
+    assert_eq!(arrow, None, "nothing under it to fold");
 }
 
 fn long_named_editor(name: &str) -> ProcEditor {
@@ -647,15 +673,15 @@ fn test_the_name_column_grows_to_print_a_long_name_whole() {
     let editor = long_named_editor(name);
     // The worker sits two levels down: indent and marker, then the name.
     assert!(editor.name_width >= 2 * TREE_INDENT.len() + 2 + name.chars().count());
-    assert!(name_cell_text(&editor, name).contains(name));
-    assert!(!name_cell_text(&editor, name).contains(ELLIPSIS));
+    assert!(name_cell(&editor, name).2.contains(name));
+    assert!(!name_cell(&editor, name).2.contains(ELLIPSIS));
 }
 
 #[test]
 fn test_the_name_column_stops_growing_at_its_cap_and_never_shrinks() {
     let mut editor = long_named_editor(&"x".repeat(100));
     assert_eq!(editor.name_width, MAX_NAME_WIDTH);
-    let cell = name_cell_text(&editor, &"x".repeat(100));
+    let cell = name_cell(&editor, &"x".repeat(100)).2;
     assert!(cell.contains(ELLIPSIS), "got {cell:?}");
     // A later list of short names does not pull the columns back in.
     editor.on_job(JobReply::Processes(Ok(sample_at(
@@ -669,7 +695,10 @@ fn test_the_name_column_stops_growing_at_its_cap_and_never_shrinks() {
 fn test_the_list_starts_flat_with_the_bare_name() {
     let editor = loaded_editor();
     assert_eq!(editor.mode, ViewMode::Flat);
-    assert!(name_cell_text(&editor, "worker").starts_with("worker"));
+    assert_eq!(
+        name_cell(&editor, "worker"),
+        (0, None, "worker".to_string())
+    );
 }
 
 #[test]
@@ -688,11 +717,11 @@ fn test_a_deep_process_keeps_its_name_visible() {
         has_children: false,
         index: 0,
     };
-    let (prefix, name) = editor.name_parts(&editor.processes[0], &deep);
-    let cell = format!("{prefix}{name}");
+    let (indent, _, name) = editor.name_parts(&editor.processes[0], &deep);
     // Forty levels of indent must not push "init" out of the column.
-    assert!(cell.chars().count() <= editor.name_width, "got {cell:?}");
-    assert!(cell.contains("init"), "got {cell:?}");
+    let cols = indent + ARROW_COLS + name.chars().count();
+    assert!(cols <= editor.name_width, "{cols} columns");
+    assert_eq!(name, "init");
 }
 
 #[test]

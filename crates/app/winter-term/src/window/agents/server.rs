@@ -146,6 +146,9 @@ pub(super) fn ensure_mux_server(inbox: &Sender<Done>) -> Result<(), Halt> {
         Probe::Absent => {}
         Probe::Mismatched(why) => return Err(Halt::Outdated(why)),
         Probe::Paired => return Ok(()),
+        // One is there, too busy to answer yet: a second would only take
+        // its place.
+        Probe::Silent => return wait_for_server(&socket),
     }
     let program = std::env::current_exe()
         .map_err(|error| format!("cannot find Winter to start the mux server: {error}"))?;
@@ -164,16 +167,19 @@ pub(super) fn ensure_mux_server(inbox: &Sender<Done>) -> Result<(), Halt> {
         .spawn()
         .map_err(|error| format!("could not start the mux server: {error}"))?;
     let _ = inbox.send(Done::ServerStarted(server.id()));
+    wait_for_server(&socket)
+}
+
+/// Wait for the mux server on `socket` to answer.
+fn wait_for_server(socket: &str) -> Result<(), Halt> {
     let deadline = Instant::now() + SERVER_WAIT;
     while Instant::now() < deadline {
-        if MuxClient::probe(&socket, MUX_WAIT) == Probe::Paired {
+        if MuxClient::probe(socket, MUX_WAIT) == Probe::Paired {
             return Ok(());
         }
         thread::sleep(SERVER_POLL);
     }
-    Err(Halt::Failed(
-        "the mux server did not start listening".to_string(),
-    ))
+    Err(Halt::Failed("the mux server did not answer".to_string()))
 }
 
 /// End the mux server serving now, by the process id it wrote on starting,

@@ -139,7 +139,7 @@ static LIGHT: LazyLock<Theme> = LazyLock::new(|| builtin_theme(LIGHT_THEME));
 /// A color a [`Theme`] holds is always opaque: translucent colors written in
 /// the config are blended over the surface beneath them with [`Rgb::over`] when
 /// the overrides are applied, so no renderer has to know about alpha.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct Rgb {
     /// Opacity, 0 (invisible) to 255 (solid).
     pub a: u8,

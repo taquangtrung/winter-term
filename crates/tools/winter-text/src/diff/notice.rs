@@ -22,8 +22,19 @@ use crate::notice::{FileFailure, cherry_notice};
 /// A question the editor asks before an action, kept until it is answered.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum DiffConfirmation {
+    /// Writing over what another program wrote to a side's file since.
+    Overwrite(Overwrite),
     /// Quitting with edits not written, on these sides (`A`, `B`).
     Quit(Vec<&'static str>),
+}
+
+/// A side whose file changed on disk after it was read.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Overwrite {
+    /// The file.
+    pub(crate) path: PathBuf,
+    /// The side written to it.
+    pub(crate) side: usize,
 }
 
 /// One message for the status bar.
@@ -102,6 +113,14 @@ impl DiffConfirmation {
     /// it warns are decided.
     pub(crate) fn to_confirmation(&self) -> Confirmation {
         match self {
+            Self::Overwrite(Overwrite { path, .. }) => Confirmation::destructive(
+                "Overwrite the File on Disk?",
+                format!(
+                    "Another program changed {} since it was read. Saving replaces that.",
+                    path.display()
+                ),
+                "Overwrite",
+            ),
             Self::Quit(sides) => Confirmation::destructive(
                 "Discard Unsaved Changes?",
                 format!(

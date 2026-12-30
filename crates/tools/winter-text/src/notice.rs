@@ -22,6 +22,8 @@ use winter_model::editor::{Confirmation, Notice};
 pub(crate) enum TextConfirmation {
     /// Throwing away what git handed the editor, which stops git.
     AbortGitFile(GitFileKind),
+    /// Writing over what another program wrote to the file since.
+    Overwrite,
     /// Reading the file again over unsaved edits.
     Revert,
     /// Writing, through `sudo`, a file this user may not write.
@@ -172,6 +174,11 @@ impl TextConfirmation {
                 let message = format!("Git stops without {lost}, and {what} lost.");
                 Confirmation::destructive(title, message, yes)
             }
+            Self::Overwrite => Confirmation::destructive(
+                "Overwrite the File on Disk?",
+                format!("Another program changed {name} since it was read. Saving replaces that."),
+                "Overwrite",
+            ),
             Self::Revert => Confirmation::destructive(
                 "Discard Unsaved Changes?",
                 format!(

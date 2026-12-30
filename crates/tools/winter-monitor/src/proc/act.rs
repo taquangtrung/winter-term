@@ -19,6 +19,9 @@ pub const TAG_SIGNAL: &str = "proc-signal";
 /// The tag on a request that changes a process's priority.
 pub const TAG_RENICE: &str = "proc-renice";
 
+/// The process every other one descends from on Unix.
+const INIT_PID: u32 = 1;
+
 /// Lowest and highest nice value Unix accepts: the first is the greediest.
 pub(crate) const NICE_RANGE: RangeInclusive<i32> = -20..=19;
 
@@ -133,6 +136,16 @@ pub fn signal_request(
         .chain(targets.iter().chain([&pid]).map(u32::to_string))
         .collect();
     Ok(request("kill", args, TAG_SIGNAL))
+}
+
+/// Why `pid` and its `descendants` must not be ended together: they are the
+/// whole system, or hold `winter`, this very process, and so the session it
+/// runs in. `None` when they may be.
+pub fn tree_refusal(pid: u32, descendants: &[u32], winter: u32) -> Option<ActRefusal> {
+    if pid == INIT_PID {
+        return Some(ActRefusal::TreeIsSystem);
+    }
+    (pid == winter || descendants.contains(&winter)).then_some(ActRefusal::TreeHoldsWinter)
 }
 
 /// The command that sets `pid`'s priority to `value`: a nice value on Unix, a

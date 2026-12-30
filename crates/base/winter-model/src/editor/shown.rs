@@ -59,9 +59,9 @@ impl<W> ShownWatch<W> {
         }
     }
 
-    /// No watch yet, for a page that read before it was first shown, as a
-    /// file opened out of sight: what changed since is owed a look on the
-    /// first show.
+    /// No watch yet, and a read owed on the first show: for a page that read
+    /// before it was shown, as a file opened out of sight, or one restored
+    /// without reading at all.
     pub fn stale() -> Self {
         Self {
             missed: true,

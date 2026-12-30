@@ -20,9 +20,13 @@ use crate::editors::todo::{Comments, find_todo};
 /// no pane can show and nothing should hold a list of.
 const SEARCH_MAX_LINE: usize = 300;
 
-/// Largest file a search reads. Anything past this is generated, packed, or
-/// both, and reading it costs more than the match is worth.
+/// Largest file a search lists the lines of. Anything past this is
+/// generated, packed, or both, so one holding a word is only counted.
 const SEARCH_MAX_FILE_BYTES: u64 = 1 << 20;
+
+/// Largest file a search looks in at all: past this a file is data, and
+/// reading it costs more than knowing it holds a word is worth.
+const SEARCH_MAX_LOOK_BYTES: u64 = 64 << 20;
 
 /// The largest PDF listed for its text to be read: a book of scans is far
 /// past what its text is worth waiting for.
@@ -105,8 +109,15 @@ pub(super) fn search_tree(request: &SearchRequest, cancel: &AtomicBool) -> Searc
     match search_with_ripgrep(request, cancel) {
         Some(ripgrep) => found = ripgrep,
         None => walk(&request.root, cancel, 0, &mut |path, meta| {
+            if meta.len() > SEARCH_MAX_LOOK_BYTES {
+                return;
+            }
+            let mut hits = Vec::new();
+            search_file(path, &request.words, &mut hits);
             if meta.len() <= SEARCH_MAX_FILE_BYTES {
-                search_file(path, &request.words, &mut found.hits);
+                found.hits.extend(hits);
+            } else if !hits.is_empty() {
+                found.too_large += 1;
             }
         }),
     }
@@ -153,7 +164,7 @@ pub(super) fn search_with_ripgrep(
         // The project's own ignore files, not one above it that would
         // outrank them (see `live_search::rg_args`).
         .arg("--no-ignore-parent")
-        .arg(format!("--max-filesize={SEARCH_MAX_FILE_BYTES}"))
+        .arg(format!("--max-filesize={SEARCH_MAX_LOOK_BYTES}"))
         .arg(format!("--max-depth={SEARCH_MAX_DEPTH}"))
         .args(["--fixed-strings", "--case-sensitive", "--word-regexp"]);
     for skipped in skipped_dirs() {
@@ -170,12 +181,28 @@ pub(super) fn search_with_ripgrep(
         .spawn()
         .ok()?;
     let mut found = SearchResult::default();
+    // The file the last hit was in, and whether it is too large to list:
+    // ripgrep tells a file's lines together.
+    let mut last: Option<(PathBuf, bool)> = None;
     let stdout = child.stdout.take()?;
     for line in BufReader::new(stdout).split(b'\n').map_while(Result::ok) {
         if cancel.load(Ordering::Relaxed) {
             break;
         }
-        if let Some(hit) = ripgrep_hit(&line) {
+        let Some(hit) = ripgrep_hit(&line) else {
+            continue;
+        };
+        let too_large = match &last {
+            Some((path, too_large)) if *path == hit.path => *too_large,
+            _ => {
+                let too_large = std::fs::metadata(&hit.path)
+                    .is_ok_and(|meta| meta.len() > SEARCH_MAX_FILE_BYTES);
+                found.too_large += usize::from(too_large);
+                last = Some((hit.path.clone(), too_large));
+                too_large
+            }
+        };
+        if !too_large {
             found.hits.push(hit);
         }
     }

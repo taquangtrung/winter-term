@@ -89,6 +89,10 @@ pub enum ActRefusal {
     NotNiceValue(String),
     /// What was typed is no Windows priority class.
     NotPriorityClass(String),
+    /// The tree to end holds Winter itself.
+    TreeHoldsWinter,
+    /// The tree to end is every process there is.
+    TreeIsSystem,
 }
 
 // ========================================================================
@@ -162,6 +166,8 @@ impl fmt::Display for ActRefusal {
                 NICE_RANGE.end()
             ),
             Self::NotPriorityClass(value) => write!(f, "not a priority class: {value}"),
+            Self::TreeHoldsWinter => write!(f, "Winter runs under this process"),
+            Self::TreeIsSystem => write!(f, "every process runs under this one"),
         }
     }
 }
@@ -192,6 +198,8 @@ mod tests {
             ProcNotice::Refused(ActRefusal::NoSuspendOnWindows),
             ProcNotice::Refused(ActRefusal::NotNiceValue("20".to_string())),
             ProcNotice::Refused(ActRefusal::NotPriorityClass("Fast".to_string())),
+            ProcNotice::Refused(ActRefusal::TreeHoldsWinter),
+            ProcNotice::Refused(ActRefusal::TreeIsSystem),
         ];
         for notice in every {
             let text = notice.clone().into_notice().text;

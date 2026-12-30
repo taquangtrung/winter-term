@@ -18,7 +18,7 @@ use winter_model::input::table::{self, Binding, KeyHelp, KeyTable, Listed};
 use winter_model::list::{ListView, Viewport};
 use winter_model::notice::SearchMiss;
 use winter_model::notify::{LoggedNotice, Severity};
-use winter_model::paint::{Frame, Point, Row, Span, Style};
+use winter_model::paint::{Frame, Icon, Point, Row, Span, Style};
 use winter_model::vim::nav::{VimKey, VimNav};
 
 // ========================================================================
@@ -38,10 +38,11 @@ const CLEAR_ACTION: &str = "clear_notifications";
 const EMPTY: &str = "You're all caught up";
 const EMPTY_DETAIL: &str = "Nothing has been said this session";
 
-/// What marks a notification not yet looked at, and the room it takes
-/// beside one that has been.
-const UNREAD_MARK: &str = "\u{25cf} ";
-const READ_MARK: &str = "  ";
+/// The dot by a notification not yet looked at, the column it is at, and the
+/// room every row leaves for it.
+const UNREAD_ICON: &str = "circle-filled";
+const UNREAD_COL: usize = 1;
+const UNREAD_ROOM: &str = "  ";
 
 /// Seconds in a day, for calculating local timestamp of the day.
 const DAY_SECONDS: i64 = 86_400;
@@ -202,11 +203,6 @@ impl NotificationsEditor {
         let secs = seconds_of_day % 60;
         let time_str = format!("[{hours:02}:{mins:02}:{secs:02}]");
 
-        let mark = match self.unread.contains(&index) {
-            true => Span::new(Style::Accent, UNREAD_MARK),
-            false => Span::plain(READ_MARK),
-        };
-
         let (tag_text, tag_style) = match (entry.source(), entry.severity()) {
             (Some(source), Severity::Error) => (format!("[{source}]"), Style::ChangeConflict),
             (Some(source), Severity::Warning) => (format!("[{source}]"), Style::ChangeModified),
@@ -238,7 +234,7 @@ impl NotificationsEditor {
         // First row includes the time badge and tag.
         let mut row0 = vec![
             Span::plain(" "),
-            mark,
+            Span::plain(UNREAD_ROOM),
             Span::new(Style::Dim, time_str),
             Span::plain(" "),
             Span::new(tag_style, tag_text),
@@ -370,6 +366,7 @@ impl Page for NotificationsEditor {
 
     fn content(&mut self, rows: usize, cols: usize, _wrap: bool) -> Frame {
         let mut painted = Vec::new();
+        let mut icons = Vec::new();
         self.cards_at = Vec::new();
 
         if self.entries.is_empty() {
@@ -393,13 +390,21 @@ impl Page for NotificationsEditor {
             .skip(window.start)
             .take(window.count)
         {
-            let rows = block.iter().skip(window.skip_of(index));
+            let skipped = window.skip_of(index);
+            // The dot is by the message's first row, gone with it.
+            if skipped == 0 && self.unread.contains(&index) {
+                icons.push(Icon {
+                    row: painted.len(),
+                    ..Icon::symbol(UNREAD_COL, UNREAD_ICON, Style::Accent)
+                });
+            }
+            let rows = block.iter().skip(skipped);
             self.cards_at
                 .extend(std::iter::repeat_n(Some(index), rows.len()));
             painted.extend(rows.cloned());
         }
 
-        placed.band(Frame::new(painted), 0)
+        placed.band(Frame::new(painted).with_icons(icons), 0)
     }
 
     fn header_rows(&self) -> usize {
@@ -657,16 +662,16 @@ mod tests {
     #[test]
     fn test_unread_notices_marked_with_accent_dot() {
         let mut editor = editor_over(&[Notice::info("done"), Notice::error("failed")], 5);
-        let rows = texts(&editor.content(20, 70, false));
-
+        let frame = editor.content(20, 70, false);
         // Info notice is never unread; error notice is marked unread.
+        let dot = Icon {
+            row: 1,
+            ..Icon::symbol(UNREAD_COL, UNREAD_ICON, Style::Accent)
+        };
+        assert_eq!(frame.icons, [dot], "by the error alone");
         assert!(
-            !rows[0].contains(UNREAD_MARK.trim()),
-            "info not unread: {rows:?}"
-        );
-        assert!(
-            rows[1].contains(UNREAD_MARK.trim()),
-            "error marked unread: {rows:?}"
+            texts(&frame)[1].starts_with(&" ".repeat(UNREAD_COL + UNREAD_ROOM.len())),
+            "over columns left clear"
         );
     }
 

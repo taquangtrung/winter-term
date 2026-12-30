@@ -416,7 +416,7 @@ impl PanelView for FilesView {
             return None;
         }
         if let Some(watch) = self.watch.get() {
-            return watch.next_look(now);
+            return watch.next_look(now, false);
         }
         // One being set up is taken over once its thread has answered,
         // which wakes the window.

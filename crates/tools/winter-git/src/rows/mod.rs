@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use crate::reltime;
 use winter_base::bytes_text;
-use winter_model::paint::{Icon, IconKind, Row, Span, Style, expand_tabs};
+use winter_model::paint::{Icon, IconKind, Row, Span, Style, expand_tabs, row_text};
 
 use super::commit::{CommitContent, CommitFile};
 use super::diff::{FileDiff, Hunk};
@@ -25,11 +25,8 @@ use winter_model::word_diff::{Segment, decorate};
 /// Heading of the recent-commits section.
 const RECENT_TITLE: &str = "Recent commits";
 
-/// Marks a row whose contents are hidden.
-const GLYPH_COLLAPSED: &str = "▶ ";
-
-/// Marks a row whose contents are shown.
-const GLYPH_EXPANDED: &str = "▼ ";
+/// The columns a row that folds leaves clear at its start for its arrow.
+const FOLD_ROOM: &str = "  ";
 
 /// Column the values in the status header's label block start at, so `Repo:`,
 /// `Head:`, `Merge:` and `Tag:` all line their values up.
@@ -61,11 +58,11 @@ const ELLIPSIS: char = '…';
 /// line beneath it.
 const GRAPH_MARK: &str = "* ";
 
-/// Marks a commit that exists locally but not on the branch's upstream.
-const MARK_UNPUSHED: &str = "↑ ";
+/// The arrow marking a commit that exists locally but not on the branch's upstream.
+const MARK_UNPUSHED: &str = "arrow-up";
 
-/// Marks a commit the upstream has that the local branch does not.
-const MARK_UNPULLED: &str = "↓ ";
+/// The arrow marking a commit the upstream has that the local branch does not.
+const MARK_UNPULLED: &str = "arrow-down";
 
 /// Minimum gap between commit subject and the committer and time.
 const MIN_GAP: usize = 2;
@@ -202,10 +199,11 @@ pub struct FileRow {
 pub struct ViewRow {
     /// What acting on this row acts on.
     pub item: Item,
-    /// The icon to draw beside the row, for the rows that have one. Its `row`
-    /// is filled in by whoever assembles the editor, which is the only place the
-    /// row's final position is known.
-    pub icon: Option<Icon>,
+    /// The icons to draw over the columns the spans leave clear: the arrow of
+    /// a row that folds, a file's. Their `row` is filled in by whoever
+    /// assembles the editor, which is the only place the row's final position
+    /// is known.
+    pub icons: Vec<Icon>,
     /// The row's painted spans.
     pub spans: Row,
     /// The column the row's wrapped continuation starts at, reserving the
@@ -358,7 +356,7 @@ pub fn build(
             if more_commits {
                 rows.push(blank_row());
                 rows.push(ViewRow {
-                    icon: None,
+                    icons: Vec::new(),
                     item: Item::None,
                     spans: vec![Span::new(Style::Dim, LOG_MORE)],
                     wrap_indent: 0,
@@ -417,12 +415,17 @@ fn header_block(
     };
     // Only a side that has drifted is counted: `↑ 2` alone when nothing waits
     // to be pulled, rather than a `↓0` to read past.
+    let mut arrows = Vec::new();
     for (arrow, count, style) in [
-        ("↑", status.ahead, Style::Unpushed),
-        ("↓", status.behind, Style::Unpulled),
+        (MARK_UNPUSHED, status.ahead, Style::Unpushed),
+        (MARK_UNPULLED, status.behind, Style::Unpulled),
     ] {
         if count > 0 {
-            merge.push(Span::new(style, format!(" {arrow} {count}")));
+            merge.push(Span::plain(" "));
+            let col = LABEL_WIDTH + row_text(&merge).chars().count();
+            arrows.push(Icon::symbol(col, arrow, style));
+            let room = " ".repeat(Icon::WIDTH);
+            merge.push(Span::new(style, format!("{room}{count}")));
         }
     }
     if let Some(upstream) = &status.upstream
@@ -432,7 +435,10 @@ fn header_block(
         merge.push(Span::new(Style::Accent, commit.hash.clone()));
         merge.push(Span::plain(format!(" {}", commit.subject)));
     }
-    rows.push(label_row(LABEL_MERGE, merge));
+    rows.push(ViewRow {
+        icons: arrows,
+        ..label_row(LABEL_MERGE, merge)
+    });
     // What git is part-way through, and the keys that finish it. Nothing in a
     // porcelain status says a rebase is open, so without this line the only
     // sign of one is a section of conflicts and no reason for them.
@@ -492,7 +498,7 @@ fn label_row(label: &str, value: Vec<Span>) -> ViewRow {
     )];
     spans.extend(value);
     ViewRow {
-        icon: None,
+        icons: Vec::new(),
         item: Item::None,
         spans,
         wrap_indent: LABEL_WIDTH,
@@ -528,7 +534,7 @@ fn step_row(step: &Step) -> ViewRow {
     }
     spans.push(Span::plain(step.subject.clone()));
     ViewRow {
-        icon: None,
+        icons: Vec::new(),
         item: match step.hash.is_empty() {
             true => Item::None,
             false => Item::Commit(step.hash.clone()),
@@ -541,7 +547,7 @@ fn step_row(step: &Step) -> ViewRow {
 /// One stash's row: what git calls it, then the message it was pushed with.
 fn stash_row(stash: &Stash, index: usize) -> ViewRow {
     ViewRow {
-        icon: None,
+        icons: Vec::new(),
         item: Item::Stash(index),
         spans: vec![
             Span::new(Style::Accent, format!("{} ", stash.name)),
@@ -567,25 +573,20 @@ fn abbreviate_home(path: &Path) -> String {
     }
 }
 
-/// The triangle a foldable row opens with: pointing right while what hangs off
-/// it is hidden, down while it shows. Every row a fold key acts on carries one
-/// and no other row does, so the mark says both that the row folds and which
-/// way it currently stands.
-fn fold_glyph(folded: bool) -> &'static str {
-    if folded {
-        GLYPH_COLLAPSED
-    } else {
-        GLYPH_EXPANDED
-    }
+/// The arrow a foldable row opens with, in `style`'s color: pointing right
+/// while what hangs off it is hidden, down while it shows. Every row a fold
+/// key acts on carries one and no other row does, so the mark says both that
+/// the row folds and which way it currently stands.
+fn fold_icon(folded: bool, style: Style) -> Icon {
+    Icon::fold(0, !folded, style)
 }
 
 /// The column a row's own text starts at, past its fold mark.
 fn fold_width() -> usize {
-    GLYPH_EXPANDED.chars().count()
+    FOLD_ROOM.len()
 }
 
 fn heading_row(title: &str, count: usize, collapsed: bool, item: Item) -> ViewRow {
-    let glyph = fold_glyph(collapsed);
     let style = match item {
         Item::Heading(section) => heading_style(section),
         // The recent commits are not a kind of change, so they take the hue
@@ -593,10 +594,10 @@ fn heading_row(title: &str, count: usize, collapsed: bool, item: Item) -> ViewRo
         _ => Style::HeadingPlain,
     };
     ViewRow {
-        icon: None,
+        icons: vec![fold_icon(collapsed, style)],
         item,
         spans: vec![
-            Span::new(style, format!("{glyph}{title}")),
+            Span::new(style, format!("{FOLD_ROOM}{title}")),
             Span::new(Style::Dim, format!(" ({count})")),
         ],
         wrap_indent: 0,
@@ -619,7 +620,7 @@ fn heading_style(section: Section) -> Style {
 fn more_files_row(section: Section, shown: usize, total: usize) -> ViewRow {
     let text = format!("Press '+' to display more files ({shown} of {total} shown)");
     ViewRow {
-        icon: None,
+        icons: Vec::new(),
         item: Item::MoreFiles(section),
         spans: vec![Span::new(Style::Dim, text)],
         wrap_indent: 0,
@@ -649,15 +650,16 @@ pub(super) fn file_row(file: &FileStatus, expanded: bool) -> ViewRow {
         Section::Unstaged => Style::FileUnstaged,
         Section::Untracked => Style::FileUntracked,
     };
-    let mark = fold_glyph(!expanded);
     ViewRow {
-        icon: Some(Icon {
-            col: fold_width() + STATUS_WIDTH,
-            kind: IconKind::File {
-                name: leaf_name(&file.path).to_string(),
-            },
-            row: 0,
-        }),
+        icons: vec![
+            fold_icon(!expanded, change_style(file.code)),
+            Icon::at(
+                fold_width() + STATUS_WIDTH,
+                IconKind::File {
+                    name: leaf_name(&file.path).to_string(),
+                },
+            ),
+        ],
         item: Item::File(FileRow {
             path: file.path.clone(),
             section: file.section,
@@ -665,7 +667,7 @@ pub(super) fn file_row(file: &FileStatus, expanded: bool) -> ViewRow {
         spans: vec![
             Span::new(
                 change_style(file.code),
-                format!("{mark}{:<STATUS_WIDTH$}", status_label(file.code)),
+                format!("{FOLD_ROOM}{:<STATUS_WIDTH$}", status_label(file.code)),
             ),
             Span::new(band, format!("{reserved}{name}")),
         ],
@@ -790,7 +792,7 @@ pub(super) fn hunk_rows(file: &FileRow, diff: &FileDiff) -> Vec<ViewRow> {
             hunk_lines(hunk, None)
                 .into_iter()
                 .map(|(spans, wrap_indent)| ViewRow {
-                    icon: None,
+                    icons: Vec::new(),
                     item: item.clone(),
                     spans,
                     wrap_indent,
@@ -814,7 +816,7 @@ pub(super) fn hunk_rows(file: &FileRow, diff: &FileDiff) -> Vec<ViewRow> {
 /// the file it belongs to, so a triangle there would mark a fold no key makes.
 fn hunk_lines(hunk: &Hunk, fold: Option<bool>) -> Vec<(Row, usize)> {
     let (added, removed) = hunk.counts();
-    let mark = fold.map(fold_glyph).unwrap_or_default();
+    let mark = fold.map(|_| FOLD_ROOM).unwrap_or_default();
     let mut rows = vec![(
         vec![Span::new(
             Style::Hunk,
@@ -899,7 +901,7 @@ pub fn diff_view_rows(lines: &[String]) -> Vec<ViewRow> {
         .into_iter()
         .zip(wrap_indents)
         .map(|(spans, wrap_indent)| ViewRow {
-            icon: None,
+            icons: Vec::new(),
             item: Item::None,
             spans,
             wrap_indent,
@@ -1041,7 +1043,7 @@ pub fn commit_view_rows(content: &CommitContent, folds: CommitFolds) -> Vec<View
     let mut rows: Vec<ViewRow> = Vec::new();
     for (index, line) in content.summary.iter().enumerate() {
         rows.push(ViewRow {
-            icon: None,
+            icons: Vec::new(),
             item: Item::None,
             spans: summary_row(line, index == 0),
             wrap_indent: 0,
@@ -1075,23 +1077,24 @@ pub fn commit_view_rows(content: &CommitContent, folds: CommitFolds) -> Vec<View
             // A folded hunk keeps its header, which carries the counts, and
             // drops the body: enough to say what is there without showing it.
             let take = if hunk_shut { 1 } else { lines.len() };
-            rows.extend(
-                lines
-                    .into_iter()
-                    .take(take)
-                    .map(|(spans, wrap_indent)| ViewRow {
-                        icon: None,
-                        item: item.clone(),
-                        spans,
-                        wrap_indent,
-                    }),
-            );
+            rows.extend(lines.into_iter().take(take).enumerate().map(
+                |(at, (spans, wrap_indent))| ViewRow {
+                    // Its header alone folds, and carries the arrow.
+                    icons: match at {
+                        0 => vec![fold_icon(hunk_shut, Style::Hunk)],
+                        _ => Vec::new(),
+                    },
+                    item: item.clone(),
+                    spans,
+                    wrap_indent,
+                },
+            ));
         }
         // A file with no hunks, binary, a mode change, still says what
         // happened to it: git's own note under the band.
         if let Some(note) = &file.note {
             rows.push(ViewRow {
-                icon: None,
+                icons: Vec::new(),
                 item: Item::CommitFile(file_index),
                 spans: vec![Span::new(Style::Dim, note.clone())],
                 wrap_indent: 0,
@@ -1138,20 +1141,21 @@ fn commit_file_row(file: &CommitFile, index: usize, folded: bool) -> ViewRow {
     } else {
         Style::Section
     };
-    let mark = fold_glyph(folded);
     ViewRow {
-        icon: Some(Icon {
-            col: fold_width() + STATUS_WIDTH,
-            kind: IconKind::File {
-                name: leaf_name(&file.path).to_string(),
-            },
-            row: 0,
-        }),
+        icons: vec![
+            fold_icon(folded, change_style(file.code)),
+            Icon::at(
+                fold_width() + STATUS_WIDTH,
+                IconKind::File {
+                    name: leaf_name(&file.path).to_string(),
+                },
+            ),
+        ],
         item: Item::CommitFile(index),
         spans: vec![
             Span::new(
                 change_style(file.code),
-                format!("{mark}{:<STATUS_WIDTH$}", status_label(file.code)),
+                format!("{FOLD_ROOM}{:<STATUS_WIDTH$}", status_label(file.code)),
             ),
             Span::new(
                 band,
@@ -1309,10 +1313,15 @@ fn commit_rows_decorated(
     ];
     // Only the arrow says which side the commit is missing from; the
     // subject stays plain, so drifted commits read like the rest.
-    match drift {
-        Drift::Unpushed => spans.push(Span::new(Style::Unpushed, MARK_UNPUSHED)),
-        Drift::Unpulled => spans.push(Span::new(Style::Unpulled, MARK_UNPULLED)),
-        Drift::Shared => {}
+    let arrow = match drift {
+        Drift::Unpushed => Some((MARK_UNPUSHED, Style::Unpushed)),
+        Drift::Unpulled => Some((MARK_UNPULLED, Style::Unpulled)),
+        Drift::Shared => None,
+    };
+    let mut icons = Vec::new();
+    if let Some((name, style)) = arrow {
+        icons.push(Icon::symbol(row_text(&spans).chars().count(), name, style));
+        spans.push(Span::plain(" ".repeat(Icon::WIDTH)));
     }
     for entry in &commit.refs {
         spans.push(Span::new(ref_style(entry.kind), format!("{} ", entry.name)));
@@ -1346,7 +1355,7 @@ fn commit_rows_decorated(
 
     let indent = commit.hash.chars().count() + 1;
     vec![ViewRow {
-        icon: None,
+        icons,
         item,
         spans,
         wrap_indent: indent,
@@ -1387,7 +1396,7 @@ pub fn ref_rows(listed: &str) -> Vec<ViewRow> {
             continue;
         };
         groups[group].1.push(ViewRow {
-            icon: None,
+            icons: Vec::new(),
             item: Item::Ref(RefRow {
                 kind,
                 name: name.to_string(),
@@ -1439,7 +1448,7 @@ pub fn log_rows(
         rows.push(blank_row());
     }
     rows.push(ViewRow {
-        icon: None,
+        icons: Vec::new(),
         item: Item::None,
         spans: vec![Span::new(Style::HeadingPlain, LOG_TITLE)],
         wrap_indent: 0,
@@ -1459,7 +1468,7 @@ pub fn log_rows(
     if more {
         rows.push(blank_row());
         rows.push(ViewRow {
-            icon: None,
+            icons: Vec::new(),
             item: Item::None,
             spans: vec![Span::new(Style::Dim, LOG_MORE)],
             wrap_indent: 0,
@@ -1470,7 +1479,7 @@ pub fn log_rows(
 
 fn blank_row() -> ViewRow {
     ViewRow {
-        icon: None,
+        icons: Vec::new(),
         item: Item::None,
         spans: Vec::new(),
         wrap_indent: 0,

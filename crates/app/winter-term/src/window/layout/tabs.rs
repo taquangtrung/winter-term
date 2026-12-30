@@ -961,6 +961,7 @@ impl App {
                 .debounce
                 .iter()
                 .map(|(_, tab)| *tab)
+                .chain(self.term.search.tab)
                 .collect(),
         );
         add(
@@ -1050,9 +1051,10 @@ impl App {
     /// name stay. A buried terminal says where it went, as nothing shows it.
     pub(in crate::window) fn bury_tab(&mut self, tab: TabId) {
         self.hide_tab_state(tab);
+        let terminal = self.open_tabs.terminal(&tab).is_some();
+        let name = terminal.then(|| self.tab_full_name(tab));
         self.open_tabs.bury(tab);
-        if self.open_tabs.terminal(&tab).is_some() {
-            let name = self.tab_full_name(tab);
+        if let Some(name) = name {
             self.notify(WindowNotice::Buried(name));
         }
     }
@@ -1070,6 +1072,9 @@ impl App {
             .is_some_and(|(_, t)| *t == tab)
         {
             self.term.search.debounce = None;
+        }
+        if self.term.search.tab == Some(tab) {
+            self.dismiss_search();
         }
         if self.host.prompts.debounce.is_some_and(|(_, t)| t == tab) {
             self.host.prompts.debounce = None;
@@ -1201,6 +1206,29 @@ mod tests {
     use winter_model::editor::{EditorOutcome, Nav};
     use winter_model::input::Key;
     use winter_model::paint::Frame;
+
+    #[test]
+    fn test_burying_a_terminal_says_where_it_went() {
+        // Regression: looked for after it had left its tab, it was never
+        // found, and an agent's terminal vanished without a word.
+        let (mut app, tab) = app_pane_and_id();
+        app.bury_tab(tab);
+        let said = app.parts.notice_text().map(str::to_string);
+        assert!(said.is_some_and(|said| said.contains("buried")));
+    }
+
+    #[test]
+    fn test_a_terminal_s_search_shows_over_it_alone_and_goes_with_its_tab() {
+        let (mut app, tab) = app_pane_and_id();
+        app.term.search.query = Some("needle".to_string());
+        app.term.search.tab = Some(tab);
+        assert!(app.shown_search().is_some());
+        app.term.search.tab = Some(TabId(u64::MAX));
+        assert!(app.shown_search().is_none(), "another terminal's");
+        app.term.search.tab = Some(tab);
+        app.bury_tab(tab);
+        assert_eq!(app.term.search.query, None, "gone with its tab");
+    }
 
     /// An editor of a file, deleted or not, with edits not saved when
     /// `dirty`.

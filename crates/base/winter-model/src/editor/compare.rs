@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use crate::text_file::FileStamp;
+
 use super::jobs::JobRequest;
 
 // ========================================================================
@@ -77,6 +79,10 @@ pub struct DiffText {
     /// from where the text was read, so the diff does not read the file
     /// again to learn it. `None` where no file stands behind the text.
     pub shape: Option<FileShape>,
+    /// What that file looked like as the text was read, so a write asks
+    /// before replacing what another program wrote since. `None` where no
+    /// file stands behind the text.
+    pub stamp: Option<FileStamp>,
 }
 
 /// Where a diff session's merge is written.

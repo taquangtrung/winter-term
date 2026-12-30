@@ -18,10 +18,6 @@ use crate::window::editor::EditorKind;
 use crate::window::notice::{Failure, WindowNotice};
 
 // ========================================================================
-// Constants
-// ========================================================================
-
-// ========================================================================
 // App: workspace settings
 // ========================================================================
 
@@ -69,8 +65,6 @@ impl App {
         }
     }
 
-    /// Apply an edit made on `page`, in its scope, and mark the rows the
-    /// workspace now sets.
     /// Show on the window's Settings page, where it has one, the values now
     /// in force; the page keeps its row and scope.
     pub(in crate::window) fn refresh_settings_page(&mut self) {
@@ -97,23 +91,38 @@ impl App {
         self.dirty = true;
     }
 
-    /// Apply a User-scope edit and save it to `settings.darl`. With workspace
-    /// settings in force, the file is saved from what it says, read again,
-    /// with the edit on it, and the workspace's settings go back over that.
+    /// Apply a User-scope edit and save it to `settings.darl`, saying so
+    /// where the workspace's own setting still stands over it.
     fn apply_user_edit(&mut self, key: &str, value: &str) {
+        self.apply_settings_edit(key, value);
+        if self.workspace.settings.contains_key(key) {
+            self.notify(WindowNotice::SettingOverridden);
+        }
+    }
+
+    /// Change the user's own settings with `edit`, which says whether it
+    /// changed any, and save them to `settings.darl`: the one way there, so
+    /// a workspace's settings are never saved as the user's. With workspace
+    /// settings in force, `edit` is run on what the file says, read again,
+    /// and the workspace's settings go back over that.
+    pub(in crate::window) fn edit_user_settings(&mut self, edit: impl FnOnce(&mut App) -> bool) {
         if self.workspace.settings.is_empty() {
-            self.apply_settings_edit(key, value);
+            if edit(self) {
+                self.save_settings();
+            }
             return;
         }
         let (user, problem) = Config::load_checked();
         if problem.is_some() {
-            // The file does not parse: as with no workspace, the edit applies
-            // and the file is left for the user to fix.
-            self.apply_settings_edit(key, value);
+            // The file does not parse: the edit applies, and the file is
+            // left for the user to fix.
+            if edit(self) {
+                self.notify(WindowNotice::SettingsNotSaved);
+            }
             return;
         }
         let in_force = std::mem::replace(&mut self.config, user);
-        if !self.apply_setting(key, value) {
+        if !edit(self) {
             self.config = in_force;
             return;
         }
@@ -121,10 +130,6 @@ impl App {
             self.notify(WindowNotice::SettingsSaveFailed(e.to_string()));
         }
         self.apply_workspace_settings();
-        if self.workspace.settings.contains_key(key) {
-            self.notify(WindowNotice::SettingOverridden);
-        }
-        self.dirty = true;
     }
 
     /// Put `settings.darl`, read again, in force with `settings` over it, as

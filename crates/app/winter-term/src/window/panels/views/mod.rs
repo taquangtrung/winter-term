@@ -27,7 +27,7 @@ pub(in crate::window) mod test_results;
 pub(in crate::window) mod todo;
 
 use std::borrow::Cow;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use misty::layout::Justify;
 use misty::view::{
@@ -35,7 +35,7 @@ use misty::view::{
     row, section_header, text,
 };
 use misty::{AccessAction, Element, EventCx, Frame as MistyFrame, HostedView, Input};
-use misty::{Rect, Theme, ThemeToken};
+use misty::{Rect, Theme, ThemeToken, spinner};
 
 use winter_model::editor::{EditorOutcome, EditorStatus, JobReply, Nav, Notice, Page, PageView};
 use winter_model::input::Key;
@@ -150,9 +150,6 @@ const SECTION_TOP_GAP_PX: f32 = 8.0;
 /// Vertical gap between a two-line row's label and its muted subtitle.
 const SUBTITLE_GAP_PX: f32 = 2.0;
 
-/// Step interval of misty's spinner animation.
-const SPINNER_FRAME: Duration = Duration::from_millis(80);
-
 /// Vertical padding on a two-line row with a subtitle, in logical pixels.
 const SUBTITLE_PADDING_Y_PX: f32 = 5.0;
 
@@ -162,9 +159,9 @@ const INDENT_PX: f32 = 12.0;
 /// The space between the parts of a row, in logical pixels.
 const ROW_GAP_PX: f32 = 6.0;
 
-/// The marks on a folder or group's row, open and closed.
-pub(super) const OPEN_MARK: &str = "\u{25be}";
-pub(super) const CLOSED_MARK: &str = "\u{25b8}";
+/// The arrows on a folder or group's row, open and closed.
+const OPEN_ICON: &str = "chevron-down";
+const CLOSED_ICON: &str = "chevron-right";
 
 /// How wide and tall an icon's slot is, in logical pixels: a row square.
 pub(super) const ICON_PX: f32 = 16.0;
@@ -513,11 +510,7 @@ impl PanelList {
         if !shown {
             return None;
         }
-        let epoch = self.spinner_epoch?;
-        let now = Instant::now();
-        let frame_ms = SPINNER_FRAME.as_millis() as u64;
-        let step = now.saturating_duration_since(epoch).as_millis() as u64 / frame_ms + 1;
-        Some(epoch + Duration::from_millis(step * frame_ms))
+        Some(spinner::next_turn(self.spinner_epoch?, Instant::now()))
     }
 
     /// Put the cursor on the row of `key`, a heading's or not.
@@ -1167,15 +1160,12 @@ fn count_pill<'a, S: PanelView>(count: Cow<'a, str>) -> Element<'a, S> {
 /// Clickable fold chevron for the row at `at`, separate from the row's own
 /// click target so a single-click row can still be folded.
 fn fold_button<S: PanelView>(open: bool, at: usize, width: f32) -> Element<'static, S> {
-    let glyph = match open {
-        true => OPEN_MARK,
-        false => CLOSED_MARK,
+    let (name, tip) = match open {
+        true => (OPEN_ICON, FOLD_TIP),
+        false => (CLOSED_ICON, UNFOLD_TIP),
     };
-    let tip = match open {
-        true => FOLD_TIP,
-        false => UNFOLD_TIP,
-    };
-    row([Element::from(text(glyph).muted())])
+    let arrow = icons::name_for(&IconKind::Symbol { name }).unwrap_or_default();
+    row([icon_view(arrow, ThemeToken::Muted, tip)])
         .justify(Justify::Center)
         .width(Extent::Px(width))
         .corners(Corners::Control)

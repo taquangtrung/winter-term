@@ -229,9 +229,7 @@ impl App {
             return;
         };
         let languages = server.languages.join(", ");
-        if self.config.lsp.prefer_server(name) {
-            self.save_settings();
-        }
+        self.edit_user_settings(|app| app.config.lsp.prefer_server(name));
         if server.is_installed() {
             self.notify(HostNotice::Installed(Installed {
                 languages,

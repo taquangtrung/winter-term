@@ -85,7 +85,7 @@ With `mux-terminals: true` in [`settings.darl`](settings.md) (or Settings, `Keep
 
 ## tmux sessions
 
-`Session: Switch to` (`C-M-a`), `Sessions: Gallery` (`C-S-a`), `Sidebar: Sessions`, and `Bottom Panel: Sessions` list tmux sessions under **tmux**: this machine's, and those on every host a terminal is logged in to with `ssh`. Remote ones appear as each host answers. `Enter` attaches one in a new tab, and closing that tab detaches it.
+`Session: Switch to` (`C-S-a`), `Sessions: Gallery` (`C-M-a`), `Sidebar: Sessions`, and `Bottom Panel: Sessions` list tmux sessions under **tmux**: this machine's, and those on every host a terminal is logged in to with `ssh`. Remote ones appear as each host answers. `Enter` attaches one in a new tab, and closing that tab detaches it.
 
 - The host needs only tmux, not Winter.
 - Winter logs in a second time, the way your `ssh` did, and never asks for a password: use a key, or [share the login](#sharing-ssh-logins). In the gallery, a host it cannot ask shows a tile saying why, and `Enter` there shows its terminal.

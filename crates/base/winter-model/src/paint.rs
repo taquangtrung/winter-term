@@ -81,13 +81,48 @@ pub struct Icon {
     pub kind: IconKind,
     /// Row within the editor's returned rows.
     pub row: usize,
+    /// The style whose color a one-color symbol is drawn in, as the text
+    /// beside it is; `None` for an icon in its own colors.
+    pub tint: Option<Style>,
 }
+
+/// The symbols a row that folds opens with, open and shut.
+const FOLD_OPEN: &str = "chevron-down";
+const FOLD_SHUT: &str = "chevron-right";
 
 impl Icon {
     /// Columns an icon beside a row's text occupies: the artwork is square
     /// and a cell is roughly half as wide as it is tall, so two cells hold it
     /// at the row's full height.
     pub const WIDTH: usize = 2;
+
+    /// An icon of `kind` at `col`, on the row whoever lays the rows out sets.
+    pub fn at(col: usize, kind: IconKind) -> Self {
+        Self {
+            col,
+            kind,
+            row: 0,
+            tint: None,
+        }
+    }
+
+    /// The arrow at `col` of a row that folds: down while what hangs off it
+    /// shows, right while it is hidden.
+    pub fn fold(col: usize, is_open: bool, tint: Style) -> Self {
+        let name = match is_open {
+            true => FOLD_OPEN,
+            false => FOLD_SHUT,
+        };
+        Self::symbol(col, name, tint)
+    }
+
+    /// The symbol `name` at `col`, in `tint`'s color.
+    pub fn symbol(col: usize, name: &'static str, tint: Style) -> Self {
+        Self {
+            tint: Some(tint),
+            ..Self::at(col, IconKind::Symbol { name })
+        }
+    }
 }
 
 /// Columns a [`IconKind::Spinner`] beside a row's text occupies: one, as the
@@ -174,6 +209,8 @@ pub struct ColumnName {
     pub align: ColumnAlign,
     /// The content columns the column takes.
     pub cols: Range<usize>,
+    /// Whether the rows are sorted by it, an arrow after its name saying so.
+    pub is_sorted: bool,
     /// The name.
     pub text: String,
     /// What a press on it does, with its key: `Sort by Size`.
@@ -1153,7 +1190,10 @@ fn lane_cell(
             spans
         }
         (GutterLane::Icon, Some(GutterMark::Icon(kind))) => {
-            icons.push(Icon { col: 0, kind, row });
+            icons.push(Icon {
+                row,
+                ..Icon::at(0, kind)
+            });
             vec![Span::plain(" ".repeat(width))]
         }
         // A lane left blank, or holding a mark of the other kind.

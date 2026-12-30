@@ -31,7 +31,9 @@ impl TextEditor {
     /// Lists the project's citations to pick one to insert.
     pub(super) fn find_citation(&mut self) -> EditorOutcome {
         let root = project::root_of(&self.path);
-        let mut entries: Vec<Entry> = project::files_with(&root, BIB)
+        let files = project::files_with(&root, BIB);
+        let mut entries: Vec<Entry> = files
+            .paths
             .iter()
             .filter_map(|path| std::fs::read_to_string(path).ok())
             .flat_map(|text| bib::entries(&text))
@@ -41,6 +43,10 @@ impl TextEditor {
             .iter()
             .map(|entry| (label_of(entry), entry.key.clone()))
             .collect();
+        let left_out = match files.cut {
+            true => ", not every folder searched",
+            false => "",
+        };
         EditorOutcome::Pick(PickRequest {
             icons: Vec::new(),
             items: self
@@ -48,7 +54,7 @@ impl TextEditor {
                 .iter()
                 .map(|(label, _)| label.clone())
                 .collect(),
-            label: format!("{} citations", self.citations.len()),
+            label: format!("{} citations{left_out}", self.citations.len()),
             placeholder: "Key, title, author, or year".to_owned(),
             placement: PickPlacement::default(),
             tag: ASK_CITATION,

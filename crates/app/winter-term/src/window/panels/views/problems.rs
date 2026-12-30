@@ -103,6 +103,8 @@ pub(in crate::window) struct ProblemsView {
 struct Found {
     name: String,
     problems: Vec<Problem>,
+    /// The source's count of changes these are as of.
+    revision: u64,
     source: Source,
 }
 
@@ -111,23 +113,37 @@ struct Found {
 // ========================================================================
 
 impl ProblemsView {
-    /// Take `problems`, what `source`, called `name`, has found so far, in
-    /// place of what it found before.
+    /// Whether it holds what `source`, called `name`, has found as of its
+    /// count of changes `revision`.
+    pub(in crate::window) fn is_fed(&self, source: Source, name: &str, revision: u64) -> bool {
+        self.sources
+            .iter()
+            .any(|found| found.source == source && found.name == name && found.revision == revision)
+    }
+
+    /// Take `problems`, what `source`, called `name`, has found as of its
+    /// count of changes `revision`, in place of what it found before.
     pub(in crate::window) fn set_source(
         &mut self,
         source: Source,
         name: String,
         problems: Vec<Problem>,
+        revision: u64,
     ) {
         match self.sources.iter_mut().find(|found| found.source == source) {
-            Some(found) if found.problems == problems && found.name == name => return,
+            Some(found) if found.problems == problems && found.name == name => {
+                found.revision = revision;
+                return;
+            }
             Some(found) => {
+                found.revision = revision;
                 found.name = name;
                 found.problems = problems;
             }
             None => self.sources.push(Found {
                 name,
                 problems,
+                revision,
                 source,
             }),
         }
@@ -154,6 +170,7 @@ impl ProblemsView {
             .extend(found.into_iter().map(|(backend, name, problems)| Found {
                 name,
                 problems,
+                revision: generation,
                 source: Source::Checker(backend),
             }));
         if let Some(Source::Checker(backend)) = self.scope {
@@ -452,6 +469,7 @@ mod tests {
             Source::Build(BufferId(1)),
             "build 1".to_string(),
             vec![problem("/b.rs", 4, DiagnosticLevel::Error)],
+            1,
         );
         view.set_source(
             Source::Build(BufferId(2)),
@@ -460,6 +478,7 @@ mod tests {
                 problem("/a.rs", 9, DiagnosticLevel::Warning),
                 problem("/a.rs", 2, DiagnosticLevel::Error),
             ],
+            1,
         );
         let labels: Vec<String> = view.list.rows.iter().map(|row| row.label.clone()).collect();
         assert_eq!(labels, ["a.rs", "at 2", "at 9", "b.rs", "at 4"]);
@@ -468,6 +487,7 @@ mod tests {
             Source::Build(BufferId(1)),
             "build 1".to_string(),
             Vec::new(),
+            1,
         );
         assert_eq!(view.counts(), (1, 1), "build 1's error fixed");
         view.forget(BufferId(2));
@@ -484,6 +504,7 @@ mod tests {
                 problem("/a.rs", 2, DiagnosticLevel::Error),
                 problem("/a.rs", 9, DiagnosticLevel::Warning),
             ],
+            1,
         );
         let (unnamed, unlit) = super::super::tests::control_faults_in(view);
         assert!(unnamed.is_empty(), "unnamed: {unnamed:?}");
@@ -500,6 +521,7 @@ mod tests {
                 problem("/a.rs", 2, DiagnosticLevel::Error),
                 problem("/a.rs", 9, DiagnosticLevel::Warning),
             ],
+            1,
         );
         let frame = super::super::tests::drawn_view(view);
         let file = super::super::tests::lefts_of(&frame, "File");
@@ -516,11 +538,13 @@ mod tests {
             build(1),
             "check".to_string(),
             vec![problem("/a.rs", 2, DiagnosticLevel::Error)],
+            1,
         );
         view.set_source(
             build(2),
             "test".to_string(),
             vec![problem("/b.rs", 4, DiagnosticLevel::Warning)],
+            1,
         );
         let names = |view: &ProblemsView| -> Vec<String> {
             view.scopes().map(|found| found.name.clone()).collect()
@@ -530,7 +554,7 @@ mod tests {
         assert_eq!(view.scope, Some(build(1)));
         assert_eq!(view.listed.len(), 1, "only check's");
         view.step_scope(1);
-        view.set_source(build(2), "test".to_string(), Vec::new());
+        view.set_source(build(2), "test".to_string(), Vec::new(), 1);
         assert_eq!(names(&view), ["check", "test"], "kept while in use");
         view.step_scope(-1);
         assert_eq!(names(&view), ["check"], "nothing found, dropped");

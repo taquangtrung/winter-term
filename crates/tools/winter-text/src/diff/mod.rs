@@ -39,7 +39,7 @@ use winter_field::misty_key;
 
 use super::{edit_mode_of, session};
 use model::{A, ANCESTOR, Aligned, B, C, Kind, Session, Side, SideText, Variant};
-use notice::{Copied, DiffConfirmation, DiffNotice, DiffStatus};
+use notice::{Copied, DiffConfirmation, DiffNotice, DiffStatus, Overwrite};
 use paint::{Column, DIVIDER, Widths};
 
 use crate::notice::FileFailure;
@@ -555,6 +555,7 @@ impl DiffEditor {
                 label: text.label,
                 path: text.path,
                 shape,
+                stamp: text.stamp,
             }
         };
         let kind = match (&request.merge, request.texts.len()) {
@@ -788,7 +789,7 @@ impl DiffEditor {
                 self.recompute();
             }
             Act::Top => self.view.set_scroll(0),
-            Act::Write(side) if exists(side) => self.write(side),
+            Act::Write(side) if exists(side) => return self.write(side),
             Act::Edit(_) | Act::Restore(_) | Act::StepConflicts | Act::Write(_) => {}
         }
         EditorOutcome::Consumed
@@ -856,8 +857,25 @@ impl DiffEditor {
         self.recompute();
     }
 
-    /// Write text `side` back to its file.
-    fn write(&mut self, side: usize) {
+    /// Write text `side` back to its file, asking first where another
+    /// program has changed it since it was read.
+    fn write(&mut self, side: usize) -> EditorOutcome {
+        let changed = self.session.sides.get(side).and_then(|text| {
+            let (path, stamp) = (text.path.as_ref()?, text.stamp.as_ref()?);
+            text_file::is_stale(path, stamp).then(|| path.clone())
+        });
+        let Some(path) = changed else {
+            self.write_over(side);
+            return EditorOutcome::Consumed;
+        };
+        let asked = DiffConfirmation::Overwrite(Overwrite { path, side });
+        let confirmation = asked.to_confirmation();
+        self.asking = Some(asked);
+        EditorOutcome::Confirm(confirmation)
+    }
+
+    /// Write text `side` over whatever its file holds.
+    fn write_over(&mut self, side: usize) {
         let Some(text) = self.session.sides.get_mut(side) else {
             return;
         };
@@ -871,7 +889,8 @@ impl DiffEditor {
         let written = crate::save_through(&path, text.text.lines())
             .unwrap_or_else(|| text_file::save(&path, text.text.lines(), text.shape));
         match written {
-            Ok(_) => {
+            Ok(stamp) => {
+                text.stamp = Some(stamp);
                 text.text.mark_saved();
                 self.notice = Some(DiffNotice::Wrote(path));
             }
@@ -949,12 +968,13 @@ impl DiffEditor {
             (handled, session.editor.take_requests())
         });
         self.take_edit(editing);
+        let mut outcome = EditorOutcome::Consumed;
         for request in requests {
             match request {
                 HostRequest::Notice(notice) => {
                     self.notice = Some(DiffNotice::Cherry(notice));
                 }
-                HostRequest::Save(_) => self.write(editing.side),
+                HostRequest::Save(_) => outcome = self.write(editing.side),
                 HostRequest::Quit(_) => {
                     self.stop_editing();
                 }
@@ -963,7 +983,7 @@ impl DiffEditor {
         }
         match handled {
             Handled::Ignored => EditorOutcome::Ignored,
-            _ => EditorOutcome::Consumed,
+            _ => outcome,
         }
     }
 
@@ -1583,6 +1603,10 @@ impl Page for DiffEditor {
 
     fn on_confirm(&mut self, yes: bool) -> EditorOutcome {
         match (self.asking.take(), yes) {
+            (Some(DiffConfirmation::Overwrite(asked)), true) => {
+                self.write_over(asked.side);
+                EditorOutcome::Consumed
+            }
             (Some(DiffConfirmation::Quit(_)), true) => EditorOutcome::Close,
             (_, _) => EditorOutcome::Consumed,
         }

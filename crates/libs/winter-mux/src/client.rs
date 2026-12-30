@@ -57,6 +57,9 @@ pub enum Probe {
     Mismatched(String),
     /// A server this client speaks with.
     Paired,
+    /// Something took the connection and has not answered in time: a server
+    /// too busy to, which still holds its sessions.
+    Silent,
 }
 
 // ========================================================================
@@ -108,6 +111,7 @@ impl MuxClient {
                 Ok(None) if !client.eof && Instant::now() < deadline => {
                     std::thread::sleep(POLL_INTERVAL);
                 }
+                Ok(None) if !client.eof => return Probe::Silent,
                 Ok(None) | Err(_) => return Probe::Absent,
             }
         }

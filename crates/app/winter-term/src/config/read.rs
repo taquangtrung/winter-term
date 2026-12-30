@@ -2,6 +2,8 @@
 //! say about the names in them that are none Winter knows.
 
 use std::collections::HashSet;
+use std::io::ErrorKind;
+use std::path::Path;
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -89,12 +91,27 @@ impl Config {
     /// message on stderr is invisible and the user just sees their settings
     /// not applying.
     pub fn load_checked() -> (Self, Option<String>) {
-        let dir = config_dir();
-        let settings_path = dir.join(SETTINGS_FILE);
-        let keys_path = dir.join(KEYBINDINGS_FILE);
-        let settings = std::fs::read_to_string(&settings_path).unwrap_or_default();
-        let keys = std::fs::read_to_string(&keys_path).unwrap_or_default();
-        Self::parse_with_keys_checked(&settings, &keys)
+        Self::load_checked_from(&config_dir())
+    }
+
+    /// [`Self::load_checked`], from the files in `dir`. A file that is there
+    /// and cannot be read is a rejected one, never an empty one: the next
+    /// save would write the defaults over it.
+    pub(super) fn load_checked_from(dir: &Path) -> (Self, Option<String>) {
+        let settings = read_if_there(&dir.join(SETTINGS_FILE));
+        let keys = read_if_there(&dir.join(KEYBINDINGS_FILE));
+        let text = |read: &Result<String, String>| read.clone().unwrap_or_default();
+        let (mut config, error) = Self::parse_with_keys_checked(&text(&settings), &text(&keys));
+        if let Err(why) = keys {
+            config.keybindings_error = Some(format!("keybindings.darl was not applied: {why}"));
+        }
+        match settings {
+            Ok(_) => (config, error),
+            Err(why) => (
+                config,
+                Some(format!("settings.darl was not applied: {why}")),
+            ),
+        }
     }
 
     /// Parse settings (`settings.darl`) and keybindings (`keybindings.darl`) from separate
@@ -192,6 +209,16 @@ impl Config {
 // ========================================================================
 // Functions
 // ========================================================================
+
+/// The text of the file at `path`, empty where there is none, or why it
+/// cannot be read.
+fn read_if_there(path: &Path) -> Result<String, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(text),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(error.to_string()),
+    }
+}
 
 /// The settings `builtin/settings.darl` gives: every other settings file's
 /// base, and what [`Config::default`] is.

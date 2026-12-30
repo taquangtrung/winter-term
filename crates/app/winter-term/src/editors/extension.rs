@@ -650,13 +650,27 @@ fn header_part(item: &HeaderItem, action: Option<u16>) -> HeaderPart {
         None => HeaderPart {
             action,
             chosen: None,
-            icon: None,
-            text: item.text.clone(),
+            icon: arrow_of(&item.text),
+            text: match arrow_of(&item.text) {
+                Some(_) => String::new(),
+                None => item.text.clone(),
+            },
             tone: toolbar_tone_of(item.tone),
             tooltip: item.tooltip.clone(),
             width: None,
         },
     }
+}
+
+/// The icon a header part saying only an arrow is drawn as, in place of the
+/// font's.
+fn arrow_of(text: &str) -> Option<IconKind> {
+    let name = match text {
+        "\u{2190}" => "chevron-left",
+        "\u{2192}" => "chevron-right",
+        _ => return None,
+    };
+    Some(IconKind::Symbol { name })
 }
 
 /// How a header part in `tone` is drawn.
@@ -723,6 +737,18 @@ mod tests {
         assert!(editor.failed);
         assert!(editor.notice.is_some(), "the tab says so");
         let _ = editor.content(5, 20, false);
+    }
+
+    #[test]
+    fn test_a_header_button_saying_only_an_arrow_is_an_icon_and_keeps_its_tooltip() {
+        let next = header_part(&HeaderItem::button("\u{2192}", "next", "Next Span"), None);
+        let icon = IconKind::Symbol {
+            name: "chevron-right",
+        };
+        assert_eq!((next.icon, next.text.as_str()), (Some(icon), ""));
+        assert_eq!(next.tooltip.as_deref(), Some("Next Span"));
+        let today = header_part(&HeaderItem::button("Today", "today", "Today"), None);
+        assert_eq!((today.icon, today.text.as_str()), (None, "Today"));
     }
 
     #[test]

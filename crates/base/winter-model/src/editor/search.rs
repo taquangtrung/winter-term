@@ -86,11 +86,13 @@ pub struct SearchRequest {
     pub todos: bool,
 }
 
-/// What a search found: every matching line.
+/// What a search found: every matching line of the files it read.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SearchResult {
     /// The matching lines, in the order the walk found them.
     pub hits: Vec<SearchHit>,
+    /// How many files hold a word but were too large to list the lines of.
+    pub too_large: usize,
 }
 
 /// One matching line.

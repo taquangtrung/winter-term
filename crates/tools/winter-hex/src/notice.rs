@@ -1,7 +1,9 @@
 //! What the hex viewer tells the user, kept typed until the window takes it,
 //! so the wording is decided in one `match`.
 
-use winter_model::editor::Notice;
+use std::path::Path;
+
+use winter_model::editor::{Confirmation, Notice};
 
 // ========================================================================
 // Data Structures
@@ -72,6 +74,23 @@ impl HexNotice {
             Self::Wrote(bytes) => Notice::info(format!("wrote {bytes} bytes")),
         }
     }
+}
+
+// ========================================================================
+// Functions
+// ========================================================================
+
+/// Asks before the file at `path`, changed by another program since it was
+/// read, is written over.
+pub(crate) fn overwrite_question(path: &Path) -> Confirmation {
+    Confirmation::destructive(
+        "Overwrite the File on Disk?",
+        format!(
+            "Another program changed {} since it was read. Saving replaces that.",
+            path.display()
+        ),
+        "Overwrite",
+    )
 }
 
 // ========================================================================

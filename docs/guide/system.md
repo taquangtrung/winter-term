@@ -28,7 +28,7 @@ The Process Monitor, the Port Monitor, and Startup Programs each have a filter i
 | `Tab`, `h` `l` | Fold, unfold the children |
 | `/` / `Esc` | Filter by name, command, pid, or user; clear the filter |
 | `x` / `X` | Terminate, kill (asks first) |
-| `t` / `T` | Terminate, kill with its children (asks first) |
+| `t` / `T` | Terminate, kill with its children (asks first; refused when Winter runs under it) |
 | `z` / `Z` | Suspend, resume |
 | `R` | Change the priority |
 | `r` / `p` | Refresh now, pause or resume |

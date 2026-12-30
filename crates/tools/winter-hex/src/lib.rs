@@ -47,7 +47,7 @@ use winter_model::input::{Key, KeyCode, Mods};
 use winter_model::list::{ListView, Viewport};
 use winter_model::paint::{Frame, IconKind, Row};
 use winter_model::search::SearchReport;
-use winter_model::text_file;
+use winter_model::text_file::{self, FileStamp};
 use winter_model::vim::motion::CursorMove;
 use winter_model::vim::nav::{VimKey, VimNav};
 
@@ -372,6 +372,8 @@ pub struct HexEditor {
     /// Whether the bytes were let go, buried with nothing unsaved, to be
     /// read afresh once shown again.
     shed: bool,
+    /// What the file looked like as last read or written.
+    stamp: FileStamp,
     /// Whether typing writes characters, in the character column, rather
     /// than hex digits.
     text_column: bool,
@@ -462,6 +464,7 @@ impl HexEditor {
             search: None,
             selecting: None,
             shed: false,
+            stamp: FileStamp::default(),
             text_column: false,
             undo: Vec::new(),
             beside: false,
@@ -475,6 +478,7 @@ impl HexEditor {
     /// Read the file's bytes, as they are now, keeping the cursor on the
     /// byte it was on where the file still reaches.
     fn read(&mut self) {
+        self.stamp = text_file::stamp_of(&self.path).unwrap_or_default();
         let meta = std::fs::metadata(&self.path);
         self.missing = meta
             .as_ref()
@@ -610,14 +614,25 @@ impl HexEditor {
         self.saved != Some(self.undo.len())
     }
 
-    /// Write the bytes back to the file.
-    fn save(&mut self) {
+    /// Write the bytes back to the file, asking first where another program
+    /// has changed it since it was read.
+    fn save(&mut self) -> EditorOutcome {
         if !self.loaded {
             self.notice = Some(HexNotice::NeverRead);
-            return;
+            return EditorOutcome::Consumed;
         }
+        if text_file::is_stale(&self.path, &self.stamp) {
+            return EditorOutcome::Confirm(notice::overwrite_question(&self.path));
+        }
+        self.write_over();
+        EditorOutcome::Consumed
+    }
+
+    /// Write the bytes over whatever the file holds.
+    fn write_over(&mut self) {
         match text_file::write_user_file(&self.path, &self.bytes) {
-            Ok(_) => {
+            Ok(stamp) => {
+                self.stamp = stamp;
                 self.saved = Some(self.undo.len());
                 // A digit typed next starts an edit of its own.
                 self.low = false;
@@ -1164,6 +1179,15 @@ impl Page for HexEditor {
         rows
     }
 
+    /// The one question asked: whether to write over another program's
+    /// change.
+    fn on_confirm(&mut self, yes: bool) -> EditorOutcome {
+        if yes {
+            self.write_over();
+        }
+        EditorOutcome::Consumed
+    }
+
     fn take_notice(&mut self) -> Option<Notice> {
         self.notice.take().map(HexNotice::into_notice)
     }
@@ -1291,7 +1315,7 @@ impl HexEditor {
                 self.move_to(self.cursor - self.cursor % self.per_row + self.per_row - 1);
             }
             Act::RowStart => self.move_to(self.cursor - self.cursor % self.per_row),
-            Act::Save => self.save(),
+            Act::Save => return self.save(),
             Act::Search | Act::SearchBack => {
                 let reverse = act == Act::SearchBack;
                 return EditorOutcome::Prompt(PromptRequest {
@@ -1760,6 +1784,22 @@ mod tests {
         save(&mut editor);
         assert_eq!(std::fs::read(&path).expect("written")[..2], *b"HA");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_saving_over_another_program_s_change_asks_first() {
+        let path = std::env::temp_dir().join(format!("winter-hex-stale-{}", std::process::id()));
+        std::fs::write(&path, "abc").expect("written");
+        let mut editor = HexEditor::new(path.clone());
+        std::fs::write(&path, "from elsewhere").expect("written");
+        assert!(matches!(editor.save(), EditorOutcome::Confirm(_)));
+        editor.on_confirm(false);
+        assert_eq!(std::fs::read(&path).expect("reads"), b"from elsewhere");
+        editor.save();
+        editor.on_confirm(true);
+        assert_eq!(std::fs::read(&path).expect("reads"), b"abc");
+        assert!(matches!(editor.save(), EditorOutcome::Consumed));
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

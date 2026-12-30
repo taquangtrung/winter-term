@@ -495,9 +495,34 @@ impl Terminal {
                 winter_base::wake::wake_window();
             })?;
 
-        Ok(Self {
+        Ok(Self::over(
+            TerminalTransport::Local {
+                child,
+                master,
+                rx,
+                woken,
+                writer,
+                _read_thread: Some(read_thread),
+            },
+            command_str,
+            cols,
+            rows,
+            max_scrollback,
+        ))
+    }
+
+    /// A terminal of `cols` by `rows` over `transport`, run as `command`,
+    /// nothing read from it yet.
+    fn over(
+        transport: TerminalTransport,
+        command: String,
+        cols: usize,
+        rows: usize,
+        max_scrollback: usize,
+    ) -> Self {
+        Self {
             block_queue: BlockQueue::new(),
-            command: command_str,
+            command,
             combined: CombinedPerformer::new(cols, rows, max_scrollback),
             parser: vte::Parser::new(),
             row_remaps: Vec::new(),
@@ -509,8 +534,8 @@ impl Terminal {
             facts_due: None,
             facts_read: RefCell::default(),
             #[cfg(target_os = "linux")]
-            #[cfg(target_os = "linux")]
             command_noted_at: None,
+            #[cfg(target_os = "linux")]
             command_read: RefCell::default(),
             exit_shown: false,
             failure: None,
@@ -519,15 +544,8 @@ impl Terminal {
             keep_on_failure: false,
             sync_hold: None,
             adopted: false,
-            transport: TerminalTransport::Local {
-                child,
-                master,
-                rx,
-                woken,
-                writer,
-                _read_thread: Some(read_thread),
-            },
-        })
+            transport,
+        }
     }
 
     /// A terminal over a pty and child that an earlier incarnation of this process
@@ -601,31 +619,8 @@ impl Terminal {
         if !client.is_connected() {
             anyhow::bail!("could not connect to the mux server at {path}");
         }
-        let mut terminal = Self {
-            block_queue: BlockQueue::new(),
-            command: format!("{MUX_COMMAND_PREFIX}{session}"),
-            combined: CombinedPerformer::new(cols.max(1), rows.max(1), max_scrollback),
-            parser: vte::Parser::new(),
-            row_remaps: Vec::new(),
-            history_settle_at: None,
-            ran_program: false,
-            last_command: RefCell::new(None),
-            printing: Printing::default(),
-            title_facts: RefCell::new(None),
-            facts_due: None,
-            facts_read: RefCell::default(),
-            #[cfg(target_os = "linux")]
-            #[cfg(target_os = "linux")]
-            command_noted_at: None,
-            command_read: RefCell::default(),
-            exit_shown: false,
-            failure: None,
-            filter: ByteFilter::default(),
-            frame_start: SequenceMatcher::new(SYNC_OUTPUT_START),
-            keep_on_failure: false,
-            sync_hold: None,
-            adopted: false,
-            transport: TerminalTransport::Mux {
+        let mut terminal = Self::over(
+            TerminalTransport::Mux {
                 agent: None,
                 client: Box::new(client),
                 exited: false,
@@ -633,7 +628,11 @@ impl Terminal {
                 pid: None,
                 session: session.to_string(),
             },
-        };
+            format!("{MUX_COMMAND_PREFIX}{session}"),
+            cols.max(1),
+            rows.max(1),
+            max_scrollback,
+        );
         // The server sizes a fresh session at its default geometry; tell
         // it this terminal's real size so the remote PTY matches the grid.
         terminal.transport_resize(cols.max(1), rows.max(1));
@@ -654,31 +653,8 @@ impl Terminal {
         if !client.is_connected() {
             anyhow::bail!("could not reach '{host}' over ssh");
         }
-        let mut terminal = Self {
-            block_queue: BlockQueue::new(),
-            command: format!("{MUX_REMOTE_COMMAND_PREFIX}{host}|{session}"),
-            combined: CombinedPerformer::new(cols.max(1), rows.max(1), max_scrollback),
-            parser: vte::Parser::new(),
-            row_remaps: Vec::new(),
-            history_settle_at: None,
-            ran_program: false,
-            last_command: RefCell::new(None),
-            printing: Printing::default(),
-            title_facts: RefCell::new(None),
-            facts_due: None,
-            facts_read: RefCell::default(),
-            #[cfg(target_os = "linux")]
-            #[cfg(target_os = "linux")]
-            command_noted_at: None,
-            command_read: RefCell::default(),
-            exit_shown: false,
-            failure: None,
-            filter: ByteFilter::default(),
-            frame_start: SequenceMatcher::new(SYNC_OUTPUT_START),
-            keep_on_failure: false,
-            sync_hold: None,
-            adopted: false,
-            transport: TerminalTransport::Mux {
+        let mut terminal = Self::over(
+            TerminalTransport::Mux {
                 agent: None,
                 client: Box::new(client),
                 exited: false,
@@ -686,7 +662,11 @@ impl Terminal {
                 pid: None,
                 session: session.to_string(),
             },
-        };
+            format!("{MUX_REMOTE_COMMAND_PREFIX}{host}|{session}"),
+            cols.max(1),
+            rows.max(1),
+            max_scrollback,
+        );
         terminal.transport_resize(cols.max(1), rows.max(1));
         Ok(terminal)
     }
@@ -736,10 +716,21 @@ impl Terminal {
                 pid,
                 ..
             } => {
-                while let Some(msg) = client.recv() {
+                // Read to the same budget as a program of the window's own,
+                // so a flood in one session never holds the window.
+                let mut budget = MAX_DRAIN_BYTES;
+                let mut drained = false;
+                while budget > 0 {
+                    let Some(msg) = client.recv() else {
+                        drained = true;
+                        break;
+                    };
                     match msg {
                         ServerMessage::Output { bytes, .. }
-                        | ServerMessage::Scrollback { bytes, .. } => chunks.push(bytes),
+                        | ServerMessage::Scrollback { bytes, .. } => {
+                            budget = budget.saturating_sub(bytes.len());
+                            chunks.push(bytes);
+                        }
                         ServerMessage::Exit { .. } => *exited = true,
                         ServerMessage::AgentState { state, .. } => *agent = Some(state),
                         // The server owns the session's real geometry: the
@@ -763,8 +754,12 @@ impl Terminal {
                         _ => {}
                     }
                 }
-                // All read: the server's next write wakes the window again.
-                client.drained();
+                match drained {
+                    // All read: the server's next write wakes the window.
+                    true => client.drained(),
+                    // More perhaps waits: ask for another turn to read it.
+                    false => winter_base::wake::wake_window(),
+                }
             }
         }
         let stale_released = self.release_stale_sync_hold();

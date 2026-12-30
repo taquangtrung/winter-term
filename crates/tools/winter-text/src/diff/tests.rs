@@ -12,6 +12,7 @@ fn text(label: &str, body: &str, path: Option<PathBuf>) -> DiffText {
         lines: body.lines().map(str::to_string).collect(),
         path,
         shape: None,
+        stamp: None,
     }
 }
 
@@ -383,4 +384,31 @@ fn test_an_excerpt_is_the_current_region_as_a_diff_of_the_file() {
         assert_eq!(excerpt.text, "-two\n+2\n+2b");
         assert_eq!(excerpt.lines, Some(2..=3));
     }
+}
+
+#[test]
+fn test_writing_a_side_another_program_changed_asks_first() {
+    // Regression: the side was written over the change without a word.
+    let path = std::env::temp_dir().join(format!("winter-diff-stale-{}", std::process::id()));
+    std::fs::write(&path, "a\n").expect("written");
+    let mut side = text("a", "a\n", Some(path.clone()));
+    side.stamp = Some(text_file::stamp_of(&path).expect("a stamp"));
+    let mut editor = DiffEditor::new(DiffRequest {
+        ancestor: None,
+        merge: None,
+        texts: vec![side, text("b", "b\n", None)],
+    });
+    std::fs::write(&path, "from elsewhere\n").expect("written");
+    let on_disk = || std::fs::read_to_string(&path).expect("reads");
+    assert!(matches!(editor.write(A), EditorOutcome::Confirm(_)));
+    editor.on_confirm(false);
+    assert_eq!(on_disk(), "from elsewhere\n");
+    editor.write(A);
+    editor.on_confirm(true);
+    assert_eq!(on_disk().trim_end(), "a");
+    assert!(
+        matches!(editor.write(A), EditorOutcome::Consumed),
+        "its own write is no other program's"
+    );
+    let _ = std::fs::remove_file(&path);
 }

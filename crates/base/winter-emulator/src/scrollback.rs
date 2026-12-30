@@ -290,6 +290,8 @@ impl Scrollback {
             return;
         }
         let live = LiveBlock::new(open);
+        // Held twice, as opened and as patched since.
+        let bytes = 2 * live.current_bytes;
         let block_index = self.blocks.len() - 1;
         let segment_index = self.current_mut().output.len();
         self.current_mut().output.push(Segment::Live(live));
@@ -300,6 +302,7 @@ impl Scrollback {
                 segment_index,
             },
         );
+        self.note_growth(bytes);
     }
 
     pub(crate) fn patch(&mut self, patch: PatchBlock) {
@@ -840,6 +843,25 @@ mod tests {
             sb.live_indices.is_empty(),
             "the dropped live block no longer takes patches"
         );
+    }
+
+    #[test]
+    fn test_live_blocks_opened_and_closed_stay_under_budget() {
+        // Regression: opening counted for nothing, so a program opening and
+        // closing them held every one.
+        const SPEC_BYTES: usize = 64 * 1024;
+        let mut sb = Scrollback::new();
+        for _ in 0..(3 * MAX_RETAINED_OUTPUT_BYTES / SPEC_BYTES) {
+            let spec = serde_json::json!("x".repeat(SPEC_BYTES));
+            sb.open(OpenBlock::new(
+                BlockId(1),
+                "text/markdown".to_string(),
+                spec,
+            ));
+            sb.close(BlockId(1));
+        }
+        let retained: usize = sb.blocks().iter().map(|b| b.retained_bytes()).sum();
+        assert!(retained <= MAX_RETAINED_OUTPUT_BYTES + BUDGET_CHECK_INTERVAL_BYTES);
     }
 
     #[test]

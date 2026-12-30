@@ -16,6 +16,8 @@ Each comment shows its keyword as a badge and the words after it. The footer sho
 
 The tabs at the top count the comments for each keyword; choose one to see only those. The page looks again each time it comes back into view.
 
+A file over 1 MB is not read. The status bar, and a last row in the sidebar, say how many of those hold a keyword; files over 64 MB are not counted.
+
 Set the keywords with `todo-keywords: ["TODO", "FIXME", "NEXT"]` in `settings.darl`. The text editor colors the same keywords.
 
 `Project: Find Todo` lists the same comments in a picker; see [Pickers](pickers.md).

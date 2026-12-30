@@ -69,6 +69,19 @@ pub struct GitMarks {
 // ========================================================================
 
 impl GitStatus {
+    /// Whether git does not follow the path at all, rather than having
+    /// found a change to it.
+    pub fn is_unfollowed(self) -> bool {
+        match self {
+            GitStatus::Ignored | GitStatus::Untracked => true,
+            GitStatus::Added
+            | GitStatus::Conflict
+            | GitStatus::Deleted
+            | GitStatus::Modified
+            | GitStatus::Renamed => false,
+        }
+    }
+
     /// What the state means, for its mark's tooltip.
     pub fn name(self) -> &'static str {
         match self {

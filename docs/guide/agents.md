@@ -5,11 +5,11 @@ Winter runs coding agents (Claude Code, Codex, Gemini, or any command-line agent
 | Command | Action |
 |---|---|
 | `Agent: New` | Start an agent in this repository |
-| `Session: Switch to` (`C-M-a`) | A [picker](pickers.md) of every agent, terminal, background mux session, and tmux session |
+| `Session: Switch to` (`C-S-a`) | A [picker](pickers.md) of every agent, terminal, background mux session, and tmux session |
 | `Agent: Switch to` | A picker of the agents alone, those waiting for you first |
 | `Agent: Write Prompt` (`C-S-e` in its terminal) | Write a prompt in the [Floating Editor](basics.md#the-floating-editor); `C-c C-c` pastes it and presses `Enter` |
 | `Agent: Comment on Selection` (`C-S-e` in Git, Diff, or a file) | [Write to an agent about these lines](#commenting-on-an-agents-work) |
-| `Sessions: Gallery` (`C-S-a`) | Every agent and terminal, background mux sessions and [tmux sessions](terminal.md#tmux-sessions) included, as tiles |
+| `Sessions: Gallery` (`C-M-a`) | Every agent and terminal, background mux sessions and [tmux sessions](terminal.md#tmux-sessions) included, as tiles |
 | `Agent: Show All` | The [Agents page](#the-agents-page) |
 | `Agent: Review` | Show the agent's work against its starting branch |
 | `Agent: Merge` | Put the agent's work on its starting branch, then remove it |

@@ -10,7 +10,7 @@ use std::time::Instant;
 use crate::render::{ImagePlacement, PAGE_DIM_MIX, PanePaint, mix};
 use misty::grid::{Cell, CellHighlight, CellSource, Cursor};
 use misty::view::{Overlay as Layer, canvas, overlay};
-use misty::{Element, Frame, GpuTexture, Point, Rect, Rgba};
+use misty::{Element, EventCx, Frame, GpuTexture, Point, Rect, Rgba, spinner};
 
 use crate::window::App;
 
@@ -70,6 +70,17 @@ impl App {
                 self.parts.spinner_epoch.get_or_insert_with(Instant::now);
             }
         }
+    }
+
+    /// When the editors' spinners on screen next turn, asking `cx` for the
+    /// frame; `None` while none shows or motion is reduced.
+    pub(in crate::window) fn spinners_deadline(&self, cx: &mut EventCx<'_>) -> Option<Instant> {
+        if self.parts.last_frame.spinner_slots.is_empty() || cx.reduced_motion() {
+            return None;
+        }
+        let next = spinner::next_turn(self.parts.spinner_epoch?, Instant::now());
+        cx.request_redraw_at(next);
+        Some(next)
     }
 
     /// The panes the last frame worked out, as the first layer of the
@@ -221,6 +232,25 @@ fn draw_placement(frame: &mut Frame, placement: &ImagePlacement, texture: Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_a_spinner_on_screen_asks_for_its_next_turn_and_nothing_else_does() {
+        let mut app = App::new();
+        let mut window = misty::testing::TestWindow::new(800, 600);
+        app.sync_spinners();
+        assert_eq!(app.spinners_deadline(&mut window.cx()), None, "none shows");
+        let slot = Rect::new(10.0, 10.0, 9.0, 18.0);
+        app.parts.last_frame.spinner_slots.push(slot);
+        app.sync_spinners();
+        let epoch = app.parts.spinner_epoch.expect("turning");
+        let next = app.spinners_deadline(&mut window.cx()).expect("turns");
+        // Regression: each turn was asked for a frame from now, so it
+        // drifted, and the spinner skipped a frame now and then.
+        let turned = next.duration_since(epoch).as_millis();
+        assert_eq!(turned % spinner::FRAME.as_millis(), 0, "in step");
+        window.set_reduced_motion(true);
+        assert_eq!(app.spinners_deadline(&mut window.cx()), None, "it stands");
+    }
 
     #[test]
     fn test_a_separator_is_cut_where_an_accent_crosses_it_and_whole_elsewhere() {

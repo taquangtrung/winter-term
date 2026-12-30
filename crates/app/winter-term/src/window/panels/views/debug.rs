@@ -837,13 +837,14 @@ fn call_rows(threads: &[ThreadShown]) -> Vec<(RowId, ListRow)> {
 
 /// The breakpoints: those on lines, those on functions, and the exceptions.
 fn breakpoint_rows(shown: &DebugShown) -> Vec<(RowId, ListRow)> {
-    let dot = |on: bool, meaning: &str| {
+    let sign = |on: bool, name: &'static str, meaning: &str| {
         let (name, color) = match on {
-            true => ("circle-filled", ThemeToken::Danger),
+            true => (name, ThemeToken::Danger),
             false => ("circle-outline", ThemeToken::Muted),
         };
         Some(RowIcon::new(IconKind::Symbol { name }, meaning, color))
     };
+    let dot = |on: bool, meaning: &str| sign(on, "circle-filled", meaning);
     let lines = shown.breakpoints.iter().map(|breakpoint| {
         let BreakpointShown {
             line,
@@ -866,7 +867,7 @@ fn breakpoint_rows(shown: &DebugShown) -> Vec<(RowId, ListRow)> {
     let functions = shown.functions.iter().map(|(name, on)| {
         let row = ListRow {
             description: Some("function".to_string()),
-            icon: dot(*on, "Function breakpoint"),
+            icon: sign(*on, "breakpoint-function", "Function breakpoint"),
             label: name.clone(),
             muted: !on,
             tooltip: Some(format!("Stops where {name} is called")),
@@ -882,7 +883,7 @@ fn breakpoint_rows(shown: &DebugShown) -> Vec<(RowId, ListRow)> {
         } = change;
         let row = ListRow {
             description: Some("changes".to_string()),
-            icon: dot(*verified, "Stops when the value changes"),
+            icon: sign(*verified, "breakpoint-data", "Stops when the value changes"),
             label: name.clone(),
             muted: !verified,
             tooltip: Some(match (verified, message) {

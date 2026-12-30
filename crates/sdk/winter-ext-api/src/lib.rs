@@ -774,7 +774,7 @@ pub struct HeaderItem {
     /// `Month`), whether it is the one chosen, drawn lit; `None` for a part
     /// that is no choice.
     pub chosen: Option<bool>,
-    /// What it says.
+    /// What it says. Only `←` or `→` is drawn as Winter's own arrow icon.
     pub text: String,
     /// How it is drawn.
     pub tone: Tone,

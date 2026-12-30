@@ -234,14 +234,16 @@ impl Latex {
         if offer == Offer::Citations {
             let bibs = self
                 .bibs
-                .each(&project::files_with(&root, BIB), bib::entries);
+                .each(&project::files_with(&root, BIB).paths, bib::entries);
             return bibs
                 .iter()
                 .flat_map(|entries| entries.iter())
                 .map(citation)
                 .collect();
         }
-        let mut facts = self.texs.each(&project::files_with(&root, TEX), tex_facts);
+        let mut facts = self
+            .texs
+            .each(&project::files_with(&root, TEX).paths, tex_facts);
         facts.insert(0, std::sync::Arc::new(tex_facts(text)));
         let (names, builtin, kind): (Vec<&String>, &[&str], _) = match offer {
             Offer::Labels => (

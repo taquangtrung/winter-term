@@ -226,6 +226,7 @@ fn paint_editors(
                 .map(|name| ToolbarColumn {
                     align: name.align,
                     button: name.action.and_then(part_button),
+                    is_sorted: name.is_sorted,
                     left: col_x(name.cols.start),
                     right: col_x(name.cols.end),
                     text: name.text.clone(),

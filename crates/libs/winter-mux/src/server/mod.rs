@@ -239,7 +239,8 @@ pub fn bind_socket(path: &str) -> anyhow::Result<UnixListener> {
 /// So liveness is confirmed by an actual protocol exchange: the handshake's
 /// answer. Only a running server answers, and one of another version that
 /// refuses ours is as live as one that does not: displacing it would strand
-/// its sessions.
+/// its sessions. So would displacing one that holds the connection open
+/// without answering yet, as one flooded by a session's output does.
 fn is_socket_live(path: &str) -> bool {
     if !std::path::Path::new(path).exists() {
         return false;
@@ -354,6 +355,19 @@ mod tests {
             displaced.is_err(),
             "a server refusing our version still holds its sessions"
         );
+    }
+
+    #[test]
+    fn test_a_server_too_busy_to_answer_is_never_displaced() {
+        // Regression: it was taken for a crashed one, its socket removed,
+        // and its sessions left running where nothing could reach them.
+        let path = socket_path("busy");
+        let _busy = bind_socket(&path).expect("first bind succeeds");
+        let probed = MuxClient::probe(&path, LIVENESS_PROBE_TIMEOUT);
+        let displaced = bind_socket(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(probed, Probe::Silent);
+        assert!(displaced.is_err());
     }
 
     #[test]

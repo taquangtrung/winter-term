@@ -200,11 +200,12 @@ impl ButtonGroup<bool> {
     /// (`Discard`, `Move to Trash`), then `Cancel`. Each is pressed by the
     /// letter shown on it, the yes's first letter and `c`, as misty's
     /// confirmation dialog draws them; `y` and `n` answer as ever, unshown.
-    /// The focus starts on the yes, as every confirmation's does: `Enter`
-    /// gives what was asked for, `Esc` keeps what is there.
+    /// The focus starts on the yes, so `Enter` gives what was asked for; on
+    /// a destructive question it starts on `Cancel`, so an `Enter` or a
+    /// `Space` typed for something else loses nothing.
     pub fn confirming(asked: &Confirmation) -> Self {
         let letter = asked.yes_letter();
-        Self::new(vec![
+        let mut group = Self::new(vec![
             Button::new(asked.yes(), true)
                 .with_shortcut(letter, letter.to_string())
                 .with_alias('y')
@@ -212,7 +213,11 @@ impl ButtonGroup<bool> {
             Button::new("Cancel", false)
                 .with_shortcut(CANCEL_LETTER, CANCEL_LETTER.to_string())
                 .with_alias('n'),
-        ])
+        ]);
+        if asked.is_destructive() {
+            group.focus_next();
+        }
+        group
     }
 }
 
@@ -324,6 +329,16 @@ mod tests {
         let mut group = confirming("Go");
         group.focus_next();
         assert_eq!(group.on_key(&press(KeyCode::Enter)), Some(false));
+    }
+
+    #[test]
+    fn test_a_destructive_confirmation_is_not_given_by_enter_or_space() {
+        let group = ButtonGroup::confirming(&Confirmation::destructive("Kill?", "", "Kill"));
+        let answer = |code| group.clone().on_key(&press(code));
+        assert_eq!(answer(KeyCode::Enter), Some(false));
+        assert_eq!(answer(KeyCode::Space), Some(false));
+        assert_eq!(answer(KeyCode::Char(' ')), Some(false));
+        assert_eq!(answer(KeyCode::Char('k')), Some(true), "its letter does");
     }
 
     #[test]

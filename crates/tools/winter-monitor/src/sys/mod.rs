@@ -326,10 +326,7 @@ impl Machine {
             ),
         });
         if let Some(report) = &self.error {
-            parts.push(SummaryPart::label(
-                format!("\u{26a0} {report}"),
-                ToolbarTone::Danger,
-            ));
+            parts.push(SummaryPart::label(report.clone(), ToolbarTone::Danger));
         }
         parts
     }

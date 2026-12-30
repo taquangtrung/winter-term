@@ -512,7 +512,9 @@ impl Hub {
                         .position(|s| s.port.id() == incoming.server)
                     else {
                         // A server stopped on purpose is already forgotten;
-                        // its reader closing is no news to report.
+                        // its reader closing is no news to report. What it
+                        // found between the two is forgotten now.
+                        diagnostics::forget(Backend::Lsp(incoming.server));
                         self.progress.remove(&incoming.server);
                         continue;
                     };
@@ -1010,6 +1012,9 @@ mod tests {
     /// could land between this test's publishing and its reading them.
     const DIAGNOSING_SERVER: ServerId = ServerId::MAX - 1;
 
+    /// One stopped, with its last problems still to come.
+    const LATE_SERVER: ServerId = ServerId::MAX - 2;
+
     fn port() -> (Port, Receiver<Value>) {
         port_of(FAKE_SERVER)
     }
@@ -1032,6 +1037,32 @@ mod tests {
             to_server: Mutex::new(Some(to_server.clone())),
         }));
         (port, sent)
+    }
+
+    #[test]
+    fn test_problems_a_stopped_server_found_on_its_way_out_are_forgotten() {
+        // Regression: they stayed underlined, under a server long gone.
+        let path = Path::new("/lsp-client-test/late.rs");
+        let (events_to, events) = mpsc::channel();
+        let mut hub = Hub::new(events_to.clone(), events);
+        let (port, _sent) = port_of(LATE_SERVER);
+        let found = json!({"uri": "file:///lsp-client-test/late.rs", "diagnostics": [
+            {"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 1}},
+             "message": "late"}]});
+        notification(
+            "textDocument/publishDiagnostics",
+            &found,
+            &port,
+            &mut Progress::default(),
+        );
+        assert_eq!(diagnostics::of(Backend::Lsp(LATE_SERVER), path).len(), 1);
+        let left = Incoming {
+            event: Event::Exited(String::new()),
+            server: LATE_SERVER,
+        };
+        events_to.send(left).expect("sent");
+        assert!(hub.drain().is_empty(), "no news");
+        assert!(diagnostics::of(Backend::Lsp(LATE_SERVER), path).is_empty());
     }
 
     #[cfg(target_os = "linux")]

@@ -287,6 +287,8 @@ pub struct ToolbarColumn {
     /// What pressing the name is told back as; `None` for a name with
     /// nothing to press.
     pub button: Option<u16>,
+    /// Whether the rows are sorted by it, an arrow after its name saying so.
+    pub is_sorted: bool,
     /// The column's left edge, in surface pixels.
     pub left: f32,
     /// The column's right edge, in surface pixels.

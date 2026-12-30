@@ -151,6 +151,8 @@ impl App {
         // A size edited in the file takes effect now, unless the session has
         // zoomed away from it.
         self.apply_font_size(self.font_size());
+        // The interface font can change with the text's size as it was.
+        self.apply_ui_font();
         let ligatures = self.config.ligatures;
         let pane_border_width = self.config.pane_border_width;
         let popup_input_height = self.config.popup_input_height;
