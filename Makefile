@@ -60,7 +60,8 @@ FEATURE_FLAGS := $(if $(FEATURES),--features $(FEATURES),)
 # `CRATES=published` picks one for any target. CRATE_FLAGS is what the
 # target being built passes cargo; a release target sets its own, which its
 # prerequisites (the release build, the extensions) take too.
-CRATES ?=
+# `crates=local` means the same: make would otherwise ignore it silently.
+CRATES ?= $(crates)
 ifneq ($(filter-out local published,$(CRATES)),)
 $(error CRATES is local or published, not $(CRATES))
 endif
