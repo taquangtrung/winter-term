@@ -13,6 +13,7 @@ use winter_model::layout::TabId;
 
 use crate::window::App;
 use crate::window::editor::buffers::BufferId;
+use crate::window::input::overlay::Asker;
 use crate::window::layout::mux_terminals::is_terminal_session;
 
 use crate::window::EditorHost;
@@ -389,7 +390,10 @@ impl App {
         }
         let (title, yes) = close_words(&lost);
         let asked = Confirmation::destructive(title, close_message(&lost, what), yes);
-        self.confirm_for_window(asked, pending);
+        match loses_edits(&lost) {
+            true => self.confirm_lost_edits(asked, Asker::Window(pending)),
+            false => self.confirm_for_window(asked, pending),
+        }
         true
     }
 
@@ -528,8 +532,7 @@ impl EditorHost {
 /// The close question's message: what is lost, each kind a sentence, then
 /// what closing `what` does to it.
 fn close_message(lost: &[Loss], what: &str) -> String {
-    let unsaved = lost.iter().any(|loss| matches!(loss, Loss::Unsaved(_)));
-    let consequence = match (unsaved, running_count(lost)) {
+    let consequence = match (loses_edits(lost), running_count(lost)) {
         (true, 0) => "loses the edits",
         (true, _) => "loses the edits and stops what is running",
         (false, 1) => "stops it",
@@ -537,6 +540,11 @@ fn close_message(lost: &[Loss], what: &str) -> String {
     };
     let sentences: Vec<String> = lost.iter().map(Loss::sentence).collect();
     format!("{} Closing the {what} {consequence}.", sentences.join(" "))
+}
+
+/// Whether unsaved edits are among the losses.
+fn loses_edits(lost: &[Loss]) -> bool {
+    lost.iter().any(|loss| matches!(loss, Loss::Unsaved(_)))
 }
 
 /// How many programs, builds, and jobs the losses end.
@@ -568,8 +576,7 @@ fn listed(names: &[String]) -> String {
 /// The close question's title and what its yes button says: what a yes
 /// gives up, as the losses say, one program or several.
 fn close_words(lost: &[Loss]) -> (&'static str, &'static str) {
-    let unsaved = lost.iter().any(|loss| matches!(loss, Loss::Unsaved(_)));
-    match (unsaved, running_count(lost)) {
+    match (loses_edits(lost), running_count(lost)) {
         (true, 0) => ("Discard Unsaved Changes?", "Discard"),
         (true, _) => ("Discard Changes and Stop Programs?", "Discard and Stop"),
         (false, 1) => ("Stop Running Program?", "Stop"),

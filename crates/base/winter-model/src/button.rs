@@ -200,12 +200,11 @@ impl ButtonGroup<bool> {
     /// (`Discard`, `Move to Trash`), then `Cancel`. Each is pressed by the
     /// letter shown on it, the yes's first letter and `c`, as misty's
     /// confirmation dialog draws them; `y` and `n` answer as ever, unshown.
-    /// The focus starts on the yes, so `Enter` gives what was asked for; on
-    /// a destructive question it starts on `Cancel`, so an `Enter` or a
-    /// `Space` typed for something else loses nothing.
+    /// The focus starts on the yes, destructive or not, so `Enter` gives
+    /// what was asked for.
     pub fn confirming(asked: &Confirmation) -> Self {
         let letter = asked.yes_letter();
-        let mut group = Self::new(vec![
+        Self::new(vec![
             Button::new(asked.yes(), true)
                 .with_shortcut(letter, letter.to_string())
                 .with_alias('y')
@@ -213,10 +212,14 @@ impl ButtonGroup<bool> {
             Button::new("Cancel", false)
                 .with_shortcut(CANCEL_LETTER, CANCEL_LETTER.to_string())
                 .with_alias('n'),
-        ]);
-        if asked.is_destructive() {
-            group.focus_next();
-        }
+        ])
+    }
+
+    /// The same buttons for a question whose yes loses unsaved edits for
+    /// good: the focus starts on `Cancel`, so `Enter` never loses them.
+    pub fn confirming_lost_edits(asked: &Confirmation) -> Self {
+        let mut group = Self::confirming(asked);
+        group.focus_next();
         group
     }
 }
@@ -332,13 +335,20 @@ mod tests {
     }
 
     #[test]
-    fn test_a_destructive_confirmation_is_not_given_by_enter_or_space() {
-        let group = ButtonGroup::confirming(&Confirmation::destructive("Kill?", "", "Kill"));
+    fn test_enter_gives_a_destructive_confirmation() {
+        let mut group = ButtonGroup::confirming(&Confirmation::destructive("Kill?", "", "Kill"));
+        assert_eq!(group.on_key(&press(KeyCode::Enter)), Some(true));
+    }
+
+    #[test]
+    fn test_enter_and_space_never_lose_edits() {
+        let asked = Confirmation::destructive("Discard?", "", "Discard");
+        let group = ButtonGroup::confirming_lost_edits(&asked);
         let answer = |code| group.clone().on_key(&press(code));
         assert_eq!(answer(KeyCode::Enter), Some(false));
         assert_eq!(answer(KeyCode::Space), Some(false));
         assert_eq!(answer(KeyCode::Char(' ')), Some(false));
-        assert_eq!(answer(KeyCode::Char('k')), Some(true), "its letter does");
+        assert_eq!(answer(KeyCode::Char('d')), Some(true), "its letter does");
     }
 
     #[test]

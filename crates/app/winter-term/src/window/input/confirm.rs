@@ -43,6 +43,13 @@ impl App {
         self.confirm(asked, Asker::Editor { card, tab });
     }
 
+    /// Ask `asked` for `then`, where a yes loses unsaved edits for good:
+    /// `Enter` keeps them.
+    pub(in crate::window) fn confirm_lost_edits(&mut self, asked: Confirmation, then: Asker) {
+        let buttons = ButtonGroup::confirming_lost_edits(&asked);
+        self.open_confirmation(asked, buttons, then);
+    }
+
     /// Ask `asked` for the extension installer, installing `review` on a
     /// yes and leaving it out on a no.
     #[cfg(feature = "wasm-extensions")]
@@ -121,6 +128,11 @@ impl App {
     /// Put `asked` up, answered to `then`.
     fn confirm(&mut self, asked: Confirmation, then: Asker) {
         let buttons = ButtonGroup::confirming(&asked);
+        self.open_confirmation(asked, buttons, then);
+    }
+
+    /// Put `asked` up with `buttons`, answered to `then`.
+    fn open_confirmation(&mut self, asked: Confirmation, buttons: ButtonGroup<bool>, then: Asker) {
         self.open_overlay(Overlay::Confirm(ConfirmPrompt {
             asked,
             buttons,

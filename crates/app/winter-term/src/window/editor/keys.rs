@@ -12,7 +12,7 @@ use winter_model::paint::Point;
 use winter_model::vim::nav::space_page;
 
 use crate::window::App;
-use crate::window::input::overlay::Overlay;
+use crate::window::input::overlay::{Asker, Overlay};
 use crate::window::picker::WindowOutcome;
 use crate::window::picker::sources::IconRow;
 use crate::window::picker::sources::{BrowserSource, Chooser, Choosing, Entry, Listing};
@@ -507,6 +507,11 @@ impl App {
             }
             EditorOutcome::Confirm(asked) => {
                 self.confirm_for_editor(tab_id, asked);
+                true
+            }
+            EditorOutcome::ConfirmLostEdits(asked) => {
+                let card = self.take_action_menu_card(tab_id);
+                self.confirm_lost_edits(asked, Asker::Editor { card, tab: tab_id });
                 true
             }
             EditorOutcome::Prompt(request) => {

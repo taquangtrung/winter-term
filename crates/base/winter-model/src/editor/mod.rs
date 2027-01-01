@@ -191,6 +191,9 @@ pub enum EditorOutcome {
     /// about to take; the answer comes back to [`Page::on_confirm`], and
     /// the editor keeps what it asked to act on it.
     Confirm(Confirmation),
+    /// The same, where a yes loses unsaved edits for good: `Enter` starts
+    /// on Cancel.
+    ConfirmLostEdits(Confirmation),
     /// The editor asks the host to read an answer from the user.
     Prompt(PromptRequest),
     /// The editor asks the host to have the user choose from a list, rather

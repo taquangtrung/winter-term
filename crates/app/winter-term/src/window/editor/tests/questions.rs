@@ -54,11 +54,7 @@ fn test_kill_buffer_asks_about_unsaved_text_then_lets_it_go() {
         asked.asked.message(),
         "Not saved: main.rs. Closing the buffer loses the edits."
     );
-    assert_eq!(
-        asked.buttons.focused(),
-        1,
-        "Enter keeps the edits, as every destructive question's does"
-    );
+    assert_eq!(asked.buttons.focused(), 1, "Enter keeps the edits");
     app.handle_confirm_key(&press(KeyCode::Char('n')));
     assert!(app.layout().contains(tab), "no leaves it be");
 
@@ -154,7 +150,7 @@ fn test_closing_a_tab_with_a_program_running_asks_first_and_yes_ends_it() {
         .parts
         .confirm_prompt()
         .map(|prompt| prompt.buttons.focused());
-    assert_eq!(focused, Some(1), "Enter leaves the program running");
+    assert_eq!(focused, Some(0), "Enter stops the program");
     assert_eq!(
         busy.parts
             .confirm_prompt()
@@ -466,7 +462,7 @@ fn test_a_question_answered_by_one_key_offers_no_line_to_type_on() {
     assert_eq!(confirm.field, None);
     assert_eq!(confirm.confirmation, Some(asked), "drawn as misty's own");
     assert_eq!(confirm.buttons.len(), 2, "its yes and Cancel");
-    assert!(confirm.buttons[1].focused, "Cancel is focused");
+    assert!(confirm.buttons[0].focused, "its yes is focused");
 }
 
 #[test]
@@ -505,13 +501,12 @@ fn test_confirmation_prompt_tab_switches_buttons_and_enter_submits_focused() {
     heard.borrow_mut().clear();
     let view = app.input_view().expect("confirmation dialog");
     assert_eq!(view.buttons.len(), 2);
-    assert!(view.buttons[1].focused, "Cancel starts focused");
+    assert!(view.buttons[0].focused, "the yes starts focused");
 
-    // Tab moves focus to the yes, and again back to Cancel
+    // Tab moves focus to Cancel
     app.handle_confirm_key(&press(KeyCode::Tab));
     let view = app.input_view().expect("still open");
-    assert!(view.buttons[0].focused, "the yes is now focused");
-    app.handle_confirm_key(&press(KeyCode::Tab));
+    assert!(view.buttons[1].focused, "Cancel is now focused");
 
     // Enter submits the focused button: Cancel, a no
     app.handle_confirm_key(&press(KeyCode::Enter));
@@ -525,6 +520,16 @@ fn test_confirmation_prompt_tab_switches_buttons_and_enter_submits_focused() {
     );
     app.handle_confirm_key(&press(KeyCode::Char('r')));
     assert_eq!(heard.borrow().as_slice(), [None, Some("y".to_string())]);
+}
+
+#[test]
+fn test_enter_declines_an_editor_s_question_that_loses_edits() {
+    let (mut app, pane, heard) = app_asking();
+    let asked = Confirmation::destructive("Discard?", "", "Discard");
+    app.act_on_editor_outcome(pane, EditorOutcome::ConfirmLostEdits(asked));
+    heard.borrow_mut().clear();
+    app.handle_confirm_key(&press(KeyCode::Enter));
+    assert_eq!(heard.borrow().as_slice(), [None]);
 }
 
 #[test]

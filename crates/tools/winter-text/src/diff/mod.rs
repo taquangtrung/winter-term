@@ -1104,7 +1104,7 @@ impl DiffEditor {
         let asked = DiffConfirmation::Quit(dirty);
         let confirmation = asked.to_confirmation();
         self.asking = Some(asked);
-        EditorOutcome::Confirm(confirmation)
+        EditorOutcome::ConfirmLostEdits(confirmation)
     }
 }
 

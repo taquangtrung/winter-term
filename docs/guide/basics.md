@@ -158,4 +158,6 @@ An editor asks in a panel in the middle of the window. A question with known ans
 
 ## Closing
 
-Closing a tab or a pane asks first when it would end a running program; a file's unsaved edits stay in its [buffer](#buffers). Closing the window asks about both. Press `y` to close; any other key cancels.
+Closing a tab or a pane asks first when it would end a running program; a file's unsaved edits stay in its [buffer](#buffers). Closing the window asks about both.
+
+In any such question, `Enter` does what was asked and `Esc` cancels; each button's letter, or `y` and `n`, answers at once. When unsaved edits would be lost for good, `Enter` cancels instead.
