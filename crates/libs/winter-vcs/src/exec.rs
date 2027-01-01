@@ -453,6 +453,12 @@ impl Git {
         }
     }
 
+    /// Stages `paths`, files a status listed by name. Forced, since a plain
+    /// `git add` fails on a tracked file in an ignored folder.
+    pub fn stage_listed(paths: &[Pathspec]) -> Self {
+        Self::new(["add", "--force"]).paths(paths)
+    }
+
     /// Add an option the view itself chose.
     pub fn flag(mut self, flag: impl Into<String>) -> Self {
         self.args.push(flag.into());
@@ -1034,12 +1040,14 @@ pub fn autosquash(root: &Path, parents: &str) -> JobRequest {
     JobRequest::Command(command)
 }
 
-/// Stage `paths`. An empty list stages everything, which is what the
-/// stage-all key asks for.
+/// Stage `paths`, as a status listed them. An empty list stages everything
+/// git does not ignore.
 pub fn stage(root: &Path, paths: &[Pathspec]) -> JobRequest {
-    Git::new(["add"])
-        .paths_or_everything(paths)
-        .job(root, TAG_STAGE)
+    let add = match paths.is_empty() {
+        true => Git::new(["add"]).paths_or_everything(paths),
+        false => Git::stage_listed(paths),
+    };
+    add.job(root, TAG_STAGE)
 }
 
 /// Settle a conflicted file by taking one side of it whole: `ours`, the
@@ -1730,7 +1738,7 @@ mod tests {
     #[test]
     fn test_a_summary_reads_as_typed_without_the_settings_or_separators() {
         let staged = stage(Path::new("/repo"), &[path("src/a b.rs")]);
-        assert_eq!(summary(command_of(&staged)), "git add src/a b.rs");
+        assert_eq!(summary(command_of(&staged)), "git add --force src/a b.rs");
         let checkout = checkout(Path::new("/repo"), &rev("main"));
         assert!(
             !summary(command_of(&checkout)).contains("--"),
@@ -1750,7 +1758,7 @@ mod tests {
     fn test_paths_are_passed_after_a_separator() {
         // Without `--`, a file named like an option is read as one.
         let one = args_of(&stage(Path::new("/repo"), &[path("--force")]));
-        assert_eq!(one, ["add", "--", "--force"]);
+        assert_eq!(one, ["add", "--force", "--", "--force"]);
     }
 
     #[test]

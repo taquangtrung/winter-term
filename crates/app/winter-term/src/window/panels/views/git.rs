@@ -218,7 +218,7 @@ impl GitView {
         };
         let path = [Pathspec::new(file.path.clone())];
         let job = match act {
-            GitAct::Stage => Git::new(["add"]).paths(&path).job(&found.root, TAG_STAGE),
+            GitAct::Stage => Git::stage_listed(&path).job(&found.root, TAG_STAGE),
             GitAct::Unstage => Git::new(["restore", "--staged"])
                 .paths(&path)
                 .job(&found.root, TAG_UNSTAGE),
@@ -543,6 +543,7 @@ mod tests {
         assert_eq!(request.cwd, PathBuf::from("/repo"));
         assert!(request.args.ends_with(&[
             "add".to_string(),
+            "--force".to_string(),
             "--".to_string(),
             "src/lib.rs".to_string()
         ]));

@@ -71,7 +71,9 @@ fn test_a_command_that_changes_the_repository_is_named_as_it_starts() {
     editor.on_key(&press(KeyCode::Char('s')));
     assert_eq!(
         git_notice(&mut editor),
-        Some(GitNotice::Announced("git add working.rs".to_string())),
+        Some(GitNotice::Announced(
+            "git add --force working.rs".to_string()
+        )),
         "the command is named"
     );
     editor.on_job(reply(exec::TAG_STAGE, ""));
