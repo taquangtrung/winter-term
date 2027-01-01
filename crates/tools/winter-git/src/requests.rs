@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use crate::exec::Rev;
+use crate::exec::{Pathspec, Rev};
 use winter_model::editor::JobRequest;
 
 use super::rows::FileRow;
@@ -29,6 +29,9 @@ pub(super) enum Asked {
     /// One side of the conflicted file at this path taken whole, which the
     /// answer stages.
     Resolve(String),
+    /// The tracked half of a mix of files, whose answer stages these
+    /// untracked ones.
+    StageTracked(Vec<Pathspec>),
     /// A branch spun off from `from`, which the answer puts back where
     /// `upstream` is.
     SpinOff(SpinOffAsked),

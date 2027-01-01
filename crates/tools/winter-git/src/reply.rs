@@ -118,6 +118,9 @@ impl GitEditor {
             }
             return EditorOutcome::Consumed;
         }
+        if let (Some(root), Some(Asked::StageTracked(untracked))) = (&self.repo.root, &asked) {
+            return EditorOutcome::Job(exec::stage(root, untracked));
+        }
         match output.tag {
             exec::TAG_ROOT => {
                 // Two lines: the working tree, then where the repository keeps
@@ -180,7 +183,7 @@ impl GitEditor {
             exec::TAG_RESOLVE => match (&self.repo.root, asked) {
                 (Some(root), Some(Asked::Resolve(path))) => {
                     self.notice = Some(GitNotice::Resolved(path.clone()));
-                    EditorOutcome::Job(exec::stage(root, &[Pathspec::new(path)]))
+                    EditorOutcome::Job(exec::stage_tracked(root, &[Pathspec::new(path)]))
                 }
                 _ => EditorOutcome::Consumed,
             },

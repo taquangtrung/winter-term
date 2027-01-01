@@ -701,9 +701,10 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn test_a_tracked_file_in_an_ignored_folder_stages_without_an_error() {
+    fn test_a_tracked_file_in_an_ignored_folder_stages_without_any_ignored_one() {
         // git staged the file but failed over its ignored folder, so the
-        // window reported an error for a change that had gone in.
+        // window reported an error for a change that had gone in. Forcing it
+        // took in the ignored files of a folder that had replaced a file.
         use winter_vcs::{
             exec::{self, Pathspec},
             parse,
@@ -716,18 +717,21 @@ mod tests {
         std::fs::create_dir(&folder).expect("folder");
         std::fs::write(folder.join("kept.txt"), b"one\n").expect("write");
         assert!(git(exec::stage(&dir, &[])).succeeded());
-        std::fs::write(dir.join(".gitignore"), b"hidden\n").expect("ignore");
+        std::fs::write(dir.join(".gitignore"), b"hidden\nsecret.txt\n").expect("ignore");
         std::fs::write(folder.join("kept.txt"), b"two\n").expect("edit");
         std::fs::write(folder.join("secret.txt"), b"x\n").expect("write");
+        std::fs::remove_file(dir.join("top.txt")).expect("remove");
+        std::fs::create_dir(dir.join("top.txt")).expect("folder");
+        std::fs::write(dir.join("top.txt/secret.txt"), b"x\n").expect("write");
 
         let status = parse::parse_status(&git(exec::status(&dir)).stdout);
         let listed: Vec<Pathspec> = status
             .files
             .iter()
-            .filter(|file| file.section != parse::Section::Staged)
+            .filter(|file| file.section == parse::Section::Unstaged)
             .map(|file| Pathspec::new(file.path.clone()))
             .collect();
-        let staged = git(exec::stage(&dir, &listed));
+        let staged = git(exec::stage_tracked(&dir, &listed));
         assert!(staged.succeeded(), "{}", staged.stderr);
 
         let show = |args: &[&str]| {
@@ -741,8 +745,8 @@ mod tests {
         assert_eq!(show(&["show", ":hidden/kept.txt"]), "two\n");
         assert_eq!(
             show(&["ls-files"]),
-            ".gitignore\nhidden/kept.txt\ntop.txt\n",
-            "the new file goes in with it, the ignored one stays out"
+            "hidden/kept.txt\n",
+            "the replaced file goes, and nothing ignored comes in"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

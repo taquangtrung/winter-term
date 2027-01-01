@@ -72,7 +72,7 @@ fn test_a_command_that_changes_the_repository_is_named_as_it_starts() {
     assert_eq!(
         git_notice(&mut editor),
         Some(GitNotice::Announced(
-            "git add --force working.rs".to_string()
+            "git add --update working.rs".to_string()
         )),
         "the command is named"
     );

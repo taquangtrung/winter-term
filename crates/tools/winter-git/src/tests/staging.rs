@@ -17,7 +17,7 @@ fn test_resolving_a_conflict_takes_one_side_then_stages_the_file() {
     let next = command_of(&answer_job(&mut editor, exec::TAG_RESOLVE, ""));
     assert_eq!(
         next.args,
-        ["add", "--force", "--", "fought.rs"],
+        ["add", "--update", "--", "fought.rs"],
         "staging marks it resolved"
     );
 }
@@ -51,11 +51,11 @@ fn test_two_conflicts_resolved_at_once_each_stage_their_own_file() {
     };
     assert_eq!(
         answered(&mut editor, &two),
-        ["add", "--force", "--", "two.rs"]
+        ["add", "--update", "--", "two.rs"]
     );
     assert_eq!(
         answered(&mut editor, &one),
-        ["add", "--force", "--", "one.rs"]
+        ["add", "--update", "--", "one.rs"]
     );
 }
 
@@ -64,7 +64,7 @@ fn test_staging_acts_on_the_path_under_the_cursor() {
     let mut editor = loaded_editor();
     cursor_on(&mut editor, "working.rs");
     let command = command_of(&editor.on_key(&press(KeyCode::Char('s'))));
-    assert_eq!(command.args, ["add", "--force", "--", "working.rs"]);
+    assert_eq!(command.args, ["add", "--update", "--", "working.rs"]);
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn test_staging_on_a_heading_acts_on_that_whole_section() {
         .expect("the unstaged heading");
     editor.list.set_cursor(at);
     let command = command_of(&editor.on_key(&press(KeyCode::Char('s'))));
-    assert_eq!(command.args, ["add", "--force", "--", "working.rs"]);
+    assert_eq!(command.args, ["add", "--update", "--", "working.rs"]);
 }
 
 #[test]
@@ -92,9 +92,11 @@ fn test_stage_all_stages_the_changed_and_untracked_files_listed_from_anywhere() 
         let command = command_of(&editor.on_key(&ctrl_shift('s')));
         assert_eq!(
             command.args,
-            ["add", "--force", "--", "working.rs", "new.rs"],
+            ["add", "--update", "--", "working.rs"],
             "from {at}"
         );
+        let next = command_of(&answer_job(&mut editor, exec::TAG_STAGE, ""));
+        assert_eq!(next.args, ["add", "--", "new.rs"], "then the new ones");
     }
 }
 
@@ -105,7 +107,7 @@ fn test_stage_untracked_stages_every_untracked_file_from_anywhere() {
     let mut editor = loaded_editor();
     cursor_on(&mut editor, "working.rs");
     let command = command_of(&editor.stage_untracked());
-    assert_eq!(command.args, ["add", "--force", "--", "new.rs"]);
+    assert_eq!(command.args, ["add", "--", "new.rs"]);
 }
 
 #[test]
@@ -276,9 +278,11 @@ fn test_a_selection_over_files_stages_unstages_or_discards_them_all() {
         .expect("taken");
     assert_eq!(
         command_of(&stage).args,
-        ["add", "--force", "--", "new.rs", "working.rs"],
+        ["add", "--update", "--", "working.rs"],
         "the staged one left out"
     );
+    let next = command_of(&answer_job(&mut editor, exec::TAG_STAGE, ""));
+    assert_eq!(next.args, ["add", "--", "new.rs"]);
     let unstage = editor
         .on_selected_rows_key(&press_char('u'), all.clone())
         .expect("taken");

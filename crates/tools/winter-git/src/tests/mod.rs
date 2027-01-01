@@ -82,6 +82,7 @@ fn answer_job(editor: &mut GitEditor, tag: &'static str, stdout: &str) -> Editor
         exec::TAG_BLAME => matches!(asked, Asked::Blame(_)),
         exec::TAG_RESOLVE => matches!(asked, Asked::Resolve(_)),
         exec::TAG_SHOW_HEAD => matches!(asked, Asked::Head(_)),
+        exec::TAG_STAGE => matches!(asked, Asked::StageTracked(_)),
         exec::TAG_SPIN_OFF => matches!(asked, Asked::SpinOff(_)),
         exec::TAG_INSTANT_FIXUP => matches!(asked, Asked::Squash(_)),
         exec::TAG_REBASE_MERGES => matches!(asked, Asked::RebaseMerges(_)),

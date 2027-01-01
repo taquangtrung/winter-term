@@ -9,6 +9,7 @@ use winter_model::editor::EditorOutcome;
 
 use super::notice::GitNotice;
 use super::notice::{Files, GitConfirmation};
+use super::requests::Asked;
 use super::rows::{FileRow, HunkRow, Item};
 use super::{Discard, GitEditor, RowsAct};
 
@@ -120,7 +121,16 @@ impl GitEditor {
                 .collect()
         };
         let (paths, verb) = match act {
-            RowsAct::Stage => (paths_where(&|section| section != Section::Staged), "stage"),
+            RowsAct::Stage => {
+                let tracked = paths_where(&|section| {
+                    !matches!(section, Section::Staged | Section::Untracked)
+                });
+                let untracked = paths_where(&|section| section == Section::Untracked);
+                if tracked.is_empty() && untracked.is_empty() {
+                    return self.say_nothing_selected("stage");
+                }
+                return self.stage_files(&tracked, untracked);
+            }
             RowsAct::Unstage => (
                 paths_where(&|section| section == Section::Staged),
                 "unstage",
@@ -144,9 +154,23 @@ impl GitEditor {
         if paths.is_empty() {
             return self.say_nothing_selected(verb);
         }
-        EditorOutcome::Job(match act {
-            RowsAct::Unstage => exec::unstage(&root, &paths),
-            RowsAct::Discard | RowsAct::Stage => exec::stage(&root, &paths),
+        EditorOutcome::Job(exec::unstage(&root, &paths))
+    }
+
+    /// Stage the files `tracked` and `untracked`, which git takes in a
+    /// command each: the second waits for the first to let go of the index.
+    fn stage_files(&mut self, tracked: &[Pathspec], untracked: Vec<Pathspec>) -> EditorOutcome {
+        let Some(root) = &self.repo.root else {
+            return EditorOutcome::Consumed;
+        };
+        EditorOutcome::Job(match (tracked.is_empty(), untracked.is_empty()) {
+            (true, true) => return EditorOutcome::Consumed,
+            (true, false) => exec::stage(root, &untracked),
+            (false, true) => exec::stage_tracked(root, tracked),
+            (false, false) => {
+                let first = exec::stage_tracked(root, tracked);
+                self.in_flight.ask(first, Asked::StageTracked(untracked))
+            }
         })
     }
 
@@ -204,26 +228,23 @@ impl GitEditor {
         let Some(root) = &self.repo.root else {
             return EditorOutcome::Consumed;
         };
-        let paths = if all { Vec::new() } else { self.targets() };
-        if !all && paths.is_empty() {
-            return EditorOutcome::Consumed;
+        if all {
+            return EditorOutcome::Job(exec::stage(root, &[]));
         }
-        EditorOutcome::Job(exec::stage(root, &Pathspec::all(&paths)))
+        let paths = Pathspec::all(&self.targets());
+        match self.section_at_cursor() {
+            Some(Section::Untracked) => self.stage_files(&[], paths),
+            _ => self.stage_files(&paths, Vec::new()),
+        }
     }
 
     /// Stage everything the view lists, wherever the cursor is: every file
     /// of the Unstaged and Untracked sections, by name, so a file that
     /// appeared since the last read is never swept into the index unread.
-    pub(super) fn stage_all(&self) -> EditorOutcome {
-        let Some(root) = &self.repo.root else {
-            return EditorOutcome::Consumed;
-        };
-        let mut paths = self.repo.paths_in(Section::Unstaged);
-        paths.extend(self.repo.paths_in(Section::Untracked));
-        if paths.is_empty() {
-            return EditorOutcome::Consumed;
-        }
-        EditorOutcome::Job(exec::stage(root, &Pathspec::all(&paths)))
+    pub(super) fn stage_all(&mut self) -> EditorOutcome {
+        let tracked = Pathspec::all(&self.repo.paths_in(Section::Unstaged));
+        let untracked = Pathspec::all(&self.repo.paths_in(Section::Untracked));
+        self.stage_files(&tracked, untracked)
     }
 
     /// Stage every untracked file the view lists, wherever the cursor is,
