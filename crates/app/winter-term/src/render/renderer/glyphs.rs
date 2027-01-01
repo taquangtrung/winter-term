@@ -82,6 +82,17 @@ impl GpuRenderer {
         Some((self.cols, self.rows))
     }
 
+    /// Draw the grid in `family`, or the system monospace font for `None`,
+    /// and measure its cell again. Returns whether the family changed.
+    pub fn set_font_family(&mut self, family: Option<String>) -> bool {
+        if self.fonts.font_family == family {
+            return false;
+        }
+        self.fonts.font_family = family;
+        self.measure_grid();
+        true
+    }
+
     /// Enable or disable OpenType ligatures in the grid's text.
     pub fn set_ligatures(&mut self, enabled: bool) {
         self.fonts.ligatures = enabled;

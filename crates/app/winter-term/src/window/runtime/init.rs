@@ -77,6 +77,15 @@ impl App {
         }
     }
 
+    /// The family the grid is drawn in: the environment's, else the
+    /// configured one, else `None` for the system monospace font.
+    pub(in crate::window) fn grid_font_family(&self) -> Option<String> {
+        std::env::var("WINTER_FONT")
+            .ok()
+            .filter(|family| !family.trim().is_empty())
+            .or_else(|| self.config.font_family.clone())
+    }
+
     /// The font misty's widgets (the status bar, the picker, the cards) draw
     /// in: the terminal's family, at the size Winter's UI text takes.
     /// Its ligatures and weights are the ones every grid the window draws
@@ -203,10 +212,7 @@ impl App {
         enable_ime(&handle);
 
         let font = FontConfig {
-            family: std::env::var("WINTER_FONT")
-                .ok()
-                .filter(|s| !s.trim().is_empty())
-                .or_else(|| self.config.font_family.clone()),
+            family: self.grid_font_family(),
             size: std::env::var("WINTER_FONT_SIZE")
                 .ok()
                 .and_then(|s| s.parse().ok())

@@ -151,6 +151,8 @@ impl App {
         // A size edited in the file takes effect now, unless the session has
         // zoomed away from it.
         self.apply_font_size(self.font_size());
+        // So do its family and weights, at a size that stays as it was.
+        self.apply_font_face();
         // The interface font can change with the text's size as it was.
         self.apply_ui_font();
         let ligatures = self.config.ligatures;
@@ -179,6 +181,21 @@ impl App {
     // --------------------------------------------------------------------
     // Session overrides
     // --------------------------------------------------------------------
+
+    /// Draws the grid in the family and weights the settings name, at the
+    /// size in force, from the next frame.
+    pub(in crate::window) fn apply_font_face(&mut self) {
+        let family = self.grid_font_family();
+        if let Some(renderer) = &mut self.renderer
+            && renderer.set_font_family(family)
+        {
+            self.resize_all_panes();
+        }
+        if let Some(window) = &self.window {
+            window.set_font(self.misty_font_at(self.font_size()));
+        }
+        self.dirty = true;
+    }
 
     /// Sets misty's proportional text in the interface font the settings
     /// name, at the size in force, from the next frame.
@@ -394,6 +411,8 @@ pub(in crate::window) fn ui_theme(renderer: Option<&GpuRenderer>) -> &misty::The
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::render::FontConfig;
+    use crate::render::renderer::GpuRenderer;
     use std::collections::HashMap;
     use std::sync::mpsc;
     use std::time::Instant;
@@ -431,6 +450,35 @@ mod tests {
         app.adopt_config(Config::default());
         assert_eq!(app.font_size(), zoomed);
         assert_eq!(app.rainbow_parens(), toggled);
+    }
+
+    #[test]
+    fn test_a_reload_draws_the_grid_in_the_new_family_at_the_same_size() {
+        // The family was read only as the window opened, so a reload put the
+        // new weights on the old family: bold in the system monospace font
+        // at weight 500 came out in another font's italic.
+        let Some(gpu) = misty::testing::gpu() else {
+            return;
+        };
+        let grid_font = |app: &App| app.renderer.as_ref().expect("a renderer").grid_font();
+        let mut app = App::new();
+        app.config = Config::default();
+        let font = FontConfig {
+            family: app.grid_font_family(),
+            size: app.font_size(),
+        };
+        app.renderer = Some(GpuRenderer::new(gpu, 640, 480, 1.0, font));
+        let opened = grid_font(&app);
+
+        app.adopt_config(Config {
+            font_family: Some("Winter Test Mono".to_string()),
+            ..Config::default()
+        });
+        let named = opened.clone().with_family("Winter Test Mono");
+        assert_eq!(grid_font(&app), named);
+
+        app.adopt_config(Config::default());
+        assert_eq!(grid_font(&app), opened, "and back once it is unset");
     }
 
     #[test]

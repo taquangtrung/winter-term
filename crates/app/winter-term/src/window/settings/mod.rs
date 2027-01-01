@@ -796,14 +796,17 @@ impl App {
             "font_family" => {
                 let trimmed = value.trim();
                 self.config.font_family = (!trimmed.is_empty()).then(|| trimmed.to_string());
+                self.apply_font_face();
             }
             "font_weight" => {
                 let trimmed = value.trim();
                 self.config.font_weight = (!trimmed.is_empty()).then(|| trimmed.to_string());
+                self.apply_font_face();
             }
             "font_weight_bold" => {
                 let trimmed = value.trim();
                 self.config.font_weight_bold = (!trimmed.is_empty()).then(|| trimmed.to_string());
+                self.apply_font_face();
             }
             "ui_font_family" => {
                 let trimmed = value.trim();
