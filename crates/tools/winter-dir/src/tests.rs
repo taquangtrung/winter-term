@@ -8,7 +8,7 @@ use std::fs;
 use winter_model::editor::test_support::{
     assert_catches_up_when_shown, assert_navigates, assert_shows_search,
 };
-use winter_model::editor::{DirTotal, FileOps, JumpPreview, Nav};
+use winter_model::editor::{DirTotal, FileOps, JobRequest, JumpPreview, Nav};
 use winter_model::input::KeyCode;
 use winter_model::input::table;
 use winter_model::modal::EditMode;
@@ -2839,7 +2839,7 @@ fn test_a_change_under_names_being_edited_waits_without_spinning() {
     let later = Instant::now() + Duration::from_secs(60);
     editor.on_tick(Instant::now());
     editor.on_tick(later);
-    editor.git_due = None;
+    editor.repo.due = None;
     editor.sizes_due = false;
     assert_eq!(listed(&editor).len(), 1, "held back while editing");
     assert_eq!(editor.next_tick(), None);
@@ -2854,7 +2854,7 @@ fn test_what_git_says_of_the_directory_left_marks_nothing_here() {
     let tree = TempTree::new("git-late");
     let inner = tree.dir("inner");
     let mut editor = DirEditor::new(tree.0.clone());
-    let asked = editor.of_this_root(vcs::root_request(&tree.0));
+    let asked = editor.repo.id();
     editor.set_root(inner);
     let reply = |id| {
         JobReply::Command(winter_model::editor::CommandOutput {
@@ -2865,11 +2865,11 @@ fn test_what_git_says_of_the_directory_left_marks_nothing_here() {
             ..Default::default()
         })
     };
-    editor.on_job(reply(asked.id));
-    assert_eq!(editor.git_top, None);
-    let now = editor.of_this_root(vcs::root_request(&tree.0)).id;
+    editor.on_job(reply(asked));
+    assert_eq!(editor.repo.top, None);
+    let now = editor.repo.id();
     editor.on_job(reply(now));
-    assert_eq!(editor.git_top, Some(tree.0.clone()));
+    assert_eq!(editor.repo.top, Some(tree.0.clone()));
 }
 
 #[test]
@@ -3082,7 +3082,7 @@ fn test_the_git_actions_are_offered_only_inside_a_repository() {
         "no repository: {keys:?}"
     );
     editor.on_key(&press(KeyCode::Escape));
-    editor.git_top = Some(tree.0.clone());
+    editor.repo.top = Some(tree.0.clone());
     editor.on_key(&press(KeyCode::Char('a')));
     let keys = offered_keys(&editor);
     assert!(
@@ -3096,7 +3096,7 @@ fn test_git_add_f_and_git_mv_run_git_on_the_targets() {
     let tree = TempTree::new("actions-git-run");
     tree.touch("notes.txt");
     let mut editor = DirEditor::new(tree.0.clone());
-    editor.git_top = Some(tree.0.clone());
+    editor.repo.top = Some(tree.0.clone());
     let notes = tree.0.join("notes.txt").display().to_string();
     editor.on_key(&press(KeyCode::Char('a')));
     let EditorOutcome::Job(JobRequest::Command(add)) = editor.on_key(&press(KeyCode::Char('a')))
@@ -3160,27 +3160,127 @@ fn test_a_change_under_a_folded_directory_sends_for_the_git_marks_again() {
     tree.dir(".git/refs");
     let mut editor = DirEditor::new(tree.0.clone());
     let reply = format!("{}\n{}\n", tree.0.display(), tree.0.join(".git").display());
-    editor.on_git_reply(vcs::TAG_ROOT, true, &reply);
+    editor.repo.on_reply(vcs::TAG_ROOT, true, &reply);
     assert!(
-        editor.repo_watch.is_starting(),
+        editor.repo.watch.is_starting(),
         "the repository is followed"
     );
     let deadline = Instant::now() + Duration::from_secs(10);
-    while editor.repo_watch.get().is_none() && Instant::now() < deadline {
+    while editor.repo.watch.get().is_none() && Instant::now() < deadline {
         editor.on_tick(Instant::now());
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert!(editor.repo_watch.get().is_some(), "the watch was set up");
-    editor.git_due = None;
+    assert!(editor.repo.watch.get().is_some(), "the watch was set up");
+    editor.repo.due = None;
     std::fs::write(tree.0.join("src").join("lib.rs"), "// changed").expect("a change");
-    while editor.git_due.is_none() && Instant::now() < deadline {
-        editor.look_at_repository(Instant::now());
+    while editor.repo.due.is_none() && Instant::now() < deadline {
+        editor.repo.look(Instant::now());
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert!(editor.git_due.is_some(), "the marks are sent for again");
+    assert!(editor.repo.due.is_some(), "the marks are sent for again");
     // Outside any repository, nothing is followed.
-    editor.on_git_reply(vcs::TAG_ROOT, false, "");
-    assert!(!editor.repo_watch.is_watching());
+    editor.repo.on_reply(vcs::TAG_ROOT, false, "");
+    assert!(!editor.repo.watch.is_watching());
+}
+
+/// Unfold the directory listed as `name`.
+fn unfold(editor: &mut DirEditor, name: &str) {
+    let at = editor.rows.iter().position(|row| row.entry.name == name);
+    editor.list.set_cursor(at.expect("listed"));
+    editor.on_key(&press(KeyCode::Char('l')));
+}
+
+/// What git prints for the root of the repository at `top`.
+fn root_reply(top: &Path) -> String {
+    format!("{0}\n{0}/.git\n", top.display())
+}
+
+/// A listing with the repository `inner` unfolded, inside one ignoring it.
+fn inner_repo_unfolded(tree: &TempTree) -> DirEditor {
+    tree.dir("inner/.git/refs");
+    tree.dir("target/debug");
+    let mut editor = DirEditor::new(tree.0.clone());
+    unfold(&mut editor, "target");
+    unfold(&mut editor, "inner");
+    editor
+        .repo
+        .on_reply(vcs::TAG_ROOT, true, &root_reply(&tree.0));
+    editor
+        .repo
+        .on_reply(vcs::TAG_STATUS, true, "! inner/\0! target/\0");
+    editor
+}
+
+#[test]
+fn test_files_of_an_unfolded_repository_are_marked_by_it_and_not_the_one_around() {
+    // Regression: a home directory under git ignores each project in it, and
+    // every file of a project unfolded there was marked ignored.
+    let tree = TempTree::new("repo-nested");
+    let mut editor = inner_repo_unfolded(&tree);
+    let status = |editor: &DirEditor, path: &str| editor.git_status(&tree.0.join(path));
+    assert_eq!(status(&editor, "inner/a.rs"), None, "not yet answered");
+    assert_eq!(status(&editor, "inner"), Some(GitStatus::Ignored));
+    assert_eq!(status(&editor, "target/debug"), Some(GitStatus::Ignored));
+
+    let id = editor.inner_repos[0].id();
+    let reply = |tag, stdout: String| {
+        JobReply::Command(winter_model::editor::CommandOutput {
+            code: Some(0),
+            id,
+            stdout,
+            tag,
+            ..Default::default()
+        })
+    };
+    let asked = editor.on_job(reply(vcs::TAG_ROOT, root_reply(&tree.0.join("inner"))));
+    let EditorOutcome::Job(JobRequest::Command(asked)) = asked else {
+        panic!("the status is sent for: {asked:?}");
+    };
+    assert_eq!((asked.cwd, asked.id), (tree.0.join("inner"), id));
+    let changed = "1 .M N... 100644 100644 100644 a a a.rs\0";
+    editor.on_job(reply(vcs::TAG_STATUS, changed.to_string()));
+    assert_eq!(status(&editor, "inner/a.rs"), Some(GitStatus::Modified));
+    assert_eq!(status(&editor, "inner/b.rs"), None, "clean there");
+    assert_eq!(status(&editor, "target/debug"), Some(GitStatus::Ignored));
+}
+
+#[test]
+fn test_an_unfolded_repository_is_asked_once_and_let_go_when_folded() {
+    let tree = TempTree::new("repo-nested-fold");
+    let mut editor = inner_repo_unfolded(&tree);
+    let inner = tree.0.join("inner");
+    let asked: Vec<PathBuf> = (0..4)
+        .filter_map(|_| match editor.on_tick(Instant::now()) {
+            EditorOutcome::Job(JobRequest::Command(asked)) => Some(asked.cwd),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked, [tree.0.clone(), inner], "each in its own place");
+    assert!(
+        editor.inner_repos[0].next_look(Instant::now()).is_none(),
+        "nothing more until it changes"
+    );
+
+    editor.on_key(&press(KeyCode::Char('h')));
+    assert!(editor.inner_repos.is_empty(), "folded, not followed");
+}
+
+#[test]
+fn test_an_unfolded_repository_is_unwatched_while_hidden_and_read_when_shown() {
+    let tree = TempTree::new("repo-nested-hidden");
+    let mut editor = inner_repo_unfolded(&tree);
+    let top = root_reply(&tree.0.join("inner"));
+    editor.inner_repos[0].on_reply(vcs::TAG_ROOT, true, &top);
+    editor.inner_repos[0].due = None;
+    assert!(editor.inner_repos[0].watch.is_watching());
+
+    editor.on_hidden();
+    let now = Instant::now();
+    assert!(!editor.inner_repos[0].watch.is_watching());
+    assert_eq!(editor.inner_repos[0].next_look(now), None, "no work unseen");
+
+    let _ = editor.on_shown();
+    assert!(editor.inner_repos[0].due.is_some(), "read what was missed");
 }
 
 #[test]
@@ -3193,33 +3293,33 @@ fn test_a_failed_status_keeps_the_watch_and_the_marks_and_asks_again() {
     tree.touch("notes.txt");
     let mut editor = DirEditor::new(tree.0.clone());
     let root = format!("{}\n{}\n", tree.0.display(), tree.0.join(".git").display());
-    editor.on_git_reply(vcs::TAG_ROOT, true, &root);
-    editor.on_git_reply(
+    editor.repo.on_reply(vcs::TAG_ROOT, true, &root);
+    editor.repo.on_reply(
         vcs::TAG_STATUS,
         true,
         "1 .M N... 100644 100644 100644 a a notes.txt\0",
     );
-    let marks = editor.git_marks.clone();
+    let marks = editor.repo.marks.clone();
     assert!(!marks.is_empty(), "a change marked");
 
-    editor.git_due = None;
+    editor.repo.due = None;
     let before = Instant::now();
-    editor.on_git_reply(vcs::TAG_STATUS, false, "");
-    assert!(editor.repo_watch.is_watching());
-    assert_eq!(editor.git_marks, marks, "the marks stay until git answers");
-    let first = editor.git_due.expect("asked again").duration_since(before);
+    editor.repo.on_reply(vcs::TAG_STATUS, false, "");
+    assert!(editor.repo.watch.is_watching());
+    assert_eq!(editor.repo.marks, marks, "the marks stay until git answers");
+    let first = editor.repo.due.expect("asked again").duration_since(before);
 
-    editor.git_due = None;
+    editor.repo.due = None;
     let before = Instant::now();
-    editor.on_git_reply(vcs::TAG_STATUS, false, "");
-    let second = editor.git_due.expect("asked again").duration_since(before);
+    editor.repo.on_reply(vcs::TAG_STATUS, false, "");
+    let second = editor.repo.due.expect("asked again").duration_since(before);
     assert!(
         second > first,
         "a second failure waits longer: {first:?} then {second:?}"
     );
 
-    editor.on_git_reply(vcs::TAG_STATUS, true, "");
-    assert_eq!(editor.git_failures, 0, "an answer starts the waits over");
+    editor.repo.on_reply(vcs::TAG_STATUS, true, "");
+    assert_eq!(editor.repo.failures, 0, "an answer starts the waits over");
 }
 
 #[test]
@@ -3228,9 +3328,9 @@ fn test_the_window_taking_the_keyboard_back_reads_the_marks_again() {
     // the watch saw it.
     let tree = TempTree::new("repo-focus");
     let mut editor = DirEditor::new(tree.0.clone());
-    editor.git_due = None;
+    editor.repo.due = None;
     editor.on_window_focus();
-    assert!(editor.git_due.is_some_and(|due| due <= Instant::now()));
+    assert!(editor.repo.due.is_some_and(|due| due <= Instant::now()));
 }
 
 #[test]

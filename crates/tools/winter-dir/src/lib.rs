@@ -24,6 +24,7 @@ pub mod listing;
 pub mod marks;
 mod notice;
 pub mod ops;
+mod repo;
 pub mod rows;
 mod sizes;
 pub mod source;
@@ -48,11 +49,11 @@ use winter_field::Rows;
 use winter_model::background::Background;
 use winter_model::editor::Nav;
 use winter_model::editor::{
-    ARCHIVE_COMPRESS, ARCHIVE_EXTRACT, CommandRequest, DiffRequest, DiffText, Editor,
-    EditorCommand, EditorMenuItem, EditorOutcome, EditorStatus, Freshness, HIDE_SCOPES, Header,
-    HeaderSegment, JobReply, JobRequest, JumpStep, JumpTarget, Notice, OpenTarget, Page,
-    PaletteCommand, PathPart, PromptMode, PromptReply, PromptRequest, SHOW_SCOPES, ScrollPosition,
-    SearchReport, ShownWatch, TOGGLE_EXECUTABLE, TOGGLE_HIDDEN, TokenInspectData,
+    ARCHIVE_COMPRESS, ARCHIVE_EXTRACT, DiffRequest, DiffText, Editor, EditorCommand,
+    EditorMenuItem, EditorOutcome, EditorStatus, Freshness, HIDE_SCOPES, Header, HeaderSegment,
+    JobReply, JumpStep, JumpTarget, Notice, OpenTarget, Page, PaletteCommand, PathPart, PromptMode,
+    PromptReply, PromptRequest, SHOW_SCOPES, ScrollPosition, SearchReport, ShownWatch,
+    TOGGLE_EXECUTABLE, TOGGLE_HIDDEN, TokenInspectData,
 };
 use winter_model::input::CursorMove;
 use winter_model::input::table::{self, KeyHelp};
@@ -66,15 +67,15 @@ use winter_model::path::{
     abbreviate_home, normalize_path, parent_dir, path_part_label, path_parts,
 };
 use winter_model::vim::nav::VimNav;
-use winter_vcs::watch::TreeWatch;
 
 use entry::{Entry, EntryKind, Meta};
 use listing::SortKey;
 use marks::Marks;
+use repo::Repo;
 use sizes::SharedSizes;
 use source::{Listing, Opening, ReadPlan};
 use tree::{Folds, Row};
-use vcs::GitMarks;
+use vcs::GitStatus;
 use view_state::ViewState;
 
 // ========================================================================
@@ -99,13 +100,6 @@ const READER_THREAD: &str = "winter dir read";
 /// What leads the cursor's place among the entries in the status bar, left
 /// out where the bar is short of room.
 const PLACE_LABEL: &str = "Entry ";
-
-/// How long after a failed status git is asked again, doubling with each
-/// failure in a row up to the most, so git caught part-way through a
-/// rebase or a checkout is read again once it is done, and one that keeps
-/// failing is not asked every tick.
-const GIT_RETRY: Duration = Duration::from_secs(1);
-const GIT_RETRY_MOST: Duration = Duration::from_secs(30);
 
 /// How long a key waits for the listing it asked for before the frame is
 /// drawn without it. A local directory reads well inside this, so its rows
@@ -163,25 +157,13 @@ pub struct DirEditor {
     folds: Folds,
     /// Directories stepped back out of, most recent last.
     forward: Vec<PathBuf>,
-    /// When to ask git again what has changed, set by every re-read so the
+    /// The repository the listing is in, asked again on every re-read so the
     /// marks follow the listing.
-    git_due: Option<Instant>,
-    /// How many statuses in a row have failed, which the next retry waits
-    /// longer for.
-    git_failures: u32,
-    /// What git says about each changed path under the listing.
-    git_marks: GitMarks,
-    /// The repository root git reports paths against, once it has said.
-    git_top: Option<PathBuf>,
-    /// Which directory shown this is, counted up as another takes its
-    /// place: what git is asked carries it, so an answer about the one
-    /// before is told apart.
-    root_visit: u64,
-    /// The repository's watch, shared with every view of it, set up off the
-    /// window's thread and kept while shown: a commit, a stage, or an edit
-    /// anywhere in the tree reads the marks again, not only one in a
-    /// directory the listing shows.
-    repo_watch: ShownWatch<TreeWatch>,
+    repo: Repo,
+    /// The repositories unfolded in the listing, each marking its own files.
+    inner_repos: Vec<Repo>,
+    /// How many repositories have been followed, for the next one's id.
+    repos_followed: u64,
     /// Whether token and scope inspection is active over the cursor.
     inspect_scopes: bool,
     /// Whether the question being answered was asked by a choice in the
@@ -289,12 +271,9 @@ impl DirEditor {
             edit: None,
             folds: Folds::new(),
             forward: Vec::new(),
-            git_due: None,
-            git_failures: 0,
-            git_marks: GitMarks::default(),
-            git_top: None,
-            root_visit: 0,
-            repo_watch: ShownWatch::new(),
+            repo: Repo::new(root.clone(), 0),
+            inner_repos: Vec::new(),
+            repos_followed: 0,
             inspect_scopes: false,
             actions_menu: false,
             selection: None,
@@ -367,7 +346,13 @@ impl DirEditor {
         let work = Background::start(READER_THREAD, move |cancel| {
             source::read_listing(plan, cancel)
         });
-        self.git_due = Some(Instant::now());
+        self.repo.ask_soon();
+        // A watched one says itself when it changes.
+        for repo in &mut self.inner_repos {
+            if !repo.watch.is_watching() {
+                repo.ask_soon();
+            }
+        }
         match work.wait(self.listing_wait) {
             Some(listing) => self.take_listing(listing),
             None => self.reading = Some(work),
@@ -382,6 +367,7 @@ impl DirEditor {
         self.rows = nav_rows(&self.root);
         self.rows.extend(listing.rows);
         self.sort_by_shown_sizes();
+        self.follow_inner_repos();
         if let Some(watch) = self.watch.get_mut() {
             watch.sync_folds(&self.folds);
         }
@@ -422,75 +408,40 @@ impl DirEditor {
         self.reading.is_some()
     }
 
-    /// Take git's answer to one of the two refresh commands: the root, which
-    /// sends for the status, or the status, which becomes the marks. A
-    /// listing outside any repository has no marks. A status that fails in
-    /// a repository (git part-way through a rebase or a checkout) keeps the
-    /// marks and the repository's watch, and is asked for again shortly.
-    fn on_git_reply(&mut self, tag: &str, succeeded: bool, stdout: &str) -> EditorOutcome {
-        if !succeeded && tag == vcs::TAG_ROOT {
-            self.git_marks = GitMarks::default();
-            self.git_top = None;
-            self.repo_watch.stop();
-            return EditorOutcome::Consumed;
+    /// Follow the repositories unfolded in the listing, and let go of those
+    /// folded away or no longer listed.
+    fn follow_inner_repos(&mut self) {
+        let unfolded: Vec<PathBuf> = self
+            .entries()
+            .filter(|row| row.expanded && row.entry.is_repository)
+            .map(|row| row.entry.path.clone())
+            .collect();
+        self.inner_repos
+            .retain(|repo| unfolded.iter().any(|dir| dir == repo.dir()));
+        for dir in unfolded {
+            if self.inner_repos.iter().any(|repo| repo.dir() == dir) {
+                continue;
+            }
+            let mut repo = Repo::new(dir, self.next_repo_id());
+            repo.ask_soon();
+            self.inner_repos.push(repo);
         }
-        if !succeeded {
-            let wait = GIT_RETRY
-                .saturating_mul(1 << self.git_failures.min(5))
-                .min(GIT_RETRY_MOST);
-            self.git_failures += 1;
-            self.git_due.get_or_insert(Instant::now() + wait);
-            return EditorOutcome::Consumed;
-        }
-        if tag == vcs::TAG_ROOT {
-            let Some((top, git_dir)) = vcs::parse_root(stdout) else {
-                return EditorOutcome::Consumed;
-            };
-            self.follow_repository(&top, &git_dir);
-            self.git_top = Some(top);
-            return EditorOutcome::Job(JobRequest::Command(
-                self.of_this_root(vcs::status_request(&self.root)),
-            ));
-        }
-        self.git_failures = 0;
-        if let Some(top) = &self.git_top {
-            self.git_marks = vcs::marks(top, stdout);
-        }
-        EditorOutcome::Consumed
     }
 
-    /// `request`, marked as asked about the directory shown now.
-    fn of_this_root(&self, mut request: CommandRequest) -> CommandRequest {
-        request.id = self.root_visit;
-        request
+    /// An id no repository followed before has had.
+    fn next_repo_id(&mut self) -> u64 {
+        self.repos_followed += 1;
+        self.repos_followed
     }
 
-    /// Follow the repository at `top`, whose own files are in `git_dir`:
-    /// set up its watch, shared with every other view of it, unless one is
-    /// already followed or being set up.
-    fn follow_repository(&mut self, top: &Path, git_dir: &Path) {
-        let followed = self
-            .repo_watch
-            .get()
-            .is_some_and(|watch| watch.root() == top);
-        if followed || self.repo_watch.is_starting() {
-            return;
-        }
-        self.repo_watch
-            .set_starting(TreeWatch::start_in_background(top, Some(git_dir)));
+    /// Every repository followed, the one the listing is in first.
+    fn repos(&self) -> impl Iterator<Item = &Repo> {
+        std::iter::once(&self.repo).chain(&self.inner_repos)
     }
 
-    /// Take the repository's watch once it is set up, and send for the marks
-    /// again when it says the repository changed.
-    fn look_at_repository(&mut self, now: Instant) {
-        let _ = self.repo_watch.adopt();
-        let changed = self
-            .repo_watch
-            .get_mut()
-            .and_then(|watch| watch.changed(now));
-        if changed.is_some() && self.git_due.is_none() {
-            self.git_due = Some(now);
-        }
+    /// The same, to change.
+    fn repos_mut(&mut self) -> impl Iterator<Item = &mut Repo> {
+        std::iter::once(&mut self.repo).chain(&mut self.inner_repos)
     }
 
     /// The entry under the cursor: none on `.` or `..`, which are ways to
@@ -602,12 +553,13 @@ impl DirEditor {
     /// Change the root without touching the history, so a history step does not
     /// record itself.
     fn move_root_to(&mut self, root: PathBuf) {
-        self.root_visit += 1;
         self.folds.retain_under(&root);
         // The visible set changes wholesale, so a mark held over would count
         // toward an operation aimed at a listing it was never part of.
         self.marks.clear();
         self.trim_sizes_around(&root);
+        let id = self.next_repo_id();
+        self.repo.move_to(root.clone(), id);
         self.root = root;
         self.watch.set(DirWatch::start(&self.root, &self.folds));
         self.list.set_cursor(0);
@@ -916,6 +868,19 @@ impl DirEditor {
     // Painting
     // --------------------------------------------------------------------
 
+    /// The git state of the listed `path`, as the innermost repository
+    /// holding it says: the one around that, often ignoring it whole, says
+    /// nothing about its files.
+    fn git_status(&self, path: &Path) -> Option<GitStatus> {
+        self.inner_repos
+            .iter()
+            .filter(|repo| path != repo.dir() && path.starts_with(repo.dir()))
+            .max_by_key(|repo| repo.dir().components().count())
+            .unwrap_or(&self.repo)
+            .marks
+            .get(path)
+    }
+
     /// The row `index` paints as, the icon beside it, and its gutter marks.
     fn paint_row(
         &self,
@@ -935,7 +900,7 @@ impl DirEditor {
                 walking: self.is_walking(row),
                 working: self.working_on.as_ref() == Some(&row.entry.path),
                 width: self.width,
-                git: self.git_marks.get(&row.entry.path),
+                git: self.git_status(&row.entry.path),
             },
             now,
         )
@@ -985,16 +950,14 @@ impl Page for DirEditor {
         if self.watch.show(|| DirWatch::start(root, folds)) == Freshness::Stale {
             self.reload();
         }
-        if self.repo_watch.show_starting(|| None) == Freshness::Stale {
-            self.git_due = Some(Instant::now());
-        }
+        self.repos_mut().for_each(Repo::on_shown);
         EditorOutcome::Consumed
     }
 
     /// Not shown, it lets its watches go.
     fn on_hidden(&mut self) {
         self.watch.hide();
-        self.repo_watch.hide();
+        self.repos_mut().for_each(|repo| repo.watch.hide());
     }
 
     fn picks_rows(&self) -> bool {
@@ -1029,14 +992,9 @@ impl Page for DirEditor {
             .comparing
             .as_ref()
             .and_then(|read| read.is_done().then(Instant::now));
-        // The repository's watch wakes the window when it has news, and
-        // its setting up when it is done.
         let now = Instant::now();
-        let repository = self.repo_watch.next_look(now, |watch| watch.next_look(now));
-        [self.git_due, read, watch, compared, repository]
-            .into_iter()
-            .flatten()
-            .min()
+        let repos = self.repos().filter_map(|repo| repo.next_look(now)).min();
+        [read, watch, compared, repos].into_iter().flatten().min()
     }
 
     fn on_tick(&mut self, now: Instant) -> EditorOutcome {
@@ -1079,14 +1037,11 @@ impl Page for DirEditor {
         if !settled.is_empty() {
             self.mark_sizes_changed(&settled);
         }
-        self.look_at_repository(now);
-        match self.git_due.filter(|due| *due <= now) {
-            Some(_) => {
-                self.git_due = None;
-                EditorOutcome::Job(JobRequest::Command(
-                    self.of_this_root(vcs::root_request(&self.root)),
-                ))
-            }
+        self.repos_mut().for_each(|repo| repo.look(now));
+        // One question a tick; another repository's is due on the next.
+        let asked = self.repos_mut().find_map(|repo| repo.take_due(now));
+        match asked {
+            Some(asked) => asked,
             // Git goes first; the sizes wait for the tick after it.
             None if self.sizes_due => {
                 self.sizes_due = false;
@@ -1099,7 +1054,7 @@ impl Page for DirEditor {
     fn on_window_focus(&mut self) {
         // Another app may have run git while Winter was away: the marks are
         // read again, whatever the watch said or missed.
-        self.git_due = Some(Instant::now());
+        self.repos_mut().for_each(Repo::ask_soon);
     }
 
     fn on_resume(&mut self) -> EditorOutcome {
@@ -1135,12 +1090,12 @@ impl Page for DirEditor {
                 return EditorOutcome::Consumed;
             }
             JobReply::Command(out) => {
-                // Asked of the directory shown before: its answer would mark
-                // this one's rows by another repository.
-                if out.id != self.root_visit {
-                    return EditorOutcome::Consumed;
-                }
-                return self.on_git_reply(out.tag, out.succeeded(), &out.stdout);
+                // Asked of a directory shown before, its answer would mark
+                // these rows by another repository.
+                return match self.repos_mut().find(|repo| repo.id() == out.id) {
+                    Some(repo) => repo.on_reply(out.tag, out.succeeded(), &out.stdout),
+                    None => EditorOutcome::Consumed,
+                };
             }
             // A listing asks for no searches or process lists of its own.
             JobReply::Files(_)
@@ -1315,8 +1270,7 @@ impl Page for DirEditor {
             return Some(format!("Renamed from {}, not saved yet", shown.entry.name));
         }
         let git = self
-            .git_marks
-            .get(&shown.entry.path)
+            .git_status(&shown.entry.path)
             .map(|status| status.name());
         let marked = self
             .marks
@@ -1622,7 +1576,7 @@ impl Page for DirEditor {
                     }
                     entry::EntryKind::File => {
                         scopes.push("entity.name.file".to_string());
-                        let mark = self.git_marks.get(&row.entry.path);
+                        let mark = self.git_status(&row.entry.path);
                         if let Some(mark) = mark {
                             scopes.push(format!("git.status.{:?}", mark).to_lowercase());
                             (Some("git.status".to_string()), None)

@@ -813,7 +813,7 @@ impl DirEditor {
                 Act::ToggleArchive => one.is_some_and(|path| is_browseable_archive(path)),
                 Act::Compare => files && (2..=3).contains(&targets.len()),
                 // Only inside a repository, which git found the root of.
-                Act::GitMove | Act::GitForceAdd => self.git_top.is_some() && !targets.is_empty(),
+                Act::GitMove | Act::GitForceAdd => self.repo.top.is_some() && !targets.is_empty(),
                 _ => !targets.is_empty(),
             })
             .collect()
