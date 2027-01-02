@@ -285,6 +285,7 @@ mod tests {
         assert_eq!(read_as("BUILD"), Some("python"));
         assert_eq!(read_as("lib.mli"), Some("ocaml.interface"));
         assert_eq!(read_as("Makefile"), Some("makefile"));
+        assert_eq!(read_as("x/.git/config"), Some("ini"));
         assert_eq!(read_as("x/COMMIT_EDITMSG"), Some("git-commit"));
         assert_eq!(read_as("x/git-rebase-todo"), Some("git-rebase"));
         assert_eq!(read_as("main.RS"), Some("rust"));
