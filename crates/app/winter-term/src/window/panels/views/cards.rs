@@ -9,6 +9,7 @@ use winter_model::paint::IconKind;
 
 use super::{PanelView, RowIcon, icon_view};
 use crate::icons;
+use crate::render::SMALL_TEXT_SCALE;
 
 // ========================================================================
 // Constants
@@ -75,15 +76,15 @@ pub(super) fn empty_state<'a, S: PanelView>(
         .padding_px(EMPTY_PAD_PX.0, EMPTY_PAD_PX.1)
 }
 
-/// A section's title above its cards: in the foreground at full size on
-/// the panel's own background, so it reads as a label over the group and
+/// A section's title above its cards: in the foreground on the panel's own
+/// background, so it reads as a label over the group and
 /// not as one more card, with space instead of a rule above a later one.
 pub(super) fn section_bar<'a, S: PanelView>(label: &'a str, separated: bool) -> Element<'a, S> {
     let header = section_header(label)
         .background(None)
         .title_color(ThemeToken::Foreground)
         .uppercase(false)
-        .scale(1.0)
+        .scale(SMALL_TEXT_SCALE)
         .padding_px(LIST_PAD_PX.0 + CARD_PAD_PX.0, SECTION_PAD_Y_PX);
     let mut parts: Vec<Element<'a, S>> = Vec::new();
     if separated {

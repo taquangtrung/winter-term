@@ -49,6 +49,16 @@ Every color a tool draws comes from the theme, so a theme file, `settings.darl`,
 - **Allow only what no theme chooses.** A color fixed by a format (sixel's palette), by contrast (black or white text on a swatch), or by what a thing is (a blank page's white) is allowed in `winter-theme`'s `colors_come_from_the_theme` test, with why.
 - **Test it.** That test fails on any other color written in code, and `test_both_presets_define_every_pdf_color` on a PDF color one preset leaves out.
 
+## Text sizes
+
+Text is read at full size and labeled at one small size, so a size always means the same thing.
+
+- **Full size for what is read.** Messages, paths, descriptions, details, rows, and events. Set what matters less in `Muted`, never smaller.
+- **90% for labels.** Section titles, counts in pills, weekdays, the status bar, and tooltips: `SMALL_TEXT_SCALE` in the app, `0.9em` in a page's style sheet. An `em` inside a smaller element shrinks again, so set `1em` there.
+- **Larger for titles only,** such as a big header's.
+- **misty sets the exceptions.** Counts on a tab's badge are sized to fit it, and subscripts and superscripts are 80%.
+- **Test it.** `winter-theme`'s `text_keeps_to_two_sizes` test fails on any other smaller size written in code.
+
 ## Hover
 
 Every clickable part lights under the pointer, so the user can see what a click will hit. Only a link gets the hand cursor.

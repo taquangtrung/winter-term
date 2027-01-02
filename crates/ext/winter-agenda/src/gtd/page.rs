@@ -33,7 +33,7 @@ const LIST_STYLE: &str = "<style>
 .success { --hue: var(--success); color: var(--success); }
 .warning { --hue: var(--warning); color: var(--warning); }
 .error { --hue: var(--error); color: var(--error); }
-.badge { padding: 1px 8px; border-radius: 9px; font-size: 0.85em; font-weight: 600;
+.badge { padding: 1px 8px; border-radius: 9px; font-size: 0.9em; font-weight: 600;
   color: color-mix(in srgb, var(--hue) 70%, var(--fg));
   background: color-mix(in srgb, var(--hue) 22%, var(--bg)); }
 .icon { display: flex; width: 1.1em; height: 1.1em; }
@@ -56,7 +56,7 @@ const BOARD_STYLE: &str = "<style>
 .card.selected { background: color-mix(in srgb, var(--accent) 14%, var(--bg));
   border-color: var(--accent); }
 .card .title { display: flex; gap: 6px; align-items: baseline; }
-.card .meta { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 0.85em; color: var(--muted); }
+.card .meta { display: flex; flex-wrap: wrap; gap: 4px 8px; color: var(--muted); }
 .column .empty { padding: 6px 4px; }
 </style>";
 

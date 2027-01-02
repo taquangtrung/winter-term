@@ -31,6 +31,11 @@ pub use winter_theme::{
     SCOPE_RULES, SENTENCE_TINT_ALPHAS, Theme, parse_theme_file, theme_darl,
 };
 
+/// The one size text that labels rather than says something is set at, as a
+/// share of the text it stands beside: section titles, counts, the status
+/// bar, and tooltips. What is read is set at full size, quieter by color.
+pub const SMALL_TEXT_SCALE: f32 = 0.9;
+
 /// Horizontal inset from each edge of a pane's rect to where its content
 /// (cells, icons, pictures) actually starts/ends, in logical pixels: every
 /// kind of tab takes the same margin. Scaled to the display by

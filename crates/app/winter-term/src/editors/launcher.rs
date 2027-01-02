@@ -104,9 +104,6 @@ const HEADER_TEXT_GAP_PX: f32 = 2.0;
 /// Relative scale of the folder name in the header.
 const HEADER_TITLE_SCALE: f32 = 1.25;
 
-/// Relative scale of the secondary path line in the header.
-const HEADER_PATH_SCALE: f32 = 0.9;
-
 /// Vertical gap between choice rows, in logical pixels.
 const ROW_GAP_PX: f32 = 6.0;
 
@@ -124,9 +121,6 @@ const ROW_TEXT_GAP_PX: f32 = 2.0;
 
 /// Size of each choice's leading icon, in logical pixels.
 const CHOICE_ICON_PX: f32 = 20.0;
-
-/// Relative scale of each choice's subtitle line.
-const CHOICE_DESC_SCALE: f32 = 0.9;
 
 // ========================================================================
 // Data Structures
@@ -172,7 +166,7 @@ impl Choices {
         let mut lines: Vec<Element<'_, Self>> =
             vec![text(title).emphasized().scale(HEADER_TITLE_SCALE).into()];
         if let Some(full_path) = path {
-            lines.push(text(full_path).muted().scale(HEADER_PATH_SCALE).into());
+            lines.push(text(full_path).muted().into());
         }
         column(lines).gap(Space::Px(HEADER_TEXT_GAP_PX))
     }
@@ -196,10 +190,7 @@ impl Choices {
         }
         let body = column([
             text(label).emphasized().into(),
-            text(choice_description(launch))
-                .muted()
-                .scale(CHOICE_DESC_SCALE)
-                .into(),
+            text(choice_description(launch)).muted().into(),
         ])
         .gap(Space::Px(ROW_TEXT_GAP_PX))
         .grow(1.0);

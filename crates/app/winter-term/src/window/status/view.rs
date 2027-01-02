@@ -12,14 +12,10 @@ use super::{BELL_ID, SEGMENT_IDS};
 // Constants
 // ========================================================================
 
-/// How big the status bar's and the tooltips' text is against the
-/// terminal's: a step smaller, 13.5 pixels beside the default 15, so they
-/// read as bars rather than another line of output.
-const SMALL_UI_FONT_RATIO: f32 = 13.5 / 15.0;
-
 /// What screen readers call the status bar's layer.
 const STATUS_BAR_NAME: &str = "Status Bar";
 
+use crate::render::SMALL_TEXT_SCALE;
 use crate::window::App;
 use crate::window::frame::view_tree::WindowPart;
 
@@ -71,7 +67,7 @@ impl App {
     /// The font the status bar and the tooltips are drawn in: the
     /// UI font's, a step smaller.
     pub(in crate::window) fn small_ui_font(&self) -> misty::Font {
-        self.misty_font_at(self.config.font_size * SMALL_UI_FONT_RATIO)
+        self.misty_font_at(self.config.font_size * SMALL_TEXT_SCALE)
     }
 
     /// The height misty draws the status bar at, in its font at the

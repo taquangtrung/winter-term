@@ -36,7 +36,7 @@ body { box-sizing: border-box; height: 100vh; overflow: hidden; display: flex;
   flex-direction: column; gap: 12px; }
 .days { flex: 1 1 0; min-height: 0; display: grid; gap: 5px;
   grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.wd { color: var(--muted); font-size: 0.85em; font-weight: 600; padding: 0 9px; }
+.wd { color: var(--muted); font-size: 0.9em; font-weight: 600; padding: 0 9px; }
 .wd.now { color: var(--accent); }
 .days .ev, .days .more { display: none; }
 .day { box-sizing: border-box; min-height: 0; overflow: hidden; display: flex;
@@ -47,15 +47,15 @@ body { box-sizing: border-box; height: 100vh; overflow: hidden; display: flex;
 .day.today { background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
 .day.selected { border-color: var(--accent); }
 .num { flex: none; align-self: flex-start; min-width: 22px; height: 22px; line-height: 22px;
-  border-radius: 11px; text-align: center; font-size: 0.95em; font-weight: 600; }
+  border-radius: 11px; text-align: center; font-weight: 600; }
 .today .num { color: var(--bg); background: var(--accent); }
-.ev { flex: none; font-size: 0.85em; line-height: 1.4; padding: 1px 6px 1px 9px;
+.ev { flex: none; line-height: 1.4; padding: 1px 6px 1px 9px;
   border-radius: 4px; white-space: nowrap; overflow: hidden;
   background: linear-gradient(to right, var(--hue) 3px,
     color-mix(in srgb, var(--hue) 24%, var(--bg)) 3px); }
 .other .ev { opacity: 0.5; }
 .ev .at { font-weight: 600; color: color-mix(in srgb, var(--hue) 70%, var(--fg)); }
-.more { flex: none; font-size: 0.8em; color: var(--muted); padding-left: 9px; }
+.more { flex: none; font-size: 0.9em; color: var(--muted); padding-left: 9px; }
 .months { flex: 1 1 0; min-height: 0; display: grid; gap: 10px; }
 .mini { box-sizing: border-box; min-height: 0; overflow: hidden; display: flex;
   flex-direction: column; padding: 9px; border-radius: 8px; border: 1px solid var(--line);
@@ -65,7 +65,7 @@ body { box-sizing: border-box; height: 100vh; overflow: hidden; display: flex;
 .mini.now .name { color: var(--accent); }
 .mini .grid { flex: 1 1 0; min-height: 0; display: grid; gap: 2px; font-size: 0.9em;
   grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.mini .wd { padding: 0; text-align: center; }
+.mini .wd { padding: 0; font-size: 1em; text-align: center; }
 .d { display: flex; align-items: center; justify-content: center; min-height: 0;
   border-radius: 5px; border: 1px solid transparent; }
 .d.weekend { color: var(--muted); }
@@ -80,7 +80,7 @@ body { box-sizing: border-box; height: 100vh; overflow: hidden; display: flex;
   border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 .foot .date { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
 .foot .date b { font-size: 1.1em; font-weight: 600; margin-right: 4px; }
-.count { padding: 0 8px; border-radius: 9px; font-size: 0.85em; font-weight: 600;
+.count { padding: 0 8px; border-radius: 9px; font-size: 0.9em; font-weight: 600;
   color: color-mix(in srgb, var(--hue) 70%, var(--fg));
   background: color-mix(in srgb, var(--hue) 22%, var(--bg)); }
 .items { display: grid; grid-auto-flow: column; grid-template-rows: repeat(4, auto);
@@ -127,13 +127,13 @@ const FIRST_WEEKEND_DAY: u32 = 5;
 
 /// What the page spends above and below its grid of days, in CSS pixels: the
 /// body's padding, the weekdays' row, the footer, and the gaps between them.
-const AROUND_DAYS: usize = 200;
+const AROUND_DAYS: usize = 201;
 
 /// The gap under a row of days, what a day's box spends before its first
 /// event (its edges and its number), and what an event takes, its gap with it.
 const DAY_GAP: usize = 5;
 const DAY_HEAD: usize = 36;
-const EVENT_HEIGHT: usize = 23;
+const EVENT_HEIGHT: usize = 26;
 
 /// The most lines a day's box is ever fitted with.
 const MAX_DAY_LINES: usize = 40;

@@ -5,8 +5,7 @@
 //! A color that is not a theme's to choose is allowed by name below, with
 //! why.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+mod scan;
 
 // ========================================================================
 // Constants
@@ -47,42 +46,13 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// What starts a file's tests, after which the scan stops: colors in tests
-/// stand for what a theme would give.
-const TEST_START: &str = "#[cfg(test)]";
-
 // ========================================================================
 // Tests
 // ========================================================================
 
 #[test]
 fn test_no_tool_writes_a_color_the_theme_should_give() {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    // Packaged on its own, the crate has no workspace around it to scan.
-    if !crates.join("base/winter-theme").is_dir() {
-        return;
-    }
-    let mut found = Vec::new();
-    for file in rust_files(&crates) {
-        let relative = file
-            .strip_prefix(&crates)
-            .unwrap_or(&file)
-            .to_string_lossy()
-            .replace('\\', "/");
-        let Ok(text) = fs::read_to_string(&file) else {
-            continue;
-        };
-        for (number, line) in text.lines().enumerate() {
-            let code = line.trim();
-            if code.starts_with(TEST_START) {
-                break;
-            }
-            if code.starts_with("//") || !writes_a_color(code) || is_allowed(&relative, code) {
-                continue;
-            }
-            found.push(format!("{relative}:{}: {code}", number + 1));
-        }
-    }
+    let found = scan::faults(|relative, code| writes_a_color(code) && !is_allowed(relative, code));
     assert!(
         found.is_empty(),
         "colors written in code rather than read from the theme; add each to both \
@@ -116,27 +86,6 @@ fn test_the_scan_knows_a_color_when_it_sees_one() {
 // ========================================================================
 // Functions
 // ========================================================================
-
-/// Every Rust file under `dir`, but this crate's, build output's, and the
-/// test folders'.
-fn rust_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    let Ok(entries) = fs::read_dir(dir) else {
-        return files;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if path.is_dir() {
-            if !matches!(name.as_str(), "winter-theme" | "target" | "tests") {
-                files.extend(rust_files(&path));
-            }
-        } else if name.ends_with(".rs") && name != "tests.rs" && !name.ends_with("_tests.rs") {
-            files.push(path);
-        }
-    }
-    files
-}
 
 /// Whether `code` writes a color: bytes of one (`[u8; 4] = [29, …`), a table
 /// of them, an `Rgb::new` of numbers, or a `"#rrggbb"` string.
