@@ -1,8 +1,8 @@
-# The Z.ai extension Winter ships: what it may reach beyond its own
+# The Z.ai Quota extension Winter ships: what it may reach beyond its own
 # directory, and its commands.
 package {
   id = "zai"
-  name = "Z.ai"
+  name = "Z.ai Quota"
   description = "Z.ai's usage quota on the status bar."
 
   permissions {

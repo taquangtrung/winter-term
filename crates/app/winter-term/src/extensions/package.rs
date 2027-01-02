@@ -459,12 +459,12 @@ package {
         let ext = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ext");
         for (dir, id) in [
             ("winter-agenda", "agenda"),
-            ("winter-antigravity", "antigravity"),
-            ("winter-claude", "claude"),
+            ("winter-antigravity-quota", "antigravity"),
+            ("winter-claude-quota", "claude"),
             ("winter-copilot", "copilot"),
             ("winter-docker", "docker"),
             ("winter-simple-ext", "example"),
-            ("winter-zai", "zai"),
+            ("winter-zai-quota", "zai"),
         ] {
             let text = std::fs::read_to_string(ext.join(dir).join("package.darl")).expect("there");
             assert_eq!(Package::parse(&text).expect(dir).id, id);

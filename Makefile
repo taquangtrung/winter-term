@@ -74,17 +74,22 @@ CRATE_FLAGS := $(if $(filter published,$(CRATES)),,$(LOCAL_FLAGS))
 release package install: CRATE_FLAGS = $(if $(filter local,$(CRATES)),$(LOCAL_FLAGS),)
 
 # The extensions Winter ships, each the crate `crates/ext/winter-<id>`
-# built as a WebAssembly component and laid out beside the binary as
-# `extensions/<id>/<id>.wasm`, its package embedded, where Winter looks for
-# them (see `crates/app/winter-term/src/extensions/wasm.rs`).
+# (`winter-<id>-quota` for one in QUOTA_EXTENSIONS) built as a WebAssembly
+# component and laid out beside the binary as `extensions/<id>/<id>.wasm`, its
+# package embedded, where Winter looks for them (see
+# `crates/app/winter-term/src/extensions/wasm.rs`).
 BUNDLED_EXTENSIONS := agenda antigravity claude copilot docker zai
+QUOTA_EXTENSIONS := antigravity claude zai
 WASM_TARGET := wasm32-wasip2
+
+# $(1): an extension's id.
+extension_crate = winter-$(1)$(if $(filter $(1),$(QUOTA_EXTENSIONS)),-quota)
 
 # $(1): an extension's id; $(2): the profile directory it goes beside.
 define bundle_extension
-	cargo rustc $(CRATE_FLAGS) -p winter-$(1) --features wasm --release --target $(WASM_TARGET) --crate-type cdylib
+	cargo rustc $(CRATE_FLAGS) -p $(call extension_crate,$(1)) --features wasm --release --target $(WASM_TARGET) --crate-type cdylib
 	@mkdir -p target/$(2)/extensions/$(1)
-	@cp target/$(WASM_TARGET)/release/winter_$(1).wasm target/$(2)/extensions/$(1)/$(1).wasm
+	@cp target/$(WASM_TARGET)/release/$(subst -,_,$(call extension_crate,$(1))).wasm target/$(2)/extensions/$(1)/$(1).wasm
 
 endef
 

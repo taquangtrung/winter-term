@@ -63,7 +63,7 @@ crates/ext       extensions shipped with Winter, on the sdk alone
 | `ext` | `winter-agenda` | The Calendar and GTD views. |
 | `ext` | `winter-copilot` | GitHub Copilot. |
 | `ext` | `winter-docker` | The Docker view. |
-| `ext` | `winter-claude`, `winter-antigravity`, `winter-zai` | The AI quota segments. |
+| `ext` | `winter-claude-quota`, `winter-antigravity-quota`, `winter-zai-quota` | The AI quota segments. |
 | `ext` | `winter-simple-ext` | An example extension. |
 
 A crate's directory is named for its package, such as `crates/base/winter-emulator`. The exception is `winter-client`, in `clients/client-rs` beside the Python and shell clients. Pseudo-terminals are Winter's own, in `crates/libs/winter-pty`: Unix PTYs and Windows' ConPTY, and the hand-over of a terminal across `exec` that reloading in place uses.

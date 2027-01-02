@@ -1,8 +1,8 @@
-# The Claude extension Winter ships: what it may reach beyond its own
+# The Claude Quota extension Winter ships: what it may reach beyond its own
 # directory, and its commands.
 package {
   id = "claude"
-  name = "Claude"
+  name = "Claude Quota"
   description = "Claude Code's usage quota on the status bar."
 
   permissions {

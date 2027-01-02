@@ -1,8 +1,8 @@
-# The Antigravity extension Winter ships: what it may reach beyond its own
+# The Antigravity Quota extension Winter ships: what it may reach beyond its own
 # directory.
 package {
   id = "antigravity"
-  name = "Antigravity"
+  name = "Antigravity Quota"
   description = "Antigravity's usage quota on the status bar, from the agy CLI."
 
   permissions {
