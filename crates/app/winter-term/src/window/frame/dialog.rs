@@ -4,7 +4,7 @@
 //! window.
 
 use misty::view::Extent;
-use misty::{FontFamily, Paragraph, Rect, Severity, Span, TextSize, ThemeToken};
+use misty::{FontFamily, Paragraph, Rect, Severity, Span, ThemeToken};
 
 use crate::render::{InputView, NoticeKind};
 
@@ -42,9 +42,6 @@ const EDITOR_CARD_MAX_H: f32 = 340.0;
 /// command's output, past the short column a question takes.
 pub(in crate::window) const REPORT_WIDTH: Extent = Extent::Text(72.0);
 
-/// How big a report's details and note are set, against its message.
-const SMALL_PRINT: TextSize = TextSize::Scale(0.9);
-
 // ========================================================================
 // Functions
 // ========================================================================
@@ -60,14 +57,14 @@ pub(in crate::window) fn title_of(view: &InputView) -> &str {
 }
 
 /// The paragraphs under `view`'s title: its message, then what caused it,
-/// its details in small type, and its note.
+/// its details in monospace, and its note.
 pub(in crate::window) fn body_of(view: &InputView) -> Vec<Paragraph> {
     let message = match &view.title {
         Some(_) => view.label.as_str(),
         None if view.field.is_some() => "",
         None => view.label.as_str(),
     };
-    let muted = |text: &str| Span::new(text, ThemeToken::Muted.into()).size(SMALL_PRINT);
+    let muted = |text: &str| Span::new(text, ThemeToken::Muted.into());
     message
         .split("\n\n")
         .filter(|paragraph| !paragraph.trim().is_empty())
